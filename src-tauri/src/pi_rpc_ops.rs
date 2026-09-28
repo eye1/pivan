@@ -50,10 +50,11 @@ pub(crate) struct PiRpcSessionHandle {
 
 impl Drop for PiRpcSessionHandle {
     fn drop(&mut self) {
-        // A cloned reconciliation observation must not outlive its worker.
+        // Live channels cannot outlive their worker. A previously sealed native
+        // CI-only receipt may survive disconnect; explicit termination revokes it.
         if let Some(channel) = &self.start_channel {
             if let Ok(mut channel) = channel.lock() {
-                channel.invalidate();
+                channel.invalidate_disconnected();
             }
         }
         if let Some(path) = &self.shell_context_path {
@@ -246,6 +247,7 @@ pub(crate) struct PiRpcStartup<'a> {
     pub(crate) successor_request_id: Option<&'a str>,
     pub(crate) task_start_claim: Option<&'a crate::task_start::StartClaim>,
     pub(crate) notification_only: bool,
+    pub(crate) recovery_grant: Option<&'a crate::ci_recovery::ResumeGrant>,
 }
 
 /// Spawn a pi session via native pi --mode rpc --no-extensions with Pivan's explicit tool-boundary guard.
@@ -263,6 +265,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         successor_request_id,
         task_start_claim,
         notification_only,
+        recovery_grant,
     } = startup;
     if notification_only
         && (session_prompt.is_some()
@@ -275,6 +278,21 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         );
     }
     let workspace_root = current_workspace_root()?;
+    let task = shell_context
+        .as_ref()
+        .and_then(|context| context.task_path.as_deref());
+    if let Some(grant) = recovery_grant {
+        if notification_only
+            || session_prompt.is_some()
+            || successor_request_id.is_some()
+            || task_start_claim.is_some()
+        {
+            return Err("Hosted recovery cannot acquire unrelated startup authority".into());
+        }
+        grant.validate(&workspace_root, task, session_file_path, session_id)?;
+    } else {
+        crate::ci_recovery::refuse_competing_start(task)?;
+    }
     if successor_request_id.is_some() || task_start_claim.is_some() {
         let task = shell_context
             .as_ref()
@@ -310,6 +328,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
             successor_request_id,
             task_start_claim,
             notification_only,
+            recovery_grant,
         },
         shell_context,
         app_handle,
@@ -404,7 +423,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             }
             _ => None,
         };
-        let start_channel = if self.startup.notification_only {
+        let mut start_channel = if self.startup.notification_only {
             None
         } else {
             crate::task_start::Channel::provision(
@@ -416,6 +435,12 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
                 &harness_runtime_root,
             )?
         };
+        if let Some(grant) = self.startup.recovery_grant {
+            start_channel
+                .as_mut()
+                .ok_or("Matching hosted recovery runtime unavailable")?
+                .resume_hosted(grant)?;
+        }
         let retained_session_path = task_created_channel
             .as_ref()
             .map(|c| c.session_path.to_string_lossy().into_owned());
@@ -511,6 +536,18 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         let shell_context = &self.shell_context;
         let workspace_root = &self.workspace_root;
         let session_id = self.session_id;
+        if let Some(grant) = self.startup.recovery_grant {
+            grant.validate(
+                workspace_root,
+                shell_context.as_ref().and_then(|c| c.task_path.as_deref()),
+                session_file_path,
+                session_id,
+            )?;
+        } else {
+            crate::ci_recovery::refuse_competing_start(
+                shell_context.as_ref().and_then(|c| c.task_path.as_deref()),
+            )?;
+        }
         let mut spawn = || {
             let mut child = prepared.command.spawn().map_err(format_pi_spawn_error)?;
             if let Err(error) = resource_lease.record_process_group(child.id()) {
@@ -650,7 +687,7 @@ fn pivan_repositories_root() -> PathBuf {
         .unwrap_or_else(|| pivan_app_support_root().join("repositories"))
 }
 
-fn pivan_worktree_root() -> PathBuf {
+pub(crate) fn pivan_worktree_root() -> PathBuf {
     std::env::var_os("PIVAN_WORKTREE_ROOT")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
@@ -1491,15 +1528,17 @@ impl<R: Runtime, B: BufRead> LiveStream for NativeLiveStream<'_, R, B> {
             return Ok(());
         }
         let channel = self.state.lock().ok().and_then(|sessions| {
-            sessions
-                .get(&self.emitter.sid)
-                .and_then(|handle| handle.start_channel.clone())
+            sessions.get(&self.emitter.sid).and_then(|handle| {
+                handle
+                    .start_channel
+                    .clone()
+                    .map(|channel| (channel, handle.notification.question, handle.child_pid))
+            })
         });
-        if let Some(channel) = channel {
-            channel
-                .lock()
-                .map_err(|error| error.to_string())?
-                .settle(cancelled)?;
+        if let Some((channel, question, owner_pid)) = channel {
+            let mut channel = channel.lock().map_err(|error| error.to_string())?;
+            channel.seal_hosted(cancelled || question, owner_pid);
+            channel.settle(cancelled)?;
         }
         Ok(())
     }

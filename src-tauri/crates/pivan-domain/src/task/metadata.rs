@@ -160,6 +160,27 @@ pub struct KanbanRemoteCiRequest {
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KanbanRemoteCiMergeCoverage {
+    pub feature_request_id: String,
+    pub feature_sha: String,
+    pub feature_branch: String,
+    pub merge_sha: String,
+    pub pr_url: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KanbanRemoteCiCoverage {
+    pub version: u8,
+    pub required_sha: String,
+    pub created_at: String,
+    pub required_checks: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merge: Option<KanbanRemoteCiMergeCoverage>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KanbanRemoteCiRunHistory {
     pub run_id: Option<u64>,
     pub attempt: Option<u64>,
@@ -172,6 +193,8 @@ pub struct KanbanRemoteCiRunHistory {
     pub conclusion: Option<String>,
     pub observed_at: String,
     pub request_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<KanbanRemoteCiCoverage>,
     pub epic_id: String,
     pub task_id: String,
     pub checks: Vec<KanbanRemoteCiCheck>,
@@ -398,6 +421,37 @@ impl KanbanRemoteCi {
                 ));
             }
             validate_remote_ci_checks(&history.checks, &format!("{path}.checks"))?;
+            if let Some(coverage) = &history.coverage {
+                coverage.validate_schema_v1(&format!("{path}.coverage"))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl KanbanRemoteCiCoverage {
+    fn validate_schema_v1(&self, path: &str) -> Result<(), String> {
+        if self.version != 1 || !is_kanban_timestamp(&self.created_at) {
+            return Err(format!("{path}: unsupported coverage version or timestamp"));
+        }
+        require_non_empty(&self.required_sha, &format!("{path}.requiredSha"))?;
+        let mut names = std::collections::BTreeSet::new();
+        for check in &self.required_checks {
+            require_non_empty(check, &format!("{path}.requiredChecks"))?;
+            if !names.insert(check) {
+                return Err(format!("{path}: duplicate required check"));
+            }
+        }
+        if let Some(merge) = &self.merge {
+            for value in [
+                &merge.feature_request_id,
+                &merge.feature_sha,
+                &merge.feature_branch,
+                &merge.merge_sha,
+                &merge.pr_url,
+            ] {
+                require_non_empty(value, &format!("{path}.merge"))?;
+            }
         }
         Ok(())
     }
@@ -797,4 +851,44 @@ pub fn parse_epic_status(content: &str) -> Option<String> {
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
     })
+}
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::KanbanRemoteCi;
+
+    #[test]
+    fn native_workspace_reader_preserves_coverage_and_rejects_unknown_proofs() {
+        let raw = serde_json::json!({"activeRequests":[],"runHistory":[{
+            "runId":2,"attempt":1,"runUrl":null,"repository":{"label":null,"owner":"fixture","name":"repo"},
+            "workflow":{"name":"CI","path":null,"id":null},"branch":"main","headSha":"merge","status":"completed","conclusion":"success",
+            "observedAt":"2026-09-28T10:00:00Z","requestIds":["base"],"epicId":"E9999","taskId":"T0001","checks":[],
+            "coverage":{"version":1,"requiredSha":"merge","createdAt":"2026-09-28T09:00:00Z","requiredChecks":["test"],
+                "merge":{"featureRequestId":"feature","featureSha":"head","featureBranch":"task","mergeSha":"merge","prUrl":"https://github.com/fixture/repo/pull/1"}}
+        }]});
+        let parsed: KanbanRemoteCi = serde_json::from_value(raw.clone()).unwrap();
+        parsed.validate_schema_v1().unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), raw);
+        for (key, value) in [
+            ("version", serde_json::json!(2)),
+            ("requiredSha", serde_json::json!("")),
+            ("createdAt", serde_json::json!("invalid")),
+            ("requiredChecks", serde_json::json!(["test", "test"])),
+        ] {
+            let mut invalid = raw.clone();
+            invalid["runHistory"][0]["coverage"][key] = value;
+            let parsed: KanbanRemoteCi = serde_json::from_value(invalid).unwrap();
+            assert!(parsed.validate_schema_v1().is_err());
+        }
+        let mut unknown = raw.clone();
+        unknown["runHistory"][0]["coverage"]["consent"] = serde_json::json!(true);
+        assert!(serde_json::from_value::<KanbanRemoteCi>(unknown).is_err());
+        let mut legacy = raw;
+        legacy["runHistory"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("coverage");
+        let parsed: KanbanRemoteCi = serde_json::from_value(legacy.clone()).unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), legacy);
+    }
 }

@@ -933,6 +933,18 @@ T0987 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-application/src/task_authority/mod.rs`, `../crates/pivan-application/src/task_authority/publication.rs`, `../crates/pivan-application/src/task_authority/ready.rs`.
 - `../crates/pivan-application/src/task_authority/start.rs`, `../crates/pivan-application/src/task_authority/successor.rs`, `../crates/pivan-application/src/task_authority/tests.rs`.
 
+## Hosted-CI recovery ownership (T1058)
+
+The packaged pure `remote_ci_evidence.py` owns effective provider coverage for
+observer and terminal projection. Native `ci_recovery` owns captured execution
+provenance, durable stop/episode receipts, canonical-snapshot validation, shared
+startup exclusion, exact-history resumption and correlated machine delivery.
+`pivan-domain::ci_recovery` owns pure eligibility/budget and preserved metadata
+projection; its store is an outer adapter. `ci_notifications` retains its separate
+informational-only grant. No observer, frontend event or task Boolean can issue a
+recovery grant. See [hosted recovery](hosted-ci-recovery.md) and the exact ownership
+inventory for persistence, revocation, compatibility and exceptional-flow proof.
+
 ## CI monitoring, local history and retention (T0988)
 
 Static wiring remains the registered `lib.rs` commands → native `ci_monitor_ops`,

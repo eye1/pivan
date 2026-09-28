@@ -6,24 +6,24 @@ export const ACTIVE_REMOTE_CI_MONITOR_INTERVAL_MS = 60 * 1000;
 export function remoteCiActiveRequestKey(workspace: MonitorWorkspace | null | undefined): string {
   if (!workspace) return "";
 
-  return workspace.epics
-    .flatMap((epic) => epic.tasks)
-    .flatMap((task) => task.kanban?.remoteCi?.activeRequests ?? [])
-    .map((request) =>
-      [
-        request.requestId,
-        request.taskId,
-        request.repository.owner,
-        request.repository.name,
-        request.workflow.id ?? request.workflow.path ?? request.workflow.name ?? "workflow",
-        request.kind,
-        request.targetRef,
-        request.requiredSha,
-        request.state,
-      ].join(":"),
-    )
-    .sort()
-    .join("|");
+  // This is a workspace cadence key, not provider evidence or recovery consent.
+  // Restarting on observed status/retirement cancels the native delivery that
+  // produced those facts. Read changed requests on the existing cadence instead.
+  const hasWork = workspace.epics.some((epic) =>
+    epic.tasks.some((task) => {
+      const metadata = task.kanban;
+      if (metadata?.remoteCi?.activeRequests.length) return true;
+      const scheduler = metadata?.scheduler;
+      return Boolean(
+        task.statusText?.includes("In progress") &&
+        metadata?.remoteCi?.runHistory?.length &&
+        scheduler?.runId &&
+        (scheduler.runState === "running" ||
+          (scheduler.runState === "failed" && metadata?.substate === "CI failed")),
+      );
+    }),
+  );
+  return hasWork ? "active" : "";
 }
 
 export function createRemoteCiIdleSnapshot(

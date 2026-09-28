@@ -22,9 +22,12 @@ import argparse
 import json
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from remote_ci_evidence import effective_history, supersedes, failed as history_failed, PENDING
 
 TERMINAL_RUN_STATES = {"succeeded", "needs-operator", "failed", "blocked"}
 DONE_SUBSTATES = {"done evidence pending", "complete", "closed", "done"}
@@ -53,6 +56,7 @@ class Result:
 class CheckRunRef:
     name: str
     run_id: str | None = None
+    attempt: int | None = None
 
 
 @dataclass
@@ -734,6 +738,60 @@ def successful_history_covers_pending_checks(kanban_path: Path, kanban_raw: dict
     return True
 
 
+def effective_pr_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> PrState:
+    """Reconcile rollup lag only with scoped, provider-observed coverage receipts.
+
+    Keep the input/raw history untouched. A failed scheduler still needs native
+    acknowledgment; this projection never restores execution or weakens local gates.
+    """
+    raw = kanban_raw.get("remoteCi") or {}
+    history = raw.get("runHistory") or []
+    current = effective_history(history)
+    epic, task = task_identity_from_path(kanban_path)
+    owner, repo = expected_repository_for_pr(kanban_raw, pr)
+    branch = expected_branch_for_pr(kanban_raw, pr)
+    if not owner or not repo or not branch:
+        return pr
+    failed_names = list(pr.checks_failed)
+    pending_names = list(pr.checks_pending)
+    failed_refs = list(pr.failed_check_runs)
+    pending_refs = list(pr.pending_check_runs)
+    for ref in pr.failed_check_runs + pr.pending_check_runs:
+        originals = [old for old in history if str(old.get("runId")) == ref.run_id
+                     and (ref.attempt is None or ref.attempt == old.get("attempt"))
+                     and history_matches_pr_provenance(old, epic_id=epic, task_id=task,
+                         expected_owner=owner, expected_repo=repo, expected_branch=branch,
+                         expected_head_sha=pr.head_ref_oid)]
+        replacement = next((new for new in current if not history_failed(new)
+                            and any(supersedes(new, old)
+                                    and (new.get("runId") != old.get("runId") or ref.attempt == old.get("attempt"))
+                                    for old in originals)), None)
+        if replacement is None:
+            continue
+        check = next((c for c in replacement.get("checks", []) if c.get("name") == ref.name), None)
+        if check is None:
+            continue
+        pending = str(replacement.get("status")).lower() in PENDING or str(check.get("status")).lower() in PENDING
+        passed = (str(replacement.get("status")).lower() == "completed"
+                  and str(replacement.get("conclusion")).lower() in SUCCESSFUL_CHECK_CONCLUSIONS
+                  and str(check.get("conclusion")).lower() in SUCCESSFUL_CHECK_CONCLUSIONS)
+        if not pending and not passed:
+            continue
+        if ref.name in failed_names:
+            failed_names.remove(ref.name)
+        if ref in failed_refs:
+            failed_refs.remove(ref)
+        if ref.name in pending_names:
+            pending_names.remove(ref.name)
+        if ref in pending_refs:
+            pending_refs.remove(ref)
+        if pending:
+            pending_names.append(ref.name)
+            pending_refs.append(CheckRunRef(ref.name, str(replacement["runId"]), replacement.get("attempt")))
+    return replace(pr, checks_failed=failed_names, checks_pending=pending_names,
+                   failed_check_runs=failed_refs, pending_check_runs=pending_refs)
+
+
 def matching_failed_history_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> list[str]:
     if not pr.pending_check_runs:
         return []
@@ -744,6 +802,7 @@ def matching_failed_history_checks(kanban_path: Path, kanban_raw: dict[str, Any]
     expected_branch = expected_branch_for_pr(kanban_raw, pr)
     if not expected_repo or not expected_branch:
         return []
+    history_items = effective_history(history_items)
     failed: list[str] = []
     for check_ref in pr.pending_check_runs:
         if not check_ref.run_id:
@@ -906,16 +965,20 @@ def parse_pr_item(item: dict[str, Any]) -> PrState:
         status = check.get("status") or check.get("state")
         conclusion_norm = str(conclusion).lower() if conclusion is not None else ""
         status_norm = str(status).lower() if status is not None else ""
-        run_id = parse_actions_run_id(check.get("detailsUrl") or check.get("detailsURL") or check.get("url"))
+        details = check.get("detailsUrl") or check.get("detailsURL") or check.get("url")
+        run_id = parse_actions_run_id(details)
+        attempt_match = re.search(r"/attempts/([1-9][0-9]*)(?:[/?#]|$)", str(details or ""))
+        ref = CheckRunRef(name=name, run_id=run_id,
+                          attempt=int(attempt_match.group(1)) if attempt_match else None)
         if conclusion_norm and conclusion_norm not in SUCCESSFUL_CHECK_CONCLUSIONS:
             pr.checks_failed.append(name)
-            pr.failed_check_runs.append(CheckRunRef(name=name, run_id=run_id))
+            pr.failed_check_runs.append(ref)
         elif status_norm in PENDING_CHECK_STATUSES or (status_norm and status_norm != "completed" and not conclusion_norm):
             pr.checks_pending.append(name)
-            pr.pending_check_runs.append(CheckRunRef(name=name, run_id=run_id))
+            pr.pending_check_runs.append(ref)
         elif not conclusion_norm and not status_norm:
             pr.checks_pending.append(name)
-            pr.pending_check_runs.append(CheckRunRef(name=name, run_id=run_id))
+            pr.pending_check_runs.append(ref)
     return pr
 
 
@@ -939,6 +1002,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
 
     fields, kanban_text = parse_kanban_fields(kanban_path)
     kanban_raw = json.loads(kanban_text) if kanban_text.strip() else {}
+    pr_states = [effective_pr_checks(kanban_path, kanban_raw, pr) for pr in pr_states]
     remote_pending_registered = kanban_has_async_remote_ci_request(kanban_raw) if isinstance(kanban_raw, dict) else False
     checklist_text = checklist_path.read_text()
     all_text = f"{kanban_text}\n{checklist_text}"

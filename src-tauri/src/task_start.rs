@@ -47,6 +47,7 @@ pub(crate) struct Channel {
     completion_enabled: bool,
     continuation: continuation::Continuation,
     recovery: recovery::Recovery,
+    hosted_recovery: Option<crate::ci_recovery::Authority>,
 }
 fn read(path: &Path) -> Result<Value, String> {
     use std::io::Read;
@@ -163,6 +164,20 @@ impl Channel {
         write(&directory.join("start-context.json"), &context)?;
         let continuation = continuation::Continuation::bound(context.task_path.as_deref());
         let recovery = recovery::Recovery::bound(context.task_path.as_deref(), metadata.as_ref());
+        let hosted_recovery = if fresh
+            && read(&runtime.join("hosted-ci-recovery-protocol.json")).ok()
+                == Some(json!({"hostedCiRecovery":1}))
+        {
+            match (task, session, metadata.as_ref()) {
+                (Some(task), Some(session), Some(metadata)) => {
+                    crate::ci_recovery::Authority::capture(workspace, task, rpc, session, metadata)
+                        .ok()
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
         Ok(Some(Self {
             directory,
             context,
@@ -172,6 +187,7 @@ impl Channel {
             completion_enabled: fresh,
             continuation,
             recovery,
+            hosted_recovery,
         }))
     }
 
@@ -184,6 +200,9 @@ impl Channel {
         }
         if message.trim().is_empty() {
             return Ok(());
+        }
+        if let Some(authority) = self.hosted_recovery.take() {
+            authority.revoke()?;
         }
         if self.messages.len() >= 64 {
             // Bound live consent references without making long sessions unsendable.
@@ -393,9 +412,51 @@ impl Channel {
         )
     }
 
+    pub(crate) fn invalidate_disconnected(&mut self) {
+        // A sealed CI-only stop may survive a process/app disconnect. This never
+        // reconstructs a live channel or backfills legacy execution authority.
+        self.invalidated = true;
+        self.recovery.invalidate();
+        self.hosted_recovery = None;
+    }
     pub(crate) fn invalidate(&mut self) {
         self.invalidated = true;
         self.recovery.invalidate();
+        if let Some(authority) = self.hosted_recovery.take() {
+            if let Err(error) = authority.revoke() {
+                eprintln!("Hosted recovery revocation failed: {error}");
+            }
+        }
+    }
+    pub(crate) fn seal_hosted(&self, cancelled: bool, owner_pid: u32) {
+        if !self.invalidated {
+            if let Some(authority) = &self.hosted_recovery {
+                if let Err(error) = authority.seal(cancelled, owner_pid) {
+                    eprintln!("Hosted recovery not admitted: {error}");
+                }
+            }
+        }
+    }
+    pub(crate) fn resume_hosted(
+        &mut self,
+        grant: &crate::ci_recovery::ResumeGrant,
+    ) -> Result<(), String> {
+        let authority = grant.authority();
+        let (task, run, rpc, history) = authority.binding();
+        grant.validate(
+            &self.context.workspace_root,
+            Some(task),
+            Some(history),
+            &self.context.rpc_session_id,
+        )?;
+        self.context.task_path = Some(task.into());
+        self.context.run_id = Some(run.into());
+        self.context.rpc_session_id = rpc.into();
+        self.context.session_path = Some(history.into());
+        // Original execution completion survives; no old operator messages or local-check receipts are backfilled.
+        self.completion_enabled = true;
+        self.hosted_recovery = Some(authority);
+        write(&self.directory.join("start-context.json"), &self.context)
     }
     pub(crate) fn settle(&mut self, cancelled: bool) -> Result<(), String> {
         if cancelled {

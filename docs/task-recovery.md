@@ -6,6 +6,10 @@ finalization. It restores bookkeeping in the **same** native-owned worker after
 fresh required evidence supersedes a particular recorded local failure. It does
 not grant merge, deploy, waiver or Done authority.
 
+Hosted-CI supersession and automatic exact-history recovery have a separate
+[native grant and durable episode contract](hosted-ci-recovery.md). They do not
+reuse local check receipts or operator-message consent.
+
 ## Required-check contract
 
 Before a fresh task Start, its approved execution packet may include

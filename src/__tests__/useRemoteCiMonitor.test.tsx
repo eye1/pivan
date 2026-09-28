@@ -171,6 +171,28 @@ describe("useRemoteCiMonitor", () => {
     expect(unlisten).not.toHaveBeenCalled();
   });
 
+  it("does not cancel native delivery for failed-to-pending observations or request replacement", async () => {
+    const store = createTestStore();
+    store.dispatch(
+      workspaceLoaded(workspaceWithActiveRequests([{ ...activeRequest, state: "failed" }])),
+    );
+    const { unmount } = renderHookWithProviders(() => useRemoteCiMonitor(), { store });
+    await flush();
+    for (const request of [
+      activeRequest,
+      { ...activeRequest, requestId: "replacement", requiredSha: "new-head" },
+    ]) {
+      act(() => {
+        store.dispatch(workspaceLoaded(workspaceWithActiveRequests([request])));
+      });
+      await flush();
+      expect(mockStartRemoteCiMonitorScheduler).toHaveBeenCalledTimes(1);
+      expect(mockStopRemoteCiMonitorScheduler).not.toHaveBeenCalled();
+    }
+    unmount();
+    expect(mockStopRemoteCiMonitorScheduler).toHaveBeenCalledTimes(1);
+  });
+
   it("dispatches remote CI snapshots into monitor state", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspaceWithActiveRequests()));

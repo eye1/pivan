@@ -420,7 +420,11 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     }
   }
   async function resume({ task }: { task: TaskSummary }) {
+    let claimToken: string | undefined;
+    let launchAttempted = false;
     try {
+      // Manual Resume and native hosted recovery share one exclusive task claim.
+      claimToken = await kanbanStartClaim(task.path);
       const scheduler = task.kanban?.scheduler;
       if (!scheduler?.runId || !scheduler.piSession) {
         throw new Error("Task has no recorded Kanban scheduler session to resume.");
@@ -456,6 +460,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const resumeInput = "resume work";
 
       facts.connecting(rpcSessionId);
+      launchAttempted = true;
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
         sessionContext: buildTaskPiRpcShellContext(task),
       });
@@ -529,11 +534,16 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         traceContent: built.traceContent,
       });
       await facts.refreshWorkspace();
+      await kanbanStartClaim(task.path, claimToken);
+      claimToken = undefined;
       facts.error(null);
     } catch (error) {
       const message = formatError(error, "resume Kanban task run");
       facts.error(message);
       throw message;
+    } finally {
+      // An uncertain spawn/switch retains exclusion, not an automatic second worker.
+      if (claimToken && !launchAttempted) await kanbanStartClaim(task.path, claimToken);
     }
   }
   return { start, resume };

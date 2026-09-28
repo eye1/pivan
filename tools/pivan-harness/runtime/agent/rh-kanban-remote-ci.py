@@ -310,7 +310,8 @@ def repository_equal(left: dict[str, Any] | None, right: dict[str, Any] | None) 
 def workflow_equal(left: dict[str, Any] | None, right: dict[str, Any] | None) -> bool:
     if not isinstance(left, dict) or not isinstance(right, dict):
         return False
-    return any(left.get(key) and left.get(key) == right.get(key) for key in ("path", "name", "id"))
+    return (any(left.get(key) and left.get(key) == right.get(key) for key in ("path", "name", "id"))
+            and all(not left.get(key) or not right.get(key) or left[key] == right[key] for key in ("path", "name", "id")))
 
 
 def pull_request_equal(left: dict[str, Any] | None, right: dict[str, Any] | None) -> bool:
@@ -393,18 +394,43 @@ def success_history_supersedes_feature(metadata: dict[str, Any], feature: dict[s
 def remove_superseded_feature_requests(
     metadata: dict[str, Any], active: list[Any], history: list[dict[str, Any]] | None = None
 ) -> tuple[list[Any], int]:
-    base_requests = [request for request in active if isinstance(request, dict) and request.get("kind") == "base"]
+    from remote_ci_evidence import effective_history, failed
+    current = effective_history(history or [])
     filtered: list[Any] = []
     removed = 0
     for request in active:
+        covered = False
         if isinstance(request, dict) and request.get("kind") == "feature":
-            if any(feature_superseded_by_base(request, base) for base in base_requests):
-                removed += 1
-                continue
-            if history is not None and success_history_supersedes_feature(metadata, request, history):
-                removed += 1
-                continue
-        filtered.append(request)
+            has_failure = request.get("state") == "failed" or failed(request.get("lastObservation") or {}) or any(
+                failed(row) and row.get("epicId") == request.get("epicId") and row.get("taskId") == request.get("taskId")
+                and repository_equal(row.get("repository"), request.get("repository"))
+                and workflow_equal(row.get("workflow"), request.get("workflow"))
+                and (request.get("requestId") in (row.get("requestIds") or []) or row.get("branch") == request_target_branch(request))
+                for row in current)
+            # Preserve existing enrollment/retirement behavior when there is no
+            # failure to suppress. A registered base request remains pending,
+            # never provider-confirmed success or recovery authority.
+            covered = not has_failure and (
+                any(isinstance(base, dict) and feature_superseded_by_base(request, base) for base in active)
+                or success_history_supersedes_feature(metadata, request, history or []))
+            for row in [] if covered else current:
+                coverage = row.get("coverage") or {}
+                merge = coverage.get("merge") or {}
+                covered = bool(merge.get("featureRequestId") == request.get("requestId")
+                    and merge.get("featureSha") == request.get("requiredSha")
+                    and merge.get("featureBranch") == request_target_branch(request)
+                    and row.get("epicId") == request.get("epicId") and row.get("taskId") == request.get("taskId")
+                    and repository_equal(row.get("repository"), request.get("repository"))
+                    and workflow_equal(row.get("workflow"), request.get("workflow"))
+                    and set(request.get("requiredChecks") or []).issubset({c.get("name") for c in row.get("checks", [])})
+                    and (run_pending(row) or run_terminal_success(row))
+                    and not any(str(c.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS for c in row.get("checks", [])))
+                if covered:
+                    break
+        if covered:
+            removed += 1
+        else:
+            filtered.append(request)
     return filtered, removed
 
 
@@ -514,10 +540,10 @@ def run_branch(run: dict[str, Any]) -> str | None:
     return first_nonempty(run.get("headBranch"), run.get("branch"))
 
 
-def run_sort_key(run: dict[str, Any]) -> tuple[str, str, int]:
-    updated_at = first_nonempty(run.get("updatedAt"), run.get("updated_at")) or ""
+def run_sort_key(run: dict[str, Any]) -> tuple[str, int, int]:
+    # Completion/update order can put a cancelled predecessor after its replacement.
     created_at = first_nonempty(run.get("createdAt"), run.get("created_at")) or ""
-    return (str(updated_at or created_at), str(created_at), run_id(run) or -1)
+    return (str(created_at), run_id(run) or -1, run.get("attempt") or 0)
 
 
 def run_terminal_success(run: dict[str, Any]) -> bool:
@@ -612,13 +638,12 @@ def request_target_branch(request: dict[str, Any]) -> str | None:
 
 def feature_run_covers_required(request: dict[str, Any], run: dict[str, Any], head_sha: str | None) -> bool:
     required_sha = request["requiredSha"]
+    target_branch = request_target_branch(request)
+    if not target_branch or run_branch(run) != target_branch:
+        return False
     if head_sha == required_sha:
         return True
-    if not head_sha or not run_terminal_success(run):
-        return False
-    target_branch = request_target_branch(request)
-    branch = run_branch(run)
-    if not target_branch or branch != target_branch:
+    if not head_sha:
         return False
     return base_sha_covered(request["repository"], required_sha, head_sha)
 
@@ -657,10 +682,10 @@ def history_from_observation(request: dict[str, Any], observation: dict[str, Any
 
 
 def dedupe_history(history: list[dict[str, Any]], entry: dict[str, Any], cap: int = 20) -> list[dict[str, Any]]:
-    key = (entry.get("runId"), tuple(entry.get("requestIds") or []), entry.get("conclusion"), entry.get("status"))
+    key = (entry.get("runId"), entry.get("attempt"), tuple(entry.get("requestIds") or []), entry.get("conclusion"), entry.get("status"))
     retained = []
     for item in history:
-        item_key = (item.get("runId"), tuple(item.get("requestIds") or []), item.get("conclusion"), item.get("status"))
+        item_key = (item.get("runId"), item.get("attempt"), tuple(item.get("requestIds") or []), item.get("conclusion"), item.get("status"))
         if item_key != key:
             retained.append(item)
     retained.append(entry)
@@ -690,22 +715,27 @@ def candidate_runs(request: dict[str, Any]) -> list[dict[str, Any]]:
         "--workflow", workflow,
         "--branch", request["targetBranch"] or request["targetRef"].rsplit("/", 1)[-1],
         "--limit", "20",
-        "--json", "databaseId,url,headSha,headBranch,status,conclusion,workflowName,name,displayTitle,createdAt,updatedAt",
+        "--json", "databaseId,url,headSha,headBranch,status,conclusion,workflowName,name,displayTitle,createdAt,updatedAt,attempt",
     ]
     data = gh_json(args)
     return sorted(data, key=run_sort_key, reverse=True) if isinstance(data, list) else []
 
 
-def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None, dict[str, Any] | None]:
-    # Returns action: success-cleared | retained | unchanged, updated request, optional history.
+def observe_request(request: dict[str, Any], *, history_out=None, previous=None) -> tuple[str, dict[str, Any] | None, dict[str, Any] | None]:
+    # Provider-scoped raw history and effective coverage have separate ownership.
+    from remote_ci_evidence import effective_history, failed
     runs = candidate_runs(request)
-    pending_observation = None
-    failure_observation = None
+    observations = []
     coverage_errors = []
     for run in runs:
         if not isinstance(run, dict):
             continue
         head_sha = run_head_sha(run)
+        if run_branch(run) != request_target_branch(request):
+            continue
+        expected_name = request["workflow"].get("name")
+        if expected_name and run.get("workflowName") and run["workflowName"] != expected_name:
+            continue
         try:
             if request["kind"] == "feature":
                 covered = feature_run_covers_required(request, run, head_sha)
@@ -723,28 +753,39 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
             and head_sha
             and head_sha != request.get("requiredSha")
         )
-        if required_checks_passed(
-            checks,
-            request.get("requiredChecks") or [],
-            run,
-            allow_missing_required_checks=allow_missing_required_checks,
-        ):
-            observation = observation_from_run(request, run, checks)
-            return "success-cleared", None, history_from_observation(request, observation)
-        if run_terminal_failure(run):
-            failure_observation = observation_from_run(request, run, checks)
-            break
-        if run_pending(run):
-            pending_observation = observation_from_run(request, run, checks)
+        observation = observation_from_run(request, run, checks)
+        entry = history_from_observation(request, observation)
+        entry["attempt"] = run.get("attempt") if isinstance(run.get("attempt"), int) else None
+        created = first_nonempty(run.get("createdAt"), run.get("created_at"))
+        if created:
+            entry["coverage"] = {"version": 1, "requiredSha": request["requiredSha"],
+                                 "createdAt": created, "requiredChecks": request.get("requiredChecks") or []}
+        passed = required_checks_passed(checks, request.get("requiredChecks") or [], run,
+                                        allow_missing_required_checks=allow_missing_required_checks)
+        observations.append((entry, observation, passed))
     updated = dict(request)
-    if failure_observation is not None:
-        updated["state"] = "failed"
-        updated["lastObservation"] = failure_observation
-        return "retained", updated, history_from_observation(request, failure_observation)
-    if pending_observation is not None:
-        updated["state"] = "pending"
-        updated["lastObservation"] = pending_observation
-        return ("unchanged" if updated == request else "retained"), updated, None
+    if observations:
+        fresh_entries = [item[0] for item in observations]
+        prior = [row for row in previous or [] if request["requestId"] in (row.get("requestIds") or [])]
+        current = effective_history([item[0] for item in observations] + prior)
+        # Do not regress a completed attempt to pending after a stale provider list.
+        for row in prior:
+            if row in current and not any(item[0] == row for item in observations):
+                passed = required_checks_passed(row.get("checks") or [], request.get("requiredChecks") or [], row)
+                observations.append((row, {key: row.get(key) for key in ("runId", "runUrl", "branch", "headSha", "status", "conclusion", "observedAt", "checks")} | {"error": None}, passed))
+        # Failure wins only when it remains independently current. Missing coverage
+        # cannot clear a failure; pending is never a fabricated successful result.
+        chosen = next((item for item in observations if item[0] in current and failed(item[0])), None)
+        if chosen is None:
+            chosen = next((item for item in observations if item[0] in current), None)
+        entry, observation, passed = chosen
+        if history_out is not None:
+            history_out.extend(fresh_entries)
+        if passed:
+            return "success-cleared", None, entry
+        updated["state"] = "failed" if failed(entry) else "pending"
+        updated["lastObservation"] = observation
+        return "retained", updated, entry
     if coverage_errors:
         updated["state"] = "unavailable"
         updated["lastObservation"] = {
@@ -777,6 +818,36 @@ def pr_view_for_request(request: dict[str, Any]) -> dict[str, Any]:
         "--json",
         "number,url,state,mergedAt,mergeCommit,headRefName,baseRefName,headRefOid,isDraft,reviewDecision,statusCheckRollup",
     ])
+
+
+def merge_coverage_receipt(base: dict[str, Any], active: list[dict[str, Any]], history=None) -> dict[str, str] | None:
+    features = [feature for feature in active if feature_superseded_by_base(feature, base)]
+    # Retired feature requests leave raw history. Reconstruct only the source
+    # contract needed for an authoritative provider PR head/merge comparison.
+    for row in history or []:
+        coverage = row.get("coverage") or {}
+        if (coverage.get("version") == 1 and row.get("epicId") == base.get("epicId")
+                and row.get("taskId") == base.get("taskId")
+                and repository_equal(row.get("repository"), base.get("repository"))
+                and workflow_equal(row.get("workflow"), base.get("workflow"))
+                and row.get("branch") and row["branch"] != request_target_branch(base)):
+            for request_id in row.get("requestIds") or []:
+                features.append({"requestId": request_id, "requiredSha": coverage.get("requiredSha"), "targetBranch": row["branch"]})
+    if not features:
+        return None
+    pr = pr_view_for_request(base)
+    if (str(pr.get("state") or "").lower() != "merged"
+            or merge_commit_sha(pr) != base.get("requiredSha")
+            or pr.get("baseRefName") != request_target_branch(base)
+            or not pull_request_equal(base.get("pullRequest"), pr)):
+        return None
+    for feature in features:
+        if (pr.get("headRefName") == request_target_branch(feature)
+                and pr.get("headRefOid") == feature.get("requiredSha")):
+            return {"featureRequestId": feature["requestId"], "featureSha": feature["requiredSha"],
+                    "featureBranch": request_target_branch(feature), "mergeSha": base["requiredSha"],
+                    "prUrl": pr["url"]}
+    return None
 
 
 def pr_check_summary(item: dict[str, Any]) -> tuple[list[str], list[str]]:
@@ -1099,6 +1170,8 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
             raise RuntimeError("stale delegation: request missing, duplicated, or head changed; observe again")
     active = []
     history = remote_ci.get("runHistory") if isinstance(remote_ci.get("runHistory"), list) else []
+    original_history = list(history)
+    fresh_history = []
     source_active, superseded = remove_superseded_feature_requests(metadata, remote_ci["activeRequests"], history)
     resolved = superseded
     for request in source_active:
@@ -1117,7 +1190,17 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
                     base_request = updated
                     updated = None
             else:
-                action, updated, entry = observe_request(request)
+                observed_history = []
+                action, updated, entry = observe_request(request, history_out=observed_history, previous=history)
+                if request.get("kind") == "base" and observed_history:
+                    receipt = merge_coverage_receipt(request, source_active, history)
+                    if receipt:
+                        for row in observed_history:
+                            if "coverage" in row:
+                                row["coverage"]["merge"] = receipt
+                fresh_history.extend(observed_history)
+                for observed_entry in observed_history:
+                    history = dedupe_history(history, observed_entry)
         except RuntimeError as exc:
             updated = dict(request)
             delegated = is_delegated_request(request)
@@ -1148,6 +1231,8 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
             continue
         assert updated is not None
         active.append(updated)
+    active, newly_covered = remove_superseded_feature_requests(metadata, active, history)
+    resolved += newly_covered
     remote_ci["activeRequests"] = active
     remote_ci["runHistory"] = history
     failed = sum(isinstance(item, dict) and item.get("state") == "failed" for item in active)
@@ -1155,7 +1240,21 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
     merge_pending = sum(isinstance(item, dict) and item.get("state") == "merge-pending" for item in active)
     validator.validate(metadata, profile="active")
     changed = atomic_write_if_changed(path, original, metadata)
-    return {"path": str(path), "changed": changed, "active": len(active), "resolved": resolved, "failed": failed, "unavailable": unavailable, "mergePending": merge_pending}
+    from remote_ci_evidence import effective_history, supersedes, failed as is_failed
+    current = effective_history(fresh_history)
+    recovery_evidence = []
+    for old in original_history:
+        if not is_failed(old):
+            continue
+        replacements = [row for row in current if supersedes(row, old)]
+        exact = [row for row in current if all(row.get(key) == old.get(key) for key in
+                 ("runId", "attempt", "repository", "workflow", "branch", "headSha", "requestIds", "epicId", "taskId"))]
+        for row in replacements or exact:
+            recovery_evidence.append({"original": old, "effective": row,
+                                      "decision": "failure" if is_failed(row) else "pending" if run_pending(row) else "success" if run_terminal_success(row) else "unknown"})
+    return {"path": str(path), "changed": changed, "active": len(active), "resolved": resolved, "failed": failed, "unavailable": unavailable, "mergePending": merge_pending,
+            "recoveryEvidence": recovery_evidence,
+            "runHistory": history, "effectiveHistory": effective_history(history)}
 
 
 def observe_workspace_result(root: Path, *, allow_merge: bool = True) -> dict[str, Any]:

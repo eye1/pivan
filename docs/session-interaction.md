@@ -44,6 +44,15 @@ UI, workflow and transport contracts remain covered. This is the operator-approv
 frontend correction accompanying the behavior-preserving Rust auth extraction;
 it does not change native prompt matching or credential semantics.
 
+## Hosted-CI recovery sessions (T1058)
+
+A separately admitted native recovery can reuse the original quiet worker or
+resume its exact preserved history under shared startup exclusion. It publishes
+session facts without navigating and never manufactures operator-message consent.
+Manual Resume shares exclusion; known live or uncertain owners prevent duplicates.
+This is distinct from notification readiness below. See the
+[hosted recovery contract](hosted-ci-recovery.md) for grants, deadlines and refusals.
+
 ## Remote CI notification readiness (T1041)
 
 In the exact implementation session, `/ci-notifications-ready` explicitly asserts

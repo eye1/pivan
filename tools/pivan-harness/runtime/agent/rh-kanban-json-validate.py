@@ -188,7 +188,24 @@ def validate(
                 remote_ci_observation(req["lastObservation"], f"{path}.lastObservation")
         for index, history in enumerate(item["runHistory"]):
             path = f"remoteCi.runHistory[{index}]"
-            run = exact_object(history, {"runId", "attempt", "runUrl", "repository", "workflow", "branch", "headSha", "status", "conclusion", "observedAt", "requestIds", "epicId", "taskId", "checks"}, path)
+            run = exact_object(history, {"runId", "attempt", "runUrl", "repository", "workflow", "branch", "headSha", "status", "conclusion", "observedAt", "requestIds", "epicId", "taskId", "checks"} | ({"coverage"} if isinstance(history, dict) and "coverage" in history else set()), path)
+            if "coverage" in run:
+                coverage_value = run["coverage"]
+                keys = {"version", "requiredSha", "createdAt", "requiredChecks"}
+                if isinstance(coverage_value, dict) and "merge" in coverage_value:
+                    keys.add("merge")
+                coverage = exact_object(coverage_value, keys, f"{path}.coverage")
+                if type(coverage["version"]) is not int or coverage["version"] != 1:
+                    raise ValidationError(f"{path}.coverage version must be 1")
+                non_empty_string(coverage["requiredSha"], f"{path}.coverage.requiredSha")
+                nullable_timestamp(coverage["createdAt"], f"{path}.coverage.createdAt")
+                if coverage["createdAt"] is None:
+                    raise ValidationError(f"{path}.coverage.createdAt is required")
+                string_array(coverage["requiredChecks"], f"{path}.coverage.requiredChecks")
+                if "merge" in coverage:
+                    merge = exact_object(coverage["merge"], {"featureRequestId", "featureSha", "featureBranch", "mergeSha", "prUrl"}, f"{path}.coverage.merge")
+                    for key, value in merge.items():
+                        non_empty_string(value, f"{path}.coverage.merge.{key}")
             nullable_non_negative_int(run["runId"], f"{path}.runId")
             nullable_non_negative_int(run["attempt"], f"{path}.attempt")
             for key in ("runUrl", "branch", "headSha", "status", "conclusion"):
