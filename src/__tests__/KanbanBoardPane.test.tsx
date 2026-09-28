@@ -2080,7 +2080,14 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByLabelText("Repository PR and CI evidence").textContent).toContain(
       " · review open · CI green",
     );
-    expect(within(detail).getByText(/needs operator review/)).toBeDefined();
+    expect(
+      within(within(detail).getByLabelText("Current blockers and gates")).getByText(
+        /needs operator review/,
+      ),
+    ).toBeDefined();
+    expect(within(detail).getByLabelText("Raw policy diagnostics")).toHaveTextContent(
+      /needs operator review/,
+    );
     expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
   });
 
@@ -2161,8 +2168,12 @@ describe("KanbanBoardPane", () => {
 
     expect(within(detail).getByText("🔴 Blocked")).toBeDefined();
     expect(within(detail).getAllByText("blocked").length).toBeGreaterThan(0);
-    expect(within(detail).getByText(/Task lifecycle status is not dispatchable/)).toBeDefined();
-    expect(within(detail).getByText(/needs operator review/)).toBeDefined();
+    const blockers = within(detail).getByLabelText("Current blockers and gates");
+    expect(within(blockers).getByText(/Task lifecycle status is not dispatchable/)).toBeDefined();
+    expect(within(blockers).getByText(/needs operator review/)).toBeDefined();
+    expect(within(detail).getByLabelText("Raw policy diagnostics")).toHaveTextContent(
+      /Task lifecycle status is not dispatchable/,
+    );
     expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
 
     fireEvent.click(within(detail).getByRole("button", { name: "Resume task run" }));
@@ -2365,7 +2376,9 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByLabelText("Current blockers and gates")).toBeNull();
     expect(within(detail).queryByText("Workflow run workflow-1 is already active.")).toBeNull();
     expect(
-      within(detail).getByText("No explicit blocker or operator gate is recorded."),
+      within(detail).getByText(
+        "No current-action blocker identified by this presentation. Conditional restrictions and raw diagnostics may still apply; this is not Start, Resume, merge or close permission.",
+      ),
     ).toBeDefined();
     expect(within(detail).queryByRole("button", { name: "Record success" })).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Record failure" })).toBeNull();
@@ -2457,9 +2470,12 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText("ahead 1")).toBeNull();
     expect(within(detail).queryByText(/Read-only: push, merge, deploy/)).toBeNull();
     const blockers = within(detail).getByLabelText("Current blockers and gates");
-    expect(within(blockers).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(blockers).getAllByRole("listitem")).toHaveLength(2);
     expect(blockers.textContent).toContain(
       "Review/PR lane requires A3 end-to-end autonomy or guided operator control.",
+    );
+    expect(blockers.textContent).toContain(
+      "Recorded execution hold: execution state unavailable (substate: Needs operator)",
     );
     expect(blockers.textContent).not.toContain("Dirty working tree");
     expect(blockers.textContent).not.toContain("Recorded feature branch");

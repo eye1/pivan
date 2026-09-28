@@ -119,8 +119,9 @@ settlement authority. This reduces the reasoning boundary, not runtime cost.
   hydrate; preserves original errors. Caller/reducer retains loading/release settlement.
 - `state/`: original session slice and selectors, moved without state/schema changes.
 - `adapters/piAuth.ts`: unchanged native names/payloads; inward types in `domain/authTypes`.
-  `adapters/piImageAttachments.ts` remains effectful clipboard/native preparation, not
-  mislabeled pure policy.
+  Clipboard/native image preparation is shared with Create task through platform-owned
+  `services/piImageAttachments.ts` (T1061), not a private feature import or pure policy.
+  Chat retains its existing send-attempt ownership and cleanup.
 - `shared/piActivity.ts`, `piRpcActivityLog.ts`, `pi.ts`, `piModel.ts`,
   `piSessionStatus.ts`, `pendingToolElapsed.ts`: actual event/launch/cockpit/interaction
   shared contracts. Pure type-only consumers no longer import the Redux slice.

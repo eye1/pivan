@@ -1044,9 +1044,13 @@ describe("TaskCockpitPane — with data", () => {
     expect(detail.textContent).not.toContain("Deploy target");
     expect(detail.textContent).not.toContain("Target confidence");
     const blockers = within(detail).getByLabelText("Current blockers and gates");
-    expect(within(blockers).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(blockers).getAllByRole("listitem")).toHaveLength(2);
     expect(blockers.textContent).toContain(
       "Workflow run workflow-20260620-0900 needs operator review.",
+    );
+    expect(blockers.textContent).toContain("Recorded execution hold: needs-operator");
+    expect(within(detail).getByLabelText("Lane explanation").textContent).toContain(
+      "Execution state: needs-operator",
     );
     expect(blockers.textContent).not.toContain("Recorded feature branch differs");
     const workspaceContext = within(detail).getByLabelText("Workspace context indicators");

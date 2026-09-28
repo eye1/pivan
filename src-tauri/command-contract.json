@@ -98,6 +98,7 @@
   "pi_rpc_list_sessions_snapshot": ["query"],
   "pi_rpc_create_temp_image_attachment": ["name", "mime_type", "data_base64"],
   "pi_rpc_delete_temp_image_attachment": ["temp_path"],
+  "pi_rpc_prepare_guided_images": ["session_id", "images", "state"],
   "pi_rpc_send_input": ["session_id", "message", "images", "operator_input", "state"],
   "pi_rpc_send_answer": ["session_id", "question_id", "value", "state"],
   "pi_rpc_send_abort": ["session_id", "state"],
