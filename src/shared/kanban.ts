@@ -103,6 +103,19 @@ export type KanbanRemoteCiRequest = {
 };
 
 export type KanbanRemoteCiRunHistory = {
+  coverage?: {
+    version: 1;
+    requiredSha: string;
+    createdAt: string;
+    requiredChecks: string[];
+    merge?: {
+      featureRequestId: string;
+      featureSha: string;
+      featureBranch: string;
+      mergeSha: string;
+      prUrl: string;
+    };
+  };
   runId: number | null;
   attempt: number | null;
   runUrl: string | null;

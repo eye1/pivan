@@ -412,12 +412,55 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
   });
   const runHistory = item.runHistory.map((entry, index) => {
     const history = record(entry, `${path}.runHistory[${index}]`);
-    exactKeys(history, REMOTE_CI_HISTORY_KEYS, `${path}.runHistory[${index}]`);
+    exactKeys(
+      history,
+      history.coverage === undefined
+        ? REMOTE_CI_HISTORY_KEYS
+        : [...REMOTE_CI_HISTORY_KEYS, "coverage"],
+      `${path}.runHistory[${index}]`,
+    );
+    let coverage;
+    if (history.coverage !== undefined) {
+      const receipt = record(history.coverage, `${path}.runHistory[${index}].coverage`);
+      const coverageKeys = ["version", "requiredSha", "createdAt", "requiredChecks"];
+      exactKeys(
+        receipt,
+        receipt.merge === undefined ? coverageKeys : [...coverageKeys, "merge"],
+        "coverage",
+      );
+      let merge;
+      if (receipt.merge !== undefined) {
+        const value = record(receipt.merge, "coverage.merge");
+        exactKeys(
+          value,
+          ["featureRequestId", "featureSha", "featureBranch", "mergeSha", "prUrl"],
+          "coverage.merge",
+        );
+        merge = {
+          featureRequestId: typedString(value.featureRequestId, "coverage.merge.featureRequestId"),
+          featureSha: typedString(value.featureSha, "coverage.merge.featureSha"),
+          featureBranch: typedString(value.featureBranch, "coverage.merge.featureBranch"),
+          mergeSha: typedString(value.mergeSha, "coverage.merge.mergeSha"),
+          prUrl: typedString(value.prUrl, "coverage.merge.prUrl"),
+        };
+      }
+      if (receipt.version !== 1) throw new Error("Unsupported remote CI coverage receipt.");
+      const createdAt = timestamp(receipt.createdAt, "coverage.createdAt");
+      if (!createdAt) throw new Error("Coverage requires provider creation time.");
+      coverage = {
+        version: 1 as const,
+        ...(merge ? { merge } : {}),
+        requiredSha: typedString(receipt.requiredSha, "coverage.requiredSha"),
+        createdAt,
+        requiredChecks: strings(receipt.requiredChecks, "coverage.requiredChecks"),
+      };
+    }
     if (!Array.isArray(history.requestIds))
       throw new Error(`${path}.runHistory[${index}].requestIds must be an array.`);
     if (!Array.isArray(history.checks))
       throw new Error(`${path}.runHistory[${index}].checks must be an array.`);
     return {
+      ...(coverage ? { coverage } : {}),
       runId: nullableNumber(history.runId, `${path}.runHistory[${index}].runId`),
       attempt: nullableNumber(history.attempt, `${path}.runHistory[${index}].attempt`),
       runUrl: nullableString(history.runUrl, `${path}.runHistory[${index}].runUrl`),

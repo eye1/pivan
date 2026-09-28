@@ -2,6 +2,7 @@
 mod app_operations;
 mod ci_monitor_ops;
 mod ci_notifications;
+mod ci_recovery;
 mod dev_bridge;
 mod dev_process_ops;
 mod diagnostic_probe;

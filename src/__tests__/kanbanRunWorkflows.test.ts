@@ -225,6 +225,19 @@ describe("Kanban Start/Resume application contracts", () => {
     expect(f.events.indexOf("thinking")).toBeGreaterThan(f.events.indexOf("readModel"));
     expect(f.events.indexOf("input")).toBeGreaterThan(f.events.indexOf("thinking"));
   });
+  it("Resume refuses a competing native claim before launching or writing", async () => {
+    const f = fixture("claim:2");
+    await f.workflow.start({ task: f.task });
+    const before = f.files.get(`${f.task.path}/kanban.json`);
+    f.events.length = 0;
+    await expect(
+      f.workflow.resume({ task: { ...f.task, kanban: f.metadata() } }),
+    ).rejects.toContain("claim:2");
+    expect(f.events).toEqual(expect.arrayContaining(["claim"]));
+    expect(f.events).not.toContain("launch");
+    expect(f.events).not.toContain("input");
+    expect(f.files.get(`${f.task.path}/kanban.json`)).toBe(before);
+  });
   it("names only an unnamed Resume and waits for confirmation before publishing or input", async () => {
     const f = fixture();
     await f.workflow.start({ task: f.task });

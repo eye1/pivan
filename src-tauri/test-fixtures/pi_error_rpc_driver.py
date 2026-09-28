@@ -96,7 +96,14 @@ def rpc():
             emit({"type": "tool_execution_start", "toolCallId": "fixture-tool", "toolName": "bash", "args": {"command": "fixture-only; no subprocess"}})
             emit({"type": "tool_execution_update", "toolCallId": "fixture-tool", "toolName": "bash", "args": {}, "partialResult": {"content": [{"type": "text", "text": "streamed fixture output"}]}})
             emit({"type": "tool_execution_end", "toolCallId": "fixture-tool", "toolName": "bash", "isError": False, "result": {"content": [{"type": "text", "text": "fixture complete"}]}})
-        if message.startswith("Remote CI failure notification"):
+        if message == "ci-stop":
+            task = Path(os.environ["PIVAN_CI_RECOVERY_FIXTURE_TASK"])
+            import subprocess
+            transition = Path(__file__).resolve().parents[2] / "tools/pivan-harness/runtime/agent/kanban_transition.py"
+            subprocess.run([sys.executable, str(transition), str(task / "kanban.json"),
+                            "--phase", "ci-failed", "--next-action", "Await separately admitted native hosted recovery",
+                            "--evidence", "Current hosted CI failed"], check=True, stdout=sys.stderr)
+        if message == "ci-stop" or message.startswith(("Remote CI failure notification", "Native hosted-CI recovery")):
             attempt = assistant()
             emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
             state["active"] = False
