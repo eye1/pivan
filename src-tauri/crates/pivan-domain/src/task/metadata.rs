@@ -457,46 +457,6 @@ impl KanbanRemoteCiCoverage {
     }
 }
 
-#[cfg(test)]
-mod coverage_tests {
-    use super::KanbanRemoteCi;
-
-    #[test]
-    fn native_workspace_reader_preserves_coverage_and_rejects_unknown_proofs() {
-        let raw = serde_json::json!({"activeRequests":[],"runHistory":[{
-            "runId":2,"attempt":1,"runUrl":null,"repository":{"label":null,"owner":"fixture","name":"repo"},
-            "workflow":{"name":"CI","path":null,"id":null},"branch":"main","headSha":"merge","status":"completed","conclusion":"success",
-            "observedAt":"2026-09-28T10:00:00Z","requestIds":["base"],"epicId":"E9999","taskId":"T0001","checks":[],
-            "coverage":{"version":1,"requiredSha":"merge","createdAt":"2026-09-28T09:00:00Z","requiredChecks":["test"],
-                "merge":{"featureRequestId":"feature","featureSha":"head","featureBranch":"task","mergeSha":"merge","prUrl":"https://github.com/fixture/repo/pull/1"}}
-        }]});
-        let parsed: KanbanRemoteCi = serde_json::from_value(raw.clone()).unwrap();
-        parsed.validate_schema_v1().unwrap();
-        assert_eq!(serde_json::to_value(parsed).unwrap(), raw);
-        for (key, value) in [
-            ("version", serde_json::json!(2)),
-            ("requiredSha", serde_json::json!("")),
-            ("createdAt", serde_json::json!("invalid")),
-            ("requiredChecks", serde_json::json!(["test", "test"])),
-        ] {
-            let mut invalid = raw.clone();
-            invalid["runHistory"][0]["coverage"][key] = value;
-            let parsed: KanbanRemoteCi = serde_json::from_value(invalid).unwrap();
-            assert!(parsed.validate_schema_v1().is_err());
-        }
-        let mut unknown = raw.clone();
-        unknown["runHistory"][0]["coverage"]["consent"] = serde_json::json!(true);
-        assert!(serde_json::from_value::<KanbanRemoteCi>(unknown).is_err());
-        let mut legacy = raw;
-        legacy["runHistory"][0]
-            .as_object_mut()
-            .unwrap()
-            .remove("coverage");
-        let parsed: KanbanRemoteCi = serde_json::from_value(legacy.clone()).unwrap();
-        assert_eq!(serde_json::to_value(parsed).unwrap(), legacy);
-    }
-}
-
 fn require_non_empty(value: &str, path: &str) -> Result<(), String> {
     if value.trim().is_empty() {
         Err(format!("{path} is empty"))
@@ -891,4 +851,44 @@ pub fn parse_epic_status(content: &str) -> Option<String> {
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
     })
+}
+
+#[cfg(test)]
+mod coverage_tests {
+    use super::KanbanRemoteCi;
+
+    #[test]
+    fn native_workspace_reader_preserves_coverage_and_rejects_unknown_proofs() {
+        let raw = serde_json::json!({"activeRequests":[],"runHistory":[{
+            "runId":2,"attempt":1,"runUrl":null,"repository":{"label":null,"owner":"fixture","name":"repo"},
+            "workflow":{"name":"CI","path":null,"id":null},"branch":"main","headSha":"merge","status":"completed","conclusion":"success",
+            "observedAt":"2026-09-28T10:00:00Z","requestIds":["base"],"epicId":"E9999","taskId":"T0001","checks":[],
+            "coverage":{"version":1,"requiredSha":"merge","createdAt":"2026-09-28T09:00:00Z","requiredChecks":["test"],
+                "merge":{"featureRequestId":"feature","featureSha":"head","featureBranch":"task","mergeSha":"merge","prUrl":"https://github.com/fixture/repo/pull/1"}}
+        }]});
+        let parsed: KanbanRemoteCi = serde_json::from_value(raw.clone()).unwrap();
+        parsed.validate_schema_v1().unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), raw);
+        for (key, value) in [
+            ("version", serde_json::json!(2)),
+            ("requiredSha", serde_json::json!("")),
+            ("createdAt", serde_json::json!("invalid")),
+            ("requiredChecks", serde_json::json!(["test", "test"])),
+        ] {
+            let mut invalid = raw.clone();
+            invalid["runHistory"][0]["coverage"][key] = value;
+            let parsed: KanbanRemoteCi = serde_json::from_value(invalid).unwrap();
+            assert!(parsed.validate_schema_v1().is_err());
+        }
+        let mut unknown = raw.clone();
+        unknown["runHistory"][0]["coverage"]["consent"] = serde_json::json!(true);
+        assert!(serde_json::from_value::<KanbanRemoteCi>(unknown).is_err());
+        let mut legacy = raw;
+        legacy["runHistory"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("coverage");
+        let parsed: KanbanRemoteCi = serde_json::from_value(legacy.clone()).unwrap();
+        assert_eq!(serde_json::to_value(parsed).unwrap(), legacy);
+    }
 }
