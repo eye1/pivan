@@ -136,7 +136,19 @@ describe("inert task deadline compatibility", () => {
       const recoveryLine = (text: string) =>
         text.split("\n").find((line) => line.startsWith("- For final local CI"));
       expect(recoveryLine(prompt)).toBe(recoveryLine(fallback));
-      expect(recoveryLine(prompt)).toContain("at most 3 corrective attempts or 3600 seconds");
+      expect(recoveryLine(prompt)).toContain(
+        "3 corrective attempts or 3600 seconds are advisory reassessment checkpoints",
+      );
+      expect(recoveryLine(prompt)).toContain("every subsequent continuation");
+      expect(recoveryLine(prompt)).toContain(
+        "Explicit hard limits and legacy saved budgets remain binding",
+      );
+      expect(recoveryLine(prompt)).toContain("v1 retains hard defaults");
+      expect(recoveryLine(prompt)).toContain("Interrupted commands are incomplete, never passed");
+      expect(recoveryLine(prompt)).toContain(
+        "no credible bounded next action, genuinely stuck work",
+      );
+      expect(recoveryLine(prompt)).not.toContain("at most 3 corrective attempts");
       expect(prompt).toContain("narrower task restrictions");
       expect(prompt).toContain(
         "Authorized bounded local diagnosis/repair above may continue before delivery",
