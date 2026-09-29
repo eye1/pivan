@@ -252,6 +252,11 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop --run-dir "$SCRATCH/t0123smoke"
 ```
 
+When testing changed source harness behavior, opt in with disposable `start
+--source-harness`; see the [source selection and evidence contract](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures).
+The receipt's source probe is not native-invocation proof; retain a correlated app
+response and dispatch marker. Omission preserves installed/ambient selection.
+
 Ordinary `launch-dev.sh` remains available for normal contributor launches; its
 port/app identity does not isolate HOME, and it still requires `wait-health`.
 
