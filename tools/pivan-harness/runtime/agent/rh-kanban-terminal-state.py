@@ -1023,6 +1023,17 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     validation_failed = any(contains_validation_failure(field) for field in failure_fields)
     ci_failed = any(contains_ci_failure(field) for field in failure_fields)
     kanban_obj = kanban_raw if isinstance(kanban_raw, dict) else {}
+    local_delivery_reasons = []
+    repairing_local_failure = False
+    if kanban_obj.get("schemaVersion") == 2:
+        from local_validation import delivery_reasons
+        try:
+            local_delivery_reasons = delivery_reasons(kanban_obj, kanban_path.parent)
+            repairing_local_failure = run_state_norm == "running" and bool(local_delivery_reasons)
+            for reason in local_delivery_reasons:
+                findings.append(Finding("warn" if repairing_local_failure else "failed", "Local delivery gate: " + reason))
+        except ValueError as error:
+            findings.append(Finding("failed", "Local evidence invalid: " + str(error)))
     async_pending_checks_allowed = local_ci_sufficient_async_pending_allowed(
         kanban_path,
         kanban_obj,
@@ -1076,7 +1087,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         "active remote CI request records failure; passing prose does not resolve the structured failure",
     )
     add_if(
-        validation_failed and not (run_state_norm == "failed" and "validation failed" in substate_norm),
+        validation_failed and not repairing_local_failure and not (run_state_norm == "failed" and "validation failed" in substate_norm),
         findings,
         "failed",
         "validation/smoke failure is recorded but Kanban is not `failed` with `Validation failed` substate",
@@ -1273,7 +1284,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         "operator/open-PR gate exists but Kanban is not `needs-operator` in Review/PR with a matching gate substate",
     )
 
-    failed_truth = validation_failed or pr_failed
+    failed_truth = (validation_failed and not repairing_local_failure) or pr_failed
     if any(f.severity == "failed" for f in findings):
         outcome = "failed"
     elif needs_operator_truth or any(f.severity == "needs-operator" for f in findings):

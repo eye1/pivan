@@ -264,8 +264,8 @@ def set_kanban_done(path: Path, *, hosted_ci_override_used: bool = False) -> boo
     metadata = json.loads(text) if text.strip() else {}
     if not isinstance(metadata, dict):
         raise FinalizeError(f"invalid kanban.json object at {path}")
-    if metadata.get("schemaVersion") != 1:
-        raise FinalizeError(f"kanban.json must use schemaVersion 1 before finalization: {path}")
+    if metadata.get("schemaVersion") not in (1, 2):
+        raise FinalizeError(f"kanban.json requires compatible schemaVersion 1 or 2 before finalization: {path}")
     scheduler = metadata.get("scheduler")
     if not isinstance(scheduler, dict):
         raise FinalizeError(f"kanban.json scheduler must be an object before finalization: {path}")

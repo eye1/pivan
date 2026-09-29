@@ -3,8 +3,9 @@
 
 --prepare ROOT creates an isolated workspace/source with no Git remotes. Start its
 single task through the normal dev-app Kanban UI. No operator turn is required.
-Native executes checks, records receipts and applies recovery; real helpers own
-checkpoint, terminal verification and finalization. Never use a live workspace.
+Native executes ordinary checks without a launch contract and records explicit
+worker reports; real helpers own checkpoint, terminal verification and finalization.
+Capture stages wait for task-owned release files (180s maximum), never operator tasks. Never use a live workspace.
 """
 import hashlib
 import importlib.util
@@ -38,11 +39,6 @@ def prepare(root):
     workspace = root / "workspace"
     task = Path((root / "task-path").read_text())
     (workspace / "AGENTS.md").write_text("# Disposable native-recovery smoke\nNo provider, remote Git or operator workspace access.\n")
-    (task / "content").mkdir()
-    (task / "content/recovery-contract.json").write_text(json.dumps({"schemaVersion": 1, "requirements": [
-        {"id": "final", "kind": "final-validation", "repository": "fixture", "argv": ["/bin/sh", "validate.sh"]},
-        {"id": "smoke", "kind": "smoke", "repository": "fixture", "argv": ["/bin/sh", "smoke.sh"]},
-    ]}))
     source = root / "source"
     source.mkdir()
     (source / "validate.sh").write_text("grep -qx pass check-state\n")
@@ -50,10 +46,11 @@ def prepare(root):
     (source / "check-state").write_text("fail\n")
     for args in [("init", "-b", "main"), ("config", "user.name", "Fixture"), ("config", "user.email", "fixture@example.invalid"), ("add", "."), ("commit", "-m", "Required check fixture")]:
         git(source, *args)
+    git(source, "update-ref", "refs/remotes/origin/main", "HEAD")
     (root / "bin/pi").unlink()
     (root / "bin/pi").symlink_to(Path(__file__).resolve())
     git(workspace, "add", ".")
-    git(workspace, "commit", "-m", "Native recovery contract")
+    git(workspace, "commit", "-m", "Ordinary native lifecycle fixture without recovery contract")
 
 
 def rpc():
@@ -101,6 +98,15 @@ def rpc():
                    "--run-id", metadata["scheduler"]["runId"], "--phase", "review-pr" if complete else "qa",
                    "--next-action", "Finish disposable evidence story", "--evidence", "Native recovery checkpoint; actual required checks passed" if complete else "Initial fixture checkpoint", required=required)
 
+    def capture_stage(name):
+        (root / f"{name}-kanban.json").write_bytes((task / "kanban.json").read_bytes())
+        (root / "stage.json").write_text(json.dumps({"stage": name, "pid": os.getpid(), "session": str(session)}))
+        deadline = time.monotonic() + 180
+        while not (root / f"release-{name}").exists():
+            if time.monotonic() > deadline:
+                raise RuntimeError(f"Capture stage {name} exceeded its bounded fixture wait")
+            time.sleep(.1)
+
     def execute(message):
         try:
             emit({"type": "agent_start"})
@@ -110,29 +116,48 @@ def rpc():
                 if time.monotonic() > deadline:
                     raise RuntimeError("Dispatcher startup not acknowledged")
                 time.sleep(.05)
+            cli("lock", str(task / ".lock"))
             checkpoint()
             aliases = workspace / "tmp/E9999/T0999/source-worktrees"
             aliases.mkdir(parents=True)
             (aliases / "fixture").symlink_to(source)
+            subprocess.run([sys.executable, str(REPO / "scripts/kanban_session_transition.py"), str(task), "--phase", "qa", "--repo", "fixture", "--base-branch", "main", "--feature-branch", "fixture-task", "--next-action", "Exercise ordinary checks", "--evidence", "Disposable source without remote access"], check=True, capture_output=True)
             before = json.loads((task / "kanban.json").read_text())
-            failed = cli("task-check", str(task), "--requirement", "final", required=False)
+            assert not (task / "content/recovery-contract.json").exists()
+            failed = cli("task-check", str(task), "--requirement", "final", "--kind", "final-validation", "--repository", "fixture", "--", "/bin/sh", "validate.sh", required=False)
             assert failed.returncode != 0 and json.loads(failed.stdout)["status"] == "evidence-recorded"
-            refusal = checkpoint(required=False)
-            assert refusal.returncode != 0 and "cannot start/resume/settle" in refusal.stderr
+            checkpoint()
+            assert json.loads((task / "kanban.json").read_text())["scheduler"]["runState"] == "running"
+            assert "RESULT: safe-to-continue" in cli("kanban-terminal-state", "--soft-exit", str(task)).stdout
+            capture_stage("repair-failed")
             (source / "check-state").write_text("pass\n")
             git(source, "add", ".")
-            git(source, "commit", "-m", "Repair actual required check")
-            cli("task-check", str(task), "--requirement", "final")
-            cli("task-check", str(task), "--requirement", "smoke")
-            git(source, "commit", "--allow-empty", "-m", "Probe receipt revision freshness")
-            recover_args = ("task-recover", str(task), "--phase", "review-pr", "--next-action", "Finish fixture", "--evidence", "Native required final validation and smoke passed; no new authority")
+            git(source, "commit", "-m", "Repair actual ordinary check")
+            result = subprocess.run(["/bin/sh", "validate.sh"], cwd=source, capture_output=True)
+            assert result.returncode == 0
+            scratch = workspace / "tmp/E9999/T0999"
+            log = scratch / "ordinary-final.log"
+            log.write_bytes(result.stdout + result.stderr)
+            report = scratch / "ordinary-report.json"
+            report.write_text(json.dumps({"revision":git(source,"rev-parse","HEAD").stdout.strip(),"logPath":str(log),"outcome":"passed"}))
+            recorded = cli("task-check", str(task), "--requirement", "final", "--report-file", str(report))
+            assert json.loads(recorded.stdout)["receipt"]["provenance"] == "worker-report"
+            checkpoint()
+            capture_stage("final-smoke-pending")
             protected = (task / "kanban.json").read_bytes()
-            stale = cli(*recover_args, required=False)
-            assert stale.returncode != 0 and json.loads(stale.stdout)["status"] == "rejected"
+            changed = cli("task-check", str(task), "--requirement", "final", "--kind", "final-validation", "--repository", "fixture", "--", "/bin/sh", "smoke.sh", required=False)
+            assert changed.returncode != 0 and json.loads(changed.stdout)["status"] == "rejected"
             assert (task / "kanban.json").read_bytes() == protected
+            early_done = subprocess.run([sys.executable, str(REPO / "scripts/kanban_session_transition.py"), str(task), "--phase", "done", "--next-action", "Forbidden early close", "--evidence", "Fixture probes missing smoke rejection"], capture_output=True, text=True)
+            assert early_done.returncode != 0 and "smoke" in early_done.stderr
+            assert (task / "kanban.json").read_bytes() == protected
+            append(root / "helpers.jsonl", {"command":"early-close","code":early_done.returncode,"stderr":early_done.stderr})
+            capture_stage("protected-refusal")
+            git(source, "commit", "--allow-empty", "-m", "Probe source freshness")
+            stale = cli("kanban-terminal-state", "--soft-exit", str(task))
+            assert "source revision advanced" in stale.stdout
             cli("task-check", str(task), "--requirement", "final")
-            cli("task-check", str(task), "--requirement", "smoke")
-            cli(*recover_args)
+            cli("task-check", str(task), "--requirement", "smoke", "--kind", "smoke", "--repository", "fixture", "--", "/bin/sh", "smoke.sh")
             after = json.loads((task / "kanban.json").read_text())
             for field in ("runId", "attempt", "piSession", "piSessionPath", "started"):
                 assert before["scheduler"][field] == after["scheduler"][field], field
@@ -143,7 +168,7 @@ def rpc():
             terminal = cli("kanban-terminal-state", "--soft-exit", str(task))
             assert "RESULT: close-eligible" in terminal.stdout
             cli("task-finalize", str(task), "--close-authorized")
-            (root / "recovery-complete.json").write_text(json.dumps({"pid": os.getpid(), "session": str(session), "sameRun": after["scheduler"]["runId"], "nativeRecovery": "applied", "checkpoint": "passed", "staleHead": "rejected-byte-identical", "terminal": "close-eligible", "finalizer": "passed"}, indent=2))
+            (root / "recovery-complete.json").write_text(json.dumps({"pid": os.getpid(), "session": str(session), "sameRun": after["scheduler"]["runId"], "ordinaryNoContract": True, "checkpointWhileFailed": "passed", "workerReport": "explicit-provenance", "protectedRefusal": "byte-identical", "staleHead": "delivery-denied", "terminal": "close-eligible", "finalizer": "passed"}, indent=2))
         except Exception as error:
             append(root / "errors.jsonl", {"error": str(error)})
             emit({"type": "error", "message": str(error)})

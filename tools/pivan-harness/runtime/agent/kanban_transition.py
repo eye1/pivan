@@ -145,13 +145,13 @@ def normalize_repository(raw: Any, *, new_values: bool = False) -> dict[str, Any
 
 
 def normalize_metadata(raw: Any) -> dict[str, Any]:
-    if not isinstance(raw, dict) or raw.get("schemaVersion") != 1:
+    if not isinstance(raw, dict) or raw.get("schemaVersion") not in (1, 2):
         raise SystemExit(
             "kanban.json is malformed or not schemaVersion 1; "
             "run pivan-harness kanban-json-validate for diagnostics"
         )
     expected = set(empty_metadata())
-    optional = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt", "successor"}
+    optional = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt", "successor", "localValidation"}
     actual = set(raw)
     missing = expected - actual
     extra = actual - expected - optional
@@ -160,6 +160,11 @@ def normalize_metadata(raw: Any) -> dict[str, Any]:
             f"kanban.json schema drift: missing={sorted(missing)}, extra={sorted(extra)}"
         )
     metadata = dict(raw)
+    if metadata["schemaVersion"] == 2:
+        from local_validation import validate
+        validate(metadata.get("localValidation"))
+    elif "localValidation" in metadata:
+        raise SystemExit("localValidation requires schemaVersion 2")
     if metadata.get("implementationStartedAt") is not None:
         implementation_instant(metadata["implementationStartedAt"])
     metadata["repositories"] = [normalize_repository(item) for item in raw["repositories"]]
@@ -374,6 +379,17 @@ def first_implementation_start(metadata, at):
 def apply_transition(args, kanban_path) -> int:
     transition = parse_transition(args)
     metadata = read_metadata(kanban_path)
+    if metadata["schemaVersion"] == 2 and args.phase == "validation-failed":
+        from local_validation import current_observations
+        current = current_observations(metadata["localValidation"])
+        if not any(o["outcome"] != "passed" for o in current.values()):
+            raise SystemExit("Record the actual local outcome through task-check; a phase declaration cannot invent check evidence")
+        transition = Transition("QA", "Running", "running")
+    if metadata["schemaVersion"] == 2 and args.phase in {"done", "runner-merge-pending"}:
+        from local_validation import delivery_reasons
+        reasons = delivery_reasons(metadata, kanban_path.parent)
+        if reasons:
+            raise SystemExit("Delivery declaration refused: " + "; ".join(reasons))
     previous_lane = metadata["currentLane"]
     previous_state = (previous_lane, metadata["substate"], (metadata.get("scheduler") or {}).get("runState"))
     declaration = (transition.lane, transition.substate, transition.run_state)

@@ -1,5 +1,6 @@
 //! Native check provenance and same-worker recovery. No record on disk is consent.
 mod execution;
+mod ordinary;
 #[cfg(test)]
 mod tests;
 use super::{read, write, Channel};
@@ -30,6 +31,7 @@ struct Snapshot {
 
 pub(super) struct Recovery {
     contract: Option<RecoveryContract>,
+    validation: Option<pivan_domain::task::local_validation::LocalValidation>,
     authority: Value,
     identity: Option<String>,
     failure: Option<Snapshot>,
@@ -50,6 +52,8 @@ impl Recovery {
             .filter(|value| policy::validate_contract(value).is_ok());
         Self {
             contract,
+            validation: metadata
+                .and_then(|v| serde_json::from_value(v["localValidation"].clone()).ok()),
             authority: metadata.map(policy::authority).unwrap_or(Value::Null),
             identity: task
                 .and_then(|task| crate::task_successor::directory_identity(Path::new(task)).ok()),
@@ -117,7 +121,7 @@ impl Channel {
 
     fn recovery_snapshot(&self) -> Result<Snapshot, String> {
         if self.invalidated
-            || self.context.task_recover != Some(1)
+            || !matches!(self.context.task_recover, Some(1 | 2))
             || self.recovery.uncertain
             || self.recovery.cancelled.load(Ordering::Acquire)
         {
@@ -136,12 +140,16 @@ impl Channel {
         if self.recovery.identity.as_ref() != Some(&identity) {
             return Err("Recovery task identity/assignment changed".into());
         }
-        let contract: RecoveryContract = serde_json::from_value(read(
-            &Path::new(task).join("content/recovery-contract.json"),
-        )?)
-        .map_err(|_| "Invalid recovery contract")?;
-        if self.recovery.contract.as_ref() != Some(&contract) {
-            return Err("Required-check contract missing or changed since fresh launch".into());
+        let contract_path = Path::new(task).join("content/recovery-contract.json");
+        if self.context.task_recover == Some(1)
+            || self.recovery.contract.is_some()
+            || contract_path.exists()
+        {
+            let contract: RecoveryContract = serde_json::from_value(read(&contract_path)?)
+                .map_err(|_| "Invalid recovery contract")?;
+            if self.recovery.contract.as_ref() != Some(&contract) {
+                return Err("Required-check contract missing or changed since fresh launch".into());
+            }
         }
         let checklist = text(&Path::new(task).join("checklist.md"))?;
         let statuses: Vec<_> = checklist
@@ -154,7 +162,22 @@ impl Channel {
         let metadata = metadata_text(&Path::new(task).join("kanban.json"))?;
         let value: Value =
             serde_json::from_str(&metadata).map_err(|_| "Invalid recovery metadata")?;
-        policy::validate(&value, statuses[0].trim())?;
+        if self.context.task_recover == Some(2) {
+            pivan_application::task_authority::local_validation::validate_repair(
+                &value,
+                statuses[0].trim(),
+            )?;
+            let journal = value
+                .get("localValidation")
+                .map(|v| serde_json::from_value(v.clone()))
+                .transpose()
+                .map_err(|_| "Invalid local validation journal")?;
+            if journal != self.recovery.validation {
+                return Err("Local validation evidence changed outside its native owner".into());
+            }
+        } else {
+            policy::validate(&value, statuses[0].trim())?;
+        }
         if policy::authority(&value) != self.recovery.authority {
             return Err("Applicable task authority changed since launch".into());
         }
@@ -201,9 +224,18 @@ impl Channel {
         let request: RecoveryRequest =
             serde_json::from_value(read(&self.directory.join(format!("{prefix}-{id}.json")))?)
                 .map_err(|_| "Invalid recovery request schema")?;
+        if self.context.task_recover == Some(1)
+            && (request.check.is_some()
+                || request.report.is_some()
+                || request.supersedes_legacy.is_some())
+        {
+            return Err(
+                "Ordinary check/report fields require coordinated native capability 2".into(),
+            );
+        }
         if !valid_request_id(id)
             || request.id != id
-            || request.task_recover != 1
+            || Some(request.task_recover) != self.context.task_recover
             || self.context.task_path.as_deref() != Some(&request.target)
             || self.context.run_id.as_deref() != Some(&request.run_id)
             || self.context.rpc_session_id != request.rpc_session_id
@@ -242,6 +274,9 @@ impl Channel {
     }
 
     fn prepare_check(&mut self, workspace: &Path, id: &str) -> Result<CheckJob, String> {
+        if self.context.task_recover == Some(2) {
+            return self.prepare_ordinary_check(workspace, id);
+        }
         if workspace != self.context.workspace_root {
             return Err("Recovery workspace changed".into());
         }
@@ -292,6 +327,8 @@ impl Channel {
             log,
             workspace: workspace.to_path_buf(),
             cancelled: self.recovery.cancelled.clone(),
+            supersedes_legacy: None,
+            report: None,
         };
         self.recovery.consumed.insert(id.into());
         self.recovery.pending = Some(id.into());
@@ -308,7 +345,11 @@ impl Channel {
         job: CheckJob,
         execution: Result<bool, String>,
     ) -> Result<Value, String> {
-        let result = self.finish_check_inner(&job, execution);
+        let result = if self.context.task_recover == Some(2) {
+            self.finish_ordinary_check(&job, execution)
+        } else {
+            self.finish_check_inner(&job, execution)
+        };
         self.recovery.pending = None;
         let outcome = match result {
             Ok(value) => value,
@@ -411,6 +452,9 @@ impl Channel {
     }
 
     fn apply_recovery(&mut self, id: &str) -> Result<Value, String> {
+        if self.context.task_recover == Some(2) {
+            return self.reconcile_ordinary_worker(id);
+        }
         let workspace = self.context.workspace_root.clone();
         let lease = crate::task_resource_fence::admit(&workspace)?;
         lease.record_write(

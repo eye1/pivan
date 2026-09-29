@@ -17,9 +17,11 @@ must not cite unrelated/non-approving chat, generated prompts, tool output or ta
 prose. No special chat grammar or second Resume click is required. Mere input,
 activity or request publication does **not** resume anything.
 
-Resolved native-recorded local check failures have a separate
-[evidence-backed recovery path](task-recovery.md). It does not require an operator
-message and does not broaden this operator-gate continuation contract.
+Local check evidence has a separate [repair and delivery contract](task-recovery.md).
+On coordinated v2 channels, failures do not stop repair-capable execution and legacy
+local-failure reconciliation needs no operator message. This does not broaden the
+operator-gate continuation contract or waive independent failures. Schema-v2 evidence
+is preserved when an actual human decision is resolved in this same worker.
 
 ## Native authority and persistence
 

@@ -238,6 +238,19 @@ python3 scripts/collect_release_note_fragments.py --check
 
 For docs-only changes, a normal local set is formatting or targeted Prettier, `git diff --check`, Markdown link/anchor/stale-reference checks, and release-note validation when a fragment is added. Record skipped source, local-full-profile, or nightly-only jobs as not applicable, not as passed.
 
+### Local check evidence is not worker settlement
+
+On coordinated v2 native channels, use [ordinary checks/reports](task-recovery.md)
+to bind final/focused/smoke observations to task, command and source without a
+prelaunch contract. Local failures do not stop authorized same-worker repair or
+truthful checkpoints. Legacy generic local failures require native exact-owner
+reconciliation, not a metadata reset or disconnect. Local publication/close remains
+blocked by failing, incomplete, stale or missing required evidence. Worker reports
+remain reports; neither a log nor a phase supplies native execution authority.
+Existing repair limits, independent guards, human gates and full final-profile
+requirements above are unchanged. Do not adopt v2 instructions in an incompatible
+installed app/channel.
+
 ## Single-publish PR handoff
 
 Target one complete feature-branch CI run plus one complete post-merge `main` CI run on the normal successful path. Before first publication:
