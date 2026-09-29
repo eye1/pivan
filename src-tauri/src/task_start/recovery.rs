@@ -76,6 +76,7 @@ fn digest(value: &str) -> String {
 fn text(path: &Path) -> Result<String, String> {
     super::continuation::text(path)
 }
+use super::continuation::metadata_text;
 fn now() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
@@ -150,7 +151,7 @@ impl Channel {
         if statuses.len() != 1 {
             return Err("Ambiguous recovery task status".into());
         }
-        let metadata = text(&Path::new(task).join("kanban.json"))?;
+        let metadata = metadata_text(&Path::new(task).join("kanban.json"))?;
         let value: Value =
             serde_json::from_str(&metadata).map_err(|_| "Invalid recovery metadata")?;
         policy::validate(&value, statuses[0].trim())?;
@@ -520,14 +521,14 @@ impl Channel {
             &self.directory.join(format!("outcome-{id}.json")),
             &json!({"status":"committing","requestId":id}),
         )?;
-        if text(&task.join("kanban.json"))? != snapshot.metadata
+        if metadata_text(&task.join("kanban.json"))? != snapshot.metadata
             || text(&task.join("checklist.md"))? != snapshot.checklist
             || crate::task_successor::directory_identity(task)? != snapshot.identity
         {
             return Err("INCOMPLETE recovery: concurrent task edit; inspect retained fence".into());
         }
         write(&task.join("kanban.json"), candidate)?;
-        if read(&task.join("kanban.json"))? != *candidate
+        if super::read_metadata(&task.join("kanban.json"))? != *candidate
             || text(&task.join("checklist.md"))? != snapshot.checklist
             || crate::task_successor::directory_identity(task)? != snapshot.identity
         {
@@ -537,7 +538,7 @@ impl Channel {
         // never authorizes replay; channel memory is never restored from these files.
         write(
             &self.directory.join(format!("commit-{id}.json")),
-            &json!({"status":"committed","requestId":id,"kanbanSha256":digest(&text(&task.join("kanban.json"))?)}),
+            &json!({"status":"committed","requestId":id,"kanbanSha256":digest(&metadata_text(&task.join("kanban.json"))?)}),
         )?;
         fs::remove_file(&fence).map_err(|e| format!("INCOMPLETE recovery fence cleanup: {e}"))?;
         self.recovery.uncertain = false;

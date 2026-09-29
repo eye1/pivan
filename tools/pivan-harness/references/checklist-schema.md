@@ -119,6 +119,19 @@ Writers cooperate through a task-directory inode lease separate from retention a
 
 Ship runtime, app writers and scaffold together. Do not enable this instruction in a live workspace whose installed runtime lacks `checklist update`; retain legacy verify/transition guidance until explicitly authorized compatible installation. No mass record migration is required. Boards use explicit metadata, canonical terminal status and conservative nonterminal status fallback, never completion percentages as phase authority.
 
+## Closed task with pending completion acknowledgment
+
+Compatible finalizers distinguish completed task closure from its native-channel
+acknowledgment. `RESULT: closed-ack-pending` (exit 4) with `Closure: closed` leaves
+Done/Complete intact; do not convert it to a validation failure or restart/reopen
+the task. `task-finalize <task> --retry-ack` may publish only the acknowledgment
+using the retained original channel and immutable successful close-tail proof.
+Missing proof, invalidated authority or conflicting records refuse. Never create
+replacement proof from checklist text or copy channels. `Acknowledgment:
+published` is not native acceptance: settlement and successor consent remain
+separate. Adopt app/runtime together; source delivery alone does not retrofit
+historical completion evidence or installed sessions.
+
 ## Validation rules (enforced by `pivan-harness checklist verify`)
 
 `pivan-harness checklist verify <path>` is read-only schema validation. The optional single-task plan/checklist lint checks duplicated granular actions, not shared phase names/strategy.

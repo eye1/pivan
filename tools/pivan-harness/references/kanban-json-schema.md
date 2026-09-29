@@ -31,7 +31,7 @@ Validation never writes task state. It prints bounded file, valid, warning, and 
 | `repositories[]`                                       | worktree/transition/PR workflow              | branch matching, detail, terminal verifier | exact records with repository-owned base/feature/deploy state and `pullRequests[]`                                                        |
 | `guardrails[]`                                         | policy/check writers                         | detail/terminal policy                     | exact records with boolean `checked` and a closed status enum                                                                             |
 | handoff fields                                         | scheduler/transition/finalizer               | prompts, terminal verifier, detail         | nullable strings                                                                                                                          |
-| `transitions[]`                                        | transition helper                            | history/detail                             | exact `{at,fromLane,toLane,reason}` records with optional `phase`, `evidence`, `nextAction`                                                                                               |
+| `transitions[]`                                        | transition helper                            | history/detail                             | exact `{at,fromLane,toLane,reason}` records with optional `phase`, `evidence`, `nextAction`                                               |
 | `pushback`                                             | failed scheduler/transition                  | prompts/detail                             | null or an exact diagnostic object                                                                                                        |
 | `scheduler`                                            | GUI scheduler/transition                     | resume, board, terminal verifier           | null or an exact object; timestamps include timezone and request flags are booleans/null                                                  |
 | `planningSessionCostUsd`                               | guided Create cost writer                    | detail UI                                  | optional nullable non-negative USD number from Pi RPC `get_session_stats.cost`, decoupled from scheduler implementation-session cost      |
@@ -43,6 +43,16 @@ Validation never writes task state. It prints bounded file, valid, warning, and 
 ## Explicit checkpoint authority
 
 `checklist update` couples an agent-authored candidate with a validated active phase; see [checkpoint inputs and recovery](checklist-schema.md#explicit-execution-checkpoints). Same-state reaffirmation leaves transition history unchanged. Generic running bookkeeping preserves supported intermediate lane/substate for the same run; new launch and actual settlement remain lifecycle facts. Canonical terminal checklist status overrides stale board metadata. Missing/contradictory phase metadata is diagnosed with conservative nonterminal placement, never percentage-based advancement. Historical schema-v1 substates remain readable; new checkpoint tuples are constrained without a mass migration.
+
+## Completion record capacity
+
+Completion/start/successor consumers accept task metadata up to 1 MiB (UTF-8
+bytes), independently of the 16 KiB small context/binding budget and 256 KiB
+request/snapshot/outcome budget. Actual reads are bounded and reject overflow,
+including growth after stat. These limits do not authorize history pruning.
+Closure can be Done/Complete while acknowledgment publication is pending; the
+finalizer reports that separately without new Kanban fields. See the packaged
+[closed-task acknowledgment contract](checklist-schema.md#closed-task-with-pending-completion-acknowledgment).
 
 ## Successor declarations
 

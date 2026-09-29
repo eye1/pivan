@@ -89,6 +89,75 @@ No per-task `task-successor` registration item is needed. Fresh compatible task 
 
 Native reconciliation rechecks declaration/revision, task directory identities, completion/run/release, target readiness and normal dispatcher eligibility. Manual, planner, coding and successor starts share `.pivan/kanban-start-claims` and deterministic session identities. Final RPC commitment is serialized with revocation; startup submission is never reported as confirmed success.
 
+## Completion records and acknowledgment-only recovery
+
+Completion/start/snapshot readers share explicit byte budgets: **16 KiB** for
+small contexts and bindings, **256 KiB** for requests/snapshots/outcomes, and
+**1 MiB** for task metadata and the retained successor ledger. Close-tail receipts
+are bounded to **32 KiB** (one small binding plus its versioned envelope). Reads
+use no-follow/nonregular-file checks and at most budget + one sentinel byte;
+post-stat growth is rejected before parsing. Writers reject encoded overflow
+before publication. These are resource limits, not history-pruning instructions.
+An ordinary retained history above 16 KiB remains intact. True exhaustion needs
+reviewed recovery, never truncation or removal of safety checks.
+
+The canonical finalizer prints independent `Closure:` and `Acknowledgment:`
+facts alongside `RESULT:`. Successful closure includes final verification,
+dependent unblock/sync, predecessor progress sync and lock removal. An
+acknowledgment publication error **after** those stages returns
+`RESULT: closed-ack-pending` (exit **4**), `Closure: closed`,
+`Acknowledgment: pending`. The task remains Done/Complete; this is not failed
+source validation and does not request another task Start or finalization.
+Normal completion retains `RESULT: finalized` (exit 0); acknowledgment is
+`published` for a bound channel or `not-applicable` for ordinary unbound/manual
+completion. Dry-run reports `Closure: dry-run` and publishes no proof.
+
+Only the original successful tail can immutably retain `start-close-tail.json`
+or legacy `successor-close-tail.json` in its app-owned session channel. The exact
+schema-v1 shape is `{schemaVersion: 1, taskIdentity: "device:inode", binding: <original context>}`.
+It is original helper-tail evidence within the existing native channel trust
+boundary, **not** a signed, portable or independently authorizing capability.
+No fields are added to Kanban, and the original completion binding is unchanged.
+
+On the same still-valid original channel, the supported retry is:
+
+```bash
+pivan-harness task-finalize /absolute/original/task --retry-ack
+```
+
+This command is incompatible with `--close-authorized`, `--dry-run` or `--pr-json`.
+It checks retained proof, exact context/directory identity and current closed
+run/session/release evidence, then immutably publishes only the missing
+acknowledgment. Duplicate publication is byte-preserving; conflicts, missing
+proof/channel, changed identity/run/session, Stop/Pause and retained native
+invalidation refuse (exit 3), without task writes, re-locking, unblock/sync,
+source delivery or worker launch. A lost proof write cannot be repaired from
+Done text or by rerunning finalization. Missing historical proof stays missing.
+
+`Acknowledgment: published` is **not native acceptance**. The original live
+native channel still rechecks invalidation, identity, closed metadata and
+settlement; successor consent/revision and at-most-once registration/launch
+remain independently enforced. A stale process environment or a publication
+left after native authority is lost cannot restore that authority. Native
+invalidation markers aid diagnostics; in-memory refusal remains authoritative
+if marker persistence fails. Native settlement may consume a publication only
+once, even after helper retry. Uncertain successor launch must never be replayed.
+
+Ship app and packaged helpers together. Existing `taskStart: 1` and
+`taskSuccessor: 1` completion bindings remain compatible; the additive receipt
+and `--retry-ack` interface require the new helper, and consistent native limits
+and no-edge identity checks require the new app. Source merge does not install
+these changes or retrofit old sessions. In particular, a completed historical
+task without retained original tail proof cannot be recovered by manufacturing
+receipts, copying channels, restarting or reopening it.
+
+The disposable `task_completion_fixture.py` plus
+`scripts/smoke_task_completion.py` exercises actual helpers, native settlement
+and the ordinary Start/dispatcher path with only raw provider transport
+substituted. Evidence includes retained large metadata, post-close publication
+failure, valid idempotent retry, one successor consumption and protected refusal;
+no operator task/channel is a fixture.
+
 ## Local state and Git
 
 The workspace `.pivan/task-successors/` subtree holds the successor ledger, owner lock and per-run request/context/completion evidence. `.pivan/kanban-start-claims/` holds exclusive startup claims. Both are durable **local launch/recovery state**, not task scratch. The workspace scaffold ignores only these root-anchored subtrees; unknown `.pivan` siblings remain visible, and [task-ID associations](task-id-migration.md#retained-evidence) remain tracked migration evidence.

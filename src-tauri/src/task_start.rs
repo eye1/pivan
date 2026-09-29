@@ -45,44 +45,25 @@ pub(crate) struct Channel {
     attempts: BTreeMap<String, Attempt>,
     invalidated: bool,
     completion_enabled: bool,
+    completion_identity: Option<String>,
     continuation: continuation::Continuation,
     recovery: recovery::Recovery,
     hosted_recovery: Option<crate::ci_recovery::Authority>,
 }
+use crate::task_successor::{
+    read_metadata, record_bytes, write_record, BINDING_LIMIT, REQUEST_LIMIT,
+};
+
 fn read(path: &Path) -> Result<Value, String> {
-    use std::io::Read;
-    let mut options = fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW);
-    }
-    let file = options
-        .open(path)
-        .map_err(|_| "Task-start record unavailable")?;
-    let metadata = file
-        .metadata()
-        .map_err(|_| "Task-start record unavailable")?;
-    if !metadata.is_file() || metadata.len() > 262144 {
-        return Err("Invalid task-start record type/size".into());
-    }
-    let mut bytes = Vec::new();
-    file.take(262145)
-        .read_to_end(&mut bytes)
-        .map_err(|_| "Task-start record unreadable")?;
-    serde_json::from_slice(&bytes).map_err(|_| "Invalid task-start record".into())
+    serde_json::from_slice(&record_bytes(path, REQUEST_LIMIT, "request")?)
+        .map_err(|_| "Invalid task-start record schema".into())
+}
+fn read_binding(path: &Path) -> Result<Value, String> {
+    serde_json::from_slice(&record_bytes(path, BINDING_LIMIT, "binding")?)
+        .map_err(|_| "Invalid task-start binding schema".into())
 }
 fn write(path: &Path, value: &impl Serialize) -> Result<(), String> {
-    let mut temporary =
-        tempfile::NamedTempFile::new_in(path.parent().ok_or("Missing channel parent")?)
-            .map_err(|e| e.to_string())?;
-    serde_json::to_writer(&mut temporary, value).map_err(|e| e.to_string())?;
-    temporary.as_file().sync_all().map_err(|e| e.to_string())?;
-    temporary.persist(path).map_err(|e| e.to_string())?;
-    fs::File::open(path.parent().ok_or("Missing channel parent")?)
-        .and_then(|f| f.sync_all())
-        .map_err(|e| e.to_string())
+    write_record(path, value, REQUEST_LIMIT, "request")
 }
 pub(crate) fn require_runtime() -> Result<(), String> {
     let runtime = std::env::var_os("PIVAN_HARNESS_RUNTIME_ROOT")
@@ -133,7 +114,8 @@ impl Channel {
             fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))
                 .map_err(|e| e.to_string())?;
         }
-        let metadata = task.and_then(|path| read(&Path::new(path).join("kanban.json")).ok());
+        let metadata =
+            task.and_then(|path| read_metadata(&Path::new(path).join("kanban.json")).ok());
         let fresh = metadata.as_ref().is_some_and(|value| {
             value["scheduler"]["runState"] == "preflight"
                 && value["scheduler"]["piSession"] == rpc
@@ -161,7 +143,12 @@ impl Channel {
                     == Some(json!({"taskRecover":1})))
             .then_some(1),
         };
-        write(&directory.join("start-context.json"), &context)?;
+        write_record(
+            &directory.join("start-context.json"),
+            &context,
+            BINDING_LIMIT,
+            "binding",
+        )?;
         let continuation = continuation::Continuation::bound(context.task_path.as_deref());
         let recovery = recovery::Recovery::bound(context.task_path.as_deref(), metadata.as_ref());
         let hosted_recovery = if fresh
@@ -185,6 +172,8 @@ impl Channel {
             attempts: BTreeMap::new(),
             invalidated: false,
             completion_enabled: fresh,
+            completion_identity: task
+                .and_then(|path| crate::task_successor::directory_identity(Path::new(path)).ok()),
             continuation,
             recovery,
             hosted_recovery,
@@ -412,15 +401,27 @@ impl Channel {
         )
     }
 
+    fn mark_completion_invalidated(&self) {
+        // Diagnostic refusal for helpers; failed persistence never prevents native invalidation.
+        let _ = write_record(
+            &self.directory.join("completion-invalidated.json"),
+            &json!({"schemaVersion":1}),
+            BINDING_LIMIT,
+            "binding",
+        );
+    }
+
     pub(crate) fn invalidate_disconnected(&mut self) {
         // A sealed CI-only stop may survive a process/app disconnect. This never
         // reconstructs a live channel or backfills legacy execution authority.
         self.invalidated = true;
+        self.mark_completion_invalidated();
         self.recovery.invalidate();
         self.hosted_recovery = None;
     }
     pub(crate) fn invalidate(&mut self) {
         self.invalidated = true;
+        self.mark_completion_invalidated();
         self.recovery.invalidate();
         if let Some(authority) = self.hosted_recovery.take() {
             if let Err(error) = authority.revoke() {
@@ -461,6 +462,7 @@ impl Channel {
     pub(crate) fn settle(&mut self, cancelled: bool) -> Result<(), String> {
         if cancelled {
             self.completion_enabled = false;
+            self.mark_completion_invalidated();
             self.messages.clear();
             self.invalidate_continuation();
             return Ok(());
@@ -471,7 +473,7 @@ impl Channel {
         {
             return Ok(());
         }
-        if read(&self.directory.join("start-completion.json"))?
+        if read_binding(&self.directory.join("start-completion.json"))?
             != serde_json::to_value(&self.context).map_err(|e| e.to_string())?
         {
             return Err("Task completion channel binding changed".into());
@@ -481,6 +483,27 @@ impl Channel {
             &self.context.run_id,
             &self.context.session_path,
         ) {
+            let path = Path::new(task);
+            canonical_target(&self.context.workspace_root, task)?;
+            if self.completion_identity.as_ref()
+                != Some(&crate::task_successor::directory_identity(path)?)
+            {
+                return Err("Task completion directory identity changed".into());
+            }
+            let metadata = read_metadata(&path.join("kanban.json"))?;
+            let scheduler = &metadata["scheduler"];
+            if metadata["schemaVersion"] != 1
+                || metadata["currentLane"] != "Done"
+                || metadata["substate"] != "Complete"
+                || scheduler["runState"] != "succeeded"
+                || scheduler["runId"] != *run
+                || scheduler["piSessionPath"] != *session
+                || !scheduler["pauseRequested"].is_null()
+                || !scheduler["stopRequested"].is_null()
+                || path.join(".lock").exists()
+            {
+                return Err("Task completion/run/release changed".into());
+            }
             crate::task_successor::complete_session(
                 &self.context.workspace_root,
                 task,
