@@ -412,6 +412,7 @@
         "src/task_created/ready.rs",
         "src/task_created.rs",
         "src/task_resource_fence.rs",
+        "src/task_resource_fence/session.rs",
         "src/task_start/continuation.rs",
         "src/task_start/recovery.rs",
         "src/task_start/recovery/execution.rs",
@@ -429,6 +430,7 @@
       "role": "Live provenance, fsynced ledger, inode/lock/admission and dispatcher adapters; core owns evidence decisions.",
       "paths": [
         "src/task_created/ready_tests.rs",
+        "src/task_resource_fence/session_tests.rs",
         "src/task_start/continuation_tests.rs",
         "src/task_start/recovery/tests.rs",
         "src/task_start_tests.rs",

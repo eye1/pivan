@@ -214,7 +214,10 @@ def test_parent_loss_and_incompatible_participant_preserve_resources(workspace, 
     monkeypatch.setattr(retention, "participant_conflict", lambda *_args: "older participant")
     result = retention.sweep(root, apply=True, now=NOW)
     assert result["counts"]["skipped"] == 1
-    assert not (root / "tmp/.pivan-maintenance/retention-v1.json").exists()
+    assert result["observationPersisted"] is True
+    assert (root / "tmp/.pivan-maintenance/retention-v1.json").exists()
+    assert (scratch / "evidence.log").exists()
+    assert (scratch / "evidence.pkg").exists()
     monkeypatch.setattr(retention, "participant_conflict", lambda *_args: None)
     monkeypatch.setattr(retention.os, "getppid", lambda: 42)
     result = retention.sweep(root, apply=True, now=NOW, app_pid=43)
@@ -234,10 +237,18 @@ def test_observer_and_apply_coordinate_before_scratch_lock_allocation(workspace)
             with remote.operation_lock(task / "kanban.json"):
                 pytest.fail("real observation admitted during deletion")
     assert not (scratch / "remote-ci-operation.lock").exists()
+    # Establish an otherwise eligible committed candidate so this exercises
+    # admission, not the earlier dirty/nonterminal-state refusal.
+    metadata = canonical()
+    metadata["currentLane"] = "Done"
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    git(root, "add", ".")
+    git(root, "commit", "-m", "eligible admission fixture")
     with remote.operation_lock(task / "kanban.json"):
         result = retention.sweep(root, apply=True, now=NOW)
         assert result["counts"]["skipped"] == 1
         assert "admission busy" in result["items"][0]["reason"]
+        assert result["observationPersisted"] is True
     assert scratch.exists()
 
 

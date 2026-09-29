@@ -720,7 +720,7 @@ filesystem, thread or lock type enters the application contracts.
   byte thresholds and authoritative final arguments. Event delivery remains
   best-effort; failed delivery cannot acquire task authority or change cleanup.
   The adapter has no navigation, launch or channel-settlement capability.
-- **Resources:** idle still retains admission. Explicit close removes the handle,
+- **Resources:** T1078 adds the native `task_resource_fence/session.rs` scoped-idle protocol described in [task retention](task-scratch.md#automatic-terminal-task-retention). Active/uncertain runs retain global admission; only correlated idle barriers for compatible bounded sessions can release it, with admission reacquired before dispatch and old task bindings retained on reassignment. Arbitrary tools/configuration and orphan uncertainty retain global protection. Explicit close removes the handle,
   invalidates channels/signals the child and removes numeric cockpit registration;
   Drop removes shell context and managed-Python shim. Historical process-group
   receipts remain for retention safety. `session_id_ops.rs` stays outer-only:
@@ -754,8 +754,8 @@ cleanup and EOF shell-context cleanup. The raw-driver story executes actual nati
 start/send/abort/close commands through real admission, runtime selection, child
 JSONL, application and Tauri delivery: failed preparation releases admission;
 stream/retry remains active; rejected prompt preserves correlation; recovery and
-abort each settle once; idle retains admission; close removes context/child and
-releases admission. Authored bytes and retained transcript reads remain unchanged.
+abort each settle once; system/uncertain idle retains admission; close removes context/child and
+releases admission. T1078's additional native fence tests cover correlated scoped-idle release, stale acceptance/idle interleavings, late command refusal, custom-configuration fallback and fenced task reassignment. Authored bytes and retained transcript reads remain unchanged.
 The external driver adds lifecycle/hold scenarios without contacting a provider.
 
 No temporary production forwarders were added. `handle_stdout_line` is retained

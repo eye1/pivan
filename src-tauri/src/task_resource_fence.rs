@@ -5,10 +5,14 @@ use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
+mod session;
+
 pub(crate) struct AdmissionLease {
     root: File,
     // Separate task writer exclusion: shared retention admission is not a mutex.
     task_writers: std::cell::RefCell<Vec<(std::path::PathBuf, File)>>,
+    participant: std::cell::RefCell<Option<String>>,
+    session: std::cell::RefCell<Option<session::Session>>,
 }
 
 impl AdmissionLease {
@@ -98,13 +102,14 @@ impl AdmissionLease {
         use std::io::Write;
         let directory = state_directory(&self.root)?;
         let root = self.root.metadata().map_err(|error| error.to_string())?;
-        let name = std::ffi::CString::new(format!(
+        let receipt_name = format!(
             "participant-{group}-{}.json",
             chrono::Utc::now()
                 .timestamp_nanos_opt()
                 .ok_or("Invalid participant clock")?
-        ))
-        .map_err(|error| error.to_string())?;
+        );
+        let name =
+            std::ffi::CString::new(receipt_name.clone()).map_err(|error| error.to_string())?;
         let fd = unsafe {
             libc::openat(
                 directory.as_raw_fd(),
@@ -126,7 +131,9 @@ impl AdmissionLease {
         let bytes = serde_json::to_vec(&serde_json::json!({"schemaVersion": 1, "workspaceIdentity": [root.dev(), root.ino()], "processGroup": group})).map_err(|error| error.to_string())?;
         file.write_all(&bytes)
             .and_then(|()| file.sync_all())
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        *self.participant.borrow_mut() = Some(receipt_name);
+        Ok(())
     }
 
     pub(crate) fn record_write(&self, workspace: &Path, file: &Path) -> Result<(), String> {
@@ -200,6 +207,8 @@ pub(crate) fn admit(workspace: &Path) -> Result<AdmissionLease, String> {
     Ok(AdmissionLease {
         root,
         task_writers: std::cell::RefCell::new(Vec::new()),
+        participant: std::cell::RefCell::new(None),
+        session: std::cell::RefCell::new(None),
     })
 }
 
