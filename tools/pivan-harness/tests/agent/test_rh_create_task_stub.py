@@ -70,10 +70,14 @@ def write_workspace_skeleton(ws: Path) -> None:
 def init_repo_with_remote(tmp: Path) -> tuple[Path, Path]:
     remote = tmp / "remote.git"
     git(tmp, "init", "--bare", str(remote))
+    # Disposable repositories must not launch detached maintenance that can
+    # outlive push completion and race TemporaryDirectory cleanup.
+    git(remote, "config", "maintenance.auto", "false")
     ws = tmp / "ws"
     ws.mkdir()
     write_workspace_skeleton(ws)
     git(ws, "init", "-b", "main")
+    git(ws, "config", "maintenance.auto", "false")
     git(ws, "config", "user.email", "test@example.com")
     git(ws, "config", "user.name", "Test User")
     git(ws, "add", ".")
@@ -598,7 +602,10 @@ class TestCreateTaskStub(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             ws, _ = init_repo_with_remote(Path(name).resolve())
             stub = load_stub_module()
-            with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"):
+            # The lazily imported reserver derives its scratch root from the
+            # environment, independently of this module's WORKSPACE constant.
+            with mock.patch.object(stub, "WORKSPACE", ws), mock.patch.object(stub, "README", ws / "README.md"), \
+                 mock.patch.dict(os.environ, {"PIVAN_WORKSPACE_ROOT": str(ws)}):
                 real_run = stub.run
                 def command(args, **kwargs):
                     if args[:2] == ["git", "push"]:
