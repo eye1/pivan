@@ -219,6 +219,11 @@ def validate_seed(seed, owner, identity):
     if not seed.exists():
         raise ColdBuild('no completed seed; use an ordinary cold build')
     plain_path(seed)
+    if {path.name for path in seed.iterdir()} != {OWNER, 'manifest.json', 'target'}:
+        raise Refused('unrecognized or incomplete generation entries; preserve caller data')
+    marker = plain_path(seed / OWNER)
+    if not marker.is_file() or json.loads(marker.read_text()) != owner:
+        raise Refused('unowned generation: ownership marker does not match cache')
     manifest_path = seed / 'manifest.json'
     plain_path(manifest_path)
     if not manifest_path.is_file():
@@ -237,6 +242,8 @@ def validate_seed(seed, owner, identity):
 
 def remove_generation(path, owner):
     """Only invoked for this invocation's stage or a validated replaced seed."""
+    if {entry.name for entry in path.iterdir()} - {OWNER, 'manifest.json', 'target', 'clone-probe'}:
+        raise Refused('unrecognized generation entries; preserve caller data instead of cleanup')
     marker = path / OWNER
     plain_path(marker)
     if not marker.is_file() or json.loads(marker.read_text()).get('id') != owner['id']:
@@ -310,6 +317,7 @@ def build_seed(root, metadata, identity, cache, owner):
         if stage.exists():
             raise Refused('interrupted staging exists; inspect it before any manual owned-cache recovery')
         seed = cache / 'seed'
+        old = None
         if seed.exists():
             # A mismatching but intact previous generation is still ours to replace.
             plain_path(seed / 'manifest.json')
@@ -352,6 +360,8 @@ def build_seed(root, metadata, identity, cache, owner):
             json_write(stage / 'manifest.json', manifest)
             with lock(cache, 'readers.lock', True):
                 if seed.exists():
+                    if old is None or validate_seed(seed, owner, old.get('compatibility')) != old:
+                        raise Refused('published generation changed during build; preserve it')
                     # RENAME_SWAP: readers see either complete generation. The old
                     # generation becomes our stage and is retired under the lock.
                     if native_library().renamex_np(os.fsencode(stage), os.fsencode(seed), 2):
@@ -359,6 +369,8 @@ def build_seed(root, metadata, identity, cache, owner):
                         raise OSError(error, os.strerror(error))
                     remove_generation(stage, owner)
                 else:
+                    if old is not None:
+                        raise Refused('published generation disappeared during build')
                     publish_new(stage, seed)
             return 'created: complete dependency seed (one bounded generation)'
         except UnsettledCargo:

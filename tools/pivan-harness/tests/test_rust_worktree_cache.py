@@ -240,6 +240,46 @@ def test_generation_replacement_is_bounded_and_peer_stays_independent(project):
     cache.validate_seed(directory / 'seed', owner, identity)
 
 
+@pytest.mark.parametrize('kind', ['extra-file', 'missing-owner', 'changed-owner'])
+def test_generation_envelope_is_validated_before_consumption_or_retirement(project, kind):
+    repo, consumer, _ = project
+    directory, owner, identity = create_seed(project)
+    seed = directory / 'seed'
+    if kind == 'extra-file':
+        (seed / 'caller-data').write_text('preserve me')
+    elif kind == 'missing-owner':
+        (seed / cache.OWNER).unlink()
+    else:
+        (seed / cache.OWNER).write_text('{"id": "another owner", "schema": 1}')
+    before = cache.inventory(seed)
+    with pytest.raises(cache.Refused):
+        cache.consume(consumer, identity, directory, owner)
+    root, metadata, identity = cache.checkout_context(repo)
+    with pytest.raises(cache.Refused):
+        cache.build_seed(root, metadata, identity, directory, owner)
+    assert cache.inventory(seed) == before
+    assert not (directory / 'staging').exists()
+    assert not (consumer / 'src-tauri/target').exists()
+
+
+def test_late_caller_data_is_preserved_before_generation_swap(project, monkeypatch):
+    repo, _, _ = project
+    directory, owner, identity = create_seed(project)
+    previous_manifest = (directory / 'seed/manifest.json').read_bytes()
+    caller = directory / 'seed/caller-data'
+    (repo / 'src-tauri/build.rs').write_text(
+        'fn main() { std::fs::write(std::env::var("SEED_TEST_EXTRA_PATH").unwrap(), "caller data").unwrap(); }\n')
+    run('git', 'add', '.', cwd=repo)
+    run('git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'late writer', cwd=repo)
+    monkeypatch.setenv('SEED_TEST_EXTRA_PATH', str(caller))
+    root, metadata, identity = cache.checkout_context(repo)
+    with pytest.raises(cache.Refused, match='generation entries'):
+        cache.build_seed(root, metadata, identity, directory, owner)
+    assert caller.read_text() == 'caller data'
+    assert (directory / 'seed/manifest.json').read_bytes() == previous_manifest
+    assert not (directory / 'staging').exists()
+
+
 def test_producer_failure_preserves_previous_generation(project):
     repo, _, _ = project
     directory, owner, identity = create_seed(project)
