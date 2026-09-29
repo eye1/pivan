@@ -17,7 +17,10 @@ import {
   piRpcResolveSessionPath,
   piRpcLoadSessionActivity,
 } from "../services/piRpc";
-import { sessionDisconnected } from "../features/session-interaction/state/piRpcSlice";
+import {
+  sessionConnected,
+  sessionDisconnected,
+} from "../features/session-interaction/state/piRpcSlice";
 import { scanCurrentWorkspace } from "../services/workspace";
 import {
   agentBusy,
@@ -180,7 +183,7 @@ describe("connected Kanban workflow baseline", () => {
       store
         .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: running } }))
         .unwrap(),
-    ).rejects.toContain("already live");
+    ).rejects.toMatchObject({ message: expect.stringContaining("already live") });
     expect(boundary.order).not.toContain("resume_session");
     disconnectRecordedSession(store);
     await store
@@ -315,7 +318,10 @@ describe("connected Kanban workflow baseline", () => {
       if (negative === "done") fresh.statusText = "✅ Done";
       if (negative === "cancelled task") fresh.statusText = "❌ Cancelled";
       if (negative === "cancelled run") fresh.kanban.scheduler!.runState = "cancelled";
-      if (negative === "live") store.dispatch(agentBusy({ sessionId: 12, now: 1 }));
+      if (negative === "live") {
+        store.dispatch(sessionConnected(saved.scheduler!.piSession!.split(/\s+/)[0]!));
+        store.dispatch(agentBusy({ sessionId: 12, now: 1 }));
+      }
       if (negative === "missing file")
         vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
       vi.mocked(scanCurrentWorkspace).mockResolvedValueOnce(
@@ -333,6 +339,7 @@ describe("connected Kanban workflow baseline", () => {
   it("rechecks live identity after delayed file lookup without confusing a reused cockpit ID", async () => {
     const { store, saved } = await succeededFixture();
     vi.mocked(piRpcResolveSessionPath).mockImplementationOnce(async () => {
+      store.dispatch(sessionConnected(saved.scheduler!.piSession!.split(/\s+/)[0]!));
       store.dispatch(agentBusy({ sessionId: 12, now: 1 }));
       return "/fixture/session.jsonl";
     });
