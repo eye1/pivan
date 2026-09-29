@@ -19,10 +19,11 @@ def start_module():
 
 def request(task, *, requirement=None, phase="qa", next_action="Record required check evidence",
             evidence="Native execution of the captured required-check contract", cancel_smoke=None,
-            operator_message=None, wait=15):
+            operator_message=None, wait=15, kind=None, repository=None, argv=None, supersedes_legacy=None, report_file=None):
     start = start_module()
     channel, binding = start.context()
-    if binding.get("taskRecover") != 1:
+    capability = binding.get("taskRecover")
+    if capability not in (1, 2):
         raise ValueError("Native recovery capability unavailable in this live channel; source delivery does not upgrade it. Do not backfill authority or prescribe disconnected Resume while the worker is live.")
     task = start.canonical(task, Path(binding["workspaceRoot"]))
     if binding.get("taskPath") != str(task) or not binding.get("runId") or not binding.get("sessionPath"):
@@ -31,6 +32,17 @@ def request(task, *, requirement=None, phase="qa", next_action="Record required 
         raise ValueError("Recovery requires an active phase, next action and evidence context")
     if bool(cancel_smoke) != bool(operator_message) or requirement and cancel_smoke:
         raise ValueError("Only recovery can cite explicit operator cancellation of a smoke requirement")
+    check = None
+    if kind or repository or argv:
+        if capability != 2 or not requirement or not kind or not repository or not argv:
+            raise ValueError("Ordinary checks require native capability 2 and --requirement, --kind, --repository and command after --")
+        if argv[0] == "--":
+            argv = argv[1:]
+        check = {"id": requirement, "kind": kind, "repository": repository, "argv": argv}
+        from local_validation import validate
+        validate({"version": 1, "legacyFailure": None, "requirements": [check], "observations": []})
+    if supersedes_legacy and (capability != 2 or not requirement):
+        raise ValueError("Legacy supersession requires an ordinary v2 final check")
     records = start.load("task-successor")
     message = None
     if operator_message:
@@ -39,7 +51,7 @@ def request(task, *, requirement=None, phase="qa", next_action="Record required 
             raise ValueError("Smoke cancellation requires a native operator message reference")
     identity = task.stat()
     payload = {
-        "taskRecover": 1, "id": secrets.token_hex(32), "target": str(task),
+        "taskRecover": capability, "id": secrets.token_hex(32), "target": str(task),
         "targetIdentity": f"{identity.st_dev}:{identity.st_ino}",
         "runId": binding["runId"], "rpcSessionId": binding["rpcSessionId"], "sessionPath": binding["sessionPath"],
         "checklistSha256": hashlib.sha256((task / "checklist.md").read_bytes()).hexdigest(),
@@ -47,6 +59,17 @@ def request(task, *, requirement=None, phase="qa", next_action="Record required 
         "phase": phase, "nextAction": next_action, "evidence": evidence,
         "requirement": requirement, "cancelSmoke": cancel_smoke, "operatorMessageId": message,
     }
+    if report_file is not None:
+        if capability != 2 or not requirement:
+            raise ValueError("Worker reports require native v2 check binding")
+        report = json.loads(Path(report_file).read_text())
+        if not isinstance(report, dict) or set(report) != {"revision", "logPath", "outcome"}:
+            raise ValueError("Report requires exactly revision, logPath, outcome; this is not a native execution receipt")
+        payload["report"] = report
+    if check is not None:
+        payload["check"] = check
+    if supersedes_legacy:
+        payload["supersedesLegacy"] = supersedes_legacy
     prefix = "check" if requirement else "recover"
     records.publish(channel / f"{prefix}-{payload['id']}.json", payload, limit=262144)
     outcome = channel / f"outcome-{payload['id']}.json"
@@ -67,13 +90,24 @@ def main(argv=None, *, check=False):
     parser.add_argument("task", type=Path)
     if check:
         parser.add_argument("--requirement", required=True)
+        parser.add_argument("--kind", choices=("focused", "final-validation", "smoke"))
+        parser.add_argument("--repository")
+        parser.add_argument("--supersedes-legacy")
+        parser.add_argument("--report-file", type=Path)
     else:
         parser.add_argument("--phase", required=True, choices=("implementation", "qa", "review-pr", "integrate"))
         parser.add_argument("--next-action", required=True)
         parser.add_argument("--evidence", required=True)
         parser.add_argument("--cancel-smoke")
         parser.add_argument("--operator-message")
-    args = vars(parser.parse_args(argv))
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    command = None
+    if check and "--" in arguments:
+        boundary = arguments.index("--")
+        command, arguments = arguments[boundary + 1:], arguments[:boundary]
+    args = vars(parser.parse_args(arguments))
+    if check:
+        args["argv"] = command
     task = args.pop("task")
     try:
         result = request(task, **args, wait=3615 if check else 15)

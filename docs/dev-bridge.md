@@ -123,7 +123,17 @@ own process group (including Vite); stored PIDs never authorize process kills. I
 retains evidence and reports incomplete cleanup/remaining PIDs rather than using a
 broad kill or force-deleting directories. If the supervisor is externally killed,
 inspect the receipt and process ownership manually; a stale receipt is not safe
-kill authority. Do not start Pi/provider workers in this launch-isolation smoke.
+kill authority. Do not start Pi/provider workers in ordinary launch-isolation smoke.
+For the explicit provider-free native lifecycle story only, prepare the source-owned
+`tools/pivan-harness/tests/fixtures/task_recovery_rpc_driver.py --prepare <scratch-child>`
+fixture and pass `--rpc-fixture task-recovery`. This opt-in accepts only that exact
+source-owned driver and disposable workspace marker, selects system transport plus
+the source harness, and still strips credentials/routing. It never inherits an
+ambient Pi-source override. Start its single disposable task through normal Kanban;
+inspect `stage.json`, capture its changed states and release each bounded fixture
+stage with its documented `release-<stage>` file. `workers.jsonl`, `helpers.jsonl`
+and `recovery-complete.json` retain actual native/helper/single-worker proof. No
+operator task, provider execution, synthetic grant or alternate Start API is used.
 DOM capture proves the targeted fixture UI, not native keyboard/Accessibility/TCC
 certification. Inspect captured PNGs and promote them with `pr_smoke_assets.sh`.
 

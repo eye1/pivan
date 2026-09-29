@@ -83,9 +83,12 @@ is packaged in `kanban_checkpoint_policy.py`; the source transition wrapper uses
 that same declaration matrix. Lifecycle settlement remains a separate verified
 path. [Operator-gated live continuation](task-continuation.md) is a distinct native
 request, never permission inferred from a checkpoint or live-session presence.
-[Native evidenced recovery](task-recovery.md) is separately bound to captured
-required-check execution receipts; it also leaves ordinary checkpoint admission
-strict and cannot grant Start, waiver or finalization authority. The frontend phase projection in `model/kanbanPhasePolicy.ts` preserves
+[Local evidence and repair](task-recovery.md) separates schema-v2 validation
+observations from worker execution. Ordinary checks need no advance contract;
+failed checks remain visible while the exact authorized worker can checkpoint and
+repair. Native same-owner reconciliation handles generic legacy local failures
+without Start, waiver or finalization authority. Captured-contract recovery remains
+an explicit v1 compatibility adapter, not the ordinary path. The frontend phase projection in `model/kanbanPhasePolicy.ts` preserves
 historical reading, diagnoses contradictions and never consumes percentages.
 
 Same-run generic running writes retain a valid intermediate phase; fresh Start
@@ -100,6 +103,16 @@ is a conflict, not a stale overwrite. Task-directory writer leases coordinate
 supported native and packaged writers, independently of retention admission;
 older/external edits are outside the guarantee. No new navigation, consent,
 worker-launch or finalization authority is added.
+
+## Local validation projection
+
+Kanban and Cockpit share the local-evidence explanation: active repair can coexist
+with failed/incomplete checks, and final success can coexist with missing smoke.
+Worker-reported outcomes are not labeled native-executed. Recorded passes still
+need current-source and delivery verification. Generic metadata writes preserve
+the versioned journal; local check, continuation and repair refusals identify their
+operation rather than presenting a new Task start failure. No projection grants
+Start, Resume, merge or close, and genuine disconnected Resume retains saved gates.
 
 ## Reading lanes, execution state and action restrictions
 

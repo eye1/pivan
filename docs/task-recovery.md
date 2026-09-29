@@ -1,147 +1,145 @@
-# Recover a live worker after a resolved local check failure
+# Local validation, same-worker repair and delivery
 
-Recovery is distinct from Start, disconnected Resume, operator-gated
-[task-continue](task-continuation.md), an ordinary phase declaration and task
-finalization. It restores bookkeeping in the **same** native-owned worker after
-fresh required evidence supersedes a particular recorded local failure. It does
-not grant merge, deploy, waiver or Done authority.
+Local check outcomes are not worker lifecycle outcomes. On coordinated native
+`taskRecover: 2` channels, an ordinary local failure leaves the exact worker running
+and able to record truthful checkpoints under existing repair authority. Failed,
+incomplete and stale evidence still blocks publication and close. Stop/Pause,
+cancellation, ownership changes, unknown execution failures, independent guardrails,
+hosted CI and selected human gates retain their own refusals.
 
-Hosted-CI supersession and automatic exact-history recovery have a separate
-[native grant and durable episode contract](hosted-ci-recovery.md). They do not
-reuse local check receipts or operator-message consent.
+This is distinct from Start, disconnected Resume, operator-gated
+[task-continue](task-continuation.md) and finalization. No operation here creates a
+worker, resolves arbitrary operator decisions, expands repair scope or grants a
+retry budget, merge, deploy, release or Done permission.
 
-## Required-check contract
+## Ordinary checks — no launch-time contract
 
-Before a fresh task Start, its approved execution packet may include
-`content/recovery-contract.json`:
-
-```json
-{
-  "schemaVersion": 1,
-  "requirements": [
-    {
-      "id": "final",
-      "kind": "final-validation",
-      "repository": "pivan",
-      "argv": ["npm", "run", "ci:local-full"]
-    },
-    {
-      "id": "smoke",
-      "kind": "smoke",
-      "repository": "pivan",
-      "argv": ["python3", "scripts/project-specific-required-smoke.py"]
-    }
-  ]
-}
-```
-
-The smoke path above is illustrative, not an existing Pivan command. Declare the
-actual task/repository-required checks, including applicable smoke, before launch.
-The task creator owns translating approved requirements to this input; commands
-must remain within task authority. Do not label a focused check as final, omit a
-required check, put secrets in argv, or add release/production mutations. Native
-execution proves the declared command's result, not the semantic sufficiency of
-a wrongly authored contract. Human-only requirements remain human gates.
-
-Native memory captures the validated contract, directory identity and applicable
-policy at fresh launch. Requirements are unique/bounded (1–16, at least one
-`final-validation`); kinds are `final-validation` and `smoke`. Policy changes or
-contract edits invalidate this capability rather than granting new authority.
-No new schema-v1 Kanban field is needed. Source setup supplies each repository's
-canonical task-scratch `source-worktrees/<repository>` alias.
-
-## Execute and recover
-
-Commit the source to be checked; check execution requires a clean Git worktree.
-Use existing synchronization and bounded validation-repair policy, unchanged:
+Commit the source to be checked and use its canonical task source alias. Declare an
+immutable check ID, purpose, repository and exact argv when executing it:
 
 ```bash
-pivan-harness task-check "$PIVAN_TASK_PATH" --requirement final
-pivan-harness task-check "$PIVAN_TASK_PATH" --requirement smoke
+pivan-harness task-check "$PIVAN_TASK_PATH" --requirement final \
+  --kind final-validation --repository pivan -- npm run ci:local-full
+pivan-harness task-check "$PIVAN_TASK_PATH" --requirement smoke \
+  --kind smoke --repository pivan -- python3 scripts/task-owned-smoke.py
 ```
 
-The helper submits identity/digest-bound intent, not argv or a pass boolean.
-Native executes the captured command in the resolved source worktree, outside
-channel/task writer locks. Logs are retained at task scratch
-`recovery/check-<request-id>.log`. A native-owned process group supports
-cancellation; a one-hour child execution timeout is a technical safeguard, not a
-task deadline or retry allowance. Each check has a bounded native outcome.
+The smoke command is illustrative, not an existing repository helper. Select the
+actual approved check; never label focused diagnostics as final or execute a
+release/production mutation as a check. Subsequent runs may use only
+`--requirement <id>`; changing that ID's command, repository or purpose is refused.
+`focused` observations remain diagnostic and cannot replace final validation/smoke.
+The model owns semantic sufficiency and task/repo policy; native exit status does
+not prove that an incorrectly chosen command is an adequate test.
 
-A nonzero/incomplete execution records the existing `Validation failed` state and
-archives the old handoff. Repair the actual cause under existing task authority,
-commit the repair, then rerun **every** required check. Successful checks retain
-the failed scheduler until recovery is acknowledged. Every newer failure
-invalidates preceding success receipts. Focused checks remain useful diagnostics
-but cannot substitute for a captured required check.
+Native records an incomplete observation before execution, runs the child in the
+clean committed source worktree and retains its log under task scratch
+`recovery/check-<request-id>.log`. Only the owned child process group is cancelled;
+the task worker is not killed. Source and task identity are rechecked at completion.
+A failed/interrupted check remains visible while checkpointing stays available.
+Repair under the existing bounded policy, commit and rerun the checks. A newer
+failure invalidates older successful generations; a source revision change makes
+old passes inapplicable. Final validation and smoke are required for each evidence
+repository before local delivery can become eligible.
+
+## Existing ordinary shell results
+
+A check already run through Bash can be reported using `--report-file <json>` with
+the same check definition. The report has exactly `revision` (clean source SHA),
+`logPath` (existing task-scratch log) and `outcome` (`passed`, `failed`, `incomplete`).
+Native binds the request to current task/run/RPC/session/directory and source, but
+**does not authenticate the log, prior command execution or source during that
+execution**. The observation remains `worker-report`, never `native-execution`.
+The model must truthfully supply the actual command, revision, log and outcome;
+editable logs or invented reports cannot clear unrelated gates. Prefer native
+execution when that stronger observation is needed. Reports cannot backfill a
+foreign source revision or resurrect an interrupted worker.
+
+## Legacy generic Validation failed
+
+A compatible v2 channel may reconcile its own unfinished schema-v1
+Review/PR + Validation failed + failed state:
 
 ```bash
-pivan-harness task-recover "$PIVAN_TASK_PATH" --phase review-pr \
-  --next-action "Finish the already-authorized delivery" \
-  --evidence "Current required validation and smoke completed; remaining gates preserved"
+pivan-harness task-recover "$PIVAN_TASK_PATH" --phase implementation \
+  --next-action "Repair the diagnosed task-owned failure" \
+  --evidence "Existing task authority permits bounded repair; delivery remains blocked"
 ```
 
-Only native in-memory receipts count. Recovery rechecks the exact recorded failure,
-current task/run/RPC/session/directory identity, frozen policy, required-check IDs,
-repository aliases, clean source revisions, Stop/Pause and independent guardrail/CI
-facts under the task writer lease. It cannot recover an unregistered generic
-failure, a human gate, cancelled/Done task, changed ownership, edited receipt, new
-source revision or incomplete writer transaction.
+This restores only same-worker bookkeeping and archives the original metadata.
+The returned `legacyFailure` digest remains an unresolved validation fact. To
+supersede that exact failure, the corresponding final check must additionally cite
+`--supersedes-legacy <digest>`. Native verifies the reference and final purpose;
+the model remains responsible for the truthful correspondence. Smoke, a bare phase
+or passing prose cannot resolve it. Remaining required smoke is still pending
+when final validation succeeds. No prelaunch contract, disconnect, duplicate Start
+or new permission turn solely for local repair is required.
 
-After `applied`, reread checklist/Kanban and use the normal digest-bound checkpoint.
-Reconcile actual current requirements/results; then use the unchanged terminal
-verifier and finalizer. Pending registered hosted CI remains app-owned asynchronous
-hygiene, not a reason to invent another operator approval. Failed checks and all
-other close gates remain binding. A prior failed attempt remains historical.
+Unknown failure shapes and independent unresolved guards still refuse. Explicit
+human decisions use native operator-message provenance through task-continue,
+not this evidence operation. Saved HITL configuration is never cleared.
 
-## Existing explicit smoke cancellation
+## Representation and owners
 
-The automatic path grants no waiver. If the operator explicitly cancels a declared
-smoke requirement in this exact conversation, the model may additionally cite:
+Kanban schema v2 requires `localValidation` version 1. It contains immutable
+`requirements`, append-only `observations` and an optional `legacyFailure` digest.
+Each observation records request/check identity, task/run/RPC/session, source
+worktree/revision, log, time, failure generation, outcome, provenance and optional
+legacy supersession. Initial incomplete and subsequent completed observations are
+both retained; current applicable results are derived from the latest observation
+per definition, never maintained as a second writable pass flag.
 
-```text
---cancel-smoke <requirement-id> --operator-message latest
-```
+Native owns evidence recording and exact-worker reconciliation. Application policy
+owns repair admission; Python owns read-only delivery assessment and helper phase
+writes; frontend codecs preserve facts and projections explain active repair plus
+failed checks. Checkpoints do not mutate evidence. The PR helper and terminal/done
+paths deny failed, missing, stale, dirty, unsynchronized or foreign local evidence.
+They still apply existing PR/CI/HITL and finalizer gates; a running worker or a set
+of recorded passes alone is not delivery permission.
 
-As with T1048, the model must verify the actual instruction; arbitrary chat,
-generated prompts and tool output are not consent. Native requires membership and
-an exact message-time failure/task snapshot. Cancellation is archived with its
-native message/request reference as **cancelled**, never as a passing receipt.
-Final validation cannot be cancelled this way; other required receipts and
-independent guardrails remain mandatory. A stale message cannot waive a later
-failure. Saved HITL configuration is never cleared.
+Writers retain the existing inode lease, expected digests and
+`checkpoint-incomplete.json` fence. Native also compares its in-memory journal with
+persisted facts. A partial write, external evidence edit, stale request or ownership
+change refuses without superseding newer data. Logs and retained channel files do
+not reconstruct native authority after restart. Capacity exhaustion requires
+reviewed retention, not pruning/resetting history to force continuation.
 
-## Persistence, outcomes and compatibility
+## Outcomes and compatibility
 
-- `checking`: native execution accepted, not completed. Other channel operations
-  and Stop remain available; frontend reconciliation does not launch/navigate.
-- `evidence-recorded`: actual check result recorded; inspect `passed`. This is not
-  recovery or completion. The CLI returns nonzero for a nonpassing check.
-- `applied`: same-worker metadata recovery acknowledged; continue normal work.
-- `rejected` / `already-consumed`: no new recovery; inspect the precise result.
-- `unknown`, `committing`, `uncertain`: inspect retained outcome, commit receipt
-  and task files. Never blindly replay, clear a writer fence or start a worker.
+- `checking`: accepted incomplete observation, not a pass.
+- `evidence-recorded`: inspect outcome/provenance; a nonpassing check returns nonzero.
+- `applied`: repair bookkeeping reconciled; reread both canonical files and continue
+  digest-bound checkpoints. It is not approval, validation success or completion.
+- `rejected` / `already-consumed`: inspect retained evidence; no new accepted write.
+- `unknown` / `committing` / `uncertain`: never blindly replay or start another worker.
 
-Before metadata replacement, native retains original/candidate snapshots at the
-existing `checkpoint-incomplete.json` fence. It retains a durable commit receipt
-before removing that fence. A partial write remains fenced/uncertain; current
-bytes must be reconciled with the receipt by the supported exclusive recovery
-procedure, never rolled back over newer facts. Retained files cannot reconstruct
-native in-memory authority after restart.
+Unchanged schema-v1 records remain supported. Upgrade to v2 occurs only through
+native ordinary-check/reconciliation admission; no bulk migration is performed.
+Older strict writers reject v2 rather than dropping its safety facts. Adopt app,
+packaged helpers, schema and prompt/scaffold together in a separately authorized
+installation. Source merge cannot upgrade this installed app or already-running
+channels. Do not patch installed files, backfill channels or restart operator apps.
 
-Adopt app and packaged helpers together: fresh channels advertise `taskRecover: 1`
-only with the matching runtime protocol. Existing/legacy/resumed channels and
-missing launch contracts refuse honestly. Source delivery **does not** retrofit
-this worker. Do not backfill contracts/channel records, install/restart the
-operator app, invent a live Resume action or launch a duplicate worker. An actual
-disconnected unfinished task retains normal Resume semantics. These limits must
-not be misrepresented as another approval gate for ordinary implementation design.
+`taskRecover: 1` remains an explicit compatibility adapter: it requires the captured
+`content/recovery-contract.json`, native required-check receipts and exact recorded
+failure before recovery; final and smoke requirements must all be current. Its
+explicit operator-message smoke cancellation remains cancelled, never passed.
+It is not the ordinary v2 path. The ordinary path does not provide a smoke-waiver
+operation. Existing hosted-CI auto-recovery grants remain v1-only and refuse v2
+rather than silently expanding recovery authority. Genuinely disconnected unfinished
+tasks retain exact-history Resume and saved gates. Compatible v2 native startup may
+bind the exact saved session file only when no task owner is present in the native
+registry and the canonical task is unfinished. Checks still refuse until normal
+acknowledged Resume records the new RPC owner. Previous observations remain history
+and must be revalidated for that owner; operator messages, receipts and completion
+grants are not reconstructed from files. V1/unbound channels keep their old limits.
 
 ## Evidence boundaries
 
-`task_start/recovery/tests.rs` runs actual disposable Git sources/child checks,
-repair commits, native receipt consumption and the real packaged checkpoint, with
-unchanged-byte safety controls. Helper tests prove transport only. Connected
-frontend tests prove no launch/navigation effects, not native disk authority.
-The disposable RPC fixture substitutes only provider transport; its native app,
-helper, checkpoint and terminal evidence remain real. No live operator task is a
-fixture, and focused tests are not final-profile evidence for source delivery.
+Native disposable tests execute real child failures, repair commits, reported-shell
+observations, helper checkpoints and unchanged-on-refusal controls without launching
+another worker. Python tests cover delivery denial versus repair checkpointing;
+frontend tests cover preservation/projection, not native authority. Isolated app
+smoke substitutes only provider transport and separately proves native/helper/UI
+integration. Final synchronized local CI and inspected screenshots remain delivery
+requirements for the implementation itself.

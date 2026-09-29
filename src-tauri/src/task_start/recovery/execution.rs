@@ -22,6 +22,8 @@ pub(crate) struct CheckJob {
     pub(super) log: PathBuf,
     pub(super) workspace: PathBuf,
     pub(super) cancelled: Arc<AtomicBool>,
+    pub(super) supersedes_legacy: Option<String>,
+    pub(super) report: Option<pivan_domain::task_authority::recovery::CheckReport>,
 }
 
 pub(super) fn revision(worktree: &Path) -> Result<String, String> {
@@ -81,6 +83,16 @@ impl CheckJob {
     pub(crate) fn execute(&self) -> Result<bool, String> {
         if self.stopped() || revision(&self.worktree)? != self.revision {
             return Err("Check cancelled or source changed before execution".into());
+        }
+        if let Some(report) = &self.report {
+            // A worker report is explicitly not native-executed log/exit evidence.
+            return match report.outcome {
+                pivan_domain::task::local_validation::CheckOutcome::Passed => Ok(true),
+                pivan_domain::task::local_validation::CheckOutcome::Failed => Ok(false),
+                pivan_domain::task::local_validation::CheckOutcome::Incomplete => {
+                    Err("Worker reported interrupted/incomplete check".into())
+                }
+            };
         }
         let lease = crate::task_resource_fence::admit(&self.workspace)?;
         let log = fs::OpenOptions::new()

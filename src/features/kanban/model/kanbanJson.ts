@@ -2,6 +2,9 @@ import type { KanbanTask as TaskSummary } from "../domain/runContract";
 import { isCanonicalTaskId } from "../../../lib/taskIdentity";
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 import type {
+  LocalValidation,
+  LocalCheckDefinition,
+  LocalCheckObservation,
   KanbanGuardrail,
   KanbanGuardrailStatus,
   KanbanLane,
@@ -48,6 +51,7 @@ const OPTIONAL_KANBAN_KEYS = [
   "remoteCi",
   "implementationStartedAt",
   "successor",
+  "localValidation",
 ] as const;
 
 const REPOSITORY_KEYS = ["name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"];
@@ -545,7 +549,11 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
       `kanban.json schema mismatch (missing: ${missingTopLevel.join(", ") || "none"}; extra: ${topLevelExtra.join(", ") || "none"}).`,
     );
   }
-  if (item.schemaVersion !== 1) throw new Error("kanban.json schemaVersion must be 1.");
+  if (item.schemaVersion !== 1 && item.schemaVersion !== 2)
+    throw new Error("Unsupported Kanban schema; coordinated app/runtime adoption required.");
+  if (item.schemaVersion === 1 && item.localValidation !== undefined)
+    throw new Error("localValidation requires schemaVersion 2.");
+  const validation = item.schemaVersion === 2 ? localValidation(item.localValidation) : undefined;
   if (!LANES.has(item.currentLane as KanbanLane))
     throw new Error("kanban.json currentLane is invalid.");
   if (typeof item.substate !== "string" || !item.substate.trim())
@@ -630,7 +638,8 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
   });
 
   return {
-    schemaVersion: 1,
+    schemaVersion: item.schemaVersion,
+    ...(validation === undefined ? {} : { localValidation: validation }),
     modeType: nullableString(item.modeType, "kanban.json.modeType"),
     autonomyLevel: nullableString(item.autonomyLevel, "kanban.json.autonomyLevel"),
     ownerSession: nullableString(item.ownerSession, "kanban.json.ownerSession"),
@@ -735,6 +744,101 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
                 ),
         }),
     ...(item.remoteCi === undefined ? {} : { remoteCi: remoteCi(item.remoteCi) }),
+  };
+}
+
+function localValidation(value: unknown): LocalValidation {
+  const journal = record(value, "localValidation");
+  exactKeys(
+    journal,
+    ["version", "legacyFailure", "requirements", "observations"],
+    "localValidation",
+  );
+  const digest = (v: unknown, size: number) =>
+    typeof v === "string" && new RegExp(`^[a-fA-F0-9]{${size}}$`).test(v);
+  if (
+    journal.version !== 1 ||
+    (journal.legacyFailure !== null && !digest(journal.legacyFailure, 64)) ||
+    !Array.isArray(journal.requirements) ||
+    journal.requirements.length > 64 ||
+    !Array.isArray(journal.observations) ||
+    journal.observations.length > 1024
+  )
+    throw new Error("Invalid or unsupported local validation journal.");
+  const ids = new Set<string>();
+  const requirements = journal.requirements.map((raw): LocalCheckDefinition => {
+    const r = record(raw, "check definition");
+    exactKeys(r, ["id", "kind", "repository", "argv"], "check definition");
+    if (
+      typeof r.id !== "string" ||
+      !/^[a-zA-Z0-9_-]{1,80}$/.test(r.id) ||
+      ids.has(r.id) ||
+      typeof r.repository !== "string" ||
+      !/^[a-zA-Z0-9_-]{1,80}$/.test(r.repository) ||
+      !["focused", "final-validation", "smoke"].includes(String(r.kind)) ||
+      !Array.isArray(r.argv) ||
+      !r.argv.length ||
+      r.argv.length > 64 ||
+      r.argv.some(
+        (a: unknown) => typeof a !== "string" || !a || a.length > 4096 || a.includes("\u0000"),
+      )
+    )
+      throw new Error("Invalid or duplicate local check definition.");
+    ids.add(r.id);
+    return {
+      id: r.id,
+      kind: r.kind as LocalCheckDefinition["kind"],
+      repository: r.repository,
+      argv: r.argv as string[],
+    };
+  });
+  const observations = journal.observations.map((raw): LocalCheckObservation => {
+    const o = record(raw, "check observation");
+    exactKeys(
+      o,
+      [
+        "requestId",
+        "requirementId",
+        "taskPath",
+        "runId",
+        "rpcSessionId",
+        "sessionPath",
+        "worktree",
+        "revision",
+        "logPath",
+        "observedAt",
+        "failureGeneration",
+        "outcome",
+        "provenance",
+        "supersedesLegacy",
+      ],
+      "check observation",
+    );
+    if (
+      !digest(o.requestId, 64) ||
+      !digest(o.revision, 40) ||
+      !ids.has(String(o.requirementId)) ||
+      !Number.isSafeInteger(o.failureGeneration) ||
+      Number(o.failureGeneration) < 0 ||
+      !["incomplete", "failed", "passed"].includes(String(o.outcome)) ||
+      !["native-execution", "worker-report"].includes(String(o.provenance)) ||
+      (o.supersedesLegacy !== null && o.supersedesLegacy !== journal.legacyFailure) ||
+      typeof o.observedAt !== "string" ||
+      !Number.isFinite(Date.parse(o.observedAt))
+    )
+      throw new Error("Invalid local check observation.");
+    for (const key of ["taskPath", "runId", "rpcSessionId", "sessionPath", "worktree", "logPath"]) {
+      const v = o[key];
+      if (typeof v !== "string" || !v || v.length > 4096 || v.includes("\u0000"))
+        throw new Error("Invalid local check provenance binding.");
+    }
+    return o as LocalCheckObservation;
+  });
+  return {
+    version: 1,
+    legacyFailure: journal.legacyFailure as string | null,
+    requirements,
+    observations,
   };
 }
 

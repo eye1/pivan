@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { buildKanbanSchedulerFiles } from "../features/kanban/model/kanbanMetadataWriter";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import { parseKanbanJsonContent } from "../features/kanban/model/kanbanJson";
-import { phaseDiagnostic } from "../features/kanban/model/kanbanPhasePolicy";
+import {
+  phaseDiagnostic,
+  localValidationSummary,
+} from "../features/kanban/model/kanbanPhasePolicy";
 import type { BuildKanbanSchedulerFilesInput } from "../features/kanban/domain/schedulerTypes";
 import { makeEpicSummary, makeTaskSummary } from "./factories";
 
@@ -32,6 +35,61 @@ function build(
 }
 
 describe("explicit phase writer/board contract", () => {
+  it("preserves v2 failed observations through running writes and distinguishes repair from delivery", () => {
+    const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
+    metadata.schemaVersion = 2;
+    metadata.localValidation = {
+      version: 1,
+      legacyFailure: null,
+      requirements: [
+        { id: "final", kind: "final-validation", repository: "fixture", argv: ["sh", "check.sh"] },
+      ],
+      observations: [
+        {
+          requestId: "a".repeat(64),
+          requirementId: "final",
+          taskPath: "/fixture/task",
+          runId: "run-1",
+          rpcSessionId: "rpc-1",
+          sessionPath: "/fixture/session",
+          worktree: "/fixture/repo",
+          revision: "b".repeat(40),
+          logPath: "/fixture/log",
+          observedAt: "2026-09-29T10:00:00Z",
+          failureGeneration: 1,
+          outcome: "failed",
+          provenance: "native-execution",
+          supersedesLegacy: null,
+        },
+      ],
+    };
+    const next = parseKanbanJsonContent(build(JSON.stringify(metadata)).kanbanContent)!;
+    expect(next.schemaVersion).toBe(2);
+    expect(next.localValidation).toEqual(metadata.localValidation);
+    expect(phaseDiagnostic(next)).toBeNull();
+    expect(localValidationSummary(next)).toContain("final: failed");
+    expect(localValidationSummary(next)).toContain("Same worker remains active");
+    expect(localValidationSummary(next)).toContain("Delivery blocked");
+    next.localValidation!.observations.push({
+      ...next.localValidation!.observations[0]!,
+      outcome: "passed",
+      provenance: "worker-report",
+    });
+    expect(localValidationSummary(next)).not.toContain("final: failed");
+    expect(localValidationSummary(next)).toContain("smoke not recorded");
+    expect(next.localValidation!.observations[0]!.outcome).toBe("failed");
+    next.currentLane = "Review/PR";
+    next.substate = "Done evidence pending";
+    next.scheduler!.runState = "succeeded";
+    expect(phaseDiagnostic(next)).toContain("local check evidence");
+  });
+
+  it("refuses incompatible version/evidence combinations rather than dropping observations", () => {
+    const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
+    expect(parseKanbanJsonContent(JSON.stringify({ ...metadata, schemaVersion: 2 }))).toBeNull();
+    expect(parseKanbanJsonContent(JSON.stringify({ ...metadata, localValidation: {} }))).toBeNull();
+    expect(parseKanbanJsonContent(JSON.stringify({ ...metadata, schemaVersion: 3 }))).toBeNull();
+  });
   it.each([
     ["QA", "Running", "qa"],
     ["Review/PR", "Running", "review-pr"],
