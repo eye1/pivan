@@ -116,7 +116,6 @@ vi.mock("../store/slices/sessionsSlice", () => ({
 vi.mock("../features/workspace/state/selectionSlice", () => ({
   epicSelected: vi.fn(() => ({ type: "selection/epicSelected", payload: {} })),
   taskOpened: vi.fn(() => ({ type: "selection/taskOpened", payload: {} })),
-  taskBrowsed: vi.fn(() => ({ type: "selection/taskBrowsed", payload: {} })),
   selectionCleared: vi.fn(() => ({ type: "selection/selectionCleared", payload: {} })),
   selectionSlice: {
     reducer: (s: unknown) => s ?? { epicId: null, taskPath: null, browsedPath: null },

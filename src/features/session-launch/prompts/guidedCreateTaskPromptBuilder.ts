@@ -1,6 +1,5 @@
 import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
 import { prepareWorkspaceGuidedCreateTaskPrompt } from "./guidedCreateTaskPromptAssembly";
-export { buildGuidedCreateTaskPrompt } from "./guidedCreateTaskPromptAssembly";
 
 export async function prepareGuidedCreateTaskLaunchPrompt(
   input: Parameters<typeof prepareWorkspaceGuidedCreateTaskPrompt>[0],

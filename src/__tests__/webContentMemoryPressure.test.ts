@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { classifyWebContentMemoryPressure } from "../features/preferences/domain/webContentMemoryPressure";
-import type { ProjectFileTab } from "../shared/editorTabs";
+import type { OpenTab } from "../shared/editorTabs";
+type ProjectFileTab = Extract<OpenTab, { kind: "project-file" }>;
 import { memorySnapshot } from "./factories/memorySnapshot";
 
 const BASE_SNAPSHOT = memorySnapshot({

@@ -52,8 +52,8 @@ adapter is `services/piImageAttachments.ts`, consumed by both Create and chat.
 
 After native startup, `pi_rpc_prepare_guided_images` makes separately validated,
 generated-name copies owned by the live session handle. Composer cleanup cannot
-remove them. The captured template is loaded once, then both prompt paths append
-identical image-only context and a JSON source manifest with a mandatory retention
+remove them. The captured template is loaded once, then workspace rendering appends
+image-only context and a JSON source manifest with a mandatory retention
 contract; no custom-template placeholder or saved-consent migration is needed.
 Prompt facts and the initial RPC image payload refer to the session copies.
 Pre-send image setup failures close only the new session. An uncertain send keeps
