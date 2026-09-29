@@ -1,13 +1,39 @@
 #!/usr/bin/env python3
 """Exercise T1077 through real Start controls in an isolated completion fixture app."""
 import argparse
+from functools import partial
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import time
 
 REPO = Path(__file__).resolve().parent.parent
+
+
+def run_bridge(root, env, *command, required=True):
+    # An unacknowledged observation may be repeated, never an action or a
+    # returned assertion failure. Preserve both responses for diagnosis.
+    observations = {"get-about-info", "wait-for-selector", "assert-selector"}
+    for attempt in range(2):
+        result = subprocess.run([str(REPO / "scripts/dev_bridge.sh"), *command], env=env,
+                                text=True, capture_output=True, timeout=45)
+        with (root / "bridge.jsonl").open("a") as stream:
+            stream.write(json.dumps({"command": command, "code": result.returncode,
+                                     "stdout": result.stdout, "stderr": result.stderr,
+                                     "attempt": attempt + 1}) + "\n")
+        payload = json.loads(result.stdout)
+        unacknowledged = (
+            payload.get("ok") is False and "result" not in payload
+            and isinstance(payload.get("error"), str)
+            and re.fullmatch(r"command \S+ timed out after \d+ms", payload["error"])
+        )
+        if result.returncode and unacknowledged and command[0] in observations and attempt == 0:
+            continue
+        if result.returncode and (required or not isinstance(payload.get("result"), dict)):
+            raise RuntimeError(f"Bridge {command[0]} failed; inspect fixture bridge.jsonl")
+        return payload
 
 
 def main():
@@ -23,15 +49,7 @@ def main():
     assert all(p.is_relative_to(workspace) for p in tasks)
     env = {**os.environ, "PIVAN_DEV_BRIDGE_PORT": str(args.port)}
 
-    def bridge(*command, required=True):
-        result = subprocess.run([str(REPO / "scripts/dev_bridge.sh"), *command], env=env,
-                                text=True, capture_output=True, timeout=45)
-        with (root / "bridge.jsonl").open("a") as stream:
-            stream.write(json.dumps({"command": command, "code": result.returncode,
-                                     "stdout": result.stdout, "stderr": result.stderr}) + "\n")
-        if result.returncode and required:
-            raise RuntimeError(f"Bridge {command[0]} failed; inspect fixture bridge.jsonl")
-        return json.loads(result.stdout)
+    bridge = partial(run_bridge, root, env)
 
     def rows(name):
         path = root / name
