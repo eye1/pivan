@@ -170,6 +170,13 @@ npm ci
 
 `PIVAN_REPOSITORIES_ROOT` overrides the whole canonical clone root; `PIVAN_GUI_PATH`/`--gui-path` explicitly overrides only the GUI clone. Pivan never discovers `$PIVAN_WORKSPACE_ROOT/repos` implicitly. Existing nested clones are not migrated automatically: first verify dirty and untracked files, unpushed commits, remotes, and `git worktree list --porcelain`; never move a primary clone with linked worktrees. Prefer a fresh external clone, verify it, and retire the old ignored clone only through a separate operator-controlled migration.
 
+For a new task checkout, `scripts/prepare_dev_checkout.sh` prepares local dependencies.
+Optional `--rust-seed-cache /absolute/private/cache` reuses a separately produced Rust
+dependency seed only when `src-tauri/target` is absent. This requires native macOS
+copy-on-write support on the same filesystem; no full-copy fallback, shared writable
+target, debug reduction or existing-worktree migration is performed. See
+[explicit seed setup, cold fallback and rollback](docs/rust-worktree-cache.md).
+
 Run dev mode:
 
 ```bash

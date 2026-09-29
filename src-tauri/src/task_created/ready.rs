@@ -3,11 +3,7 @@ use super::Channel;
 use pivan_application::task_authority::ready::{self, PlannerEvidence};
 use pivan_domain::task_authority::{ready_outcome, ReadyRequest as Request};
 use serde_json::{json, Value};
-use std::{
-    fs,
-    io::Read,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 fn runtime() -> PathBuf {
     std::env::var_os("PIVAN_HARNESS_RUNTIME_ROOT")
@@ -22,34 +18,21 @@ fn runtime() -> PathBuf {
 }
 
 fn read_json(path: &Path) -> Result<Value, String> {
-    let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if !metadata.is_file() || metadata.len() > 262144 {
-        return Err("invalid ready record size/type".into());
-    }
-    let mut options = fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW);
-    }
-    let mut raw = Vec::new();
-    options
-        .open(path)
-        .map_err(|e| e.to_string())?
-        .take(262145)
-        .read_to_end(&mut raw)
-        .map_err(|e| e.to_string())?;
+    let raw = crate::task_successor::record_bytes(
+        path,
+        crate::task_successor::REQUEST_LIMIT,
+        "ready request",
+    )?;
     serde_json::from_slice(&raw).map_err(|_| "invalid ready record".into())
 }
 
 fn write_json(path: &Path, value: &Value) -> Result<(), String> {
-    let mut temporary = tempfile::NamedTempFile::new_in(path.parent().ok_or("missing parent")?)
-        .map_err(|e| e.to_string())?;
-    serde_json::to_writer(&mut temporary, value).map_err(|e| e.to_string())?;
-    temporary.as_file().sync_all().map_err(|e| e.to_string())?;
-    temporary.persist(path).map_err(|e| e.to_string())?;
-    Ok(())
+    crate::task_successor::write_record(
+        path,
+        value,
+        crate::task_successor::REQUEST_LIMIT,
+        "ready outcome",
+    )
 }
 
 fn verified_digest(task: &Path, workspace: &Path) -> Result<String, String> {

@@ -3,6 +3,45 @@ mod contract {
     use super::super::*;
     use std::os::unix::fs::{symlink, PermissionsExt};
 
+    #[test]
+    fn record_budgets_bound_actual_reads_and_publication() {
+        let root = tempfile::tempdir().unwrap();
+        for limit in [BINDING_LIMIT, REQUEST_LIMIT, METADATA_LIMIT] {
+            let path = root.path().join("record.json");
+            for size in [limit - 1, limit, limit + 1] {
+                fs::write(&path, vec![b' '; size as usize]).unwrap();
+                assert_eq!(record_bytes(&path, limit, "test").is_ok(), size <= limit);
+                // A reader can grow after the stat check; actual reads still reject the sentinel.
+                assert_eq!(
+                    bounded_bytes(
+                        std::io::Cursor::new(vec![b' '; size as usize]),
+                        limit,
+                        "test"
+                    )
+                    .is_ok(),
+                    size <= limit
+                );
+            }
+            fs::remove_file(&path).unwrap();
+            assert!(
+                write_record(&path, &json!("é".repeat(limit as usize)), limit, "test").is_err()
+            );
+            assert!(!path.exists());
+            let small = json!({"ok":true});
+            write_record(&path, &small, limit, "test").unwrap();
+            assert_eq!(
+                serde_json::from_slice::<Value>(&record_bytes(&path, limit, "test").unwrap())
+                    .unwrap(),
+                small
+            );
+            let link = root.path().join("link");
+            symlink(&path, &link).unwrap();
+            assert!(record_bytes(&link, limit, "test").is_err());
+            fs::remove_file(link).unwrap();
+            assert!(record_bytes(root.path(), limit, "test").is_err());
+        }
+    }
+
     struct Fixture {
         _root: tempfile::TempDir,
         workspace: PathBuf,
@@ -69,7 +108,7 @@ mod contract {
         fn complete(&self) {
             write(&self.channel.join("request.json"), &self.binding).unwrap();
             write(&self.channel.join("completion.json"), &self.binding).unwrap();
-            write(&Path::new(&self.a).join("kanban.json"), &json!({"currentLane":"Done","substate":"Complete","scheduler":{"runId":"run-1","piSession":"rpc-1 cockpit:1","piSessionPath":"/session/first.jsonl","runState":"succeeded"}})).unwrap();
+            write(&Path::new(&self.a).join("kanban.json"), &json!({"schemaVersion":1,"currentLane":"Done","substate":"Complete","scheduler":{"runId":"run-1","piSession":"rpc-1 cockpit:1","piSessionPath":"/session/first.jsonl","runState":"succeeded"}})).unwrap();
         }
         fn release(&self) {
             self.complete();

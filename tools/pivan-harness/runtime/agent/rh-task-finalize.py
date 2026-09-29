@@ -11,7 +11,6 @@ sync helper, then removes the task lock only after a successful authorized close
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 import re
@@ -52,6 +51,8 @@ class FinalizeContext:
 @dataclass
 class FinalizeResult:
     outcome: str
+    closure: str = "not-closed"
+    acknowledgment: str = "not-applicable"
     terminal_result: str | None = None
     hosted_ci_override_used: bool = False
     changed: list[str] = field(default_factory=list)
@@ -257,7 +258,9 @@ def append_evidence_note(existing: str | None, note: str) -> str:
 
 
 def set_kanban_done(path: Path, *, hosted_ci_override_used: bool = False) -> bool:
-    text = path.read_text()
+    import task_completion
+    records = task_completion.load("task-successor")
+    text = records.read_bytes(path, limit=records.METADATA_LIMIT, category="task metadata").decode("utf-8")
     metadata = json.loads(text) if text.strip() else {}
     if not isinstance(metadata, dict):
         raise FinalizeError(f"invalid kanban.json object at {path}")
@@ -322,6 +325,8 @@ def set_kanban_done(path: Path, *, hosted_ci_override_used: bool = False) -> boo
     scheduler["runState"] = "succeeded"
     scheduler["lastOutcome"] = append_evidence_note(scheduler.get("lastOutcome"), "task finalized and closed by pivan-harness task-finalize")
     new_text = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
+    if len(new_text.encode("utf-8")) > records.METADATA_LIMIT:
+        raise FinalizeError("Task metadata exceeds 1048576 bytes after close update; retain history for reviewed recovery")
     if new_text != text:
         replace_task_state(path, text, new_text)
         return True
@@ -604,7 +609,22 @@ def finalize(
 
     if dry_run:
         result.outcome = "finalized"
+        result.closure = "dry-run"
         result.next_action = "Dry run only; rerun without --dry-run to write finalization changes."
+        return result
+
+    import task_completion
+    try:
+        channels = task_completion.capture(ctx.task_dir)
+        original_identity = task_completion.identity(ctx.task_dir)
+        if channels and not ctx.lock_path.exists() and f"## Status: {DONE_STATUS}" in ctx.checklist_path.read_text().splitlines():
+            result.outcome = "closed-ack-pending"
+            result.closure = "closed"
+            result.acknowledgment = "pending"
+            result.next_action = "Use --retry-ack with retained original close-tail proof; never reconstruct proof by re-finalizing a closed task."
+            return result
+    except (OSError, ValueError, KeyError, TypeError):
+        result.blockers.append("Original completion channel unavailable or invalidated; no close effects applied.")
         return result
 
     if set_checklist_done(ctx.checklist_path):
@@ -631,25 +651,45 @@ def finalize(
         return result
 
     remove_lock(ctx, result)
-    for variable, helper in (("PIVAN_TASK_SUCCESSOR_CHANNEL", "task-successor"), ("PIVAN_TASK_START_CHANNEL", "task-start")):
-        if not os.environ.get(variable):
-            continue
-        spec = importlib.util.spec_from_file_location(helper.replace("-", "_"), Path(__file__).with_name(f"rh-{helper}.py"))
-        successor = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(successor)
+    result.closure = "closed"
+    if channels:
+        result.acknowledgment = "pending"
         try:
-            successor.complete(ctx.task_dir)
-        except (OSError, ValueError, KeyError, TypeError):
-            result.blockers.append("Task close tail completed, but successor completion acknowledgment failed; no automatic launch authorized.")
-            result.next_action = "Inspect retained successor registration and closed predecessor evidence; coordinate manual recovery without restarting the predecessor."
+            if task_completion.identity(ctx.task_dir) != original_identity:
+                raise ValueError("Task directory changed during closure")
+            task_completion.record_tail(ctx.task_dir, channels)
+            result.acknowledgment = task_completion.acknowledge(ctx.task_dir, channels)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            result.outcome = "closed-ack-pending"
+            detail = str(error) if type(error) is ValueError else "record unavailable or incompatible; private channel details redacted"
+            result.blockers.append(f"Task closed; completion acknowledgment pending: {detail}. Native acceptance/automatic continuation is not confirmed.")
+            result.next_action = "Use --retry-ack only with retained original channel and close-tail proof. Missing proof or invalidated authority requires manual evidence review, never restart/re-finalize or fabricate proof."
             return result
     result.outcome = "finalized"
     result.next_action = "Finalization complete."
     return result
 
 
+def retry_acknowledgment(ctx: FinalizeContext) -> FinalizeResult:
+    import task_completion
+    result = FinalizeResult(outcome="blocked", closure="unverified", acknowledgment="refused")
+    try:
+        result.acknowledgment = task_completion.retry(ctx.task_dir)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        detail = str(error) if type(error) is ValueError else "original channel/proof unavailable or incompatible; private details redacted"
+        result.blockers.append(f"Acknowledgment-only recovery refused: {detail}.")
+        result.next_action = "Inspect retained native authority/proof; do not restart, re-finalize, copy channels or reconstruct missing evidence."
+        return result
+    result.outcome = "finalized"
+    result.closure = "closed"
+    result.next_action = "Acknowledgment published idempotently; native settlement/acceptance remains required. No task close effects repeated."
+    return result
+
+
 def print_summary(result: FinalizeResult) -> None:
     print(f"RESULT: {result.outcome}")
+    print(f"Closure: {result.closure}")
+    print(f"Acknowledgment: {result.acknowledgment}")
     if result.terminal_result:
         print(f"Terminal verifier: {result.terminal_result}")
     if result.changed:
@@ -667,6 +707,7 @@ def print_summary(result: FinalizeResult) -> None:
 def exit_code(outcome: str) -> int:
     return {
         "finalized": 0,
+        "closed-ack-pending": 4,
         "safe-to-continue": 2,
         "needs-operator": 2,
         "blocked": 3,
@@ -684,15 +725,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="confirm that final task-state sweep, evidence checks, and all human gates have already been satisfied",
     )
     parser.add_argument("--dry-run", action="store_true", help="evaluate without writing final checklist/Kanban/sync/lock changes")
+    parser.add_argument("--retry-ack", action="store_true", help="publish only the missing acknowledgment using retained original channel and successful close-tail proof")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.retry_ack and (args.close_authorized or args.dry_run or args.pr_json):
+        parser.error("--retry-ack cannot be combined with close, dry-run or PR inputs")
     try:
         ctx = resolve_context(args.path)
         pr_json = args.pr_json.resolve() if args.pr_json else None
-        result = finalize(ctx, close_authorized=args.close_authorized, pr_json=pr_json, dry_run=args.dry_run)
+        result = retry_acknowledgment(ctx) if args.retry_ack else finalize(ctx, close_authorized=args.close_authorized, pr_json=pr_json, dry_run=args.dry_run)
     except Exception as exc:
         result = FinalizeResult(outcome="failed", blockers=[str(exc)], next_action="Fix the reported finalization error, then rerun.")
     print_summary(result)

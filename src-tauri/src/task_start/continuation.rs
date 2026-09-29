@@ -10,8 +10,6 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    io::Read,
-    os::unix::fs::OpenOptionsExt,
     path::Path,
 };
 
@@ -31,20 +29,20 @@ pub(super) struct Continuation {
 }
 
 pub(super) fn text(path: &Path) -> Result<String, String> {
-    let file = fs::File::options()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(path)
-        .map_err(|_| "Continuation task file unavailable")?;
-    let metadata = file.metadata().map_err(|e| e.to_string())?;
-    if !metadata.is_file() || metadata.len() > 262144 {
-        return Err("Continuation task file invalid or too large".into());
-    }
-    let mut text = String::new();
-    file.take(262145)
-        .read_to_string(&mut text)
-        .map_err(|e| e.to_string())?;
-    Ok(text)
+    String::from_utf8(super::record_bytes(
+        path,
+        super::REQUEST_LIMIT,
+        "task text",
+    )?)
+    .map_err(|_| "Invalid task text encoding".into())
+}
+pub(super) fn metadata_text(path: &Path) -> Result<String, String> {
+    String::from_utf8(super::record_bytes(
+        path,
+        crate::task_successor::METADATA_LIMIT,
+        "task metadata",
+    )?)
+    .map_err(|_| "Invalid task metadata encoding".into())
 }
 fn digest(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
@@ -86,7 +84,7 @@ impl Channel {
         if statuses.len() != 1 {
             return Err("Ambiguous task status".into());
         }
-        let metadata = text(&Path::new(task).join("kanban.json"))?;
+        let metadata = metadata_text(&Path::new(task).join("kanban.json"))?;
         let value: Value = serde_json::from_str(&metadata).map_err(|_| "Invalid task metadata")?;
         policy::validate(&value, statuses[0].trim())?;
         let scheduler = &value["scheduler"];
@@ -218,14 +216,14 @@ impl Channel {
             &self.directory.join(format!("outcome-{id}.json")),
             &json!({"status":"committing","taskPath":task}),
         )?;
-        if text(&path)? != snapshot.metadata
+        if metadata_text(&path)? != snapshot.metadata
             || text(&task_path.join("checklist.md"))? != snapshot.checklist
             || crate::task_successor::directory_identity(task_path)? != snapshot.identity
         {
             return Err("INCOMPLETE continuation: external task edit; inspect recovery record before further writes".into());
         }
         write(&path, &candidate)?;
-        if read(&path)? != candidate
+        if super::read_metadata(&path)? != candidate
             || text(&task_path.join("checklist.md"))? != snapshot.checklist
             || crate::task_successor::directory_identity(task_path)? != snapshot.identity
         {

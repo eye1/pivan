@@ -11,12 +11,35 @@ import tempfile
 FIELDS = {"schemaVersion", "workspaceRoot", "predecessor", "successor", "revision", "requestId", "predecessorIdentity", "successorIdentity", "runId", "rpcSessionId", "sessionPath"}
 
 
-def read_record(path, *, limit=16384):
-    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW)) as stream:
+# Parity with native task_successor record budgets; bytes, not characters.
+BINDING_LIMIT = 16 * 1024
+REQUEST_LIMIT = 256 * 1024
+METADATA_LIMIT = 1024 * 1024
+
+
+def read_bytes(path, *, limit=BINDING_LIMIT, category="binding"):
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
         metadata = os.fstat(stream.fileno())
-        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > limit:
-            raise ValueError("invalid successor record type/size")
-        return json.load(stream)
+        if not stat.S_ISREG(metadata.st_mode):
+            raise ValueError(f"invalid {category} record type")
+        if metadata.st_size > limit:
+            raise ValueError(f"{category} record exceeds {limit} bytes")
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError(f"{category} record exceeds {limit} bytes")
+    return raw
+
+
+def read_record(path, *, limit=BINDING_LIMIT, category="binding"):
+    raw = read_bytes(path, limit=limit, category=category)
+    try:
+        return json.loads(raw)
+    except (ValueError, UnicodeError) as error:
+        raise ValueError(f"invalid {category} record JSON") from error
+
+
+def read_metadata(path):
+    return read_record(path, limit=METADATA_LIMIT, category="task metadata")
 
 
 def channel_context():
@@ -34,18 +57,21 @@ def channel_context():
     return channel, context
 
 
-def publish(path, context, *, limit=16384):
+def publish(path, context, *, limit=BINDING_LIMIT, category="binding"):
     """Immutable atomic publication; replay cannot overwrite a different run."""
+    payload = json.dumps(context, ensure_ascii=False).encode("utf-8")
+    if len(payload) > limit:
+        raise ValueError(f"{category} record exceeds {limit} bytes")
     fd, temporary = tempfile.mkstemp(prefix=".successor-", dir=path.parent)
     try:
-        with os.fdopen(fd, "w") as stream:
-            json.dump(context, stream)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
         try:
             os.link(temporary, path)
         except FileExistsError:
-            if read_record(path, limit=limit) != context:
+            if read_record(path, limit=limit, category=category) != context:
                 raise ValueError("successor record conflicts; inspect retained outcome before recovery")
         directory = os.open(path.parent, os.O_RDONLY)
         try:
@@ -68,13 +94,14 @@ def verify_run(context, task, *, completed=False):
         metadata = path.lstat()
         if not stat.S_ISDIR(metadata.st_mode) or path.resolve(strict=True) != path or f"{metadata.st_dev}:{metadata.st_ino}" != context[identity_key]:
             raise ValueError("task directory replaced since authorization")
-    scheduler = read_record(task / "kanban.json").get("scheduler", {})
+    metadata = read_metadata(task / "kanban.json")
+    scheduler = metadata.get("scheduler", {})
     if scheduler.get("runId") != context["runId"] or scheduler.get("piSessionPath") != context["sessionPath"]:
         raise ValueError("predecessor run/session changed")
     if scheduler.get("pauseRequested") or scheduler.get("stopRequested"):
         raise ValueError("predecessor continuation was paused or stopped")
     if completed:
-        if scheduler.get("runState") != "succeeded" or (task / ".lock").exists():
+        if metadata.get("schemaVersion") != 1 or scheduler.get("runState") != "succeeded" or metadata.get("currentLane") != "Done" or metadata.get("substate") != "Complete" or (task / ".lock").exists():
             raise ValueError("predecessor finalization/ownership release is incomplete")
     elif scheduler.get("runState") not in {"running", "succeeded"}:
         raise ValueError("predecessor is not an active successful run")
