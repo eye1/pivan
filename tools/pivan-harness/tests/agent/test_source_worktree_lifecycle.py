@@ -34,6 +34,217 @@ def remove(resources, token):
     return lifecycle.execute(root, str(path), expected=token)
 
 
+@pytest.mark.parametrize('other_id', ['before', 'after'])
+def test_unrelated_incomplete_catalog_does_not_veto_manual_removal(resources, other_id):
+    root, task, scratch, primary, path, _ = resources
+    parent = root / 'epics/E0004-before' if other_id == 'before' else task.parent
+    other = parent / 'T0002-other'
+    other.mkdir(parents=True)
+    (other / 'checklist.md').write_text('## Status: 🟡 In progress\n')
+    (other / 'kanban.json').write_text(json.dumps({
+        'repositories': [{'name': 'other-repository', 'featureBranch': None}]
+    }))
+    git(root, 'add', '.')
+    git(root, 'commit', '-m', 'unrelated incomplete association')
+    unrelated = path.parent / 'unrelated'
+    git(primary, 'worktree', 'add', '-b', 'unrelated', str(unrelated), 'main')
+    before = git(primary, 'show-ref')
+    remote = git(primary, 'ls-remote', '--refs', 'origin')
+    documents = {p: p.read_bytes() for p in root.glob('epics/*/*/*') if p.is_file()}
+    evidence = (scratch / 'evidence.log').read_bytes()
+    result = inspect(resources)
+    assert result['state'] == 'eligible', result
+    assert remove(resources, result['token'])['state'] == 'removed'
+    assert git(primary, 'show-ref') == before
+    assert git(primary, 'ls-remote', '--refs', 'origin') == remote
+    assert unrelated.exists() and (unrelated / 'source.txt').is_file()
+    assert str(unrelated) in git(primary, 'worktree', 'list', '--porcelain')
+    assert all(p.read_bytes() == content for p, content in documents.items())
+    assert (scratch / 'evidence.log').read_bytes() == evidence
+
+
+@pytest.mark.parametrize('owning', [False, True])
+@pytest.mark.parametrize('record', [
+    {'name': 'other', 'featureBranch': None},
+    {'name': 'DEMO', 'featureBranch': 'other-branch'},
+    {'name': 'demo.git', 'featureBranch': 'other-branch', 'baseBranch': None},
+])
+def test_proven_unrelated_records_in_owning_and_other_tasks(resources, owning, record):
+    root, task, _, _, _, metadata = resources
+    if owning:
+        # Canonical owning state still needs schema-valid records; nullable
+        # branch/base values are the real incomplete-ownership case.
+        metadata['repositories'].append({
+            'baseBranch': None, 'featureBranch': None, 'deployTarget': None,
+            'pullRequests': [], **record,
+        })
+        document = task / 'kanban.json'
+    else:
+        other = task.parent / 'T0002-other'
+        other.mkdir()
+        (other / 'checklist.md').write_text('## Status: 🟡 In progress\n')
+        document = other / 'kanban.json'
+        metadata = {'repositories': [record]}
+    document.write_text(json.dumps(metadata))
+    git(root, 'add', '.')
+    git(root, 'commit', '-m', 'mixed repository records')
+    result = inspect(resources)
+    assert result['state'] == 'eligible', result
+    assert remove(resources, result['token'])['state'] == 'removed'
+
+
+@pytest.mark.parametrize('owning', [False, True])
+@pytest.mark.parametrize('record,field', [
+    ({'name': 'demo'}, 'featureBranch'),
+    ({'featureBranch': 't0001-feature'}, 'name'),
+    ({'featureBranch': 'different-branch'}, 'name'),
+    ({}, 'name'),
+    ({'name': 'DEMO.git', 'featureBranch': None}, 'featureBranch'),
+    ({'name': '.', 'featureBranch': 't0001-feature'}, 'name'),
+    ({'name': 'demo', 'featureBranch': 42}, 'featureBranch'),
+    ('not a repository', 'repositories'),
+])
+def test_unknown_claims_refuse_with_document_and_field(resources, owning, record, field):
+    root, task, scratch, primary, path, metadata = resources
+    if owning:
+        # Reach the intended invalid identity, not an unrelated missing-key
+        # schema error. Malformed non-object records remain malformed.
+        canonical_record = ({'name': None, 'baseBranch': None, 'featureBranch': None,
+                             'deployTarget': None, 'pullRequests': [], **record}
+                            if isinstance(record, dict) else record)
+        metadata['repositories'].append(canonical_record)
+        document = task / 'kanban.json'
+    else:
+        other = task.parent / 'T0002-other'
+        other.mkdir()
+        (other / 'checklist.md').write_text('## Status: 🟡 In progress\n')
+        document = other / 'kanban.json'
+        metadata = {'repositories': [record]}
+    document.write_text(json.dumps(metadata))
+    git(root, 'add', '.')
+    git(root, 'commit', '-m', 'uncertain claim')
+    before = git(primary, 'show-ref')
+    result = inspect(resources)
+    assert result['state'] == 'refused', result
+    assert str(document.relative_to(root)) in result['reason']
+    assert all(part in result['reason'] for part in field.split('/'))
+    assert 'Recheck' in result['reason']
+    assert not result['token'] and path.exists() and scratch.exists()
+    assert git(primary, 'show-ref') == before
+
+
+@pytest.mark.parametrize('contents', ['{', '[]', '{"repositories": {}}'])
+def test_unreadable_catalog_is_not_assumed_unrelated(resources, contents):
+    root, task, _, _, path, _ = resources
+    other = task.parent / 'T0002-other'
+    other.mkdir()
+    (other / 'checklist.md').write_text('## Status: 🟡 In progress\n')
+    document = other / 'kanban.json'
+    document.write_text(contents)
+    result = inspect(resources)
+    assert result['state'] == 'refused', result
+    assert str(document.relative_to(root)) in result['reason']
+    assert 'repositories' in result['reason'] and path.exists()
+
+
+@pytest.mark.parametrize('condition', ['claim', 'unknown', 'alias'])
+@pytest.mark.parametrize('moment', ['after-inspect', 'final-proof', 'final-live-use'])
+def test_new_catalog_claims_and_aliases_cannot_reuse_eligibility(resources, monkeypatch, condition, moment):
+    root, task, scratch, primary, path, metadata = resources
+    token = inspect(resources)['token']
+    assert token
+    before = git(primary, 'show-ref')
+    def introduce():
+        other = task.parent / 'T0002-other'
+        other.mkdir()
+        (other / 'checklist.md').write_text('## Status: 🟡 In progress\n')
+        record = {'name': 'DEMO.git', 'featureBranch': 'T0001-FEATURE'}
+        if condition == 'unknown':
+            record.pop('featureBranch')
+        elif condition == 'alias':
+            record = {'name': 'other'}
+            other_scratch = scratch.parent / 'T0002'
+            other_scratch.mkdir()
+            (other_scratch / 'source-worktree').symlink_to(path)
+        (other / 'kanban.json').write_text(json.dumps({'repositories': [record]}))
+    if moment == 'after-inspect':
+        introduce()
+    elif moment == 'final-proof':
+        real = lifecycle.worktrees.merged_proof
+        calls = 0
+        def proof(*args):
+            nonlocal calls
+            result = real(*args)
+            calls += 1
+            if calls == 2:
+                introduce()
+            return result
+        monkeypatch.setattr(lifecycle.worktrees, 'merged_proof', proof)
+    else:
+        calls = 0
+        def live_use(*args):
+            nonlocal calls
+            calls += 1
+            if calls == 3:
+                introduce()
+            return None
+        monkeypatch.setattr(lifecycle, 'target_use', live_use)
+    result = remove(resources, token)
+    assert result['state'] in ('refused', 'failed'), result
+    assert 'T0002-other/kanban.json' in result['reason'] or 'unique' in result['reason']
+    assert path.exists() and scratch.exists() and git(primary, 'show-ref') == before
+
+
+@pytest.mark.parametrize('alias_kind', ['repository', 'checkout'])
+def test_different_normalized_paths_cannot_hide_physical_aliases(resources, alias_kind):
+    root, task, _, _, path, _ = resources
+    other = task.parent / 'T0002-other'
+    other.mkdir()
+    (other / 'checklist.md').write_text('## Status: 🟡 In progress\n')
+    if alias_kind == 'repository':
+        (path.parent.parent / 'other').symlink_to(path.parent)
+        record = {'name': 'other', 'featureBranch': path.name}
+    else:
+        (path.parent / 'other').symlink_to(path)
+        record = {'name': 'demo', 'featureBranch': 'other'}
+    (other / 'kanban.json').write_text(json.dumps({'repositories': [record]}))
+    result = inspect(resources)
+    assert result['state'] == 'refused', result
+    assert 'physical aliases' in result['reason'] and 'T0002-other/kanban.json' in result['reason']
+    assert path.exists()
+
+
+def test_owning_multirepo_alias_preserved_without_unrelated_delivery_proof(resources):
+    root, task, scratch, primary, path, metadata = resources
+    other = path.parent / 'other'
+    git(primary, 'worktree', 'add', '-b', 'other', str(other), 'main')
+    (other / 'source.txt').write_text('unrelated dirty work must remain')
+    (scratch / 'source-worktrees/other').symlink_to(other)
+    metadata['repositories'].append({'name': 'demo', 'featureBranch': 'other',
+                                    'baseBranch': None, 'deployTarget': None, 'pullRequests': []})
+    (task / 'kanban.json').write_text(json.dumps(metadata))
+    git(root, 'add', '.')
+    git(root, 'commit', '-m', 'unrelated owning checkout')
+    result = inspect(resources)
+    assert result['state'] == 'eligible', result
+    assert remove(resources, result['token'])['state'] == 'removed'
+    assert (other / 'source.txt').read_text() == 'unrelated dirty work must remain'
+    assert (scratch / 'source-worktrees/other').is_symlink()
+
+
+def test_target_missing_base_has_actionable_diagnostic(resources):
+    root, task, _, _, path, metadata = resources
+    metadata['repositories'][0]['baseBranch'] = None
+    (task / 'kanban.json').write_text(json.dumps(metadata))
+    git(root, 'add', '.')
+    git(root, 'commit', '-m', 'missing base')
+    result = inspect(resources)
+    assert result['state'] == 'refused', result
+    assert 'repositories[0].baseBranch' in result['reason']
+    assert str((task / 'kanban.json').relative_to(root)) in result['reason']
+    assert path.exists()
+
+
 def test_confirmed_removal_preserves_refs_primary_task_scratch_and_aliases(resources):
     root, task, scratch, primary, path, _ = resources
     before = git(primary, "show-ref")

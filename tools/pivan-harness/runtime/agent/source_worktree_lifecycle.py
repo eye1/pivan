@@ -39,17 +39,21 @@ def target(root, requested):
             raise ValueError('Worktree is not owned by the selected workspace')
         task = root / receipt['task']
     task_workspace(task, root)
-    state = retention.read_task(root, task)
+    try:
+        state = retention.read_task(root, task)
+    except ValueError as exc:
+        raise worktrees.metadata_refusal(root, task, "task state", str(exc)[:250]) from exc
     checklist, metadata, revision = state
     if terminal_generation(checklist, metadata, revision) is None:
         raise ValueError('Owning task is not terminal; preserve its worktree')
     reason = retention.protected(task, metadata)
     if reason:
         raise ValueError(reason)
-    resources = worktrees.associated(root, task, metadata, task_scratch_path(task, root))
+    resources = worktrees.associated(root, task, metadata, task_scratch_path(task, root), manual_target=path)
     matches = [item for item in resources if item['path'] == path]
     if len(matches) != 1:
-        raise ValueError('Worktree has no unique canonical task repository association')
+        raise worktrees.metadata_refusal(root, task, 'repositories',
+                                         'worktree has no unique canonical task repository association')
     return task, matches[0], state, receipt
 
 
@@ -76,7 +80,7 @@ def execute(root, requested, *, expected=None, app_pid=None, parent_stream=None)
             result.update(repository=resource['metadata']['name'], branch=resource['branch'])
             legacy = receipt if receipt.get('mode') == 'manual-legacy' else None
             proof = worktrees.inspect(root, task, resource, retention.canonical_tasks(root),
-                                      manual_legacy=legacy)
+                                      manual_legacy=legacy, manual=True)
             fingerprint = hashlib.sha256(json.dumps(
                 [str(root), requested, receipt, state, proof], sort_keys=True
             ).encode()).hexdigest()
@@ -126,11 +130,14 @@ def execute(root, requested, *, expected=None, app_pid=None, parent_stream=None)
                     raise ValueError('Workspace operation cancelled immediately before removal')
                 if target(root, requested) != (task, resource, state, receipt):
                     raise ValueError('Worktree ownership/task changed immediately before removal; Recheck')
+                # Include new tasks/aliases that appeared during slow Git/live-use
+                # proof, also for receipt-backed ownership (not just legacy).
+                worktrees.shared_reference(root, task, resource, retention.canonical_tasks(root), manual=True)
                 verify_admission(root, root_fd)
                 verify_maintenance(root, directory)
             try:
                 worktrees.remove(root, task, resource, proof, retention.canonical_tasks(root),
-                                 before_remove=final_admission, manual_legacy=legacy)
+                                 before_remove=final_admission, manual_legacy=legacy, manual=True)
                 if os.path.lexists(resource['path']):
                     raise RuntimeError('Git returned success but worktree remains; reconcile residuals')
                 journal('removed', 'Ordinary Git worktree removal completed; branches and scratch preserved')
