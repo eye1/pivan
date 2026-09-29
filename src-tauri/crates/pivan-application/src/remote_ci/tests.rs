@@ -92,17 +92,14 @@ fn request() -> RemoteCiMonitorStartRequest {
         interval_ms: None,
     }
 }
+fn detailed_contention() -> String {
+    "conflict: refusing to overwrite concurrently changed kanban.json: /fixture/kanban.json: Task state changed since read: /fixture/kanban.json; reread before retrying\nReconcile persisted and authoritative state before retrying mutation".into()
+}
+
 #[test]
 fn bounded_contention_is_suppressed_and_missing_helper_is_unavailable() {
     let mut observer = Observer {
-        responses: (0..3)
-            .map(|_| {
-                Err(
-                    "refusing to overwrite concurrently changed kanban.json: /fixture/kanban.json"
-                        .into(),
-                )
-            })
-            .collect(),
+        responses: (0..3).map(|_| Err(detailed_contention())).collect(),
         available: true,
         directories: VecDeque::new(),
         calls: vec![],
@@ -153,18 +150,106 @@ struct Delivery {
     cancelled: bool,
     emitted: usize,
     suppressed: usize,
+    snapshot: Option<RemoteCiMonitorSnapshot>,
 }
 impl ObservationDelivery for Delivery {
     fn cancelled(&self) -> bool {
         self.cancelled
     }
-    fn emit(&mut self, _: RemoteCiMonitorSnapshot) {
+    fn emit(&mut self, snapshot: RemoteCiMonitorSnapshot) {
         self.emitted += 1;
+        self.snapshot = Some(snapshot);
     }
     fn suppressed(&mut self, _: &str) {
         self.suppressed += 1;
     }
 }
+#[test]
+fn detailed_contention_preserves_prior_state_until_real_observation() {
+    for prior in [None, Some("passed"), Some("failed"), Some("unavailable")] {
+        let mut delivery = Delivery::default();
+        if let Some(state) = prior {
+            let mut snapshot = unavailable_snapshot(
+                "/fixture".into(),
+                "prior-time".into(),
+                "prior diagnostic".into(),
+            );
+            snapshot.state = state.into();
+            publish_observation(
+                RemoteCiMonitorObservation::Snapshot(snapshot),
+                &mut delivery,
+            );
+        }
+        let original = delivery
+            .snapshot
+            .as_ref()
+            .map(|s| serde_json::to_value(s).unwrap());
+        let original_emitted = delivery.emitted;
+        let mut observer = Observer {
+            responses: (0..3).map(|_| Err(detailed_contention())).collect(),
+            available: true,
+            directories: VecDeque::new(),
+            calls: vec![],
+        };
+        publish_observation(query(request(), &mut observer), &mut delivery);
+        assert_eq!(delivery.emitted, original_emitted);
+        assert_eq!(delivery.suppressed, 1);
+        assert_eq!(
+            delivery
+                .snapshot
+                .as_ref()
+                .map(|s| serde_json::to_value(s).unwrap()),
+            original
+        );
+        assert_eq!(
+            observer
+                .calls
+                .iter()
+                .filter(|&&call| call == "observe")
+                .count(),
+            3
+        );
+        assert_eq!(
+            observer
+                .calls
+                .iter()
+                .filter(|&&call| call == "pause")
+                .count(),
+            2
+        );
+
+        observer.responses = [
+            Err(detailed_contention()),
+            Err("gh auth status failed".into()),
+        ]
+        .into();
+        publish_observation(query(request(), &mut observer), &mut delivery);
+        assert_eq!(delivery.emitted, original_emitted + 1);
+        let snapshot = delivery.snapshot.as_ref().unwrap();
+        assert_eq!(snapshot.state, "unavailable");
+        assert_eq!(snapshot.checked_at, "fixed");
+        assert_eq!(snapshot.error.as_deref(), Some("gh auth status failed"));
+
+        observer.responses = [
+            Err(detailed_contention()),
+            Ok(RemoteCiCommandResult {
+                success: true,
+                stdout: br#"{"active":0,"resolved":2,"failed":1,"changed":1}"#.to_vec(),
+                stderr: vec![],
+            }),
+        ]
+        .into();
+        publish_observation(query(request(), &mut observer), &mut delivery);
+        assert_eq!(delivery.emitted, original_emitted + 2);
+        let snapshot = delivery.snapshot.as_ref().unwrap();
+        assert_eq!(snapshot.state, "failed");
+        assert_eq!(snapshot.failed, 1);
+        assert_eq!(snapshot.resolved, 2);
+        assert_eq!(snapshot.changed_tasks, 1);
+        assert!(snapshot.error.is_none());
+    }
+}
+
 #[test]
 fn cancellation_suppresses_stale_remote_results_and_contention_has_no_event() {
     let mut delivery = Delivery {

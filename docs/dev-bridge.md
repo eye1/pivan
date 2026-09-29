@@ -87,6 +87,39 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
   --run-dir "$SCRATCH/t0123smoke"
 ```
 
+To exercise **this launcher's source checkout** instead of installed/ambient harness
+commands, add `--source-harness` to `start`. Omit it for the unchanged default:
+
+```bash
+env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
+  --scratch "$SCRATCH" --workspace "$SCRATCH/fixture" --instance t0123source \
+  --port 15133 --bridge-port 18133 --source-harness
+```
+
+Source mode resolves the physical checkout (including source aliases), CLI package
+and selected Python. Before creating the run or launching the app, it probes the
+exact source CLI's version and nonmutating app capabilities (10 seconds per probe,
+16 KiB accepted output). Missing/broken source, unusable Python or incompatible
+capabilities fail closed: repair that checkout, never substitute an installed helper.
+Interpreter selection still belongs to `python_runtime.sh`; no Python is installed.
+A fresh run-local `pivan-harness` adapter leads child PATH and is selected by the
+existing debug-only `PIVAN_APP_OPERATIONS_CLI` seam. Parent/global/installed routing
+is untouched; argv, stdin, output and exit status pass through without shell evaluation.
+
+The additive `receipt.json.harness` object records `mode`, physical `checkout`,
+`cli`, `python`, `adapter`, `probe` and `invocationMarker`; it survives ready/failed/
+stopped writes. Its absence means default/legacy mode, not source provenance.
+The marker (`harness-invocation.json`) atomically retains only the **last dispatch**:
+CLI/Python paths, PID/parent PID, `kind` (`app` or `cli`) and `event: dispatch`.
+It contains no argument list, request body or environment and is not an invocation
+history. A probe does not create this marker. Neither readiness nor a marker alone
+proves a successful native operation: correlate an actual app response and app PID
+with an `app` dispatch's parent PID. Keep that separate smoke evidence before later
+calls replace the marker. Selection is observational, not an immutable source-tree
+attestation; source edits after launch require fresh validation/smoke. Stop retains
+the receipt/marker, and old receipts still work with `stop`. This option does not
+verify installed-app behavior or permit provider workers/operator-state mutation.
+
 The fixture must resolve strictly inside the declared existing scratch root. It must
 contain no symlinks; a symlink alias **to** a scratch/fixture root is canonicalized.
 The alphanumeric instance name selects a **fresh** scratch child, separate from the

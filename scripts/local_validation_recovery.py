@@ -81,15 +81,30 @@ def hard_limits(record, version):
 
 
 def progress_reason(original, attempts):
-    """Require observed elimination, not renamed proposal text, HEAD or unrelated failures."""
-    previous = frozenset(original["failures"])
-    seen = {previous}
+    """Retain repaired identities across stages; supplied coverage still needs verification."""
+    previous = original
+    repaired = set()
+    successful_checks = []
     for attempt in attempts:
-        current = frozenset(attempt["failures"])
-        if not previous - current or current in seen:
-            return "no progress: unchanged or recurring observed failures in retained history"
-        seen.add(current)
-        previous = current
+        prior_failures = set(previous["failures"])
+        current = set(attempt["failures"])
+        if current & repaired:
+            return "no progress: repaired observed failures recur in retained history"
+        if prior_failures:
+            eliminated = prior_failures - current
+            if not eliminated:
+                return "no progress: unchanged observed failures; adding failures is not repair"
+            repaired.update(eliminated)
+        elif attempt["command"] in successful_checks:
+            # A pass is not permission to rerun the same successful check, even
+            # with a renamed profile/HEAD/proposal. A different validation stage
+            # can expose new failures without erasing earlier repair evidence.
+            return "no progress: same check repeated after success; no new validation stage"
+        if current:
+            successful_checks.clear()
+        else:
+            successful_checks.append(attempt["command"])
+        previous = attempt
     return None
 
 
