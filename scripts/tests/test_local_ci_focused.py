@@ -203,5 +203,51 @@ class TestStageTimings(unittest.TestCase):
         self.assertNotIn("━━━ Version consistency", output)
 
 
+class TestSmokeReadinessScenario(unittest.TestCase):
+    """Executable example, not an agent simulator or a new workflow executor.
+
+    The real shell dispatcher runs with existing controlled heavyweight tools;
+    the disposable smoke driver really fails, changes source, then passes.
+    """
+    setUp = fixtures.TestLocalCiToolchain.setUp
+    executable = fixtures.TestLocalCiToolchain.executable
+    commands = fixtures.TestLocalCiToolchain.commands
+
+    def invoke(self, *args):
+        result = subprocess.run(["/bin/bash", "scripts/local-full-ci.sh", *args],
+                                cwd=self.repo, env=self.env, text=True,
+                                capture_output=True, timeout=20)
+        self.assertEqual(list(self.root.glob("pivan-local-ci-*")), [])
+        return result
+
+    def test_early_repair_avoids_one_full_invocation_but_keeps_final_smoke(self):
+        counts = {}
+        for early in (False, True):
+            with self.subTest(early=early):
+                log = self.root / "commands.jsonl"
+                log.unlink(missing_ok=True)
+                driver = self.repo / "smoke driver.sh"
+                driver.write_text("exit 37\n")
+                self.env.update(PROFILE="full", SCENARIO="")
+                if not early:
+                    full = self.invoke("--final")
+                    self.assertEqual(full.returncode, 0, full.stdout + full.stderr)
+                failed = self.invoke("--focused", "--", "/bin/bash", str(driver))
+                self.assertEqual(failed.returncode, 37)
+                self.assertIn("outcome=failed status=37", failed.stderr)
+                self.assertNotIn("profile passed", failed.stdout)
+                # Actual source repair invalidates any earlier final pass.
+                driver.write_text("exit 0\n")
+                final = self.invoke("--final")
+                self.assertEqual(final.returncode, 0, final.stdout + final.stderr)
+                self.assertIn("profile passed (full)", final.stdout)
+                smoke = self.invoke("--focused", "--", "/bin/bash", str(driver))
+                self.assertEqual(smoke.returncode, 0, smoke.stdout + smoke.stderr)
+                self.assertIn("not final pre-PR evidence", smoke.stdout)
+                counts[early] = sum(c["args"][:1] == ["scripts/local_full_ci_applicability.py"]
+                                    for c in self.commands())
+        self.assertEqual(counts, {False: 2, True: 1})
+
+
 if __name__ == "__main__":
     unittest.main()

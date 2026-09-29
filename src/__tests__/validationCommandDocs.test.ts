@@ -113,6 +113,41 @@ describe("validation command documentation", () => {
     expect(workflow).not.toContain("rerun final validation only if branch content changes");
   });
 
+  it("documents disposable readiness before synchronized final validation and smoke", () => {
+    const workflow = readFileSync("docs/agent-task-workflow.md", "utf8");
+    const handoff = workflow
+      .split("## Single-publish PR handoff")[1]
+      .split("## Dev app and smoke evidence")[0];
+    const steps = [
+      "disposable smoke rehearsal",
+      "Stabilize implementation and smoke drivers",
+      "Fetch and merge current `origin/main`",
+      "required post-sync validation",
+      "Run final applicable smoke",
+      "push the feature branch once",
+    ];
+    let previous = -1;
+    for (const step of steps) {
+      const position = handoff.indexOf(step);
+      expect(position, step).toBeGreaterThan(previous);
+      previous = position;
+    }
+    for (const invariant of [
+      "Early rehearsal never replaces this gate",
+      "A final smoke failure still blocks delivery",
+      "repeat the required final validation and final smoke",
+      "unchanged HEAD alone is insufficient",
+      "dirty/untracked content, environment",
+      "saved native requirements",
+      "failed/interrupted checks",
+      "Missing native receipts or explicit rerun requirements",
+      "no result cache",
+    ])
+      expect(handoff).toContain(invariant);
+    expect(workflow).toContain("never use the live operator workspace");
+    expect(workflow).toContain("Rehearsal is diagnostic, not final evidence");
+  });
+
   it("canonical format:js script is cacheless (no --cache flag)", () => {
     const pkg = JSON.parse(readFileSync("package.json", "utf8"));
     expect(pkg.scripts["format:js"]).toBeDefined();
