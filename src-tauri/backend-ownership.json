@@ -358,7 +358,10 @@
       "capability": "remote_ci",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": ["crates/pivan-domain/src/remote_ci.rs"]
+      "paths": [
+        "crates/pivan-domain/src/remote_ci.rs",
+        "crates/pivan-domain/src/remote_ci/tests.rs"
+      ]
     },
     {
       "capability": "source-browser",
