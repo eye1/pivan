@@ -193,6 +193,10 @@ export function NewPiSessionModeDialog({
     ],
   );
   const createTaskValidation = validateGuidedCreateTaskIntake(createTaskIntake, workspace);
+  const roughIdeaOptional =
+    isEpicTaskTemplateId(createTaskCategory) &&
+    validateGuidedCreateTaskIntake({ ...createTaskIntake, idea: "", images: undefined }, workspace)
+      .valid;
   const modeValidationErrors =
     mode === "create-task" && !createTaskValidation.valid ? createTaskValidation.errors : [];
   const selectedResumeSession = useMemo(
@@ -382,6 +386,7 @@ export function NewPiSessionModeDialog({
             targetMode={targetMode}
             createTaskEpicId={existingEpicId}
             createTaskIdea={createTaskIdea}
+            roughIdeaOptional={roughIdeaOptional}
             createTaskIdeaRef={createTaskIdeaRef}
             onCreateTaskPaste={starting ? undefined : images.paste}
             imageDraft={

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { Provider } from "react-redux";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import { createTestStore } from "./factories/store";
+import { makeReleaseTemplate } from "./factories/epicTaskTemplate";
 import { newSessionEpicChosen } from "../store/slices/uiPrefsSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import type { WorkspaceSummary } from "../types";
@@ -15,7 +16,7 @@ vi.mock("../services/piRpc", () => ({
 }));
 vi.mock("../features/session-launch/hooks/useEpicTaskTemplates", () => ({
   useEpicTaskTemplates: () => ({
-    catalog: { templates: [], diagnostics: [] },
+    catalog: { templates: [template], diagnostics: [] },
     loading: false,
     error: null,
   }),
@@ -36,6 +37,7 @@ const workspace: WorkspaceSummary = {
     },
   ],
 };
+const template = makeReleaseTemplate();
 const attachment = (name = "screen.png"): PiRpcTempImageAttachment => ({
   id: name,
   name,
@@ -45,7 +47,7 @@ const attachment = (name = "screen.png"): PiRpcTempImageAttachment => ({
 });
 function paste(name = "screen.png") {
   const file = new File(["png"], name, { type: "image/png" });
-  return fireEvent.paste(screen.getByLabelText("Rough idea"), {
+  return fireEvent.paste(screen.getByLabelText(/^Rough idea/), {
     clipboardData: {
       items: [{ kind: "file", type: "image/png", getAsFile: () => file }],
       files: [file],
@@ -82,6 +84,28 @@ afterEach(() => {
 });
 
 describe("Create task screenshot draft", () => {
+  it("keeps pending and failed images blocking even for a blank valid template", async () => {
+    let reject!: (error: Error) => void;
+    native.create.mockReturnValueOnce(
+      new Promise((_resolve, fail) => {
+        reject = fail;
+      }),
+    );
+    const { onStart } = setup();
+    fireEvent.click(screen.getByLabelText("Task type"));
+    fireEvent.click(screen.getByRole("option", { name: /Full release of Pivan/ }));
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
+    paste();
+    await waitFor(() => expect(native.create).toHaveBeenCalledOnce());
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    await act(async () => reject(new Error("preparation failed")));
+    await screen.findByText(/Could not prepare screenshot/);
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    expect(onStart).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove screen.png" }));
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
+  });
+
   it("keeps text paste native, previews multiple images, removes one and submits image-only metadata", async () => {
     const { onStart, unmount } = setup();
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();

@@ -118,10 +118,76 @@ describe("epic template prompt snapshots", () => {
       intake.epicTemplate.guidance,
     );
   });
-  it("rejects absent/foreign snapshots, new-epic targets, empty ideas and mismatched IDs", () => {
+  it.each(["", " \n\t "])(
+    "accepts blank template context %j in both prompt paths",
+    async (idea) => {
+      const intake = { ...custom, idea };
+      expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(true);
+      for (const prompt of [
+        buildGuidedCreateTaskPrompt({ intake, workspace }),
+        await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }),
+      ]) {
+        expect(prompt).toContain("No additional rough idea was supplied");
+        expect(prompt).toContain("Use the selected epic-local template guidance");
+        expect(prompt).toContain(epicTemplate.guidance);
+        expect(prompt).toContain("Ready-to-create contract");
+        expect(prompt).toContain("not execution consent");
+        expect(prompt).not.toContain("attached screenshots");
+        expect(prompt).not.toContain("Submitted screenshots");
+        expect(prompt).not.toContain("captured operator opt-in");
+      }
+    },
+  );
+  it("retains extra text, literal guidance and actual image retention in both paths", async () => {
+    const image = {
+      id: "screen",
+      name: null,
+      mimeType: "image/png",
+      byteSize: 68,
+      tempPath: "/temp/screen.png",
+    };
+    for (const idea of ["", "Extra scope\nwith details"]) {
+      const intake = { ...custom, idea, images: [image] };
+      expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(true);
+      for (const prompt of [
+        buildGuidedCreateTaskPrompt({ intake, workspace }),
+        await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }),
+      ]) {
+        expect(prompt).toContain(idea || "No additional rough idea was supplied");
+        expect(prompt).toContain(epicTemplate.guidance);
+        expect(prompt).toContain("Submitted screenshots");
+        expect(prompt).toContain(image.tempPath);
+        expect(prompt).toContain("SHA-256");
+        expect(prompt).toContain("broken links BLOCK");
+      }
+      expect(
+        validateGuidedCreateTaskIntake(
+          { ...intake, images: [{ ...image, byteSize: 0 }] },
+          workspace,
+        ).valid,
+      ).toBe(false);
+    }
+  });
+  it.each(["general", ...GUIDED_CREATE_TASK_CATEGORIES.map(({ id }) => id)] as const)(
+    "still requires text or images for %s",
+    (category) => {
+      for (const idea of ["", " \n "]) {
+        expect(
+          validateGuidedCreateTaskIntake(
+            { ...custom, epicTemplate: undefined, category, idea, frictionLookbackSessions: 10 },
+            workspace,
+          ).valid,
+        ).toBe(false);
+      }
+    },
+  );
+  it("rejects absent/foreign snapshots, invalid targets and mismatched IDs even with blank input", () => {
     const invalid: GuidedCreateTaskIntake[] = [
       { ...custom, epicTemplate: undefined },
-      { ...custom, idea: " " },
+      { ...custom, target: { mode: "existing", epicId: "" } },
+      { ...custom, target: { mode: "existing", epicId: "E9999" } },
+      { ...custom, epicTemplate: { ...epicTemplate, name: " " } },
+      { ...custom, epicTemplate: { ...epicTemplate, description: " " } },
       { ...custom, target: { mode: "new" } },
       { ...custom, epicTemplate: { ...epicTemplate, workspaceRoot: "/other" } },
       { ...custom, epicTemplate: { ...epicTemplate, epicId: "E0008" } },
@@ -129,9 +195,12 @@ describe("epic template prompt snapshots", () => {
       { ...custom, epicTemplate: { ...epicTemplate, guidance: " " } },
       { ...custom, category: "general" },
     ];
-    for (const intake of invalid) {
-      expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(false);
-      expect(() => buildGuidedCreateTaskPrompt({ intake, workspace })).toThrow();
+    for (const snapshot of invalid) {
+      for (const idea of [custom.idea, ""]) {
+        const intake = { ...snapshot, idea };
+        expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(false);
+        expect(() => buildGuidedCreateTaskPrompt({ intake, workspace })).toThrow();
+      }
     }
   });
 });
