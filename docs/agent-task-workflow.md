@@ -160,10 +160,46 @@ Use `python3 scripts/local_validation_recovery.py <task-scratch>/recovery.json` 
 - Optional `maxAttempts` (integer 1–3) and `maxSeconds` (integer 1–3600) are **explicit hard limits**, never advisory. Omission in v2 means no cumulative hard default. Legacy `schemaVersion: 1` retains its implicit 3/3600 hard limits and existing evidence shape; do not migrate a saved episode by changing its version, deleting limits/history or resetting its start. Existing task/operator restrictions must be preserved or explicitly resolved with their owner, not overridden by this checker.
 - `original`: `repo`, `head`, `profile`, `log` (nonempty strings), `command` (argv array), `outcome` (`failed` or `incomplete`), `failures` (unique stable check/failure identities observed in that log). Logs stay in task scratch; avoid secrets. Identities refer to actual failing checks/conditions, not a new arbitrary name per run.
 - `next`: `fingerprint`, `diagnosis`, `changedCondition` (nonempty strings), `classification` (`transient`, `deterministic`, `ambiguous`, `unsafe`), `action` (`supported-adjustment`, `localized-repair`, `escalate`), `command` (argv), `timeoutSeconds` (positive finite integer per-command deadline). Repairs also require `necessity`, `impact`, `regression` strings. Put actual prohibitions in `gates`; text cannot grant permission.
-- `attempts`: complete chronological array, initially empty; each completed attempt combines those proposal fields with command/repo/head/profile/log, actual `outcome` (`passed`, `failed`, `incomplete`) and observed `failures` (empty only for passed). Every continuation after an attempt must show at least one previously observed failure eliminated; unchanged or recurring failure sets anywhere in history stop, even with renamed fingerprints or new HEADs. Adding unrelated failures alone is not progress. A focused pass is diagnostic, not final validation; the agent must verify supplied identities/logs, whose truth the checker cannot establish.
+- `attempts`: complete chronological array, initially empty; each completed attempt combines those proposal fields with command/repo/head/profile/log, actual `outcome` (`passed`, `failed`, `incomplete`) and observed `failures` (empty only for passed). From a failing observation, the next result must eliminate at least one observed failure; adding unrelated failures alone is not progress. Eliminated identities remain in retained history: any returning identity stops, including a subset mixed with new failures. After verified repair success, a different validation command may expose new final-profile or smoke failures without falsely comparing an empty set for elimination. Repeated empty success sets are not recurring failures. Repeating a command already passed since the latest failure stops, even across intervening passes or with renamed profiles/HEADs; unchanged fingerprint/condition pairs still stop independently. All observations count toward limits/checkpoints; no stage transition resets history.
+- **Coverage verification:** a supplied pass must actually exercise the preceding failed checks before claiming them repaired. An unrelated narrower pass cannot establish that; retain unresolved failures and diagnose rather than inventing a passed corrective outcome. The checker rejects returning identities but cannot authenticate logs, infer coverage from argv/profile names, detect arbitrarily renamed failure identities or verify repair authority. Different commands alone are not proof of repair or permission. The agent must verify the supplied identities, coverage, necessity and task authority. A focused pass remains diagnostic, never final validation.
 - `reassessment`: required at three completed attempts or 3600 elapsed seconds and for every continuation thereafter. Exact fields: `afterAttempt` (completed count), `originalLog`, `latestLog`, `nextCommand` (exact proposed argv), plus nonempty `progress`, `necessity`, `boundedImpact` explanations. Missing/stale receipt stops; malformed receipt is invalid. An aged episode without an observed corrective outcome cannot assert progress. Rebind/review after each attempt; never renew counters. The receipt does not waive no-progress, explicit limits, authority or safety gates.
 
 Output retains `decision`, `reason`, `attempt`, `remainingAttempts`, `remainingSeconds`, `finalValidation` and adds `checkpoint` (`not-due`, `required`, `reviewed`, or `legacy-hard-limits`). Remaining capacity is `null` without that explicit v2 hard limit; it is not a command deadline. Exit 0 still means continued diagnosis only, never a pass, native permission or delivery authorization. Older installed checkers reject v2: use the verified compatible source checker for authorized source work or await normal installer adoption, never patch installed runtime or infer consent.
+
+#### Fail-closed checker invocation
+
+Independently verify the ledger, log coverage, proposed argv, finite command deadline and task authority first. The checker is not consent. Save this explicit Bash-3.2-compatible guard as a task-scratch script (for example `recovery-guard.sh`). Run only the exact independently reviewed proposed command; do not execute ledger text with `eval`. Exit 1 (stop) or 2 (invalid) prevents the child from running; an allowed child's nonzero status stays nonzero. This control flow works with or without `set -e`; a newline/semicolon after an unguarded checker is **not** a gate.
+
+<!-- recovery-guard:start -->
+
+```bash
+#!/bin/bash
+checker=$1
+ledger=$2
+shift 2
+if python3 "$checker" "$ledger"; then
+  if "$@"; then
+    exit 0
+  else
+    exit "$?"
+  fi
+else
+  exit "$?"
+fi
+```
+
+<!-- recovery-guard:end -->
+
+For example, from the source worktree, with an appropriate finite outer tool deadline and the exact command recorded in `next.command`:
+
+```bash
+/bin/bash "$PIVAN_TASK_SCRATCH/recovery-guard.sh" \
+  "$PIVAN_SOURCE_WORKTREE/scripts/local_validation_recovery.py" \
+  "$PIVAN_TASK_SCRATCH/recovery.json" \
+  /bin/bash scripts/local-full-ci.sh --focused -- python3 -m pytest scripts/tests/test_local_validation_recovery.py -q
+```
+
+This is documented caller control flow, not an executing checker API or an automatic retry service. Record the child's actual result and preserve evidence before proposing another action. A successful checker exit is never a child/final-profile pass, native recovery receipt or resolution of an explicit operator gate.
 
 Failure/interruption stays failed/incomplete until the complete required final profile passes on the final synchronized head. Content changes require fresh final evidence; focused success, lower coverage, stale passes, retry exhaustion and modified expectations are never substitutes. A stack dump alone never classifies the failure. Known failed hosted checks/guardrails still block merge/close; local recovery adds no hosted rerun, deploy, release or lifecycle authority.
 
@@ -215,6 +251,11 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
 # Capture/assert via explicit port 18123, then clean only this run:
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop --run-dir "$SCRATCH/t0123smoke"
 ```
+
+When testing changed source harness behavior, opt in with disposable `start
+--source-harness`; see the [source selection and evidence contract](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures).
+The receipt's source probe is not native-invocation proof; retain a correlated app
+response and dispatch marker. Omission preserves installed/ambient selection.
 
 Ordinary `launch-dev.sh` remains available for normal contributor launches; its
 port/app identity does not isolate HOME, and it still requires `wait-health`.
