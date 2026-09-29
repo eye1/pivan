@@ -65,7 +65,9 @@ describe("explicit phase writer/board contract", () => {
         },
       ],
     };
-    const next = parseKanbanJsonContent(build(JSON.stringify(metadata)).kanbanContent)!;
+    const next = parseKanbanJsonContent(
+      build(JSON.stringify(metadata), { piSession: "rpc-1 cockpit:1" }).kanbanContent,
+    )!;
     expect(next.schemaVersion).toBe(2);
     expect(next.localValidation).toEqual(metadata.localValidation);
     expect(phaseDiagnostic(next)).toBeNull();
