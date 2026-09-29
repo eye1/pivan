@@ -497,6 +497,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         // Scope only an explicit app-owned transcript, never an implicit
         // project sessionDir override or a redirected file in cleanup resources.
         let retention_scoped = pi_command.source == "bundled"
+            && std::env::var_os("PIVAN_BUNDLED_PI_CLI_DIR").is_none()
             // Custom model configuration can execute credential/header commands
             // outside tool events. It cannot claim this bounded runtime contract.
             && !pi_agent_dir()?.join("models.json").try_exists().unwrap_or(true)

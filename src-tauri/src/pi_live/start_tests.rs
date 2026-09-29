@@ -146,6 +146,8 @@ impl Fixture {
             &lease,
             &mut PreparedSession {
                 command,
+                // /bin/cat is a transport fixture, not a compatible Pi runtime.
+                retention_scoped: false,
                 shell_context_path: self.workspace.join("unused-context"),
                 task_created_channel: None,
                 successor_channel: None,
