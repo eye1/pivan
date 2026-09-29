@@ -116,6 +116,7 @@ def rpc():
                 if time.monotonic() > deadline:
                     raise RuntimeError("Dispatcher startup not acknowledged")
                 time.sleep(.05)
+            cli("lock", str(task / ".lock"))
             checkpoint()
             aliases = workspace / "tmp/E9999/T0999/source-worktrees"
             aliases.mkdir(parents=True)

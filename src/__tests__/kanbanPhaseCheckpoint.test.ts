@@ -38,6 +38,8 @@ describe("explicit phase writer/board contract", () => {
   it("preserves v2 failed observations through running writes and distinguishes repair from delivery", () => {
     const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
     metadata.schemaVersion = 2;
+    metadata.scheduler!.piSession = "rpc-1 cockpit:1";
+    metadata.scheduler!.piSessionPath = "/fixture/session";
     metadata.localValidation = {
       version: 1,
       legacyFailure: null,
@@ -48,7 +50,7 @@ describe("explicit phase writer/board contract", () => {
         {
           requestId: "a".repeat(64),
           requirementId: "final",
-          taskPath: "/fixture/task",
+          taskPath: metadata.scheduler!.taskPath!,
           runId: "run-1",
           rpcSessionId: "rpc-1",
           sessionPath: "/fixture/session",
@@ -77,6 +79,12 @@ describe("explicit phase writer/board contract", () => {
     });
     expect(localValidationSummary(next)).not.toContain("final: failed");
     expect(localValidationSummary(next)).toContain("smoke not recorded");
+    expect(localValidationSummary(next)).toContain("final: passed (worker-report)");
+    next.scheduler!.piSession = "rpc-2 cockpit:2";
+    expect(localValidationSummary(next)).toContain(
+      "different worker ownership; revalidation required",
+    );
+    expect(localValidationSummary(next)).not.toContain("final: passed");
     expect(next.localValidation!.observations[0]!.outcome).toBe("failed");
     next.currentLane = "Review/PR";
     next.substate = "Done evidence pending";

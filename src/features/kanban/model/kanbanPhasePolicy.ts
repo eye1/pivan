@@ -9,6 +9,7 @@ function localValidationProjection(
   const latest = new Map(journal.observations.map((item) => [item.requirementId, item]));
   const generation = Math.max(0, ...journal.observations.map((item) => item.failureGeneration));
   const pending: string[] = [];
+  const passed: string[] = [];
   const kinds = new Set(journal.requirements.map((item) => item.kind));
   for (const kind of ["final-validation", "smoke"] as const) {
     if (!kinds.has(kind)) pending.push(`${kind} not recorded`);
@@ -19,6 +20,14 @@ function localValidationProjection(
       pending.push(`${check.id}: ${observation?.outcome ?? "missing"}`);
     else if (observation.failureGeneration !== generation)
       pending.push(`${check.id}: predates newer failure`);
+    else if (
+      observation.taskPath !== metadata.scheduler?.taskPath ||
+      observation.runId !== metadata.scheduler?.runId ||
+      observation.rpcSessionId !== metadata.scheduler?.piSession?.trim().split(/\s+/)[0] ||
+      observation.sessionPath !== metadata.scheduler?.piSessionPath
+    )
+      pending.push(`${check.id}: different worker ownership; revalidation required`);
+    else passed.push(`${check.id}: passed (${observation.provenance})`);
   }
   if (
     journal.legacyFailure &&
@@ -41,7 +50,7 @@ function localValidationProjection(
   return {
     blocked: pending.length > 0,
     summary: pending.length
-      ? `Local validation: ${pending.join("; ")}. Delivery blocked. ${execution}`
+      ? `Local validation: ${[...passed, ...pending].join("; ")}. Delivery blocked. ${execution}`
       : `Recorded local checks passed${reports ? ` (${reports} worker-reported, not native-executed)` : ""}. Current source, remaining work and delivery gates still require verification. ${execution}`,
   };
 }
