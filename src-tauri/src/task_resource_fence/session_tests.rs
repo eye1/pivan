@@ -195,3 +195,70 @@ fn reassignment_excludes_late_context_publication_and_preserves_previous_binding
     assert_eq!(receipt["idle"], true);
     assert_eq!(receipt["tasks"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn native_receipt_allows_unrelated_git_removal_and_excludes_late_native_dispatch() {
+    use std::io::{BufRead, BufReader};
+    use std::process::{Child, Command, Stdio};
+    use std::time::Duration;
+    struct OwnedHarness(Child);
+    impl Drop for OwnedHarness {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let mut f = Fixture::new();
+    f.idle();
+    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("tools/pivan-harness/tests/fixtures/native_retention_smoke.py");
+    let mut harness = OwnedHarness(
+        Command::new("python3")
+            .arg(script)
+            .arg(f.root.path())
+            .arg(f.child.id().to_string())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .unwrap(),
+    );
+    let output = harness.0.stdout.take().unwrap();
+    let (send, receive) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || {
+        for line in BufReader::new(output).lines() {
+            if send.send(line.unwrap()).is_err() {
+                break;
+            }
+        }
+    });
+    assert_eq!(
+        receive.recv_timeout(Duration::from_secs(30)).unwrap(),
+        "effects"
+    );
+    // Python is now inside real Git removal while holding workspace EX. This
+    // native participant must refuse dispatch, not merely fail a later probe.
+    assert!(f
+        .lease
+        .session_command(r#"{"type":"prompt","message":"late"}"#)
+        .unwrap_err()
+        .contains("maintenance"));
+    assert!(f.child.try_wait().unwrap().is_none());
+    writeln!(harness.0.stdin.as_mut().unwrap(), "continue").unwrap();
+    let result: Value =
+        serde_json::from_str(&receive.recv_timeout(Duration::from_secs(30)).unwrap()).unwrap();
+    assert_eq!(result["deleted"], 1);
+    assert_eq!(result["nativeReceiptConsumed"], true);
+    assert_eq!(result["holderAlive"], true);
+    assert_eq!(result["refsPreserved"], true);
+    assert_eq!(result["trackedEvidencePreserved"], true);
+    assert!(harness.0.wait().unwrap().success());
+    reader.join().unwrap();
+    assert!(f.child.try_wait().unwrap().is_none());
+    f.lease
+        .session_command(r#"{"type":"prompt","message":"after removal"}"#)
+        .unwrap();
+    assert!(!f.exclusive());
+}
