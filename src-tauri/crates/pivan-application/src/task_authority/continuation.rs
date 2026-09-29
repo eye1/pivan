@@ -5,7 +5,7 @@ use serde_json::Value;
 
 pub fn validate(metadata: &Value, status: &str) -> Result<(), String> {
     let scheduler = &metadata["scheduler"];
-    if metadata["schemaVersion"] != 1
+    if !matches!(metadata["schemaVersion"].as_u64(), Some(1 | 2))
         || metadata["modeType"] != "Dispatcher-managed"
         || status != "🟡 In progress"
         || metadata["currentLane"] != "Review/PR"

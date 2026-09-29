@@ -19,7 +19,8 @@ pub fn validate_contract(contract: &RecoveryContract) -> Result<(), String> {
                     .bytes()
                     .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c))
         };
-        if !valid_name(&requirement.id)
+        if requirement.kind == CheckKind::Focused
+            || !valid_name(&requirement.id)
             || !valid_name(&requirement.repository)
             || !ids.insert(&requirement.id)
             || requirement.argv.is_empty()
@@ -46,7 +47,6 @@ pub fn validate_contract(contract: &RecoveryContract) -> Result<(), String> {
 pub fn authority(metadata: &Value) -> Value {
     let mut result = serde_json::Map::new();
     for field in [
-        "schemaVersion",
         "modeType",
         "autonomyLevel",
         "allowedActions",

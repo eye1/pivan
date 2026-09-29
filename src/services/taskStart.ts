@@ -10,7 +10,12 @@ export function approveTaskChain(snapshot: ChainNode[]): Promise<TaskStartResult
   return invoke("task_chain_approve", { snapshot });
 }
 export function pendingTaskStarts(): Promise<
-  { id: string; workspaceRoot: string; rpcSessionId: string }[]
+  {
+    id: string;
+    workspaceRoot: string;
+    rpcSessionId: string;
+    kind?: "start" | "continue" | "check" | "recover";
+  }[]
 > {
   return invoke("task_start_pending");
 }

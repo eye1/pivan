@@ -22,7 +22,7 @@ TOP_LEVEL_FIELDS = {
     "handoffResumePrompt", "handoffEvidence", "transitions", "pushback",
     "scheduler", "warnings", "historicalExecutionEvidence",
 }
-OPTIONAL_TOP_LEVEL_FIELDS = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt", "successor"}
+OPTIONAL_TOP_LEVEL_FIELDS = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt", "successor", "localValidation"}
 ACTIVE_REPOSITORY_EXTRA_FIELDS = {
     "path", "repoPath", "worktree", "worktreePath", "baseRef", "baseRefName",
     "baseSha", "headRef", "headRefName", "headSha", "upstream",
@@ -277,8 +277,16 @@ def validate(
     if "remoteCi" in data:
         validate_remote_ci(data["remoteCi"])
 
-    if data["schemaVersion"] != SCHEMA_VERSION:
-        raise ValidationError("schemaVersion must be 1")
+    if data["schemaVersion"] not in (1, 2) or isinstance(data["schemaVersion"], bool):
+        raise ValidationError("schemaVersion must be 1 or 2; coordinated app/runtime adoption required")
+    if data["schemaVersion"] == 2:
+        from local_validation import validate as validate_local
+        try:
+            validate_local(data.get("localValidation"))
+        except ValueError as error:
+            raise ValidationError(str(error)) from error
+    elif "localValidation" in data:
+        raise ValidationError("localValidation requires schemaVersion 2")
     for key in (
         "modeType", "autonomyLevel", "ownerSession", "timeBudget", "lanePersona",
         "targetReturnLane", "handoffNextAction", "handoffResumePrompt", "handoffEvidence",

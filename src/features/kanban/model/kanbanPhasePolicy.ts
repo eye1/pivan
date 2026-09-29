@@ -1,5 +1,64 @@
 import type { KanbanMetadata } from "../../../shared/kanban";
 
+/** Read-only evidence projection. It never grants native or delivery authority. */
+function localValidationProjection(
+  metadata: KanbanMetadata,
+): { summary: string; blocked: boolean } | null {
+  const journal = metadata.localValidation;
+  if (!journal) return null;
+  const latest = new Map(journal.observations.map((item) => [item.requirementId, item]));
+  const generation = Math.max(0, ...journal.observations.map((item) => item.failureGeneration));
+  const pending: string[] = [];
+  const passed: string[] = [];
+  const kinds = new Set(journal.requirements.map((item) => item.kind));
+  for (const kind of ["final-validation", "smoke"] as const) {
+    if (!kinds.has(kind)) pending.push(`${kind} not recorded`);
+  }
+  for (const check of journal.requirements) {
+    const observation = latest.get(check.id);
+    if (!observation || observation.outcome !== "passed")
+      pending.push(`${check.id}: ${observation?.outcome ?? "missing"}`);
+    else if (observation.failureGeneration !== generation)
+      pending.push(`${check.id}: predates newer failure`);
+    else if (
+      observation.taskPath !== metadata.scheduler?.taskPath ||
+      observation.runId !== metadata.scheduler?.runId ||
+      observation.rpcSessionId !== metadata.scheduler?.piSession?.trim().split(/\s+/)[0] ||
+      observation.sessionPath !== metadata.scheduler?.piSessionPath
+    )
+      pending.push(`${check.id}: different worker ownership; revalidation required`);
+    else passed.push(`${check.id}: passed (${observation.provenance})`);
+  }
+  if (
+    journal.legacyFailure &&
+    !journal.requirements.some((check) => {
+      const result = latest.get(check.id);
+      return (
+        check.kind === "final-validation" &&
+        result?.outcome === "passed" &&
+        result.failureGeneration === generation &&
+        result.supersedesLegacy === journal.legacyFailure
+      );
+    })
+  )
+    pending.push("legacy local failure unresolved");
+  const execution =
+    metadata.scheduler?.runState === "running"
+      ? "Same worker remains active for authorized repair; no new Start/Resume is implied."
+      : "Worker execution is separately stopped or gated; inspect its recorded state.";
+  const reports = [...latest.values()].filter((item) => item.provenance === "worker-report").length;
+  return {
+    blocked: pending.length > 0,
+    summary: pending.length
+      ? `Local validation: ${[...passed, ...pending].join("; ")}. Delivery blocked. ${execution}`
+      : `Recorded local checks passed${reports ? ` (${reports} worker-reported, not native-executed)` : ""}. Current source, remaining work and delivery gates still require verification. ${execution}`,
+  };
+}
+
+export function localValidationSummary(metadata: KanbanMetadata): string | null {
+  return localValidationProjection(metadata)?.summary ?? null;
+}
+
 /** Phase intent is explicit metadata; progress and narrative are never inputs. */
 export function isRunningPhase(metadata: KanbanMetadata): boolean {
   const { currentLane: lane, substate } = metadata;
@@ -24,6 +83,9 @@ export function phaseDiagnostic(metadata: KanbanMetadata): string | null {
     const openPr = metadata.repositories.some((repo) =>
       repo.pullRequests.some((pr) => (pr.state ?? "").toUpperCase() !== "MERGED"),
     );
+    if (localValidationProjection(metadata)?.blocked) {
+      return `Completion claim conflicts with local check evidence. Run the terminal verifier. ${repair}`;
+    }
     if (openPr || metadata.guardrails.some((guardrail) => guardrail.status === "failed")) {
       return `Completion claim conflicts with an unmerged PR or failed guardrail. Run the terminal verifier. ${repair}`;
     }

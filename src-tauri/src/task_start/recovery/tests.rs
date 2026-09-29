@@ -10,6 +10,9 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
+        Self::with_contract(true)
+    }
+    fn with_contract(captured: bool) -> Self {
         let root = tempfile::tempdir().unwrap();
         let workspace = root.path().canonicalize().unwrap();
         let task = workspace.join("epics/E9999-fixture/T0999-fixture");
@@ -17,8 +20,10 @@ impl Fixture {
         fs::write(workspace.join("AGENTS.md"), "Fixture").unwrap();
         fs::write(workspace.join("README.md"), "Fixture").unwrap();
         fs::write(task.join("checklist.md"),"# Task T0999 — Fixture\n## Status: 🟡 In progress\n**Epic:** E9999-fixture\n## 👉 What's left\n- [ ] Phase 1 — Work\n## Goal\nTest recovery.\n## Phases\n### Phase 1 — Work\n- [ ] Work\n").unwrap();
+        let session_path = workspace.join("session.jsonl");
+        fs::write(&session_path, "{\"type\":\"session\",\"version\":3}\n").unwrap();
         let scheduler = json!({"runState":"preflight","runId":"run-1","attempt":1,"controller":"test","taskPath":task,
-            "version":null,"piSession":"rpc-1","piSessionName":"Original","piSessionPath":"/fixture/session.jsonl",
+            "version":null,"piSession":"rpc-1","piSessionName":"Original","piSessionPath":session_path,
             "continuationOf":null,"executionModel":"fixture","sessionCostUsd":2.5,"started":"2026-09-27T09:00:00Z",
             "lastHeartbeat":"2026-09-27T10:00:00Z","pauseRequested":null,"stopRequested":null,"stopReason":null,"lastOutcome":"Work"});
         write(&task.join("kanban.json"),&json!({
@@ -63,15 +68,18 @@ impl Fixture {
         .unwrap();
         write(
             &runtime.join("task-recover-protocol.json"),
-            &json!({"taskRecover":1}),
+            &json!({"taskRecover": if captured { 1 } else { 2 }}),
         )
         .unwrap();
+        if !captured {
+            fs::remove_file(task.join("content/recovery-contract.json")).unwrap();
+        }
         let channel = Channel::provision(
             &workspace.join("channels"),
             &workspace,
             "rpc-1",
             task.to_str(),
-            Some("/fixture/session.jsonl"),
+            session_path.to_str(),
             &runtime,
         )
         .unwrap()
@@ -101,19 +109,51 @@ impl Fixture {
         self.sequence += 1;
         let id = format!("{:064x}", self.sequence);
         let request = RecoveryRequest {
-            task_recover: 1,
+            task_recover: self.channel.context.task_recover.unwrap(),
             id: id.clone(),
             target: self.task.to_string_lossy().into(),
             target_identity: crate::task_successor::directory_identity(&self.task).unwrap(),
             run_id: "run-1".into(),
-            rpc_session_id: "rpc-1".into(),
-            session_path: "/fixture/session.jsonl".into(),
+            rpc_session_id: self.channel.context.rpc_session_id.clone(),
+            session_path: self.channel.context.session_path.clone().unwrap(),
             checklist_sha256: digest(&text(&self.task.join("checklist.md")).unwrap()),
             kanban_sha256: digest(&text(&self.task.join("kanban.json")).unwrap()),
             phase: "qa".into(),
             next_action: "Finish authorized task".into(),
             evidence: "Required checks observed; other close gates retained".into(),
             requirement: requirement.map(str::to_owned),
+            check: if self.channel.context.task_recover == Some(2) {
+                requirement.map(|name| pivan_domain::task_authority::recovery::Requirement {
+                    id: name.into(),
+                    kind: if name == "smoke" {
+                        CheckKind::Smoke
+                    } else {
+                        CheckKind::FinalValidation
+                    },
+                    repository: "fixture".into(),
+                    argv: vec![
+                        "/bin/sh".into(),
+                        if name == "smoke" {
+                            "smoke.sh"
+                        } else {
+                            "validate.sh"
+                        }
+                        .into(),
+                    ],
+                })
+            } else {
+                None
+            },
+            supersedes_legacy: if requirement == Some("final") {
+                self.channel
+                    .recovery
+                    .validation
+                    .as_ref()
+                    .and_then(|v| v.legacy_failure.clone())
+            } else {
+                None
+            },
+            report: None,
             cancel_smoke: None,
             operator_message_id: None,
         };
@@ -193,6 +233,77 @@ fn git(repo: &Path, args: &[&str]) {
         .output()
         .unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+}
+
+// These controls reproduced both incident traps on the pre-refactor source.
+// Real children, native ownership, helper checkpoints and failure history remain.
+#[test]
+fn ordinary_no_contract_failure_keeps_same_worker_repair_capable() {
+    let mut f = Fixture::with_contract(false);
+    let output = Command::new("/bin/sh")
+        .arg("validate.sh")
+        .current_dir(&f.repo)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    f.change(|v| {
+        v["currentLane"] = json!("Review/PR");
+        v["substate"] = json!("Validation failed");
+        v["scheduler"]["runState"] = json!("failed");
+    });
+    assert!(!f.checkpoint().status.success()); // Legacy metadata needs native ownership reconciliation.
+    let id = f.request(None);
+    assert_eq!(f.recover(&id)["status"], "applied");
+    assert!(f.checkpoint().status.success());
+    assert_eq!(f.check("final")["passed"], false);
+    assert!(f.checkpoint().status.success()); // Failure is not worker death.
+    let failed = read(&f.task.join("kanban.json")).unwrap();
+    assert_eq!(failed["scheduler"]["runState"], "running");
+    assert_eq!(
+        failed["localValidation"]["observations"][1]["outcome"],
+        "failed"
+    );
+    f.repair();
+    assert_eq!(f.check("final")["passed"], true);
+    assert_eq!(f.check("smoke")["passed"], true);
+    assert!(f.checkpoint().status.success());
+    assert!(f.channel.attempts.is_empty());
+    assert!(!f.task.join("content/recovery-contract.json").exists());
+}
+
+#[test]
+fn ordinary_final_pass_supersedes_legacy_failure_without_launch_contract() {
+    let mut f = Fixture::with_contract(false);
+    f.change(|v| {
+        v["currentLane"] = json!("Review/PR");
+        v["substate"] = json!("Validation failed");
+        v["scheduler"]["runState"] = json!("failed");
+    });
+    f.repair();
+    assert!(Command::new("/bin/sh")
+        .arg("validate.sh")
+        .current_dir(&f.repo)
+        .status()
+        .unwrap()
+        .success());
+    assert!(!f.checkpoint().status.success());
+    let id = f.request(None);
+    assert_eq!(f.recover(&id)["status"], "applied");
+    let observation = f.check("final");
+    assert_eq!(observation["passed"], true);
+    assert!(observation["receipt"]["supersedesLegacy"].is_string());
+    let metadata = read(&f.task.join("kanban.json")).unwrap();
+    assert_eq!(metadata["scheduler"]["runState"], "running");
+    assert_eq!(
+        metadata["localValidation"]["requirements"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    ); // Smoke still pending.
+    assert!(f.checkpoint().status.success());
+    assert!(f.channel.attempts.is_empty());
+    assert!(!f.task.join("content/recovery-contract.json").exists());
 }
 
 #[test]
@@ -451,6 +562,156 @@ fn copied_chat_and_final_validation_cancellation_do_not_waive_checks() {
         let before = fs::read(f.task.join("kanban.json")).unwrap();
         assert_eq!(f.recover(&id)["status"], "rejected");
         assert_eq!(fs::read(f.task.join("kanban.json")).unwrap(), before);
+    }
+}
+
+#[test]
+fn fresh_ordinary_failure_does_not_terminalize_worker_and_report_is_not_native_execution() {
+    let mut f = Fixture::with_contract(false);
+    assert_eq!(f.check("final")["passed"], false);
+    assert!(f.checkpoint().status.success());
+    f.repair();
+    let output = Command::new("/bin/sh")
+        .arg("validate.sh")
+        .current_dir(&f.repo)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let log = f.workspace().join("tmp/E9999/T0999/ordinary-shell.log");
+    fs::write(&log, output.stdout).unwrap();
+    let id = f.request(Some("final"));
+    let path = f.channel.directory.join(format!("check-{id}.json"));
+    let mut request = read(&path).unwrap();
+    request["report"] =
+        json!({"revision":execution::revision(&f.repo).unwrap(),"logPath":log,"outcome":"passed"});
+    write(&path, &request).unwrap();
+    let job = f.channel.begin_check(&f.workspace(), &id).unwrap();
+    let result = job.execute();
+    let evidence = f.channel.finish_check(job, result).unwrap();
+    assert_eq!(evidence["passed"], true);
+    assert_eq!(evidence["receipt"]["provenance"], "worker-report");
+    assert_eq!(
+        f.check("smoke")["receipt"]["provenance"],
+        "native-execution"
+    );
+    let metadata = read(&f.task.join("kanban.json")).unwrap();
+    assert_eq!(metadata["scheduler"]["runState"], "running");
+    assert!(metadata["localValidation"]["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|o| o["outcome"] == "failed"));
+    assert!(f.channel.attempts.is_empty());
+}
+
+#[test]
+fn disconnected_v2_exact_history_rebind_requires_native_owner_absence_and_new_linkage() {
+    let mut f = Fixture::with_contract(false);
+    assert_eq!(f.check("final")["passed"], false);
+    let old_journal = read(&f.task.join("kanban.json")).unwrap()["localValidation"].clone();
+    let session = f.channel.context.session_path.clone().unwrap();
+    let root = f.workspace().join("channels");
+    let runtime = f.workspace().join("runtime");
+    let denied = Channel::provision_with_resume(
+        &root,
+        &f.workspace(),
+        "rpc-2",
+        f.task.to_str(),
+        Some(&session),
+        &runtime,
+        false,
+    )
+    .unwrap()
+    .unwrap();
+    assert!(denied.context.task_recover.is_none());
+    f.channel.invalidate_disconnected();
+    f.channel = Channel::provision_with_resume(
+        &root,
+        &f.workspace(),
+        "rpc-2",
+        f.task.to_str(),
+        Some(&session),
+        &runtime,
+        true,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(f.channel.context.task_recover, Some(2));
+    let stale = f.request(Some("final"));
+    assert!(f.channel.begin_check(&f.workspace(), &stale).is_err());
+    assert_eq!(
+        read(&f.task.join("kanban.json")).unwrap()["localValidation"],
+        old_journal
+    );
+    // Existing acknowledged Resume writer, not a check request, owns this linkage.
+    f.change(|v| v["scheduler"]["piSession"] = json!("rpc-2 cockpit:7"));
+    f.repair();
+    assert_eq!(f.check("final")["passed"], true);
+    assert!(f.checkpoint().status.success());
+    assert!(f.channel.messages.is_empty());
+    assert!(f.channel.attempts.is_empty());
+}
+
+#[test]
+fn ordinary_repair_rejects_stale_and_independent_gates_without_mutation() {
+    for case in [
+        "stop",
+        "pause",
+        "run",
+        "session",
+        "guard",
+        "hosted",
+        "cancelled",
+        "done",
+        "directory",
+        "journal",
+        "stale",
+        "definition",
+    ] {
+        let mut f = Fixture::with_contract(false);
+        assert_eq!(f.check("final")["passed"], false);
+        let id = f.request(Some("final"));
+        match case {
+            "stop" => f.change(|v| v["scheduler"]["stopRequested"] = json!(true)),
+            "pause" => f.change(|v| v["scheduler"]["pauseRequested"] = json!(true)),
+            "run" => f.change(|v| v["scheduler"]["runId"] = json!("foreign")),
+            "session" => f.change(|v| v["scheduler"]["piSessionPath"] = json!("foreign")),
+            "guard" => {
+                f.change(|v| v["guardrails"] = json!([{"label":"security","status":"failed"}]))
+            }
+            "hosted" => {
+                f.change(|v| v["remoteCi"] = json!({"activeRequests":[{"state":"failed"}]}))
+            }
+            "cancelled" => f.change(|v| v["scheduler"]["runState"] = json!("cancelled")),
+            "done" => {
+                let path = f.task.join("checklist.md");
+                fs::write(
+                    &path,
+                    text(&path).unwrap().replace("🟡 In progress", "✅ Done"),
+                )
+                .unwrap();
+            }
+            "directory" => {
+                fs::rename(&f.task, f.task.with_extension("old")).unwrap();
+                fs::create_dir(&f.task).unwrap();
+            }
+            "journal" => f.change(|v| v["localValidation"]["observations"] = json!([])),
+            "stale" => f.change(|v| v["handoffEvidence"] = json!("New fact")),
+            "definition" => {
+                let path = f.channel.directory.join(format!("check-{id}.json"));
+                let mut value = read(&path).unwrap();
+                value["check"]["argv"] = json!(["true"]);
+                write(&path, &value).unwrap();
+            }
+            _ => unreachable!(),
+        }
+        let before = fs::read(f.task.join("kanban.json")).ok();
+        assert!(
+            f.channel.begin_check(&f.workspace(), &id).is_err(),
+            "{case}"
+        );
+        assert_eq!(fs::read(f.task.join("kanban.json")).ok(), before, "{case}");
+        assert!(f.channel.attempts.is_empty());
     }
 }
 

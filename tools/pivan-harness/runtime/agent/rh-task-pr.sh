@@ -292,6 +292,9 @@ if [ -n "$existing_json" ]; then
 fi
 
 [ -n "$TITLE" ] || fail "--title is required to create a new PR"
+if [ -n "$TASK_PATH" ] && [ -f "$TASK_PATH/kanban.json" ]; then
+  python3 "$RUNTIME_DIR/local_validation.py" "$TASK_PATH" || fail "local evidence blocks publication; repair in the same worker before creating a PR"
+fi
 
 create_args=(pr create --repo "$REPOSITORY_URL" --base "$BASE" --head "$HEAD" --title "$TITLE")
 if [ "$DRAFT" -eq 1 ]; then create_args=("${create_args[@]}" --draft); fi

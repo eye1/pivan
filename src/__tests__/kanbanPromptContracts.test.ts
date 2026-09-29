@@ -91,6 +91,12 @@ describe("workspace dispatcher contracts", () => {
       "Explicitly reaffirm unchanged phase",
       "pivan-harness task-recover",
       "Focused tests, editable logs and assistant assertions cannot authorize recovery",
+      "coordinated native taskRecover: 2 channel",
+      "ordinary local checks need no launch-time contract",
+      "these remain worker-reported, never native-executed proof",
+      "Final success still leaves required smoke and source/delivery gates pending",
+      "Older taskRecover: 1 channels retain captured content/recovery-contract.json",
+      "Missing capability cannot be backfilled",
     ])
       expect(text).toContain(phrase);
   });

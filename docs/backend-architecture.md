@@ -1142,6 +1142,17 @@ require adapter reading. No speed or stronger atomicity claim is made.
 
 ## Native Pi/task-start seam (T1020)
 
+T1076 adds [ordinary local evidence and repair](task-recovery.md) to the same
+channel and inode-writer fence. Domain `task/local_validation.rs` owns the typed
+journal; application `task_authority/local_validation.rs` owns pure repair admission
+and legacy reconciliation; native `task_start/recovery/ordinary.rs` binds requests,
+source and observations. Check outcomes never supply worker identity or Start
+permission. Captured-contract v1 remains an explicit compatibility adapter; v2
+ordinary native execution and clearly labeled worker reports require no prelaunch
+contract. Python terminal/publication assessment owns delivery-denial checks, not
+native execution authority. New readers preserve schema v2; old strict writers
+refuse it. Source/installed adoption remains coordinated and separately authorized.
+
 T1048 adds [same-worker gate continuation](task-continuation.md) to this existing
 channel/reconciliation seam. Native message-time observations and task writer
 serialization live in `task_start/continuation.rs`; strict request values and

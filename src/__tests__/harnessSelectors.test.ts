@@ -14,6 +14,12 @@ import {
   userLiveSessionChanged,
   piRpcSessionRegistered,
 } from "../store/slices/harnessSlice";
+import {
+  sessionConnecting,
+  sessionConnected,
+  sessionDisconnected,
+  sessionError,
+} from "../features/session-interaction/state/piRpcSlice";
 import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 import type { RootState } from "../store/store";
 
@@ -85,6 +91,21 @@ describe("harnessSelectors — populated state", () => {
 
     expect((store.getState() as RootState).harness.piRpcSessionIds).toEqual([1]);
     expect(selectActivePiRpcCockpitSessionIds(store.getState() as RootState)).toEqual([]);
+  });
+
+  it("uses connected RPC ownership independently of activity and local errors", () => {
+    const store = createTestStore();
+    store.dispatch(sessionConnecting("rpc-live"));
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "rpc-live" }));
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([7]);
+    store.dispatch(sessionConnected("rpc-live"));
+    expect(store.getState().harness.sessionStatuses[7]).toBeUndefined();
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([7]);
+    store.dispatch(sessionError({ sessionId: "rpc-live", message: "Local check failed" }));
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([7]);
+    store.dispatch(agentBusy({ sessionId: 7, now: 1000 }));
+    store.dispatch(sessionDisconnected("rpc-live"));
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([]);
   });
 
   it("selectTurns hydrates edit payloads from diff records", () => {

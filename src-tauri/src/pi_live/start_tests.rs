@@ -195,7 +195,7 @@ fn native_start_commands_release_registry_before_channel_work_and_pin_wire_shape
             .unwrap();
     assert_eq!(
         pending,
-        json!([{"id":"a".repeat(64),"workspaceRoot":f.workspace,"rpcSessionId":"caller"}])
+        json!([{"id":"a".repeat(64),"workspaceRoot":f.workspace,"rpcSessionId":"caller","kind":"start"}])
     );
     f.claim();
     // The exact native channel lock spans fresh validation, persistence and spawn.
