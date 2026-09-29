@@ -72,6 +72,13 @@ def source_snapshot(root: Path, *, lint: bool = False) -> Snapshot:
     Retain JS helpers under src-tauri, manifests, assets and every other input;
     this narrow exception is NOT required-profile classification.
     """
+    target = os.environ.get("CARGO_TARGET_DIR")
+    if target:
+        destination = Path(target).resolve()
+        if not Path(target).is_absolute() or (
+                (destination == root.resolve() or root.resolve() in destination.parents) and
+                destination != root.resolve() / "src-tauri/target"):
+            raise UnprovenInput("noncanonical generated output inside source tree")
     tracked = set(git(root, "ls-files", "-z").split(b"\0")) - {b""}
     paths = set(tracked)
     directories = []

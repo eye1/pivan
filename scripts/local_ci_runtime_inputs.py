@@ -23,7 +23,19 @@ BUILD_STAGE = "TypeScript/Vite build"
 KNIP_STAGE = "Dead code check (knip)"
 LINT_STAGE = "ESLint"
 REUSABLE = (BUILD_STAGE, KNIP_STAGE, LINT_STAGE)
+# New top-level discovery roots/configurations need an input-reader review.
+# Source additions inside the existing workstreams remain supported.
+AUDITED_ROOT_ENTRIES = frozenset("""
+.git .github .gitignore .knip.json .postcssrc.json .prettierrc .vscode .pytest_cache
+README.md RELEASE_NOTES.md SETUP.md build-prod.sh dist docs eslint.config.mjs
+index.html install-prod.sh launch-dev.sh launch-prod.sh node_modules
+package-lock.json package-release-dmg.sh package.json public release-notes
+scripts src src-tauri test-all.sh tooling tools tsconfig.json tsconfig.node.json
+vite.config.ts vitest.config.ts
+""".split())
 AUDITED_CONFIGS = {
+    "package.json": "bff319ea446e25f574c46f21d344bd64582c47e1d88e3ff255bd59b313daf70d",
+    "vitest.config.ts": "08958e90884eb481e2ac350fb3572633421bf0dbb6233e37531815ea0b86d434",
     "src-tauri/src/pi_auth_ops/helper.js": "e50c32dee0ab53583706b583554cef90a8e98d2e1920492e4e5b407636c98a57",
     "package-lock.json": "7114c39cf83e693c981f72bf7e71f82ae48476ba04b81c59b84ab109c7785355",
     "eslint.config.mjs": "f34cb21fc9707eb28187f72d8527f53a7a2bb5790dfaa6a5ba067e2065bcb060",
@@ -160,6 +172,11 @@ def normalized_environment() -> dict[str, str]:
 def runtime_identity(root: Path) -> Snapshot:
     if sys.platform != "darwin":
         raise UnprovenInput("initial native dependency contract is macOS-only")
+    if any(path.name not in AUDITED_ROOT_ENTRIES and path.name != ".env" and not path.name.startswith(".env.") for path in root.iterdir()):
+        raise UnprovenInput("unreviewed top-level input/configuration discovery")
+    if json.loads((root / ".prettierrc").read_text()) != {
+            "semi": True, "singleQuote": False, "trailingComma": "all", "printWidth": 100, "tabWidth": 2}:
+        raise UnprovenInput("Prettier plugin/configuration discovery requires review")
     for name, expected in AUDITED_CONFIGS.items():
         if file_identity(root / name)[0] != expected:
             raise UnprovenInput("configuration input closure requires review")
@@ -187,6 +204,9 @@ def runtime_identity(root: Path) -> Snapshot:
     if npm_path.name != "npm-cli.js" or npm_path.parent.name != "bin":
         raise UnprovenInput("unsupported npm wrapper")
     npm_root = npm_path.parent.parent
+    npx = shutil.which("npx")
+    if not npx or Path(npx).resolve() != npm_root / "bin/npx-cli.js":
+        raise UnprovenInput("unsupported npx wrapper")
     config = json.loads(command(npm, "config", "list", "--json"))
     if config.get("script-shell") not in (None, "sh", "/bin/sh") or config.get("node-options") or config.get("global") or config.get("workspace") or config.get("workspaces") or config.get("package") or config.get("call"):
         raise UnprovenInput("custom npm shell/loader/workspace/exec selection")

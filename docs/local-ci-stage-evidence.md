@@ -40,6 +40,14 @@ upstream input can invalidate evidence even if absent from the outstanding task
 diff. Configuration-owner fingerprints in `scripts/local_ci_runtime_inputs.py`
 are explicit review boundaries, not version pins to update blindly. Review any
 new readers/loaders before renewing a fingerprint; until then checks run normally.
+This includes package/configuration fingerprints and new top-level discovery roots.
+Custom generated-output locations inside the source tree also run fresh rather
+than mistaking their output for source mutation.
+
+Knip defaults its Jiti filesystem transpilation cache off: those generated files
+would otherwise become mutable dependency inputs. An explicit caller override is
+preserved, but makes reuse ineligible. Actual dependency bytes remain verified;
+this does not exclude arbitrary compiler bytecode or weaken knip checks.
 
 ## Reporting, storage and failure
 
@@ -68,7 +76,9 @@ hashes detect corruption; they are not attestations against the account that own
 the checkout. No raw environment/configuration secrets are retained.
 
 An exclusive nonblocking Git-directory lock prevents overlapping invocations in
-the same checkout. Atomic fixed-slot publications and provisional tombstones keep
+the same checkout. Its managed shell inherits the lease, so killing the
+coordinator alone cannot admit a second check over a still-running child.
+Atomic fixed-slot publications and provisional tombstones keep
 failed, interrupted, partially written or newer failing focused checks from
 resurrecting an older green. `last.json` is marked running before a new command
 starts, so an interrupted verification is not an old completed manifest. Successful

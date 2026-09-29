@@ -1,4 +1,5 @@
 """Installed-tree/environment bounds; real macOS closure is exercised separately."""
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -6,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.local_ci_inputs import UnprovenInput
-from scripts.local_ci_runtime_inputs import BUILD_STAGE, artifact_identity, git_controls, normalized_environment, tree_identity
+from scripts.local_ci_runtime_inputs import BUILD_STAGE, artifact_identity, git_controls, normalized_environment, runtime_identity, tree_identity
 
 
 class RuntimeInputTests(unittest.TestCase):
@@ -25,6 +26,20 @@ class RuntimeInputTests(unittest.TestCase):
 
     def snapshot(self):
         return tree_identity(self.dependencies, dependencies=True)
+
+    def test_new_top_level_configuration_is_unproven(self):
+        (self.root / "jest.config.cjs").write_text("module.exports = {}")
+        with patch("scripts.local_ci_runtime_inputs.sys.platform", "darwin"):
+            with self.assertRaisesRegex(UnprovenInput, "top-level"):
+                runtime_identity(self.root)
+
+    def test_changed_package_configuration_requires_reader_review(self):
+        (self.root / "package.json").write_text("{}")
+        (self.root / ".prettierrc").write_text(json.dumps({
+            "semi": True, "singleQuote": False, "trailingComma": "all", "printWidth": 100, "tabWidth": 2}))
+        with patch("scripts.local_ci_runtime_inputs.sys.platform", "darwin"):
+            with self.assertRaisesRegex(UnprovenInput, "configuration input closure"):
+                runtime_identity(self.root)
 
     def test_installed_bytes_names_modes_and_mutation_observations(self):
         file = self.put("package/index.js")

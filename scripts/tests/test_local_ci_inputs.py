@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from scripts.local_ci_inputs import UnprovenInput, source_snapshot
 
@@ -20,6 +21,11 @@ class InputTests(unittest.TestCase):
         self.put("tools/check.py", "original\n")
         self.git("add", ".")
         self.git("commit", "-qm", "initial")
+
+    def test_custom_in_tree_cargo_output_is_unproven_not_source_mutation(self):
+        with patch.dict(os.environ, {"CARGO_TARGET_DIR": str(self.root / "custom-target")}):
+            with self.assertRaisesRegex(UnprovenInput, "generated output"):
+                source_snapshot(self.root)
 
     def git(self, *args):
         return subprocess.run(["git", "-C", str(self.root), *args], env=self.env,

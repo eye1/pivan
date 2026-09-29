@@ -369,7 +369,10 @@ run_frontend_final_checks() {
   run_isolated_pivan_root_tests npm test
 
   step "Dead code check (knip)"
-  if ! reuse_stage; then npx knip --production; fi
+  # Knip's Jiti config loader otherwise reads/writes generated transpilation
+  # files inside the dependency input tree. Preserve explicit caller overrides;
+  # those loaders are unsupported for reuse and still execute normally.
+  if ! reuse_stage; then JITI_FS_CACHE="${JITI_FS_CACHE-false}" npx knip --production; fi
 }
 
 run_release_note_check() {

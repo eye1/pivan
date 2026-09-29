@@ -171,6 +171,7 @@ def choose_reuse(path: Path, value: dict) -> int:
 
 def event(path: Path, action: str, arguments: list[str]) -> int:
     value = context(path)
+    value.setdefault("childGroup", os.getpgrp())
     if action == "configure":
         decision = json.loads(regular(Path(arguments[0]), MAX_JSON))
         if value["final"]:
@@ -329,7 +330,7 @@ def run(task: Path, scratch: Path, force_fresh: bool, argv: list[str], *, final:
         # Replace the owned name; never truncate a retained hardlink elsewhere.
         atomic(directory / "last.log", b"")
         child = subprocess.Popen(argv, cwd=ROOT, env=environment, stdout=subprocess.PIPE,
-                                 stderr=subprocess.STDOUT, start_new_session=True)
+                                 stderr=subprocess.STDOUT, start_new_session=True, pass_fds=(lock,))
         interrupted = []
         def forward(number, _frame):
             if not interrupted:
@@ -365,7 +366,7 @@ def run(task: Path, scratch: Path, force_fresh: bool, argv: list[str], *, final:
         status = child.wait(timeout=10)
         status = 128 + interrupted[0] if interrupted else (status if status >= 0 else 128 - status)
         value = load(path)
-        if final and before is not None and (before != source_snapshot(ROOT) or os.fsdecode(git(ROOT, "rev-parse", "HEAD")).strip() != head):
+        if final and ((before is not None and before != source_snapshot(ROOT)) or os.fsdecode(git(ROOT, "rev-parse", "HEAD")).strip() != head):
             print("Local CI evidence: source changed during invocation; final result unsatisfied", file=sys.stderr)
             status = status or 1
         if not final and status == 0:
