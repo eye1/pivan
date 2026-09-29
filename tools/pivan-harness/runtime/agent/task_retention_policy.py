@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from copy import deepcopy
 import hashlib
 import json
 import re
@@ -23,7 +24,17 @@ def iso(value):
     return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def terminal_generation(checklist, metadata, revision):
+def semantic_transition(transition):
+    """Only schema-v1 optional nullable metadata has absent/null equivalence.
+
+    Keep canonical lane/reason/timestamp fields and all non-null values exact;
+    this is not history repair or normalization of ambiguous lifecycle facts.
+    """
+    return {key: value for key, value in transition.items()
+            if key not in ("phase", "evidence", "nextAction") or value is not None}
+
+
+def terminal_generation(checklist, metadata, revision, *, semantic=True):
     """Extract a conservative clock; the caller supplies durable admission revision.
 
     A transition is usable only when it is the last lifecycle transition, has an
@@ -67,7 +78,8 @@ def terminal_generation(checklist, metadata, revision):
             if last.get("at") is not None:
                 epoch = instant(last["at"])
     fingerprint = hashlib.sha256(json.dumps(
-        [status, transitions, revision], sort_keys=True, separators=(",", ":")
+        [status, [semantic_transition(item) for item in transitions] if semantic else transitions, revision],
+        sort_keys=True, separators=(",", ":")
     ).encode()).hexdigest()
     return {"generation": fingerprint, "terminalAt": iso(epoch) if epoch else None}
 
@@ -92,15 +104,32 @@ def plan_clock(checklist, metadata, revision, previous, now):
         raise ValueError("future terminal timestamp")
     if previous is not None and instant(previous["lastObservedAt"]) > now:
         raise ValueError("clock rollback")
-    if previous is not None and previous.get("generation") == generation["generation"]:
+    matching = previous is not None and previous.get("generation") == generation["generation"]
+    if previous is not None and not matching:
+        # Migrate only an exact old/raw fingerprint of the currently proved
+        # lifecycle. Never backdate an unprovable old record or reset the ledger.
+        legacy = terminal_generation(checklist, metadata, revision, semantic=False)
+        matching = previous.get("generation") == legacy["generation"]
+        if not matching and terminal_at and previous.get("terminalAt") is None:
+            # The old structural provenance reader could demote this exact
+            # boundary solely for optional-null drift. Prove that old identity
+            # before preserving its grace; never upgrade it to an earlier clock.
+            demoted = deepcopy(metadata)
+            demoted["transitions"][-1]["at"] = None
+            matching = any(previous.get("generation") == terminal_generation(
+                checklist, demoted, revision, semantic=semantic)["generation"]
+                for semantic in (True, False))
+    if matching:
         epoch = instant(previous["clockAt"])
         if epoch > now or instant(previous["firstObservedAt"]) > now:
             raise ValueError("clock rollback or corrupt grace record")
-        record = {**previous, "lastObservedAt": iso(now)}
+        record = {**previous, **generation, "lastObservedAt": iso(now)}
     else:
         # Changed lifecycle provenance without a new terminal timestamp could be
         # an unobserved reopen/reclose. It never inherits a previously old epoch.
         use_terminal = terminal_at and (previous is None or terminal_at != previous.get("terminalAt"))
+        if previous and previous.get("clockSource") == "first-observed grace" and terminal_at:
+            use_terminal = use_terminal and instant(terminal_at) > instant(previous["firstObservedAt"])
         if previous and previous.get("notTerminalSince") and terminal_at:
             use_terminal = use_terminal and instant(terminal_at) > instant(previous["notTerminalSince"])
         if previous and previous.get("terminalAt") and terminal_at and instant(terminal_at) < instant(previous["terminalAt"]):
