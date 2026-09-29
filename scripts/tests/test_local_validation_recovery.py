@@ -43,6 +43,29 @@ def progress_ledger(completed=0):
     return record
 
 
+def cross_profile_ledger(stage="final"):
+    """Sanitized incident prefixes, not live T1072/T1073 evidence or authority."""
+    record = progress_ledger()
+    record["original"].update(outcome="failed", profile="focused regression",
+                              command=["check", "regression"], failures=["regression:A"])
+    record["next"].update(
+        fingerprint="regression:A", diagnosis="required regression fails",
+        changedCondition="localized regression repair", classification="deterministic",
+        action="localized-repair", necessity="approved regression repair",
+        impact="task-owned fixture", regression="unchanged regression assertion",
+        command=["check", "focused"],
+    )
+    record["attempts"].append(dict(attempt(record, "passed"), profile="focused",
+                                    log="focused-pass.log", failures=[]))
+    record["next"].update(fingerprint=f"{stage}:B", diagnosis="next scope exposes B",
+                          changedCondition=f"first {stage} after focused repair",
+                          command=["check", stage])
+    record["attempts"].append(dict(attempt(record), profile=stage,
+                                    log=f"{stage}-failed.log", failures=[f"{stage}:B"]))
+    record["next"].update(changedCondition=f"necessary localized {stage} B repair")
+    return record
+
+
 def reassess(record):
     latest = record["attempts"][-1] if record["attempts"] else record["original"]
     record["reassessment"] = {
@@ -56,6 +79,170 @@ def reassess(record):
 
 
 class TestRecoveryLedger(unittest.TestCase):
+    def test_focused_repair_then_new_final_failure_retains_progress(self):
+        record = cross_profile_ledger("final")
+        before = copy.deepcopy(record)
+        result = evaluate(record)
+        self.assertEqual(result["decision"], "continue-diagnosis", result)
+        self.assertEqual(result["attempt"], 3)
+        self.assertIn("not a pass or permission", result["finalValidation"])
+        self.assertEqual(record, before)
+
+    def test_focused_repair_then_smoke_failure_and_corrected_pass(self):
+        record = cross_profile_ledger("smoke")
+        self.assertEqual(evaluate(record)["decision"], "continue-diagnosis")
+        record["attempts"].append(dict(attempt(record, "passed"), profile="smoke",
+                                        log="smoke-corrected.log", failures=[]))
+        record["next"].update(fingerprint="final-after-smoke-repair",
+                              changedCondition="complete required profile after smoke repair",
+                              command=["check", "final"])
+        result = evaluate(reassess(record))
+        self.assertEqual(result["decision"], "continue-diagnosis", result)
+        self.assertEqual(result["checkpoint"], "reviewed")
+        self.assertEqual(result["attempt"], 4)
+
+    def test_cross_profile_recurring_and_masked_failures_stop(self):
+        for failures in (["regression:A"], ["regression:A", "final:B"]):
+            record = cross_profile_ledger()
+            self.assertEqual(evaluate(record)["decision"], "continue-diagnosis")
+            record["attempts"][1].update(failures=failures, head="renamed-head",
+                                          fingerprint="renamed", profile="renamed-profile")
+            self.assertIn("recur", evaluate(record)["reason"])
+        # A narrower passing check cannot hide a subset of broader failures.
+        record = cross_profile_ledger()
+        record["original"]["failures"].append("broader:unresolved")
+        record["attempts"][1]["failures"] = ["broader:unresolved", "final:B"]
+        self.assertIn("recur", evaluate(record)["reason"])
+        # Partial progress may retain unresolved failures, but cannot bring back
+        # even one eliminated identity mixed into a never-before-seen set.
+        record = progress_ledger(2)
+        record["original"]["failures"] = ["A", "B"]
+        record["attempts"][0]["failures"] = ["B", "C"]
+        record["attempts"][1]["failures"] = ["A", "C", "D"]
+        self.assertIn("recur", evaluate(record)["reason"])
+        record["attempts"][0]["failures"] = ["A", "B", "unrelated"]
+        self.assertIn("unchanged", evaluate(record)["reason"])
+
+    def test_success_does_not_authorize_same_check_or_proposal_again(self):
+        for outcome, failures in (("failed", ["new:B"]), ("passed", [])):
+            record = cross_profile_ledger()
+            record["attempts"][1].update(
+                command=record["attempts"][0]["command"], outcome=outcome,
+                failures=failures, head="new-head", profile="renamed-profile")
+            self.assertIn("same check repeated", evaluate(record)["reason"])
+        record = cross_profile_ledger()
+        record["next"] = {key: value for key, value in record["attempts"][0].items()}
+        self.assertIn("fingerprint/condition", evaluate(record)["reason"])
+
+    def test_distinct_success_stages_are_not_recurring_empty_failures(self):
+        record = cross_profile_ledger()
+        record["attempts"][1].update(outcome="passed", failures=[])
+        self.assertEqual(evaluate(record)["decision"], "continue-diagnosis")
+        record["attempts"].append(dict(attempt(record, "passed"),
+                                        command=["check", "smoke"], failures=[], log="smoke.log"))
+        record["next"].update(changedCondition="distinct next diagnostic condition")
+        self.assertEqual(evaluate(reassess(record))["decision"], "continue-diagnosis")
+        # Cycling back to a successful command is still no progress.
+        record["attempts"][2]["command"] = record["attempts"][0]["command"]
+        self.assertIn("same check repeated", evaluate(record)["reason"])
+
+    def test_cross_profile_gates_limits_authority_and_receipts_still_bind(self):
+        for stage in ("final", "smoke"):
+            baseline = cross_profile_ledger(stage)
+            self.assertEqual(evaluate(baseline)["decision"], "continue-diagnosis")
+            for patch, reason in (
+                ({"gates": ["post-refusal operator review required"]}, "explicit gate"),
+                ({"repairAuthorized": False}, "not authorized"),
+                ({"maxAttempts": 2}, "hard episode budget"),
+                ({"maxSeconds": 1}, "hard episode budget"),
+            ):
+                record = copy.deepcopy(baseline)
+                record.update(patch)
+                self.assertIn(reason, evaluate(record, record["startedAt"] + 2)["reason"])
+            for patch, reason in (
+                ({"classification": "unsafe"}, "unsafe"),
+                ({"classification": "ambiguous"}, "ambiguous"),
+                ({"action": "supported-adjustment"}, "necessary repair"),
+                ({"action": "escalate"}, "escalation"),
+            ):
+                record = copy.deepcopy(baseline)
+                record["next"].update(patch)
+                self.assertIn(reason, evaluate(record)["reason"])
+            now = baseline["startedAt"] + 3601
+            self.assertIn("reassessment", evaluate(baseline, now)["reason"])
+            self.assertEqual(evaluate(reassess(baseline), now)["checkpoint"], "reviewed")
+            baseline["reassessment"]["latestLog"] = "stale.log"
+            self.assertIn("stale", evaluate(baseline, now)["reason"])
+            baseline["reassessment"]["progress"] = ""
+            with self.assertRaises(ValueError):
+                evaluate(baseline, now)
+
+    def test_documented_guard_cli_smoke_is_fail_closed_and_read_only(self):
+        workflow = (ROOT / "docs/agent-task-workflow.md").read_text()
+        section = workflow.split("<!-- recovery-guard:start -->", 1)[1].split("<!-- recovery-guard:end -->", 1)[0]
+        guard = section.split("```bash\n", 1)[1].split("\n```", 1)[0]
+        for contract in ("Eliminated identities remain in retained history", "Coverage verification",
+                         "no stage transition resets history", "not consent", "Exit 1 (stop) or 2 (invalid)"):
+            self.assertIn(contract, workflow)
+        with tempfile.TemporaryDirectory(prefix="cross profile guard smoke ") as directory:
+            root = Path(directory)
+            script = root / "recovery guard.sh"
+            script.write_text(guard)
+            child = root / "child check.py"
+            child.write_text("from pathlib import Path\nimport sys\n"
+                             "with Path(sys.argv[1]).open('a') as output: output.write('ran\\n')\n"
+                             "raise SystemExit(int(sys.argv[2]))\n")
+            sentinel = root / "child sentinel"
+            path = root / "recovery ledger.json"
+            env = {k: v for k, v in os.environ.items() if not k.startswith("PIVAN_") and k != "BASH_ENV"}
+            for stage in ("final", "smoke"):
+                for mode, child_status, expected in (
+                    ("allowed", 0, 0), ("allowed", 7, 7), ("corrected", 0, 0),
+                    ("recurring", 0, 1), ("gated", 0, 1), ("invalid", 0, 2),
+                ):
+                    with self.subTest(stage=stage, mode=mode, child_status=child_status):
+                        record = cross_profile_ledger(stage)
+                        allowed = mode in ("allowed", "corrected")
+                        if mode == "corrected":
+                            record["attempts"].append(dict(attempt(record, "passed"), failures=[]))
+                            record["next"].update(fingerprint="final-after-correction",
+                                                  changedCondition="complete required validation",
+                                                  command=["check", "final-after-correction"])
+                        if mode == "recurring":
+                            record["attempts"][1]["failures"] = ["regression:A", f"{stage}:B"]
+                        if mode == "gated":
+                            record["gates"] = ["operator review required; source fix cannot clear gate"]
+                        logs = {}
+                        for index, entry in enumerate([record["original"], *record["attempts"]]):
+                            log = root / f"retained {index}.log"
+                            log.write_text(json.dumps({"outcome": entry["outcome"], "failures": entry["failures"]}))
+                            entry["log"] = str(log)
+                            logs[log] = log.read_bytes()
+                        if mode == "corrected":
+                            reassess(record)
+                        path.write_text(json.dumps({} if mode == "invalid" else record))
+                        before = path.read_bytes()
+                        for options in ([], ["-e"]):
+                            if sentinel.exists():
+                                sentinel.unlink()
+                            result = subprocess.run(
+                                ["/bin/bash", *options, str(script),
+                                 str(ROOT / "scripts/local_validation_recovery.py"), str(path),
+                                 sys.executable, str(child), str(sentinel), str(child_status)],
+                                env=env, text=True, capture_output=True, timeout=20)
+                            self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                            decision = json.loads(result.stdout)
+                            self.assertEqual(decision["decision"], "continue-diagnosis" if allowed else "stop")
+                            if allowed:
+                                self.assertEqual(set(decision), {"decision", "reason", "attempt", "remainingAttempts",
+                                                                 "remainingSeconds", "checkpoint", "finalValidation"})
+                                self.assertEqual(sentinel.read_text(), "ran\n")
+                                self.assertIn("not a pass or permission", decision["finalValidation"])
+                            else:
+                                self.assertFalse(sentinel.exists())
+                            self.assertEqual(path.read_bytes(), before)
+                            self.assertTrue(all(log.read_bytes() == data for log, data in logs.items()))
+
     def test_distinct_diagnosis_after_failure_is_allowed_but_not_delivery(self):
         record = ledger()
         self.assertEqual(evaluate(record)["decision"], "continue-diagnosis")
