@@ -24,7 +24,9 @@ Source and control workspace are separate repos; the workspace owns epics/tasks/
 
 Start with [GUI contributor setup](SETUP.md#gui-contributor-setup). Agents use the compact [agent quickstart](docs/pivan-overview.md), then the task's applicable execution packet and only relevant specialized guides.
 
-Repo changes require a task feature worktree and PR, never protected/base direct pushes. **Follow the [task workflow](docs/agent-task-workflow.md)** for setup → `origin/main` sync → final local validation ([remote CI](.github/workflows/ci.yaml)) → smoke → publication/cleanup. Visual smoke needs inspected screenshots/PR assets; non-visual/docs need justified N/A and stronger text evidence. Before close, decide [release-note impact](docs/release-notes.md#close-time-checklist-for-agents): public docs/operator changes need a [fragment](release-notes/README.md).
+Repo changes require a task feature worktree and PR, never protected/base direct pushes. **Follow the [repository task runbook](docs/agent-task-workflow.md)** for setup → `origin/main` sync → final local validation ([remote CI](.github/workflows/ci.yaml)) → smoke → publication/cleanup. Visual smoke needs inspected screenshots/PR assets; non-visual/docs need justified N/A and stronger text evidence. Before close, decide [release-note impact](docs/release-notes.md#close-time-checklist-for-agents): public docs/operator changes need a [fragment](release-notes/README.md).
+
+Workspace agents read their selected `epics/<epic>/epic.md` development-policy route; shared process stays in that workspace's `AGENTS.md` and skills. The [ownership boundary](docs/agent-task-workflow.md#policy-ownership) keeps epic-specific approvals separate from repository commands and shipped harness contracts. Standalone contributors need no particular workspace checkout to use the setup and technical runbooks.
 
 Task/HITL, failure, review/conflict/protection and deploy/release gates remain. Registered hosted CI is normally asynchronous, never permission to bypass refusal or complete an open PR.
 
@@ -45,7 +47,7 @@ Checklist, Kanban and hygiene contracts are [packaged offline references](docs/p
 | Whole-system diagram and responsibilities                     | [Components overview](docs/components-overview.md)             |
 | Agent execution entry point                                   | [Agent quickstart](docs/pivan-overview.md)                     |
 | Code ownership and runtime map                                | [Codebase guide](docs/agent-codebase-guide.md)                 |
-| Worktrees, validation, smoke, PRs, cleanup                    | [Task workflow](docs/agent-task-workflow.md)                   |
+| Worktrees, validation, smoke, PRs, cleanup                    | [Repository task runbook](docs/agent-task-workflow.md)         |
 | Redux/state boundaries, backpressure, opt-in perf tracing     | [State architecture](docs/state-architecture.md)               |
 | Pi RPC, watcher, and native-git event contracts               | [Integration event sources](docs/integration-event-sources.md) |
 | Bridge, screenshots, performance/memory diagnostics           | [Dev bridge](docs/dev-bridge.md)                               |
