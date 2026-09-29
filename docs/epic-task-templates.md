@@ -3,8 +3,12 @@
 Create task always offers General and its four built-in types. An existing epic
 can add guidance-only presets from `epics/<E000N-slug>/task-templates/*.md`.
 These are workspace-authored content, not installed scaffold defaults. They do
-not replace the common guided-creation contract, add form fields, supply the
-required rough idea, or grant execution/release consent.
+not replace the common guided-creation contract, add form fields, or grant
+execution/release consent. With a valid epic-local preset selected, Rough idea is
+optional: leave it blank to begin clarification from the template guidance, or
+add extra instructions. General and the four built-in types still require text
+or screenshots. Pending or invalid screenshots block Proceed for every type;
+template-only input still requires clarification of any material missing details.
 
 ## Author a preset
 

@@ -133,7 +133,9 @@ function buildGuidedCreateTaskPromptValues({
     workspaceContext,
     idea:
       intake.idea.trim() ||
-      "No written idea was supplied. Inspect the attached screenshots and ask the operator what outcome they want; images alone are not a complete task contract.",
+      (intake.epicTemplate
+        ? "No additional rough idea was supplied. Use the selected epic-local template guidance to begin clarification and ask only for material missing details; template selection alone is not a complete task contract."
+        : "No written idea was supplied. Inspect the attached screenshots and ask the operator what outcome they want; images alone are not a complete task contract."),
     categoryGuidanceBlock: categoryGuidance ? `${categoryGuidance}\n\n` : "",
     operatorOverrideProtocolBlock: renderContractBlock(
       "Operator override protocol — scoped to Pivan-authored guidance",
