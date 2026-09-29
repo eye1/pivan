@@ -15,12 +15,19 @@ cd "$(dirname "$0")/.."
 # Capture the managed identity before scrubbing session routing. Keep it private;
 # nested tests receive a Python-only adapter, never the session runtime overrides.
 local_ci_python="${PIVAN_HARNESS_PYTHON:-}"
+local_ci_task="${PIVAN_TASK_PATH:-}"
+local_ci_scratch="${PIVAN_TASK_SCRATCH:-}"
+evidence_context="${PIVAN_LOCAL_CI_EVIDENCE:-}"
+original_args=("$@")
+force_fresh=false
+current_reused=false
 
 # Resolve checkout identity above before removing inherited Pi routing. A hook
 # may already have run at Bash startup; prevent onward reinjection, not arbitrary
 # pre-entry side effects. Keep PATH, compiler/cache and unrelated build controls.
 clear_pivan_session_context() {
   unset BASH_ENV PIVAN_WORKSPACE_ROOT PIVAN_WORKTREE_ROOT PIVAN_REPOSITORIES_ROOT
+  unset PIVAN_LOCAL_CI_EVIDENCE
   unset PIVAN_MANAGED_GIT_TOOLS_ROOT
   unset PIVAN_TASK_PATH PIVAN_TASK_SCRATCH PIVAN_EPIC_PATH PIVAN_EPIC_ID PIVAN_REPO_NAME PIVAN_REPO_PATH
   unset PIVAN_GUI_PATH PIVAN_TASK_CREATED_CHANNEL PIVAN_TASK_SUCCESSOR_CHANNEL PIVAN_TASK_START_CHANNEL
@@ -43,6 +50,10 @@ tier_selected=false
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --force-fresh)
+      force_fresh=true
+      shift
+      ;;
     --fast)
       tier_selected=true
       TIER="fast"
@@ -79,6 +90,7 @@ Usage: scripts/local-full-ci.sh [--fast|--final|--tier fast|final]
 Runs Pivan's change-aware local CI profile for the current task delta.
   --fast   cheap iteration feedback; not final pre-PR evidence
   --final  complete affected-domain pre-PR profile (default)
+  --force-fresh  execute every selected final stage; ignore reusable successes
   --focused -- command [args...]
            isolated focused feedback only; no classification, installs or final evidence
 EOF
@@ -96,15 +108,54 @@ if [ "$TIER" != "fast" ] && [ "$TIER" != "final" ]; then
   exit 2
 fi
 
+if [ "$force_fresh" = true ] && { [ "$TIER" != "final" ] || [ "$focused" = true ]; }; then
+  echo "--force-fresh requires a final profile" >&2
+  exit 2
+fi
+
+# The coordinator owns the checkout lock, bounded records and current manifest.
+# Test children never receive its routing. Unscoped contributors remain fresh.
+# Delegate before allocating invocation scratch so exec cannot leak adapters.
+if [ -z "$evidence_context" ] && [ -d "$local_ci_task" ] && [ -d "$local_ci_scratch" ]; then
+  evidence_python="${local_ci_python:-$(command -v python3)}"
+  evidence_options=()
+  if [ -n "$local_ci_python" ]; then evidence_options+=(--python "$local_ci_python"); fi
+  if [ "$force_fresh" = true ]; then evidence_options+=(--force-fresh); fi
+  if [ "$TIER" != "final" ] || [ "$focused" = true ]; then evidence_options+=(--iteration); fi
+  exec "$evidence_python" scripts/local_ci_stage_evidence.py run \
+    --task "$local_ci_task" --scratch "$local_ci_scratch" "${evidence_options[@]}" \
+    -- /bin/bash scripts/local-full-ci.sh "${original_args[@]}"
+fi
+
+evidence_event() {
+  if [ -n "$evidence_context" ]; then
+    python3 scripts/local_ci_stage_evidence.py event "$evidence_context" "$@"
+  fi
+}
+
+reuse_stage() {
+  if [ -z "$evidence_context" ] || [ "$TIER" != "final" ] || [ "$focused" = true ]; then return 1; fi
+  local status=0
+  evidence_event reuse || status=$?
+  case "$status" in
+    0) current_reused=true; return 0 ;;
+    10) return 1 ;;
+    *) exit "$status" ;;
+  esac
+}
+
 report_stage_timing() {
   printf 'Local CI timing: stage=%s elapsed=%ss outcome=%s status=%s\n' \
     "$current_stage" "$((SECONDS - stage_started))" "$1" "$2" >&2 || true
 }
 
 step() {
-  report_stage_timing passed 0
+  evidence_event finish 0
+  if [ "$current_reused" = true ]; then report_stage_timing reused 0; else report_stage_timing passed 0; fi
+  current_reused=false
   current_stage="$1"
   stage_started=$SECONDS
+  evidence_event begin "$1"
   printf '\n━━━ %s ━━━\n' "$1"
 }
 
@@ -305,10 +356,10 @@ run_frontend_fast_checks() {
   npm run -s format:js
 
   step "ESLint"
-  npm run -s lint
+  if ! reuse_stage; then npm run -s lint; fi
 
   step "TypeScript/Vite build"
-  npm run -s build
+  if ! reuse_stage; then npm run -s build; fi
 }
 
 run_frontend_final_checks() {
@@ -318,7 +369,7 @@ run_frontend_final_checks() {
   run_isolated_pivan_root_tests npm test
 
   step "Dead code check (knip)"
-  npx knip --production
+  if ! reuse_stage; then npx knip --production; fi
 }
 
 run_release_note_check() {
@@ -418,11 +469,16 @@ python_adapter_dir=""
 cleanup_scratch() {
   local status=$?
   trap - EXIT HUP INT TERM
+  local evidence_status=0
+  evidence_event finish "$status" || evidence_status=$?
+  if [ "$status" -eq 0 ] && [ "$evidence_status" -ne 0 ]; then status=$evidence_status; fi
   if [ -n "$decision_file" ]; then rm -f -- "$decision_file" || true; fi
   if [ -n "$udeps_probe_dir" ]; then rm -rf -- "$udeps_probe_dir" || true; fi
   if [ -n "$python_adapter_dir" ]; then rm -rf -- "$python_adapter_dir" || true; fi
   if [ -z "$timing_outcome" ]; then
-    if [ "$status" -eq 0 ]; then timing_outcome=passed; else timing_outcome=failed; fi
+    if [ "$status" -ne 0 ]; then timing_outcome=failed
+    elif [ "$current_reused" = true ]; then timing_outcome=reused
+    else timing_outcome=passed; fi
   fi
   report_stage_timing "$timing_outcome" "$status"
   printf 'Local CI timing: total elapsed=%ss outcome=%s status=%s\n' \
@@ -475,6 +531,7 @@ fi
 step "Classification"
 python3 scripts/local_full_ci_applicability.py --base origin/main --head HEAD --tier "$TIER" --json >"$decision_file"
 print_decision_summary
+evidence_event configure "$decision_file"
 
 if [ "$TIER" = "fast" ]; then
   echo "Fast local CI is iteration feedback only; it is not final pre-PR validation evidence."
@@ -567,4 +624,6 @@ case "$profile:$TIER" in
     ;;
 esac
 
-printf '\n✅ Pivan %s local CI profile passed (%s)\n' "$TIER" "$profile"
+if [ -z "$evidence_context" ] || [ "$TIER" != "final" ]; then
+  printf '\n✅ Pivan %s local CI profile passed (%s)\n' "$TIER" "$profile"
+fi

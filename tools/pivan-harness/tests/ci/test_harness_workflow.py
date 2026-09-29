@@ -317,6 +317,10 @@ def test_local_ci_applicability_regressions():
          "scripts.tests.test_smoke_task_completion",
          "scripts.tests.test_installer_python",
          "scripts.tests.test_local_ci_scratch",
+         "scripts.tests.test_local_ci_inputs",
+         "scripts.tests.test_local_ci_runtime_inputs",
+         "scripts.tests.test_local_ci_stage_evidence",
+         "scripts.tests.test_local_ci_evidence_entrypoint",
          "scripts.tests.test_ci_path_classifier"],
         cwd=ROOT, text=True, capture_output=True,
     )

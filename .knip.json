@@ -2,7 +2,8 @@
   "entry": [
     "src/main.tsx!",
     "src-tauri/src/pi_auth_ops/helper.js!",
-    "src-tauri/test-fixtures/auth-model-runtime.js!"
+    "src-tauri/test-fixtures/auth-model-runtime.js!",
+    "scripts/local_ci_import_inputs.mjs!"
   ],
   "ignore": [
     "src/__tests__/factories/**",
