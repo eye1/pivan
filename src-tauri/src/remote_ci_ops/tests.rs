@@ -87,6 +87,76 @@ fn structured_app_contention_retains_bounded_retry_and_suppression() {
     ));
 }
 
+#[test]
+fn detailed_native_app_errors_retry_then_publish_only_real_evidence() {
+    for mode in ["success", "exhausted", "genuine"] {
+        let workspace = tempfile::tempdir().unwrap();
+        let bin = workspace.path().join(".test-bin");
+        std::fs::create_dir(&bin).unwrap();
+        let script = bin.join("pivan-harness");
+        std::fs::write(workspace.path().join("mode"), mode).unwrap();
+        std::fs::write(&script, r#"#!/usr/bin/env python3
+import json, pathlib, sys
+r = json.load(sys.stdin)
+assert sys.argv[1:] == ['app']
+assert r['operation'] == 'remote-ci.observe', 'contention must not authorize delegation'
+counter = pathlib.Path('attempts')
+attempt = int(counter.read_text()) + 1 if counter.exists() else 1
+counter.write_text(str(attempt))
+mode = pathlib.Path('mode').read_text()
+path = str(pathlib.Path(r['workspace']) / "Team: CI (fixture)" / 'kanban.json')
+message = f'refusing to overwrite concurrently changed kanban.json: {path}: Task state changed since read: {path}; reread before retrying'
+success = mode == 'success' and attempt == 3
+category = 'conflict'
+if mode == 'genuine' and attempt == 2:
+    category, message = 'unavailable', 'gh auth status failed'
+error = None if success else dict(category=category, message=message, nextAction='Reconcile persisted and authoritative state before retrying mutation')
+result = dict(active=0, resolved=1, failed=0, unavailable=0, mergePending=0, changed=1, tasks=1, workspace=r['workspace'], items=[dict(path='fixture-task', active=0, resolved=1, failed=0, unavailable=0, mergePending=0, changed=True)], delegations=[]) if success else None
+print(json.dumps(dict(version=1, id=r['id'], operation=r['operation'], ok=success, result=result, effects=['local-ci-evidence'] if success else [], error=error)))
+"#).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut errors = vec![];
+        let observation = query_remote_ci_monitor_observation_with_runner(
+            RemoteCiMonitorStartRequest {
+                workspace_root: workspace.path().display().to_string(),
+                interval_ms: None,
+            },
+            || {
+                let result = run_remote_ci_observer(workspace.path(), None);
+                if let Err(error) = &result {
+                    errors.push(error.clone());
+                }
+                result
+            },
+            Duration::ZERO,
+        );
+        assert!(errors[0]
+            .starts_with("conflict: refusing to overwrite concurrently changed kanban.json:"));
+        assert!(errors[0].contains("; reread before retrying\nReconcile persisted and authoritative state before retrying mutation"));
+        assert_eq!(
+            std::fs::read_to_string(workspace.path().join("attempts")).unwrap(),
+            if mode == "genuine" { "2" } else { "3" }
+        );
+        match (mode, observation) {
+            ("exhausted", RemoteCiMonitorObservation::SuppressedTransient { error, .. }) => {
+                assert_eq!(error, errors[2]);
+            }
+            ("success", RemoteCiMonitorObservation::Snapshot(snapshot)) => {
+                assert_eq!(snapshot.state, "passed");
+                assert_eq!(snapshot.resolved, 1);
+                assert_eq!(snapshot.changed_tasks, 1);
+                assert!(snapshot.error.is_none());
+            }
+            ("genuine", RemoteCiMonitorObservation::Snapshot(snapshot)) => {
+                assert_eq!(snapshot.state, "unavailable");
+                assert_eq!(snapshot.error.as_deref(), Some("unavailable: gh auth status failed\nReconcile persisted and authoritative state before retrying mutation"));
+            }
+            (_, unexpected) => panic!("{mode}: {unexpected:?}"),
+        }
+    }
+}
+
 fn request_with_interval(interval_ms: Option<u64>) -> RemoteCiMonitorStartRequest {
     RemoteCiMonitorStartRequest {
         workspace_root: "/workspace".to_string(),
