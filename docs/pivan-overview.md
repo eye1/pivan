@@ -8,6 +8,8 @@ Pivan is a local-first macOS operator layer built with Tauri 2, React, TypeScrip
 
 Read the execution packet: `checklist.md` and applicable `tech-spec.md`, plus relevant `trace.md` delta on resume; use `plan.md` for referenced rationale. Legacy/exempt tasks without a spec use checklist/plan/trace. **Explicit existing packet reads remain required until deliberately changed by their owner.** This router does not retroactively shorten them.
 
+Development policy belongs to the selected workspace: read its `AGENTS.md`, baseline skills and `epics/<epic>/epic.md` policy route. The repository [Policy ownership](agent-task-workflow.md#policy-ownership) section distinguishes shared process, epic permissions and technical runbooks; E0005-specific approvals do not govern unrelated workspaces. Standalone contributor mechanics remain in this repository and [SETUP](../SETUP.md#gui-contributor-setup).
+
 Documentation owns intent, rationale, invariants and forbidden alternatives. Current source/tests own exact fields, signatures and implemented control flow, not permission to override policy. Investigate disagreements; do not silently choose whichever is shorter.
 
 ## Guardrails before action
@@ -30,7 +32,7 @@ For cross-cutting or unclear scope, read all relevant state/event/workflow secti
 
 ## Required delivery sections
 
-For implementation (including docs/prompts), read these sections of [task workflow](agent-task-workflow.md): [Mandatory task path](agent-task-workflow.md#mandatory-task-path), [Worktree guardrails](agent-task-workflow.md#worktree-guardrails), [Validation intro only](agent-task-workflow.md#validation) (stop before CI infrastructure reference), [single-publish handoff](agent-task-workflow.md#single-publish-pr-handoff), [PR and close readiness](agent-task-workflow.md#pr-and-close-readiness), and [Cleanup pointers](agent-task-workflow.md#cleanup-pointers).
+For implementation (including docs/prompts), read these sections of the [repository task runbook](agent-task-workflow.md): [Policy ownership](agent-task-workflow.md#policy-ownership), [Mandatory task path](agent-task-workflow.md#mandatory-task-path), [Worktree guardrails](agent-task-workflow.md#worktree-guardrails), [Validation intro only](agent-task-workflow.md#validation) (stop before CI infrastructure reference), [single-publish handoff](agent-task-workflow.md#single-publish-pr-handoff), [PR and close readiness](agent-task-workflow.md#pr-and-close-readiness), and [Cleanup pointers](agent-task-workflow.md#cleanup-pointers).
 
 Before smoke read [Visual changes](agent-task-workflow.md#visual-changes) or [Non-visual or docs-only changes](agent-task-workflow.md#non-visual-or-docs-only-changes); visual/runtime work also reads [Dev app and smoke evidence](agent-task-workflow.md#dev-app-and-smoke-evidence) and its linked disposable launch/capture procedure. Before fragment/close decisions read only [Close-time checklist](release-notes.md#close-time-checklist-for-agents) and [fragment format](../release-notes/README.md), not signing/publication instructions.
 

@@ -30,6 +30,39 @@ describe("task-specific documentation routes", () => {
     }
   });
 
+  it("separates selected-workspace permissions from standalone repository runbooks", () => {
+    const workflow = readFileSync("docs/agent-task-workflow.md", "utf8");
+    const readme = readFileSync("README.md", "utf8");
+    expect(overview).toContain("agent-task-workflow.md#policy-ownership");
+    expect(readme).toContain("docs/agent-task-workflow.md#policy-ownership");
+    for (const text of [overview, workflow, readme]) {
+      expect(text).toContain("epics/<epic>/epic.md");
+      expect(text).not.toMatch(/\/Users\/|file:\/\/|eye1\/pivan-workspace/);
+    }
+    expect(workflow).toContain("No particular workspace checkout or network lookup");
+    expect(workflow).toContain("Do not infer those permissions from a command here");
+    expect(workflow).toContain("../SETUP.md#gui-contributor-setup");
+    expect(workflow).toContain("release-notes.md#releaseversion-cut-runbook");
+    expect(workflow).toContain("scripts/check_workspace_scaffold_drift.py");
+    expect(workflow).toContain("task-successors.md");
+    expect(workflow).not.toMatch(/operator-approved T(?:0948|1007)/);
+    for (const heading of [
+      "Routine release exception",
+      "Mandatory task path",
+      "Scaffold-owned workspace files",
+      "Worktree guardrails",
+      "Validation",
+      "Single-publish PR handoff",
+      "Dev app and smoke evidence",
+      "Release-note decision",
+      "PR and close readiness",
+      "Optional chains and session starts",
+      "Cleanup pointers",
+    ]) {
+      expect(workflow).toContain(`\n## ${heading}\n`);
+    }
+  });
+
   it("keeps narrow delivery reads separate from infrastructure and release procedures", () => {
     expect(overview).toContain("Validation intro only");
     expect(overview).toContain("stop before CI infrastructure reference");

@@ -1,12 +1,20 @@
-# Pivan — Agent Task Workflow
+# Pivan — Repository Task Runbook
 
-Use the sections selected by [`pivan-overview.md`](pivan-overview.md#required-delivery-sections) when a task changes Pivan source, docs, scripts, workflow config, or release artifacts. It is the repo-local checklist for safe worktree → validation → smoke → PR delivery, not an unconditional whole-file preread. CI infrastructure internals are conditional; validation completion and failure gates are not.
+Use the sections selected by [`pivan-overview.md`](pivan-overview.md#required-delivery-sections) when a task changes Pivan source, docs, scripts, workflow config, or release artifacts. This repository owns worktree → validation → smoke → PR commands and shipped product contracts, not workspace-specific development permissions. It is not an unconditional whole-file preread. CI infrastructure internals are conditional; validation completion and failure gates are not.
+
+## Policy ownership
+
+- **Shared process:** the selected workspace's `AGENTS.md`, baseline skills and active run contract own generic task state, topology and lifecycle authority. This runbook's safety reminders do not replace them.
+- **Epic development policy:** enter through the selected workspace's `epics/<epic>/epic.md` and follow its maintained policy reference. For E0005, that entry owns safe-auto-merge conditions, the approved task-owned conflict exception, routine-release authorization and maintained-workspace scope. Do not infer those permissions from a command here or apply them to other workspaces.
+- **Repository mechanics and product contracts:** this guide and its linked source guides own commands, validation/recovery interfaces, smoke tooling, publication mechanics and shipped harness behavior. They remain versioned with their implementation.
+
+Standalone contributors start with [GUI contributor setup](../SETUP.md#gui-contributor-setup), then use the technical sections here under their applicable task/repository authority. No particular workspace checkout or network lookup of epic policy is required to use these commands. Workspace agents must still read their selected epic policy; missing authority is not permission to proceed. Existing explicit task-packet reads and the stable headings below remain supported.
 
 ## Routine release exception
 
-Version/notes-only releases **must follow the [four-step release runbook](release-notes.md#releaseversion-cut-runbook)** instead of implementation CI/app smoke: exact source provenance, ordinary checked PR, production build, pinned **Codexa Pivan** app signature in an **unsigned, non-notarized PKG**, and artifact-only verification. No local-suite rerun, unsigned-app fallback, app launch/quit/restart/install or installer opening. Hosted CI is registered asynchronous hygiene; pending-only protection refusals route to runner-owned merge pending, never bypass or completion.
+This compatibility heading routes authorized version/notes-only releases to the complete [four-step release runbook](release-notes.md#releaseversion-cut-runbook), including its asynchronous-CI/lifecycle and signing contracts. The selected epic's [development policy](#policy-ownership) owns permission to use the exception, not this pointer. Implementation changes cannot use it.
 
-Implementation changes cannot use this exception. Worktree/PR/protection/publication, known-failure and explicit human gates remain. Evidence-backed lifecycle close follows the active full-release authorization and canonical finalizer without an invented extra question; task close never means closing the app. The runbook owns exact commands, pins and recovery.
+The release runbook retains exact-main provenance, ordinary checked PR, production build, pinned **Codexa Pivan** app signing, **unsigned, non-notarized PKG** and artifact-only verification. No app launch/quit/restart/install or installer opening is authorized. Worktree/PR/protection/publication, known-failure and explicit human gates remain; task close never means closing the app.
 
 ## Mandatory task path
 
@@ -24,13 +32,17 @@ Implementation changes cannot use this exception. Worktree/PR/protection/publica
 
 ## Scaffold-owned workspace files
 
-Tasks that touch `src-tauri/workspace-scaffold/**`, the embedded scaffold manifest, or startup/About scaffold-drift behavior use a source-first sequence. The selected maintained workspace for this flow is the configured Pivan workspace; do not generalize the task into multi-workspace synchronization.
+The repository owns `src-tauri/workspace-scaffold/**`, the embedded manifest and startup/About drift implementation. The selected epic's [development policy](#policy-ownership) owns which workspace is maintained and the source-first/workspace-second approval sequence; this runbook does not authorize multi-workspace synchronization.
 
-1. **Audit first from the GUI task worktree.** Run `python3 scripts/check_workspace_scaffold_drift.py --workspace-root "$PIVAN_WORKSPACE_ROOT" --scaffold-root src-tauri/workspace-scaffold` before editing, and record whether required drift is zero or classified.
-2. **Fix the `pivan` source baseline first.** Update scaffold/runtime source, docs, tests, and release-note fragments on the GUI task branch and PR. Do not patch the selected workspace as the source of truth before the GUI scaffold/source change is reviewed.
-3. **Update the selected workspace second only when needed.** If the audited change requires the configured Pivan workspace to align with the new scaffold or policy, use a separate workspace task worktree, branch, commit, and PR. The workspace PR body must point back to the GUI source PR and say why workspace alignment is required.
-4. **Rerun drift after source/workspace changes.** Record the final drift-script output. Required drift must be zero or explicitly classified; workspace-only extras and seeded fixture variance remain informational.
-5. **Handoff install/rebuild guidance explicitly.** A released unified installer/reinstall is required when normal operators need installer-managed runtime/scripts, launcher behavior, packaged harness behavior, or a new embedded scaffold baseline. For local verification of source/app scaffold changes without a release, use the repo-local `install-prod.sh`/`launch-prod.sh` rebuild/relaunch flow. Docs-only or workspace-only policy changes require no install action.
+From the GUI task worktree, audit before edits and rerun after authorized source/workspace alignment:
+
+```bash
+python3 scripts/check_workspace_scaffold_drift.py --workspace-root "$PIVAN_WORKSPACE_ROOT" --scaffold-root src-tauri/workspace-scaffold
+```
+
+Record required drift as zero or explicitly classified; workspace-only extras and seeded fixture variance remain informational. Fix and review the source baseline before workspace alignment, never the reverse. If alignment is needed, use a separate workspace worktree/branch/commit/PR linked to the source PR with its alignment rationale.
+
+For delivery, installer-managed runtime/scripts, launcher/packaged behavior or embedded scaffold changes need a released installer/reinstall for normal operators. Local source verification uses `install-prod.sh`/`launch-prod.sh` only with explicit install/restart authority. Docs-only or workspace-only policy changes require no install action; these commands grant no lifecycle authority.
 
 ## Worktree guardrails
 
