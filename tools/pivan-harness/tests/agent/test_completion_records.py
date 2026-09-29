@@ -177,7 +177,7 @@ def test_retry_refuses_without_changing_task_or_completion(fixture, monkeypatch,
         path = task / "kanban.json"
         value = json.loads(path.read_text())
         key = {"foreign-run": "runId", "foreign-session": "piSessionPath", "paused": "pauseRequested", "stopped": "stopRequested"}[case]
-        value["scheduler"][key] = "changed"
+        value["scheduler"][key] = True if case in {"paused", "stopped"} else "changed"
         path.write_text(json.dumps(value))
     before = protected_bytes(task)
     with pytest.raises((ValueError, OSError, KeyError)):

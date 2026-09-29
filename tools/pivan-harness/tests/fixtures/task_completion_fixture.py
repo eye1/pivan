@@ -68,7 +68,7 @@ def execute(workspace, root, session, message):
     completion.rmdir()  # Remove only our empty injected obstruction.
     if task.name[:5] == "T0003":
         metadata = json.loads(path.read_text())
-        metadata["scheduler"]["stopRequested"] = "protected-smoke-stop"
+        metadata["scheduler"]["stopRequested"] = True
         path.write_text(json.dumps(metadata))
     before = {str(p): p.read_bytes() for p in [checklist, path, task.parent / "INDEX.md", workspace / "README.md"]}
     result = cli(workspace, root, task, "task-finalize", str(task), "--retry-ack", allow_rejection=task.name[:5] == "T0003")

@@ -313,8 +313,8 @@ mod contract {
                 "schema" => metadata["schemaVersion"] = json!(2),
                 "run" => metadata["scheduler"]["runId"] = json!("foreign"),
                 "session" => metadata["scheduler"]["piSessionPath"] = json!("foreign"),
-                "stop" => metadata["scheduler"]["stopRequested"] = json!("now"),
-                "pause" => metadata["scheduler"]["pauseRequested"] = json!("now"),
+                "stop" => metadata["scheduler"]["stopRequested"] = json!(true),
+                "pause" => metadata["scheduler"]["pauseRequested"] = json!(true),
                 "lock" => fs::write(f.a.join(".lock"), "owned").unwrap(),
                 "directory" => {
                     fs::rename(&f.a, f.a.with_extension("old")).unwrap();

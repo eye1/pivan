@@ -23,13 +23,13 @@ def main():
     assert all(p.is_relative_to(workspace) for p in tasks)
     env = {**os.environ, "PIVAN_DEV_BRIDGE_PORT": str(args.port)}
 
-    def bridge(*command):
+    def bridge(*command, required=True):
         result = subprocess.run([str(REPO / "scripts/dev_bridge.sh"), *command], env=env,
                                 text=True, capture_output=True, timeout=45)
         with (root / "bridge.jsonl").open("a") as stream:
             stream.write(json.dumps({"command": command, "code": result.returncode,
                                      "stdout": result.stdout, "stderr": result.stderr}) + "\n")
-        if result.returncode:
+        if result.returncode and required:
             raise RuntimeError(f"Bridge {command[0]} failed; inspect fixture bridge.jsonl")
         return json.loads(result.stdout)
 
@@ -51,8 +51,12 @@ def main():
     assert about["piRuntime"]["system"]["path"] == str(root / "bin/pi")
 
     def start(index):
-        bridge("click-selector", f'.kanban-card:has(.kanban-card-main[title*="T{index:04d}"]) .kanban-card-actions button:last-child')
+        selector = f'.kanban-card:has(.kanban-card-main[title*="T{index:04d}"]) .kanban-card-actions button:last-child'
+        bridge("wait-for-selector", selector, "10000")
+        bridge("click-selector", selector)
         bridge("wait-for-selector", '.kanban-start-dialog button[type="submit"]:not(:disabled)', "10000")
+        if not bridge("assert-selector", '.kanban-start-stay-choice input:checked', required=False).get("ok"):
+            bridge("click-selector", '.kanban-start-stay-choice input')
         bridge("click-selector", '.kanban-start-dialog button[type="submit"]')
 
     ledger_path = workspace / ".pivan/task-successors/ledger.json"
