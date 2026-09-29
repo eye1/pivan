@@ -445,13 +445,22 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         let mut start_channel = if self.startup.notification_only {
             None
         } else {
-            crate::task_start::Channel::provision(
+            let task = shell_context.as_ref().and_then(|c| c.task_path.as_deref());
+            let resume_owner_available = task.is_some_and(|task| {
+                self.state.lock().is_ok_and(|sessions| {
+                    sessions
+                        .values()
+                        .all(|handle| handle.task_path.as_deref() != Some(task))
+                })
+            });
+            crate::task_start::Channel::provision_with_resume(
                 &pivan_app_support_root().join("task-start-channels"),
                 &workspace_root,
                 session_id,
                 shell_context.as_ref().and_then(|c| c.task_path.as_deref()),
                 session_file_path,
                 &harness_runtime_root,
+                resume_owner_available,
             )?
         };
         if let Some(grant) = self.startup.recovery_grant {

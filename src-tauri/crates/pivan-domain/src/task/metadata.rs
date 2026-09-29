@@ -211,6 +211,8 @@ pub struct KanbanRemoteCi {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KanbanMetadata {
     pub schema_version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_validation: Option<super::local_validation::LocalValidation>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -265,6 +267,7 @@ impl KanbanMetadata {
     fn empty() -> Self {
         Self {
             schema_version: 1,
+            local_validation: None,
             successor: None,
             mode_type: None,
             autonomy_level: None,
@@ -297,8 +300,10 @@ impl KanbanMetadata {
     }
 
     pub fn validate_schema_v1(&self) -> Result<(), String> {
-        if self.schema_version != 1 {
-            return Err(format!("unsupported schemaVersion {}", self.schema_version));
+        match (self.schema_version, &self.local_validation) {
+            (1, None) => {},
+            (2, Some(validation)) => validation.validate()?,
+            _ => return Err(format!("unsupported schemaVersion/evidence combination {}; coordinated app/runtime adoption required", self.schema_version)),
         }
         if !matches!(
             self.current_lane.as_deref(),

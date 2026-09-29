@@ -17,6 +17,10 @@ import {
   piRpcResolveSessionPath,
   piRpcLoadSessionActivity,
 } from "../services/piRpc";
+import {
+  sessionConnected,
+  sessionDisconnected,
+} from "../features/session-interaction/state/piRpcSlice";
 import { scanCurrentWorkspace } from "../services/workspace";
 import {
   agentBusy,
@@ -128,6 +132,12 @@ vi.mock("../services/piRpc", () => ({
 function persisted(): KanbanMetadata {
   return JSON.parse(boundary.files.get(`${task.path}/kanban.json`)!);
 }
+function disconnectRecordedSession(store: ReturnType<typeof createTestStore>) {
+  const rpc = persisted().scheduler!.piSession!.split(/\s+/)[0]!;
+  // The native exit path supplies both transport and activity facts.
+  store.dispatch(sessionDisconnected(rpc));
+  store.dispatch(harnessSessionEnded({ sessionId: 12 }));
+}
 describe("connected Kanban workflow baseline", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -169,6 +179,13 @@ describe("connected Kanban workflow baseline", () => {
       boundary.order.indexOf("set_session_name"),
     );
     expect(piRpcSendInput).toHaveBeenCalledTimes(1);
+    await expect(
+      store
+        .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: running } }))
+        .unwrap(),
+    ).rejects.toMatchObject({ message: expect.stringContaining("already live") });
+    expect(boundary.order).not.toContain("resume_session");
+    disconnectRecordedSession(store);
     await store
       .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: running } }))
       .unwrap();
@@ -204,6 +221,7 @@ describe("connected Kanban workflow baseline", () => {
     async ({ lane, gates }) => {
       const store = createTestStore();
       await store.dispatch(startKanbanSchedulerDispatcher({ task, hitlGates: gates })).unwrap();
+      disconnectRecordedSession(store);
       const running = persisted();
       const before = {
         ...running,
@@ -257,7 +275,7 @@ describe("connected Kanban workflow baseline", () => {
     await store
       .dispatch(startKanbanSchedulerDispatcher({ task, hitlGates: { reviewPr: true } }))
       .unwrap();
-    store.dispatch(harnessSessionEnded({ sessionId: 12 }));
+    disconnectRecordedSession(store);
     const saved = persisted();
     saved.scheduler!.runState = "succeeded";
     saved.currentLane = "Review/PR";
@@ -300,7 +318,10 @@ describe("connected Kanban workflow baseline", () => {
       if (negative === "done") fresh.statusText = "✅ Done";
       if (negative === "cancelled task") fresh.statusText = "❌ Cancelled";
       if (negative === "cancelled run") fresh.kanban.scheduler!.runState = "cancelled";
-      if (negative === "live") store.dispatch(agentBusy({ sessionId: 12, now: 1 }));
+      if (negative === "live") {
+        store.dispatch(sessionConnected(saved.scheduler!.piSession!.split(/\s+/)[0]!));
+        store.dispatch(agentBusy({ sessionId: 12, now: 1 }));
+      }
       if (negative === "missing file")
         vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
       vi.mocked(scanCurrentWorkspace).mockResolvedValueOnce(
@@ -318,6 +339,7 @@ describe("connected Kanban workflow baseline", () => {
   it("rechecks live identity after delayed file lookup without confusing a reused cockpit ID", async () => {
     const { store, saved } = await succeededFixture();
     vi.mocked(piRpcResolveSessionPath).mockImplementationOnce(async () => {
+      store.dispatch(sessionConnected(saved.scheduler!.piSession!.split(/\s+/)[0]!));
       store.dispatch(agentBusy({ sessionId: 12, now: 1 }));
       return "/fixture/session.jsonl";
     });

@@ -1,5 +1,6 @@
 import type { KanbanCard } from "./kanbanBoard";
 import { isActiveDispatcherRun } from "../domain/eligibility";
+import { localValidationSummary } from "./kanbanPhasePolicy";
 
 export type KanbanBlockerPresentationInput = {
   context?: Pick<KanbanCard, "laneId" | "laneSource" | "metadata">;
@@ -50,7 +51,7 @@ export function deriveKanbanLaneExplanation(card: KanbanCard) {
   return {
     basis: `${card.laneSource === "explicit" ? "Recorded phase" : "Fallback / canonical status projection"}: ${card.laneReason}`,
     purpose: LANE_PURPOSE[card.laneId],
-    state: `Recorded substate: ${metadata?.substate ?? "unavailable"}. Execution state: ${metadata?.scheduler?.runState ?? "unavailable"}.`,
+    state: `Recorded substate: ${metadata?.substate ?? "unavailable"}. Execution state: ${metadata?.scheduler?.runState ?? "unavailable"}.${metadata && localValidationSummary(metadata) ? ` ${localValidationSummary(metadata)}` : ""}`,
     provenance: matchingTransition
       ? `Latest recorded transition${matchingTransition.at ? ` (${matchingTransition.at})` : ""}: ${matchingTransition.fromLane ?? "unknown lane"} → ${matchingTransition.toLane}. Reported reason: ${matchingTransition.reason ?? "unavailable"}. Actor is not recorded; this entry does not establish permission.`
       : "Transition cause and actor are unavailable for this projection. Historical transitions and handoff text are reported evidence, not proof of the current lane's cause or permission.",
@@ -135,6 +136,8 @@ function addRecordedGates(
   const metadata = context?.metadata;
   if (!metadata) return;
   const run = metadata.scheduler?.runState;
+  const localChecks = localValidationSummary(metadata);
+  if (localChecks) presentation.contextualReasons.push(localChecks);
   if (
     ["failed", "blocked", "needs-operator", "timeout", "cancelled"].includes(run ?? "") ||
     ["Needs operator", "Blocked", "Validation failed", "CI failed"].includes(

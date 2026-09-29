@@ -52,7 +52,7 @@ def terminal_generation(checklist, metadata, revision, *, semantic=True):
     epoch = None
     transitions = []
     if metadata is not None:
-        if not isinstance(metadata, dict) or metadata.get("schemaVersion") != 1:
+        if not isinstance(metadata, dict) or metadata.get("schemaVersion") not in (1, 2):
             raise ValueError("malformed Kanban metadata")
         lane = metadata.get("currentLane")
         # Older cancelled tasks may project to Done. This is not itself a clock.

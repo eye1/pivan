@@ -99,6 +99,7 @@ pub(crate) fn require_runtime() -> Result<(), String> {
 }
 
 impl Channel {
+    #[cfg(test)]
     pub(crate) fn provision(
         root: &Path,
         workspace: &Path,
@@ -106,6 +107,18 @@ impl Channel {
         task: Option<&str>,
         session: Option<&str>,
         runtime: &Path,
+    ) -> Result<Option<Self>, String> {
+        Self::provision_with_resume(root, workspace, rpc, task, session, runtime, false)
+    }
+
+    pub(crate) fn provision_with_resume(
+        root: &Path,
+        workspace: &Path,
+        rpc: &str,
+        task: Option<&str>,
+        session: Option<&str>,
+        runtime: &Path,
+        resume_owner_available: bool,
     ) -> Result<Option<Self>, String> {
         if read(&runtime.join("task-start-protocol.json")).ok() != Some(json!({"taskStart":1})) {
             return Ok(None);
@@ -139,12 +152,44 @@ impl Channel {
                 && value["scheduler"]["piSession"] == rpc
                 && value["scheduler"]["piSessionPath"].as_str() == session
         });
+        // A disconnected v2 task may bind observations to its exact retained
+        // history in a new native channel. This is not restored receipt/consent
+        // memory: no check is admitted until the normal Resume writer records
+        // this new RPC owner as running. Old observations remain foreign until
+        // revalidated; Start/successor completion authority is not enabled here.
+        let resumed_validation = !fresh
+            && resume_owner_available
+            && read(&runtime.join("task-recover-protocol.json")).ok()
+                == Some(json!({"taskRecover":2}))
+            && session.is_some_and(|path| Path::new(path).is_file())
+            && metadata.as_ref().is_some_and(|value| {
+                value["schemaVersion"] == 2
+                    && value["modeType"] == "Dispatcher-managed"
+                    && value["autonomyLevel"] == "A3"
+                    && value["scheduler"]["piSessionPath"].as_str() == session
+                    && value["scheduler"]["runState"] != "cancelled"
+            })
+            && task.is_some_and(|path| {
+                canonical_target(workspace, path).is_ok()
+                    && continuation::text(&Path::new(path).join("checklist.md")).is_ok_and(|text| {
+                        let statuses: Vec<_> = text
+                            .lines()
+                            .filter_map(|line| line.strip_prefix("## Status:"))
+                            .collect();
+                        statuses.len() == 1 && statuses[0].trim() == "🟡 In progress"
+                    })
+            });
+        let bound_validation = fresh || resumed_validation;
         let context = Context {
             schema_version: 1,
             workspace_root: workspace.to_path_buf(),
             rpc_session_id: rpc.into(),
-            task_path: if fresh { task.map(str::to_owned) } else { None },
-            run_id: if fresh {
+            task_path: if bound_validation {
+                task.map(str::to_owned)
+            } else {
+                None
+            },
+            run_id: if bound_validation {
                 metadata
                     .as_ref()
                     .and_then(|value| value["scheduler"]["runId"].as_str().map(str::to_owned))
@@ -152,14 +197,19 @@ impl Channel {
                 None
             },
             session_path: session.map(str::to_owned),
-            task_continue: (fresh
+            task_continue: (bound_validation
                 && read(&runtime.join("task-continue-protocol.json")).ok()
                     == Some(json!({"taskContinue":1})))
             .then_some(1),
-            task_recover: (fresh
-                && read(&runtime.join("task-recover-protocol.json")).ok()
-                    == Some(json!({"taskRecover":1})))
-            .then_some(1),
+            task_recover: if bound_validation {
+                match read(&runtime.join("task-recover-protocol.json")).ok() {
+                    Some(value) if value == json!({"taskRecover":2}) => Some(2),
+                    Some(value) if value == json!({"taskRecover":1}) => Some(1),
+                    _ => None,
+                }
+            } else {
+                None
+            },
         };
         write(&directory.join("start-context.json"), &context)?;
         let continuation = continuation::Continuation::bound(context.task_path.as_deref());
@@ -292,7 +342,16 @@ impl Channel {
                     if !self.attempts.contains_key(id)
                         && !self.directory.join(format!("outcome-{id}.json")).exists()
                     {
-                        requests.push(json!({"id":id,"workspaceRoot":workspace}));
+                        let kind = if name.starts_with("continue-") {
+                            "continue"
+                        } else if name.starts_with("check-") {
+                            "check"
+                        } else if name.starts_with("recover-") {
+                            "recover"
+                        } else {
+                            "start"
+                        };
+                        requests.push(json!({"id":id,"workspaceRoot":workspace,"kind":kind}));
                     }
                 }
             }
