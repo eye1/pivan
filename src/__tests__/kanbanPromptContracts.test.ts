@@ -101,6 +101,51 @@ describe("workspace dispatcher contracts", () => {
       expect(text).toContain(phrase);
   });
 
+  it.each([false, true])(
+    "orders early smoke before final CI without waiving gates (HITL=%s)",
+    async (selected) => {
+      const text = await prompt({
+        qaManualSmoke: selected,
+        reviewPr: selected,
+        deployRelease: selected,
+      });
+      const readiness = text.slice(
+        text.indexOf("- Before expensive final local CI"),
+        text.indexOf("- Do not run sleep/watch"),
+      );
+      const steps = [
+        "focused iteration and relevant disposable smoke rehearsal",
+        "Diagnose an early smoke failure",
+        "Stabilize source and smoke drivers",
+        "fetch and merge current origin/main",
+        "run the required final profile on that synchronized head",
+        "Run final applicable smoke on the synchronized delivered source before publication",
+      ];
+      let previous = -1;
+      for (const step of steps) {
+        const position = readiness.indexOf(step);
+        expect(position, step).toBeGreaterThan(previous);
+        previous = position;
+      }
+      for (const invariant of [
+        "never rehearse against the live operator workspace",
+        "rehearsal never replaces that gate",
+        "A final smoke failure still blocks delivery",
+        "source repairs require fresh final validation and smoke",
+        "Integration changes, changed validation inputs, failed/interrupted checks and saved native requirements",
+        "Unchanged HEAD alone is insufficient",
+        "dirty/untracked content, environment and validation requirements",
+        "missing native receipts or explicit rerun requirements",
+        "No result cache or exactly-one-run promise",
+      ])
+        expect(readiness).toContain(invariant);
+      expect(text).toContain("Preserve hard task/epic policy gates");
+      expect(text).toContain(
+        selected ? "Review/PR gate: open or update the PR" : "Selected HITL gates: none",
+      );
+    },
+  );
+
   it("preserves smoke analysis, PR backlinks and truthful terminalization", async () => {
     const text = await prompt();
     for (const phrase of [

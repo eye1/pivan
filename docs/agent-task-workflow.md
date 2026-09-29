@@ -25,7 +25,7 @@ The release runbook retains exact-main provenance, ordinary checked PR, producti
    ```
    The helper creates or reuses the canonical app-owned worktree through `task-worktree`, updates task/Kanban source metadata, and creates root task-scratch aliases. Later Pi RPC Bash calls receive `PIVAN_SOURCE_WORKTREE` for one-repo tasks; multi-repo tasks receive indexed `PIVAN_SOURCE_REPO_<N>_WORKTREE` variables and no ambiguous default.
 2. **Confirm CI scope** from [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml). Mirror relevant jobs locally where practical; do not claim full CI parity unless you ran equivalent checks.
-3. **Implement only reviewed repo deliverables** on the task branch. Keep the primary checkout under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan` on `main`.
+3. **Implement only reviewed repo deliverables** on the task branch. During focused iteration, rehearse relevant smoke in a disposable fixture to expose source or smoke-driver repairs before the expensive final pass; never use the live operator workspace. Follow [smoke tooling](#dev-app-and-smoke-evidence) or the [nonvisual evidence route](#non-visual-or-docs-only-changes). Diagnose early failures under existing recovery rules, then stabilize source and smoke drivers. Rehearsal is diagnostic, not final evidence. Keep the primary checkout under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan` on `main`.
 4. **Validate for the changed files after syncing with current `origin/main`**, including `git diff --check`, the final change-aware local profile, and release-note fragment validation when fragments change. Do not spend a final local run before synchronization unless branch content must intentionally change again afterward.
 5. **Run final smoke evidence before the first planned branch publication.** Visual changes need a targeted screenshot path and pre-PR asset promotion when applicable; docs-only/non-visual changes need `Screenshot: not applicable — <reason>` plus alternate evidence.
 6. **Commit, push once on the normal successful path, and open/update the PR** with the task backlink, summary, validation, smoke evidence, release-note decision, CI/check state, and remaining gates.
@@ -255,14 +255,16 @@ installed app/channel.
 
 Target one complete feature-branch CI run plus one complete post-merge `main` CI run on the normal successful path. Before first publication:
 
-1. Complete implementation and any local source commits needed to get a clean branch for synchronization.
+1. Complete focused iteration and relevant disposable smoke rehearsal while source or smoke-driver repairs are still likely. Diagnose an early smoke failure before paying for a supposedly final full pass. Stabilize implementation and smoke drivers, including any local source commits needed to get a clean branch for synchronization.
 2. Fetch and merge current `origin/main` before publication.
 3. Run required post-sync validation, including the final `npm run ci:local-full` change-aware profile on the synchronized branch. Avoid pre-sync final runs and repeating successful validation on unchanged content. Failed/interrupted runs use the bounded [diagnosis and recovery policy](#isolated-focused-checks-and-failure-recovery); content changes require fresh final-head evidence.
-4. Run final applicable smoke against the synchronized branch.
+4. Run final applicable smoke against the synchronized branch. Early rehearsal never replaces this gate. A final smoke failure still blocks delivery. If its repair changes source, repeat the required final validation and final smoke on the repaired synchronized source.
 5. For visual smoke, run `scripts/pr_smoke_assets.sh` before the first branch push and review the generated durable links. PR screenshot assets are retention-limited review evidence; remove tracked `.github/pr-assets` files older than 30 days with `python3 scripts/pr_smoke_assets_retention.py --days 30` (dry-run) and `--execute` only when the task explicitly includes cleanup.
 6. Commit all reviewed source, docs, release-note, and smoke-asset deliverables locally.
 7. Confirm no reviewed deliverable remains uncommitted, push the feature branch once, and then open/update the PR.
 8. Treat local CI/build plus required smoke/release-note evidence as the default LLM gate. Let hosted feature CI run as task-linked asynchronous hygiene unless a structured task/epic policy explicitly opts into hosted-CI gating; if an ordinary protected merge is temporarily refused for pending required checks, transition to runner-owned merge pending instead of waiting in Pi.
+
+Successful unchanged-input evidence need not be needlessly repeated, but unchanged HEAD alone is insufficient: dirty/untracked content, environment, validation inputs and saved native requirements matter. Real source/integration changes and failed/interrupted checks require applicable fresh evidence. Missing native receipts or explicit rerun requirements cannot be replaced by prose. This ordering guidance introduces no result cache and does not promise exactly one full run when integration or review changes inputs.
 
 Every real post-push content change requires another feature CI run. Bounded exceptions include source-first follow-up repositories, review-dependent smoke that genuinely requires an open PR, conflict-resolution commits, review changes, or fixes that were impossible to validate before publication; record the reason and never suppress CI for changed content.
 
