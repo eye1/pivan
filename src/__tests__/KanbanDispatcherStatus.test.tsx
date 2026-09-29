@@ -53,6 +53,7 @@ function registeredStore() {
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId }));
     store.dispatch(agentIdle({ sessionId: cockpitSessionId, now: 1 }));
     store.dispatch(sessionConnecting(rpcSessionId));
+    store.dispatch(sessionConnected(rpcSessionId));
     setStatus(store, "running", rpcSessionId);
   }
   store.dispatch(userLiveSessionChanged(10));

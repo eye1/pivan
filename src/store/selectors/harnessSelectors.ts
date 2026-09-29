@@ -19,7 +19,7 @@ export const selectActivePiRpcCockpitSessionIds = createSelector(
       // Activity is not liveness: a connected worker may have no tool events,
       // or a failed check. Conversely old activity cannot revive a disconnect.
       return transport
-        ? transport.isConnected
+        ? transport.isConnected || transport.status === "connecting"
         : Object.prototype.hasOwnProperty.call(sessionStatuses, sessionId);
     }),
 );

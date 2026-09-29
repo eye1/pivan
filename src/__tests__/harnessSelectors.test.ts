@@ -96,8 +96,9 @@ describe("harnessSelectors — populated state", () => {
   it("uses connected RPC ownership independently of activity and local errors", () => {
     const store = createTestStore();
     store.dispatch(sessionConnecting("rpc-live"));
-    store.dispatch(sessionConnected("rpc-live"));
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "rpc-live" }));
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([7]);
+    store.dispatch(sessionConnected("rpc-live"));
     expect(store.getState().harness.sessionStatuses[7]).toBeUndefined();
     expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([7]);
     store.dispatch(sessionError({ sessionId: "rpc-live", message: "Local check failed" }));
