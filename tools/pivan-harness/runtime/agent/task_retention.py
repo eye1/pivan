@@ -201,13 +201,13 @@ def protected(task, metadata):
     return None
 
 
-def participant_conflict(app_pid, root):
+def participant_conflict(app_pid, root, task=None):
     from task_retention_processes import conflict
-    return conflict(root, command, app_pid)
+    return conflict(root, command, app_pid, task=task)
 
 
 def live_use(root, task, resources, app_pid=None, own_pins=()):
-    conflict = participant_conflict(app_pid, root)
+    conflict = participant_conflict(app_pid, root, task)
     if conflict:
         return conflict
     from task_retention_processes import file_use
@@ -403,9 +403,8 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                 rows, _ = inspect(root, now, read_ledger(root))
                 return report(root, rows, now, False)
         with maintenance(root) as fd:
-            conflict = participant_conflict(app_pid, root)
-            if conflict:
-                return report(root, [{"task": None, "state": "skipped", "reason": conflict}], now, True)
+            # Observation is not deletion authority. Persist it even while a
+            # session/legacy participant prevents destructive admission.
             # Single-flight remains held, but planning does not exclude Pi/writers.
             with admission(root):
                 ledger = read_ledger(root)
@@ -417,11 +416,14 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
             ledger["tasks"].update(records)
             if len(ledger["tasks"]) > 100000:
                 raise ValueError("retention ledger exceeds safety bound; preserve resources")
-            with admission(root, exclusive=True):
+            with admission(root):
                 verify_maintenance(root, fd)
-                from task_retention_processes import retire_quiescent
-                retire_quiescent(root, fd, command, app_pid)
                 persist(fd, ledger)
+            for row in rows:
+                if row["state"] == "eligible":
+                    conflict = participant_conflict(app_pid, root, root / row["task"])
+                    if conflict:
+                        row.update(state="skipped", reason=conflict)
             for row in rows:
                 if cancelled(app_pid, parent_stream):
                     row.update(state="cancelled", reason="workspace sweep cancelled before next mutation")
@@ -431,6 +433,8 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                 try:
                     with admission(root, exclusive=True) as root_fd:
                         verify_maintenance(root, fd)
+                        from task_retention_processes import retire_quiescent
+                        retire_quiescent(root, fd, command, app_pid)
                         apply_candidate(root, root_fd, fd, ledger, row, records.get(row["task"]),
                                         now, app_pid, parent_stream)
                 except AdmissionBusy as exc:
@@ -440,9 +444,9 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                     # reacquisition across slices/tasks can starve interactive
                     # admission just as surely as one unbounded deletion.
                     break
-            result = report(root, rows, now, True)
+            result = report(root, rows, now, True, observation_persisted=True)
             try:
-                with admission(root, exclusive=True):
+                with admission(root):
                     verify_maintenance(root, fd)
                     ledger["lastSweep"] = result
                     persist(fd, ledger)
@@ -453,9 +457,10 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
         return report(root, [{"task": None, "state": "skipped", "reason": str(exc)}], now, apply)
 
 
-def report(root, rows, now, applied):
+def report(root, rows, now, applied, *, observation_persisted=False):
     states = ("deleted", "skipped", "failed", "cancelled", "eligible", "retained", "nonterminal")
     return {"schemaVersion": 1, "workspace": str(root), "at": iso(now), "applied": applied,
+            "observationPersisted": observation_persisted,
             "counts": {state: sum(row["state"] == state for row in rows) for state in states},
             "items": rows[-REPORT_LIMIT:], "omitted": max(0, len(rows) - REPORT_LIMIT),
             "eligibility": "stage-only; apply always repeats ownership and live-use checks"}

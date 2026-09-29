@@ -1472,6 +1472,7 @@ mod tests {
                 shell_context_path: None,
                 task_created_channel: None,
                 resource_lease: None,
+                resource_unscoped: false,
                 successor_channel: None,
                 start_channel: None,
                 task_path: None,
