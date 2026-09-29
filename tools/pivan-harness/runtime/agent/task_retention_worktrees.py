@@ -9,16 +9,91 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from repository_paths import repository_path
-from worktree_paths import canonical_root, worktree_path
+from worktree_paths import canonical_root, normalize_segment, worktree_path
 from task_scratch import no_symlink_components, path_identity, task_scratch_path
 from task_worktree_owner import NAME, git, owner, registration
 
 
-def associated(root, task, metadata, scratch):
+def metadata_refusal(root, task, field, problem):
+    document = str((task / "kanban.json").relative_to(root))
+    return ValueError(f"{document[:300]}: {field}: {problem}; "
+                      "reconcile this task's metadata, then Recheck the selected worktree")
+
+
+def repository_records(root, task, metadata):
+    if not isinstance(metadata, dict) or not isinstance(metadata.get("repositories", []), list):
+        raise metadata_refusal(root, task, "repositories", "unknown catalog shape")
+    return metadata.get("repositories", [])
+
+
+def manual_reference(root, task, repo, index, target):
+    """Exclude only references with a provably different canonical path component.
+
+    An invalid/missing component is unknown, not a wildcard exclusion. Aliases are
+    independently checked by callers; this classifies repository records only.
+    """
+    field = f"repositories[{index}]"
+    if not isinstance(repo, dict):
+        raise metadata_refusal(root, task, field, "malformed repository reference")
+    name, branch = repo.get("name"), repo.get("featureBranch")
+    components = []
+    for key, value in (("name", name), ("featureBranch", branch)):
+        component = None
+        if isinstance(value, str) and value:
+            try:
+                component = normalize_segment(value.removesuffix(".git") if key == "name" else value)
+            except ValueError:
+                pass
+        if component in (".", "..", ""):
+            component = None
+        components.append(component)
+    repo_component, branch_component = components
+    if repo_component is not None:
+        candidate_parent = canonical_root() / repo_component
+        try:
+            no_symlink_components(candidate_parent, canonical_root())
+            if branch_component is not None:
+                no_symlink_components(candidate_parent / branch_component, canonical_root())
+        except (OSError, ValueError) as exc:
+            raise metadata_refusal(root, task, field, "repository path has uncertain physical aliases") from exc
+        if (repo_component != target.parent.name
+                or (branch_component is not None and branch_component != target.name)):
+            return False
+    missing = [key for key, value in zip(("name", "featureBranch"), components) if value is None]
+    if missing:
+        raise metadata_refusal(root, task, field + "." + "/".join(missing),
+                               "incomplete/invalid identity could reference the selected worktree")
+    return True
+
+
+def read_references(root, task):
+    path = task / "kanban.json"
+    try:
+        no_symlink_components(path, root)
+        if not path.exists():
+            return []
+        return repository_records(root, task, json.loads(path.read_text()))
+    except (OSError, ValueError) as exc:
+        raise metadata_refusal(root, task, "repositories", "unreadable or malformed catalog") from exc
+
+
+def associated(root, task, metadata, scratch, *, manual_target=None):
     resources = []
-    for repo in (metadata or {}).get("repositories", []):
+    alias_targets = set()
+    records = repository_records(root, task, metadata) if manual_target is not None else (metadata or {}).get("repositories", [])
+    for index, repo in enumerate(records):
+        if manual_target is not None:
+            relevant = manual_reference(root, task, repo, index, manual_target)
+            name, branch = repo.get("name"), repo.get("featureBranch")
+            if all(isinstance(value, str) and value for value in (name, branch)):
+                alias_targets.add(str(worktree_path(name, branch)))
+            if not relevant:
+                continue
         name, branch, base = (repo.get(key) for key in ("name", "featureBranch", "baseBranch"))
         if not all(isinstance(value, str) and value for value in (name, branch, base)):
+            if manual_target is not None:
+                raise metadata_refusal(root, task, f"repositories[{index}].baseBranch",
+                                       "incomplete task repository ownership metadata")
             raise ValueError("incomplete task repository ownership metadata")
         candidate = worktree_path(name, branch)
         if os.path.lexists(candidate):
@@ -39,7 +114,7 @@ def associated(root, task, metadata, scratch):
             aliases.extend(named.iterdir())
         if os.path.lexists(scratch / "source-worktree"):
             aliases.append(scratch / "source-worktree")
-    targets = {str(item["path"]) for item in resources}
+    targets = {str(item["path"]) for item in resources} | alias_targets
     for alias in aliases:
         if not alias.is_symlink():
             raise ValueError("source alias is not a symlink; preserve scratch")
@@ -89,13 +164,19 @@ def merged_proof(primary, worktree, branch, base, metadata):
     return head
 
 
-def shared_reference(root, task, resource, tasks):
+def shared_reference(root, task, resource, tasks, *, manual=False):
     for other in tasks:
         if other == task:
             continue
         metadata_path = other / "kanban.json"
-        no_symlink_components(metadata_path, root)
-        if metadata_path.exists():
+        if not manual:
+            no_symlink_components(metadata_path, root)
+        if manual:
+            for index, repo in enumerate(read_references(root, other)):
+                if manual_reference(root, other, repo, index, resource["path"]):
+                    raise metadata_refusal(root, other, f"repositories[{index}]",
+                                           "worktree is referenced by another task")
+        elif metadata_path.exists():
             metadata = json.loads(metadata_path.read_text())
             if not isinstance(metadata, dict) or not isinstance(metadata.get("repositories", []), list):
                 raise ValueError("uncertain workspace worktree-reference catalog")
@@ -113,6 +194,9 @@ def shared_reference(root, task, resource, tasks):
         aliases = list(named.iterdir()) if named.is_dir() else []
         aliases.append(scratch / "source-worktree")
         if any(alias.is_symlink() and alias.resolve() == resource["path"] for alias in aliases):
+            if manual:
+                raise metadata_refusal(root, other, "source alias",
+                                       "worktree has another task's source alias")
             raise ValueError("worktree has another task's source alias; reconcile conflicting task references")
 
 
@@ -134,31 +218,22 @@ def legacy_candidate(root, path, tasks):
     matches = []
     tasks = tuple(tasks)
     for task in tasks:
-        metadata_path = task / "kanban.json"
-        no_symlink_components(metadata_path, root)
-        if not metadata_path.exists():
-            continue
-        metadata = json.loads(metadata_path.read_text())
-        if not isinstance(metadata, dict) or not isinstance(metadata.get("repositories", []), list):
-            raise ValueError("Uncertain task repository catalog; reconcile canonical task metadata")
-        for repo in metadata.get("repositories", []):
-            if not isinstance(repo, dict):
-                raise ValueError("Malformed task repository association; reconcile canonical task metadata")
-            name, branch = repo.get("name"), repo.get("featureBranch")
-            if not all(isinstance(value, str) and value for value in (name, branch)):
-                raise ValueError("Incomplete task repository association; reconcile canonical task metadata")
-            if worktree_path(name, branch) == path:
-                matches.append((task, metadata))
+        records = read_references(root, task)
+        for index, repo in enumerate(records):
+            if manual_reference(root, task, repo, index, path):
+                matches.append((task, {"repositories": records}))
     if len(matches) != 1:
+        claims = ", ".join(str((item[0] / "kanban.json").relative_to(root)) for item in matches[:2])
         raise ValueError("Legacy worktree needs one unique canonical task repository association; "
-                         "reconcile missing or conflicting task metadata, then Recheck")
+                         + (f"conflicting repositories in {claims[:350]}; " if claims else "")
+                         + "reconcile missing or conflicting task metadata, then Recheck")
     task, metadata = matches[0]
-    resources = associated(root, task, metadata, task_scratch_path(task, root))
+    resources = associated(root, task, metadata, task_scratch_path(task, root), manual_target=path)
     resources = [item for item in resources if item["path"] == path]
     if len(resources) != 1:
         raise ValueError("Legacy worktree association is ambiguous; reconcile task metadata, then Recheck")
     resource = resources[0]
-    shared_reference(root, task, resource, tasks)
+    shared_reference(root, task, resource, tasks, manual=True)
     common = Path(git(path, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     primary_common = Path(git(resource["primary"], "rev-parse", "--path-format=absolute", "--git-common-dir"))
     if common != primary_common or git(path, "branch", "--show-current") != resource["branch"]:
@@ -171,13 +246,13 @@ def legacy_candidate(root, path, tasks):
     return task, resource, proof
 
 
-def inspect(root, task, resource, tasks=(), *, manual_legacy=None):
+def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False):
     path, primary = resource["path"], resource["primary"]
     tasks = tuple(tasks)
     no_symlink_components(path, canonical_root())
     if path_identity(path)[0] != path_identity(canonical_root())[0]:
         raise ValueError("worktree mount/device boundary")
-    shared_reference(root, task, resource, tasks)
+    shared_reference(root, task, resource, tasks, manual=manual)
     if path == primary or not path.is_dir():
         raise ValueError("primary or missing worktree is protected")
     if manual_legacy is None:
@@ -209,9 +284,9 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None):
             "registration": path_identity(admin), "head": head}
 
 
-def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_legacy=None):
+def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_legacy=None, manual=False):
     # A second authoritative check runs immediately before ordinary Git removal.
-    if inspect(root, task, resource, tasks, manual_legacy=manual_legacy) != proof:
+    if inspect(root, task, resource, tasks, manual_legacy=manual_legacy, manual=manual) != proof:
         raise ValueError("worktree changed immediately before removal")
     if before_remove is not None:
         before_remove()  # Caller repeats live-use/cancellation after possibly slow Git proof.

@@ -99,6 +99,30 @@ def test_unsafe_worktree_keeps_its_scratch_aliases(resources, protection):
     assert git(primary, "branch", "--list", "t0001-feature")
 
 
+@pytest.mark.parametrize('owning', [False, True])
+def test_automatic_retention_still_refuses_unrelated_incomplete_records(resources, owning):
+    root, task, scratch, primary, path, metadata = resources
+    if owning:
+        metadata['repositories'].append({'name': 'other', 'baseBranch': None,
+                                         'featureBranch': None, 'deployTarget': None, 'pullRequests': []})
+        document = task / 'kanban.json'
+    else:
+        other = task.parent / 'T0002-other'
+        other.mkdir()
+        (other / 'checklist.md').write_text('## Status: 🟡 In progress\n')
+        document = other / 'kanban.json'
+        metadata = {'repositories': [{'name': 'other'}]}
+    document.write_text(json.dumps(metadata))
+    git(root, 'add', '.')
+    git(root, 'commit', '-m', 'incomplete unrelated metadata')
+    refs = git(primary, 'show-ref')
+    retention.sweep(root, apply=True, now=NOW)
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
+    assert result['counts']['deleted'] == 0, result
+    assert any('incomplete' in item['reason'] for item in result['items']), result
+    assert path.exists() and scratch.exists() and git(primary, 'show-ref') == refs
+
+
 def test_ownership_refuses_other_workspace_and_task(resources, tmp_path):
     root, task, _, _, path, _ = resources
     other_root = tmp_path / "other-workspace"
