@@ -6,11 +6,7 @@ import { findTaskForPath } from "../model/project-tree";
  * Validating selectors — T056 B2: derive selection validity instead of
  * dispatching imperatives at N call sites.
  *
- * Before T056: `selectSelectedEpicId` was a plain field accessor. Validating
- * it required dispatching `epicToggled` / `taskBrowsed(null)` / `selectionCleared`
- * at 9 call sites (harnessThunks × 7, workspaceThunks × 2).
- *
- * After T056: selectors return null when the stored ID/path references
+ * Selectors return null when the stored ID/path references
  * something absent from `workspace.summary`. No cleanup dispatches needed.
  */
 

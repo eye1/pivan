@@ -19,7 +19,6 @@ import {
   GUIDED_CREATE_TASK_OPERATOR_OVERRIDE_PROTOCOL,
   GUIDED_CREATE_TASK_REQUIRED_CONTRACT,
   GUIDED_CREATE_TASK_TECHNICAL_SPEC_CONTRACT,
-  renderGuidedCreateTaskPrompt,
 } from "./guidedCreateTaskPrompt";
 
 function compact(value: string): string {
@@ -187,31 +186,6 @@ export function prepareWorkspaceGuidedCreateTaskPrompt({
     ) +
     imageRetentionPrompt(intake) +
     autostartHandoffPrompt(intake);
-}
-
-export function buildGuidedCreateTaskPrompt({
-  intake,
-  workspace,
-  now = new Date(),
-}: {
-  intake: GuidedCreateTaskIntake;
-  workspace: WorkspaceSummary;
-  now?: Date;
-}): string {
-  const values = buildGuidedCreateTaskPromptValues({ intake, workspace, now });
-  return (
-    renderGuidedCreateTaskPrompt({
-      startedIso: values.startedIso,
-      templateSummary: values.templateSummary,
-      frictionLookbackLine: values.frictionLookbackLine,
-      targetSummary: values.targetSummary,
-      workspaceContext: values.workspaceContext,
-      idea: values.idea,
-      categoryGuidance: values.categoryGuidanceBlock.trim(),
-    }) +
-    imageRetentionPrompt(intake) +
-    autostartHandoffPrompt(intake)
-  );
 }
 
 function imageRetentionPrompt(intake: GuidedCreateTaskIntake): string {

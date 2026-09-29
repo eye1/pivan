@@ -36,9 +36,9 @@ changes are described in the T1076 section below.
 
 Named cross-feature public entrypoints, acyclic dependencies and exact compatibility
 edges are checked in `tooling/frontend-ownership.json`. No runtime mega-barrel is
-introduced. The existing prompt compatibility aggregation is app composition rather
-than a reverse session-launch → Kanban feature dependency. Kanban uses public session
-launch preference adapters and session interaction fact actions.
+introduced. Prompt rendering stays within Kanban; the obsolete app compatibility
+aggregation is removed. Kanban uses public session-launch preference adapters and
+session-interaction fact actions.
 
 Remaining exact outer edges are recorded per file: cockpit activation and harness
 facts (T0996), workspace refresh/service DTOs (T0997), git projections (T0999), and
@@ -48,8 +48,8 @@ Task-created/retention transport and lifetime remain in their existing locations
 this change does not rewrite receipt/recovery or retention protocols.
 
 T1019 exposes only the three Start gesture types through `domain/startIntent.ts` for
-app command composition. The mixed scheduler facade is private; its duplicate prompt
-builder alias is removed in favor of the existing template owner. Eligibility modules
+app command composition. The mixed scheduler facade and workspace prompt builders
+are private to Kanban; obsolete synchronous builders and their alias-only module are removed. Eligibility modules
 remain available within Kanban and to direct tests, not as unused foreign permissions.
 All real commands/views and native contracts remain unchanged. See [public contracts](frontend-public-contracts.md)
 for consumer rationale and repeated protocol/editor probes.

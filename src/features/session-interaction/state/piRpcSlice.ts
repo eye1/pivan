@@ -46,8 +46,7 @@ export type PiRpcSessionState = {
   activeSessionPath?: string | null;
 };
 
-/** @public */
-export interface PiRpcState {
+interface PiRpcState {
   sessions: Record<string, PiRpcSessionState>;
 }
 

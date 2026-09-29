@@ -18,7 +18,7 @@ import { useCockpitAutoSelect } from "../features/cockpit/hooks/useCockpitAutoSe
 function createStore() {
   const store = createTestStore();
   store.dispatch(userLiveSessionChanged(1));
-  store.dispatch(sessionsSlice.actions.sessionCreated(1));
+  store.dispatch(sessionsSlice.actions.sessionCleared(1));
   return store;
 }
 

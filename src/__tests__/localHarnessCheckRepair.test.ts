@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
-import { buildLocalHarnessCheckRepairPrompt } from "../features/monitoring/prompts/localHarnessCheckRepairPrompt";
+import { describe, expect, it, vi } from "vitest";
+import { makeWorkspacePromptTemplate } from "./factories/promptTemplate";
+import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../features/monitoring/prompts/localHarnessCheckRepairPrompt";
 import type { WorkspaceCiMonitorRecord } from "../shared/monitoring";
+
+vi.mock("../services/promptTemplates", () => ({
+  readWorkspacePromptTemplate: vi.fn(async (id) => makeWorkspacePromptTemplate(id)),
+}));
 
 function record(overrides: Partial<WorkspaceCiMonitorRecord> = {}): WorkspaceCiMonitorRecord {
   return {
@@ -23,9 +28,9 @@ function record(overrides: Partial<WorkspaceCiMonitorRecord> = {}): WorkspaceCiM
   };
 }
 
-describe("buildLocalHarnessCheckRepairPrompt", () => {
-  it("includes bounded local Check diagnostics and safe repair gates", () => {
-    const prompt = buildLocalHarnessCheckRepairPrompt({
+describe("buildWorkspaceLocalHarnessCheckRepairPrompt", () => {
+  it("includes bounded local Check diagnostics and safe repair gates", async () => {
+    const prompt = await buildWorkspaceLocalHarnessCheckRepairPrompt({
       workspaceRoot: "/ws",
       record: record(),
       sweepInFlight: true,
@@ -53,8 +58,8 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain("Do not weaken shared harness validation semantics");
   });
 
-  it("surfaces failure-focused prompt evidence before the bounded raw output block", () => {
-    const prompt = buildLocalHarnessCheckRepairPrompt({
+  it("surfaces failure-focused prompt evidence before the bounded raw output block", async () => {
+    const prompt = await buildWorkspaceLocalHarnessCheckRepairPrompt({
       workspaceRoot: "/ws",
       record: record({
         error: [
@@ -76,8 +81,8 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain("Harness validation exited with 1: ✅ INDEX.md audit clean");
   });
 
-  it("adds a no-detail prompt fallback while retaining the raw snapshot", () => {
-    const prompt = buildLocalHarnessCheckRepairPrompt({
+  it("adds a no-detail prompt fallback while retaining the raw snapshot", async () => {
+    const prompt = await buildWorkspaceLocalHarnessCheckRepairPrompt({
       workspaceRoot: "/ws",
       record: record({ error: "✅ INDEX.md audit clean" }),
     });
@@ -88,8 +93,8 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain("Bounded error/output snapshot:\n  ✅ INDEX.md audit clean");
   });
 
-  it("describes recoverable scratch noise before the repair instructions", () => {
-    const prompt = buildLocalHarnessCheckRepairPrompt({
+  it("describes recoverable scratch noise before the repair instructions", async () => {
+    const prompt = await buildWorkspaceLocalHarnessCheckRepairPrompt({
       workspaceRoot: "/ws",
       record: record({
         error:
@@ -101,8 +106,8 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain("Ignore task-local scratch/smoke kanban state");
   });
 
-  it("bounds long error output to the prompt tail", () => {
-    const prompt = buildLocalHarnessCheckRepairPrompt({
+  it("bounds long error output to the prompt tail", async () => {
+    const prompt = await buildWorkspaceLocalHarnessCheckRepairPrompt({
       workspaceRoot: "/ws",
       record: record({ error: `${"x".repeat(50)}tail` }),
       errorCharLimit: 8,

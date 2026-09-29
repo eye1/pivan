@@ -30,6 +30,19 @@ function seedFullSession(state: SessionsState, sid: number = 1): SessionsState {
 // ---------------------------------------------------------------------------
 
 describe("sessionsSlice — task remembered", () => {
+  it("lazily initializes defaults and preserves existing session facts", () => {
+    const initialized = reduce(emptyState, taskRemembered({ sessionId: 1, taskPath: null }));
+    expect(initialized.byId[1]).toEqual(reduce(emptyState, sessionCleared(1)).byId[1]);
+    const selected = reduce(
+      initialized,
+      cockpitDiffSelected({ sessionId: 1, selection: { path: "/a.ts" }, source: "user" }),
+    );
+    const remembered = reduce(selected, taskRemembered({ sessionId: 1, taskPath: "/task" }));
+    expect(remembered.byId[1]).toEqual({ ...selected.byId[1], taskPath: "/task" });
+    expect(remembered.byId[1].cockpitFollowLatest).toBe(false);
+    expect(remembered.byId[2]).toBeUndefined();
+  });
+
   it("sets task path", () => {
     const s = reduce(emptyState, taskRemembered({ sessionId: 1, taskPath: "/epics/E0001/T0001" }));
     expect(s.byId[1].taskPath).toBe("/epics/E0001/T0001");
