@@ -1,7 +1,6 @@
 //! Declaration snapshots and native approval. Editable metadata never grants authority.
 use super::{
-    bytes, completed, directory_identity, identity, read, task, transaction, write, Binding, Edge,
-    Run,
+    bytes, completed, directory_identity, identity, read, task, transaction, Binding, Edge, Run,
 };
 use pivan_application::task_authority::successor::{self, ChainRead};
 use pivan_domain::task_authority::ChainNode;
@@ -190,7 +189,12 @@ pub(crate) fn complete_session(
             .map_err(|e| e.to_string())?
             .keep();
         for name in ["context.json", "request.json", "completion.json"] {
-            write(&channel.join(name), &binding)?;
+            super::write_record(
+                &channel.join(name),
+                &binding,
+                super::BINDING_LIMIT,
+                "binding",
+            )?;
         }
         ledger.runs.push(Run {
             binding,
