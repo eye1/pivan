@@ -230,12 +230,10 @@ def remove_scratch(root, scratch, expected, ancestors, safety, *, selective=Fals
         if [current.st_dev, current.st_ino] != expected[:2]:
             raise ValueError("scratch identity changed before deletion")
         guard()
-        if selective:
-            from task_retention_scratch import remove_at
-            return remove_at(fd, scratch.name, current.st_dev,
-                             lambda relatives: guard(tuple(scratch / relative for relative in relatives)))
-        safety.remove_tree_at(fd, scratch.name, current.st_dev)
-        return {}
+        from task_retention_scratch import remove_at
+        return remove_at(fd, scratch.name, current.st_dev,
+                         lambda relatives: guard(tuple(scratch / relative for relative in relatives)),
+                         retain_distributions=selective)
     finally:
         for fd in reversed(descriptors):
             os.close(fd)
@@ -382,7 +380,9 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
             persist(fd, ledger)
             row.update(remove_scratch(root, scratch, *scratch_proof, safety,
                                       selective=not row["delayedEligible"], guard=guard))
-        if row.get("retainedDistributionEntries"):
+        if row.get("cleanupDeferred"):
+            row.update(state="retained", reason="scratch cleanup slice complete; remaining entries deferred to a later sweep")
+        elif row.get("retainedDistributionEntries"):
             row.update(state="retained", reason="ordinary scratch cleaned; distributions retained until eligibleAt")
         else:
             row.update(state="deleted", reason="expired quiescent task resources removed" if row["delayedEligible"]
@@ -435,6 +435,11 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                                         now, app_pid, parent_stream)
                 except AdmissionBusy as exc:
                     row.update(state="skipped", reason=str(exc))
+                if row.get("cleanupDeferred"):
+                    # End this invocation, not just this candidate. Immediate
+                    # reacquisition across slices/tasks can starve interactive
+                    # admission just as surely as one unbounded deletion.
+                    break
             result = report(root, rows, now, True)
             try:
                 with admission(root, exclusive=True):

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import PurePosixPath
 import stat
+import time
 
 from task_resource_fence import DIRECTORY_FLAGS
 
@@ -12,6 +13,14 @@ RECEIPT = "distributions-v1.json"
 INSTALLERS = {".pkg", ".dmg", ".msi", ".exe", ".deb", ".rpm", ".appimage"}
 BUNDLES = {".app", ".pkg"}
 MAX_ENTRIES = 100000
+# Bound repeated authority/process probes under exclusive workspace admission.
+# Time is cooperative: a running safety probe finishes before the next check.
+MAX_REMOVALS = 16
+SLICE_SECONDS = 1.0
+
+
+class SliceComplete(Exception):
+    """Remaining scratch needs a new sweep and fresh deletion authority."""
 
 
 def identity(info):
@@ -55,7 +64,7 @@ def declared_outputs(fd):
     return result, stamp
 
 
-def select(fd, device, declared):
+def select(fd, device, declared, *, retain_distributions=True):
     """Snapshot physical entries and keep whole distribution nodes plus their parents."""
     entries, keep, found = {}, set(), set()
 
@@ -78,9 +87,9 @@ def select(fd, device, declared):
                     raise ValueError("distribution provenance names a symlink")
                 found.add(relative)
             suffix = PurePosixPath(name).suffix.lower()
-            retained = inherited or relative in declared or relative == RECEIPT or (
+            retained = retain_distributions and (inherited or relative in declared or relative == RECEIPT or (
                 mode == stat.S_IFREG and suffix in INSTALLERS
-            ) or (mode == stat.S_IFDIR and suffix in BUNDLES)
+            ) or (mode == stat.S_IFDIR and suffix in BUNDLES))
             if retained:
                 keep.add(relative)
             if mode == stat.S_IFDIR:
@@ -100,18 +109,27 @@ def select(fd, device, declared):
     return entries, keep
 
 
-def remove_at(parent, name, device, guard):
-    """Caller pins scratch ancestors; every unlink uses the freshly checked descriptor tree."""
+def remove_at(parent, name, device, guard, *, retain_distributions=True):
+    """One bounded slice; caller must release admission before any continuation.
+
+    A later sweep reconstructs inventory/authority, never trusts this snapshot.
+    Even expired scratch retains per-entry safety guards and mutation bounds.
+    """
     fd = os.open(name, DIRECTORY_FLAGS, dir_fd=parent)
     removed = 0
     try:
         original = identity(os.fstat(fd))
         if original != identity(os.stat(name, dir_fd=parent, follow_symlinks=False)) or original[0] != device:
             raise ValueError("scratch root changed before selective deletion")
-        declared, stamp = declared_outputs(fd)
-        entries, keep = select(fd, device, declared)
+        declared, stamp = declared_outputs(fd) if retain_distributions else (set(), receipt_stamp(fd))
+        entries, keep = select(fd, device, declared, retain_distributions=retain_distributions)
+        deadline = time.monotonic() + SLICE_SECONDS
 
         def current_guard(lineage, current):
+            # Always allow one entry to make progress after a slow first proof.
+            # Never interrupt a guard or drop admission around a pending unlink.
+            if removed >= MAX_REMOVALS or (removed and time.monotonic() >= deadline):
+                raise SliceComplete
             pins, relative = ["."], PurePosixPath()
             for _, child_name, _ in lineage:
                 relative /= child_name
@@ -132,7 +150,7 @@ def remove_at(parent, name, device, guard):
                 raise ValueError("scratch root replaced; partial cleanup stopped")
 
         def prune(directory, prefix="", lineage=()):
-            nonlocal removed
+            nonlocal removed, stamp
             names = sorted(os.listdir(directory))
             for child_name in names:
                 relative = f"{prefix}/{child_name}" if prefix else child_name
@@ -161,12 +179,21 @@ def remove_at(parent, name, device, guard):
                         raise ValueError("scratch file replaced before removal")
                     os.unlink(child_name, dir_fd=directory)
                     removed += 1
+                    if relative == RECEIPT:
+                        # Expiry may remove the receipt itself. Accept only our
+                        # own unlink; a subsequently created receipt still fails.
+                        stamp = None
 
-        prune(fd)
-        if not keep:
-            current_guard((), fd)
-            os.rmdir(name, dir_fd=parent)
+        deferred = False
+        try:
+            prune(fd)
+            if not keep:
+                current_guard((), fd)
+                os.rmdir(name, dir_fd=parent)
+                removed += 1
+        except SliceComplete:
+            deferred = True
         return {"removedScratchEntries": removed, "retainedDistributionEntries": len(keep),
-                "retainedDistributions": sorted(keep)[:16]}
+                "retainedDistributions": sorted(keep)[:16], "cleanupDeferred": deferred}
     finally:
         os.close(fd)
