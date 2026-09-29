@@ -219,7 +219,7 @@ def upsert_kanban(task_path: Path, *, repo: str, base: str, branch: str) -> bool
         return False
     original = path.read_text(encoding="utf-8")
     data = json.loads(original)
-    if not isinstance(data, dict) or data.get("schemaVersion") != 1:
+    if not isinstance(data, dict) or data.get("schemaVersion") not in (1, 2):
         fail(f"kanban.json is malformed or not schemaVersion 1: {path}")
     repositories = data.get("repositories")
     if not isinstance(repositories, list):

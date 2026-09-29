@@ -1,9 +1,9 @@
 # Kanban frontend ownership and workflows
 
-T0995 separates execution coordination, presentation and native authority. The only
-approved behavior change is that explicit Resume preserves saved QA/review/deploy
-HITL gates, including when the displayed task snapshot is stale. No backend, harness,
-command payload, schema, prompt text or recovery protocol changes are included.
+T0995 separated execution coordination, presentation and native authority. That
+extraction changed only explicit Resume preservation of saved QA/review/deploy HITL
+gates, including stale displayed snapshots. Later versioned lifecycle/evidence
+changes are described in the T1076 section below.
 
 ## Public routing
 
@@ -29,7 +29,7 @@ command payload, schema, prompt text or recovery protocol changes are included.
   These are outer modules, not falsely declared pure domain: they include Date/Intl,
   git/workspace DTO projections and workspace template IO. Former lib helpers retain
   their non-React/JSX restrictions. Prompt literals and legacy deadline handling remain.
-- `src/shared/kanban.ts`: one pure schema-v1 contract used by workspace, monitoring,
+- `src/shared/kanban.ts`: one pure versioned v1/v2 contract used by workspace, monitoring,
   cockpit and Kanban. Consumers import it directly; dead root DTO re-exports are gone.
 - `src/services/taskReady.ts`, `taskStart.ts`, `taskSuccessor.ts`: typed native invoke
   mechanics remain platform-owned. Claim/verify/begin/finish payloads are unchanged.
@@ -83,9 +83,12 @@ is packaged in `kanban_checkpoint_policy.py`; the source transition wrapper uses
 that same declaration matrix. Lifecycle settlement remains a separate verified
 path. [Operator-gated live continuation](task-continuation.md) is a distinct native
 request, never permission inferred from a checkpoint or live-session presence.
-[Native evidenced recovery](task-recovery.md) is separately bound to captured
-required-check execution receipts; it also leaves ordinary checkpoint admission
-strict and cannot grant Start, waiver or finalization authority. The frontend phase projection in `model/kanbanPhasePolicy.ts` preserves
+[Local evidence and repair](task-recovery.md) separates schema-v2 validation
+observations from worker execution. Ordinary checks need no advance contract;
+failed checks remain visible while the exact authorized worker can checkpoint and
+repair. Native same-owner reconciliation handles generic legacy local failures
+without Start, waiver or finalization authority. Captured-contract recovery remains
+an explicit v1 compatibility adapter, not the ordinary path. The frontend phase projection in `model/kanbanPhasePolicy.ts` preserves
 historical reading, diagnoses contradictions and never consumes percentages.
 
 Same-run generic running writes retain a valid intermediate phase; fresh Start
@@ -100,6 +103,24 @@ is a conflict, not a stale overwrite. Task-directory writer leases coordinate
 supported native and packaged writers, independently of retention admission;
 older/external edits are outside the guarantee. No new navigation, consent,
 worker-launch or finalization authority is added.
+
+## Local validation projection (T1076)
+
+Kanban and Cockpit share the local-evidence explanation: active repair can coexist
+with failed/incomplete checks, and final success can coexist with missing smoke.
+Worker-reported outcomes are not labeled native-executed. Recorded passes still
+need current-source and delivery verification. Generic metadata writes preserve
+the versioned journal; local check, continuation and repair refusals identify their
+operation rather than presenting a new Task start failure. No projection grants
+Start, Resume, merge or close, and genuine disconnected Resume retains saved gates.
+
+Live-session presentation uses the exact registered RPC's existing connection or
+connecting state, not whether it has emitted tool activity. Local error/idle state
+is not a disconnect. An explicit transport disconnect overrides old activity;
+legacy activity remains a fallback only when no transport observation exists.
+This prevents a repair-capable/no-activity worker from acquiring a spurious Resume
+badge. Connected tests exercise refusal before disconnect and saved-history Resume
+after actual disconnect facts, rather than treating missing activity as an exit.
 
 ## Reading lanes, execution state and action restrictions
 

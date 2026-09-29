@@ -16,6 +16,12 @@ export const reconcileTaskStarts = createAsyncThunk<void, { workspaceRoot: strin
         (getState() as RootState).workspace.summary?.root !== workspaceRoot
       )
         continue;
+      const operationLabel = {
+        start: "Task start",
+        continue: "Same-worker continuation",
+        check: "Local check",
+        recover: "Same-worker repair",
+      }[request.kind ?? "start"];
       const claim = { sessionId: request.rpcSessionId, requestId: request.id };
       let result = await taskStartOperation(claim, "claim");
       if (
@@ -63,7 +69,7 @@ export const reconcileTaskStarts = createAsyncThunk<void, { workspaceRoot: strin
           notificationPush({
             id: `task-start-${request.id}`,
             type: "warning",
-            message: `Task start ${result.status}. ${result.message ?? "Inspect retained request/target session evidence; never blindly retry."}`,
+            message: `${operationLabel} ${result.status}. ${result.message ?? "Inspect retained request/target session evidence; never blindly retry."}`,
           }),
         );
     }

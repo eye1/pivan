@@ -196,8 +196,40 @@ type KanbanSchedulerMetadata = {
   lastOutcome: string | null;
 };
 
+export type LocalCheckDefinition = {
+  id: string;
+  kind: "focused" | "final-validation" | "smoke";
+  repository: string;
+  argv: string[];
+};
+
+export type LocalCheckObservation = {
+  requestId: string;
+  requirementId: string;
+  taskPath: string;
+  runId: string;
+  rpcSessionId: string;
+  sessionPath: string;
+  worktree: string;
+  revision: string;
+  logPath: string;
+  observedAt: string;
+  failureGeneration: number;
+  outcome: "incomplete" | "failed" | "passed";
+  provenance: "native-execution" | "worker-report";
+  supersedesLegacy: string | null;
+};
+
+export type LocalValidation = {
+  version: 1;
+  legacyFailure: string | null;
+  requirements: LocalCheckDefinition[];
+  observations: LocalCheckObservation[];
+};
+
 export type KanbanMetadata = {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
+  localValidation?: LocalValidation;
   /** Workspace-relative declaration only; native consent is separate. */
   successor?: string;
   modeType: string | null;

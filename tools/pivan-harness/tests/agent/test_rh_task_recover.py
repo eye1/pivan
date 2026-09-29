@@ -75,6 +75,34 @@ def test_smoke_cancellation_requires_message_reference_and_never_claims_pass(bou
     assert "passed" not in payload
 
 
+def test_v2_ordinary_command_and_worker_report_are_explicit_bound_intent(bound):
+    task, channel, binding = bound
+    binding["taskRecover"] = 2
+    (channel / "start-context.json").write_text(json.dumps(binding))
+    report = task.parents[2] / "report.json"
+    report.write_text(json.dumps({"revision": "a" * 40, "logPath": "/fixture/log", "outcome": "passed"}))
+    result = module.request(task, requirement="final", kind="final-validation", repository="fixture",
+                            argv=["sh", "check with spaces.sh"], report_file=report, wait=0)
+    assert result["status"] == "unknown"  # Publication is not native acceptance or a pass.
+    payload = json.loads(next(channel.glob("check-*.json")).read_text())
+    assert payload["taskRecover"] == 2
+    assert payload["check"]["argv"] == ["sh", "check with spaces.sh"]
+    assert payload["report"]["outcome"] == "passed"
+    assert "provenance" not in payload and "receipt" not in payload
+
+
+def test_cli_preserves_options_before_command_delimiter(bound, monkeypatch):
+    task, _, _ = bound
+    captured = {}
+    def request(*args, **kwargs):
+        captured.update(kwargs)
+        return {"status": "evidence-recorded", "passed": True}
+    monkeypatch.setattr(module, "request", request)
+    assert module.main([str(task), "--requirement", "final", "--kind", "final-validation", "--repository", "fixture", "--", "sh", "check with spaces.sh"], check=True) == 0
+    assert captured["argv"] == ["sh", "check with spaces.sh"]
+    assert captured["kind"] == "final-validation"
+
+
 @pytest.mark.parametrize("result,check,status", [
     ({"status": "checking"}, True, 1), ({"status": "unknown"}, False, 1),
     ({"status": "uncertain"}, False, 1), ({"status": "applied"}, False, 0),
