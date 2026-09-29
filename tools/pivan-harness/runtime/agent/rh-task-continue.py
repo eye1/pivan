@@ -46,12 +46,12 @@ def request(task, operator_message, phase, next_action, evidence, wait=15):
         "phase": phase, "nextAction": next_action, "evidence": evidence,
     }
     payload["id"] = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
-    records.publish(channel / f"continue-{payload['id']}.json", payload, limit=262144)
+    records.publish(channel / f"continue-{payload['id']}.json", payload, limit=records.REQUEST_LIMIT, category="request")
     outcome = channel / f"outcome-{payload['id']}.json"
     deadline = time.monotonic() + wait
     while True:
         if outcome.exists():
-            result = records.read_record(outcome)
+            result = records.read_record(outcome, limit=records.REQUEST_LIMIT, category="outcome")
             if result.get("status") != "committing":
                 return result
         if time.monotonic() >= deadline:

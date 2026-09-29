@@ -52,7 +52,7 @@ mod contract {
             let verifier = workspace.join(".test-bin/pivan-harness");
             fs::write(&verifier, "#!/usr/bin/env python3\nimport json,sys,pathlib\nr=json.load(sys.stdin)\nif pathlib.Path(r['workspace'],'blocked').exists(): sys.exit(1)\nprint(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,result={'digest':'a'*64},effects=[],error=None)))\n").unwrap();
             fs::set_permissions(verifier, fs::Permissions::from_mode(0o755)).unwrap();
-            write(&a.join("kanban.json"), &json!({"scheduler":{"runId":"run-1","piSession":"rpc-1","piSessionPath":"/session/a.jsonl","runState":"preflight"}})).unwrap();
+            write(&a.join("kanban.json"), &json!({"schemaVersion":1,"scheduler":{"runId":"run-1","piSession":"rpc-1","piSessionPath":"/session/a.jsonl","runState":"preflight"}})).unwrap();
             let channel = Channel::provision(
                 &workspace.join("channels"),
                 &workspace,
@@ -293,6 +293,109 @@ mod contract {
             f.c.to_str().unwrap()
         );
     }
+    #[test]
+    fn completion_without_edge_checks_identity_schema_stop_and_release() {
+        for case in [
+            "schema",
+            "run",
+            "session",
+            "stop",
+            "pause",
+            "lock",
+            "directory",
+            "binding",
+        ] {
+            let mut f = Fixture::new();
+            f.done();
+            let path = f.a.join("kanban.json");
+            let mut metadata = read_metadata(&path).unwrap();
+            match case {
+                "schema" => metadata["schemaVersion"] = json!(2),
+                "run" => metadata["scheduler"]["runId"] = json!("foreign"),
+                "session" => metadata["scheduler"]["piSessionPath"] = json!("foreign"),
+                "stop" => metadata["scheduler"]["stopRequested"] = json!(true),
+                "pause" => metadata["scheduler"]["pauseRequested"] = json!(true),
+                "lock" => fs::write(f.a.join(".lock"), "owned").unwrap(),
+                "directory" => {
+                    fs::rename(&f.a, f.a.with_extension("old")).unwrap();
+                    fs::create_dir(&f.a).unwrap();
+                }
+                "binding" => write(
+                    &f.channel.directory.join("start-completion.json"),
+                    &json!({}),
+                )
+                .unwrap(),
+                _ => unreachable!(),
+            }
+            write(&path, &metadata).unwrap();
+            let before = fs::read(&path).unwrap();
+            assert!(f.channel.settle(false).is_err(), "{case}");
+            assert_eq!(fs::read(&path).unwrap(), before);
+            assert!(f.channel.completion_enabled);
+            assert!(!f
+                .workspace()
+                .join(".pivan/task-successors/ledger.json")
+                .exists());
+        }
+    }
+
+    #[test]
+    fn large_completion_metadata_and_replay_preserve_single_consumption() {
+        let mut f = Fixture::new();
+        f.declare(&f.a, &f.b);
+        let snapshot =
+            crate::task_successor::chain_snapshot(&f.workspace(), f.a.to_str().unwrap()).unwrap();
+        crate::task_successor::approve_chain(&f.workspace(), &snapshot).unwrap();
+        f.done();
+        let path = f.a.join("kanban.json");
+        let mut metadata = read_metadata(&path).unwrap();
+        metadata["transitions"] = json!((0..1000).map(|i| json!({"at":"2026-09-29T12:00:00Z", "fromLane":"Coding", "toLane":"QA", "reason":format!("Retained checkpoint {i}: résumé/工程"), "evidence":"Local native checks passed; remote CI registered", "nextAction":"Inspect acknowledgment"})).collect::<Vec<_>>());
+        crate::task_successor::write_record(
+            &path,
+            &metadata,
+            crate::task_successor::METADATA_LIMIT,
+            "task metadata",
+        )
+        .unwrap();
+        assert!(fs::metadata(&path).unwrap().len() > 16384);
+        f.channel.settle(false).unwrap();
+        assert!(!f.channel.completion_enabled);
+        let ledger_path = f.workspace().join(".pivan/task-successors/ledger.json");
+        let before = fs::read(&ledger_path).unwrap();
+        assert_eq!(
+            read_metadata(&ledger_path).unwrap()["runs"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        f.channel.settle(false).unwrap();
+        assert_eq!(fs::read(&ledger_path).unwrap(), before);
+    }
+
+    #[test]
+    fn completion_invalidation_is_retained_but_never_restores_authority() {
+        for cancelled in [true, false] {
+            let mut f = Fixture::new();
+            f.done();
+            if cancelled {
+                f.channel.settle(true).unwrap();
+            } else {
+                f.channel.invalidate();
+            }
+            assert!(f
+                .channel
+                .directory
+                .join("completion-invalidated.json")
+                .exists());
+            f.channel.settle(false).unwrap();
+            assert!(!f
+                .workspace()
+                .join(".pivan/task-successors/ledger.json")
+                .exists());
+        }
+    }
+
     #[test]
     fn cycles_missing_foreign_and_removed_declarations_never_launch() {
         let mut f = Fixture::new();

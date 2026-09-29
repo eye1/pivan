@@ -68,7 +68,9 @@ impl CheckJob {
         let Some(task) = original["scheduler"]["taskPath"].as_str() else {
             return true;
         };
-        let Ok(current) = super::read(&Path::new(task).join("kanban.json")) else {
+        let Ok(current) =
+            crate::task_successor::read_metadata(&Path::new(task).join("kanban.json"))
+        else {
             return true;
         };
         let scheduler = &current["scheduler"];

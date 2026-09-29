@@ -73,6 +73,10 @@ def run():
     def execute(message):
         try:
             emit({"type":"agent_start"})
+            if (root / "completion-smoke").exists():
+                from task_completion_fixture import execute as execute_completion
+                execute_completion(workspace, root, session, message)
+                return
             if (root / "chain-v2").exists():
                 from task_chain_fixture import execute as execute_chain
                 execute_chain(workspace, root, session, message)

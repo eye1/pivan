@@ -3,7 +3,10 @@
 import argparse
 import json
 import math
+import os
 from pathlib import Path
+import re
+import subprocess
 import time
 
 CHECKPOINT_ATTEMPTS = 3
@@ -80,11 +83,45 @@ def hard_limits(record, version):
     return limits
 
 
-def progress_reason(original, attempts):
+def commit_tree(entry, repositories, cache):
+    """Verify only full commit IDs in caller-selected repos, never ledger paths/ref names."""
+    repo, head = entry["repo"], entry["head"]
+    key = (repo, head)
+    if key not in cache:
+        cache[key] = None
+        if repo not in repositories or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", head):
+            return None
+        # Ambient Git routing/replacement/config must not change the selected repository.
+        env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+        command = ["git", "--no-replace-objects", "-C", str(repositories[repo]), "rev-parse", "--verify"]
+        try:
+            commit = subprocess.run(command + [head + "^{commit}"], env=env, check=True,
+                                    capture_output=True, text=True, timeout=5).stdout.strip()
+            if commit != head:
+                return None
+            tree = subprocess.run(command + [head + "^{tree}"], env=env, check=True,
+                                  capture_output=True, text=True, timeout=5).stdout.strip()
+            if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", tree):
+                cache[key] = tree
+        except (OSError, subprocess.SubprocessError):
+            pass  # Missing/unverifiable evidence cannot authorize a repeated check.
+    return cache[key]
+
+
+def different_source(previous, current, repositories, cache):
+    if previous["repo"] != current["repo"]:
+        return False
+    before = commit_tree(previous, repositories, cache)
+    after = commit_tree(current, repositories, cache)
+    return before is not None and after is not None and before != after
+
+
+def progress_reason(original, attempts, repositories=None):
     """Retain repaired identities across stages; supplied coverage still needs verification."""
     previous = original
     repaired = set()
     successful_checks = []
+    trees = {}
     for attempt in attempts:
         prior_failures = set(previous["failures"])
         current = set(attempt["failures"])
@@ -95,15 +132,17 @@ def progress_reason(original, attempts):
             if not eliminated:
                 return "no progress: unchanged observed failures; adding failures is not repair"
             repaired.update(eliminated)
-        elif attempt["command"] in successful_checks:
-            # A pass is not permission to rerun the same successful check, even
-            # with a renamed profile/HEAD/proposal. A different validation stage
-            # can expose new failures without erasing earlier repair evidence.
+        elif any(prior["command"] == attempt["command"]
+                 and not different_source(prior, attempt, repositories or {}, trees)
+                 for prior in successful_checks):
+            # A renamed HEAD/profile is not progress. Required revalidation of
+            # genuinely different committed content is a distinct stage, but
+            # never erases repaired failure identities or other gates.
             return "no progress: same check repeated after success; no new validation stage"
         if current:
             successful_checks.clear()
         else:
-            successful_checks.append(attempt["command"])
+            successful_checks.append(attempt)
         previous = attempt
     return None
 
@@ -132,7 +171,7 @@ def reassessment_reason(record, attempts, candidate):
     return None
 
 
-def evaluate(record, now=None):
+def evaluate(record, now=None, repositories=None):
     """Check supplied evidence, not its truth/authenticity or native task permission."""
     if (not isinstance(record, dict) or type(record.get("schemaVersion")) is not int
             or record["schemaVersion"] not in (1, 2)):
@@ -194,7 +233,7 @@ def evaluate(record, now=None):
     elif candidate["action"] == "localized-repair" and not record["repairAuthorized"]:
         reason = "localized repair not authorized by task; preserve narrower restrictions"
     elif version == 2:
-        reason = progress_reason(original, attempts) or receipt_reason
+        reason = progress_reason(original, attempts, repositories) or receipt_reason
     if due and reason is None:
         checkpoint = "reviewed"
     return {
@@ -213,9 +252,20 @@ def evaluate(record, now=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("record", type=Path, help="task-scratch JSON ledger; read-only")
+    parser.add_argument("--repository", action="append", default=[], metavar="NAME=PATH",
+                        help="explicit repo-name/absolute-root binding for read-only commit/tree verification")
     args = parser.parse_args()
     try:
-        result = evaluate(json.loads(args.record.read_text(encoding="utf-8")))
+        repositories = {}
+        for binding in args.repository:
+            name, separator, path = binding.partition("=")
+            if not name or not separator or not Path(path).is_absolute() or name in repositories:
+                raise ValueError("repository needs a unique NAME=absolute-path binding")
+            root = Path(path).resolve(strict=True)
+            if not root.is_dir():
+                raise ValueError("repository root must be a directory")
+            repositories[name] = root
+        result = evaluate(json.loads(args.record.read_text(encoding="utf-8")), repositories=repositories)
     except (OSError, ValueError, TypeError) as error:
         print(json.dumps({"decision": "stop", "reason": f"invalid recovery record: {error}"}))
         return 2
