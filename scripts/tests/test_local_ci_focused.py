@@ -208,10 +208,16 @@ class TestSmokeReadinessScenario(unittest.TestCase):
 
     The real shell dispatcher runs with existing controlled heavyweight tools;
     the disposable smoke driver really fails, changes source, then passes.
+    Frontend final validation is portable. The full profile additionally requires
+    macOS Bash 3.2; elsewhere its refusal remains an asserted production guard.
     """
-    setUp = fixtures.TestLocalCiToolchain.setUp
     executable = fixtures.TestLocalCiToolchain.executable
     commands = fixtures.TestLocalCiToolchain.commands
+
+    def setUp(self):
+        fixtures.TestLocalCiToolchain.setUp(self)
+        # Native compiler checks are outside this controlled-tool fixture.
+        self.executable(self.bin / "uname", '#!/bin/sh\nprintf "Linux\\n"\n')
 
     def invoke(self, *args):
         result = subprocess.run(["/bin/bash", "scripts/local-full-ci.sh", *args],
@@ -220,7 +226,7 @@ class TestSmokeReadinessScenario(unittest.TestCase):
         self.assertEqual(list(self.root.glob("pivan-local-ci-*")), [])
         return result
 
-    def test_early_repair_avoids_one_full_invocation_but_keeps_final_smoke(self):
+    def assert_repair_order(self, profile):
         counts = {}
         for early in (False, True):
             with self.subTest(early=early):
@@ -228,7 +234,7 @@ class TestSmokeReadinessScenario(unittest.TestCase):
                 log.unlink(missing_ok=True)
                 driver = self.repo / "smoke driver.sh"
                 driver.write_text("exit 37\n")
-                self.env.update(PROFILE="full", SCENARIO="")
+                self.env.update(PROFILE=profile, SCENARIO="")
                 if not early:
                     full = self.invoke("--final")
                     self.assertEqual(full.returncode, 0, full.stdout + full.stderr)
@@ -240,13 +246,45 @@ class TestSmokeReadinessScenario(unittest.TestCase):
                 driver.write_text("exit 0\n")
                 final = self.invoke("--final")
                 self.assertEqual(final.returncode, 0, final.stdout + final.stderr)
-                self.assertIn("profile passed (full)", final.stdout)
+                self.assertIn(f"profile passed ({profile})", final.stdout)
                 smoke = self.invoke("--focused", "--", "/bin/bash", str(driver))
                 self.assertEqual(smoke.returncode, 0, smoke.stdout + smoke.stderr)
                 self.assertIn("not final pre-PR evidence", smoke.stdout)
                 counts[early] = sum(c["args"][:1] == ["scripts/local_full_ci_applicability.py"]
                                     for c in self.commands())
         self.assertEqual(counts, {False: 2, True: 1})
+
+    def test_early_repair_avoids_one_final_invocation_but_keeps_final_smoke(self):
+        # Both repair paths and their final gates run on Linux as well as macOS.
+        self.assert_repair_order("frontend")
+
+    def assert_unsupported_full_profile(self):
+        self.env.update(PROFILE="full", SCENARIO="")
+        result = self.invoke("--final")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("stage=Bash 3.2 compatibility", result.stderr)
+        self.assertIn("outcome=failed status=1", result.stderr)
+        self.assertNotIn("profile passed", result.stdout)
+        self.assertNotIn("━━━ Rust clippy", result.stdout)
+        self.assertNotIn("━━━ Tauri app build", result.stdout)
+
+    def test_full_profile_repair_order_or_unsupported_shell_refusal(self):
+        if fixtures.BASH_32:
+            self.assert_repair_order("full")
+        else:
+            self.assert_unsupported_full_profile()
+
+    def test_portable_repair_paths_survive_an_unsupported_full_profile_shell(self):
+        # Deterministically reproduce the hosted version-probe result even on a
+        # macOS developer host. Only the disposable runner copy is changed; the
+        # actual equality guard must still reject the full profile.
+        runner = self.repo / "scripts/local-full-ci.sh"
+        script = runner.read_text()
+        probe = """/bin/bash -c 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"'"""
+        self.assertEqual(script.count(probe), 1)
+        runner.write_text(script.replace(probe, "printf 5.2"))
+        self.assert_repair_order("frontend")
+        self.assert_unsupported_full_profile()
 
 
 if __name__ == "__main__":
