@@ -71,12 +71,12 @@ def request(task, *, requirement=None, phase="qa", next_action="Record required 
     if supersedes_legacy:
         payload["supersedesLegacy"] = supersedes_legacy
     prefix = "check" if requirement else "recover"
-    records.publish(channel / f"{prefix}-{payload['id']}.json", payload, limit=262144)
+    records.publish(channel / f"{prefix}-{payload['id']}.json", payload, limit=records.REQUEST_LIMIT, category="request")
     outcome = channel / f"outcome-{payload['id']}.json"
     deadline = time.monotonic() + wait
     while True:
         if outcome.exists():
-            result = records.read_record(outcome)
+            result = records.read_record(outcome, limit=records.REQUEST_LIMIT, category="outcome")
             if result.get("status") not in {"checking", "committing"}:
                 return result
         if time.monotonic() >= deadline:

@@ -290,6 +290,20 @@ Use repeated `--bullet` values for simple single-line text. For Markdown contain
 
 The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, or body-file lines fail without mutation. Workspace agent guidance must adopt this command only after a normal Pivan release containing it is published and installed.
 
+## Completion acknowledgment recovery
+
+`task-finalize <task> --retry-ack` retries only immutable completion publication
+using the retained original session channel and successful close-tail receipt.
+It performs no checklist/Kanban/sync/lock or delivery effects. Missing proof or
+invalidated/changed authority is a refusal, never permission to reconstruct a
+receipt or restart the task.
+
+The normal finalizer distinguishes `Closure: closed` from `Acknowledgment:
+published` or `pending`. `RESULT: closed-ack-pending` exits 4 after successful
+closure; it is not failed validation. Published still requires native acceptance
+and settlement. See [the completion contract](task-successors.md#completion-records-and-acknowledgment-only-recovery)
+for exact budgets, receipt schema, retry refusals and app/runtime adoption limits.
+
 ## Terminal failure evidence
 
 `kanban-terminal-state` recognizes complete local assertions such as `No failed checks`,
