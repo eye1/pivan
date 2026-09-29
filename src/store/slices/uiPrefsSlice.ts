@@ -45,8 +45,7 @@ export interface Notification {
   autoDismissMs?: number;
 }
 
-/** @public */
-export interface UiPrefsState {
+interface UiPrefsState {
   workspaceAutoSync: {
     root: string | null;
     value: WorkspaceAutoSyncPreference | null;
