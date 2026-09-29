@@ -25,11 +25,10 @@ no new internal collaborator double, state owner or framework was introduced.
   facade. Internal UI/application/model/test consumers use those same definitions.
   Scheduler reconciliation, metadata generation, run IDs and formatting are no
   longer admitted to app consumers merely to describe a Start gesture.
-- `lib/promptTemplateCompatibility.ts → kanban/model/kanbanScheduler.ts` (runtime)
-  is removed. Its duplicate builder alias was the same function already retained
-  through `model/kanbanPromptTemplate.ts`; only that direct compatibility edge stays.
-  The scheduler builder re-export is gone and its focused test imports the real
-  template owner. Prompt bytes and compatibility assertions do not change.
+- T1019 removed the scheduler's duplicate prompt re-export. T1071 also removes the
+  remaining alias-only module, compatibility anchor and obsolete synchronous
+  prompt implementations. Coverage now exercises workspace builders with source
+  template fixtures and only the native read mocked; live prompt bytes stay unchanged.
 - Feature dependency permissions `preferences → session-launch` and
   `session-events → editor` are removed because the resolved graph has no such edge.
   All other declared feature edges are now checked against actual production use.
@@ -56,8 +55,9 @@ has useful framework-independent seams; UI/state remain deliberately React/Redux
 Kanban RPC envelope isolation survives. Public cohesion improves through actual
 permission removal and a narrower Start contract, not through reduced path counts
 or a promised maturity percentage. Static module admission is not symbol-level access
-control: retained slices, selectors, shell context and legacy prompt compatibility
-remain broad. Root inferred state types can be cyclic while the runtime graph is
+control: retained slices, selectors and shell context remain broad. T1071 removes
+legacy prompt compatibility aggregation and seven now-unused public module admissions;
+workspace prompt rendering remains unchanged. Root inferred state types can be cyclic while the runtime graph is
 acyclic. Native durability/admission, provider execution and timing are not proven by
 frontend doubles. No performance, framework-independence or numerical maturity score
 is claimed. Rollback is a source revert/compatible forward fix; no persisted migration.
@@ -66,8 +66,8 @@ is claimed. Rollback is a source revert/compatible forward fix; no persisted mig
 
 Snapshot below uses actual TypeScript-resolved foreign production imports, including
 erased type edges. Paths are relative to `src/`; consumer classes name checked owners.
-App includes shell/store/lifecycle and dev tooling composition. Compatibility means
-the explicit legacy prompt-preservation aggregation, not a feature policy caller.
+App includes shell/store/lifecycle and dev tooling composition. Obsolete prompt-only
+compatibility admissions were removed in T1071; tests alone do not retain exposure.
 A module may serve both UI and type consumers. Exact caller files remain discoverable
 through imports and the checked owner inventory; tests alone never justify admission.
 
@@ -77,9 +77,6 @@ through imports and the checked owner inventory; tests alone never justify admis
 | `features/kanban/events/taskReadyThunks.ts`                        | session-events                                       | Fact-only reconciliation/lifetime composition                  |
 | `features/kanban/events/useTaskSuccessors.ts`                      | app                                                  | Fact-only reconciliation/lifetime composition                  |
 | `features/kanban/model/kanbanBoard.ts`                             | cockpit                                              | Reused pure/view projection contract                           |
-| `features/kanban/model/kanbanPromptTemplate.ts`                    | app                                                  | Explicit prompt compatibility preservation                     |
-| `features/kanban/prompts/kanbanDispatcherPrompt.ts`                | app                                                  | Explicit prompt compatibility preservation                     |
-| `features/kanban/prompts/kanbanHandoffPrompts.ts`                  | app                                                  | Explicit prompt compatibility preservation                     |
 | `features/kanban/state/kanbanCostThunks.ts`                        | app, session-events                                  | Existing single-owner state, projection or command composition |
 | `features/kanban/state/kanbanThunks.ts`                            | app, cockpit, session-events                         | Existing single-owner state, projection or command composition |
 | `features/kanban/ui/KanbanBoardPane.tsx`                           | app                                                  | Direct UI/provider composition, no pass-through wrapper        |
@@ -93,10 +90,6 @@ through imports and the checked owner inventory; tests alone never justify admis
 | `features/session-launch/domain/shellModel.ts`                     | kanban                                               | Reused pure/view projection contract                           |
 | `features/session-launch/hooks/useEditorPiSessionLaunchActions.ts` | app                                                  | Named React lifecycle/gesture/context contract                 |
 | `features/session-launch/hooks/usePiSessionShell.ts`               | app, cockpit, kanban                                 | Named React lifecycle/gesture/context contract                 |
-| `features/session-launch/prompts/epicAssistantPrompt.ts`           | app                                                  | Explicit prompt compatibility preservation                     |
-| `features/session-launch/prompts/guidedCreateTaskPrompt.ts`        | app                                                  | Explicit prompt compatibility preservation                     |
-| `features/session-launch/prompts/guidedCreateTaskPromptBuilder.ts` | app                                                  | Explicit prompt compatibility preservation                     |
-| `features/session-launch/prompts/harnessSyncRepairPrompt.ts`       | app                                                  | Explicit prompt compatibility preservation                     |
 | `features/session-launch/ui/NewPiSessionModeDialog.tsx`            | app                                                  | Direct UI/provider composition, no pass-through wrapper        |
 | `surfaces/PiSessionPanel.tsx`                                      | app, cockpit                                         | Direct UI/provider composition, no pass-through wrapper        |
 | `features/session-interaction/domain/piMarkdown.ts`                | cockpit                                              | Reused pure/view projection contract                           |
@@ -170,8 +163,8 @@ through imports and the checked owner inventory; tests alone never justify admis
 | `features/monitoring/hooks/useCiFailureMonitor.ts`                 | app                                                  | Named React lifecycle/gesture/context contract                 |
 | `features/monitoring/hooks/useNetworkAvailabilityRecovery.ts`      | app                                                  | Named React lifecycle/gesture/context contract                 |
 | `features/monitoring/hooks/useRemoteCiMonitor.ts`                  | app                                                  | Named React lifecycle/gesture/context contract                 |
-| `features/monitoring/prompts/localHarnessCheckRepairPrompt.ts`     | app, session-launch                                  | Repair/launch prompt composition                               |
-| `features/monitoring/prompts/remoteCiRepairPrompt.ts`              | app, session-launch                                  | Repair/launch prompt composition                               |
+| `features/monitoring/prompts/localHarnessCheckRepairPrompt.ts`     | session-launch                                       | Repair/launch prompt composition                               |
+| `features/monitoring/prompts/remoteCiRepairPrompt.ts`              | session-launch                                       | Repair/launch prompt composition                               |
 | `features/monitoring/state/ciMonitorSelectors.ts`                  | app, cockpit                                         | Existing single-owner state, projection or command composition |
 | `features/monitoring/state/ciMonitorSlice.ts`                      | app                                                  | Existing single-owner state, projection or command composition |
 | `features/monitoring/state/networkAvailabilitySlice.ts`            | app, git, session-events                             | Existing single-owner state, projection or command composition |

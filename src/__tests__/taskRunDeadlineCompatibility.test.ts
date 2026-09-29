@@ -11,10 +11,7 @@ import {
   buildMissingSessionReconciliationRequest,
   deriveKanbanSessionTraceability,
 } from "../features/kanban/model/kanbanScheduler";
-import {
-  renderSingleCardDispatcherPrompt,
-  renderWorkspaceSingleCardDispatcherPrompt,
-} from "../features/kanban/prompts/kanbanDispatcherPrompt";
+import { renderWorkspaceSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 
 vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
@@ -128,14 +125,8 @@ describe("inert task deadline compatibility", () => {
       });
       // Task-run cutoff stays removed; a caller deadline for one CI invocation is distinct.
       expect(prompt).not.toMatch(/^Deadline:|task-run deadline|{{|}}/im);
-      const fallback = renderSingleCardDispatcherPrompt({
-        task: makeTaskSummary(),
-        metadata: parsed(null),
-        runId: "new-run",
-      });
       const recoveryLine = (text: string) =>
         text.split("\n").find((line) => line.startsWith("- For final local CI"));
-      expect(recoveryLine(prompt)).toBe(recoveryLine(fallback));
       expect(recoveryLine(prompt)).toContain(
         "3 corrective attempts or 3600 seconds are advisory reassessment checkpoints",
       );

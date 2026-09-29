@@ -1,0 +1,159 @@
+import { describe, expect, it, vi } from "vitest";
+import { renderWorkspaceSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
+import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
+import { makeWorkspacePromptTemplate } from "./factories/promptTemplate";
+
+vi.mock("../services/promptTemplates", () => ({
+  readWorkspacePromptTemplate: vi.fn(async (id) => makeWorkspacePromptTemplate(id)),
+}));
+
+async function prompt(hitlGates = { qaManualSmoke: false, reviewPr: false, deployRelease: false }) {
+  return renderWorkspaceSingleCardDispatcherPrompt({
+    task: makeTaskSummary({
+      id: "T1071",
+      slug: "remove-test-only-frontend-code",
+      path: "/ws/epics/E0005-pivan/T1071-cleanup",
+    }),
+    metadata: makeKanbanMetadata({
+      autonomyLevel: "A3",
+      allowedActions: ["read task artifacts"],
+      forbiddenActions: ["deploy"],
+      stopConditions: ["guardrail fails"],
+    }),
+    runId: "workflow-1071",
+    hitlGates,
+  });
+}
+
+describe("workspace dispatcher contracts", () => {
+  it("renders identity, canonical prereads, metadata policy and a single end-to-end session", async () => {
+    const text = await prompt();
+    for (const phrase of [
+      "single Pivan Kanban task-run session",
+      "Do not invent a separate Kanban workflow",
+      "execute the existing checklist/plan end-to-end",
+      "Session model: one Pi RPC session",
+      "Task-state path: /ws/epics/E0005-pivan/T1071-cleanup",
+      "Run ID: workflow-1071",
+      "Task-specific allowed actions: read task artifacts.",
+      "Task-specific forbidden actions: deploy.",
+      "AGENTS.md",
+      "/checklist.md",
+      "/plan.md",
+      "/trace.md",
+      "/kanban.json",
+      ".agents/skills/rh-task/SKILL.md",
+      ".agents/skills/rh-task/task-state.md",
+      "read compact core plus behavior-triggered sections",
+      "anchors do not automatically limit reads",
+      "Expand cross-cutting/uncertain scope conservatively",
+      "Preserve baseline skills, safety triggers and explicit existing task reads",
+      "explicitly read .agents/skills/clean-code/SKILL.md with the read tool before the first implementation edit",
+      "planning and analysis as implicit prerequisites of ticket creation",
+      "not separate Kanban lanes",
+    ])
+      expect(text).toContain(phrase);
+    expect(text).not.toContain("Task-specific stop conditions: guardrail fails.");
+    expect(text).not.toMatch(/^Deadline:|task-run deadline/im);
+    expect(text).not.toContain("{{");
+  });
+
+  it("preserves local validation, no hosted polling, setup and coupled checkpoint contracts", async () => {
+    const text = await prompt();
+    for (const phrase of [
+      "Keep validation, CI, and log output bounded",
+      "save full output under workspace-root tmp/<epic-id>/<task-id>/",
+      "command result, artifact path, and bounded excerpt",
+      "fetch and merge current origin/main",
+      "run the required final profile on that synchronized head",
+      "Avoid pre-sync final runs",
+      "outer tool deadline (3600 seconds for Pivan full CI)",
+      "3 corrective attempts or 3600 seconds are advisory reassessment checkpoints",
+      "Explicit hard limits and legacy saved budgets remain binding",
+      "unchanged fingerprint/condition is no progress and stops",
+      "Never skip/quarantine tests, weaken assertions",
+      "VITEST_MAX_WORKERS=2, same tests/assertions",
+      "Failed local validation blocks delivery, not authorized bounded diagnosis/repair",
+      "Do not run sleep/watch/repeated GitHub polling loops",
+      "registered task-linked remote CI",
+      "Pending or unavailable hosted checks alone are app/runner-owned async hygiene",
+      "GitHub branch protection refuses the merge",
+      "runner-merge-pending with concrete protection evidence",
+      "known failed required checks",
+      "unregistered pending evidence",
+      "Preserve hard task/epic policy gates",
+      "pivan-harness task-source-setup /ws/epics/E0005-pivan/T1071-cleanup",
+      "creates root task-scratch source aliases",
+      "Use --repo <name> when the epic has multiple or ambiguous repositories",
+      "PIVAN_SOURCE_REPO_<N>_WORKTREE",
+      "pivan-harness checklist update",
+      "--expected-kanban-sha256",
+      "Explicitly reaffirm unchanged phase",
+      "pivan-harness task-recover",
+      "Focused tests, editable logs and assistant assertions cannot authorize recovery",
+    ])
+      expect(text).toContain(phrase);
+  });
+
+  it("preserves smoke analysis, PR backlinks and truthful terminalization", async () => {
+    const text = await prompt();
+    for (const phrase of [
+      "pivan-harness task-pr --repo <source-worktree> --task /ws/epics/E0005-pivan/T1071-cleanup",
+      "scripts/pr_smoke_assets.sh --task <TNNNN>",
+      "inspects/reads the captured screenshot/PNG",
+      "records a concise visual analysis",
+      "what visible UI state the screenshot shows",
+      "why it passes or fails",
+      "A screenshot path, local file, or PR asset link alone is incomplete",
+      "Screenshot: not applicable — <reason>",
+      "capture failures still require helper diagnostics",
+      "## Pivan task\n\n- Task: T1071 — remove-test-only-frontend-code",
+      "- Checklist: /ws/epics/E0005-pivan/T1071-cleanup/checklist.md",
+      "must be `PR: <url>` when a PR exists",
+      "Do not bury the PR URL inside prose",
+      "must be `PR: N/A — <reason>`",
+      "terminal verifier result",
+      "worktree/branch cleanup state",
+      "final task/Kanban state",
+      "exact next action/gate",
+      "Do not leave terminal states in Implementation",
+      "do not start another worker/session",
+      "perform any allowed ordinary checked PR merge before terminal verifier close routing",
+      "pivan-harness kanban-terminal-state --soft-exit",
+      "RESULT close-eligible",
+      "RESULT needs-operator, failed, or blocked",
+      "RESULT safe-to-continue",
+      "pivan-harness task-finalize",
+      "Never perform a manual deploy/release",
+      "Never push directly to protected branches",
+      "do not pre-mark checklist Done/100",
+    ])
+      expect(text).toContain(phrase);
+  });
+
+  it("allows checked merge with no selected gates but retains production/protection stops", async () => {
+    const text = await prompt();
+    expect(text).toContain("Selected HITL gates: none");
+    expect(text).toContain("ordinary checked PR merge and its configured push-triggered CI/CD");
+    expect(text).toContain(
+      "manual production operations, GitHub branch-protection refusals, and explicit prohibitions remain gated",
+    );
+    expect(text).not.toContain("QA manual smoke gate: run required validation");
+    expect(text).not.toContain("Review/PR gate: open or update the PR");
+  });
+
+  it("preserves all selected gates independently of safe auto-merge", async () => {
+    const text = await prompt({ qaManualSmoke: true, reviewPr: true, deployRelease: true });
+    for (const phrase of [
+      "QA manual smoke gate: run required validation and agent/app smoke first",
+      "terminalize as needs-operator before Review/PR",
+      "Review/PR gate: open or update the PR, capture bounded one-shot PR/check metadata",
+      "Do not wait/poll solely for hosted remote CI",
+      "overrides safe auto-merge for this run",
+      "Deploy/release gate: terminalize as needs-operator",
+      "before a deployment-triggering merge or any deploy/release action",
+      "do not mark the task Done or weaken false-Done prevention",
+    ])
+      expect(text).toContain(phrase);
+  });
+});

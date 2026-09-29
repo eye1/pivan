@@ -396,7 +396,6 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         piRpcSessionContextByCockpitId: {},
       },
     });
-    store.dispatch({ type: "sessions/sessionCreated", payload: 8 });
     store.dispatch({
       type: "sessions/taskRemembered",
       payload: {
@@ -439,7 +438,6 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         piRpcSessionContextByCockpitId: {},
       },
     });
-    store.dispatch({ type: "sessions/sessionCreated", payload: 8 });
     store.dispatch({
       type: "sessions/taskRemembered",
       payload: { sessionId: 8, taskPath },
@@ -489,7 +487,6 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         piRpcSessionContextByCockpitId: {},
       },
     });
-    store.dispatch({ type: "sessions/sessionCreated", payload: 8 });
     store.dispatch({
       type: "sessions/taskRemembered",
       payload: { sessionId: 8, taskPath },

@@ -32,10 +32,8 @@ import {
   clearError,
   sessionRemoved,
 } from "../features/session-interaction/state/piRpcSlice";
-import type {
-  PiRpcState,
-  PiRpcSessionState,
-} from "../features/session-interaction/state/piRpcSlice";
+import type { PiRpcSessionState } from "../features/session-interaction/state/piRpcSlice";
+type PiRpcState = ReturnType<typeof piRpcSlice.reducer>;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -66,7 +64,7 @@ function reduce(
   state: PiRpcState,
   action: ReturnType<(typeof piRpcSlice.actions)[keyof typeof piRpcSlice.actions]>,
 ): PiRpcState {
-  return piRpcSlice.reducer(state, action) as PiRpcState;
+  return piRpcSlice.reducer(state, action);
 }
 
 // ---------------------------------------------------------------------------

@@ -3,7 +3,6 @@ import ReactDOM from "react-dom/client";
 import { Provider } from "react-redux";
 import { store } from "./store/store";
 import App from "./App";
-import "./lib/promptTemplateCompatibility";
 import { applyToolBoundaryGuard } from "./store/thunks/toolBoundaryGuardThunks";
 
 // Hydrate before any React startup/session effects. Failed hydration remains
