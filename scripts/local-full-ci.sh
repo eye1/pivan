@@ -16,7 +16,8 @@ cd "$(dirname "$0")/.."
 # nested tests receive a Python-only adapter, never the session runtime overrides.
 local_ci_python="${PIVAN_HARNESS_PYTHON:-}"
 local_ci_task="${PIVAN_TASK_PATH:-}"
-if [ -z "$local_ci_python" ] && [ -n "$local_ci_task" ] && [ -x /Library/Pivan/python/bin/python3 ]; then
+local_ci_source="${PIVAN_SOURCE_WORKTREE:-}"
+if [ -z "$local_ci_python" ] && { [ -n "$local_ci_task" ] || [ -n "$local_ci_source" ]; } && [ -x /Library/Pivan/python/bin/python3 ]; then
   local_ci_python=/Library/Pivan/python/bin/python3
 fi
 local_ci_scratch="${PIVAN_TASK_SCRATCH:-}"
