@@ -26,6 +26,14 @@ PURE_PACKAGES = {"serde", "serde_core", "serde_derive", "serde_json", "chrono",
                  "proc-macro2", "quote", "syn", "unicode-ident"}
 
 
+def remove_prefix(text: str, prefix: str) -> str:
+    return text[len(prefix):] if text.startswith(prefix) else text
+
+
+def remove_suffix(text: str, suffix: str) -> str:
+    return text[:-len(suffix)] if suffix and text.endswith(suffix) else text
+
+
 def selected_core_packages(manifest: Path) -> dict[str, set[tuple[str, str]]]:
     """Resolve the actual per-core build closure, not outer feature unification.
 
@@ -41,7 +49,7 @@ def selected_core_packages(manifest: Path) -> dict[str, set[tuple[str, str]]]:
              "--prefix", "none", "--format", "{p}"], text=True,
             stderr=subprocess.PIPE,
         )
-        selected[name] = {(parts[0], parts[1].removeprefix("v"))
+        selected[name] = {(parts[0], remove_prefix(parts[1], "v"))
                           for line in output.splitlines() if len(parts := line.split()) >= 2}
     return selected
 
@@ -111,7 +119,7 @@ def rust_tokens(text: str) -> list[str]:
             continue
         word = re.match(r'(?:r#)?[^\W\d]\w*|::', text[i:])
         if word:
-            tokens.append(word[0].removeprefix('r#'))
+            tokens.append(remove_prefix(word[0], 'r#'))
             i += word.end()
         else:
             if text[i] == '"':
@@ -471,7 +479,7 @@ class CapabilityGraph:
 def native_ops_edges(path: Path) -> set[str]:
     """Explicit/grouped/aliased/qualified references all contain the owner token."""
     text = source_code("\n".join(line for _, line in production_lines(path)))
-    own = path.relative_to(TAURI_SRC).parts[0].removesuffix(".rs")
+    own = remove_suffix(path.relative_to(TAURI_SRC).parts[0], ".rs")
     return set(re.findall(r'\b\w+_ops\b', text)) - {own}
 
 
