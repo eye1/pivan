@@ -42,9 +42,9 @@ fn selected_harness_python() -> Result<String, String> {
     }
     #[cfg(debug_assertions)]
     {
-        return crate::exec_env::resolved_path("python3").ok_or_else(|| {
+        crate::exec_env::resolved_path("python3").ok_or_else(|| {
             "Native check execution requires Python; repair Install Pivan.pkg".to_string()
-        });
+        })
     }
     #[cfg(not(debug_assertions))]
     {
