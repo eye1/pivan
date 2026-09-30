@@ -37,12 +37,16 @@ missing/changed/extra classifier. No Pi/auth probes or workspace writes occur.
 
 Busy Recheck requests coalesce. Root changes/disposal invalidate request identities;
 wrong-root data is hidden synchronously by selectors. Recheck discards previous
-results while checking; unchecked, pending and errors never mean clean. Settings
-and About mount `WorkspaceDriftDetails`; the shell mounts `WorkspaceDriftBanner`
-only for confirmed drift. Opening a dialog performs no template check. About's
-historical startup diagnostics omit template findings in favor of the shared current
-projection, preserving other startup warnings. Copy diagnostics includes the same
-current root, completion time, state, error and details as the visible surface.
+results while checking; unchecked, pending and errors never mean clean. About alone
+mounts `WorkspaceDriftDetails`; Settings has no template section or Recheck control.
+The healthy About indicator is a compact heading, textual status and Recheck row,
+including when workspace-only extras are present. Warning/failed results retain
+mismatch details and guidance; invocation errors remain accessible alerts. The shell
+mounts `WorkspaceDriftBanner` only for confirmed drift. Opening a dialog performs no
+template check. About's historical startup diagnostics omit template findings in
+favor of the shared current projection, preserving other startup warnings. Copy
+diagnostics retains the full current root, completion time, state, error and details
+independently of the compact presentation.
 
 `workspaceDrift.test.tsx` covers hydration, races, duplicate commands, disposal,
 StrictMode and failures. `AboutDialog.test.tsx` connects the real owner, Settings,

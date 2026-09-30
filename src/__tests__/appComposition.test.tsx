@@ -16,6 +16,7 @@ import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { makeTaskSummary, makeEpicSummary, makeKanbanMetadata } from "./factories/index";
 import { agentDiffTabOpened, gitDiffTabOpened } from "../features/editor/state/tabsSlice";
 import { gitSlice } from "../features/git/state/gitSlice";
+import { recheckWorkspaceDrift } from "../features/preferences/state/workspaceDriftThunks";
 
 // Only the native/environment boundary is replaced. App, feature UI/workflows,
 // registered reducers, selectors, providers and portals are production modules.
@@ -242,13 +243,23 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
 
   fireEvent.click(screen.getByRole("button", { name: "App Settings" }));
   await screen.findByRole("dialog");
-  expect(screen.getByText("changed: AGENTS.md")).toBeTruthy();
+  const settings = screen.getByRole("dialog", { name: "App Settings" });
+  expect(within(settings).queryByRole("region", { name: "Current workspace template" })).toBeNull();
+  expect(within(settings).queryByRole("button", { name: "Recheck" })).toBeNull();
+  expect(screen.getByRole("status", { name: "Workspace template warning" })).toBeTruthy();
   expect(
     native.invoke.mock.calls.filter(([name]) => name === "check_workspace_template_drift"),
   ).toHaveLength(1);
   templateStatus = "passed";
-  fireEvent.click(screen.getByRole("button", { name: "Recheck" }));
-  await screen.findByText("Template-owned files match");
+  // About owns the Recheck UI (covered by AboutDialog's connected story).
+  // Keep this real-shell story proving the shared command clears its banner.
+  await act(async () => {
+    await store.dispatch(recheckWorkspaceDrift());
+  });
+  expect(store.getState().workspaceDrift.check?.status).toBe("passed");
+  expect(
+    native.invoke.mock.calls.filter(([name]) => name === "check_workspace_template_drift"),
+  ).toHaveLength(2);
   expect(screen.queryByRole("status", { name: "Workspace template warning" })).toBeNull();
   const qaGate = screen.getByRole("checkbox", { name: /QA.*smoke/i });
   fireEvent.click(qaGate);

@@ -138,7 +138,9 @@ current selected-root diagnostic home. The app-mounted `useWorkspaceDriftCheck`
 starts checks on root hydration/change, not dialog open or summary refresh. Lifetime
 and request IDs reject late completions; selectors immediately hide wrong-root facts.
 Recheck coalesces while busy and clears old results rather than labeling them fresh.
-Banner, Settings and About share selectors/commands. Native reads reuse the existing
+Banner and About share selectors/commands; Settings has no template consumer.
+About's compact healthy display does not truncate the full Copy diagnostics projection.
+Native reads reuse the existing
 scaffold classification without Pi/readiness probes, mutation or persistence. About
 filters only historical template warnings and copies the current root/status/result.
 
