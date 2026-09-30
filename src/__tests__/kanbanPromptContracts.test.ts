@@ -65,7 +65,9 @@ describe("workspace dispatcher contracts", () => {
       "save full output under workspace-root tmp/<epic-id>/<task-id>/",
       "command result, artifact path, and bounded excerpt",
       "fetch and merge current origin/main",
-      "run the required final profile on that synchronized head",
+      "choose the synchronized validation route",
+      "Eligible ordinary narrow source/docs changes may use targeted local commands plus a task-linked hosted CI PR",
+      "Local-full-required cases still run the required affected-domain/full profile on that synchronized head",
       "Avoid pre-sync final runs",
       "outer tool deadline (3600 seconds for Pivan full CI)",
       "3 corrective attempts or 3600 seconds are advisory reassessment checkpoints",
@@ -74,6 +76,9 @@ describe("workspace dispatcher contracts", () => {
       "Never skip/quarantine tests, weaken assertions",
       "VITEST_MAX_WORKERS=2, same tests/assertions",
       "Failed local validation blocks delivery, not authorized bounded diagnosis/repair",
+      "pending/unavailable hosted checks remain pending async hygiene",
+      "known hosted/local failures block delivery",
+      "absent task-linked hosted coverage is a blocker for the targeted route",
       "Do not run sleep/watch/repeated GitHub polling loops",
       "registered task-linked remote CI",
       "Forbidden examples include loops that repeatedly run `gh pr view`, `gh pr checks`, or query `statusCheckRollup` with `sleep`",
@@ -99,6 +104,10 @@ describe("workspace dispatcher contracts", () => {
       "coordinated native taskRecover: 2 channel",
       "ordinary local checks need no launch-time contract",
       "these remain worker-reported, never native-executed proof",
+      "Treat each --requirement as immutable",
+      "rerun the original kind/repository/argv",
+      "Review/PR + Needs operator + needs-operator",
+      "local validation/check failures use task-check/task-recover instead",
       "Final success still leaves required smoke and source/delivery gates pending",
       "Older taskRecover: 1 channels retain captured content/recovery-contract.json",
       "Missing capability cannot be backfilled",
@@ -115,7 +124,7 @@ describe("workspace dispatcher contracts", () => {
         deployRelease: selected,
       });
       const readiness = text.slice(
-        text.indexOf("- Before expensive final local CI"),
+        text.indexOf("- Before expensive local validation"),
         text.indexOf("- Do not run sleep/watch"),
       );
       const steps = [
@@ -123,7 +132,8 @@ describe("workspace dispatcher contracts", () => {
         "Diagnose an early smoke failure",
         "Stabilize source and smoke drivers",
         "fetch and merge current origin/main",
-        "run the required final profile on that synchronized head",
+        "choose the synchronized validation route",
+        "Local-full-required cases still run the required affected-domain/full profile",
         "Run final applicable smoke on the synchronized delivered source before publication",
       ];
       let previous = -1;
@@ -136,7 +146,7 @@ describe("workspace dispatcher contracts", () => {
         "never rehearse against the live operator workspace",
         "rehearsal never replaces that gate",
         "A final smoke failure still blocks delivery",
-        "source repairs require fresh final validation and smoke",
+        "source repairs require fresh applicable validation and smoke",
         "Integration changes, changed validation inputs, failed/interrupted checks and saved native requirements",
         "Unchanged HEAD alone is insufficient",
         "dirty/untracked content, environment and validation requirements",
@@ -150,6 +160,22 @@ describe("workspace dispatcher contracts", () => {
       );
     },
   );
+
+  it("preserves source worktree evidence through terminal verification and finalization", async () => {
+    const text = await prompt();
+    for (const phrase of [
+      "keep the recorded source worktree and the task-scratch `source-worktrees/<repo>` alias present",
+      "until `pivan-harness kanban-terminal-state` and `pivan-harness task-finalize` have consumed local delivery evidence",
+      "Do not delete, remove, or rewrite the recorded source worktree/alias before terminal verifier/finalizer succeeds",
+      "if a gate remains, preserve the source evidence or record a concrete keep reason",
+      "After finalizer success, clean up the source worktree/branch through approved helpers",
+      "applies only to recorded source repositories/local evidence, not docs-only/no-source tasks",
+      "including whether any recorded source worktree/alias was preserved through terminal verifier/finalizer before cleanup or kept with a reason",
+      "keep the recorded source worktree and task-scratch source alias inspectable through terminal verifier/finalizer",
+      "After finalizer success, clean it up through approved helpers",
+    ])
+      expect(text).toContain(phrase);
+  });
 
   it("preserves smoke analysis, PR backlinks and truthful terminalization", async () => {
     const text = await prompt();

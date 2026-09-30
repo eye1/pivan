@@ -387,7 +387,7 @@ def apply_transition(args, kanban_path) -> int:
         transition = Transition("QA", "Running", "running")
     if metadata["schemaVersion"] == 2 and args.phase in {"done", "runner-merge-pending"}:
         from local_validation import delivery_reasons
-        reasons = delivery_reasons(metadata, kanban_path.parent)
+        reasons = delivery_reasons(metadata, kanban_path.parent, scope="merge-close")
         if reasons:
             raise SystemExit("Delivery declaration refused: " + "; ".join(reasons))
     previous_lane = metadata["currentLane"]

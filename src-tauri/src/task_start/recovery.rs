@@ -80,6 +80,36 @@ fn digest(value: &str) -> String {
 fn text(path: &Path) -> Result<String, String> {
     super::continuation::text(path)
 }
+fn checklist_status(checklist: &str) -> &str {
+    checklist
+        .lines()
+        .find_map(|line| line.strip_prefix("## Status:").map(str::trim))
+        .unwrap_or("unknown")
+}
+fn recovery_route_guidance(snapshot: &Snapshot) -> String {
+    let metadata: Value = serde_json::from_str(&snapshot.metadata).unwrap_or(Value::Null);
+    let lane = metadata["currentLane"].as_str().unwrap_or("unknown");
+    let substate = metadata["substate"].as_str().unwrap_or("unknown");
+    let run_state = metadata["scheduler"]["runState"]
+        .as_str()
+        .unwrap_or("unknown");
+    let status = checklist_status(&snapshot.checklist);
+    let route = if lane == "Review/PR"
+        && substate == "Needs operator"
+        && run_state == "needs-operator"
+    {
+        "operator gate detected; use task-continue after explicit same-conversation operator resolution"
+    } else if lane == "Review/PR" && substate == "Validation failed" && run_state == "failed" {
+        "use task-check/task-recover only for exact native-recorded required-check or legacy local-failure evidence; stale, focused or unregistered failures remain refused"
+    } else if run_state == "running" {
+        "worker is running; record task-check evidence and continue checkpoint flow after bounded repair"
+    } else {
+        "disconnected unfinished tasks use Resume; terminal tasks, failed guardrails/CI and unknown failures are not same-worker repair cases"
+    };
+    format!(
+        "Current task state: status={status}, lane={lane}, substate={substate}, runState={run_state}. Next route: {route}."
+    )
+}
 use super::continuation::metadata_text;
 fn now() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
@@ -464,10 +494,10 @@ impl Channel {
         )?;
         let snapshot = self.recovery_snapshot()?;
         if !self.same_recorded_failure(&snapshot)? {
-            return Err(
-                "No exact native-recorded recoverable failure; stale/unregistered evidence refused"
-                    .into(),
-            );
+            return Err(format!(
+                "No exact native-recorded recoverable failure; stale/unregistered evidence refused. {}",
+                recovery_route_guidance(&snapshot)
+            ));
         }
         let request = self.recovery_request(id, "recover", &snapshot)?;
         if request.requirement.is_some() {
