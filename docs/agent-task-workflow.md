@@ -26,7 +26,7 @@ The release runbook retains exact-main provenance, ordinary checked PR, producti
    The helper creates or reuses the canonical app-owned worktree through `task-worktree`, updates task/Kanban source metadata, and creates root task-scratch aliases. Later Pi RPC Bash calls receive `PIVAN_SOURCE_WORKTREE` for one-repo tasks; multi-repo tasks receive indexed `PIVAN_SOURCE_REPO_<N>_WORKTREE` variables and no ambiguous default.
 2. **Confirm CI scope** from [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml). Mirror relevant jobs locally where practical; do not claim full CI parity unless you ran equivalent checks.
 3. **Implement only reviewed repo deliverables** on the task branch. During focused iteration, rehearse relevant smoke in a disposable fixture to expose source or smoke-driver repairs before the expensive final pass; never use the live operator workspace. Follow [smoke tooling](#dev-app-and-smoke-evidence) or the [nonvisual evidence route](#non-visual-or-docs-only-changes). Diagnose early failures under existing recovery rules, then stabilize source and smoke drivers. Rehearsal is diagnostic, not final evidence. Keep the primary checkout under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan` on `main`.
-4. **Validate for the changed files after syncing with current `origin/main`**, including `git diff --check`, the final change-aware local profile, and release-note fragment validation when fragments change. Do not spend a final local run before synchronization unless branch content must intentionally change again afterward.
+4. **Validate for the changed files after syncing with current `origin/main`**, including `git diff --check`, the synchronized route from the validation matrix below (targeted local plus task-linked hosted CI when eligible, otherwise the final change-aware local-full profile), and release-note fragment validation when fragments change. Do not spend final local validation before synchronization unless branch content must intentionally change again afterward.
 5. **Run final smoke evidence before the first planned branch publication.** Visual changes need a targeted screenshot path and pre-PR asset promotion when applicable; docs-only/non-visual changes need `Screenshot: not applicable — <reason>` plus alternate evidence.
 6. **Commit, push once on the normal successful path, and open/update the PR** with the task backlink, summary, validation, smoke evidence, release-note decision, CI/check state, and remaining gates.
 
@@ -64,15 +64,24 @@ CI is the source of truth for routine remote guardrails. It classifies changed p
 
 Caches: `actions/setup-node` npm cache keys on `package-lock.json`; never cache `node_modules`. The adopted Rust setup action caches `src-tauri` including target artifacts, with routine matrix-specific and separate nightly macOS keys—no cross-OS/matrix reuse.
 
-Local validation has two change-aware tiers. From the repo root:
+Local validation has two change-aware tiers plus a routing helper. From the repo root:
 
 ```bash
 npm run ci:local-fast                  # cheap iteration feedback; not final pre-PR evidence
-npm run ci:local-full                  # final affected-domain profile after syncing origin/main
+npm run ci:local-full                  # final affected-domain/full profile when the matrix requires it
 npm run ci:local-full:applicability    # diff origin/main...HEAD plus local changes and print the decision
 ```
 
 Both tiers classify committed branch changes plus staged, unstaged, and untracked files against `origin/main`. Docs, release-note fragments, and committed PR smoke assets are exempt/neutral. Frontend-only, Rust-only, and portable-harness-only changes run only the relevant domain profile; docs plus one heavyweight domain stays narrow. Mixed heavyweight domains and dependency/workflow/build/config/unowned-script/asset/unknown changes fail closed to the complete non-coverage profile. Normal local tiers do not run frontend or Rust coverage; nightly macOS validation owns both coverage suites.
+
+### Synchronized validation routing matrix
+
+After syncing with `origin/main`, choose one route and record the decision, command evidence, changed-file basis and PR/hosted-CI state in task state and the PR body:
+
+- **Targeted local + task-linked hosted CI eligible:** ordinary narrow frontend, Rust or portable-harness source/docs changes where changed files are clear; targeted local commands exercise the touched behavior and cheap local-only checks; a task-linked PR will run the matching hosted Linux jobs; smoke and release-note obligations are handled separately; and no explicit task/epic/run-contract gate requires stronger local evidence. Record hosted CI as pending/available/failed truthfully; pending/unavailable is never green.
+- **Local full still mandatory:** workflow, dependency, package, build, release/signing, app packaging/artifact-smoke, local CI runner/classifier/toolchain, mixed heavyweight-domain, unknown/ambiguous, macOS-only, missing hosted-CI registration, missing credentials/network, failed/interrupted targeted local checks, known failed hosted checks, selected HITL gates or any explicit task/epic/run-contract exclusion. Use `npm run ci:local-full` on the synchronized head with an appropriate outer deadline.
+- **Pending hosted CI handling:** after local evidence and smoke, register/open/update the PR and capture bounded one-shot PR/check metadata. Do not wait, sleep, watch or poll solely for hosted checks. If an ordinary checked merge is refused solely because required hosted checks are pending, route to runner-owned merge pending with concrete protection evidence. Known failures, review/conflict/protection refusals other than pending-only, absent task-linked coverage and selected human gates remain blockers.
+- **Final evidence:** targeted local success does not waive local-full-required exclusions, smoke, release-note decisions, task-linked PR provenance, known hosted failures, terminal verifier/finalizer truth, or branch protection. Record skipped source, local-full-profile, hosted jobs or nightly-only jobs as not applicable, not passed.
 
 The final frontend profile runs cacheless formatting, lint, build, uninstrumented Vitest, knip and release-note validation. Rust runs format/backend guardrails, clippy, build, serial tests, udeps and fragment validation; harness runs portable pytest, Bash syntax, CLI diagnostics and fragments. Mixed/unknown changes run the complete non-coverage profile plus the production app build. Missing prerequisites or failed stages block: partial/focused evidence is not a final pass.
 
@@ -220,9 +229,11 @@ For example, from the source worktree, with an appropriate finite outer tool dea
 
 This is documented caller control flow, not an executing checker API or an automatic retry service. Record the child's actual result and preserve evidence before proposing another action. A successful checker exit is never a child/final-profile pass, native recovery receipt or resolution of an explicit operator gate.
 
-Failure/interruption stays failed/incomplete until the complete required final profile passes on the final synchronized head. Content changes require fresh final evidence; focused success, lower coverage, stale passes, retry exhaustion and modified expectations are never substitutes. A stack dump alone never classifies the failure. Known failed hosted checks/guardrails still block merge/close; local recovery adds no hosted rerun, deploy, release or lifecycle authority.
+Failure/interruption stays failed/incomplete until the required synchronized validation route passes on the final synchronized head; local-full-required cases still require the complete affected-domain/full profile. Content changes require fresh final evidence; focused success, lower coverage, stale passes, retry exhaustion and modified expectations are never substitutes. A stack dump alone never classifies the failure. Known failed hosted checks/guardrails still block merge/close; local recovery adds no hosted rerun, deploy, release or lifecycle authority.
 
-Useful targeted local commands from the repo root:
+A narrow structured exception exists only for deterministic source-unrelated validation-environment/tooling failures after explicit operator approval to avoid another full rerun. The exception must cite the failed/incomplete final-validation observation, the same clean repository revision, focused repeat evidence covering the failed checks, tool-selection proof, approval provenance and its allowed scope (`publication` and/or `merge-close`). Helpers may then report final validation as operator-approved excepted/waived for that scope, never passed; all smoke, PR, hosted-failure, protection, deploy/release, source-cleanliness and human gates remain. After recording a valid exception, do not keep asking the same full-rerun-versus-stop question; continue to the next supported delivery step or report the exact remaining non-validation blocker.
+
+Useful targeted local commands from the repo root (select the commands that cover the touched behavior; these are evidence for the eligible targeted route, not a way to bypass a local-full-required case):
 
 ```bash
 git diff --check
@@ -259,12 +270,12 @@ Target one complete feature-branch CI run plus one complete post-merge `main` CI
 
 1. Complete focused iteration and relevant disposable smoke rehearsal while source or smoke-driver repairs are still likely. Diagnose an early smoke failure before paying for a supposedly final full pass. Stabilize implementation and smoke drivers, including any local source commits needed to get a clean branch for synchronization.
 2. Fetch and merge current `origin/main` before publication.
-3. Run required post-sync validation, including the final `npm run ci:local-full` change-aware profile on the synchronized branch. Avoid pre-sync final runs and repeating successful validation on unchanged content. Failed/interrupted runs use the bounded [diagnosis and recovery policy](#isolated-focused-checks-and-failure-recovery); content changes require fresh final-head evidence.
+3. Run required post-sync validation using the [synchronized validation routing matrix](#synchronized-validation-routing-matrix): targeted local commands plus task-linked hosted CI for eligible narrow changes, or the final `npm run ci:local-full` change-aware profile when the matrix requires local full. Avoid pre-sync final runs and repeating successful validation on unchanged content. Failed/interrupted runs use the bounded [diagnosis and recovery policy](#isolated-focused-checks-and-failure-recovery); content changes require fresh final-head evidence.
 4. Run final applicable smoke against the synchronized branch. Early rehearsal never replaces this gate. A final smoke failure still blocks delivery. If its repair changes source, repeat the required final validation and final smoke on the repaired synchronized source.
 5. For visual smoke, run `scripts/pr_smoke_assets.sh` before the first branch push and review the generated durable links. PR screenshot assets are retention-limited review evidence; remove tracked `.github/pr-assets` files older than 30 days with `python3 scripts/pr_smoke_assets_retention.py --days 30` (dry-run) and `--execute` only when the task explicitly includes cleanup.
 6. Commit all reviewed source, docs, release-note, and smoke-asset deliverables locally.
 7. Confirm no reviewed deliverable remains uncommitted, push the feature branch once, and then open/update the PR.
-8. Treat local CI/build plus required smoke/release-note evidence as the default LLM gate. Let hosted feature CI run as task-linked asynchronous hygiene unless a structured task/epic policy explicitly opts into hosted-CI gating; if an ordinary protected merge is temporarily refused for pending required checks, transition to runner-owned merge pending instead of waiting in Pi.
+8. Treat the selected local validation route plus required smoke/release-note evidence as the default LLM gate. Let hosted feature CI run as task-linked asynchronous hygiene unless the routing matrix, structured task/epic policy or explicit run contract opts into hosted-CI gating; if an ordinary protected merge is temporarily refused for pending required checks, transition to runner-owned merge pending instead of waiting in Pi.
 
 Successful unchanged-input evidence need not be needlessly repeated, but unchanged HEAD alone is insufficient: dirty/untracked content, environment, validation inputs and saved native requirements matter. Real source/integration changes and failed/interrupted checks require applicable fresh evidence. Missing native receipts or explicit rerun requirements cannot be replaced by prose. This ordering guidance introduces no result cache and does not promise exactly one full run when integration or review changes inputs.
 
@@ -346,7 +357,7 @@ The PR body should include:
 
 - Pivan task backlink section;
 - changed-file summary and intent;
-- validation commands/results;
+- validation commands/results, using explicit `operator-approved final validation exception` wording when a scoped local-validation exception is used and never calling that failed final run passed;
 - smoke evidence and screenshot/asset links or not-applicable rationale;
 - release-note fragment or not-required rationale;
 - CI/check state and unresolved gates.

@@ -70,6 +70,8 @@ class PrState:
     url: str = ""
     head_ref_name: str | None = None
     head_ref_oid: str | None = None
+    base_ref_name: str | None = None
+    merge_commit: Any = None
     checks_failed: list[str] = field(default_factory=list)
     checks_pending: list[str] = field(default_factory=list)
     failed_check_runs: list[CheckRunRef] = field(default_factory=list)
@@ -553,10 +555,24 @@ def pending_history_covers_pending_checks(kanban_path: Path, kanban_raw: dict[st
     return True
 
 
+def pending_history_without_run_ids_covers_pending_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> bool:
+    if not pr.merged or not pr.checks_pending:
+        return False
+    if any(check.run_id for check in pr.pending_check_runs):
+        return False
+    for history in matching_remote_ci_history_items(kanban_path, kanban_raw, pr):
+        status = str(history.get("status") or "").strip().lower()
+        conclusion = normalize_check_conclusion(history.get("conclusion"))
+        if status in PENDING_CHECK_STATUSES and not conclusion:
+            return True
+    return False
+
+
 def registered_async_remote_ci_covers_pending_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> bool:
     return (
         kanban_has_async_remote_ci_request(kanban_raw)
         or pending_history_covers_pending_checks(kanban_path, kanban_raw, pr)
+        or pending_history_without_run_ids_covers_pending_checks(kanban_path, kanban_raw, pr)
         or transition_registration_covers_pending_checks(kanban_path, kanban_raw, pr)
         or repository_pr_metadata_covers_pending_checks(kanban_path, kanban_raw, pr)
     )
@@ -792,9 +808,7 @@ def effective_pr_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrSta
                    failed_check_runs=failed_refs, pending_check_runs=pending_refs)
 
 
-def matching_failed_history_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> list[str]:
-    if not pr.pending_check_runs:
-        return []
+def matching_remote_ci_history_items(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> list[dict[str, Any]]:
     remote_ci = kanban_raw.get("remoteCi") if isinstance(kanban_raw.get("remoteCi"), dict) else {}
     history_items = remote_ci.get("runHistory") if isinstance(remote_ci.get("runHistory"), list) else []
     epic_id, task_id = task_identity_from_path(kanban_path)
@@ -802,23 +816,32 @@ def matching_failed_history_checks(kanban_path: Path, kanban_raw: dict[str, Any]
     expected_branch = expected_branch_for_pr(kanban_raw, pr)
     if not expected_repo or not expected_branch:
         return []
-    history_items = effective_history(history_items)
+    return [
+        history
+        for history in effective_history(history_items)
+        if isinstance(history, dict)
+        and history_matches_pr_provenance(
+            history,
+            epic_id=epic_id,
+            task_id=task_id,
+            expected_owner=expected_owner,
+            expected_repo=expected_repo,
+            expected_branch=expected_branch,
+            expected_head_sha=pr.head_ref_oid,
+        )
+    ]
+
+
+def matching_failed_history_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> list[str]:
+    if not pr.checks_pending:
+        return []
+    history_items = matching_remote_ci_history_items(kanban_path, kanban_raw, pr)
     failed: list[str] = []
     for check_ref in pr.pending_check_runs:
         if not check_ref.run_id:
             continue
         for history in history_items:
-            if not isinstance(history, dict) or str(history.get("runId")) != str(check_ref.run_id):
-                continue
-            if not history_matches_pr_provenance(
-                history,
-                epic_id=epic_id,
-                task_id=task_id,
-                expected_owner=expected_owner,
-                expected_repo=expected_repo,
-                expected_branch=expected_branch,
-                expected_head_sha=pr.head_ref_oid,
-            ):
+            if str(history.get("runId")) != str(check_ref.run_id):
                 continue
             conclusion = normalize_check_conclusion(history.get("conclusion"))
             if (
@@ -828,7 +851,13 @@ def matching_failed_history_checks(kanban_path: Path, kanban_raw: dict[str, Any]
             ):
                 failed.append(check_ref.name)
                 break
-    return failed
+    if failed:
+        return failed
+    if not any(check.run_id for check in pr.pending_check_runs):
+        for history in history_items:
+            if history_failed(history):
+                return list(pr.checks_pending)
+    return []
 
 
 def kanban_requires_hosted_ci_gate(raw: dict[str, Any]) -> bool:
@@ -928,6 +957,9 @@ def load_kanban_pr_metadata(path: Path) -> list[PrState]:
                     ),
                     url=str(item.get("url") or ""),
                     head_ref_name=str(repository.get("featureBranch")) if repository.get("featureBranch") is not None else None,
+                    head_ref_oid=str(item.get("headRefOid") or item.get("headSha") or "") or None,
+                    base_ref_name=str(item.get("baseRefName") or repository.get("baseBranch") or "") or None,
+                    merge_commit=item.get("mergeCommit") or item.get("mergeCommitSha"),
                     checks_failed=["recorded CI"] if ci_failed else [],
                     checks_pending=["recorded CI"] if ci_pending else [],
                 )
@@ -946,6 +978,8 @@ def parse_pr_item(item: dict[str, Any]) -> PrState:
         url=str(item.get("url") or ""),
         head_ref_name=str(item.get("headRefName")) if item.get("headRefName") is not None else None,
         head_ref_oid=str(item.get("headRefOid")) if item.get("headRefOid") is not None else None,
+        base_ref_name=str(item.get("baseRefName")) if item.get("baseRefName") is not None else None,
+        merge_commit=item.get("mergeCommit") or item.get("mergeCommitOid") or item.get("mergeCommitSha"),
     )
     if pr.merged is None:
         merged_at = item.get("mergedAt") or item.get("mergeCommit") or item.get("mergeCommitOid")
@@ -987,6 +1021,20 @@ def add_if(condition: bool, findings: list[Finding], severity: str, message: str
         findings.append(Finding(severity, message))
 
 
+def local_validation_pr_metadata(pr: PrState) -> dict[str, Any]:
+    item: dict[str, Any] = {
+        "number": pr.number,
+        "state": pr.state,
+        "merged": pr.merged,
+        "url": pr.url,
+        "headRefName": pr.head_ref_name,
+        "headRefOid": pr.head_ref_oid,
+        "baseRefName": pr.base_ref_name,
+        "mergeCommit": pr.merge_commit,
+    }
+    return {key: value for key, value in item.items() if value is not None and value != ""}
+
+
 def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | None = None) -> Result:
     pr_states = pr_states or []
     findings: list[Finding] = []
@@ -1026,12 +1074,22 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     local_delivery_reasons = []
     repairing_local_failure = False
     if kanban_obj.get("schemaVersion") == 2:
-        from local_validation import delivery_reasons
+        from local_validation import accepted_exceptions, delivery_reasons
         try:
-            local_delivery_reasons = delivery_reasons(kanban_obj, kanban_path.parent)
+            local_delivery_reasons = delivery_reasons(
+                kanban_obj,
+                kanban_path.parent,
+                scope="merge-close",
+                pr_metadata=[local_validation_pr_metadata(pr) for pr in pr_states],
+            )
             repairing_local_failure = run_state_norm == "running" and bool(local_delivery_reasons)
             for reason in local_delivery_reasons:
                 findings.append(Finding("warn" if repairing_local_failure else "failed", "Local delivery gate: " + reason))
+            for item in accepted_exceptions(kanban_obj, scope="merge-close"):
+                exception = item["exception"]
+                findings.append(Finding("warn", "Local final validation exception: "
+                                        f"{exception['repository']}/{exception['requirementId']} "
+                                        "is operator-approved excepted, not passed"))
         except ValueError as error:
             findings.append(Finding("failed", "Local evidence invalid: " + str(error)))
     async_pending_checks_allowed = local_ci_sufficient_async_pending_allowed(
