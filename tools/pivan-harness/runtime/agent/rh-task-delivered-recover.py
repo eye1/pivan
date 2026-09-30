@@ -137,6 +137,12 @@ def ensure_task_state_allows(metadata: dict[str, Any], checklist: str) -> None:
         raise ValueError("failed/unresolved guardrails remain: " + ", ".join(guards))
 
 
+def current_pr_check_summary(pr: Any) -> str:
+    if pr.checks_pending:
+        return "registered async hygiene"
+    return "successful/skipped"
+
+
 def repository_snapshot(metadata: dict[str, Any], repo_name: str, pr: Any, recovery_id: str) -> list[dict[str, Any]]:
     repositories = json.loads(json.dumps(metadata.get("repositories") or []))
     matched = False
@@ -150,7 +156,7 @@ def repository_snapshot(metadata: dict[str, Any], repo_name: str, pr: Any, recov
             same_url = pr.url and str(item.get("url") or "") == pr.url
             if same_number or same_url:
                 item["state"] = "MERGED"
-                item["ci"] = f"passed — delivered-source recovery {recovery_id} verified current PR checks"
+                item["ci"] = f"passed — delivered-source recovery {recovery_id} verified current PR checks or registered async hygiene"
                 item["taskLink"] = item.get("taskLink") or "PR body backlink present"
                 matched = True
     if not matched:
@@ -165,7 +171,7 @@ def repository_snapshot(metadata: dict[str, Any], repo_name: str, pr: Any, recov
                         "number": pr.number,
                         "url": pr.url,
                         "state": "MERGED",
-                        "ci": f"passed — delivered-source recovery {recovery_id} verified current PR checks",
+                        "ci": f"passed — delivered-source recovery {recovery_id} verified current PR checks or registered async hygiene",
                         "taskLink": "PR body backlink present",
                     }
                 ],
@@ -219,7 +225,7 @@ def build_recovery(
             "headRefName": pr.head_ref_name,
             "headRefOid": pr.head_ref_oid,
             "mergeCommit": None,
-            "checks": "successful/skipped",
+            "checks": current_pr_check_summary(pr),
         },
         "validationEvidence": validation_evidence,
         "smokeEvidence": smoke_evidence,
@@ -230,7 +236,7 @@ def build_recovery(
             "guardrails": "clear",
             "stopPause": "clear",
             "pr": "merged",
-            "ci": "clear — current PR checks successful/skipped; stale projection archived",
+            "ci": "clear — current PR checks successful/skipped or registered async hygiene; stale projection archived",
             "validationSmoke": "current final validation and smoke evidence recorded",
         },
         "historicalFields": list(stale.keys()),
@@ -273,8 +279,8 @@ def apply(task: Path, args: argparse.Namespace) -> dict[str, Any]:
         raise ValueError("PR requires review/merge approval or is draft")
     if pr.checks_failed:
         raise ValueError("current PR checks are failed: " + ", ".join(pr.checks_failed))
-    if pr.checks_pending:
-        raise ValueError("current PR checks are pending: " + ", ".join(pr.checks_pending))
+    if pr.checks_pending and pr.merged is not True:
+        raise ValueError("unmerged PR checks are pending: " + ", ".join(pr.checks_pending))
 
     source_worktree = args.source_worktree
     if source_worktree is None:

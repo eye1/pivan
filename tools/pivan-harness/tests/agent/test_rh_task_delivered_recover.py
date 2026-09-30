@@ -97,7 +97,7 @@ def make_task(root: Path) -> Path:
     return task
 
 
-def write_pr_json(root: Path, *, state="MERGED", conclusion="SUCCESS") -> Path:
+def write_pr_json(root: Path, *, state="MERGED", conclusion="SUCCESS", check_status="COMPLETED") -> Path:
     path = root / "pr.json"
     path.write_text(json.dumps({
         "number": 44,
@@ -108,7 +108,7 @@ def write_pr_json(root: Path, *, state="MERGED", conclusion="SUCCESS") -> Path:
         "mergedAt": "2026-09-30T10:00:00Z" if state == "MERGED" else None,
         "mergeCommit": {"oid": "b" * 40} if state == "MERGED" else None,
         "isDraft": False,
-        "statusCheckRollup": [{"name": "CI", "status": "COMPLETED", "conclusion": conclusion}],
+        "statusCheckRollup": [{"name": "CI", "status": check_status, "conclusion": conclusion}],
     }))
     return path
 
@@ -148,6 +148,19 @@ def test_delivered_source_recovery_archives_stale_failed_gate_and_becomes_close_
     outcome = terminal.verify(task / "kanban.json", task / "checklist.md", terminal.load_pr_metadata(pr_json))
     assert outcome.outcome == "close-eligible"
     assert any("delivered-source recovery" in finding.message for finding in outcome.findings)
+
+
+def test_delivered_source_recovery_allows_merged_pr_with_async_pending_checks(tmp_path):
+    repo = make_repo(tmp_path)
+    task = make_task(tmp_path)
+    pr_json = write_pr_json(tmp_path, conclusion="", check_status="IN_PROGRESS")
+
+    result = recover.apply(task, apply_args(task, repo, pr_json))
+    assert result["status"] == "applied"
+    updated = json.loads((task / "kanban.json").read_text())
+    record = next(item["value"] for item in updated["historicalExecutionEvidence"] if item["field"] == "deliveredSourceRecovery")
+    assert record["pr"]["checks"] == "registered async hygiene"
+    assert "registered async hygiene" in record["remainingGates"]["ci"]
 
 
 def test_delivered_source_recovery_refuses_open_pr_without_mutation(tmp_path):
