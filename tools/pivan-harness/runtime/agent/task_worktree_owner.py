@@ -30,7 +30,7 @@ def registration(worktree):
         raise ValueError("not a physical linked worktree")
     admin = Path(git(worktree, "rev-parse", "--absolute-git-dir"))
     common = Path(git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-    if admin.parent != common / "worktrees" or admin.is_symlink():
+    if admin.is_symlink() or not admin.parent.samefile(common / "worktrees"):
         raise ValueError("worktree is not in the repository registration directory")
     registered = Path((admin / "gitdir").read_text().strip())
     # Git may record macOS /var while callers use /private/var. Compare the
