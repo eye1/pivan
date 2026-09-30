@@ -85,6 +85,79 @@ it.each(["applied", "checking", "evidence-recorded", "rejected", "already-consum
     expect(store.getState().sessions).toEqual(before.sessions);
   },
 );
+it("explains missing source setup for rejected local checks with the affected task path", async () => {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(workspace));
+  const before = store.getState();
+  vi.mocked(pendingTaskStarts).mockResolvedValue([
+    {
+      id: "check-1",
+      workspaceRoot: "/ws",
+      rpcSessionId: "caller",
+      kind: "check",
+      taskPath: task.path,
+    },
+  ]);
+  vi.mocked(taskStartOperation).mockResolvedValue({
+    status: "rejected",
+    message: "Missing task-owned source alias; run task-source-setup",
+  });
+  await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
+  expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
+  expect(store.getState().selection).toEqual(before.selection);
+  expect(store.getState().tabs).toEqual(before.tabs);
+  expect(store.getState().harness).toEqual(before.harness);
+  expect(store.getState().sessions).toEqual(before.sessions);
+  expect(store.getState().uiPrefs.notifications[0]).toMatchObject({
+    id: "task-start-check-1",
+    type: "warning",
+  });
+  expect(store.getState().uiPrefs.notifications[0].message).toContain(
+    "Local check rejected. The local check did not start",
+  );
+  expect(store.getState().uiPrefs.notifications[0].message).toContain(
+    "no validation evidence was recorded",
+  );
+  expect(store.getState().uiPrefs.notifications[0].message).toContain(
+    `pivan-harness task-source-setup "${task.path}"`,
+  );
+  expect(store.getState().uiPrefs.notifications[0].message).toContain(
+    "retry the intended local check under the same task authority",
+  );
+});
+
+it("uses a truthful placeholder when a missing-source local check has no task path", async () => {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(workspace));
+  vi.mocked(pendingTaskStarts).mockResolvedValue([
+    { id: "check-2", workspaceRoot: "/ws", rpcSessionId: "caller", kind: "check" },
+  ]);
+  vi.mocked(taskStartOperation).mockResolvedValue({
+    status: "rejected",
+    message: "Missing task source alias; run task-source-setup first",
+  });
+  await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
+  expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
+  expect(store.getState().uiPrefs.notifications[0].message).toContain(
+    "pivan-harness task-source-setup <task-path>",
+  );
+  expect(store.getState().uiPrefs.notifications[0].message).toContain("the affected task");
+});
+
+it("keeps the generic retained-evidence warning for non-check rejections", async () => {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(workspace));
+  vi.mocked(pendingTaskStarts).mockResolvedValue([
+    { id: "recover-1", workspaceRoot: "/ws", rpcSessionId: "caller", kind: "recover" },
+  ]);
+  vi.mocked(taskStartOperation).mockResolvedValue({ status: "rejected" });
+  await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
+  expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
+  expect(store.getState().uiPrefs.notifications[0].message).toBe(
+    "Same-worker repair rejected. Inspect retained request/target session evidence; never blindly retry.",
+  );
+});
+
 it("never claims foreign workspace requests", async () => {
   const store = createTestStore();
   store.dispatch(workspaceLoaded(workspace));

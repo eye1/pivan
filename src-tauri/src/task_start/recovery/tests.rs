@@ -235,6 +235,23 @@ fn git(repo: &Path, args: &[&str]) {
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
 }
 
+#[test]
+fn pending_check_requests_include_bound_task_path_for_setup_guidance() {
+    let mut f = Fixture::new();
+    let id = f.request(Some("final"));
+    let pending = f
+        .channel
+        .operation(&f.workspace(), "pending", None, None)
+        .unwrap();
+    let request = &pending.as_array().unwrap()[0];
+    assert_eq!(request["id"], id);
+    assert_eq!(request["kind"], "check");
+    assert_eq!(
+        request["taskPath"].as_str(),
+        Some(f.task.to_string_lossy().as_ref())
+    );
+}
+
 // These controls reproduced both incident traps on the pre-refactor source.
 // Real children, native ownership, helper checkpoints and failure history remain.
 #[test]

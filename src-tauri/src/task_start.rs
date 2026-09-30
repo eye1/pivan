@@ -340,7 +340,13 @@ impl Channel {
                         } else {
                             "start"
                         };
-                        requests.push(json!({"id":id,"workspaceRoot":workspace,"kind":kind}));
+                        let mut request = json!({"id":id,"workspaceRoot":workspace,"kind":kind});
+                        if kind == "check" {
+                            if let Some(task) = self.context.task_path.as_deref() {
+                                request["taskPath"] = json!(task);
+                            }
+                        }
+                        requests.push(request);
                     }
                 }
             }
