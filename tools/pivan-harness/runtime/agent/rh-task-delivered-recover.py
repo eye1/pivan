@@ -143,6 +143,12 @@ def current_pr_check_summary(pr: Any) -> str:
     return "successful/skipped"
 
 
+def pr_number_value(pr: Any) -> int | str | None:
+    if pr.number is None:
+        return None
+    return int(pr.number) if str(pr.number).isdigit() else pr.number
+
+
 def repository_snapshot(metadata: dict[str, Any], repo_name: str, pr: Any, recovery_id: str) -> list[dict[str, Any]]:
     repositories = json.loads(json.dumps(metadata.get("repositories") or []))
     matched = False
@@ -155,6 +161,7 @@ def repository_snapshot(metadata: dict[str, Any], repo_name: str, pr: Any, recov
             same_number = pr.number is not None and str(item.get("number")) == str(pr.number)
             same_url = pr.url and str(item.get("url") or "") == pr.url
             if same_number or same_url:
+                item["number"] = pr_number_value(pr)
                 item["state"] = "MERGED"
                 item["ci"] = f"passed — delivered-source recovery {recovery_id} verified current PR checks or registered async hygiene"
                 item["taskLink"] = item.get("taskLink") or "PR body backlink present"
@@ -168,7 +175,7 @@ def repository_snapshot(metadata: dict[str, Any], repo_name: str, pr: Any, recov
                 "deployTarget": None,
                 "pullRequests": [
                     {
-                        "number": pr.number,
+                        "number": pr_number_value(pr),
                         "url": pr.url,
                         "state": "MERGED",
                         "ci": f"passed — delivered-source recovery {recovery_id} verified current PR checks or registered async hygiene",
@@ -219,7 +226,7 @@ def build_recovery(
         "deliveredRevision": origin_main,
         "originMain": origin_main,
         "pr": {
-            "number": pr.number,
+            "number": pr_number_value(pr),
             "url": pr.url,
             "state": "MERGED",
             "headRefName": pr.head_ref_name,
