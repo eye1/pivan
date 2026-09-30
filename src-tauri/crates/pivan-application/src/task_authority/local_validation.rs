@@ -3,7 +3,7 @@ use pivan_domain::task::local_validation::LocalValidation;
 use serde_json::Value;
 
 pub fn validate_repair(metadata: &Value, status: &str) -> Result<(), String> {
-    if !matches!(metadata["schemaVersion"].as_u64(), Some(1 | 2 | 3))
+    if !matches!(metadata["schemaVersion"].as_u64(), Some(1..=3))
         || metadata["modeType"] != "Dispatcher-managed"
         || metadata["autonomyLevel"] != "A3"
         || status != "🟡 In progress"
