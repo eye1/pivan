@@ -4,6 +4,8 @@ import re
 import subprocess
 from datetime import datetime
 
+from operator_overrides import accepted_effects, validate_overrides
+
 DEFINITION_KEYS = {"id", "kind", "repository", "argv"}
 OBSERVATION_KEYS = {"requestId", "requirementId", "taskPath", "runId", "rpcSessionId", "sessionPath",
                     "worktree", "revision", "logPath", "observedAt", "failureGeneration", "outcome",
@@ -252,6 +254,8 @@ def _merged_pr_proves_delivery(repository, revision, base_ref, git_is_ancestor, 
 
 def delivery_reasons(metadata, task, *, inspect_source=True, scope="publication", pr_metadata=None):
     """Read-only denial reasons, not permission to publish/merge/deploy/close."""
+    if metadata.get("operatorOverrides"):
+        validate_overrides(metadata)
     if metadata.get("schemaVersion") != 2:
         return []
     if scope not in EXCEPTION_SCOPES:
@@ -279,10 +283,19 @@ def delivery_reasons(metadata, task, *, inspect_source=True, scope="publication"
         if not observation:
             reasons.append(f"{label}: missing local evidence")
             continue
-        if observation["outcome"] != "passed" and not exception:
+        override_effects = set()
+        if requirement["kind"] == "final-validation" and observation["outcome"] in {"failed", "incomplete"}:
+            override_effects = accepted_effects(metadata, "local-validation.final", {
+                "taskPath": str(task),
+                "repository": requirement["repository"],
+                "revision": observation["revision"],
+            })
+        override_effect = "allow-publication" if scope == "publication" else "allow-terminal-close"
+        operator_exception = override_effect in override_effects
+        if observation["outcome"] != "passed" and not (exception or operator_exception):
             reasons.append(f"{label}: {observation['outcome']} local evidence")
             continue
-        if observation["failureGeneration"] != generation and not exception:
+        if observation["failureGeneration"] != generation and not (exception or operator_exception):
             reasons.append(f"{label}: evidence predates a newer local failure")
             continue
         scheduler = metadata.get("scheduler") or {}
@@ -323,7 +336,7 @@ def delivery_reasons(metadata, task, *, inspect_source=True, scope="publication"
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 reasons.append(f"{label}: {error}")
                 continue
-        if requirement["kind"] == "final-validation" and observation["supersedesLegacy"] == journal["legacyFailure"]:
+        if requirement["kind"] == "final-validation" and (observation["supersedesLegacy"] == journal["legacyFailure"] or exception or operator_exception):
             legacy_resolved = True
     if not legacy_resolved:
         reasons.append("Legacy local validation failure has not been explicitly superseded")

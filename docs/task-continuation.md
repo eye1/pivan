@@ -45,11 +45,13 @@ or disconnect invalidates continuation. Unsupported gate substates refuse rather
 than inventing approval semantics.
 
 Saved HITL configuration is retained, **not approved or cleared**. Continuation
-allows the same worker to record active checkpoints; it does not authorize merge,
-deploy, failed checks, remaining operator gates or lifecycle Done. The model must
-still enforce task/epic policy and any unstructured explicit gate. Failed or
-needs-operator guardrails and failed CI must first be resolved through their normal
-workflow; this operation cannot waive them.
+requests carry a validated [`live-continuation.needs-operator` operator override
+record](operator-overrides.md) bound to the exact task/run/RPC/session and native
+operator-message provenance. It allows same-worker continuation only; it does not
+authorize merge, deploy, failed checks, remaining operator gates or lifecycle Done.
+The model must still enforce task/epic policy and any unstructured explicit gate.
+Failed or needs-operator guardrails and failed CI must first be resolved through
+their normal workflow; this operation cannot waive them.
 
 Only current lane/substate/run-state, current outcome/handoff and last-updated fields
 change. Identity, attempts, initial timestamps, first implementation time, costs,

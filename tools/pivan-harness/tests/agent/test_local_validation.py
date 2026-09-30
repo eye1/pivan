@@ -209,6 +209,42 @@ def test_source_absence_is_not_a_pass():
     assert delivery_reasons(metadata(), Path("/fixture/task"))
 
 
+def validation_exception_record(revision="a" * 40):
+    return {
+        "schemaVersion": 1,
+        "id": "d" * 64,
+        "gate": "local-validation.final",
+        "state": "accepted",
+        "effects": ["allow-publication", "allow-terminal-close"],
+        "target": {"taskPath": "/fixture/task", "repository": "fixture", "revision": revision},
+        "operator": {
+            "provenance": "task-trace-explicit",
+            "messageId": None,
+            "summary": "Operator approved a scoped validation-environment exception.",
+            "recordedAt": "2026-09-30T09:00:00Z",
+        },
+        "evidence": [
+            {"kind": "failed-check", "ref": "/fixture/final.log", "summary": "Final validation failed under the diagnosed environment."},
+            {"kind": "diagnosis", "ref": "trace", "summary": "Failure was deterministic tooling selection, not source behavior."},
+            {"kind": "focused-proof", "ref": "/fixture/focused.log", "summary": "Focused proof covered the failing checks."},
+            {"kind": "operator-approval", "ref": "trace", "summary": "Operator approved no further full rerun for this exact revision."},
+        ],
+        "expires": {"mode": "on-target-change"},
+        "consumedBy": [],
+    }
+
+
+def test_local_validation_exception_allows_failed_final_without_calling_it_passed():
+    value = metadata()
+    value["localValidation"]["observations"][0]["outcome"] = "failed"
+    assert any("failed local evidence" in reason for reason in reasons(value))
+    value["operatorOverrides"] = [validation_exception_record()]
+    assert reasons(value) == []
+    assert value["localValidation"]["observations"][0]["outcome"] == "failed"
+    value["operatorOverrides"][0]["target"]["revision"] = "f" * 40
+    assert any("failed local evidence" in reason for reason in reasons(value))
+
+
 def test_strict_versioned_journal_validation():
     base = metadata()["localValidation"]
     validate(base)

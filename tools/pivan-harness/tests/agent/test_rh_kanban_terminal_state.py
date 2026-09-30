@@ -1940,6 +1940,60 @@ class TestKanbanTerminalState(unittest.TestCase):
         self.assertIn("RESULT: safe-to-continue", stdout)
         self.assertEqual(stderr, "")
 
+    def test_structured_operator_override_allows_failed_hosted_ci_exception_truthfully(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            v1 = make_task(
+                root,
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="Local CI/build validation passed; Final smoke passed; Release notes: fragment added.",
+                last_outcome="Local validation passed; smoke passed; release-note fragment validated.",
+            )
+            pr = mod.parse_pr_item({
+                "number": 12,
+                "state": "MERGED",
+                "url": "https://github.com/example-org/repohub-gui/pull/12",
+                "headRefName": "feature",
+                "mergedAt": "2026-09-30T09:00:00Z",
+                "mergeCommit": {"oid": "merge-sha"},
+                "isDraft": False,
+                "statusCheckRollup": [{
+                    "name": "Harness tooling",
+                    "status": "COMPLETED",
+                    "conclusion": "FAILURE",
+                    "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/99/job/1",
+                }],
+            })
+            self.assertEqual(mod.verify(v1 / "kanban.json", v1 / "checklist.md", [pr]).outcome, "failed")
+            data = json.loads((v1 / "kanban.json").read_text())
+            data["operatorOverrides"] = [{
+                "schemaVersion": 1,
+                "id": "e" * 64,
+                "gate": "hosted-ci.failed",
+                "state": "accepted",
+                "effects": ["allow-terminal-close"],
+                "target": {"taskPath": str(v1), "repository": "repohub-gui", "pr": 12},
+                "operator": {
+                    "provenance": "task-trace-explicit",
+                    "messageId": None,
+                    "summary": "Operator approved this hosted CI exception only.",
+                    "recordedAt": "2026-09-30T09:00:00Z",
+                },
+                "evidence": [
+                    {"kind": "failed-check", "ref": "run-99", "summary": "Harness tooling failed."},
+                    {"kind": "local-proof", "ref": "local-ci", "summary": "Local validation, smoke and release notes passed."},
+                    {"kind": "operator-approval", "ref": "trace", "summary": "Scoped override recorded."},
+                ],
+                "expires": {"mode": "on-target-change"},
+                "consumedBy": [],
+            }]
+            (v1 / "kanban.json").write_text(json.dumps(data))
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", [pr])
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertTrue(any("operator-approved hosted-CI override/exception" in finding.message for finding in result.findings))
+
 
 if __name__ == "__main__":
     unittest.main()
