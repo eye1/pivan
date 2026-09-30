@@ -1372,6 +1372,40 @@ describe("KanbanBoardPane", () => {
     expect(screen.queryByLabelText("Kanban start task confirmation")).toBeNull();
   });
 
+  it("routes proposed cards to approval action without opening normal Start", () => {
+    const proposedTask = makeTaskSummary({
+      id: "T0178",
+      slug: "repo-path-source-alias-support",
+      path: "/ws/epics/E0001-harness-improvements/T0178-repo-path-source-alias-support",
+      statusText: "🔵 Proposed",
+      taskCreationState: "creating",
+      kanban: null,
+    });
+    const workspace = makePivanWorkspaceWithTasks([proposedTask]);
+    const onProposedTaskApproval = vi.fn();
+
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={onStartDispatcher}
+        onProposedTaskApproval={onProposedTaskApproval}
+      />,
+    );
+
+    const card = screen.getByText("repo-path-source-alias-support").closest("article")!;
+    expect(within(card).getByText(/Next: Review the proposal approval gate/)).toBeDefined();
+    expect(within(card).queryByRole("button", { name: "Start task" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Details" }));
+    expect(screen.queryByLabelText("Kanban start task confirmation")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Review proposal" }));
+
+    expect(onProposedTaskApproval).toHaveBeenCalledWith(proposedTask);
+    expect(onStartDispatcher).not.toHaveBeenCalled();
+  });
+
   it("protects the connected eligibility → confirmation → cancel story and rejected cards without state mutation", async () => {
     // Real board/card policy, confirmation wiring, selectors and Redux reducers.
     // External model/settings services are replaced above. Confirmed launch is outside

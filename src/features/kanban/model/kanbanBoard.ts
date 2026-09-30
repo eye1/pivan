@@ -6,7 +6,11 @@ import type {
   KanbanMetadata,
 } from "../../../shared/kanban";
 import { isActiveTask, isDoneTask } from "../../../parsers/status-helpers";
-import { isTaskVisibleInKanbanCards } from "../../../shared/taskCreation";
+import {
+  isProposedTask,
+  isTaskVisibleInKanbanCards,
+  proposedTaskApprovalNextAction,
+} from "../../../shared/taskCreation";
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 import { phaseDiagnostic } from "./kanbanPhasePolicy";
 
@@ -518,7 +522,9 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
           : diagnostic
             ? `${diagnostic} ${derived.reason}`
             : derived.reason;
-      const nextAction = metadata?.handoffNextAction ?? nextActionForLane(laneId);
+      const nextAction = isProposedTask(task)
+        ? proposedTaskApprovalNextAction()
+        : (metadata?.handoffNextAction ?? nextActionForLane(laneId));
       const epicTag = epic.id;
       const summary = deriveCardSummary(task, metadata);
       const { passed, total } = guardrailSummary(metadata);
