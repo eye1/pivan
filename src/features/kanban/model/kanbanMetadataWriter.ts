@@ -337,6 +337,56 @@ function schedulerRequestFlags(metadata: KanbanMetadata, request: EffectiveSched
   };
 }
 
+function isExplicitLaunch(
+  request: EffectiveSchedulerRequest,
+  intent: BuildKanbanSchedulerFilesInput["intent"],
+) {
+  return (
+    intent !== "resume" &&
+    request.runState === "running" &&
+    Boolean(request.implementationStartedAt)
+  );
+}
+
+/** First Start alone initializes v3; legacy tuple inference stays in this adapter. */
+function applyWorkerPhaseFacts(
+  metadata: KanbanMetadata,
+  request: EffectiveSchedulerRequest,
+  intent: BuildKanbanSchedulerFilesInput["intent"],
+) {
+  const explicitProfile = metadata.schemaVersion === 3;
+  const initializePhase =
+    explicitProfile && isExplicitLaunch(request, intent) && metadata.phaseDeclaredAt === null;
+  const resumePhase = !explicitProfile && resumesSavedPhase(metadata, request, intent);
+  const preservePhase = explicitProfile || resumePhase || preservesRunningPhase(metadata, request);
+  if (
+    request.implementationStartedAt &&
+    request.runState === "running" &&
+    (explicitProfile
+      ? initializePhase
+      : metadata.scheduler?.runState !== "running" || metadata.scheduler?.runId !== request.runId)
+  ) {
+    metadata.transitions.push({
+      at: toKanbanTimestamp(request.implementationStartedAt),
+      phase: "implementation",
+      fromLane: metadata.currentLane,
+      toLane: "Coding",
+      reason: "One-click implementation session started",
+    });
+  }
+  if (initializePhase && request.implementationStartedAt) {
+    metadata.currentLane = "Coding";
+    metadata.substate = "Working";
+    metadata.phaseDeclaredAt = toKanbanTimestamp(request.implementationStartedAt);
+  } else if (resumePhase) {
+    metadata.substate = "Running";
+  } else if (!preservePhase) {
+    metadata.currentLane = laneForRunState(request.runState);
+    metadata.substate = substateForRunState(request);
+  }
+  return preservePhase;
+}
+
 export function buildKanbanSchedulerFiles({
   intent,
   task,
@@ -366,15 +416,8 @@ export function buildKanbanSchedulerFiles({
     throw new Error("Implementation-start invariant requires a valid timestamp with timezone.");
   }
   assertSucceededTerminalHandoffPrEvidence(effectiveRequest);
-  const resumePhase = !explicitProfile && resumesSavedPhase(metadata, effectiveRequest, intent);
-  const preservePhase =
-    explicitProfile || resumePhase || preservesRunningPhase(metadata, effectiveRequest);
   const previousStarted = metadata.scheduler?.started;
-  const explicitLaunch =
-    intent !== "resume" &&
-    effectiveRequest.runState === "running" &&
-    Boolean(effectiveRequest.implementationStartedAt);
-  const initializePhase = explicitProfile && explicitLaunch && metadata.phaseDeclaredAt === null;
+  const explicitLaunch = isExplicitLaunch(effectiveRequest, intent);
   // V3 observations cannot replay stale worker policy or overwrite checkpoint
   // explanations. Only a real explicit Start supplies launch policy.
   if (!explicitProfile || explicitLaunch) {
@@ -403,24 +446,7 @@ export function buildKanbanSchedulerFiles({
     }
     metadata.implementationStartedAt = first;
   }
-  // Only the explicit launch fact establishes entry. Generic running/resume
-  // updates and default Coding metadata are not implementation-start evidence.
-  if (
-    effectiveRequest.implementationStartedAt &&
-    effectiveRequest.runState === "running" &&
-    (explicitProfile
-      ? initializePhase
-      : metadata.scheduler?.runState !== "running" ||
-        metadata.scheduler?.runId !== effectiveRequest.runId)
-  ) {
-    metadata.transitions.push({
-      at: toKanbanTimestamp(effectiveRequest.implementationStartedAt),
-      phase: "implementation",
-      fromLane: metadata.currentLane,
-      toLane: "Coding",
-      reason: "One-click implementation session started",
-    });
-  }
+  const preservePhase = applyWorkerPhaseFacts(metadata, effectiveRequest, intent);
   metadata.scheduler = {
     ...(metadata.scheduler ?? baseKanbanMetadata(task, timestamp).scheduler!),
     runState: effectiveRequest.runState,
@@ -442,19 +468,6 @@ export function buildKanbanSchedulerFiles({
     stopReason: normalizeSingleLine(effectiveRequest.stopReason) || null,
     lastOutcome: effectiveRequest.lastOutcome ?? null,
   };
-  if (explicitProfile) {
-    if (initializePhase) {
-      metadata.currentLane = "Coding";
-      metadata.substate = "Working";
-      metadata.phaseDeclaredAt = toKanbanTimestamp(effectiveRequest.implementationStartedAt!);
-    }
-  } else if (resumePhase) {
-    // Running describes session lifecycle, not validation, PR existence or merge permission.
-    metadata.substate = "Running";
-  } else if (!preservePhase) {
-    metadata.currentLane = laneForRunState(effectiveRequest.runState);
-    metadata.substate = substateForRunState(effectiveRequest);
-  }
   if (!explicitProfile || explicitLaunch) {
     metadata.handoffNextAction = effectiveRequest.nextAction;
     metadata.handoffResumePrompt = effectiveRequest.resumePrompt;

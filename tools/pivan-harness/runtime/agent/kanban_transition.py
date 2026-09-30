@@ -329,7 +329,8 @@ def mark_runner_merge_pending_requests(metadata: dict[str, Any]) -> None:
 
 def main() -> int:
     args = build_parser().parse_args()
-    parse_transition(args)  # Reject malformed input before admission bookkeeping.
+    if not args.phase:
+        parse_transition(args)  # Raw legacy tuple syntax, never v3 phase presets.
     try:
         args.pr_metadata = load_pr_items(args.pr_json)
     except ValueError as error:
@@ -385,15 +386,21 @@ def first_implementation_start(metadata, at):
 
 
 def apply_transition(args, kanban_path) -> int:
-    transition = parse_transition(args)
     metadata = read_metadata(kanban_path)
+    explicit = metadata["schemaVersion"] == 3
+    if explicit:
+        if not args.phase or any((args.lane, args.substate, args.run_state)):
+            raise SystemExit("Schema-v3 requires an explicit phase, never a lane/substate/run-state tuple")
+        transition = Transition(metadata["currentLane"], metadata["substate"],
+                                (metadata.get("scheduler") or {}).get("runState"))
+    else:
+        transition = parse_transition(args)
     if metadata["schemaVersion"] == 2 and args.phase == "validation-failed":
         from local_validation import current_observations
         current = current_observations(metadata["localValidation"])
         if not any(o["outcome"] != "passed" for o in current.values()):
             raise SystemExit("Record the actual local outcome through task-check; a phase declaration cannot invent check evidence")
         transition = Transition("QA", "Running", "running")
-    explicit = metadata["schemaVersion"] == 3
     guarded_delivery = metadata["schemaVersion"] in (2, 3) and args.phase in {"done", "runner-merge-pending"}
     if guarded_delivery:
         from local_validation import delivery_reasons
@@ -486,7 +493,7 @@ def apply_transition(args, kanban_path) -> int:
             raise SystemExit("pull-request repository must be non-empty")
         upsert_pull_request(ensure_repository(metadata, repository_name), normalize_pull_request(value))
 
-    if transition.substate == "Runner merge pending":
+    if args.phase == "runner-merge-pending" or transition.substate == "Runner merge pending":
         mark_runner_merge_pending_requests(metadata)
 
     note = normalize_single_line(args.transition_note or outcome)
@@ -514,7 +521,8 @@ def apply_transition(args, kanban_path) -> int:
         sync_index_row_on_done(kanban_path)
     print(
         f"updated {kanban_path}: {format_lane(previous_lane)} -> "
-        f"{format_lane(transition.lane)} / {transition.substate} ({transition.run_state})"
+        f"{format_lane(metadata['currentLane'])} / {metadata['substate']} "
+        f"({(metadata.get('scheduler') or {}).get('runState')})"
     )
     return 0
 

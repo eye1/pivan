@@ -114,10 +114,23 @@ def test_legacy_outcome_wrapper_preserves_v3_declaration_and_worker_facts(task, 
         str(task / "kanban.json"), "--phase", event, "--next-action", "Inspect recorded outcome",
         "--evidence", "Observed workflow event"], text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
+    assert "QA / Working (running)" in result.stdout
     current = json.loads((task / "kanban.json").read_text())
     for field in ("currentLane", "substate", "phaseDeclaredAt", "transitions", "scheduler",
                   "localValidation", "hitlGates"):
         assert current[field] == data[field]
+
+
+def test_v3_phase_adapter_never_selects_legacy_tuple_presets(task, monkeypatch):
+    import kanban_transition as adapter
+    explicit(task)
+    args = adapter.build_parser().parse_args([str(task / "kanban.json"), "--phase", "qa",
+        "--next-action", "Inspect QA", "--evidence", "Explicit declaration"])
+    def forbidden(*args):
+        raise AssertionError("V3 reached legacy tuple selection")
+    monkeypatch.setattr(adapter, "parse_transition", forbidden)
+    assert adapter.apply_transition(args, task / "kanban.json") == 0
+    assert snapshot(task)["metadata"]["currentLane"] == "QA"
 
 
 def test_schema_v3_cannot_bypass_local_delivery_gate(task):

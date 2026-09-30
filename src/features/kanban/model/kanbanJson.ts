@@ -533,6 +533,28 @@ function successorReference(value: unknown): string {
   return value;
 }
 
+function versionedEvidence(item: Record<string, unknown>): {
+  schemaVersion: KanbanMetadata["schemaVersion"];
+  validation: KanbanMetadata["localValidation"];
+} {
+  if (item.schemaVersion !== 1 && item.schemaVersion !== 2 && item.schemaVersion !== 3)
+    throw new Error("Unsupported Kanban schema; coordinated app/runtime adoption required.");
+  if (item.schemaVersion === 1 && item.localValidation !== undefined)
+    throw new Error("localValidation requires schemaVersion 2 or 3.");
+  const validation = item.schemaVersion !== 1 ? localValidation(item.localValidation) : undefined;
+  if (item.schemaVersion === 3) {
+    if (!("phaseDeclaredAt" in item)) throw new Error("schemaVersion 3 requires phaseDeclaredAt.");
+    timestamp(item.phaseDeclaredAt, "kanban.json.phaseDeclaredAt");
+    if (
+      !["Ready", "Working", "Blocked", "Needs operator", "Complete"].includes(String(item.substate))
+    )
+      throw new Error("schemaVersion 3 requires an independent work condition.");
+  } else if ("phaseDeclaredAt" in item) {
+    throw new Error("phaseDeclaredAt requires schemaVersion 3; no silent migration.");
+  }
+  return { schemaVersion: item.schemaVersion, validation };
+}
+
 function validateKanbanMetadata(value: unknown): KanbanMetadata {
   const item = record(value, "kanban.json");
   const missingTopLevel = (REQUIRED_KANBAN_KEYS as readonly string[]).filter(
@@ -548,21 +570,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
       `kanban.json schema mismatch (missing: ${missingTopLevel.join(", ") || "none"}; extra: ${topLevelExtra.join(", ") || "none"}).`,
     );
   }
-  if (item.schemaVersion !== 1 && item.schemaVersion !== 2 && item.schemaVersion !== 3)
-    throw new Error("Unsupported Kanban schema; coordinated app/runtime adoption required.");
-  if (item.schemaVersion === 1 && item.localValidation !== undefined)
-    throw new Error("localValidation requires schemaVersion 2.");
-  const validation = item.schemaVersion !== 1 ? localValidation(item.localValidation) : undefined;
-  if (item.schemaVersion === 3) {
-    if (!("phaseDeclaredAt" in item)) throw new Error("schemaVersion 3 requires phaseDeclaredAt.");
-    timestamp(item.phaseDeclaredAt, "kanban.json.phaseDeclaredAt");
-    if (
-      !["Ready", "Working", "Blocked", "Needs operator", "Complete"].includes(String(item.substate))
-    )
-      throw new Error("schemaVersion 3 requires an independent work condition.");
-  } else if ("phaseDeclaredAt" in item) {
-    throw new Error("phaseDeclaredAt requires schemaVersion 3; no silent migration.");
-  }
+  const { schemaVersion, validation } = versionedEvidence(item);
   if (!LANES.has(item.currentLane as KanbanLane))
     throw new Error("kanban.json currentLane is invalid.");
   if (typeof item.substate !== "string" || !item.substate.trim())
@@ -647,8 +655,8 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
   });
 
   return {
-    schemaVersion: item.schemaVersion,
-    ...(item.schemaVersion === 3
+    schemaVersion,
+    ...(schemaVersion === 3
       ? { phaseDeclaredAt: timestamp(item.phaseDeclaredAt, "kanban.json.phaseDeclaredAt") }
       : {}),
     ...(validation === undefined ? {} : { localValidation: validation }),
