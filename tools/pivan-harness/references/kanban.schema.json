@@ -88,6 +88,11 @@
       "properties": {
         "version": { "const": 1 },
         "legacyFailure": { "type": ["string", "null"], "pattern": "^[a-fA-F0-9]{64}$" },
+        "exceptions": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/localValidationException" }
+        },
         "requirements": {
           "type": "array",
           "maxItems": 64,
@@ -98,6 +103,67 @@
           "maxItems": 1024,
           "items": { "$ref": "#/$defs/localCheckObservation" }
         }
+      }
+    },
+    "localValidationException": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "id",
+        "kind",
+        "repository",
+        "requirementId",
+        "revision",
+        "reason",
+        "failedObservation",
+        "operatorApproval",
+        "supportingEvidence",
+        "allowedScopes"
+      ],
+      "properties": {
+        "version": { "const": 1 },
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$" },
+        "kind": { "const": "operator-approved-final-validation-exception" },
+        "repository": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$" },
+        "requirementId": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{1,80}$" },
+        "revision": { "type": "string", "pattern": "^[a-fA-F0-9]{40}$" },
+        "reason": { "const": "deterministic-validation-environment-failure" },
+        "failedObservation": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+        "operatorApproval": { "$ref": "#/$defs/localValidationExceptionApproval" },
+        "supportingEvidence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/localValidationExceptionEvidence" }
+        },
+        "allowedScopes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": { "enum": ["publication", "merge-close"] }
+        }
+      }
+    },
+    "localValidationExceptionApproval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "summary", "recordedAt"],
+      "properties": {
+        "source": { "enum": ["operator-message", "task-state", "trace", "kanban"] },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "recordedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "localValidationExceptionEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "path", "summary"],
+      "properties": {
+        "kind": { "enum": ["focused-repeat", "diagnostic-log", "tool-selection-proof"] },
+        "path": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 4096 }
       }
     },
     "localCheckDefinition": {

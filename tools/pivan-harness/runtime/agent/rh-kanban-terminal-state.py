@@ -1026,12 +1026,17 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     local_delivery_reasons = []
     repairing_local_failure = False
     if kanban_obj.get("schemaVersion") == 2:
-        from local_validation import delivery_reasons
+        from local_validation import accepted_exceptions, delivery_reasons
         try:
-            local_delivery_reasons = delivery_reasons(kanban_obj, kanban_path.parent)
+            local_delivery_reasons = delivery_reasons(kanban_obj, kanban_path.parent, scope="merge-close")
             repairing_local_failure = run_state_norm == "running" and bool(local_delivery_reasons)
             for reason in local_delivery_reasons:
                 findings.append(Finding("warn" if repairing_local_failure else "failed", "Local delivery gate: " + reason))
+            for item in accepted_exceptions(kanban_obj, scope="merge-close"):
+                exception = item["exception"]
+                findings.append(Finding("warn", "Local final validation exception: "
+                                        f"{exception['repository']}/{exception['requirementId']} "
+                                        "is operator-approved excepted, not passed"))
         except ValueError as error:
             findings.append(Finding("failed", "Local evidence invalid: " + str(error)))
     async_pending_checks_allowed = local_ci_sufficient_async_pending_allowed(

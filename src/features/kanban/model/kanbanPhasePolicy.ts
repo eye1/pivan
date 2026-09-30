@@ -11,13 +11,23 @@ function localValidationProjection(
   const pending: string[] = [];
   const passed: string[] = [];
   const kinds = new Set(journal.requirements.map((item) => item.kind));
+  const exceptionFor = (checkId: string, observationId: string | undefined) =>
+    journal.exceptions?.find(
+      (item) =>
+        item.requirementId === checkId &&
+        item.failedObservation === observationId &&
+        item.allowedScopes.includes("merge-close"),
+    );
   for (const kind of ["final-validation", "smoke"] as const) {
     if (!kinds.has(kind)) pending.push(`${kind} not recorded`);
   }
   for (const check of journal.requirements) {
     const observation = latest.get(check.id);
-    if (!observation || observation.outcome !== "passed")
-      pending.push(`${check.id}: ${observation?.outcome ?? "missing"}`);
+    const exception = exceptionFor(check.id, observation?.requestId);
+    if (!observation) pending.push(`${check.id}: missing`);
+    else if (observation.outcome !== "passed" && exception)
+      passed.push(`${check.id}: operator-approved exception (not passed)`);
+    else if (observation.outcome !== "passed") pending.push(`${check.id}: ${observation.outcome}`);
     else if (observation.failureGeneration !== generation)
       pending.push(`${check.id}: predates newer failure`);
     else if (
@@ -33,11 +43,13 @@ function localValidationProjection(
     journal.legacyFailure &&
     !journal.requirements.some((check) => {
       const result = latest.get(check.id);
+      const exception = exceptionFor(check.id, result?.requestId);
       return (
         check.kind === "final-validation" &&
-        result?.outcome === "passed" &&
+        result !== undefined &&
         result.failureGeneration === generation &&
-        result.supersedesLegacy === journal.legacyFailure
+        result.supersedesLegacy === journal.legacyFailure &&
+        (result.outcome === "passed" || exception !== undefined)
       );
     })
   )

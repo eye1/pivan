@@ -222,6 +222,8 @@ This is documented caller control flow, not an executing checker API or an autom
 
 Failure/interruption stays failed/incomplete until the complete required final profile passes on the final synchronized head. Content changes require fresh final evidence; focused success, lower coverage, stale passes, retry exhaustion and modified expectations are never substitutes. A stack dump alone never classifies the failure. Known failed hosted checks/guardrails still block merge/close; local recovery adds no hosted rerun, deploy, release or lifecycle authority.
 
+A narrow structured exception exists only for deterministic source-unrelated validation-environment/tooling failures after explicit operator approval to avoid another full rerun. The exception must cite the failed/incomplete final-validation observation, the same clean repository revision, focused repeat evidence covering the failed checks, tool-selection proof, approval provenance and its allowed scope (`publication` and/or `merge-close`). Helpers may then report final validation as operator-approved excepted/waived for that scope, never passed; all smoke, PR, hosted-failure, protection, deploy/release, source-cleanliness and human gates remain. After recording a valid exception, do not keep asking the same full-rerun-versus-stop question; continue to the next supported delivery step or report the exact remaining non-validation blocker.
+
 Useful targeted local commands from the repo root:
 
 ```bash
@@ -346,7 +348,7 @@ The PR body should include:
 
 - Pivan task backlink section;
 - changed-file summary and intent;
-- validation commands/results;
+- validation commands/results, using explicit `operator-approved final validation exception` wording when a scoped local-validation exception is used and never calling that failed final run passed;
 - smoke evidence and screenshot/asset links or not-applicable rationale;
 - release-note fragment or not-required rationale;
 - CI/check state and unresolved gates.

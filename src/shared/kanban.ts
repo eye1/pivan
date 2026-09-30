@@ -220,11 +220,34 @@ export type LocalCheckObservation = {
   supersedesLegacy: string | null;
 };
 
+export type LocalValidationException = {
+  version: 1;
+  id: string;
+  kind: "operator-approved-final-validation-exception";
+  repository: string;
+  requirementId: string;
+  revision: string;
+  reason: "deterministic-validation-environment-failure";
+  failedObservation: string;
+  operatorApproval: {
+    source: "operator-message" | "task-state" | "trace" | "kanban";
+    summary: string;
+    recordedAt: string;
+  };
+  supportingEvidence: Array<{
+    kind: "focused-repeat" | "diagnostic-log" | "tool-selection-proof";
+    path: string;
+    summary: string;
+  }>;
+  allowedScopes: Array<"publication" | "merge-close">;
+};
+
 export type LocalValidation = {
   version: 1;
   legacyFailure: string | null;
   requirements: LocalCheckDefinition[];
   observations: LocalCheckObservation[];
+  exceptions?: LocalValidationException[];
 };
 
 export type KanbanMetadata = {
