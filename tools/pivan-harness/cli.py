@@ -164,6 +164,10 @@ def command_argv(path: Path, args: list[str]) -> list[str]:
     return [str(path), *args]
 
 
+def is_command_help(args: list[str]) -> bool:
+    return any(value in {"-h", "--help"} for value in args)
+
+
 def python_version() -> str:
     return ".".join(str(part) for part in sys.version_info[:3])
 
@@ -238,8 +242,12 @@ def main(argv: list[str] | None = None) -> int:
         if not relative:
             raise SystemExit(f"{CLI_NAME}: unknown command: {command}\n\n{usage()}")
 
-    workspace = resolve_workspace(explicit_workspace)
     path = runtime_path(relative)
+    if is_command_help(args):
+        completed = subprocess.run(command_argv(path, args), check=False)
+        return completed.returncode
+
+    workspace = resolve_workspace(explicit_workspace)
     # Task operations must not silently process a subset of an unmigrated workspace.
     # Identity-independent diagnostics remain available for incompatible workspaces.
     identity_independent = {

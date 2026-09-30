@@ -46,6 +46,7 @@ pivan-harness checklist verify epics/E0007-task/T0001-task/checklist.md
 pivan-harness trace append epics/E0007-task/T0001-task/trace.md --bullet "Recorded validation."
 pivan-harness create-epic ai-training --title "AI Training" --kind initiative --goal-file /tmp/goal.md --why-file /tmp/why.md --scope-file /tmp/scope.md --json
 pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0001-task
+pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0001-task --repo pivan-workspace --repo-path /absolute/primary/workspace
 pivan-harness task-worktree --repo km-payment --branch task/T0001-change
 pivan-harness worktree-audit --migration-plan
 pivan-harness validate-harness --scope E0007-task
@@ -76,6 +77,10 @@ without changing the raw fraction. Legacy Progress metadata is ignored, never re
 or repaired. Authors maintain status/work items, not percentages or milestone weights.
 Even 100% does not authorize task close. The command never updates task state. Invalid
 or unreadable inputs emit failure diagnostics without the success summary.
+
+## Task source aliases
+
+`task-source-setup <task>` creates the task-owned `tmp/<epic>/<task>/source-worktree` and `source-worktrees/<repo>` aliases consumed by `task-check`. Catalog repositories continue to use `--repo <name>` or the single repo in `repos.md`. Workspace-repository tasks whose primary checkout is intentionally outside the catalog can pass `--repo-path <absolute-primary-checkout>`; pair it with `--repo <name>` when the path basename is not the desired `task-check --repository <name>` identifier. `--allow-dirty-primary` only forwards the existing task-worktree exception after the primary checkout dirt has been classified as explained and unrelated.
 
 ## Task PR selection and remote-CI outcomes
 

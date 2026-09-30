@@ -28,15 +28,20 @@ def fake_worktree_helper(path: Path) -> Path:
         """#!/usr/bin/env bash
 set -eu
 repo=""
+repo_path=""
 task=""
 branch=""
 base="origin/main"
+allow_dirty=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --repo) repo="$2"; shift ;;
+    --repo-path) repo_path="$2"; shift ;;
     --task) task="$2"; shift ;;
     --branch) branch="$2"; shift ;;
     --base) base="$2"; shift ;;
+    --harness-root) shift ;;
+    --allow-dirty-primary) allow_dirty=1 ;;
   esac
   shift
 done
@@ -49,7 +54,14 @@ printf '%s\n' "  Branch:        $branch"
 printf '%s\n' "  Base:          $base (abc1234)"
 printf '%s\n' "  Worktree:      $FAKE_WORKTREE_PATH"
 printf '%s\n' "  HEAD:          abc1234"
-printf '%s\n' "repo=$repo task=$task branch=$branch base=$base" > "$FAKE_ARGS_PATH"
+printf '%s' "repo=$repo task=$task branch=$branch base=$base" > "$FAKE_ARGS_PATH"
+if [ -n "$repo_path" ]; then
+  printf ' repo_path=%s' "$repo_path" >> "$FAKE_ARGS_PATH"
+fi
+if [ "$allow_dirty" -eq 1 ]; then
+  printf ' allow_dirty_primary=yes' >> "$FAKE_ARGS_PATH"
+fi
+printf '\n' >> "$FAKE_ARGS_PATH"
 """,
         encoding="utf-8",
     )
@@ -186,6 +198,57 @@ def test_task_source_setup_is_idempotent_for_existing_alias_and_preserves_prs(tm
     trace = task.joinpath("trace.md").read_text(encoding="utf-8")
     assert f"root scratch default alias {ws}/tmp/E0005/T0825/source-worktree reused existing alias" in trace
     assert f"named alias {ws}/tmp/E0005/T0825/source-worktrees/pivan created alias" in trace
+
+
+def test_task_source_setup_accepts_explicit_repo_path_and_creates_task_check_alias(tmp_path: Path):
+    ws, task = workspace(
+        tmp_path / "workspace",
+        repos_md="# Repo catalog intentionally lacks a Repo row\n",
+    )
+    write_kanban(task)
+    primary = tmp_path / "primary checkout" / "pivan-workspace"
+    worktree = tmp_path / "workspace worktree"
+    args_path = tmp_path / "fake-args.txt"
+    env = os.environ.copy()
+    env.update(
+        {
+            "PIVAN_TASK_WORKTREE_HELPER": str(fake_worktree_helper(tmp_path)),
+            "FAKE_WORKTREE_PATH": str(worktree),
+            "FAKE_ARGS_PATH": str(args_path),
+        }
+    )
+
+    result = run_setup(
+        ws,
+        task,
+        env,
+        "--repo-path",
+        str(primary),
+        "--branch",
+        "task/T0825-workspace",
+        "--allow-dirty-primary",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "Repository: pivan-workspace" in result.stdout
+    assert (ws / "tmp/E0005/T0825" / "source-worktrees" / "pivan-workspace").resolve(strict=True) == worktree.resolve(strict=True)
+    assert args_path.read_text(encoding="utf-8").strip() == (
+        "repo=pivan-workspace task= branch=task/T0825-workspace base=origin/main "
+        f"repo_path={primary} allow_dirty_primary=yes"
+    )
+    kanban = json.loads(task.joinpath("kanban.json").read_text(encoding="utf-8"))
+    assert kanban["repositories"] == [
+        {
+            "name": "pivan-workspace",
+            "baseBranch": "origin/main",
+            "featureBranch": "task/T0825-workspace",
+            "deployTarget": None,
+            "pullRequests": [],
+        }
+    ]
+    trace = task.joinpath("trace.md").read_text(encoding="utf-8")
+    assert "Source setup resolved repo pivan-workspace" in trace
+    assert f"named alias {ws}/tmp/E0005/T0825/source-worktrees/pivan-workspace created alias" in trace
 
 
 def test_task_source_setup_adds_named_alias_without_repointing_existing_default_alias(tmp_path: Path):
