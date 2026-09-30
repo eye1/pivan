@@ -3,6 +3,7 @@ import { useStore } from "react-redux";
 import type { RootState } from "../../../store/store";
 import { PiSessionSelectionContext } from "../../session-launch/hooks/usePiSessionShell";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
+import { isProposedTask, proposedTaskApprovalControlLabel } from "../../../shared/taskCreation";
 import type { StartDispatcherHandler } from "./kanbanBoardUi";
 import type { KanbanCard } from "../model/kanbanBoard";
 import { deriveKanbanSessionTraceability } from "../model/kanbanScheduler";
@@ -144,6 +145,7 @@ export function KanbanCardView({
   selected,
   onShowDetails,
   onStartDispatcher,
+  onProposedTaskApproval,
   liveCockpitSessionIds,
   localResumeSessionPath,
   ciMonitorRecord,
@@ -153,6 +155,7 @@ export function KanbanCardView({
   selected: boolean;
   onShowDetails: (card: KanbanCard) => void;
   onStartDispatcher?: StartDispatcherHandler;
+  onProposedTaskApproval?: (task: KanbanCard["task"]) => void;
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
@@ -161,6 +164,8 @@ export function KanbanCardView({
   const metadata = card.metadata;
   const workflowEligibility = deriveStartWorkflowEligibility(task);
   const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
+  const proposedTask = isProposedTask(task);
+  const canReviewProposal = Boolean(proposedTask && onProposedTaskApproval);
   const canStartTask = Boolean(
     onStartDispatcher &&
     ((!metadata && workflowEligibility.eligible) ||
@@ -226,6 +231,16 @@ export function KanbanCardView({
           >
             Details
           </button>
+          {canReviewProposal ? (
+            <button
+              type="button"
+              className="secondary-button compact-button active-toggle"
+              title="Start a proposal approval session; this does not approve or start implementation."
+              onClick={() => onProposedTaskApproval?.(task)}
+            >
+              {proposedTaskApprovalControlLabel()}
+            </button>
+          ) : null}
           {canStartTask ? (
             <button
               type="button"
