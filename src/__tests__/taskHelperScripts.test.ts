@@ -22,17 +22,7 @@ const genericWorktreeScript = resolve(
 const smokeAssetsScript = resolve(repoRoot, "scripts/pr_smoke_assets.sh");
 const smokeAssetsRetentionScript = resolve(repoRoot, "scripts/pr_smoke_assets_retention.py");
 
-const pivanRootEnvKeys = [
-  "BASH_ENV",
-  "ENV",
-  "PIVAN_WORKSPACE_ROOT",
-  "PIVAN_WORKTREE_ROOT",
-  "PIVAN_REPOSITORIES_ROOT",
-  "PIVAN_TASK_PATH",
-  "PIVAN_TASK_SCRATCH",
-  "PIVAN_SOURCE_REPO",
-  "PIVAN_SOURCE_WORKTREE",
-] as const;
+const shellRoutingEnvKeys = ["BASH_ENV", "ENV"] as const;
 
 function tempHarness(prefix: string) {
   return mkdtempSync(resolve(tmpdir(), prefix));
@@ -40,7 +30,12 @@ function tempHarness(prefix: string) {
 
 function isolatedFixtureEnv(overrides: NodeJS.ProcessEnv = {}) {
   const env = { ...process.env };
-  for (const key of pivanRootEnvKeys) {
+  for (const key of Object.keys(env)) {
+    if (key.startsWith("PIVAN_")) {
+      delete env[key];
+    }
+  }
+  for (const key of shellRoutingEnvKeys) {
     delete env[key];
   }
   return { ...env, ...overrides };
