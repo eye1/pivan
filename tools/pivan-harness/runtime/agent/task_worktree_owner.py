@@ -24,12 +24,19 @@ def git(path, *args):
     return result.stdout.strip()
 
 
+def git_path(path, *args):
+    output = git(path, *args).splitlines()
+    if not output:
+        raise ValueError("Git ownership probe returned no path")
+    return output[-1]
+
+
 def registration(worktree):
     worktree = Path(worktree)
     if worktree.is_symlink() or not (worktree / ".git").is_file() or (worktree / ".git").is_symlink():
         raise ValueError("not a physical linked worktree")
-    admin = Path(git(worktree, "rev-parse", "--absolute-git-dir"))
-    common = Path(git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    admin = Path(git_path(worktree, "rev-parse", "--absolute-git-dir"))
+    common = Path(git_path(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     if admin.is_symlink() or not admin.parent.samefile(common / "worktrees"):
         raise ValueError("worktree is not in the repository registration directory")
     registered = Path((admin / "gitdir").read_text().strip())
