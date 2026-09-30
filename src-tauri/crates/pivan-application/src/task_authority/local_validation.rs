@@ -12,9 +12,7 @@ pub fn validate_repair(metadata: &Value, status: &str) -> Result<(), String> {
     }
     let scheduler = &metadata["scheduler"];
     if scheduler["runState"] != "running" && !legacy_local_failure(metadata) {
-        return Err(
-            "Repair cannot resolve stopped execution, human gates or unknown failure".into(),
-        );
+        return Err(repair_route_guidance(metadata, status));
     }
     // These are independent unresolved execution/security/hosted gates. Local
     // outcomes live in localValidation, never hidden by editing guardrail status.
@@ -26,6 +24,42 @@ pub fn validate_repair(metadata: &Value, status: &str) -> Result<(), String> {
         validation.validate()?;
     }
     Ok(())
+}
+
+fn task_shape(metadata: &Value, status: &str) -> String {
+    let lane = metadata["currentLane"].as_str().unwrap_or("unknown");
+    let substate = metadata["substate"].as_str().unwrap_or("unknown");
+    let run_state = metadata["scheduler"]["runState"]
+        .as_str()
+        .unwrap_or("unknown");
+    format!("status={status}, lane={lane}, substate={substate}, runState={run_state}")
+}
+
+fn repair_route_guidance(metadata: &Value, status: &str) -> String {
+    let scheduler = &metadata["scheduler"];
+    let lane = metadata["currentLane"].as_str();
+    let substate = metadata["substate"].as_str();
+    let run_state = scheduler["runState"].as_str().unwrap_or("unknown");
+    let route = if lane == Some("Review/PR")
+        && substate == Some("Needs operator")
+        && run_state == "needs-operator"
+    {
+        "this is an operator gate; after explicit operator resolution in the same live conversation, use task-continue, not task-recover"
+    } else if run_state == "running" {
+        "the worker is already running; use task-check for required local evidence, then checkpoint normally"
+    } else if run_state == "failed" && substate == Some("Validation failed") {
+        "only exact-owner legacy Validation failed or native required-check evidence can be repaired; use task-check/task-recover for that recorded local failure, otherwise stop on the real gate"
+    } else if matches!(run_state, "succeeded" | "cancelled" | "blocked")
+        || status != "🟡 In progress"
+    {
+        "terminal, cancelled or blocked tasks cannot use same-worker local repair; resolve lifecycle state or normal Resume only when the worker is disconnected and unfinished"
+    } else {
+        "inspect retained native evidence; disconnected unfinished tasks use normal Resume, while failed guardrails/CI or unknown failures are not same-worker repair cases"
+    };
+    format!(
+        "Repair cannot resolve stopped execution, human gates or unknown failure. Current task state: {}. Next route: {route}.",
+        task_shape(metadata, status)
+    )
 }
 
 pub fn legacy_local_failure(metadata: &Value) -> bool {

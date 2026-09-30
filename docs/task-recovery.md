@@ -32,6 +32,13 @@ release/production mutation as a check. Subsequent runs may use only
 The model owns semantic sufficiency and task/repo policy; native exit status does
 not prove that an incorrectly chosen command is an adequate test.
 
+Requirement IDs are immutable. If a repeated `task-check` changes the kind,
+repository or argv for an existing requirement, native refuses the request instead
+of pretending a different command superseded the old one. Rerun the original
+definition unchanged to replace that requirement's observation, or choose a new
+requirement ID for a genuinely different purpose. Focused diagnostics remain
+helpful for repair but cannot replace `final-validation` or `smoke` evidence.
+
 Native records an incomplete observation before execution, runs the child in the
 clean committed source worktree and retains its log under task scratch
 `recovery/check-<request-id>.log`. Only the owned child process group is cancelled;
@@ -75,9 +82,14 @@ or passing prose cannot resolve it. Remaining required smoke is still pending
 when final validation succeeds. No prelaunch contract, disconnect, duplicate Start
 or new permission turn solely for local repair is required.
 
-Unknown failure shapes and independent unresolved guards still refuse. Explicit
-human decisions use native operator-message provenance through task-continue,
-not this evidence operation. Saved HITL configuration is never cleared.
+Unknown failure shapes and independent unresolved guards still refuse. Rejections
+include the current lane/substate/run-state when available: operator-gated
+`Review/PR` + `Needs operator` tasks route to `task-continue` only after an explicit
+same-conversation operator decision; disconnected unfinished tasks route to normal
+Resume; terminal tasks, failed guardrails/CI and unknown failures stay hard stops.
+Explicit human decisions use native operator-message provenance through
+task-continue, not this evidence operation. Saved HITL configuration is never
+cleared.
 
 ## Representation and owners
 

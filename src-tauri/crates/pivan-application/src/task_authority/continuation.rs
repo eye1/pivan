@@ -12,11 +12,46 @@ pub fn validate(metadata: &Value, status: &str) -> Result<(), String> {
         || metadata["substate"] != "Needs operator"
         || scheduler["runState"] != "needs-operator"
     {
-        return Err(
-            "Continuation requires an unfinished needs-operator task in this live worker".into(),
-        );
+        return Err(continuation_route_guidance(metadata, status));
     }
     validate_remaining_gates(metadata)
+}
+
+fn task_shape(metadata: &Value, status: &str) -> String {
+    let lane = metadata["currentLane"].as_str().unwrap_or("unknown");
+    let substate = metadata["substate"].as_str().unwrap_or("unknown");
+    let run_state = metadata["scheduler"]["runState"]
+        .as_str()
+        .unwrap_or("unknown");
+    format!("status={status}, lane={lane}, substate={substate}, runState={run_state}")
+}
+
+fn continuation_route_guidance(metadata: &Value, status: &str) -> String {
+    let lane = metadata["currentLane"].as_str();
+    let substate = metadata["substate"].as_str();
+    let run_state = metadata["scheduler"]["runState"]
+        .as_str()
+        .unwrap_or("unknown");
+    let route = if lane == Some("Review/PR")
+        && substate == Some("Validation failed")
+        && run_state == "failed"
+    {
+        "this is a local validation/check failure; use task-check and supported task-recover, not task-continue"
+    } else if run_state == "running" {
+        "the worker is not waiting on an operator gate; continue normal checklist checkpoint/update flow"
+    } else if matches!(run_state, "preflight" | "launching") {
+        "the live worker is not in an operator-gated state; inspect retained start/resume outcome before retrying"
+    } else if matches!(run_state, "succeeded" | "cancelled" | "blocked")
+        || status != "🟡 In progress"
+    {
+        "terminal, cancelled or blocked tasks cannot use same-worker continuation"
+    } else {
+        "if the task is disconnected but unfinished, use normal Resume; failed guardrails/CI or unknown failures must be resolved through their real gate"
+    };
+    format!(
+        "Continuation requires an unfinished needs-operator task in this live worker. Current task state: {}. Next route: {route}.",
+        task_shape(metadata, status)
+    )
 }
 
 pub(super) fn validate_remaining_gates(metadata: &Value) -> Result<(), String> {

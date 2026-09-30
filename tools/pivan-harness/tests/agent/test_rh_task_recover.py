@@ -114,3 +114,29 @@ def test_cli_success_requires_actual_native_acknowledgment(bound, monkeypatch, r
     monkeypatch.setattr(module, "request", lambda *args, **kwargs: result)
     args = [str(task), "--requirement", "final"] if check else [str(task), "--phase", "qa", "--next-action", "Finish", "--evidence", "Native receipts"]
     assert module.main(args, check=check) == status
+
+
+def test_cli_rejection_adds_operator_gate_route_guidance(bound, capsys):
+    task, channel, binding = bound
+    binding.pop("taskRecover")
+    (channel / "start-context.json").write_text(json.dumps(binding))
+    (task / "kanban.json").write_text(json.dumps({
+        "currentLane": "Review/PR",
+        "substate": "Needs operator",
+        "scheduler": {"runState": "needs-operator"},
+    }))
+    status = module.main([str(task), "--phase", "qa", "--next-action", "Finish", "--evidence", "Native receipts"])
+    assert status == 1
+    message = json.loads(capsys.readouterr().out)["message"]
+    assert "Current task state: status=🟡 In progress, lane=Review/PR, substate=Needs operator, runState=needs-operator" in message
+    assert "use task-continue, not task-recover" in message
+
+
+def test_changed_requirement_guidance_is_actionable(bound):
+    task, _, _ = bound
+    message = module._with_route_guidance(
+        "Check definition changed for requirement 'final'", task, check=True,
+    )
+    assert "rerun the original kind/repository/argv" in message
+    assert "new requirement ID" in message
+    assert "focused diagnostics cannot replace final-validation or smoke" in message
