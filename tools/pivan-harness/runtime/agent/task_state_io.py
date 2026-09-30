@@ -11,7 +11,7 @@ import tempfile
 
 
 @contextmanager
-def task_writer(task: Path):
+def task_writer(task: Path, *, allow_incomplete=False):
     fd = os.open(task, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         try:
@@ -23,7 +23,7 @@ def task_writer(task: Path):
             raise ValueError("Task directory identity changed; reread before retrying")
         if task.parent.parent.name == "epics":
             recovery = task.parents[2] / "tmp" / task.parent.name[:5] / task.name[:5] / "checkpoint-incomplete.json"
-            if recovery.exists():
+            if recovery.exists() and not allow_incomplete:
                 raise ValueError(f"Incomplete checkpoint: inspect/reconcile {recovery} before writing task state")
         yield
     finally:

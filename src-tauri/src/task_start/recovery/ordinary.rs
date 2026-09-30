@@ -242,6 +242,11 @@ impl Channel {
         lease.record_write(&workspace, &task.join("kanban.json"))?;
         let snapshot = self.recovery_snapshot()?;
         let request = self.recovery_request(id, "recover", &snapshot)?;
+        let metadata: Value =
+            serde_json::from_str(&snapshot.metadata).map_err(|e| e.to_string())?;
+        if metadata["schemaVersion"] == 3 {
+            return Err("Schema-v3 phase bookkeeping uses task-state checkpoint; task-recover is a legacy adapter, not phase authority".into());
+        }
         if request.requirement.is_some()
             || request.check.is_some()
             || request.report.is_some()

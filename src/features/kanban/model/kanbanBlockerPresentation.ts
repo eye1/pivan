@@ -56,7 +56,9 @@ export function deriveKanbanLaneExplanation(card: KanbanCard) {
       ? `Latest recorded transition${matchingTransition.at ? ` (${matchingTransition.at})` : ""}: ${matchingTransition.fromLane ?? "unknown lane"} → ${matchingTransition.toLane}. Reported reason: ${matchingTransition.reason ?? "unavailable"}. Actor is not recorded; this entry does not establish permission.`
       : "Transition cause and actor are unavailable for this projection. Historical transitions and handoff text are reported evidence, not proof of the current lane's cause or permission.",
     rules:
-      "Agents declare phases through explicit checkpoints; lifecycle settlement can override them. Progress does not move cards, and tasks need not pass through every lane. Start/Resume and safety gates are evaluated separately.",
+      metadata?.schemaVersion === 3
+        ? `Agents explicitly declare/reaffirm phases. Last declaration: ${metadata.phaseDeclaredAt ?? "not yet declared"}. Worker settlement, CI and Resume preserve the declared phase; canonical Done/Cancelled status controls terminal display. Progress never moves cards; gates remain independent.`
+        : "Agents declare phases through explicit checkpoints; lifecycle settlement can override them. Progress does not move cards, and tasks need not pass through every lane. Start/Resume and safety gates are evaluated separately.",
   };
 }
 
@@ -145,7 +147,9 @@ function addRecordedGates(
     )
   ) {
     presentation.actionableBlockers.push(
-      `Recorded execution hold: ${run ?? "execution state unavailable"}${metadata.substate ? ` (substate: ${metadata.substate})` : ""}. Inspect the handoff, outcome and evidence for the cause and required resolution; the lane alone does not identify it.`,
+      metadata.schemaVersion === 3
+        ? `Recorded work condition: ${metadata.substate}. Worker outcome: ${run ?? "unavailable"}. These are independent facts; inspect the underlying gate/evidence, not the lane, before acting.`
+        : `Recorded execution hold: ${run ?? "execution state unavailable"}${metadata.substate ? ` (substate: ${metadata.substate})` : ""}. Inspect the handoff, outcome and evidence for the cause and required resolution; the lane alone does not identify it.`,
     );
   }
   const gates = metadata.hitlGates;

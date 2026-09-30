@@ -262,6 +262,45 @@ fn pending_check_requests_include_bound_task_path_for_setup_guidance() {
 // These controls reproduced both incident traps on the pre-refactor source.
 // Real children, native ownership, helper checkpoints and failure history remain.
 #[test]
+fn explicit_profile_real_checks_and_helper_checkpoint_preserve_phase_and_native_owner() {
+    let mut f = Fixture::with_contract(false);
+    f.change(|value| {
+        value["schemaVersion"] = json!(3);
+        value["phaseDeclaredAt"] = json!("2026-09-30T10:00:00Z");
+        value["currentLane"] = json!("QA");
+        value["substate"] = json!("Working");
+        value["localValidation"] =
+            serde_json::to_value(pivan_domain::task::local_validation::LocalValidation::default())
+                .unwrap();
+    });
+    // This is a disposable predeclared compatible profile, not live adoption.
+    f.channel.recovery.validation = Some(Default::default());
+    let before = read(&f.task.join("kanban.json")).unwrap();
+    assert_eq!(f.check("final")["passed"], false);
+    let after = read(&f.task.join("kanban.json")).unwrap();
+    for field in [
+        "currentLane",
+        "substate",
+        "phaseDeclaredAt",
+        "scheduler",
+        "hitlGates",
+    ] {
+        assert_eq!(after[field], before[field], "{field}");
+    }
+    assert!(f.checkpoint().status.success());
+    let checkpoint = read(&f.task.join("kanban.json")).unwrap();
+    assert_eq!(checkpoint["currentLane"], "Review/PR");
+    assert_eq!(checkpoint["substate"], "Working");
+    assert_eq!(checkpoint["localValidation"], after["localValidation"]);
+    assert_eq!(checkpoint["scheduler"], before["scheduler"]);
+    let id = f.request(None);
+    let bytes = fs::read(f.task.join("kanban.json")).unwrap();
+    assert_eq!(f.recover(&id)["status"], "rejected");
+    assert_eq!(fs::read(f.task.join("kanban.json")).unwrap(), bytes);
+    assert!(f.channel.attempts.is_empty());
+}
+
+#[test]
 fn ordinary_no_contract_failure_keeps_same_worker_repair_capable() {
     let mut f = Fixture::with_contract(false);
     let output = Command::new("/bin/sh")

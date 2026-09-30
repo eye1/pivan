@@ -166,8 +166,12 @@ function assertSucceededTerminalHandoffPrEvidence(request: EffectiveSchedulerReq
 
 export function assertKanbanFinalizationState(kanbanContent: string) {
   const metadata = parseKanbanJsonContent(kanbanContent);
-  if (!metadata) throw new Error("Scheduler Kanban content must match schemaVersion 1.");
-  if (metadata.scheduler?.runState !== "succeeded") return;
+  if (!metadata) {
+    throw new Error(
+      "Scheduler metadata requires supported schema/evidence/freshness (versions 1, 2, 3).",
+    );
+  }
+  if (metadata.schemaVersion === 3 || metadata.scheduler?.runState !== "succeeded") return;
 
   const lane = metadata.currentLane;
   const substate = metadata.substate;
@@ -350,7 +354,10 @@ export function buildKanbanSchedulerFiles({
   if (!normalizeSingleLine(request.resumePrompt)) throw new Error("Resume prompt is required.");
   if (!normalizeSingleLine(request.traceSummary)) throw new Error("Trace summary is required.");
 
-  const effectiveRequest = effectiveSchedulerRequest(request);
+  const metadata = ensureKanbanMetadata(task, existingKanbanContent, timestamp);
+  const explicitProfile = metadata.schemaVersion === 3;
+  // V3 records physical outcomes verbatim; prose cannot infer phase or worker state.
+  const effectiveRequest = explicitProfile ? request : effectiveSchedulerRequest(request);
   if (
     effectiveRequest.implementationStartedAt !== undefined &&
     effectiveRequest.runState === "running" &&
@@ -359,17 +366,25 @@ export function buildKanbanSchedulerFiles({
     throw new Error("Implementation-start invariant requires a valid timestamp with timezone.");
   }
   assertSucceededTerminalHandoffPrEvidence(effectiveRequest);
-  const metadata = ensureKanbanMetadata(task, existingKanbanContent, timestamp);
-  const resumePhase = resumesSavedPhase(metadata, effectiveRequest, intent);
-  const preservePhase = resumePhase || preservesRunningPhase(metadata, effectiveRequest);
+  const resumePhase = !explicitProfile && resumesSavedPhase(metadata, effectiveRequest, intent);
+  const preservePhase =
+    explicitProfile || resumePhase || preservesRunningPhase(metadata, effectiveRequest);
   const previousStarted = metadata.scheduler?.started;
-  metadata.modeType = "Dispatcher-managed";
-  metadata.autonomyLevel = "A3";
-  metadata.ownerSession = null;
+  const explicitLaunch =
+    intent !== "resume" &&
+    effectiveRequest.runState === "running" &&
+    Boolean(effectiveRequest.implementationStartedAt);
+  const initializePhase = explicitProfile && explicitLaunch && metadata.phaseDeclaredAt === null;
+  // V3 observations cannot replay stale worker policy or overwrite checkpoint
+  // explanations. Only a real explicit Start supplies launch policy.
+  if (!explicitProfile || explicitLaunch) {
+    metadata.modeType = "Dispatcher-managed";
+    metadata.autonomyLevel = "A3";
+    metadata.ownerSession = null;
+    metadata.hitlGates = normalizedHitlGates(effectiveRequest.hitlGates ?? metadata.hitlGates);
+    if (intent !== "resume") applyPolicyExceptionFields(metadata, task);
+  }
   metadata.lastUpdated = toKanbanTimestamp(timestamp);
-  metadata.hitlGates = normalizedHitlGates(effectiveRequest.hitlGates ?? metadata.hitlGates);
-  // Resume continues authoritative disk policy, not a possibly stale card projection.
-  if (intent !== "resume") applyPolicyExceptionFields(metadata, task);
   if (effectiveRequest.implementationStartedAt && effectiveRequest.runState === "running") {
     const first =
       metadata.implementationStartedAt ??
@@ -393,8 +408,10 @@ export function buildKanbanSchedulerFiles({
   if (
     effectiveRequest.implementationStartedAt &&
     effectiveRequest.runState === "running" &&
-    (metadata.scheduler?.runState !== "running" ||
-      metadata.scheduler?.runId !== effectiveRequest.runId)
+    (explicitProfile
+      ? initializePhase
+      : metadata.scheduler?.runState !== "running" ||
+        metadata.scheduler?.runId !== effectiveRequest.runId)
   ) {
     metadata.transitions.push({
       at: toKanbanTimestamp(effectiveRequest.implementationStartedAt),
@@ -425,16 +442,25 @@ export function buildKanbanSchedulerFiles({
     stopReason: normalizeSingleLine(effectiveRequest.stopReason) || null,
     lastOutcome: effectiveRequest.lastOutcome ?? null,
   };
-  if (resumePhase) {
+  if (explicitProfile) {
+    if (initializePhase) {
+      metadata.currentLane = "Coding";
+      metadata.substate = "Working";
+      metadata.phaseDeclaredAt = toKanbanTimestamp(effectiveRequest.implementationStartedAt!);
+    }
+  } else if (resumePhase) {
     // Running describes session lifecycle, not validation, PR existence or merge permission.
     metadata.substate = "Running";
   } else if (!preservePhase) {
     metadata.currentLane = laneForRunState(effectiveRequest.runState);
     metadata.substate = substateForRunState(effectiveRequest);
   }
-  metadata.handoffNextAction = effectiveRequest.nextAction;
-  metadata.handoffResumePrompt = effectiveRequest.resumePrompt;
-  metadata.handoffEvidence = effectiveRequest.evidence || `Scheduler run ${effectiveRequest.runId}`;
+  if (!explicitProfile || explicitLaunch) {
+    metadata.handoffNextAction = effectiveRequest.nextAction;
+    metadata.handoffResumePrompt = effectiveRequest.resumePrompt;
+    metadata.handoffEvidence =
+      effectiveRequest.evidence || `Scheduler run ${effectiveRequest.runId}`;
+  }
 
   if (["needs-operator", "failed", "timeout", "blocked"].includes(effectiveRequest.runState)) {
     const evidence = effectiveRequest.evidence || `Scheduler run ${effectiveRequest.runId}`;
@@ -445,8 +471,9 @@ export function buildKanbanSchedulerFiles({
       expected: "Dispatcher completes within allowed actions or stops at an operator gate.",
       repro: "Review the linked Pi RPC session and trace checkpoint.",
       evidence,
-      returnCriteria:
-        "Resolve the exact operator gate in the linked conversation. A compatible live worker may use native task-continue; a disconnected worker uses Resume. Remaining gates still apply; never start a duplicate worker.",
+      returnCriteria: explicitProfile
+        ? "Inspect the recorded worker outcome and underlying gate for this task; phase recording needs no recovery ceremony. Actual Stop/Resume and explicit operator continuation remain native operations. Never start a duplicate worker."
+        : "Resolve the exact operator gate in the linked conversation. A compatible live worker may use native task-continue; a disconnected worker uses Resume. Remaining gates still apply; never start a duplicate worker.",
     };
   }
 

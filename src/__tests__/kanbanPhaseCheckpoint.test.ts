@@ -35,6 +35,121 @@ function build(
 }
 
 describe("explicit phase writer/board contract", () => {
+  it.each(["running", "failed", "blocked", "needs-operator", "succeeded"] as const)(
+    "v3 worker %s preserves declared QA, condition and freshness",
+    (runState) => {
+      const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
+      metadata.schemaVersion = 3;
+      metadata.phaseDeclaredAt = "2026-09-27T09:00:00Z";
+      metadata.localValidation = {
+        version: 1,
+        legacyFailure: null,
+        requirements: [],
+        observations: [],
+      };
+      metadata.currentLane = "QA";
+      metadata.substate = "Blocked";
+      metadata.scheduler!.started = "2026-09-27T08:00:00Z";
+      metadata.modeType = "Retained mode";
+      metadata.autonomyLevel = "A1";
+      metadata.ownerSession = "retained-owner";
+      metadata.allowedActions = ["Inspect"];
+      metadata.forbiddenActions = ["No merge"];
+      metadata.stopConditions = ["Operator gate"];
+      metadata.hitlGates = { qaManualSmoke: true, reviewPr: true, deployRelease: true };
+      metadata.handoffNextAction = "Repair current failed check";
+      metadata.handoffEvidence = "Real failure remains unresolved";
+      const next = parseKanbanJsonContent(
+        build(JSON.stringify(metadata), {
+          runState,
+          evidence: "PR: N/A — fixture only",
+          hitlGates: {
+            qaManualSmoke: false,
+            reviewPr: false,
+            deployRelease: false,
+          },
+        }).kanbanContent,
+      )!;
+      expect(next.currentLane).toBe("QA");
+      expect(next.substate).toBe("Blocked");
+      expect(next.phaseDeclaredAt).toBe(metadata.phaseDeclaredAt);
+      expect(next.transitions).toEqual(metadata.transitions);
+      expect(next.scheduler?.started).toBe(metadata.scheduler?.started);
+      expect(next.localValidation).toEqual(metadata.localValidation);
+      for (const field of [
+        "modeType",
+        "autonomyLevel",
+        "ownerSession",
+        "allowedActions",
+        "forbiddenActions",
+        "stopConditions",
+        "hitlGates",
+        "handoffNextAction",
+        "handoffResumePrompt",
+        "handoffEvidence",
+      ] as const) {
+        expect(next[field]).toEqual(metadata[field]);
+      }
+      expect(phaseDiagnostic(next)).toBeNull();
+      expect(localValidationSummary(next)).toContain("Connection is shown separately");
+      expect(localValidationSummary(next)).not.toContain("execution is separately stopped");
+      const [card] = deriveKanbanCards([
+        makeEpicSummary({
+          tasks: [
+            makeTaskSummary({
+              statusText: "🟡 In progress",
+              progressPercent: 100,
+              kanban: next,
+            }),
+          ],
+        }),
+      ]);
+      expect(card?.laneId).toBe("qa");
+    },
+  );
+
+  it("v3 Resume preserves condition; Start initializes the phase once", () => {
+    const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
+    metadata.schemaVersion = 3;
+    metadata.phaseDeclaredAt = null;
+    metadata.localValidation = {
+      version: 1,
+      legacyFailure: null,
+      requirements: [],
+      observations: [],
+    };
+    metadata.currentLane = "Intake";
+    metadata.substate = "Ready";
+    const started = parseKanbanJsonContent(
+      build(JSON.stringify(metadata), {
+        implementationStartedAt: "2026-09-27T10:00:00Z",
+      }).kanbanContent,
+    )!;
+    expect(started.phaseDeclaredAt).toBe("2026-09-27T10:00:00Z");
+    expect(started.currentLane).toBe("Coding");
+    expect(started.substate).toBe("Working");
+    started.currentLane = "Review/PR";
+    started.substate = "Needs operator";
+    const resumed = parseKanbanJsonContent(
+      build(JSON.stringify(started), {}, "resume").kanbanContent,
+    )!;
+    expect(resumed.currentLane).toBe("Review/PR");
+    expect(resumed.substate).toBe("Needs operator");
+    expect(resumed.phaseDeclaredAt).toBe(started.phaseDeclaredAt);
+    const emptyResume = parseKanbanJsonContent(
+      build(
+        JSON.stringify(metadata),
+        {
+          implementationStartedAt: "2026-09-27T10:00:00Z",
+        },
+        "resume",
+      ).kanbanContent,
+    )!;
+    expect(emptyResume.currentLane).toBe("Intake");
+    expect(emptyResume.phaseDeclaredAt).toBeNull();
+    expect(emptyResume.transitions).toEqual(metadata.transitions);
+  });
+
   it("preserves v2 failed observations through running writes and distinguishes repair from delivery", () => {
     const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
     metadata.schemaVersion = 2;

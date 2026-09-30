@@ -55,9 +55,11 @@ function localValidationProjection(
   )
     pending.push("legacy local failure unresolved");
   const execution =
-    metadata.scheduler?.runState === "running"
-      ? "Same worker remains active for authorized repair; no new Start/Resume is implied."
-      : "Worker execution is separately stopped or gated; inspect its recorded state.";
+    metadata.schemaVersion === 3
+      ? "Connection is shown separately from the recorded worker outcome; no new Start/Resume is implied."
+      : metadata.scheduler?.runState === "running"
+        ? "Same worker remains active for authorized repair; no new Start/Resume is implied."
+        : "Worker execution is separately stopped or gated; inspect its recorded state.";
   const reports = [...latest.values()].filter((item) => item.provenance === "worker-report").length;
   return {
     blocked: pending.length > 0,
@@ -74,6 +76,7 @@ export function localValidationSummary(metadata: KanbanMetadata): string | null 
 /** Phase intent is explicit metadata; progress and narrative are never inputs. */
 export function isRunningPhase(metadata: KanbanMetadata): boolean {
   const { currentLane: lane, substate } = metadata;
+  if (metadata.schemaVersion === 3) return false; // No phase/worker tuple in v3.
   return (
     (["Coding", "QA", "Review/PR", "Integrate"].includes(lane) && substate === "Running") ||
     (lane === "Review/PR" && ["PR open", "Runner merge pending"].includes(substate ?? ""))
@@ -82,6 +85,11 @@ export function isRunningPhase(metadata: KanbanMetadata): boolean {
 
 export function phaseDiagnostic(metadata: KanbanMetadata): string | null {
   const { currentLane: lane, substate, scheduler } = metadata;
+  if (metadata.schemaVersion === 3) {
+    return ["Done", "Cancelled"].includes(lane) || substate === "Complete"
+      ? "Terminal Kanban claim conflicts with unfinished checklist; use canonical lifecycle tooling."
+      : null;
+  }
   const run = scheduler?.runState;
   const repair =
     "Reread task state and record an explicit checklist checkpoint or lifecycle transition.";

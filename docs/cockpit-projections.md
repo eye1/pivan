@@ -5,6 +5,13 @@ It does not own native admission, Pi ingestion, Git transport or task publicatio
 The only behavior correction is operator-approved rejection of pending task
 activation after the originating session is unregistered or its RPC mapping changes.
 
+T1108 adds shared Kanban/Cockpit detail fields for explicit v3 phase, work
+condition, declaration freshness, app connection and recorded worker outcome.
+The [task-state contract](task-state.md) owns semantics; this read model never
+infers phase from progress, connection or a CI result. A disconnected worker may
+retain QA/Working, and QA/Blocked may remain connected. No new Redux authority or
+navigation side effect is introduced.
+
 ## Public contracts and ownership
 
 | Responsibility                      | Source / public consumer contract                                                                                                                                     |

@@ -251,7 +251,9 @@ export type LocalValidation = {
 };
 
 export type KanbanMetadata = {
-  schemaVersion: 1 | 2;
+  schemaVersion: 1 | 2 | 3;
+  /** Explicit declaration freshness; never inferred from worker activity. */
+  phaseDeclaredAt?: string | null;
   localValidation?: LocalValidation;
   /** Workspace-relative declaration only; native consent is separate. */
   successor?: string;

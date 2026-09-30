@@ -22,7 +22,7 @@ TOP_LEVEL_FIELDS = {
     "handoffResumePrompt", "handoffEvidence", "transitions", "pushback",
     "scheduler", "warnings", "historicalExecutionEvidence",
 }
-OPTIONAL_TOP_LEVEL_FIELDS = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt", "successor", "localValidation", "operatorOverrides"}
+OPTIONAL_TOP_LEVEL_FIELDS = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt", "successor", "localValidation", "operatorOverrides", "phaseDeclaredAt"}
 ACTIVE_REPOSITORY_EXTRA_FIELDS = {
     "path", "repoPath", "worktree", "worktreePath", "baseRef", "baseRefName",
     "baseSha", "headRef", "headRefName", "headSha", "upstream",
@@ -277,16 +277,24 @@ def validate(
     if "remoteCi" in data:
         validate_remote_ci(data["remoteCi"])
 
-    if data["schemaVersion"] not in (1, 2) or isinstance(data["schemaVersion"], bool):
-        raise ValidationError("schemaVersion must be 1 or 2; coordinated app/runtime adoption required")
-    if data["schemaVersion"] == 2:
+    if data["schemaVersion"] not in (1, 2, 3) or isinstance(data["schemaVersion"], bool):
+        raise ValidationError("schemaVersion must be 1, 2 or 3; coordinated app/runtime adoption required")
+    if data["schemaVersion"] == 3:
+        if "phaseDeclaredAt" not in data:
+            raise ValidationError("schemaVersion 3 requires phaseDeclaredAt")
+        nullable_timestamp(data["phaseDeclaredAt"], "phaseDeclaredAt")
+        if data["substate"] not in {"Ready", "Working", "Blocked", "Needs operator", "Complete"}:
+            raise ValidationError("schemaVersion 3 substate must be an independent work condition")
+    elif "phaseDeclaredAt" in data:
+        raise ValidationError("phaseDeclaredAt requires schemaVersion 3; no silent migration")
+    if data["schemaVersion"] in (2, 3):
         from local_validation import validate as validate_local
         try:
             validate_local(data.get("localValidation"))
         except ValueError as error:
             raise ValidationError(str(error)) from error
     elif "localValidation" in data:
-        raise ValidationError("localValidation requires schemaVersion 2")
+        raise ValidationError("localValidation requires schemaVersion 2 or 3")
     if "operatorOverrides" in data:
         from operator_overrides import validate_overrides
         try:

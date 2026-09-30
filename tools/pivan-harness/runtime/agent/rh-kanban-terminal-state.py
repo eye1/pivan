@@ -1252,7 +1252,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         ci_failed = False
     local_delivery_reasons = []
     repairing_local_failure = False
-    if kanban_obj.get("schemaVersion") == 2 and not delivered_recovery_valid:
+    if kanban_obj.get("schemaVersion") in (2, 3) and not delivered_recovery_valid:
         from local_validation import accepted_exceptions, delivery_reasons
         try:
             local_delivery_reasons = delivery_reasons(

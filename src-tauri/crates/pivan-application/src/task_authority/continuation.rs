@@ -5,10 +5,11 @@ use serde_json::Value;
 
 pub fn validate(metadata: &Value, status: &str) -> Result<(), String> {
     let scheduler = &metadata["scheduler"];
-    if !matches!(metadata["schemaVersion"].as_u64(), Some(1 | 2))
+    let explicit_profile = metadata["schemaVersion"] == 3;
+    if !matches!(metadata["schemaVersion"].as_u64(), Some(1 | 2 | 3))
         || metadata["modeType"] != "Dispatcher-managed"
         || status != "🟡 In progress"
-        || metadata["currentLane"] != "Review/PR"
+        || (!explicit_profile && metadata["currentLane"] != "Review/PR")
         || metadata["substate"] != "Needs operator"
         || scheduler["runState"] != "needs-operator"
     {
@@ -128,18 +129,22 @@ pub fn apply(metadata: &Value, request: &ContinueRequest, at: &str) -> Result<Va
         history.push(serde_json::json!({"field":field,"value":metadata[field],"reason":"Same-worker operator gate resolution; previous outcome retained"}));
     }
     history.push(serde_json::json!({"field":"scheduler.lastOutcome","value":metadata["scheduler"]["lastOutcome"],"reason":"Same-worker operator gate resolution; previous outcome retained"}));
-    result["transitions"].as_array_mut().ok_or("Missing transition evidence array")?.push(serde_json::json!({
-        "at":at,"phase":request.phase,"fromLane":metadata["currentLane"],"toLane":lane,
-        "reason":"Native operator-authorized same-worker continuation",
-        "evidence":format!("{} (request {}; operator message {})",request.evidence,request.id,request.operator_message_id),
-        "nextAction":request.next_action
-    }));
-    result["currentLane"] = serde_json::json!(lane);
-    result["substate"] = serde_json::json!(if lane == "Review/PR" {
-        "PR open"
-    } else {
-        "Running"
-    });
+    if metadata["schemaVersion"] != 3 {
+        result["transitions"].as_array_mut().ok_or("Missing transition evidence array")?.push(serde_json::json!({
+            "at":at,"phase":request.phase,"fromLane":metadata["currentLane"],"toLane":lane,
+            "reason":"Native operator-authorized same-worker continuation",
+            "evidence":format!("{} (request {}; operator message {})",request.evidence,request.id,request.operator_message_id),
+            "nextAction":request.next_action
+        }));
+        result["currentLane"] = serde_json::json!(lane);
+        result["substate"] = serde_json::json!(if lane == "Review/PR" {
+            "PR open"
+        } else {
+            "Running"
+        });
+    }
+    // V3 continuation resolves native gate/worker facts only. The next explicit
+    // declaration, not this acknowledgment, owns phase/condition/freshness.
     result["scheduler"]["runState"] = serde_json::json!("running");
     result["scheduler"]["lastOutcome"] =
         serde_json::json!("Native operator-authorized same-worker continuation");

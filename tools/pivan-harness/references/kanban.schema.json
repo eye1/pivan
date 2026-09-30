@@ -32,7 +32,8 @@
     "historicalExecutionEvidence"
   ],
   "properties": {
-    "schemaVersion": { "enum": [1, 2] },
+    "schemaVersion": { "enum": [1, 2, 3] },
+    "phaseDeclaredAt": { "$ref": "#/$defs/nullableTimestamp" },
     "localValidation": { "$ref": "#/$defs/localValidation" },
     "operatorOverrides": {
       "type": "array",
@@ -80,9 +81,19 @@
   },
   "allOf": [
     {
-      "if": { "properties": { "schemaVersion": { "const": 2 } } },
+      "if": { "properties": { "schemaVersion": { "enum": [2, 3] } } },
       "then": { "required": ["localValidation"] },
       "else": { "not": { "required": ["localValidation"] } }
+    },
+    {
+      "if": { "properties": { "schemaVersion": { "const": 3 } } },
+      "then": {
+        "required": ["phaseDeclaredAt"],
+        "properties": {
+          "substate": { "enum": ["Ready", "Working", "Blocked", "Needs operator", "Complete"] }
+        }
+      },
+      "else": { "not": { "required": ["phaseDeclaredAt"] } }
     }
   ],
   "$defs": {
@@ -226,11 +237,24 @@
     "operatorOverride": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["schemaVersion", "id", "gate", "state", "effects", "target", "operator", "evidence", "expires", "consumedBy"],
+      "required": [
+        "schemaVersion",
+        "id",
+        "gate",
+        "state",
+        "effects",
+        "target",
+        "operator",
+        "evidence",
+        "expires",
+        "consumedBy"
+      ],
       "properties": {
         "schemaVersion": { "const": 1 },
         "id": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
-        "gate": { "enum": ["local-validation.final", "hosted-ci.failed", "live-continuation.needs-operator"] },
+        "gate": {
+          "enum": ["local-validation.final", "hosted-ci.failed", "live-continuation.needs-operator"]
+        },
         "state": { "const": "accepted" },
         "effects": {
           "type": "array",
@@ -258,7 +282,9 @@
           "additionalProperties": false,
           "required": ["provenance", "messageId", "summary", "recordedAt"],
           "properties": {
-            "provenance": { "enum": ["native-operator-message", "task-trace-explicit", "creation-contract"] },
+            "provenance": {
+              "enum": ["native-operator-message", "task-trace-explicit", "creation-contract"]
+            },
             "messageId": { "type": ["string", "null"], "pattern": "^[a-fA-F0-9]{64}$" },
             "summary": { "type": "string", "minLength": 1, "maxLength": 1000 },
             "recordedAt": { "type": "string", "format": "date-time" }
@@ -274,9 +300,15 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["mode"],
-          "properties": { "mode": { "enum": ["on-target-change", "on-consumption", "session-end"] } }
+          "properties": {
+            "mode": { "enum": ["on-target-change", "on-consumption", "session-end"] }
+          }
         },
-        "consumedBy": { "type": "array", "maxItems": 32, "items": { "type": "string", "minLength": 1, "maxLength": 4096 } }
+        "consumedBy": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "type": "string", "minLength": 1, "maxLength": 4096 }
+        }
       }
     },
     "operatorOverrideEvidence": {

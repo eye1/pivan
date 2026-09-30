@@ -1,6 +1,6 @@
-# Kanban JSON schemas v1 and v2
+# Kanban JSON schemas v1, v2 and v3
 
-The packaged [`kanban.schema.json`](kanban.schema.json) is the authoritative structural contract; resolve it with `pivan-harness docs path kanban.schema.json`. Each task stores active Kanban run state in its root `kanban.json` with `schemaVersion: 1` (legacy) or `2` (separate local evidence), rejects unknown fields, uses JSON-native null/boolean/number values, and nests branch/deploy/PR state under `repositories[]`. Existing records may omit the optional top-level `successor`, `planningSessionCostUsd` and `remoteCi` domains; `successor` is a single canonical workspace-relative `epics/E000N-slug/TNNNN-slug` path, omitted at chain end (never null), and is declaration rather than launch consent; planning cost is added only after validated guided Create task association, while remote CI is added only for eligible Kanban tasks that register asynchronous task-linked remote-CI hygiene.
+The packaged [`kanban.schema.json`](kanban.schema.json) is the authoritative structural contract; resolve it with `pivan-harness docs path kanban.schema.json`. Each task stores active Kanban run state in its root `kanban.json` with `schemaVersion: 1` (legacy), `2` (separate local evidence) or `3` (explicit phase independent of worker state), rejects unknown fields, uses JSON-native null/boolean/number values, and nests branch/deploy/PR state under `repositories[]`. Existing records may omit the optional top-level `successor`, `planningSessionCostUsd` and `remoteCi` domains; `successor` is a single canonical workspace-relative `epics/E000N-slug/TNNNN-slug` path, omitted at chain end (never null), and is declaration rather than launch consent; planning cost is added only after validated guided Create task association, while remote CI is added only for eligible Kanban tasks that register asynchronous task-linked remote-CI hygiene.
 
 Validate a workspace, task subtree, or individual file with the stable read-only command:
 
@@ -12,7 +12,7 @@ pivan-harness kanban-json-validate epics/E000N-your-epic/TNNNN-your-task/kanban.
 
 Replace the placeholder epic and task path with an existing task in the workspace you are validating.
 
-Validation never writes task state. It prints bounded file, valid, warning, and failure counts and exits nonzero when JSON is malformed, `schemaVersion` is neither `1` nor `2`, an object shape drifts, a value has the wrong type, or lifecycle state violates the active validation profile. Pre-v1 input is unsupported and fails closed. The optional `--local-check-noise-policy` profile is only for the Editor toolbar local Check path; it can emit warning-only active-task diagnostics but never rewrites or finalizes task state.
+Validation never writes task state. It prints bounded file, valid, warning, and failure counts and exits nonzero when JSON is malformed, `schemaVersion` is not `1`, `2` or `3`, an object shape drifts, a value has the wrong type, or lifecycle state violates the active validation profile. Pre-v1 input is unsupported and fails closed. The optional `--local-check-noise-policy` profile is only for the Editor toolbar local Check path; it can emit warning-only active-task diagnostics but never rewrites or finalizes task state.
 
 ## Field-use and cardinality matrix
 
@@ -42,7 +42,7 @@ Validation never writes task state. It prints bounded file, valid, warning, and 
 
 ## Versioned local evidence
 
-Schema v2 requires `localValidation` version 1; v1 forbids that field. Native ordinary
+Schemas v2/v3 require `localValidation` version 1; v1 forbids that field. Native ordinary
 check/reconciliation admission owns the opt-in upgrade; no mass migration or
 installed-channel backfill occurs. The journal contains immutable check definitions
 (`id`, `kind`, `repository`, `argv`), append-only incomplete/completed observations
@@ -52,12 +52,29 @@ outcome, native-execution versus worker-report provenance and exact legacy
 supersession. Native memory owns write authority; serialized data alone is not a
 new worker grant. See source `docs/task-recovery.md` for the complete trust contract.
 
-New Rust/Python/frontend writers preserve v2 and all observations. Strict old writers
-reject unsupported v2 instead of silently erasing safety facts. Execution stays
+New Rust/Python/frontend writers preserve v2/v3 and all observations. Strict old writers
+reject unsupported versions instead of silently erasing safety facts. Execution stays
 running during authorized local repair; delivery assessment independently rejects
 missing/failing/incomplete/stale/foreign local evidence and requires current final
 validation and smoke. Generic checkpoints cannot write a pass or clear other gates.
 Read-only schema validation does not authenticate reports or authorize delivery.
+
+## Schema v3 — independent declaration
+
+V3 requires `phaseDeclaredAt` (timezone timestamp or explicit null); older versions
+forbid it. `currentLane` remains the single declared phase; `substate` is work
+condition, not process liveness or proof a PR exists. A declaration/reaffirmation
+never changes scheduler outcome, ownership, local evidence or gates. First Start
+initializes phase once; Resume/settlement/CI observations preserve it. Existing
+local-evidence and delivery restrictions still apply to v3. No migration or
+production-default switch occurs in T1108. See the source
+[task-state API and compatibility/removal contract](../../../docs/task-state.md).
+
+The field-use table above describes the retained v1 contract; v3 phase declarations
+use `Working`, `Blocked` or `Needs operator` independently of scheduler state, plus
+Intake/Ready and canonical terminal projections. Legacy tuple constraints do not
+apply to v3. Unsupported writers must reject, never silently downgrade or drop
+freshness/journal fields. Source support alone does not upgrade installed sessions.
 
 ## Explicit checkpoint authority
 

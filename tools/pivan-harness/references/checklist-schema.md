@@ -107,9 +107,9 @@ pivan-harness checklist update "$PIVAN_TASK_PATH/checklist.md" \
   --phase qa --next-action "Inspect smoke" --evidence "Focused tests passed"
 ```
 
-Supported active presets: `implementation` (`coding` alias), `qa`, `review-pr`, `integrate`. They declare lane and substate together under the existing running scheduler. Every running Kanban update requires an explicit phase, including unchanged-state reaffirmation; reaffirmation does not append a fictitious transition. The update preserves gates, scheduler/session timing/identity, first implementation time, costs, PR/CI facts and successor declaration. No progress, phase heading or assistant narrative establishes workflow phase.
+Legacy v1/v2 active presets: `implementation` (`coding` alias), `qa`, `review-pr`, `integrate`. They declare lane and substate together under the existing running scheduler. Every running Kanban update requires an explicit phase, including unchanged-state reaffirmation; reaffirmation does not append a fictitious transition. The update preserves gates, scheduler/session timing/identity, first implementation time, costs, PR/CI facts and successor declaration. No progress, phase heading or assistant narrative establishes workflow phase.
 
-Missing/invalid phase, stale digest/run/task identity, non-running scheduler, stop/pause requests, malformed candidates/metadata and terminal checklist claims reject with nonzero exit before accepting a live update. A checkpoint cannot launch/resume/settle a worker, clear gates, authorize successor consent or finalize Done. Use existing lifecycle/terminal verification and task-finalize for those paths. Non-Kanban/creation updates may omit execution parameters and never manufacture a scheduler. `verify` remains read-only and takes no phase parameters.
+For legacy v1/v2, missing/invalid phase, stale digest/run/task identity, non-running scheduler, stop/pause requests, malformed candidates/metadata and terminal checklist claims reject with nonzero exit before accepting a live update. A checkpoint cannot launch/resume/settle a worker, clear gates, authorize successor consent or finalize Done. Use existing lifecycle/terminal verification and task-finalize for those paths. Non-Kanban/creation updates may omit execution parameters and never manufacture a scheduler. `verify` remains read-only and takes no phase parameters.
 
 On coordinated native `taskRecover: 2` channels, ordinary `task-check` declarations need no prelaunch contract. Schema-v2 local failure evidence does not stop the owning worker; checkpoints preserve that evidence and delivery remains blocked. Native `task-recover` can reconcile exact-owner legacy generic Validation failed into repair-capable bookkeeping while retaining an unresolved failure reference. Existing shell reports are explicitly worker-reported, not native execution receipts; arbitrary logs or bare phases cannot clear gates. See source `docs/task-recovery.md` for exact commands, supersession and adoption. Await `applied`, reread canonical files and continue normal checkpoints. Legacy `taskRecover: 1` retains captured-contract/native-receipt recovery; missing capabilities/contracts are not backfilled. Explicitly cancelled legacy requirements remain cancelled, never passed.
 
@@ -118,6 +118,27 @@ A non-running checkpoint refusal does not imply the linked RPC worker disconnect
 Writers cooperate through a task-directory inode lease separate from retention admission. Each file replacement is atomic; the two-file pair is **not** a filesystem transaction. An interruption returns `INCOMPLETE` and retains original/candidate snapshots at task scratch `checkpoint-incomplete.json`; subsequent supported writes refuse until recovery. Inspect both live files and the recovery record, reconcile with current lifecycle facts under exclusive task-writer ownership, then archive/remove the recovery record only after schema/consistency verification. Never blindly retry or roll back newer facts. A crash after both replacements but before record removal is still incomplete until inspected. Direct human/legacy/external edits remain possible and are outside this coupled guarantee.
 
 Ship runtime, app writers and scaffold together. Do not enable this instruction in a live workspace whose installed runtime lacks `checklist update`; retain legacy verify/transition guidance until explicitly authorized compatible installation. No mass record migration is required. Boards use explicit metadata, canonical terminal status and conservative nonterminal status fallback, never completion percentages as phase authority.
+
+### Schema-v3 snapshot/checkpoint facade
+
+Compatible v3 source uses `pivan-harness task-state read <task-dir> --json` and
+`task-state checkpoint <task-dir> --expected <token> --content-file <candidate>
+--phase implementation|qa|review-pr|integrate --condition working|blocked|needs-operator
+--next-action <text> --evidence <text> [--reason <text>]`. The directory-based facade
+delegates to the same checklist writer; the low-level `checklist update` spelling
+still requires the canonical root `checklist.md` path. V3 reuses `currentLane` and
+adds `phaseDeclaredAt`; declarations preserve scheduler state and real gates,
+including failed checks, instead of requiring lifecycle recovery solely for phase
+recording. Non-working conditions require a reason. Stop/Pause permits only bounded
+observational non-working declarations. Cancelled/terminal writes remain refused.
+
+The opaque token binds task/checklist/phase/policy/owner fields; independent CI/PR/
+cost observations survive. Read refuses an incomplete pair. `task-state reconcile`
+can roll forward only its exact inode-bound retained pair, never overwrite newer
+facts, clear failures or grant worker/Done authority. Existing digest callers remain
+supported conservatively. See the complete source [task-state contract](../../../docs/task-state.md).
+Production creation remains legacy pending coordinated later adoption; do not
+migrate live records, retrofit channels or patch installed tools.
 
 ## Closed task with pending completion acknowledgment
 
