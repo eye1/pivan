@@ -144,6 +144,89 @@ it("uses a truthful placeholder when a missing-source local check has no task pa
   expect(store.getState().uiPrefs.notifications[0].message).toContain("the affected task");
 });
 
+it("explains changed local-check definitions without clearing evidence", async () => {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(workspace));
+  vi.mocked(pendingTaskStarts).mockResolvedValue([
+    { id: "check-definition", workspaceRoot: "/ws", rpcSessionId: "caller", kind: "check" },
+  ]);
+  vi.mocked(taskStartOperation).mockResolvedValue({
+    status: "rejected",
+    message: "Check definition changed; cannot supersede another command or purpose",
+  });
+  await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
+  const message = store.getState().uiPrefs.notifications[0].message;
+  expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
+  expect(message).toContain("Local check rejected. Pivan rejected this local validation request");
+  expect(message).toContain("requirement ID is immutable");
+  expect(message).toContain("use a new requirement ID for a different command or purpose");
+  expect(message).toContain(
+    "The current task/check state is unchanged; this did not pass validation",
+  );
+  expect(message).toContain(
+    "Native detail: Check definition changed; cannot supersede another command or purpose",
+  );
+});
+
+it("explains consumed or busy validation recovery requests without suggesting retry", async () => {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(workspace));
+  vi.mocked(pendingTaskStarts).mockResolvedValue([
+    { id: "check-recovery-busy", workspaceRoot: "/ws", rpcSessionId: "caller", kind: "check" },
+  ]);
+  vi.mocked(taskStartOperation).mockResolvedValue({
+    status: "rejected",
+    message: "Recovery request consumed, busy or at capacity; inspect retained outcome",
+  });
+  await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
+  const message = store.getState().uiPrefs.notifications[0].message;
+  expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
+  expect(message).toContain(
+    "Local check rejected. Pivan rejected this validation recovery request",
+  );
+  expect(message).toContain("already consumed, another recovery is in flight");
+  expect(message).toContain("did not pass validation or clear a failed recovery");
+  expect(message).toContain("Inspect the retained outcome/details instead of retrying blindly");
+  expect(message).toContain(
+    "Native detail: Recovery request consumed, busy or at capacity; inspect retained outcome",
+  );
+});
+
+it("wraps unknown local-check rejections with generic safety guidance and raw detail", async () => {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(workspace));
+  vi.mocked(pendingTaskStarts).mockResolvedValue([
+    { id: "check-unknown", workspaceRoot: "/ws", rpcSessionId: "caller", kind: "check" },
+  ]);
+  vi.mocked(taskStartOperation).mockResolvedValue({
+    status: "rejected",
+    message: "Unexpected native local-check refusal",
+  });
+  await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
+  const message = store.getState().uiPrefs.notifications[0].message;
+  expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
+  expect(message).toContain("Pivan rejected this local validation/recovery request");
+  expect(message).toContain("The task/check state remains unchanged; this did not pass validation");
+  expect(message).toContain("Native detail: Unexpected native local-check refusal");
+});
+
+it("keeps unrelated task-start errors on the generic path", async () => {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(workspace));
+  vi.mocked(pendingTaskStarts).mockResolvedValue([
+    { id: "start-1", workspaceRoot: "/ws", rpcSessionId: "caller", kind: "start" },
+  ]);
+  vi.mocked(taskStartOperation).mockResolvedValue({
+    status: "rejected",
+    message: "Task start channel expired",
+  });
+  await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
+  expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
+  expect(store.getState().uiPrefs.notifications[0].message).toBe(
+    "Task start rejected. Task start channel expired",
+  );
+});
+
 it("keeps the generic retained-evidence warning for non-check rejections", async () => {
   const store = createTestStore();
   store.dispatch(workspaceLoaded(workspace));

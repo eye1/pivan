@@ -66,6 +66,10 @@ def resolve_task_path(raw: str, workspace: Path) -> Path:
     return task_path
 
 
+def strip_git_suffix(value: str) -> str:
+    return value[:-4] if value.endswith(".git") else value
+
+
 def repos_from_catalog(epic_path: Path) -> list[str]:
     catalog = epic_path / "repos.md"
     if not catalog.is_file():
@@ -74,26 +78,31 @@ def repos_from_catalog(epic_path: Path) -> list[str]:
     for line in catalog.read_text(encoding="utf-8").splitlines():
         match = REPO_ROW_RE.search(line)
         if match:
-            repo = match.group(1).strip().removesuffix(".git")
+            repo = strip_git_suffix(match.group(1).strip())
             if repo and repo not in repos:
                 repos.append(repo)
     return repos
 
 
-def resolve_repo(task_path: Path, explicit_repo: str | None) -> str:
+def resolve_repo(task_path: Path, explicit_repo: str | None, explicit_repo_path: Path | None = None) -> str:
     if explicit_repo:
-        repo = explicit_repo.strip().removesuffix(".git")
+        repo = strip_git_suffix(explicit_repo.strip())
         if not repo:
             fail("--repo must be nonempty")
+        return repo
+    if explicit_repo_path is not None:
+        repo = strip_git_suffix(explicit_repo_path.name)
+        if not repo:
+            fail("--repo-path must end in a usable repository directory name or be paired with --repo <name>")
         return repo
     repos = repos_from_catalog(task_path.parent)
     if len(repos) == 1:
         return repos[0]
     if not repos:
-        fail(f"could not resolve a source repo from {task_path.parent / 'repos.md'}; pass --repo <name>")
+        fail(f"could not resolve a source repo from {task_path.parent / 'repos.md'}; pass --repo <name> or --repo-path <absolute-primary-checkout>")
     fail(
         "source repo is ambiguous in epic repos.md "
-        f"({', '.join(repos)}); pass --repo <name>"
+        f"({', '.join(repos)}); pass --repo <name> or --repo-path <absolute-primary-checkout>"
     )
 
 
@@ -120,13 +129,19 @@ def run_task_worktree(
     task_path: Path,
     workspace: Path,
     repo: str,
+    repo_path: Path | None,
     branch: str | None,
     base: str,
+    allow_dirty_primary: bool,
 ) -> dict[str, str]:
     helper = worktree_helper()
     if not helper.is_file():
         fail(f"task-worktree helper is unavailable: {helper}")
     command = ["/bin/bash", str(helper), "--repo", repo, "--harness-root", str(workspace), "--base", base]
+    if repo_path is not None:
+        command.extend(["--repo-path", str(repo_path)])
+    if allow_dirty_primary:
+        command.append("--allow-dirty-primary")
     if branch:
         command.extend(["--branch", branch])
     else:
@@ -163,7 +178,7 @@ def run_task_worktree(
 
 
 def source_alias_segment(repo: str) -> str:
-    name = repo.strip().removesuffix(".git")
+    name = strip_git_suffix(repo.strip())
     lower = name.lower()
     slug = re.sub(r"[^a-z0-9._-]+", "-", lower).strip(".-_") or "source"
     if slug == lower:
@@ -305,8 +320,10 @@ def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog=CLI, description=__doc__)
     root.add_argument("task_path", help="canonical task directory containing checklist.md")
     root.add_argument("--repo", help="source repository name; required when repos.md is missing/ambiguous")
+    root.add_argument("--repo-path", type=Path, help="explicit absolute primary/source checkout path; strongest source override")
     root.add_argument("--branch", help="explicit feature branch; defaults to task-worktree task normalization")
     root.add_argument("--base", default="origin/main", help="base ref for task-worktree (default: origin/main)")
+    root.add_argument("--allow-dirty-primary", action="store_true", help="forward to task-worktree after primary checkout dirt is classified as explained and unrelated")
     return root
 
 
@@ -317,7 +334,10 @@ def setup(argv: Sequence[str] | None = None) -> int:
         task_path = resolve_task_path(args.task_path, workspace)
         from task_resource_fence import invalidate
         invalidate(workspace, task_path)
-        repo = resolve_repo(task_path, args.repo)
+        repo_path = args.repo_path.expanduser() if args.repo_path is not None else None
+        if repo_path is not None and not repo_path.is_absolute():
+            fail("--repo-path must be an absolute path to the explicit primary/source checkout")
+        repo = resolve_repo(task_path, args.repo, repo_path)
         branch_override = args.branch
         associations_file = workspace / ".pivan/task-id-associations.json"
         if not branch_override and associations_file.is_file():
@@ -332,8 +352,10 @@ def setup(argv: Sequence[str] | None = None) -> int:
             task_path=task_path,
             workspace=workspace,
             repo=repo,
+            repo_path=repo_path,
             branch=branch_override,
             base=args.base,
+            allow_dirty_primary=args.allow_dirty_primary,
         )
         branch = fields["branch"]
         base = fields["base"]

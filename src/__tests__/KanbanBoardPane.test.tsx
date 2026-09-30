@@ -1398,11 +1398,18 @@ describe("KanbanBoardPane", () => {
     const card = screen.getByText("repo-path-source-alias-support").closest("article")!;
     expect(within(card).getByText(/Next: Review the proposal approval gate/)).toBeDefined();
     expect(within(card).queryByRole("button", { name: "Start task" })).toBeNull();
-    fireEvent.click(within(card).getByRole("button", { name: "Details" }));
+    const cardReviewButton = within(card).getByRole("button", { name: "Review proposal" });
+    fireEvent.click(cardReviewButton);
     expect(screen.queryByLabelText("Kanban start task confirmation")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Review proposal" }));
-
     expect(onProposedTaskApproval).toHaveBeenCalledWith(proposedTask);
+    expect(onStartDispatcher).not.toHaveBeenCalled();
+
+    fireEvent.click(within(card).getByRole("button", { name: "Details" }));
+    const detail = screen.getByLabelText("Kanban task detail");
+    fireEvent.click(within(detail).getByRole("button", { name: "Review proposal" }));
+
+    expect(onProposedTaskApproval).toHaveBeenCalledTimes(2);
+    expect(onProposedTaskApproval).toHaveBeenLastCalledWith(proposedTask);
     expect(onStartDispatcher).not.toHaveBeenCalled();
   });
 

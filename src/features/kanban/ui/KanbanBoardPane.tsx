@@ -509,6 +509,7 @@ export function KanbanBoardPane({
                         onStartDispatcher={
                           onStartDispatcher ? (task) => openStartDialog(task) : undefined
                         }
+                        onProposedTaskApproval={onProposedTaskApproval}
                         liveCockpitSessionIds={liveCockpitSessionIds}
                         localResumeSessionPath={localResumeSessionPathForTask(card.task.path)}
                         ciMonitorRecord={ciMonitorRecordsByTaskPath[card.task.path]}
