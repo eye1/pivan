@@ -23,7 +23,7 @@ OPERATIONS = {
     "task.ready-verify": [],
     "task.ready-inspect": [],
     "workspace.check-and-repair": ["generated-summaries"],
-    "remote-ci.observe": ["local-ci-evidence"],
+    "remote-ci.observe": ["local-ci-evidence", "task-finalization"],
     "remote-ci.execute-delegation": ["checked-pr-merge", "local-ci-evidence"],
     "summaries.regenerate": ["generated-summaries"],
     "processes.cleanup-safe": ["safe-stale-process-termination"],
