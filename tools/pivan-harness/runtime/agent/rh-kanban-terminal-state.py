@@ -70,6 +70,8 @@ class PrState:
     url: str = ""
     head_ref_name: str | None = None
     head_ref_oid: str | None = None
+    base_ref_name: str | None = None
+    merge_commit: Any = None
     checks_failed: list[str] = field(default_factory=list)
     checks_pending: list[str] = field(default_factory=list)
     failed_check_runs: list[CheckRunRef] = field(default_factory=list)
@@ -955,6 +957,9 @@ def load_kanban_pr_metadata(path: Path) -> list[PrState]:
                     ),
                     url=str(item.get("url") or ""),
                     head_ref_name=str(repository.get("featureBranch")) if repository.get("featureBranch") is not None else None,
+                    head_ref_oid=str(item.get("headRefOid") or item.get("headSha") or "") or None,
+                    base_ref_name=str(item.get("baseRefName") or repository.get("baseBranch") or "") or None,
+                    merge_commit=item.get("mergeCommit") or item.get("mergeCommitSha"),
                     checks_failed=["recorded CI"] if ci_failed else [],
                     checks_pending=["recorded CI"] if ci_pending else [],
                 )
@@ -973,6 +978,8 @@ def parse_pr_item(item: dict[str, Any]) -> PrState:
         url=str(item.get("url") or ""),
         head_ref_name=str(item.get("headRefName")) if item.get("headRefName") is not None else None,
         head_ref_oid=str(item.get("headRefOid")) if item.get("headRefOid") is not None else None,
+        base_ref_name=str(item.get("baseRefName")) if item.get("baseRefName") is not None else None,
+        merge_commit=item.get("mergeCommit") or item.get("mergeCommitOid") or item.get("mergeCommitSha"),
     )
     if pr.merged is None:
         merged_at = item.get("mergedAt") or item.get("mergeCommit") or item.get("mergeCommitOid")
@@ -1012,6 +1019,20 @@ def parse_pr_item(item: dict[str, Any]) -> PrState:
 def add_if(condition: bool, findings: list[Finding], severity: str, message: str) -> None:
     if condition:
         findings.append(Finding(severity, message))
+
+
+def local_validation_pr_metadata(pr: PrState) -> dict[str, Any]:
+    item: dict[str, Any] = {
+        "number": pr.number,
+        "state": pr.state,
+        "merged": pr.merged,
+        "url": pr.url,
+        "headRefName": pr.head_ref_name,
+        "headRefOid": pr.head_ref_oid,
+        "baseRefName": pr.base_ref_name,
+        "mergeCommit": pr.merge_commit,
+    }
+    return {key: value for key, value in item.items() if value is not None and value != ""}
 
 
 def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | None = None) -> Result:
@@ -1055,7 +1076,11 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     if kanban_obj.get("schemaVersion") == 2:
         from local_validation import delivery_reasons
         try:
-            local_delivery_reasons = delivery_reasons(kanban_obj, kanban_path.parent)
+            local_delivery_reasons = delivery_reasons(
+                kanban_obj,
+                kanban_path.parent,
+                pr_metadata=[local_validation_pr_metadata(pr) for pr in pr_states],
+            )
             repairing_local_failure = run_state_norm == "running" and bool(local_delivery_reasons)
             for reason in local_delivery_reasons:
                 findings.append(Finding("warn" if repairing_local_failure else "failed", "Local delivery gate: " + reason))

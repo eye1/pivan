@@ -65,7 +65,9 @@ describe("workspace dispatcher contracts", () => {
       "save full output under workspace-root tmp/<epic-id>/<task-id>/",
       "command result, artifact path, and bounded excerpt",
       "fetch and merge current origin/main",
-      "run the required final profile on that synchronized head",
+      "choose the synchronized validation route",
+      "Eligible ordinary narrow source/docs changes may use targeted local commands plus a task-linked hosted CI PR",
+      "Local-full-required cases still run the required affected-domain/full profile on that synchronized head",
       "Avoid pre-sync final runs",
       "outer tool deadline (3600 seconds for Pivan full CI)",
       "3 corrective attempts or 3600 seconds are advisory reassessment checkpoints",
@@ -74,6 +76,9 @@ describe("workspace dispatcher contracts", () => {
       "Never skip/quarantine tests, weaken assertions",
       "VITEST_MAX_WORKERS=2, same tests/assertions",
       "Failed local validation blocks delivery, not authorized bounded diagnosis/repair",
+      "pending/unavailable hosted checks remain pending async hygiene",
+      "known hosted/local failures block delivery",
+      "absent task-linked hosted coverage is a blocker for the targeted route",
       "Do not run sleep/watch/repeated GitHub polling loops",
       "registered task-linked remote CI",
       "Forbidden examples include loops that repeatedly run `gh pr view`, `gh pr checks`, or query `statusCheckRollup` with `sleep`",
@@ -115,7 +120,7 @@ describe("workspace dispatcher contracts", () => {
         deployRelease: selected,
       });
       const readiness = text.slice(
-        text.indexOf("- Before expensive final local CI"),
+        text.indexOf("- Before expensive local validation"),
         text.indexOf("- Do not run sleep/watch"),
       );
       const steps = [
@@ -123,7 +128,8 @@ describe("workspace dispatcher contracts", () => {
         "Diagnose an early smoke failure",
         "Stabilize source and smoke drivers",
         "fetch and merge current origin/main",
-        "run the required final profile on that synchronized head",
+        "choose the synchronized validation route",
+        "Local-full-required cases still run the required affected-domain/full profile",
         "Run final applicable smoke on the synchronized delivered source before publication",
       ];
       let previous = -1;
@@ -136,7 +142,7 @@ describe("workspace dispatcher contracts", () => {
         "never rehearse against the live operator workspace",
         "rehearsal never replaces that gate",
         "A final smoke failure still blocks delivery",
-        "source repairs require fresh final validation and smoke",
+        "source repairs require fresh applicable validation and smoke",
         "Integration changes, changed validation inputs, failed/interrupted checks and saved native requirements",
         "Unchanged HEAD alone is insufficient",
         "dirty/untracked content, environment and validation requirements",
