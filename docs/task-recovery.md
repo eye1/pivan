@@ -104,6 +104,22 @@ change refuses without superseding newer data. Logs and retained channel files d
 not reconstruct native authority after restart. Capacity exhaustion requires
 reviewed retention, not pruning/resetting history to force continuation.
 
+## Delivered-source stale failed gate settlement
+
+When a dispatcher task is already source-delivered but retains a stale failed local/CI projection, use the source helper rather than editing task JSON or asking `task-recover`/`task-continue` to waive the failure:
+
+```bash
+pivan-harness task-delivered-recover "$PIVAN_TASK_PATH" --repo pivan \
+  --source-worktree "$PIVAN_SOURCE_WORKTREE" --pr-json "$PIVAN_TASK_SCRATCH/pr-123.json" \
+  --validation-evidence "final local validation npm run ci:local-full passed on delivered source" \
+  --smoke-evidence "final nonvisual smoke passed: terminal verifier routed close-eligible" \
+  --release-note-evidence "Release notes: not required — internal recovery settlement"
+```
+
+The helper is fail-closed: it requires an unfinished dispatcher-managed task, no selected human/guardrail/Stop/Pause gate, a clean task-owned source worktree whose HEAD is contained in current `origin/main`, a merged task PR with current checks successful/skipped, and explicit final validation, smoke and release-note evidence. It archives stale scheduler/remote-CI/repository projections in `historicalExecutionEvidence`, appends a `deliveredSourceRecovery` record, and moves only the current projection to Review/PR + Done evidence pending for the normal terminal verifier/finalizer path. It refuses open PRs, current failed/pending PR checks, dirty/foreign source, missing evidence and unsupported shapes without mutation.
+
+This is not a native execution receipt, failed-check bypass, deploy/release gate, or retroactive upgrade for already-installed incompatible helpers. Historical failures remain visible; terminal/finalizer eligibility is derived from the newer delivered-source record plus all remaining gates.
+
 ## Outcomes and compatibility
 
 - `checking`: accepted incomplete observation, not a pass.
