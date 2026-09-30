@@ -220,7 +220,7 @@ export type LocalCheckObservation = {
   supersedesLegacy: string | null;
 };
 
-export type LocalValidationException = {
+type LocalValidationException = {
   version: 1;
   id: string;
   kind: "operator-approved-final-validation-exception";
