@@ -66,6 +66,31 @@ def test_effective_history_preserves_raw_failure_and_independent_workflows():
     assert not supersedes(different, old)
 
 
+def base_history(run, status, conclusion, head, created='2026-09-28T10:00:00Z'):
+    return dict(runId=run, attempt=1, repository={'owner': 'a', 'name': 'b'}, workflow={'name': 'CI'},
+                branch='main', headSha=head, status=status, conclusion=conclusion,
+                requestIds=['base-request'], epicId='E0005', taskId='T0001',
+                checks=[{'name': 'test', 'status': status, 'conclusion': conclusion}],
+                coverage={'version': 1, 'requiredSha': 'merge-sha', 'createdAt': created, 'requiredChecks': ['test']})
+
+
+def test_exact_base_success_clears_stale_descendant_cancellation_without_mutating_history():
+    from remote_ci_evidence import exact_success_clears_stale_base_cancellation, supersedes, effective_history
+    success = base_history(1, 'completed', 'success', 'merge-sha')
+    cancelled = base_history(2, 'completed', 'cancelled', 'descendant', '2026-09-28T10:05:00Z')
+    raw = [success, cancelled]
+    original = copy.deepcopy(raw)
+    assert exact_success_clears_stale_base_cancellation(success, cancelled)
+    assert not supersedes(cancelled, success)
+    assert effective_history(raw) == [success]
+    assert raw == original
+    failed = copy.deepcopy(cancelled)
+    failed.update(conclusion='failure')
+    failed['checks'][0]['conclusion'] = 'failure'
+    assert not exact_success_clears_stale_base_cancellation(success, failed)
+    assert effective_history([success, failed]) == [failed]
+
+
 def test_same_run_requires_positive_increasing_attempt_and_latest_failure_wins():
     from remote_ci_evidence import supersedes, effective_history
     old = history(1, 'completed', 'failure')
