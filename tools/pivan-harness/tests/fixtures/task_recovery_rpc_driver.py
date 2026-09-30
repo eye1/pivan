@@ -31,7 +31,7 @@ def git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True)
 
 
-def prepare(root):
+def prepare(root, *, pending_ci=False):
     spec = importlib.util.spec_from_file_location("continuation_fixture", Path(__file__).with_name("task_continue_rpc_driver.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -43,10 +43,13 @@ def prepare(root):
     source.mkdir()
     (source / "validate.sh").write_text("grep -qx pass check-state\n")
     (source / "smoke.sh").write_text("test -f validate.sh && grep -qx pass check-state\n")
-    (source / "check-state").write_text("fail\n")
+    (source / "check-state").write_text("pass\n" if pending_ci else "fail\n")
     for args in [("init", "-b", "main"), ("config", "user.name", "Fixture"), ("config", "user.email", "fixture@example.invalid"), ("add", "."), ("commit", "-m", "Required check fixture")]:
         git(source, *args)
     git(source, "update-ref", "refs/remotes/origin/main", "HEAD")
+    if pending_ci:
+        git(source, "checkout", "-b", "fixture-task")
+        (root / "pending-ci-completion-smoke").touch()
     (root / "bin/pi").unlink()
     (root / "bin/pi").symlink_to(Path(__file__).resolve())
     git(workspace, "add", ".")
@@ -122,6 +125,9 @@ def rpc():
             aliases.mkdir(parents=True)
             (aliases / "fixture").symlink_to(source)
             subprocess.run([sys.executable, str(REPO / "scripts/kanban_session_transition.py"), str(task), "--phase", "qa", "--repo", "fixture", "--base-branch", "main", "--feature-branch", "fixture-task", "--next-action", "Exercise ordinary checks", "--evidence", "Disposable source without remote access"], check=True, capture_output=True)
+            if (root / "pending-ci-completion-smoke").exists():
+                pending_ci_completion(root, task, source, session, cli, checkpoint)
+                return
             before = json.loads((task / "kanban.json").read_text())
             assert not (task / "content/recovery-contract.json").exists()
             failed = cli("task-check", str(task), "--requirement", "final", "--kind", "final-validation", "--repository", "fixture", "--", "/bin/sh", "validate.sh", required=False)
@@ -196,7 +202,73 @@ def rpc():
             threading.Thread(target=execute, args=(request.get("message", ""),), daemon=True).start()
 
 
+def pending_ci_completion(root, task, source, session, cli, checkpoint):
+    """Use native check receipts and canonical close; only hosted PR data is substituted."""
+    cli("task-check", str(task), "--requirement", "final", "--kind", "final-validation",
+        "--repository", "fixture", "--", "/bin/sh", "validate.sh")
+    cli("task-check", str(task), "--requirement", "smoke", "--kind", "smoke",
+        "--repository", "fixture", "--", "/bin/sh", "smoke.sh")
+    before = json.loads((task / "kanban.json").read_text())
+    assert before["schemaVersion"] == 2
+    assert all(row["provenance"] == "native-execution" for row in before["localValidation"]["observations"])
+    sha = git(source, "rev-parse", "HEAD").stdout.strip()
+    url = "https://github.com/pivan-fixture/fixture/pull/322"
+    pr_path = task.parents[2] / "tmp/E9999/T0999/pr-322.json"
+    pr_path.write_text(json.dumps({
+        "number": 322, "url": url, "state": "MERGED", "isDraft": False,
+        "headRefName": "fixture-task", "headRefOid": sha, "baseRefName": "main",
+        "mergedAt": datetime.now(timezone.utc).isoformat(), "mergeCommit": {"oid": sha},
+        "body": f"## Release notes\n\nRelease notes: not required — disposable protocol fixture.\n\n## Pivan task\n\nChecklist: {task}/checklist.md\n",
+        "statusCheckRollup": [{"name": "Harness tooling (Linux)", "workflowName": "CI", "status": "IN_PROGRESS", "conclusion": None}],
+    }))
+    evidence = f"PR #322 merged; local validation and final smoke passed through native task-check on {sha}."
+    transition = [sys.executable, str(REPO / "scripts/kanban_session_transition.py"), str(task)]
+    subprocess.run([*transition, "--phase", "review-pr", "--repo", "fixture",
+                    "--pr-number", "322", "--pr-url", url, "--pr-state", "MERGED",
+                    "--pr-ci", "registered async remote CI pending", "--pr-task-link", "T0999",
+                    "--next-action", "Canonical close without hosted-CI waiting", "--evidence", evidence],
+                   check=True, capture_output=True)
+    cli("kanban-remote-ci", "register-pr-json", "--task", str(task), "--pr-json", str(pr_path), "--kind", "feature")
+    terminal = cli("kanban-terminal-state", "--soft-exit", str(task), "--pr-json", str(pr_path))
+    assert "RESULT: safe-to-continue" in terminal.stdout, terminal.stdout
+    checkpoint(complete=True)
+    subprocess.run([*transition, "--phase", "done", "--next-action", "Canonical close",
+                    "--evidence", evidence], check=True, capture_output=True)
+    terminal = cli("kanban-terminal-state", "--soft-exit", str(task), "--pr-json", str(pr_path))
+    assert "RESULT: close-eligible" in terminal.stdout, terminal.stdout
+    protected = {name: (task / name).read_bytes() for name in ["kanban.json", "checklist.md"]}
+    refusal = cli("task-finalize", str(task), "--pr-json", str(pr_path), required=False)
+    assert refusal.returncode != 0
+    # Preflight may enroll base-CI evidence, but cannot close or publish completion.
+    refused_metadata = json.loads((task / "kanban.json").read_text())
+    original_metadata = json.loads(protected["kanban.json"])
+    for field in ["currentLane", "substate", "scheduler", "localValidation"]:
+        assert refused_metadata[field] == original_metadata[field], field
+    assert (task / "checklist.md").read_bytes() == protected["checklist.md"]
+    assert (task / ".lock").exists()
+    channel = Path(os.environ["PIVAN_TASK_START_CHANNEL"])
+    assert not (channel / "start-completion.json").exists()
+    finalized = cli("task-finalize", str(task), "--close-authorized", "--pr-json", str(pr_path))
+    assert "RESULT: finalized" in finalized.stdout and "Acknowledgment: published" in finalized.stdout
+    after = json.loads((task / "kanban.json").read_text())
+    assert after["currentLane"] == "Done" and after["substate"] == "Complete"
+    assert not (task / ".lock").exists()
+    for field in ["runId", "piSessionPath", "piSession"]:
+        assert before["scheduler"][field] == after["scheduler"][field]
+    channel = Path(os.environ["PIVAN_TASK_START_CHANNEL"])
+    assert (channel / "start-completion.json").is_file()
+    (root / "pending-ci-complete.json").write_text(json.dumps({
+        "pid": os.getpid(), "session": str(session), "sameRun": after["scheduler"]["runId"],
+        "task": str(task), "channel": str(channel), "nativeLocalEvidence": True,
+        "pendingHostedCi": True, "unapprovedClose": "lifecycle unchanged refusal",
+        "terminal": "close-eligible", "finalizer": "finalized", "acknowledgment": "published",
+    }, indent=2))
+
+
 if __name__ == "__main__":
-    if len(sys.argv) == 3 and sys.argv[1] == "--prepare": prepare(Path(sys.argv[2]).resolve())
+    if len(sys.argv) in {3, 4} and sys.argv[1] == "--prepare":
+        if len(sys.argv) == 4 and sys.argv[3] != "--pending-ci":
+            raise SystemExit("Only --pending-ci is supported after --prepare ROOT")
+        prepare(Path(sys.argv[2]).resolve(), pending_ci=len(sys.argv) == 4)
     elif "--version" in sys.argv: print("0.87.1")
     else: rpc()

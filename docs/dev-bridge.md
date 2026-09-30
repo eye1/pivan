@@ -170,6 +170,17 @@ operator task, provider execution, synthetic grant or alternate Start API is use
 DOM capture proves the targeted fixture UI, not native keyboard/Accessibility/TCC
 certification. Inspect captured PNGs and promote them with `pr_smoke_assets.sh`.
 
+For pending-hosted-CI completion, prepare that same provider-free fixture with
+`task_recovery_rpc_driver.py --prepare <scratch-child> --pending-ci`, then use the
+same `--rpc-fixture task-recovery` launch and one normal Kanban Start. This variant
+substitutes registered merged/pending PR metadata only; native executes real local
+validation/smoke, and the existing worker declares completion and calls the canonical
+finalizer. The release decision is present only in the exact linked PR's Release
+notes section. `pending-ci-complete.json`, `workers.jsonl` and `helpers.jsonl` retain
+same-run/channel, authorization refusal, close and acknowledgment evidence. No
+observer-side lifecycle permission, operator-message approval or CI wait is added.
+This disposable fixture does not certify live GitHub or installed-app behavior.
+
 ### Production build
 
 Normal production exposes capture-only screenshot support by default. For rebuild/restart tasks, install to the stable app path and launch the installed binary directly so bridge environment is inherited:
