@@ -512,7 +512,11 @@ fn unknown_and_focused_checks_or_unregistered_failure_cannot_mint_recovery_autho
     let id = f.request(Some("final"));
     assert!(f.channel.begin_check(&f.workspace(), &id).is_err());
     let id = f.request(None);
-    assert_eq!(f.recover(&id)["status"], "rejected");
+    let rejection = f.recover(&id);
+    assert_eq!(rejection["status"], "rejected");
+    let message = rejection["message"].as_str().unwrap();
+    assert!(message.contains("Current task state: status=🟡 In progress, lane=Review/PR, substate=Validation failed, runState=failed"), "{message}");
+    assert!(message.contains("task-check/task-recover"), "{message}");
 }
 
 #[test]
@@ -761,10 +765,18 @@ fn ordinary_repair_rejects_stale_and_independent_gates_without_mutation() {
             _ => unreachable!(),
         }
         let before = fs::read(f.task.join("kanban.json")).ok();
-        assert!(
-            f.channel.begin_check(&f.workspace(), &id).is_err(),
-            "{case}"
-        );
+        let result = f.channel.begin_check(&f.workspace(), &id);
+        assert!(result.is_err(), "{case}");
+        let error = result.err().unwrap();
+        if case == "definition" {
+            assert!(error.contains("requirement 'final'"), "{error}");
+            assert!(error.contains("requirement IDs are immutable"), "{error}");
+            assert!(error.contains("new --requirement"), "{error}");
+            assert!(
+                error.contains("Focused diagnostics cannot replace final-validation or smoke"),
+                "{error}"
+            );
+        }
         assert_eq!(fs::read(f.task.join("kanban.json")).ok(), before, "{case}");
         assert!(f.channel.attempts.is_empty());
     }

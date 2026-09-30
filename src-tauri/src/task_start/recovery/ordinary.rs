@@ -76,9 +76,10 @@ impl Channel {
         };
         if let Some(existing) = journal.requirements.iter().find(|r| r.id == requirement.id) {
             if existing != &requirement {
-                return Err(
-                    "Check definition changed; cannot supersede another command or purpose".into(),
-                );
+                return Err(format!(
+                    "Check definition changed for requirement '{}'; requirement IDs are immutable. Rerun the existing kind/repository/argv unchanged to supersede that requirement, or declare a new --requirement for a different command or purpose. Focused diagnostics cannot replace final-validation or smoke evidence.",
+                    requirement.id
+                ));
             }
         } else {
             journal.requirements.push(requirement.clone());

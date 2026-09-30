@@ -289,6 +289,25 @@ fn gate_resolution_requires_fresh_native_message_and_exact_ownership() {
 }
 
 #[test]
+fn wrong_state_continuation_rejection_names_state_and_recovery_route() {
+    let mut f = Fixture::new();
+    let id = f.request();
+    f.change(|v| {
+        v["currentLane"] = json!("Review/PR");
+        v["substate"] = json!("Validation failed");
+        v["scheduler"]["runState"] = json!("failed");
+    });
+    let rejection = f.claim(&id).unwrap();
+    assert_eq!(rejection["status"], "rejected");
+    let message = rejection["message"].as_str().unwrap();
+    assert!(message.contains("Current task state: status=🟡 In progress, lane=Review/PR, substate=Validation failed, runState=failed"), "{message}");
+    assert!(
+        message.contains("use task-check and supported task-recover, not task-continue"),
+        "{message}"
+    );
+}
+
+#[test]
 fn arbitrary_chat_is_not_an_automatic_resume_and_replayed_message_cannot_resolve_a_new_gate() {
     let mut f = Fixture::new();
     let before = fs::read(f.task.join("kanban.json")).unwrap();

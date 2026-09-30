@@ -17,6 +17,61 @@ def start_module():
     return module
 
 
+def _checklist_status(task):
+    try:
+        for line in (task / "checklist.md").read_text(encoding="utf-8").splitlines():
+            if line.startswith("## Status:"):
+                return line.removeprefix("## Status:").strip()
+    except OSError:
+        return "unknown"
+    return "unknown"
+
+
+def _state_snapshot(task):
+    try:
+        metadata = json.loads((task / "kanban.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    scheduler = metadata.get("scheduler") or {}
+    return {
+        "status": _checklist_status(task),
+        "lane": metadata.get("currentLane") or "unknown",
+        "substate": metadata.get("substate") or "unknown",
+        "runState": scheduler.get("runState") or "unknown",
+    }
+
+
+def _route_hint(task, *, check):
+    snapshot = _state_snapshot(Path(task))
+    if not snapshot:
+        return "Inspect canonical checklist.md/kanban.json and retained native outcome; do not blindly retry or launch another worker."
+    lane, substate, run_state = snapshot["lane"], snapshot["substate"], snapshot["runState"]
+    summary = (
+        f"Current task state: status={snapshot['status']}, lane={lane}, "
+        f"substate={substate}, runState={run_state}."
+    )
+    if check:
+        route = (
+            "For task-check, keep each --requirement immutable: rerun the original kind/repository/argv to supersede it, "
+            "or use a new requirement ID for a different command; focused diagnostics cannot replace final-validation or smoke."
+        )
+    elif lane == "Review/PR" and substate == "Needs operator" and run_state == "needs-operator":
+        route = "This is an operator gate; after explicit operator resolution in this live conversation use task-continue, not task-recover."
+    elif lane == "Review/PR" and substate == "Validation failed" and run_state == "failed":
+        route = "Use task-check for required local evidence, or exact-owner task-recover for the retained legacy Validation failed digest; do not treat unknown failures as repairable."
+    elif run_state == "running":
+        route = "The worker is running; record required checks with task-check and continue normal checkpoint/update flow after repair."
+    else:
+        route = "Disconnected unfinished tasks use normal Resume; terminal tasks, failed guardrails/CI and unknown failures are not same-worker local repair cases."
+    return f"{summary} Next route: {route}"
+
+
+def _with_route_guidance(message, task, *, check):
+    if "Current task state:" in message and "Next route:" in message:
+        return message
+    return f"{message} {_route_hint(task, check=check)}"
+
+
 def request(task, *, requirement=None, phase="qa", next_action="Record required check evidence",
             evidence="Native execution of the captured required-check contract", cancel_smoke=None,
             operator_message=None, wait=15, kind=None, repository=None, argv=None, supersedes_legacy=None, report_file=None):
@@ -78,6 +133,8 @@ def request(task, *, requirement=None, phase="qa", next_action="Record required 
         if outcome.exists():
             result = records.read_record(outcome, limit=records.REQUEST_LIMIT, category="outcome")
             if result.get("status") not in {"checking", "committing"}:
+                if result.get("status") == "rejected" and isinstance(result.get("message"), str):
+                    result["message"] = _with_route_guidance(result["message"], task, check=bool(requirement))
                 return result
         if time.monotonic() >= deadline:
             return {"status": "unknown", "requestId": payload["id"],
@@ -112,7 +169,7 @@ def main(argv=None, *, check=False):
     try:
         result = request(task, **args, wait=3615 if check else 15)
     except (ValueError, OSError, KeyError, TypeError) as error:
-        result = {"status": "rejected", "message": str(error)}
+        result = {"status": "rejected", "message": _with_route_guidance(str(error), task, check=check)}
     print(json.dumps(result))
     success = result.get("status") == "evidence-recorded" and result.get("passed") is True if check else result.get("status") == "applied"
     return 0 if success else 1
