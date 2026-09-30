@@ -64,6 +64,32 @@ describe("explicit phase writer/board contract", () => {
           supersedesLegacy: null,
         },
       ],
+      exceptions: [
+        {
+          version: 1,
+          id: "exception-1",
+          kind: "operator-approved-final-validation-exception",
+          repository: "fixture",
+          requirementId: "final",
+          revision: "b".repeat(40),
+          reason: "deterministic-validation-environment-failure",
+          failedObservation: "a".repeat(64),
+          operatorApproval: {
+            source: "operator-message",
+            summary: "operator explicitly approved no further full local CI rerun",
+            recordedAt: "2026-09-29T10:05:00Z",
+          },
+          supportingEvidence: [
+            { kind: "focused-repeat", path: "tmp/repeat.log", summary: "focused repeated checks" },
+            {
+              kind: "tool-selection-proof",
+              path: "tmp/tools.log",
+              summary: "managed tooling passed",
+            },
+          ],
+          allowedScopes: ["publication", "merge-close"],
+        },
+      ],
     };
     const next = parseKanbanJsonContent(
       build(JSON.stringify(metadata), { piSession: "rpc-1 cockpit:1" }).kanbanContent,
@@ -71,7 +97,9 @@ describe("explicit phase writer/board contract", () => {
     expect(next.schemaVersion).toBe(2);
     expect(next.localValidation).toEqual(metadata.localValidation);
     expect(phaseDiagnostic(next)).toBeNull();
-    expect(localValidationSummary(next)).toContain("final: failed");
+    expect(localValidationSummary(next)).toContain(
+      "final: operator-approved exception (not passed)",
+    );
     expect(localValidationSummary(next)).toContain("Same worker remains active");
     expect(localValidationSummary(next)).toContain("Delivery blocked");
     next.localValidation!.observations.push({

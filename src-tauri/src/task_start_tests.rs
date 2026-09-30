@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod contract {
     use super::super::*;
-    use std::os::unix::fs::PermissionsExt;
+    use std::{os::unix::fs::PermissionsExt, time::SystemTime};
 
     #[test]
     fn authority_retention_and_invalidation_do_not_block_ordinary_chat() {
@@ -131,6 +131,149 @@ mod contract {
                 .operation(&self.workspace(), operation, Some(id), None)
                 .unwrap()
         }
+    }
+
+    fn stale_completed_channel(root: &Path, name: &str) -> PathBuf {
+        let directory = root.join(name);
+        fs::create_dir(&directory).unwrap();
+        let id = "b".repeat(64);
+        crate::task_successor::write_record(
+            &directory.join("start-context.json"),
+            &Context {
+                schema_version: 1,
+                workspace_root: root.parent().unwrap().to_path_buf(),
+                rpc_session_id: format!("rpc-{name}"),
+                task_path: None,
+                run_id: None,
+                session_path: None,
+                task_continue: None,
+                task_recover: None,
+            },
+            crate::task_successor::BINDING_LIMIT,
+            "binding",
+        )
+        .unwrap();
+        write(
+            &directory.join(format!("request-{id}.json")),
+            &json!({"id":id}),
+        )
+        .unwrap();
+        write(
+            &directory.join(format!("outcome-{id}.json")),
+            &json!({"status":"rejected","requestId":id}),
+        )
+        .unwrap();
+        mark_stale(&directory);
+        directory
+    }
+
+    fn stale_pending_channel(root: &Path, name: &str) -> PathBuf {
+        let directory = stale_completed_channel(root, name);
+        let id = "c".repeat(64);
+        write(
+            &directory.join(format!("continue-{id}.json")),
+            &json!({"id":id}),
+        )
+        .unwrap();
+        mark_stale(&directory);
+        directory
+    }
+
+    fn malformed_channel(root: &Path, name: &str) -> PathBuf {
+        let directory = root.join(name);
+        fs::create_dir(&directory).unwrap();
+        fs::write(directory.join("start-context.json"), b"not json").unwrap();
+        mark_stale(&directory);
+        directory
+    }
+
+    fn mark_stale(directory: &Path) {
+        for entry in fs::read_dir(directory).unwrap() {
+            let path = entry.unwrap().path();
+            fs::File::open(&path)
+                .unwrap()
+                .set_times(fs::FileTimes::new().set_modified(SystemTime::UNIX_EPOCH))
+                .unwrap();
+        }
+        fs::File::open(directory)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(SystemTime::UNIX_EPOCH))
+            .unwrap();
+    }
+
+    #[test]
+    fn retained_capacity_cleans_stale_completed_channels_before_provisioning() {
+        let f = Fixture::new();
+        let root = f.workspace().join("channels");
+        for index in 0..255 {
+            stale_completed_channel(&root, &format!("session-stale-{index:03}"));
+        }
+        assert_eq!(retained_channel_count(&root).unwrap(), 256);
+        let fresh = Channel::provision(
+            &root,
+            &f.workspace(),
+            "rpc-fresh",
+            None,
+            Some("/session/fresh.jsonl"),
+            &f.workspace().join("runtime"),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(fresh.directory.exists());
+        assert!(f.channel.directory.exists());
+        assert!(retained_channel_count(&root).unwrap() < 256);
+        assert!(!root.join("session-stale-000").exists());
+    }
+
+    #[test]
+    fn retained_cleanup_preserves_pending_recent_and_malformed_channels() {
+        let f = Fixture::new();
+        let root = f.workspace().join("channels");
+        for index in 0..252 {
+            stale_completed_channel(&root, &format!("session-stale-{index:03}"));
+        }
+        let pending = stale_pending_channel(&root, "session-pending");
+        let malformed = malformed_channel(&root, "session-malformed");
+        let recent = stale_completed_channel(&root, "session-recent");
+        fs::write(recent.join("recent-marker.json"), "{}").unwrap();
+        assert_eq!(retained_channel_count(&root).unwrap(), 256);
+        let fresh = Channel::provision(
+            &root,
+            &f.workspace(),
+            "rpc-fresh",
+            None,
+            Some("/session/fresh.jsonl"),
+            &f.workspace().join("runtime"),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(fresh.directory.exists());
+        assert!(pending.exists());
+        assert!(malformed.exists());
+        assert!(recent.exists());
+        assert!(f.channel.directory.exists());
+    }
+
+    #[test]
+    fn retained_capacity_fails_closed_when_all_channels_are_protected() {
+        let f = Fixture::new();
+        let root = f.workspace().join("channels");
+        for index in 0..255 {
+            stale_pending_channel(&root, &format!("session-pending-{index:03}"));
+        }
+        let error = Channel::provision(
+            &root,
+            &f.workspace(),
+            "rpc-fresh",
+            None,
+            Some("/session/fresh.jsonl"),
+            &f.workspace().join("runtime"),
+        )
+        .err()
+        .unwrap();
+        assert!(error.contains("preserved protected evidence"));
+        assert!(root.join("session-pending-000").exists());
+        assert_eq!(retained_channel_count(&root).unwrap(), 256);
     }
 
     #[test]

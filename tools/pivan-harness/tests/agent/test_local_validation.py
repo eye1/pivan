@@ -10,12 +10,12 @@ import pytest
 
 RUNTIME = Path(__file__).resolve().parents[2] / "runtime/agent"
 sys.path.insert(0, str(RUNTIME))
-from local_validation import delivery_reasons, validate
+from local_validation import accepted_exceptions, delivery_reasons, validate
 from test_checklist_checkpoint import task, checkpoint, bytes_pair
 
 
-def observed(check, *, outcome="passed", generation=0, revision="a" * 40):
-    return {"requestId": "b" * 64, "requirementId": check, "taskPath": "/fixture/task", "runId": "run-1",
+def observed(check, *, outcome="passed", generation=0, revision="a" * 40, request="b" * 64):
+    return {"requestId": request, "requirementId": check, "taskPath": "/fixture/task", "runId": "run-1",
             "rpcSessionId": "rpc-1", "sessionPath": "/fixture/session", "worktree": "/fixture/repo",
             "revision": revision, "logPath": "/fixture/log", "observedAt": "2026-09-29T10:00:00Z",
             "failureGeneration": generation, "outcome": outcome, "provenance": "native-execution",
@@ -31,8 +31,22 @@ def metadata():
                 "observations": [observed("final"), observed("smoke")]}}
 
 
-def reasons(value):
-    return delivery_reasons(value, Path("/fixture/task"), inspect_source=False)
+def reasons(value, *, scope="publication"):
+    return delivery_reasons(value, Path("/fixture/task"), inspect_source=False, scope=scope)
+
+
+def validation_exception(**updates):
+    value = {"version": 1, "id": "exception-1", "kind": "operator-approved-final-validation-exception",
+             "repository": "fixture", "requirementId": "final", "revision": "a" * 40,
+             "reason": "deterministic-validation-environment-failure", "failedObservation": "f" * 64,
+             "operatorApproval": {"source": "operator-message", "summary": "operator explicitly approved no further full local CI rerun", "recordedAt": "2026-09-29T10:05:00Z"},
+             "supportingEvidence": [
+                 {"kind": "focused-repeat", "path": "tmp/E0005/T1088/repeat.log", "summary": "exact failed checks repeated under bad tool selection and passed with managed tools"},
+                 {"kind": "tool-selection-proof", "path": "tmp/E0005/T1088/tools.log", "summary": "native PATH selected unsupported Python/Git; managed Python/Git path passed"},
+             ],
+             "allowedScopes": ["publication", "merge-close"]}
+    value.update(updates)
+    return value
 
 
 def git(path, *args):
@@ -206,6 +220,49 @@ def test_strict_versioned_journal_validation():
         mutation(changed)
         with pytest.raises(ValueError):
             validate(changed)
+
+
+def test_operator_exception_allows_failed_final_without_marking_it_passed():
+    value = metadata()
+    value["localValidation"]["observations"] = [
+        observed("final", outcome="failed", request="f" * 64),
+        observed("smoke"),
+    ]
+    value["localValidation"]["exceptions"] = [validation_exception()]
+
+    assert reasons(value) == []
+    assert reasons(value, scope="merge-close") == []
+    assert accepted_exceptions(value, scope="publication")[0]["exception"]["id"] == "exception-1"
+    assert value["localValidation"]["observations"][0]["outcome"] == "failed"
+
+
+def test_operator_exception_rejects_missing_approval_stale_revision_source_failure_and_unsupported_scope():
+    base = metadata()["localValidation"]
+    base["observations"] = [observed("final", outcome="failed", request="f" * 64), observed("smoke")]
+    cases = [
+        validation_exception(operatorApproval={"source": "trace", "summary": "diagnosed tooling mismatch", "recordedAt": "2026-09-29T10:05:00Z"}),
+        validation_exception(revision="d" * 40),
+        validation_exception(reason="source-test-failure"),
+        validation_exception(allowedScopes=["publication", "deploy"]),
+        validation_exception(supportingEvidence=[{"kind": "diagnostic-log", "path": "tmp/log", "summary": "not enough"}]),
+    ]
+    for exception in cases:
+        changed = copy.deepcopy(base)
+        changed["exceptions"] = [exception]
+        with pytest.raises(ValueError):
+            validate(changed)
+
+
+def test_operator_exception_must_cite_related_failed_final_observation():
+    value = metadata()["localValidation"]
+    value["observations"] = [
+        observed("focused", outcome="failed", request="f" * 64),
+        observed("smoke"),
+    ]
+    value["requirements"].append({"id": "focused", "kind": "focused", "repository": "fixture", "argv": ["sh", "focused.sh"]})
+    value["exceptions"] = [validation_exception(requirementId="focused")]
+    with pytest.raises(ValueError):
+        validate(value)
 
 
 def test_failed_local_observation_survives_real_checkpoint_and_stale_write_refusal(task):
