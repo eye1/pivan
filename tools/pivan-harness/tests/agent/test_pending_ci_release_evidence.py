@@ -63,15 +63,37 @@ class PendingCiReleaseEvidenceTests(unittest.TestCase):
         request = {
             'state': 'pending', 'epicId': history['epicId'], 'taskId': history['taskId'],
             'repository': history['repository'], 'targetBranch': history['branch'],
-            'requiredSha': history['headSha'],
+            'requiredSha': history['headSha'], 'taskPath': str(self.task),
         }
         metadata['remoteCi'] = {'activeRequests': [request], 'runHistory': []}
         self.assertEqual(self.verify(metadata).outcome, 'safe-to-continue')
-        for field in ['epicId', 'taskId', 'targetBranch', 'requiredSha', 'repository']:
+        for field in ['epicId', 'taskId', 'taskPath', 'targetBranch', 'requiredSha', 'repository']:
             with self.subTest(field=field):
                 foreign = copy.deepcopy(metadata)
                 foreign['remoteCi']['activeRequests'][0][field] = {} if field == 'repository' else 'foreign'
                 self.assertEqual(self.verify(foreign).outcome, 'needs-operator')
+
+    def test_finalizer_base_enrollment_preserves_only_exact_merged_pr_provenance(self):
+        metadata = copy.deepcopy(self.metadata)
+        metadata['substate'] = 'Done evidence pending'
+        metadata['scheduler']['runState'] = 'succeeded'
+        pr = copy.deepcopy(self.pr)
+        pr.merge_commit = {'oid': 'e' * 40}
+        request = {
+            'kind': 'base', 'state': 'pending', 'epicId': 'E0001', 'taskId': 'T0178',
+            'taskPath': str(self.task), 'repository': {'owner': 'eye1', 'name': 'pivan'},
+            'targetBranch': 'main', 'requiredSha': pr.merge_commit['oid'],
+            'pullRequest': {'number': 322, 'url': self.url},
+        }
+        metadata['remoteCi'] = {'activeRequests': [request], 'runHistory': []}
+        self.assertEqual(self.verify(metadata, pr).outcome, 'close-eligible')
+        for field in ['kind', 'taskPath', 'targetBranch', 'requiredSha', 'pullRequest']:
+            with self.subTest(field=field):
+                foreign = copy.deepcopy(metadata)
+                foreign['remoteCi']['activeRequests'][0][field] = {} if field == 'pullRequest' else 'foreign'
+                self.assertEqual(self.verify(foreign, pr).outcome, 'needs-operator')
+        pr.merge_commit = None
+        self.assertEqual(self.verify(metadata, pr).outcome, 'needs-operator')
 
     def test_existing_done_declaration_becomes_eligible_not_self_finalized(self):
         metadata = copy.deepcopy(self.metadata)

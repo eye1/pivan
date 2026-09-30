@@ -912,6 +912,8 @@ def registered_pr_release_note_evidence(
     # Do not extend the legacy generic-active-request exemption with PR prose.
     # This additional decision needs the exact originating task/source contract.
     scope = (epic_id, task_id, owner, name, pr.head_ref_name, pr.head_ref_oid)
+    merge_sha = pr.merge_commit.get("oid") if isinstance(pr.merge_commit, dict) else pr.merge_commit
+    base_scope = (epic_id, task_id, owner, name, pr.base_ref_name, merge_sha)
     has_exact_source = False
     for field, branch_key, sha_key in (
         ("activeRequests", "targetBranch", "requiredSha"),
@@ -922,8 +924,22 @@ def registered_pr_release_note_evidence(
             if not isinstance(item, dict) or not isinstance(item.get("repository"), dict):
                 continue
             repository = item["repository"]
-            if (item.get("epicId"), item.get("taskId"), repository.get("owner"),
-                repository.get("name"), item.get(branch_key), item.get(sha_key)) == scope:
+            item_scope = (
+                item.get("epicId"), item.get("taskId"), repository.get("owner"),
+                repository.get("name"), item.get(branch_key), item.get(sha_key),
+            )
+            if field == "activeRequests" and item.get("taskPath") != str(kanban_path.parent):
+                continue
+            # Finalizer preflight retires feature requests when enrolling base CI.
+            # Only its exact merged-PR/base-SHA linkage carries this decision forward.
+            pull_request = item.get("pullRequest")
+            linked_base = (
+                field == "activeRequests" and item.get("kind") == "base"
+                and bool(merge_sha) and item_scope == base_scope
+                and isinstance(pull_request, dict) and pull_request.get("url") == pr.url
+                and str(pull_request.get("number")) == pr.number
+            )
+            if item_scope == scope or linked_base:
                 has_exact_source = True
     if not has_exact_source:
         return ""
