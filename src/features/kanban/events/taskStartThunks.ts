@@ -25,22 +25,54 @@ function isMissingSourceAliasMessage(message?: string): boolean {
   );
 }
 
+function isChangedCheckDefinitionMessage(message?: string): boolean {
+  const normalized = message?.toLowerCase() ?? "";
+  return (
+    normalized.includes("check definition changed") ||
+    normalized.includes("cannot supersede another command or purpose")
+  );
+}
+
+function isRecoveryCapacityMessage(message?: string): boolean {
+  const normalized = message?.toLowerCase() ?? "";
+  return (
+    normalized.includes("recovery request consumed") ||
+    normalized.includes("busy or at capacity") ||
+    (normalized.includes("at capacity") && normalized.includes("retained outcome"))
+  );
+}
+
+function nativeDetail(message?: string): string {
+  return message ? ` Native detail: ${message}` : "";
+}
+
+function isLocalValidationRecoveryRequest(request: PendingTaskStart): boolean {
+  return request.kind === "check" || request.kind === "recover";
+}
+
 function formatTaskStartWarning(
   operationLabel: string,
   request: PendingTaskStart,
   result: TaskStartResult,
 ): string {
-  if (
-    request.kind === "check" &&
-    result.status === "rejected" &&
-    isMissingSourceAliasMessage(result.message)
-  ) {
-    const taskPath = result.taskPath ?? request.taskPath;
-    const setupCommand = taskPath
-      ? `pivan-harness task-source-setup ${shellQuote(taskPath)}`
-      : "pivan-harness task-source-setup <task-path>";
-    const taskContext = taskPath ? "this task" : "the affected task";
-    return `${operationLabel} rejected. The local check did not start, so no validation evidence was recorded. The task-owned source alias is missing because source setup has not run or the alias is unavailable for ${taskContext}. Run \`${setupCommand}\`, then retry the intended local check under the same task authority. Native detail: ${result.message}`;
+  if (result.status === "rejected" && isLocalValidationRecoveryRequest(request)) {
+    if (request.kind === "check" && isMissingSourceAliasMessage(result.message)) {
+      const taskPath = result.taskPath ?? request.taskPath;
+      const setupCommand = taskPath
+        ? `pivan-harness task-source-setup ${shellQuote(taskPath)}`
+        : "pivan-harness task-source-setup <task-path>";
+      const taskContext = taskPath ? "this task" : "the affected task";
+      return `${operationLabel} rejected. The local check did not start, so no validation evidence was recorded. The task-owned source alias is missing because source setup has not run or the alias is unavailable for ${taskContext}. Run \`${setupCommand}\`, then retry the intended local check under the same task authority. Native detail: ${result.message}`;
+    }
+    if (isChangedCheckDefinitionMessage(result.message)) {
+      return `${operationLabel} rejected. Pivan rejected this local validation request before accepting it as evidence because it changes an existing check definition. The requirement ID is immutable: rerun the original kind, repository and command to update that same requirement, or use a new requirement ID for a different command or purpose. The current task/check state is unchanged; this did not pass validation.${nativeDetail(result.message)}`;
+    }
+    if (isRecoveryCapacityMessage(result.message)) {
+      return `${operationLabel} rejected. Pivan rejected this validation recovery request before treating recovery as successful because the request was already consumed, another recovery is in flight, or the native recovery lane is at capacity. The task/check state remains protected; this did not pass validation or clear a failed recovery. Inspect the retained outcome/details instead of retrying blindly.${nativeDetail(result.message)}`;
+    }
+    if (request.kind === "check") {
+      return `${operationLabel} rejected. Pivan rejected this local validation/recovery request before accepting it as evidence. The task/check state remains unchanged; this did not pass validation. Inspect the retained detail, resume or continue only through the supported task route, or resolve the real blocker before rerunning the original check.${nativeDetail(result.message)}`;
+    }
   }
   return `${operationLabel} ${result.status}. ${result.message ?? retainedEvidenceFallback}`;
 }
