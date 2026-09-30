@@ -75,11 +75,26 @@ describe("kanbanBoard derivation", () => {
     ).toBe("intake");
   });
 
-  it("keeps reserved proposed task statuses in Intake for normal Kanban view", () => {
-    expect(laneForTask({ statusText: "🔵 Proposed", progressPercent: 0 })).toBe("intake");
+  it("shows durable proposed task-creation stubs in Intake for normal Kanban view", () => {
+    const cards = deriveKanbanCards([
+      makeEpicSummary({
+        tasks: [
+          makeTaskSummary({
+            id: "T0178",
+            slug: "repo-path-source-alias-support",
+            statusText: "🔵 Proposed",
+            progressPercent: 0,
+            taskCreationState: "creating",
+          }),
+        ],
+      }),
+    ]);
+
+    expect(cards.map((card) => [card.task.id, card.laneId])).toEqual([["T0178", "intake"]]);
+    expect(cards[0]?.laneReason).toContain("not-started task status");
   });
 
-  it("omits unfinalized task-creation stubs from normal Kanban cards", () => {
+  it("omits transient non-proposed task-creation stubs from normal Kanban cards", () => {
     const cards = deriveKanbanCards([
       {
         id: "E0007",
@@ -88,12 +103,19 @@ describe("kanbanBoard derivation", () => {
         statusText: "🟡 In progress",
         tasks: [
           makeTaskSummary({ id: "T0001", slug: "creating-stub", taskCreationState: "creating" }),
-          makeTaskSummary({ id: "T0002", slug: "ready-task", taskCreationState: "finalized" }),
+          makeTaskSummary({
+            id: "T0002",
+            slug: "durable-proposal",
+            statusText: "Proposed — needs approval",
+            taskCreationState: "creating",
+          }),
+          makeTaskSummary({ id: "T0003", slug: "ready-task", taskCreationState: "finalized" }),
         ],
       },
     ]);
 
-    expect(cards.map((card) => card.task.id)).toEqual(["T0002"]);
+    expect(cards.map((card) => card.task.id)).toEqual(["T0002", "T0003"]);
+    expect(cards[0]?.laneId).toBe("intake");
   });
 
   it("maps done and cancelled tasks to Done", () => {

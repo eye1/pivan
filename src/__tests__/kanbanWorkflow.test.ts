@@ -27,6 +27,23 @@ describe("kanbanWorkflow", () => {
     expect(result.reasons.join(" ")).toContain("Task creation is not finalized");
   });
 
+  it.each(["creating", "finalized", undefined] as const)(
+    "blocks proposed tasks until proposal approval for creation state %s",
+    (taskCreationState) => {
+      const result = deriveStartWorkflowEligibility(
+        makeTaskSummary({
+          statusText: "🔵 Proposed",
+          taskCreationState,
+          kanban: null,
+        }),
+      );
+
+      expect(result.eligible).toBe(false);
+      expect(result.reasons.join(" ")).toContain("proposal is awaiting operator approval");
+      expect(result.reasons.join(" ")).not.toContain("Task creation is not finalized");
+    },
+  );
+
   it("blocks terminal, locked, already initialized, or active-run tasks", () => {
     expect(
       deriveStartWorkflowEligibility(makeTaskSummary({ statusText: "✅ Done" })).eligible,
