@@ -6,7 +6,7 @@ import type {
   KanbanMetadata,
 } from "../../../shared/kanban";
 import { isActiveTask, isDoneTask } from "../../../parsers/status-helpers";
-import { isTaskCreationFinalized } from "../../../shared/taskCreation";
+import { isTaskVisibleInKanbanCards } from "../../../shared/taskCreation";
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 import { phaseDiagnostic } from "./kanbanPhasePolicy";
 
@@ -502,7 +502,7 @@ function deriveOverlays({
 
 export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
   return epics.flatMap((epic) =>
-    epic.tasks.filter(isTaskCreationFinalized).map((task) => {
+    epic.tasks.filter(isTaskVisibleInKanbanCards).map((task) => {
       const metadata = task.kanban ?? null;
       const derived = deriveKanbanLane(task);
       const diagnostic = metadata && !isDoneTask(task) ? phaseDiagnostic(metadata) : null;
