@@ -1035,6 +1035,58 @@ def local_validation_pr_metadata(pr: PrState) -> dict[str, Any]:
     return {key: value for key, value in item.items() if value is not None and value != ""}
 
 
+def delivered_source_recovery_records(kanban_raw: dict[str, Any]) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    for item in kanban_raw.get("historicalExecutionEvidence") if isinstance(kanban_raw.get("historicalExecutionEvidence"), list) else []:
+        if not isinstance(item, dict) or item.get("field") != "deliveredSourceRecovery":
+            continue
+        value = item.get("value")
+        if isinstance(value, dict):
+            records.append(value)
+    return records
+
+
+def validate_delivered_source_recovery(record: dict[str, Any], task_dir: Path) -> str | None:
+    required = {
+        "schemaVersion", "id", "at", "taskPath", "staleFailureDigest", "repository",
+        "sourceRevision", "deliveredRevision", "originMain", "pr", "validationEvidence",
+        "smokeEvidence", "releaseNoteEvidence", "provenance", "remainingGates", "historicalFields",
+    }
+    actual = set(record) if isinstance(record, dict) else set()
+    if actual != required:
+        return f"delivered-source recovery schema drift: missing={sorted(required-actual)}, extra={sorted(actual-required)}"
+    if record.get("schemaVersion") != 1:
+        return "delivered-source recovery uses unsupported schema version"
+    if record.get("taskPath") != str(task_dir):
+        return "delivered-source recovery belongs to another task"
+    if not text_has(r"^[0-9a-f]{16,64}$", str(record.get("id") or "")):
+        return "delivered-source recovery id is invalid"
+    if not text_has(r"^[0-9a-f]{64}$", str(record.get("staleFailureDigest") or "")):
+        return "delivered-source recovery stale failure reference is invalid"
+    for key in ("sourceRevision", "deliveredRevision", "originMain"):
+        if not text_has(r"^[0-9a-f]{40}$", str(record.get(key) or "")):
+            return f"delivered-source recovery {key} is not a full commit id"
+    pr = record.get("pr")
+    if not isinstance(pr, dict) or set(pr) != {"number", "url", "state", "headRefName", "headRefOid", "mergeCommit", "checks"}:
+        return "delivered-source recovery PR proof is malformed"
+    if str(pr.get("state") or "").upper() != "MERGED" or not str(pr.get("url") or "").startswith("https://github.com/"):
+        return "delivered-source recovery PR proof is not a merged GitHub PR"
+    gates = record.get("remainingGates")
+    if not isinstance(gates, dict) or set(gates) != {"hitl", "guardrails", "stopPause", "pr", "ci", "validationSmoke"}:
+        return "delivered-source recovery gate assessment is malformed"
+    uncleared = [key for key, value in gates.items() if text_has(r"\b(failed|blocked|needs[- ]operator|open|pending)\b", str(value))]
+    if uncleared:
+        return "delivered-source recovery records uncleared gates: " + ", ".join(sorted(uncleared))
+    delivery_text = f"{record.get('validationEvidence')}\n{record.get('smokeEvidence')}\n{record.get('releaseNoteEvidence')}"
+    if not local_ci_sufficient_close_evidence({}, delivery_text, "", ignore_hosted_ci_gate=True):
+        return "delivered-source recovery lacks current validation, smoke or release-note evidence"
+    if contains_validation_failure(delivery_text) or contains_ci_failure(delivery_text):
+        return "delivered-source recovery records current failed validation/smoke/CI evidence"
+    if record.get("provenance") not in {"source-helper assessment", "native-execution"}:
+        return "delivered-source recovery provenance is unsupported"
+    return None
+
+
 def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | None = None) -> Result:
     pr_states = pr_states or []
     findings: list[Finding] = []
@@ -1123,6 +1175,20 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         and lane_norm in REVIEW_LANES
         and "runner merge pending" in substate_norm
         and run_state_norm == "running"
+    )
+    delivered_records = delivered_source_recovery_records(kanban_obj)
+    recovery_claimed = text_has(r"\bDelivered-source recovery\b", evidence_text)
+    for record in delivered_records:
+        error = validate_delivered_source_recovery(record, kanban_path.parent)
+        if error:
+            findings.append(Finding("failed", error))
+        else:
+            findings.append(Finding("warn", f"delivered-source recovery {record['id']} preserved stale failed gate history"))
+    add_if(
+        recovery_claimed and not delivered_records,
+        findings,
+        "failed",
+        "current state claims delivered-source recovery but no append-only recovery record is present",
     )
 
     add_if(
