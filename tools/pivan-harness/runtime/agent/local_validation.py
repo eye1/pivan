@@ -68,7 +68,73 @@ def current_observations(journal):
     return {item["requirementId"]: item for item in journal["observations"]}
 
 
-def delivery_reasons(metadata, task, *, inspect_source=True):
+def _branch_name(value):
+    if not isinstance(value, str):
+        return None
+    name = value.strip()
+    if not name:
+        return None
+    for prefix in ("refs/heads/", "origin/"):
+        if name.startswith(prefix):
+            name = name[len(prefix):]
+    return name or None
+
+
+def _first_nonempty(*values):
+    for value in values:
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _merge_commit_sha(pr):
+    merge = pr.get("mergeCommit")
+    if isinstance(merge, dict):
+        merge = merge.get("oid") or merge.get("sha")
+    return _first_nonempty(merge, pr.get("mergeCommitOid"), pr.get("mergeCommitSha"))
+
+
+def _pr_head_sha(pr):
+    return _first_nonempty(pr.get("headRefOid"), pr.get("headSha"))
+
+
+def _pr_merged(pr):
+    state = str(pr.get("state") or "").strip().upper()
+    if state == "OPEN":
+        return False
+    return pr.get("merged") is True or state == "MERGED" or bool(pr.get("mergedAt") and _merge_commit_sha(pr))
+
+
+def _merged_pr_candidates(repository, pr_metadata):
+    stored = repository.get("pullRequests") if isinstance(repository.get("pullRequests"), list) else []
+    for item in [*stored, *(pr_metadata or [])]:
+        if isinstance(item, dict):
+            yield item
+
+
+def _merged_pr_proves_delivery(repository, revision, base_ref, git_is_ancestor, *, pr_metadata=None):
+    base_name = _branch_name(base_ref)
+    feature_name = _branch_name(repository.get("featureBranch"))
+    for pr in _merged_pr_candidates(repository, pr_metadata):
+        if not _pr_merged(pr):
+            continue
+        if _pr_head_sha(pr) != revision:
+            continue
+        pr_base = _branch_name(_first_nonempty(pr.get("baseRefName"), pr.get("baseRef")))
+        if pr_base != base_name:
+            continue
+        pr_head = _branch_name(_first_nonempty(pr.get("headRefName"), pr.get("headRef")))
+        if feature_name and pr_head and pr_head != feature_name:
+            continue
+        merge = _merge_commit_sha(pr)
+        if not merge:
+            continue
+        if git_is_ancestor(merge, base_ref):
+            return True
+    return False
+
+
+def delivery_reasons(metadata, task, *, inspect_source=True, pr_metadata=None):
     """Read-only denial reasons, not permission to publish/merge/deploy/close."""
     if metadata.get("operatorOverrides"):
         validate_overrides(metadata)
@@ -122,6 +188,12 @@ def delivery_reasons(metadata, task, *, inspect_source=True):
                         if result.returncode:
                             raise ValueError("source inspection failed")
                         return result.stdout.strip()
+                    def git_is_ancestor(commit, ancestor):
+                        result = subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", commit, ancestor],
+                                                text=True, capture_output=True, timeout=15)
+                        if result.returncode not in (0, 1):
+                            raise ValueError("source inspection failed")
+                        return result.returncode == 0
                     if git("status", "--porcelain", "--untracked-files=normal"):
                         raise ValueError("source is not clean")
                     revisions[root] = git("rev-parse", "HEAD")
@@ -129,7 +201,10 @@ def delivery_reasons(metadata, task, *, inspect_source=True):
                     if not repository or not repository.get("baseBranch"):
                         raise ValueError("base branch evidence missing")
                     base = repository["baseBranch"]
-                    git("merge-base", "--is-ancestor", base if base.startswith("origin/") else "origin/" + base, "HEAD")
+                    base_ref = base if base.startswith("origin/") else "origin/" + base
+                    if not git_is_ancestor(base_ref, "HEAD"):
+                        if not _merged_pr_proves_delivery(repository, observation["revision"], base_ref, git_is_ancestor, pr_metadata=pr_metadata):
+                            raise ValueError("merged PR proof missing")
                 if revisions[root] != observation["revision"]:
                     raise ValueError("source revision advanced")
             except (OSError, ValueError, subprocess.SubprocessError) as error:
