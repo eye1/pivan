@@ -38,7 +38,12 @@ fn python() -> Result<(String, bool), String> {
     let installed = crate::harness_runtime::INSTALLED_HARNESS_PYTHON;
     if cfg!(debug_assertions) {
         if let Ok(selected) = std::env::var("PIVAN_HARNESS_PYTHON") {
-            return Ok((selected, true));
+            if std::path::Path::new(&selected).is_file() {
+                return Ok((selected, true));
+            }
+            return Err(format!(
+                "Selected Pivan-managed Python is missing or unsupported: {selected}; repair Install Pivan.pkg"
+            ));
         }
         // Portable contributor/CI builds do not require the macOS installation.
         if !std::path::Path::new(installed).is_file() {

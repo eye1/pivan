@@ -1,6 +1,13 @@
 use super::*;
 use std::process::Command;
 
+fn executable(path: &Path, body: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
 struct Fixture {
     root: tempfile::TempDir,
     task: PathBuf,
@@ -269,6 +276,54 @@ fn ordinary_no_contract_failure_keeps_same_worker_repair_capable() {
     assert!(f.checkpoint().status.success());
     assert!(f.channel.attempts.is_empty());
     assert!(!f.task.join("content/recovery-contract.json").exists());
+}
+
+#[test]
+fn ordinary_check_uses_selected_python_and_managed_git_without_reordering_node() {
+    let _env = crate::test_support::env_guard();
+    let mut f = Fixture::with_contract(false);
+    let real_git = crate::exec_env::resolved_path("git").unwrap_or_else(|| "/usr/bin/git".into());
+    let selected_python = crate::exec_env::resolved_path("python3").expect("python3 for fixture");
+    let tools = f.workspace().join("tooling");
+    let old = tools.join("old");
+    let managed = tools.join("managed");
+    executable(&old.join("python3"), "echo old-python");
+    executable(&old.join("node"), "echo original-node");
+    executable(
+        &old.join("git"),
+        &format!(
+            "if [ \"$1\" = --version ]; then echo 'git version 2.24.0'; exit 0; fi\nexec '{}' \"$@\"",
+            real_git
+        ),
+    );
+    let backing = tools.join("brew/git");
+    executable(
+        &backing,
+        &format!(
+            "if [ \"$1\" = --version ]; then echo 'git version 2.55.0'; exit 0; fi\nif [ \"$1\" = pivan-tool-selection ]; then echo managed-git; exit 0; fi\nexec '{}' \"$@\"",
+            real_git
+        ),
+    );
+    executable(
+        &managed.join("bin/git"),
+        &format!(
+            "# Pivan Git/gh adapter\n# Pivan Git/gh source: {}\nexit 99",
+            serde_json::json!({"source": backing, "version": "2.55.0"})
+        ),
+    );
+    let _python = crate::test_support::EnvVarGuard::set("PIVAN_HARNESS_PYTHON", &selected_python);
+    let _managed = crate::test_support::EnvVarGuard::set("PIVAN_MANAGED_GIT_TOOLS_ROOT", &managed);
+    let _path =
+        crate::test_support::EnvVarGuard::set("PATH", format!("{}:/usr/bin:/bin", old.display()));
+    fs::write(
+        f.repo.join("validate.sh"),
+        "set -eu\npython_result=$(python3 -c 'print(\"selected-python\")')\ngit_result=$(git pivan-tool-selection)\nnode_result=$(node --version)\n[ \"$python_result\" = selected-python ]\n[ \"$git_result\" = managed-git ]\n[ \"$node_result\" = original-node ]\n",
+    )
+    .unwrap();
+    git(&f.repo, &["add", "validate.sh"]);
+    git(&f.repo, &["commit", "-qm", "tool selection contract"]);
+
+    assert_eq!(f.check("final")["passed"], true);
 }
 
 #[test]

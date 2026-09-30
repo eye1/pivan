@@ -1676,6 +1676,18 @@
       "src/exec_env.rs": {
         "owner": "outer:readiness",
         "reason": "Use the established native executable PATH for task-authorized check children without inheriting Pi channel authority."
+      },
+      "src/harness_runtime.rs": {
+        "owner": "outer:readiness",
+        "reason": "Use the installed managed Python identity as the native final-check child boundary; missing runtime remains an explicit repair failure."
+      },
+      "src/managed_git_tools.rs": {
+        "owner": "outer:readiness",
+        "reason": "Prepend validated Git/gh adapters for task-authorized check children without changing Node/npm selection."
+      },
+      "src/managed_python.rs": {
+        "owner": "outer:readiness",
+        "reason": "Materialize a scoped python3 adapter for native check children so managed Python selection survives local validation isolation."
       }
     },
     "src/task_start/continuation.rs": {
