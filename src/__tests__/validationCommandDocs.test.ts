@@ -107,10 +107,42 @@ describe("validation command documentation", () => {
       expect(text).not.toMatch(/Stop on repeated, ambiguous/);
     }
     expect(workflow).toMatch(
-      /complete required final profile passes on the final synchronized head/,
+      /required synchronized validation route passes on the final synchronized head/,
+    );
+    expect(workflow).toContain(
+      "local-full-required cases still require the complete affected-domain/full profile",
     );
     expect(workflow).toMatch(/stack dump alone never classifies the failure/);
     expect(workflow).not.toContain("rerun final validation only if branch content changes");
+  });
+
+  it("documents synchronized targeted-local plus hosted-CI routing without weakening blockers", () => {
+    const workflow = readFileSync("docs/agent-task-workflow.md", "utf8");
+    const routing = workflow
+      .split("### Synchronized validation routing matrix")[1]
+      .split("### CI infrastructure reference")[0];
+    for (const phrase of [
+      "Targeted local + task-linked hosted CI eligible",
+      "ordinary narrow frontend, Rust or portable-harness source/docs changes",
+      "targeted local commands exercise the touched behavior",
+      "Local full still mandatory",
+      "workflow, dependency, package, build, release/signing",
+      "local CI runner/classifier/toolchain",
+      "missing hosted-CI registration",
+      "known failed hosted checks",
+      "Do not wait, sleep, watch or poll solely for hosted checks",
+      "pending/unavailable is never green",
+      "known hosted failures",
+      "terminal verifier/finalizer truth",
+      "not applicable, not passed",
+    ])
+      expect(routing).toContain(phrase);
+    expect(workflow).toContain(
+      "select the commands that cover the touched behavior; these are evidence for the eligible targeted route",
+    );
+    expect(workflow).toContain(
+      "targeted local commands plus task-linked hosted CI for eligible narrow changes",
+    );
   });
 
   it("documents disposable readiness before synchronized final validation and smoke", () => {
