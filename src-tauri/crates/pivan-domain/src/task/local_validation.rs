@@ -37,6 +37,74 @@ pub struct LocalCheckObservation {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LocalValidationExceptionKind {
+    OperatorApprovedFinalValidationException,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LocalValidationExceptionReason {
+    DeterministicValidationEnvironmentFailure,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LocalValidationExceptionApprovalSource {
+    OperatorMessage,
+    TaskState,
+    Trace,
+    Kanban,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LocalValidationExceptionEvidenceKind {
+    FocusedRepeat,
+    DiagnosticLog,
+    ToolSelectionProof,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LocalValidationExceptionScope {
+    Publication,
+    MergeClose,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalValidationExceptionApproval {
+    pub source: LocalValidationExceptionApprovalSource,
+    pub summary: String,
+    pub recorded_at: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalValidationExceptionEvidence {
+    pub kind: LocalValidationExceptionEvidenceKind,
+    pub path: String,
+    pub summary: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LocalValidationException {
+    pub version: u8,
+    pub id: String,
+    pub kind: LocalValidationExceptionKind,
+    pub repository: String,
+    pub requirement_id: String,
+    pub revision: String,
+    pub reason: LocalValidationExceptionReason,
+    pub failed_observation: String,
+    pub operator_approval: LocalValidationExceptionApproval,
+    pub supporting_evidence: Vec<LocalValidationExceptionEvidence>,
+    pub allowed_scopes: Vec<LocalValidationExceptionScope>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LocalValidation {
     pub version: u8,
@@ -45,6 +113,8 @@ pub struct LocalValidation {
     pub requirements: Vec<Requirement>,
     /// Append-only: initial incomplete observation followed by the actual outcome.
     pub observations: Vec<LocalCheckObservation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exceptions: Vec<LocalValidationException>,
 }
 
 impl Default for LocalValidation {
@@ -54,6 +124,7 @@ impl Default for LocalValidation {
             legacy_failure: None,
             requirements: Vec::new(),
             observations: Vec::new(),
+            exceptions: Vec::new(),
         }
     }
 }
@@ -98,6 +169,55 @@ impl LocalValidation {
                     .is_some_and(|v| Some(v) != self.legacy_failure.as_ref())
             {
                 return Err("Invalid local check observation or provenance binding".into());
+            }
+        }
+        let mut exception_ids = BTreeSet::new();
+        for exception in &self.exceptions {
+            if exception.version != 1
+                || !exception_ids.insert(&exception.id)
+                || exception.id.is_empty()
+                || exception.id.len() > 80
+                || exception.repository.is_empty()
+                || exception.requirement_id.is_empty()
+                || !digest(&exception.revision, 40)
+                || !digest(&exception.failed_observation, 64)
+                || exception.allowed_scopes.is_empty()
+                || exception.allowed_scopes.len() > 2
+                || exception.supporting_evidence.is_empty()
+                || exception.supporting_evidence.len() > 16
+                || exception.operator_approval.summary.is_empty()
+                || exception.operator_approval.summary.len() > 4096
+                || chrono::DateTime::parse_from_rfc3339(&exception.operator_approval.recorded_at)
+                    .is_err()
+            {
+                return Err("Invalid local validation exception".into());
+            }
+            if exception.supporting_evidence.iter().any(|evidence| {
+                evidence.path.is_empty()
+                    || evidence.path.len() > 4096
+                    || evidence.summary.is_empty()
+                    || evidence.summary.len() > 4096
+            }) {
+                return Err("Invalid local validation exception evidence".into());
+            }
+            let requirement = self
+                .requirements
+                .iter()
+                .find(|requirement| requirement.id == exception.requirement_id)
+                .ok_or("Validation exception targets an unknown requirement")?;
+            if requirement.repository != exception.repository
+                || !matches!(
+                    requirement.kind,
+                    crate::task_authority::recovery::CheckKind::FinalValidation
+                )
+                || !self.observations.iter().any(|observation| {
+                    observation.request_id == exception.failed_observation
+                        && observation.requirement_id == exception.requirement_id
+                        && observation.revision == exception.revision
+                        && !matches!(observation.outcome, CheckOutcome::Passed)
+                })
+            {
+                return Err("Validation exception must cite a failed final observation".into());
             }
         }
         Ok(())
