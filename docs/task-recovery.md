@@ -151,6 +151,43 @@ The helper is fail-closed: it requires an unfinished dispatcher-managed task, no
 
 This is not a native execution receipt, failed-check bypass, deploy/release gate, or retroactive upgrade for already-installed incompatible helpers. Historical failures remain visible; terminal/finalizer eligibility is derived from the newer delivered-source record plus all remaining gates.
 
+## Merged PR proof for the source Done declaration
+
+After squash delivery, the validated feature head need not contain the advanced
+base. The canonical source wrapper can transport exact merged PR proof to the
+existing schema-v2 source-delivery assessment:
+
+```bash
+python3 scripts/kanban_session_transition.py "$PIVAN_TASK_PATH" --phase done \
+  --pr-json "$PIVAN_TASK_SCRATCH/pr-123.json" \
+  --next-action "Run terminal verifier and authorized finalizer." \
+  --evidence "PR #123 merged; final validation and nonvisual smoke passed; fragment delivered."
+```
+
+The UTF-8 JSON may be one object or a list of objects from `gh pr view/list`.
+Include `number`, canonical GitHub `url`, `state`, `headRefName`, full
+`headRefOid`, `baseRefName`, and `mergeCommit: {"oid": "<full SHA>"}`. Capture
+`mergedAt`, review and check facts for the subsequent verifier/finalizer too.
+Every supplied proof must match exactly one already-recorded repository/PR
+URL and number (when recorded), plus its feature/base branches. List entries
+are repository-scoped; foreign or ambiguous identities are refused, not
+cross-applied. The existing evaluator still requires merged state, the exact
+validated revision and a merge commit contained in current base. Dirty/stale/
+foreign source or observations and missing/failed requirements still refuse.
+Malformed/unreadable input fails before canonical writes.
+
+The input is scratch evidence, not canonical repository fields or a journal
+mutation. `done` declares only Review/PR + Done evidence pending; it does not
+mark the checklist Done, clear approval/CI gates, or authorize close. The same
+optional proof seam applies to schema-v2 `runner-merge-pending`; ordinary
+synchronized open-PR routing needs no merged proof. No-input and schema-v1
+behavior remain compatible. Terminal verification and authorized finalization
+still consume their own `--pr-json` input and enforce remaining gates.
+
+This interface is source-owned and requires compatible installed packaging to
+use in an installed app/session. Source merge alone does not upgrade an older
+helper; do not patch installed helpers or restart the operator app to adopt it.
+
 ## Outcomes and compatibility
 
 - `checking`: accepted incomplete observation, not a pass.

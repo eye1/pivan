@@ -78,6 +78,19 @@ or repaired. Authors maintain status/work items, not percentages or milestone we
 Even 100% does not authorize task close. The command never updates task state. Invalid
 or unreadable inputs emit failure diagnostics without the success summary.
 
+## Source Kanban declaration proof input
+
+The source wrapper `python3 scripts/kanban_session_transition.py <task> --phase
+done --pr-json <scratch-pr.json> --next-action "..." --evidence "..."` accepts an
+optional PR object/list for the schema-v2 source-delivery guard. It binds proof
+to already-recorded repository/PR identity and branches, then reuses exact
+validation-revision/merge-reachability checks. Proof is not persisted and does
+not authorize close or clear CI/approval gates; `done` remains Done evidence
+pending. No-flag/schema-v1 and synchronized runner-merge-pending behavior remain
+supported. See [proof fields and compatibility](task-recovery.md#merged-pr-proof-for-the-source-done-declaration).
+This requires a compatible packaged runtime; source delivery is not installed
+helper adoption or permission to patch/restart the app.
+
 ## Task source aliases
 
 `task-source-setup <task>` creates the task-owned `tmp/<epic>/<task>/source-worktree` and `source-worktrees/<repo>` aliases consumed by `task-check`. Catalog repositories continue to use `--repo <name>` or the single repo in `repos.md`. Workspace-repository tasks whose primary checkout is intentionally outside the catalog can pass `--repo-path <absolute-primary-checkout>`; pair it with `--repo <name>` when the path basename is not the desired `task-check --repository <name>` identifier. `--allow-dirty-primary` only forwards the existing task-worktree exception after the primary checkout dirt has been classified as explained and unrelated.
