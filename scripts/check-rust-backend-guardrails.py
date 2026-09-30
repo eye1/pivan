@@ -34,6 +34,14 @@ def remove_suffix(text: str, suffix: str) -> str:
     return text[:-len(suffix)] if suffix and text.endswith(suffix) else text
 
 
+def path_is_relative_to(path: Path, parent: Path) -> bool:
+    try:
+        path.relative_to(parent)
+        return True
+    except ValueError:
+        return False
+
+
 def selected_core_packages(manifest: Path) -> dict[str, set[tuple[str, str]]]:
     """Resolve the actual per-core build closure, not outer feature unification.
 
@@ -258,7 +266,7 @@ class CapabilityGraph:
         rel = str(path.relative_to(self.root))
         ancestors = [self.root / p for p in path.relative_to(self.root).parents]
         if (any(p.is_symlink() for p in (path, *ancestors))
-                or not path.resolve().is_relative_to(self.root.resolve())):
+                or not path_is_relative_to(path.resolve(), self.root.resolve())):
             self.errors.append(f'{rel}: module source escapes root or is symlinked')
             return
         if module in self.modules:
@@ -648,7 +656,7 @@ def check_core_sources(core: Path = CORE) -> list[str]:
             if entry.is_symlink():
                 violations.append(f"{entry}: core source symlinks are forbidden")
         for path in sorted((core / name).rglob("*.rs")):
-            if not path.resolve().is_relative_to((core / name).resolve()):
+            if not path_is_relative_to(path.resolve(), (core / name).resolve()):
                 violations.append(f"{path}: source escapes core crate")
                 continue
             text = source_code(path.read_text())
