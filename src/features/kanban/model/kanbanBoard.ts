@@ -6,7 +6,11 @@ import type {
   KanbanMetadata,
 } from "../../../shared/kanban";
 import { isActiveTask, isDoneTask } from "../../../parsers/status-helpers";
-import { isTaskCreationFinalized } from "../../../shared/taskCreation";
+import {
+  isProposedTask,
+  isTaskVisibleInKanbanCards,
+  proposedTaskApprovalNextAction,
+} from "../../../shared/taskCreation";
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 import { phaseDiagnostic } from "./kanbanPhasePolicy";
 
@@ -502,7 +506,7 @@ function deriveOverlays({
 
 export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
   return epics.flatMap((epic) =>
-    epic.tasks.filter(isTaskCreationFinalized).map((task) => {
+    epic.tasks.filter(isTaskVisibleInKanbanCards).map((task) => {
       const metadata = task.kanban ?? null;
       const derived = deriveKanbanLane(task);
       const diagnostic = metadata && !isDoneTask(task) ? phaseDiagnostic(metadata) : null;
@@ -518,7 +522,9 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
           : diagnostic
             ? `${diagnostic} ${derived.reason}`
             : derived.reason;
-      const nextAction = metadata?.handoffNextAction ?? nextActionForLane(laneId);
+      const nextAction = isProposedTask(task)
+        ? proposedTaskApprovalNextAction()
+        : (metadata?.handoffNextAction ?? nextActionForLane(laneId));
       const epicTag = epic.id;
       const summary = deriveCardSummary(task, metadata);
       const { passed, total } = guardrailSummary(metadata);

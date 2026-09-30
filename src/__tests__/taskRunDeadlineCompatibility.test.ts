@@ -126,7 +126,7 @@ describe("inert task deadline compatibility", () => {
       // Task-run cutoff stays removed; a caller deadline for one CI invocation is distinct.
       expect(prompt).not.toMatch(/^Deadline:|task-run deadline|{{|}}/im);
       const recoveryLine = (text: string) =>
-        text.split("\n").find((line) => line.startsWith("- Before expensive final local CI"));
+        text.split("\n").find((line) => line.startsWith("- Before expensive local validation"));
       expect(recoveryLine(prompt)).toContain(
         "3 corrective attempts or 3600 seconds are advisory reassessment checkpoints",
       );

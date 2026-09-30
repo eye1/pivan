@@ -32,6 +32,13 @@ release/production mutation as a check. Subsequent runs may use only
 The model owns semantic sufficiency and task/repo policy; native exit status does
 not prove that an incorrectly chosen command is an adequate test.
 
+Requirement IDs are immutable. If a repeated `task-check` changes the kind,
+repository or argv for an existing requirement, native refuses the request instead
+of pretending a different command superseded the old one. Rerun the original
+definition unchanged to replace that requirement's observation, or choose a new
+requirement ID for a genuinely different purpose. Focused diagnostics remain
+helpful for repair but cannot replace `final-validation` or `smoke` evidence.
+
 Native records an incomplete observation before execution, runs the child in the
 clean committed source worktree and retains its log under task scratch
 `recovery/check-<request-id>.log`. Only the owned child process group is cancelled;
@@ -75,19 +82,36 @@ or passing prose cannot resolve it. Remaining required smoke is still pending
 when final validation succeeds. No prelaunch contract, disconnect, duplicate Start
 or new permission turn solely for local repair is required.
 
-Unknown failure shapes and independent unresolved guards still refuse. Explicit
-human decisions use native operator-message provenance through task-continue,
-not this evidence operation. Saved HITL configuration is never cleared.
+Unknown failure shapes and independent unresolved guards still refuse. Rejections
+include the current lane/substate/run-state when available: operator-gated
+`Review/PR` + `Needs operator` tasks route to `task-continue` only after an explicit
+same-conversation operator decision; disconnected unfinished tasks route to normal
+Resume; terminal tasks, failed guardrails/CI and unknown failures stay hard stops.
+Explicit human decisions use native operator-message provenance through
+task-continue, not this evidence operation. Saved HITL configuration is never
+cleared.
 
 ## Representation and owners
 
 Kanban schema v2 requires `localValidation` version 1. It contains immutable
-`requirements`, append-only `observations` and an optional `legacyFailure` digest.
-Each observation records request/check identity, task/run/RPC/session, source
-worktree/revision, log, time, failure generation, outcome, provenance and optional
-legacy supersession. Initial incomplete and subsequent completed observations are
-both retained; current applicable results are derived from the latest observation
-per definition, never maintained as a second writable pass flag.
+`requirements`, append-only `observations`, optional scoped validation `exceptions`
+and an optional `legacyFailure` digest. Each observation records request/check
+identity, task/run/RPC/session, source worktree/revision, log, time, failure
+generation, outcome, provenance and optional legacy supersession. Initial
+incomplete and subsequent completed observations are both retained; current
+applicable results are derived from the latest observation per definition, never
+maintained as a second writable pass flag.
+
+A validation exception is not a pass receipt. It is a versioned,
+schema-validated record for deterministic source-unrelated validation
+environment/tooling failures. It must reference an existing failed or incomplete
+final-validation observation at the same repository revision, explicit operator
+approval, focused repeat evidence and tool-selection proof, plus its allowed
+scope (`publication` and/or `merge-close`). Missing approval, source/test
+failures, stale revisions, unrelated focused evidence, ambiguous causes and
+unsupported scopes fail closed. When valid, helpers report final validation as
+operator-approved excepted/waived for that scope and preserve all other delivery
+gates.
 
 Native owns evidence recording and exact-worker reconciliation. Application policy
 owns repair admission; Python owns read-only delivery assessment and helper phase
@@ -101,8 +125,27 @@ Writers retain the existing inode lease, expected digests and
 `checkpoint-incomplete.json` fence. Native also compares its in-memory journal with
 persisted facts. A partial write, external evidence edit, stale request or ownership
 change refuses without superseding newer data. Logs and retained channel files do
-not reconstruct native authority after restart. Capacity exhaustion requires
-reviewed retention, not pruning/resetting history to force continuation.
+not reconstruct native authority after restart. Task-start provisioning may remove
+only stale inactive retained channels whose records are terminal and unambiguous;
+active, recent, malformed or incomplete evidence remains protected. Capacity that
+is still full after conservative cleanup requires reviewed retention, not
+pruning/resetting protected history to force continuation.
+
+## Delivered-source stale failed gate settlement
+
+When a dispatcher task is already source-delivered but retains a stale failed local/CI projection, use the source helper rather than editing task JSON or asking `task-recover`/`task-continue` to waive the failure:
+
+```bash
+pivan-harness task-delivered-recover "$PIVAN_TASK_PATH" --repo pivan \
+  --source-worktree "$PIVAN_SOURCE_WORKTREE" --pr-json "$PIVAN_TASK_SCRATCH/pr-123.json" \
+  --validation-evidence "final local validation npm run ci:local-full passed on delivered source" \
+  --smoke-evidence "final nonvisual smoke passed: terminal verifier routed close-eligible" \
+  --release-note-evidence "Release notes: not required — internal recovery settlement"
+```
+
+The helper is fail-closed: it requires an unfinished dispatcher-managed task, no selected human/guardrail/Stop/Pause gate, a clean task-owned source worktree whose HEAD is contained in current `origin/main`, a merged task PR with current checks successful/skipped, and explicit final validation, smoke and release-note evidence. It archives stale scheduler/remote-CI/repository projections in `historicalExecutionEvidence`, appends a `deliveredSourceRecovery` record, and moves only the current projection to Review/PR + Done evidence pending for the normal terminal verifier/finalizer path. It refuses open PRs, current failed/pending PR checks, dirty/foreign source, missing evidence and unsupported shapes without mutation.
+
+This is not a native execution receipt, failed-check bypass, deploy/release gate, or retroactive upgrade for already-installed incompatible helpers. Historical failures remain visible; terminal/finalizer eligibility is derived from the newer delivered-source record plus all remaining gates.
 
 ## Outcomes and compatibility
 

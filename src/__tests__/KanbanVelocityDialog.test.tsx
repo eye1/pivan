@@ -108,7 +108,8 @@ describe("KanbanVelocityDialog", () => {
 
     expect(screen.getByRole("dialog", { name: "Velocity + Median Execution time" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Daily" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Last 30 days")).toBeTruthy();
+    expect(screen.getByText(/Last 30 days · .*July 21, 2026/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Next daily period" })).toBeDisabled();
     expect(
       screen.getByText(/Median execution time 1440 min · 3 tickets · 0 excluded/),
     ).toBeTruthy();
@@ -169,7 +170,8 @@ describe("KanbanVelocityDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
 
     expect(screen.getByRole("button", { name: "Weekly" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Last 12 weeks")).toBeTruthy();
+    expect(screen.getByText(/Last 12 weeks · .*July 26, 2026/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Next weekly period" })).toBeDisabled();
     expect(
       screen.getByText(/Median execution time 1440 min · 3 tickets · 0 excluded/),
     ).toBeTruthy();
@@ -183,6 +185,106 @@ describe("KanbanVelocityDialog", () => {
     ).toBeTruthy();
   });
 
+  it("navigates daily and weekly periods with a disabled next control at the current period", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          id: "E0007",
+          slug: "repohub-gui",
+          tasks: [
+            makeTaskSummary({
+              id: "T-current",
+              statusText: "✅ Done",
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [
+                  {
+                    at: "2026-07-20T10:00:00Z",
+                    fromLane: "Intake",
+                    toLane: "Coding",
+                    reason: null,
+                  },
+                ],
+              }),
+              completedAt: "2026-07-21T10:00:00",
+            }),
+            makeTaskSummary({
+              id: "T-daily-previous",
+              statusText: "✅ Done",
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [
+                  {
+                    at: "2026-06-20T10:00:00Z",
+                    fromLane: "Intake",
+                    toLane: "Coding",
+                    reason: null,
+                  },
+                ],
+              }),
+              completedAt: "2026-06-21T10:00:00",
+            }),
+            makeTaskSummary({
+              id: "T-weekly-previous",
+              statusText: "✅ Done",
+              createdDate: "2026-01-01T00:00:00Z",
+              kanban: makeKanbanMetadata({
+                transitions: [
+                  {
+                    at: "2026-04-27T10:00:00Z",
+                    fromLane: "Intake",
+                    toLane: "Coding",
+                    reason: null,
+                  },
+                ],
+              }),
+              completedAt: "2026-04-28T10:00:00",
+            }),
+          ],
+        }),
+      ],
+    });
+
+    render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
+
+    expect(screen.getByText(/Last 30 days · .*July 21, 2026/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Next daily period" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous daily period" }));
+
+    expect(screen.getByRole("button", { name: "Next daily period" })).not.toBeDisabled();
+    expect(screen.getByText(/30-day period 1 window back · .*June 21, 2026/)).toBeTruthy();
+    expect(screen.getByText(/Median execution time \d+ min · 1 ticket · 0 excluded/)).toBeTruthy();
+    expect(
+      screen.getByRole("img", { name: "Velocity completion and median execution time chart" }),
+    ).toHaveAttribute("data-period-offset", "1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous daily period" }));
+
+    expect(screen.getByText(/30-day period 2 windows back/)).toBeTruthy();
+    expect(screen.getByText(/Median execution time \d+ min · 1 ticket · 0 excluded/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous daily period" }));
+
+    expect(screen.getByText(/30-day period 3 windows back/)).toBeTruthy();
+    expect(screen.getByRole("status")).toHaveTextContent("No completed tasks");
+
+    fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
+
+    expect(screen.getByText(/Last 12 weeks · .*July 26, 2026/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Next weekly period" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous weekly period" }));
+
+    expect(screen.getByText(/12-week period 1 window back · .*May 3, 2026/)).toBeTruthy();
+    expect(screen.getByText(/Median execution time \d+ min · 1 ticket · 0 excluded/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next weekly period" }));
+
+    expect(screen.getByRole("button", { name: "Next weekly period" })).toBeDisabled();
+    expect(screen.getByText(/Last 12 weeks · .*July 26, 2026/)).toBeTruthy();
+  });
+
   it("refreshes an open dialog from updated workspace props", () => {
     const onClose = vi.fn();
     const { rerender } = render(
@@ -192,7 +294,7 @@ describe("KanbanVelocityDialog", () => {
     expect(screen.getByRole("status")).toHaveTextContent("No completed tasks");
     rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />);
 
-    expect(screen.getByText("Last 30 days")).toBeTruthy();
+    expect(screen.getByText(/Last 30 days · .*July 21, 2026/)).toBeTruthy();
     expect(screen.getByText(/Median execution time 1440 min · 3 tickets/)).toBeTruthy();
     expect(
       screen.getByRole("button", {
@@ -262,7 +364,8 @@ describe("KanbanVelocityDialog", () => {
       "No completed tasks with dated completion evidence were found",
     );
     expect(screen.getByRole("button", { name: "Daily" })).toBeTruthy();
-    expect(screen.getByText("Last 30 days")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Previous daily period" })).toBeTruthy();
+    expect(screen.getByText(/Last 30 days · .*July 21, 2026/)).toBeTruthy();
   });
 
   it.each(["Daily", "Weekly"])(

@@ -60,6 +60,12 @@ fn bounded_bytes(reader: impl Read, limit: u64, category: &str) -> Result<Vec<u8
 pub(crate) fn read_metadata(path: &Path) -> Result<Value, String> {
     read(path)
 }
+pub(crate) fn supported_kanban_schema(metadata: &Value) -> bool {
+    matches!(
+        metadata.get("schemaVersion").and_then(Value::as_u64),
+        Some(1 | 2)
+    )
+}
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
     serde_json::from_slice(&bytes(path)?).map_err(|_| "Invalid successor record schema".into())
 }
@@ -208,7 +214,7 @@ fn completed(binding: &Binding) -> Result<(), String> {
     }
     let metadata: Value = read(&predecessor.join("kanban.json"))?;
     let scheduler = &metadata["scheduler"];
-    if metadata["schemaVersion"] != 1
+    if !supported_kanban_schema(&metadata)
         || scheduler["runId"] != binding.run_id
         || scheduler["piSessionPath"] != binding.session_path
         || scheduler["runState"] != "succeeded"

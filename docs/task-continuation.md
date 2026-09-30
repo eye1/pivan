@@ -19,9 +19,13 @@ activity or request publication does **not** resume anything.
 
 Local check evidence has a separate [repair and delivery contract](task-recovery.md).
 On coordinated v2 channels, failures do not stop repair-capable execution and legacy
-local-failure reconciliation needs no operator message. This does not broaden the
-operator-gate continuation contract or waive independent failures. Schema-v2 evidence
-is preserved when an actual human decision is resolved in this same worker.
+local-failure reconciliation needs no operator message. Continuation rejections now
+include the current lane/substate/run-state when available: local validation/check
+failures route to `task-check`/`task-recover`, running non-gated tasks continue the
+normal checkpoint flow, disconnected unfinished tasks use Resume, and terminal tasks
+or failed guardrails/CI remain hard stops. This does not broaden the operator-gate
+continuation contract or waive independent failures. Schema-v2 evidence is preserved
+when an actual human decision is resolved in this same worker.
 
 ## Native authority and persistence
 
