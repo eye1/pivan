@@ -82,12 +82,24 @@ not this evidence operation. Saved HITL configuration is never cleared.
 ## Representation and owners
 
 Kanban schema v2 requires `localValidation` version 1. It contains immutable
-`requirements`, append-only `observations` and an optional `legacyFailure` digest.
-Each observation records request/check identity, task/run/RPC/session, source
-worktree/revision, log, time, failure generation, outcome, provenance and optional
-legacy supersession. Initial incomplete and subsequent completed observations are
-both retained; current applicable results are derived from the latest observation
-per definition, never maintained as a second writable pass flag.
+`requirements`, append-only `observations`, optional scoped validation `exceptions`
+and an optional `legacyFailure` digest. Each observation records request/check
+identity, task/run/RPC/session, source worktree/revision, log, time, failure
+generation, outcome, provenance and optional legacy supersession. Initial
+incomplete and subsequent completed observations are both retained; current
+applicable results are derived from the latest observation per definition, never
+maintained as a second writable pass flag.
+
+A validation exception is not a pass receipt. It is a versioned,
+schema-validated record for deterministic source-unrelated validation
+environment/tooling failures. It must reference an existing failed or incomplete
+final-validation observation at the same repository revision, explicit operator
+approval, focused repeat evidence and tool-selection proof, plus its allowed
+scope (`publication` and/or `merge-close`). Missing approval, source/test
+failures, stale revisions, unrelated focused evidence, ambiguous causes and
+unsupported scopes fail closed. When valid, helpers report final validation as
+operator-approved excepted/waived for that scope and preserve all other delivery
+gates.
 
 Native owns evidence recording and exact-worker reconciliation. Application policy
 owns repair admission; Python owns read-only delivery assessment and helper phase
@@ -101,8 +113,11 @@ Writers retain the existing inode lease, expected digests and
 `checkpoint-incomplete.json` fence. Native also compares its in-memory journal with
 persisted facts. A partial write, external evidence edit, stale request or ownership
 change refuses without superseding newer data. Logs and retained channel files do
-not reconstruct native authority after restart. Capacity exhaustion requires
-reviewed retention, not pruning/resetting history to force continuation.
+not reconstruct native authority after restart. Task-start provisioning may remove
+only stale inactive retained channels whose records are terminal and unambiguous;
+active, recent, malformed or incomplete evidence remains protected. Capacity that
+is still full after conservative cleanup requires reviewed retention, not
+pruning/resetting protected history to force continuation.
 
 ## Delivered-source stale failed gate settlement
 

@@ -403,6 +403,9 @@ export function EditorArea() {
             onRemoteCiRepair={(task, request) => {
               void piSessionLaunchActions.startRemoteCiRepair(task, request);
             }}
+            onProposedTaskApproval={(task) => {
+              piSessionLaunchActions.startProposedTaskApproval(task);
+            }}
             onFilterToolbarStateChange={kanban.onFilterToolbarStateChange}
           />
         ) : activeTab ? (

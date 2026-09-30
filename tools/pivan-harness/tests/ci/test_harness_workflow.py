@@ -51,12 +51,13 @@ def test_pivan_ci_owns_portable_harness_tests():
     assert "scripts/ci/run-script-tests.sh" not in text
 
 
-def test_push_ci_keeps_single_push_trigger_and_safe_concurrency():
+def test_push_ci_keeps_branch_push_trigger_and_safe_concurrency():
     text = WORKFLOW.read_text()
 
-    assert "# Triggered on push (any branch) only." in text
-    assert re.search(r"^on:\n  push:\n", text, re.MULTILINE)
+    assert "# Triggered on branch pushes only; release tag pushes are intentionally excluded." in text
+    assert re.search(r'^on:\n  push:\n    branches:\n      - "\*\*"\n', text, re.MULTILINE)
     assert "pull_request:" not in text
+    assert re.search(r"(?m)^    tags:", text) is None
     assert "concurrency:" in text
     assert "group: ${{ github.workflow }}-${{ github.ref }}" in text
     assert "cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}" in text
