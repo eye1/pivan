@@ -960,6 +960,147 @@ class TestKanbanTerminalState(unittest.TestCase):
         self.assertEqual(result.outcome, "close-eligible")
         self.assertEqual(result.findings, [])
 
+    def test_t1091_task_linked_in_progress_history_without_pr_check_run_ids_is_async(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0005-pivan"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #303 merged; local CI/build validation passed; final smoke passed; Release notes: fragment added; hosted checks pending in app-owned remote CI.",
+                last_outcome="Local ci:local-full passed; PR #303 merged; cleanup complete; remote CI run in progress as task-linked async hygiene.",
+                repositories=[{
+                    "name": "pivan",
+                    "baseBranch": "main",
+                    "featureBranch": "t1091-remote-ci-poll-loop-prompt-hardening",
+                    "deployTarget": None,
+                    "pullRequests": [{
+                        "number": 303,
+                        "url": "https://github.com/eye1/pivan/pull/303",
+                        "state": "MERGED",
+                        "ci": "feature hosted checks pending",
+                        "taskLink": "present",
+                    }],
+                }],
+                remote_ci=t0727_remote_ci([run_history(
+                    run_id=36684532076,
+                    task_id="T0999",
+                    epic_id="E0005",
+                    owner="eye1",
+                    repo="pivan",
+                    branch="t1091-remote-ci-poll-loop-prompt-hardening",
+                    head_sha="6b26596731a4d8d154471c5e7068d5d9814b4c2c",
+                    status="in_progress",
+                    conclusion="",
+                )]),
+            )
+            pr = [mod.PrState(
+                number="303",
+                state="MERGED",
+                merged=True,
+                checks_pending=["Frontend Tests (Vitest 1/2)", "Frontend Tests (Vitest 2/2)"],
+                pending_check_runs=[
+                    mod.CheckRunRef(name="Frontend Tests (Vitest 1/2)"),
+                    mod.CheckRunRef(name="Frontend Tests (Vitest 2/2)"),
+                ],
+                head_ref_name="t1091-remote-ci-poll-loop-prompt-hardening",
+                head_ref_oid="6b26596731a4d8d154471c5e7068d5d9814b4c2c",
+                url="https://github.com/eye1/pivan/pull/303",
+            )]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "close-eligible")
+        self.assertEqual(result.findings, [])
+
+    def test_t1091_task_linked_history_without_pr_check_run_ids_preserves_failed_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0005-pivan"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #303 merged; local CI/build validation passed; final smoke passed; Release notes: fragment added; hosted checks pending in app-owned remote CI.",
+                last_outcome="Local ci:local-full passed; PR #303 merged; cleanup complete; remote CI run completed with failure.",
+                repositories=[{
+                    "name": "pivan",
+                    "baseBranch": "main",
+                    "featureBranch": "t1091-remote-ci-poll-loop-prompt-hardening",
+                    "deployTarget": None,
+                    "pullRequests": [{"number": 303, "url": "https://github.com/eye1/pivan/pull/303", "state": "MERGED", "ci": "feature hosted checks pending", "taskLink": "present"}],
+                }],
+                remote_ci=t0727_remote_ci([run_history(
+                    run_id=36684532076,
+                    task_id="T0999",
+                    epic_id="E0005",
+                    owner="eye1",
+                    repo="pivan",
+                    branch="t1091-remote-ci-poll-loop-prompt-hardening",
+                    head_sha="6b26596731a4d8d154471c5e7068d5d9814b4c2c",
+                    status="completed",
+                    conclusion="failure",
+                )]),
+            )
+            pr = [mod.PrState(
+                number="303",
+                state="MERGED",
+                merged=True,
+                checks_pending=["Frontend Tests (Vitest 1/2)", "Frontend Tests (Vitest 2/2)"],
+                pending_check_runs=[mod.CheckRunRef(name="Frontend Tests (Vitest 1/2)"), mod.CheckRunRef(name="Frontend Tests (Vitest 2/2)")],
+                head_ref_name="t1091-remote-ci-poll-loop-prompt-hardening",
+                head_ref_oid="6b26596731a4d8d154471c5e7068d5d9814b4c2c",
+                url="https://github.com/eye1/pivan/pull/303",
+            )]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "failed")
+        self.assertTrue(any("failing remote CI history" in finding.message for finding in result.findings))
+
+    def test_t1091_task_linked_history_without_pr_check_run_ids_requires_matching_branch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task_root = Path(tmp) / "epics" / "E0005-pivan"
+            v1 = make_task(
+                task_root,
+                checklist_status="🟡 In progress",
+                lane="Review/PR",
+                substate="Done evidence pending",
+                run_state="succeeded",
+                evidence="PR #303 merged; local CI/build validation passed; final smoke passed; Release notes: fragment added; hosted checks pending in app-owned remote CI.",
+                last_outcome="Local ci:local-full passed; PR #303 merged; cleanup complete; remote CI run in progress as task-linked async hygiene.",
+                repositories=[{
+                    "name": "pivan",
+                    "baseBranch": "main",
+                    "featureBranch": "t1091-remote-ci-poll-loop-prompt-hardening",
+                    "deployTarget": None,
+                    "pullRequests": [{"number": 303, "url": "https://github.com/eye1/pivan/pull/303", "state": "MERGED", "ci": "feature hosted checks pending", "taskLink": "present"}],
+                }],
+                remote_ci=t0727_remote_ci([run_history(
+                    run_id=36684532076,
+                    task_id="T0999",
+                    epic_id="E0005",
+                    owner="eye1",
+                    repo="pivan",
+                    branch="other-branch",
+                    head_sha="6b26596731a4d8d154471c5e7068d5d9814b4c2c",
+                    status="in_progress",
+                    conclusion="",
+                )]),
+            )
+            pr = [mod.PrState(
+                number="303",
+                state="MERGED",
+                merged=True,
+                checks_pending=["Frontend Tests (Vitest 1/2)"],
+                pending_check_runs=[mod.CheckRunRef(name="Frontend Tests (Vitest 1/2)")],
+                head_ref_name="t1091-remote-ci-poll-loop-prompt-hardening",
+                head_ref_oid="6b26596731a4d8d154471c5e7068d5d9814b4c2c",
+                url="https://github.com/eye1/pivan/pull/303",
+            )]
+            result = mod.verify(v1 / "kanban.json", v1 / "checklist.md", pr)
+        self.assertEqual(result.outcome, "needs-operator")
+        self.assertTrue(any("pending checks" in finding.message for finding in result.findings))
+
     def test_task_link_present_async_hygiene_transition_requires_task_backlink_text(self):
         with tempfile.TemporaryDirectory() as tmp:
             task_root = Path(tmp) / "epics" / "E0005-pivan"

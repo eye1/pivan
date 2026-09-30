@@ -48,13 +48,14 @@ Final operator-facing response:
 - End the session with a `Terminal handoff` section; this is the operator's fast task-close summary, not a replacement for canonical task-state updates.
 - The first content line under `Terminal handoff` must be `PR: <url>` when a PR exists. Do not bury the PR URL inside prose, bullets, validation text, or GitHub metadata when a PR exists.
 - If no PR applies, the first content line must be `PR: N/A — <reason>` with a concrete reason such as `docs/audit-only task`, `local-only investigation`, or `blocked before source changes`.
-- Include these fields in the terminal handoff: final task status/final state; repo/branch/base; commit SHA(s); validation commands/results; GitHub CI/check state; smoke evidence and screenshot/asset links or N/A rationale; release-note decision/fragment; terminal verifier result; PR merge state; worktree/branch cleanup state; final task/Kanban state; and the exact next action/gate.
+- Include these fields in the terminal handoff: final task status/final state; repo/branch/base; commit SHA(s); validation commands/results; GitHub CI/check state; smoke evidence and screenshot/asset links or N/A rationale; release-note decision/fragment; terminal verifier result; PR merge state; worktree/branch cleanup state, including whether any recorded source worktree/alias was preserved through terminal verifier/finalizer before cleanup or kept with a reason; final task/Kanban state; and the exact next action/gate.
 - Use truthful gated outcomes: PR open, Review/PR approval required, CI failed, validation/smoke failed, blocked, no-PR task, or merged/close-eligible as applicable. Do not claim Done while any preserved terminalization gate remains.
 
 Terminalization:
 
 - Do not leave terminal states in Implementation and do not start another worker/session.
 - If a PR is open, first evaluate selected HITL gates and task/epic/repo safe-auto-merge policy; perform any allowed ordinary checked PR merge before terminal verifier close routing. An ordinary checked PR merge is not a protected-branch bypass/direct push.
+- For source-changing tasks with recorded source/local-validation evidence, keep the recorded source worktree and task-scratch source alias inspectable through terminal verifier/finalizer; do not delete it before close verification consumes it. After finalizer success, clean it up through approved helpers, or if a gate remains, record the concrete keep reason.
 - Before any terminal Kanban state (Done, Done evidence pending, needs-operator, failed, or blocked), run the workspace terminal verifier and route by its printed RESULT:
   {{terminalVerifierCommand}}
 - RESULT close-eligible: run the normal close ceremony when no explicit human gate remains; if a human gate remains, set needs-operator with the exact gate. The close-ready pre-final Kanban shape is Review/PR + Done evidence pending; `pivan-harness task-finalize` owns checklist Done/100 and Kanban Done/Complete.

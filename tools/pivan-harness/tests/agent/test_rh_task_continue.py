@@ -77,3 +77,19 @@ def test_cli_requires_explicit_resolution_fields_and_only_applied_is_success(bou
     assert json.loads(capsys.readouterr().out)["status"] == "uncertain"
     with pytest.raises(SystemExit):
         module.main([str(task)])
+
+
+def test_cli_rejection_routes_local_validation_to_recovery(bound, capsys):
+    task, channel, binding = bound
+    binding.pop("taskContinue")
+    (channel / "start-context.json").write_text(json.dumps(binding))
+    (task / "kanban.json").write_text(json.dumps({
+        "currentLane": "Review/PR",
+        "substate": "Validation failed",
+        "scheduler": {"runState": "failed"},
+    }))
+    args = [str(task), "--operator-message", "latest", "--phase", "qa", "--next-action", "Inspect", "--evidence", "Explicit decision"]
+    assert module.main(args) == 1
+    message = json.loads(capsys.readouterr().out)["message"]
+    assert "Current task state: status=🟡 In progress, lane=Review/PR, substate=Validation failed, runState=failed" in message
+    assert "use task-check and supported task-recover, not task-continue" in message

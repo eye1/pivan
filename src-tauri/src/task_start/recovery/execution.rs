@@ -26,9 +26,37 @@ pub(crate) struct CheckJob {
     pub(super) report: Option<pivan_domain::task_authority::recovery::CheckReport>,
 }
 
+fn selected_harness_python() -> Result<String, String> {
+    #[cfg(debug_assertions)]
+    if let Ok(selected) = std::env::var("PIVAN_HARNESS_PYTHON") {
+        if Path::new(&selected).is_file() {
+            return Ok(selected);
+        }
+        return Err(format!(
+            "Selected Pivan-managed Python is missing or unsupported: {selected}; repair Install Pivan.pkg"
+        ));
+    }
+    let installed = crate::harness_runtime::INSTALLED_HARNESS_PYTHON;
+    if Path::new(installed).is_file() {
+        return Ok(installed.into());
+    }
+    #[cfg(debug_assertions)]
+    {
+        crate::exec_env::resolved_path("python3").ok_or_else(|| {
+            "Native check execution requires Python; repair Install Pivan.pkg".to_string()
+        })
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        Err(format!(
+            "Pivan-managed Python runtime is missing or unsupported: {installed}; repair Install Pivan.pkg"
+        ))
+    }
+}
+
 pub(super) fn revision(worktree: &Path) -> Result<String, String> {
     let git = |args: &[&str]| -> Result<String, String> {
-        let output = Command::new("git")
+        let output = crate::managed_git_tools::command("git")
             .arg("-C")
             .arg(worktree)
             .args(args)
@@ -38,7 +66,12 @@ pub(super) fn revision(worktree: &Path) -> Result<String, String> {
             .output()
             .map_err(|e| format!("Cannot inspect recovery source: {e}"))?;
         if !output.status.success() {
-            return Err("Recovery source Git inspection failed".into());
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if stderr.is_empty() {
+                "Recovery source Git inspection failed".into()
+            } else {
+                stderr
+            });
         }
         String::from_utf8(output.stdout).map_err(|_| "Invalid Git output".into())
     };
@@ -102,11 +135,24 @@ impl CheckJob {
             .create_new(true)
             .open(&self.log)
             .map_err(|e| e.to_string())?;
+        let selected_python = selected_harness_python()?;
+        let python_context = self.log.with_extension("python-context");
+        crate::managed_python::materialize(&python_context, &selected_python)?;
+        let cleanup_python = || crate::managed_python::cleanup(&python_context);
+        let managed_path =
+            match crate::managed_git_tools::child_path(&crate::exec_env::augmented_path()) {
+                Ok(path) => crate::managed_python::child_path(&python_context, &path),
+                Err(error) => {
+                    cleanup_python();
+                    return Err(error);
+                }
+            };
         let mut command = Command::new(&self.requirement.argv[0]);
         command
             .args(&self.requirement.argv[1..])
             .current_dir(&self.worktree)
-            .env("PATH", crate::exec_env::augmented_path())
+            .env("PATH", managed_path)
+            .env("PIVAN_HARNESS_PYTHON", &selected_python)
             .env_remove("BASH_ENV")
             .env_remove("ENV")
             .env_remove("PIVAN_TASK_START_CHANNEL")
@@ -114,13 +160,22 @@ impl CheckJob {
             .env_remove("GIT_DIR")
             .env_remove("GIT_WORK_TREE")
             .env_remove("GIT_INDEX_FILE")
-            .stdin(Stdio::null())
-            .stdout(log.try_clone().map_err(|e| e.to_string())?)
-            .stderr(log)
-            .process_group(0);
-        let mut child = command
-            .spawn()
-            .map_err(|e| format!("Required check could not start: {e}"))?;
+            .stdin(Stdio::null());
+        let stderr_log = match log.try_clone() {
+            Ok(clone) => clone,
+            Err(error) => {
+                cleanup_python();
+                return Err(error.to_string());
+            }
+        };
+        command.stdout(stderr_log).stderr(log).process_group(0);
+        let mut child = match command.spawn() {
+            Ok(child) => child,
+            Err(error) => {
+                cleanup_python();
+                return Err(format!("Required check could not start: {error}"));
+            }
+        };
         let group = child.id();
         let stop = |child: &mut std::process::Child| {
             // Only this newly owned check group, never the Pi worker or operator app.
@@ -131,19 +186,25 @@ impl CheckJob {
         };
         if let Err(error) = lease.record_process_group(group) {
             stop(&mut child);
+            cleanup_python();
             return Err(error);
         }
         let started = Instant::now();
         loop {
             if self.stopped() || started.elapsed() > Duration::from_secs(3600) {
                 stop(&mut child);
+                cleanup_python();
                 return Err("Required check cancelled or exceeded its technical execution timeout; not pass evidence".into());
             }
             match child.try_wait() {
-                Ok(Some(status)) => return Ok(status.success()),
+                Ok(Some(status)) => {
+                    cleanup_python();
+                    return Ok(status.success());
+                }
                 Ok(None) => std::thread::sleep(Duration::from_millis(100)),
                 Err(error) => {
                     stop(&mut child);
+                    cleanup_python();
                     return Err(format!("Required check wait failed: {error}"));
                 }
             }

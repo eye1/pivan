@@ -104,6 +104,10 @@ describe("workspace dispatcher contracts", () => {
       "coordinated native taskRecover: 2 channel",
       "ordinary local checks need no launch-time contract",
       "these remain worker-reported, never native-executed proof",
+      "Treat each --requirement as immutable",
+      "rerun the original kind/repository/argv",
+      "Review/PR + Needs operator + needs-operator",
+      "local validation/check failures use task-check/task-recover instead",
       "Final success still leaves required smoke and source/delivery gates pending",
       "Older taskRecover: 1 channels retain captured content/recovery-contract.json",
       "Missing capability cannot be backfilled",
@@ -156,6 +160,22 @@ describe("workspace dispatcher contracts", () => {
       );
     },
   );
+
+  it("preserves source worktree evidence through terminal verification and finalization", async () => {
+    const text = await prompt();
+    for (const phrase of [
+      "keep the recorded source worktree and the task-scratch `source-worktrees/<repo>` alias present",
+      "until `pivan-harness kanban-terminal-state` and `pivan-harness task-finalize` have consumed local delivery evidence",
+      "Do not delete, remove, or rewrite the recorded source worktree/alias before terminal verifier/finalizer succeeds",
+      "if a gate remains, preserve the source evidence or record a concrete keep reason",
+      "After finalizer success, clean up the source worktree/branch through approved helpers",
+      "applies only to recorded source repositories/local evidence, not docs-only/no-source tasks",
+      "including whether any recorded source worktree/alias was preserved through terminal verifier/finalizer before cleanup or kept with a reason",
+      "keep the recorded source worktree and task-scratch source alias inspectable through terminal verifier/finalizer",
+      "After finalizer success, clean it up through approved helpers",
+    ])
+      expect(text).toContain(phrase);
+  });
 
   it("preserves smoke analysis, PR backlinks and truthful terminalization", async () => {
     const text = await prompt();

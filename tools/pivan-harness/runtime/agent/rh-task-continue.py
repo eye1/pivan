@@ -24,6 +24,56 @@ def start_module():
     return module
 
 
+def _checklist_status(task):
+    try:
+        for line in (task / "checklist.md").read_text(encoding="utf-8").splitlines():
+            if line.startswith("## Status:"):
+                return line.removeprefix("## Status:").strip()
+    except OSError:
+        return "unknown"
+    return "unknown"
+
+
+def _state_snapshot(task):
+    try:
+        metadata = json.loads((task / "kanban.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    scheduler = metadata.get("scheduler") or {}
+    return {
+        "status": _checklist_status(task),
+        "lane": metadata.get("currentLane") or "unknown",
+        "substate": metadata.get("substate") or "unknown",
+        "runState": scheduler.get("runState") or "unknown",
+    }
+
+
+def _route_hint(task):
+    snapshot = _state_snapshot(Path(task))
+    if not snapshot:
+        return "Inspect canonical checklist.md/kanban.json and retained native outcome; do not blindly retry or launch another worker."
+    lane, substate, run_state = snapshot["lane"], snapshot["substate"], snapshot["runState"]
+    summary = (
+        f"Current task state: status={snapshot['status']}, lane={lane}, "
+        f"substate={substate}, runState={run_state}."
+    )
+    if lane == "Review/PR" and substate == "Validation failed" and run_state == "failed":
+        route = "This is a local validation/check failure; use task-check and supported task-recover, not task-continue."
+    elif lane == "Review/PR" and substate == "Needs operator" and run_state == "needs-operator":
+        route = "Use task-continue only after explicit operator gate resolution in this live conversation; saved HITL gates remain."
+    elif run_state == "running":
+        route = "The worker is not operator-gated; continue normal checkpoint/update flow."
+    else:
+        route = "Disconnected unfinished tasks use normal Resume; terminal tasks, failed guardrails/CI and unknown failures cannot be continued with this helper."
+    return f"{summary} Next route: {route}"
+
+
+def _with_route_guidance(message, task):
+    if "Current task state:" in message and "Next route:" in message:
+        return message
+    return f"{message} {_route_hint(task)}"
+
+
 def request(task, operator_message, phase, next_action, evidence, wait=15):
     start = start_module()
     channel, binding = start.context()
@@ -87,6 +137,8 @@ def request(task, operator_message, phase, next_action, evidence, wait=15):
         if outcome.exists():
             result = records.read_record(outcome, limit=records.REQUEST_LIMIT, category="outcome")
             if result.get("status") != "committing":
+                if result.get("status") == "rejected" and isinstance(result.get("message"), str):
+                    result["message"] = _with_route_guidance(result["message"], task)
                 return result
         if time.monotonic() >= deadline:
             return {"status": "unknown", "requestId": payload["id"],
@@ -105,9 +157,10 @@ def main(argv=None):
     try:
         result = request(args.task, args.operator_message, args.phase, args.next_action, args.evidence)
     except ValueError as error:
-        result = {"status": "rejected", "message": str(error)}
+        result = {"status": "rejected", "message": _with_route_guidance(str(error), args.task)}
     except (OSError, KeyError, TypeError):
-        result = {"status": "rejected", "message": "Native continuation evidence is unavailable or incompatible; inspect the bound task and capability, never copy channel records or launch another worker."}
+        message = "Native continuation evidence is unavailable or incompatible; inspect the bound task and capability, never copy channel records or launch another worker."
+        result = {"status": "rejected", "message": _with_route_guidance(message, args.task)}
     print(json.dumps(result))
     return 0 if result.get("status") == "applied" else 1
 

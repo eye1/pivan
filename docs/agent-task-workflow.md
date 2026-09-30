@@ -231,6 +231,8 @@ This is documented caller control flow, not an executing checker API or an autom
 
 Failure/interruption stays failed/incomplete until the required synchronized validation route passes on the final synchronized head; local-full-required cases still require the complete affected-domain/full profile, unless a supported [operator override record](operator-overrides.md) accepts the exact Pivan-owned local-validation environment exception. Content changes require fresh final evidence; focused success, lower coverage, stale passes, retry exhaustion and modified expectations are never substitutes. A stack dump alone never classifies the failure. Known failed hosted checks/guardrails still block merge/close; local recovery adds no hosted rerun, deploy, release or lifecycle authority. After a valid override is recorded, continue to the next delivery gate without re-asking that same question; otherwise report the invalid or impossible override reason.
 
+A narrow structured exception exists only for deterministic source-unrelated validation-environment/tooling failures after explicit operator approval to avoid another full rerun. The exception must cite the failed/incomplete final-validation observation, the same clean repository revision, focused repeat evidence covering the failed checks, tool-selection proof, approval provenance and its allowed scope (`publication` and/or `merge-close`). Helpers may then report final validation as operator-approved excepted/waived for that scope, never passed; all smoke, PR, hosted-failure, protection, deploy/release, source-cleanliness and human gates remain. After recording a valid exception, do not keep asking the same full-rerun-versus-stop question; continue to the next supported delivery step or report the exact remaining non-validation blocker.
+
 Useful targeted local commands from the repo root (select the commands that cover the touched behavior; these are evidence for the eligible targeted route, not a way to bypass a local-full-required case):
 
 ```bash
@@ -355,12 +357,12 @@ The PR body should include:
 
 - Pivan task backlink section;
 - changed-file summary and intent;
-- validation commands/results;
+- validation commands/results, using explicit `operator-approved final validation exception` wording when a scoped local-validation exception is used and never calling that failed final run passed;
 - smoke evidence and screenshot/asset links or not-applicable rationale;
 - release-note fragment or not-required rationale;
 - CI/check state and unresolved gates.
 
-Do not bypass protected branch rules, failed checks/guardrails, deployment/release gates, conflict resolution, or ambiguous scope decisions without operator approval. For eligible tasks that already have canonical `kanban.json`, PR handoff/finalization must register task-linked feature/base remote-CI requests by passing `--task` or by including the canonical PR backlink body. Registered pending remote CI remains asynchronous after local validation/smoke; local CI/build is the default LLM gate unless structured task/epic policy explicitly opts into hosted-CI gating. Pending or unavailable hosted checks alone are app/runner-owned async hygiene rather than a Pi/operator wait gate. Known failures, selected HITL gates, review/conflict/protection refusals that are not merely pending required checks, unregistered pending evidence, and all other gates remain blocking. Before claiming close readiness, task state must include branch/base/worktree, commit SHA(s), PR URL/number, validation, smoke evidence, release-note decision, CI/check state, merge state, registered remote hygiene state when applicable, and cleanup status.
+Do not bypass protected branch rules, failed checks/guardrails, deployment/release gates, conflict resolution, or ambiguous scope decisions without operator approval. For eligible tasks that already have canonical `kanban.json`, PR handoff/finalization must register task-linked feature/base remote-CI requests by passing `--task` or by including the canonical PR backlink body. Registered pending remote CI remains asynchronous after local validation/smoke; local CI/build is the default LLM gate unless structured task/epic policy explicitly opts into hosted-CI gating. Pending or unavailable hosted checks alone are app/runner-owned async hygiene rather than a Pi/operator wait gate. Known failures, selected HITL gates, review/conflict/protection refusals that are not merely pending required checks, unregistered pending evidence, and all other gates remain blocking. For source-changing Kanban tasks with recorded local evidence, keep the recorded source worktree and `tmp/<epic-id>/<task-id>/source-worktrees/<repo>` alias present until `pivan-harness kanban-terminal-state` and `pivan-harness task-finalize` have consumed the local delivery evidence. Before claiming close readiness, task state must include branch/base/worktree, commit SHA(s), PR URL/number, validation, smoke evidence, release-note decision, CI/check state, merge state, registered remote hygiene state when applicable, source-worktree/alias retention through verifier/finalizer when applicable, and cleanup status.
 
 ## Optional chains and session starts
 
@@ -387,3 +389,5 @@ pivan-harness worktree-audit --migration-plan
 ```
 
 Cleanup preserves registered git worktrees and any child containing `.git`.
+
+For source-changing Kanban tasks with recorded source/local-validation evidence, cleanup is intentionally after terminal verification/finalization: preserve the recorded source worktree and task-scratch source alias until the terminal verifier and finalizer succeed, then remove the source worktree/branch through approved helpers. If close is gated or refused, leave the recorded source evidence inspectable or record the concrete keep reason in task state. This sequencing applies only to recorded source repositories/local evidence; docs-only or no-source tasks do not retain nonexistent worktrees.

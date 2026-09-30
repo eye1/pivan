@@ -1,6 +1,13 @@
 use super::*;
 use std::process::Command;
 
+fn executable(path: &Path, body: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
 struct Fixture {
     root: tempfile::TempDir,
     task: PathBuf,
@@ -272,6 +279,54 @@ fn ordinary_no_contract_failure_keeps_same_worker_repair_capable() {
 }
 
 #[test]
+fn ordinary_check_uses_selected_python_and_managed_git_without_reordering_node() {
+    let _env = crate::test_support::env_guard();
+    let mut f = Fixture::with_contract(false);
+    let real_git = crate::exec_env::resolved_path("git").unwrap_or_else(|| "/usr/bin/git".into());
+    let selected_python = crate::exec_env::resolved_path("python3").expect("python3 for fixture");
+    let tools = f.workspace().join("tooling");
+    let old = tools.join("old");
+    let managed = tools.join("managed");
+    executable(&old.join("python3"), "echo old-python");
+    executable(&old.join("node"), "echo original-node");
+    executable(
+        &old.join("git"),
+        &format!(
+            "if [ \"$1\" = --version ]; then echo 'git version 2.24.0'; exit 0; fi\nexec '{}' \"$@\"",
+            real_git
+        ),
+    );
+    let backing = tools.join("brew/git");
+    executable(
+        &backing,
+        &format!(
+            "if [ \"$1\" = --version ]; then echo 'git version 2.55.0'; exit 0; fi\nif [ \"$1\" = pivan-tool-selection ]; then echo managed-git; exit 0; fi\nexec '{}' \"$@\"",
+            real_git
+        ),
+    );
+    executable(
+        &managed.join("bin/git"),
+        &format!(
+            "# Pivan Git/gh adapter\n# Pivan Git/gh source: {}\nexit 99",
+            serde_json::json!({"source": backing, "version": "2.55.0"})
+        ),
+    );
+    let _python = crate::test_support::EnvVarGuard::set("PIVAN_HARNESS_PYTHON", &selected_python);
+    let _managed = crate::test_support::EnvVarGuard::set("PIVAN_MANAGED_GIT_TOOLS_ROOT", &managed);
+    let _path =
+        crate::test_support::EnvVarGuard::set("PATH", format!("{}:/usr/bin:/bin", old.display()));
+    fs::write(
+        f.repo.join("validate.sh"),
+        "set -eu\npython_result=$(python3 -c 'print(\"selected-python\")')\ngit_result=$(git pivan-tool-selection)\nnode_result=$(node --version)\n[ \"$python_result\" = selected-python ]\n[ \"$git_result\" = managed-git ]\n[ \"$node_result\" = original-node ]\n",
+    )
+    .unwrap();
+    git(&f.repo, &["add", "validate.sh"]);
+    git(&f.repo, &["commit", "-qm", "tool selection contract"]);
+
+    assert_eq!(f.check("final")["passed"], true);
+}
+
+#[test]
 fn ordinary_final_pass_supersedes_legacy_failure_without_launch_contract() {
     let mut f = Fixture::with_contract(false);
     f.change(|v| {
@@ -457,7 +512,11 @@ fn unknown_and_focused_checks_or_unregistered_failure_cannot_mint_recovery_autho
     let id = f.request(Some("final"));
     assert!(f.channel.begin_check(&f.workspace(), &id).is_err());
     let id = f.request(None);
-    assert_eq!(f.recover(&id)["status"], "rejected");
+    let rejection = f.recover(&id);
+    assert_eq!(rejection["status"], "rejected");
+    let message = rejection["message"].as_str().unwrap();
+    assert!(message.contains("Current task state: status=🟡 In progress, lane=Review/PR, substate=Validation failed, runState=failed"), "{message}");
+    assert!(message.contains("task-check/task-recover"), "{message}");
 }
 
 #[test]
@@ -706,10 +765,18 @@ fn ordinary_repair_rejects_stale_and_independent_gates_without_mutation() {
             _ => unreachable!(),
         }
         let before = fs::read(f.task.join("kanban.json")).ok();
-        assert!(
-            f.channel.begin_check(&f.workspace(), &id).is_err(),
-            "{case}"
-        );
+        let result = f.channel.begin_check(&f.workspace(), &id);
+        assert!(result.is_err(), "{case}");
+        let error = result.err().unwrap();
+        if case == "definition" {
+            assert!(error.contains("requirement 'final'"), "{error}");
+            assert!(error.contains("requirement IDs are immutable"), "{error}");
+            assert!(error.contains("new --requirement"), "{error}");
+            assert!(
+                error.contains("Focused diagnostics cannot replace final-validation or smoke"),
+                "{error}"
+            );
+        }
         assert_eq!(fs::read(f.task.join("kanban.json")).ok(), before, "{case}");
         assert!(f.channel.attempts.is_empty());
     }
