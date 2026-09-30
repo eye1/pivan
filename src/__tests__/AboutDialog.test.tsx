@@ -299,21 +299,34 @@ describe("AboutDialog", () => {
       </>,
       { store },
     );
-    await waitFor(() =>
-      expect(screen.getAllByText("Current required files differ")).toHaveLength(2),
-    );
+    await screen.findByText("Current required files differ");
+    const settings = screen.getByRole("dialog", { name: "App Settings" });
+    expect(
+      within(settings).queryByRole("region", { name: "Current workspace template" }),
+    ).toBeNull();
+    expect(within(settings).queryByRole("button", { name: "Recheck" })).toBeNull();
+    expect(screen.getAllByRole("region", { name: "Current workspace template" })).toHaveLength(1);
     expect(screen.getByRole("status", { name: "Workspace template warning" })).toBeTruthy();
     expect(screen.queryByText("Obsolete template warning")).toBeNull();
     expect(screen.getByText("Historical SSH warning")).toBeTruthy();
     expect(mockCheckWorkspaceDrift).toHaveBeenCalledExactlyOnceWith("/saved-root");
-    fireEvent.click(screen.getAllByRole("button", { name: "Recheck" })[0]);
-    await waitFor(() => expect(screen.getAllByText("Template-owned files match")).toHaveLength(2));
+    fireEvent.click(screen.getByRole("button", { name: "Recheck" }));
+    await screen.findByText("Template-owned files match");
+    const template = screen.getByRole("region", { name: "Current workspace template" });
+    expect(within(template).queryByText("Required files match")).toBeNull();
+    expect(within(template).queryByText("extras informational")).toBeNull();
+    expect(within(template).queryByText("/saved-root")).toBeNull();
+    expect(within(template).getByRole("status")).toHaveTextContent("Template-owned files match");
     expect(screen.queryByRole("status", { name: "Workspace template warning" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
     let copied = String(vi.mocked(navigator.clipboard.writeText).mock.lastCall?.[0]);
     expect(copied).toContain("Current workspace template: Template-owned files match");
     expect(copied).toContain("Selected root: /saved-root");
+    expect(copied).toContain(`Checked at: ${store.getState().workspaceDrift.checkedAt}`);
+    expect(copied).toContain("Required files match");
+    expect(copied).toContain("extras informational");
+    expect(copied).toContain("Guidance: Review scaffold files");
     expect(copied).toContain("Historical SSH diagnostic");
     expect(copied).not.toContain("Obsolete template warning");
     expect(copied).not.toContain("changed: AGENTS.md");
