@@ -206,7 +206,10 @@ impl LocalValidation {
                 .find(|requirement| requirement.id == exception.requirement_id)
                 .ok_or("Validation exception targets an unknown requirement")?;
             if requirement.repository != exception.repository
-                || !matches!(requirement.kind, crate::task_authority::recovery::CheckKind::FinalValidation)
+                || !matches!(
+                    requirement.kind,
+                    crate::task_authority::recovery::CheckKind::FinalValidation
+                )
                 || !self.observations.iter().any(|observation| {
                     observation.request_id == exception.failed_observation
                         && observation.requirement_id == exception.requirement_id
