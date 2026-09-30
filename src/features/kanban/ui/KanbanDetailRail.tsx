@@ -16,6 +16,7 @@ export function KanbanDetailRail({
   localResumeSessionPath,
   ciMonitorRecord,
   onRemoteCiRepair,
+  onProposedTaskApproval,
 }: {
   card: KanbanCard;
   onClose: () => void;
@@ -28,6 +29,7 @@ export function KanbanDetailRail({
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
   onRemoteCiRepair?: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
+  onProposedTaskApproval?: (task: TaskSummary) => void;
 }) {
   const task = card.task;
 
@@ -62,6 +64,7 @@ export function KanbanDetailRail({
         localResumeSessionPath={localResumeSessionPath}
         ciMonitorRecord={ciMonitorRecord}
         onRemoteCiRepair={onRemoteCiRepair}
+        onProposedTaskApproval={onProposedTaskApproval}
       />
     </aside>
   );

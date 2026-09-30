@@ -13,6 +13,7 @@ import {
 import { buildWorkspaceEpicAssistantPrompt } from "../prompts/epicAssistantPrompt";
 import { buildEpicPiRpcShellContext } from "../../../lib/piRpcShellContext";
 import { buildRemoteCiRepairPrompt } from "../../monitoring/prompts/remoteCiRepairPrompt";
+import { buildProposedTaskApprovalPrompt } from "../../../shared/taskCreation";
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../prompts/harnessSyncRepairPrompt";
 import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../../monitoring/prompts/localHarnessCheckRepairPrompt";
 import type { HarnessDivergenceIndicatorView } from "../../../shared/git";
@@ -186,6 +187,28 @@ export function useEditorPiSessionLaunchActions({
     [startOrdinaryPiSession, workspaceRoot],
   );
 
+  const startProposedTaskApprovalPiSession = useCallback(
+    (task: TaskSummary) => {
+      const prompt = buildProposedTaskApprovalPrompt({
+        workspace: { root: workspaceRoot },
+        task,
+      });
+      const epicFolder = task.path.match(/\/epics\/([^/]+)\//)?.[1] ?? null;
+      const epicId = epicFolder?.match(/^(E\d+)/)?.[1] ?? null;
+      startOrdinaryPiSession({
+        label: `Review proposal · ${task.id}`,
+        sessionName: `Review proposal · ${task.id}`,
+        initialPrompt: prompt,
+        shellContext: {
+          epicId,
+          epicPath: epicFolder ? `${workspaceRoot}/epics/${epicFolder}` : null,
+          taskPath: task.path,
+        },
+      });
+    },
+    [startOrdinaryPiSession, workspaceRoot],
+  );
+
   const startLocalHarnessCheckRepairPiSession = useCallback(
     async (overrides?: PiSessionOverrides) => {
       let prompt: string;
@@ -238,5 +261,6 @@ export function useEditorPiSessionLaunchActions({
       start: startLocalHarnessCheckRepairPiSession,
     },
     startRemoteCiRepair: startRemoteCiRepairPiSession,
+    startProposedTaskApproval: startProposedTaskApprovalPiSession,
   };
 }

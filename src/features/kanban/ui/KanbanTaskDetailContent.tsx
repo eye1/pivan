@@ -3,6 +3,7 @@ import { useAppSelector } from "../../../store/hooks";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary } from "../../../types";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
+import { isProposedTask, proposedTaskApprovalControlLabel } from "../../../shared/taskCreation";
 import type { KanbanCard } from "../model/kanbanBoard";
 import { useTaskGitInventory } from "../../git/hooks/useTaskGitInventory";
 import { buildKanbanAutonomyPolicy } from "../model/kanbanAutonomy";
@@ -37,6 +38,7 @@ export type KanbanTaskDetailContentProps = {
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
   onRemoteCiRepair?: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
+  onProposedTaskApproval?: (task: TaskSummary) => void;
   mode?: KanbanTaskDetailContentMode;
   className?: string;
 };
@@ -122,6 +124,7 @@ export function KanbanTaskDetailContent({
   localResumeSessionPath = null,
   ciMonitorRecord,
   onRemoteCiRepair,
+  onProposedTaskApproval,
   mode = "kanban",
   className,
 }: KanbanTaskDetailContentProps) {
@@ -156,7 +159,10 @@ export function KanbanTaskDetailContent({
   const canResumeTask = Boolean(
     onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,
   );
-  const nextActionText = metadata?.handoffNextAction ?? card.nextAction;
+  const proposedTask = isProposedTask(task);
+  const nextActionText = proposedTask
+    ? card.nextAction
+    : (metadata?.handoffNextAction ?? card.nextAction);
   const evidenceText =
     metadata?.handoffEvidence ?? scheduler?.lastOutcome ?? "No explicit evidence recorded yet.";
   const laneExplanation = deriveKanbanLaneExplanation(card);
@@ -430,16 +436,34 @@ export function KanbanTaskDetailContent({
             </ul>
           </div>
         ) : null}
-        {canResumeTask ? (
+        {proposedTask || canResumeTask ? (
           <div className="kanban-detail-actions">
-            <button
-              type="button"
-              className="secondary-button compact-button active-toggle"
-              title={traceability.reason ?? "Start a replacement Pi RPC session for this run."}
-              onClick={() => void onResumeDispatcher?.(task)}
-            >
-              Resume task run
-            </button>
+            {proposedTask ? (
+              onProposedTaskApproval ? (
+                <button
+                  type="button"
+                  className="secondary-button compact-button active-toggle"
+                  title="Start a proposal approval session; this does not approve or start implementation."
+                  onClick={() => onProposedTaskApproval(task)}
+                >
+                  {proposedTaskApprovalControlLabel()}
+                </button>
+              ) : (
+                <p className="kanban-branch-muted">
+                  Proposal approval session launch is unavailable from this surface.
+                </p>
+              )
+            ) : null}
+            {canResumeTask ? (
+              <button
+                type="button"
+                className="secondary-button compact-button active-toggle"
+                title={traceability.reason ?? "Start a replacement Pi RPC session for this run."}
+                onClick={() => void onResumeDispatcher?.(task)}
+              >
+                Resume task run
+              </button>
+            ) : null}
           </div>
         ) : null}
         {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
