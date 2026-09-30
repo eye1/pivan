@@ -892,12 +892,82 @@ def kanban_requires_hosted_ci_gate(raw: dict[str, Any]) -> bool:
     return False
 
 
+def registered_pr_release_note_evidence(
+    kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState,
+) -> str:
+    """A linked PR may supply its release decision, never local passes or consent."""
+    if not pr.merged or not pr.url or not pr.head_ref_name or not pr.head_ref_oid:
+        return ""
+    backlink = str(kanban_path.parent / "checklist.md")
+    if not re.search(re.escape(backlink) + r"(?=$|[\s`)\]])", pr.body):
+        return ""
+    owner, name = repository_from_url(pr.url)
+    epic_id, task_id = task_identity_from_path(kanban_path)
+    if not all((owner, name, epic_id, task_id)):
+        return ""
+    remote_ci = kanban_raw.get("remoteCi")
+    if not isinstance(remote_ci, dict):
+        return ""
+    # Do not extend the legacy generic-active-request exemption with PR prose.
+    # This additional decision needs the exact originating task/source contract.
+    scope = (epic_id, task_id, owner, name, pr.head_ref_name, pr.head_ref_oid)
+    merge_sha = pr.merge_commit.get("oid") if isinstance(pr.merge_commit, dict) else pr.merge_commit
+    base_scope = (epic_id, task_id, owner, name, pr.base_ref_name, merge_sha)
+    has_exact_source = False
+    for field, branch_key, sha_key in (
+        ("activeRequests", "targetBranch", "requiredSha"),
+        ("runHistory", "branch", "headSha"),
+    ):
+        items = remote_ci.get(field)
+        for item in items if isinstance(items, list) else []:
+            if not isinstance(item, dict) or not isinstance(item.get("repository"), dict):
+                continue
+            repository = item["repository"]
+            item_scope = (
+                item.get("epicId"), item.get("taskId"), repository.get("owner"),
+                repository.get("name"), item.get(branch_key), item.get(sha_key),
+            )
+            if field == "activeRequests" and item.get("taskPath") != str(kanban_path.parent):
+                continue
+            # Finalizer preflight retires feature requests when enrolling base CI.
+            # Only its exact merged-PR/base-SHA linkage carries this decision forward.
+            pull_request = item.get("pullRequest")
+            linked_base = (
+                field == "activeRequests" and item.get("kind") == "base"
+                and bool(merge_sha) and item_scope == base_scope
+                and isinstance(pull_request, dict) and pull_request.get("url") == pr.url
+                and str(pull_request.get("number")) == pr.number
+            )
+            if item_scope == scope or linked_base:
+                has_exact_source = True
+    if not has_exact_source:
+        return ""
+    repositories = kanban_raw.get("repositories")
+    for repository in repositories if isinstance(repositories, list) else []:
+        if not isinstance(repository, dict):
+            continue
+        if repository.get("name") != name or repository.get("featureBranch") != pr.head_ref_name:
+            continue
+        if repository.get("baseBranch") != pr.base_ref_name:
+            continue
+        pull_requests = repository.get("pullRequests")
+        for item in pull_requests if isinstance(pull_requests, list) else []:
+            if not isinstance(item, dict):
+                continue
+            if str(item.get("number")) != pr.number or item.get("url") != pr.url:
+                continue
+            section = extract_section(pr.body, r"(?i)^##\s+release[- ]notes?\s*$")
+            return section if contains_release_note_decision(section) else ""
+    return ""
+
+
 def local_ci_sufficient_close_evidence(
     kanban_raw: dict[str, Any],
     evidence_text: str,
     checklist_text: str,
     *,
     ignore_hosted_ci_gate: bool = False,
+    release_note_evidence: str = "",
 ) -> bool:
     if not ignore_hosted_ci_gate and kanban_requires_hosted_ci_gate(kanban_raw):
         return False
@@ -909,7 +979,7 @@ def local_ci_sufficient_close_evidence(
     return (
         contains_local_ci_sufficient_pass(text)
         and contains_smoke_pass(text)
-        and contains_release_note_decision(text)
+        and contains_release_note_decision(f"{text}\n{release_note_evidence}")
     )
 
 
@@ -1292,8 +1362,14 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
             kanban_obj,
             pr,
         )
+        pr_local_close_evidence_sufficient = local_close_evidence_sufficient or local_ci_sufficient_close_evidence(
+            kanban_obj,
+            evidence_text,
+            checklist_text,
+            release_note_evidence=registered_pr_release_note_evidence(kanban_path, kanban_obj, pr),
+        )
         async_pending_checks_allowed_for_pr = (
-            local_close_evidence_sufficient
+            pr_local_close_evidence_sufficient
             and not pr.checks_failed
             and not history_failed_checks
             and registered_async_remote_ci_covers_pending_checks(
@@ -1308,7 +1384,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
             and any(delivered_source_recovery_allows_async_pending(record, pr) for record in valid_delivered_records)
         )
         stale_pending_checks_allowed = (
-            local_close_evidence_sufficient
+            pr_local_close_evidence_sufficient
             and not pr.checks_failed
             and not history_failed_checks
             and successful_history_covers_pending_checks(
