@@ -14,6 +14,13 @@ from task_scratch import no_symlink_components, path_identity, task_scratch_path
 from task_worktree_owner import NAME, git, owner, registration
 
 
+def git_path(path, *args):
+    output = git(path, *args).splitlines()
+    if not output:
+        raise ValueError("Git path probe returned no path")
+    return output[-1]
+
+
 def metadata_refusal(root, task, field, problem):
     document = str((task / "kanban.json").relative_to(root))
     return ValueError(f"{document[:300]}: {field}: {problem}; "
@@ -109,10 +116,10 @@ def receipt_backed_drift_resource(root, task, repo, index, target):
     if not current_branch:
         raise metadata_refusal(root, task, field + ".featureBranch",
                                "current worktree branch is unavailable")
-    workspace_common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-    target_common = Path(git(target, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    workspace_common = Path(git_path(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    target_common = Path(git_path(target, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     primary = root if target_common == workspace_common else repository_path(name)
-    primary_common = Path(git(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    primary_common = Path(git_path(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     if target_common != primary_common:
         raise metadata_refusal(root, task, field,
                                "current worktree Git repository disagrees with task repository metadata")
@@ -152,8 +159,8 @@ def associated(root, task, metadata, scratch, *, manual_target=None, allow_branc
         candidate = worktree_path(name, branch)
         if os.path.lexists(candidate):
             no_symlink_components(candidate, canonical_root())
-            workspace_common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
-            candidate_common = git(candidate, "rev-parse", "--path-format=absolute", "--git-common-dir")
+            workspace_common = git_path(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+            candidate_common = git_path(candidate, "rev-parse", "--path-format=absolute", "--git-common-dir")
             primary = root if candidate_common == workspace_common else repository_path(name)
             resources.append({"path": candidate, "primary": primary, "branch": branch,
                               "base": base.removeprefix("origin/"), "metadata": repo})
@@ -293,8 +300,8 @@ def legacy_candidate(root, path, tasks):
         raise ValueError("Legacy worktree association is ambiguous; reconcile task metadata, then Recheck")
     resource = resources[0]
     shared_reference(root, task, resource, tasks, manual=True)
-    common = Path(git(path, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-    primary_common = Path(git(resource["primary"], "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    common = Path(git_path(path, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    primary_common = Path(git_path(resource["primary"], "rev-parse", "--path-format=absolute", "--git-common-dir"))
     if common != primary_common or git(path, "branch", "--show-current") != resource["branch"]:
         raise ValueError("Legacy worktree Git repository/branch disagrees with task metadata; preserve and reconcile")
     proof = {"mode": "manual-legacy", "workspace": str(root), "task": str(task.relative_to(root)),
@@ -327,8 +334,8 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False)
         fresh = legacy_candidate(root, path, tasks)
         if fresh != (task, resource, manual_legacy):
             raise ValueError("Legacy worktree proof changed; choose Recheck")
-    expected_common = Path(git(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-    actual_common = Path(git(path, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    expected_common = Path(git_path(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    actual_common = Path(git_path(path, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     if actual_common != expected_common:
         raise ValueError("worktree does not belong to expected primary repository")
     admin = registration(path)
