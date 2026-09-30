@@ -41,18 +41,28 @@ export type KanbanVelocityLegendEntry = {
   total: number;
 };
 
+type KanbanVelocityPeriod = {
+  startKey: string;
+  endKey: string;
+  startLabel: string;
+  endLabel: string;
+  detailLabel: string;
+};
+
 export type KanbanVelocityModel = {
   mode: KanbanVelocityMode;
   buckets: KanbanVelocityBucket[];
   legend: KanbanVelocityLegendEntry[];
   grandTotal: number;
   executionTime: KanbanExecutionTimeStats;
+  period: KanbanVelocityPeriod;
   unbucketedDoneCount: number;
 };
 
 type BucketSeed = {
   key: string;
   start: Date;
+  end: Date;
   label: string;
   detailLabel: string;
   counts: Map<string, number>;
@@ -181,6 +191,7 @@ export function deriveKanbanVelocity(
       rangeExecutionTimeDurationsMs,
       rangeExecutionTimeExcludedCount,
     ),
+    period: buildVelocityPeriod(buckets),
     unbucketedDoneCount,
   };
 }
@@ -243,6 +254,30 @@ function buildExecutionTimeStats(
   };
 }
 
+function buildVelocityPeriod(buckets: BucketSeed[]): KanbanVelocityPeriod {
+  const first = buckets[0];
+  const last = buckets[buckets.length - 1];
+  if (!first || !last) {
+    return {
+      startKey: "",
+      endKey: "",
+      startLabel: "",
+      endLabel: "",
+      detailLabel: "Selected period unavailable",
+    };
+  }
+
+  const startLabel = formatLongDate(first.start);
+  const endLabel = formatLongDate(last.end);
+  return {
+    startKey: dateKey(first.start),
+    endKey: dateKey(last.end),
+    startLabel,
+    endLabel,
+    detailLabel: `${startLabel} – ${endLabel}`,
+  };
+}
+
 function median(values: number[]): number | null {
   if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
@@ -279,6 +314,7 @@ function buildDailyBuckets(now: Date): BucketSeed[] {
     return {
       key: dateKey(start),
       start,
+      end: start,
       label: formatShortDate(start),
       detailLabel: formatLongDate(start),
       counts: new Map<string, number>(),
@@ -296,6 +332,7 @@ function buildWeeklyBuckets(now: Date): BucketSeed[] {
     return {
       key: dateKey(start),
       start,
+      end,
       label: `${formatShortDate(start)}–${formatShortDate(end)}`,
       detailLabel: `${formatLongDate(start)} through ${formatLongDate(end)}`,
       counts: new Map<string, number>(),
