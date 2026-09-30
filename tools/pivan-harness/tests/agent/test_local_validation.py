@@ -3,6 +3,7 @@ import copy
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import sys
 
 import pytest
@@ -46,6 +47,124 @@ def validation_exception(**updates):
              "allowedScopes": ["publication", "merge-close"]}
     value.update(updates)
     return value
+
+
+def git(path, *args):
+    result = subprocess.run(["git", "-C", str(path), *args], text=True, capture_output=True, check=True)
+    return result.stdout.strip()
+
+
+def squash_delivery_fixture(tmp_path, *, dirty=False, advanced=False, pr_state="MERGED", head_matches=True, pr_base="main", stored_pr=True):
+    task_path = tmp_path / "epics/E0005-pivan/T1092-local-validation-squash-merge-close"
+    task_path.mkdir(parents=True)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init")
+    git(repo, "config", "user.email", "fixture@example.com")
+    git(repo, "config", "user.name", "Fixture")
+    (repo / "file.txt").write_text("base\n", encoding="utf-8")
+    git(repo, "add", "file.txt")
+    git(repo, "commit", "-m", "base")
+    git(repo, "branch", "-M", "main")
+    git(repo, "checkout", "-b", "feature")
+    (repo / "file.txt").write_text("feature\n", encoding="utf-8")
+    git(repo, "commit", "-am", "feature")
+    feature_head = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "main")
+    (repo / "file.txt").write_text("feature\n", encoding="utf-8")
+    git(repo, "commit", "-am", "squash merge")
+    merge_commit = git(repo, "rev-parse", "HEAD")
+    git(repo, "update-ref", "refs/remotes/origin/main", merge_commit)
+    git(repo, "checkout", "feature")
+    if advanced:
+        (repo / "advanced.txt").write_text("advanced\n", encoding="utf-8")
+        git(repo, "add", "advanced.txt")
+        git(repo, "commit", "-m", "advanced feature")
+    if dirty:
+        (repo / "dirty.txt").write_text("dirty\n", encoding="utf-8")
+    alias = tmp_path / "tmp/E0005/T1092/source-worktrees/fixture"
+    alias.parent.mkdir(parents=True)
+    alias.symlink_to(repo, target_is_directory=True)
+    data = metadata()
+    for observation in data["localValidation"]["observations"]:
+        observation.update(taskPath=str(task_path), worktree=str(repo), revision=feature_head)
+    pr = {
+        "number": 1,
+        "url": "https://github.com/example/fixture/pull/1",
+        "state": pr_state,
+        "ci": "pending",
+        "taskLink": "T1092",
+        "headRefName": "feature",
+        "headSha": feature_head if head_matches else "c" * 40,
+        "baseRefName": pr_base,
+        "mergeCommitSha": merge_commit,
+    }
+    data["repositories"] = [{
+        "name": "fixture",
+        "baseBranch": "main",
+        "featureBranch": "feature",
+        "deployTarget": None,
+        "pullRequests": [pr] if stored_pr else [],
+    }]
+    data["scheduler"].update(runId="run-1", piSession="rpc-1 cockpit:1", piSessionPath="/fixture/session")
+    return task_path, data, pr
+
+
+def test_squash_merged_feature_head_is_accepted_with_exact_pr_proof(tmp_path):
+    task_path, data, _ = squash_delivery_fixture(tmp_path)
+    assert delivery_reasons(data, task_path) == []
+
+
+@pytest.mark.parametrize("mutation, expected", [
+    ({"dirty": True}, "source is not clean"),
+    ({"advanced": True}, "source revision advanced"),
+    ({"stored_pr": False}, "merged PR proof missing"),
+    ({"head_matches": False}, "merged PR proof missing"),
+    ({"pr_state": "OPEN"}, "merged PR proof missing"),
+    ({"pr_base": "release"}, "merged PR proof missing"),
+])
+def test_squash_delivery_source_inspection_still_fails_closed(tmp_path, mutation, expected):
+    task_path, data, _ = squash_delivery_fixture(tmp_path, **mutation)
+    assert any(expected in reason for reason in delivery_reasons(data, task_path))
+
+
+def test_terminal_verifier_passes_supplied_merged_pr_metadata_to_local_delivery(tmp_path):
+    spec = importlib.util.spec_from_file_location("terminal_local", RUNTIME / "rh-kanban-terminal-state.py")
+    terminal = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = terminal
+    spec.loader.exec_module(terminal)
+    task_path, data, pr = squash_delivery_fixture(tmp_path, stored_pr=False)
+    data.update(currentLane="Review/PR", substate="Done evidence pending")
+    data["scheduler"].update(runState="succeeded", lastOutcome="PR #1 merged; local CI/build validation passed; final smoke passed; Release notes: fragment added.", stopReason=None)
+    data["handoffEvidence"] = "PR #1 merged; local CI/build validation passed; final smoke passed; Release notes: fragment added."
+    data["handoffNextAction"] = "Close through finalizer."
+    (task_path / "kanban.json").write_text(json.dumps(data), encoding="utf-8")
+    (task_path / "checklist.md").write_text("""# Task T1092 — Fixture
+
+## Status: 🟡 In progress
+
+## 👉 What's left
+
+- PR #1 merged; local CI/build validation passed; final smoke passed; Release notes: fragment added.
+
+## Goal
+
+Fixture.
+""", encoding="utf-8")
+    pr_item = {
+        "number": pr["number"],
+        "state": "MERGED",
+        "url": pr["url"],
+        "headRefName": "feature",
+        "headRefOid": pr["headSha"],
+        "baseRefName": "main",
+        "mergeCommit": {"oid": pr["mergeCommitSha"]},
+        "mergedAt": "2026-09-30T09:45:00Z",
+        "statusCheckRollup": [],
+    }
+    result = terminal.verify(task_path / "kanban.json", task_path / "checklist.md", [terminal.parse_pr_item(pr_item)])
+    assert result.outcome == "close-eligible"
+    assert not [finding.message for finding in result.findings if "Local delivery gate" in finding.message]
 
 
 def test_missing_smoke_and_failed_or_incomplete_checks_block_delivery_not_execution():
