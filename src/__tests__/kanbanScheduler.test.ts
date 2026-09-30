@@ -245,6 +245,16 @@ describe("kanbanScheduler", () => {
     expect(blocked.reasons.join(" ")).toContain("Task creation is not finalized");
   });
 
+  it("blocks proposed tasks from dispatcher Start with an approval diagnostic", () => {
+    const blocked = deriveSingleCardDispatcherEligibility(
+      task({ statusText: "🔵 Proposed", taskCreationState: "creating" }),
+    );
+
+    expect(blocked.eligible).toBe(false);
+    expect(blocked.reasons.join(" ")).toContain("proposal is awaiting operator approval");
+    expect(blocked.reasons.join(" ")).not.toContain("Task creation is not finalized");
+  });
+
   it("blocks done tasks, A0 cards, active runs, and failed guardrails", () => {
     const blocked = deriveSingleCardDispatcherEligibility(
       task({
