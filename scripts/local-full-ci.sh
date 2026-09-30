@@ -17,7 +17,12 @@ cd "$(dirname "$0")/.."
 local_ci_python="${PIVAN_HARNESS_PYTHON:-}"
 local_ci_task="${PIVAN_TASK_PATH:-}"
 local_ci_source="${PIVAN_SOURCE_WORKTREE:-}"
-if [ -z "$local_ci_python" ] && { [ -n "$local_ci_task" ] || [ -n "$local_ci_source" ]; } && [ -x /Library/Pivan/python/bin/python3 ]; then
+local_ci_root="$(pwd -P)"
+case "$local_ci_root" in
+  */Library/Application\ Support/com.pivan.app/worktrees/*) local_ci_app_worktree=1 ;;
+  *) local_ci_app_worktree= ;;
+esac
+if [ -z "$local_ci_python" ] && { [ -n "$local_ci_task" ] || [ -n "$local_ci_source" ] || [ -n "$local_ci_app_worktree" ]; } && [ -x /Library/Pivan/python/bin/python3 ]; then
   local_ci_python=/Library/Pivan/python/bin/python3
 fi
 local_ci_scratch="${PIVAN_TASK_SCRATCH:-}"
