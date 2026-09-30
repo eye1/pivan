@@ -14,6 +14,7 @@ from typing import Any
 
 from kanban_checkpoint_policy import PHASE_DEFAULTS, status_of, validate_declaration
 from task_state_io import atomic_text, task_writer
+from pr_metadata import bind_delivery_pr_items, load_pr_items
 TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$")
 PR_URL_RE = re.compile(r"^https://github\.com/[^/]+/[^/]+/pull/(\d+)$")
 
@@ -274,6 +275,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--base-branch")
     parser.add_argument("--feature-branch")
     parser.add_argument("--deploy-target")
+    parser.add_argument("--pr-json", type=Path, help="scratch PR object/list for repository-bound source delivery proof; not close authorization")
     parser.add_argument("--pr-number", type=int)
     parser.add_argument("--pr-url")
     parser.add_argument("--pr-state")
@@ -326,6 +328,10 @@ def mark_runner_merge_pending_requests(metadata: dict[str, Any]) -> None:
 def main() -> int:
     args = build_parser().parse_args()
     parse_transition(args)  # Reject malformed input before admission bookkeeping.
+    try:
+        args.pr_metadata = load_pr_items(args.pr_json)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
     kanban_path = resolve_kanban_path(args.path).resolve()
     from task_resource_fence import admission, invalidate
     workspace = find_harness_workspace(kanban_path)
@@ -385,9 +391,11 @@ def apply_transition(args, kanban_path) -> int:
         if not any(o["outcome"] != "passed" for o in current.values()):
             raise SystemExit("Record the actual local outcome through task-check; a phase declaration cannot invent check evidence")
         transition = Transition("QA", "Running", "running")
-    if metadata["schemaVersion"] == 2 and args.phase in {"done", "runner-merge-pending"}:
+    guarded_delivery = metadata["schemaVersion"] == 2 and args.phase in {"done", "runner-merge-pending"}
+    if guarded_delivery:
         from local_validation import delivery_reasons
-        reasons = delivery_reasons(metadata, kanban_path.parent, scope="merge-close")
+        proof = bind_delivery_pr_items(metadata["repositories"], args.pr_metadata) if args.pr_json else None
+        reasons = delivery_reasons(metadata, kanban_path.parent, scope="merge-close", pr_metadata=proof)
         if reasons:
             raise SystemExit("Delivery declaration refused: " + "; ".join(reasons))
     previous_lane = metadata["currentLane"]
@@ -473,6 +481,12 @@ def apply_transition(args, kanban_path) -> int:
         })
     # Recheck supplied repository/PR facts as well as the original snapshot.
     validate_declaration(metadata, declaration, status_of(kanban_path.with_name("checklist.md").read_text()))
+    if guarded_delivery:
+        # Scalar/JSON upserts cannot rebind proof after its original assessment.
+        proof = bind_delivery_pr_items(metadata["repositories"], args.pr_metadata) if args.pr_json else None
+        reasons = delivery_reasons(metadata, kanban_path.parent, scope="merge-close", pr_metadata=proof)
+        if reasons:
+            raise SystemExit("Delivery declaration refused: " + "; ".join(reasons))
     write_metadata(kanban_path, metadata)
     if transition.lane == "Done" and transition.substate == "Complete":
         sync_index_row_on_done(kanban_path)

@@ -314,9 +314,8 @@ def pr_merged_in_text(text: str) -> bool:
 def load_pr_metadata(path: Path | None) -> list[PrState]:
     if path is None:
         return []
-    raw = json.loads(path.read_text())
-    items = raw if isinstance(raw, list) else [raw]
-    return [parse_pr_item(item) for item in items]
+    from pr_metadata import load_pr_items
+    return [parse_pr_item(item) for item in load_pr_items(path)]
 
 
 def kanban_has_active_remote_ci_state(raw: dict[str, Any], states: set[str]) -> bool:
