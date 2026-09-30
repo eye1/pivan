@@ -145,7 +145,7 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         "source-worktree.inspect" => &[],
         "source-worktree.remove" => &["worktree-only-removal"],
         "workspace.check-and-repair" | "summaries.regenerate" => &["generated-summaries"],
-        "remote-ci.observe" => &["local-ci-evidence", "task-finalization"],
+        "remote-ci.observe" => &["local-ci-evidence"],
         "remote-ci.execute-delegation" => &["checked-pr-merge", "local-ci-evidence"],
         "processes.cleanup-safe" => &["safe-stale-process-termination"],
         _ => return Err("Unknown native app operation".to_string()),

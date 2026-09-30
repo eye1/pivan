@@ -11,7 +11,7 @@ Both adapters use the packaged operational implementation and managed tools.
 | ----------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | `prerequisite_ops::check_harness_validation`                | `workspace.validate`           | Read selected workspace; no repair. Readiness owns 10-second deadline and repair guidance.                                                               | Native readiness and app contract tests; core validator tests     |
 | `ci_monitor_ops::run_local_check_command`                   | `workspace.check-and-repair`   | Explicit generated-summary repair followed by validation; existing strict-active-progress and local noise policy. Local scheduler/history remain native. | Native Check tests; generated-progress repair and validator tests |
-| `remote_ci_ops` observation                                 | `remote-ci.observe`            | GitHub reads, local evidence writes and canonical close finalization when a task-linked pending-only remote-CI success makes an already close-eligible task finalizable; never merge/dispatch or bypass failed/human gates. Returns exact merge delegation identities. | Remote CI tests, observation-no-mutation/finalization contract    |
+| `remote_ci_ops` observation                                 | `remote-ci.observe`            | GitHub reads and local evidence writes only; never merge/dispatch/finalize/cleanup. Returns exact delegation identities.                                 | Remote CI tests, observation-no-mutation contract                 |
 | `remote_ci_ops` delegated execution                         | `remote-ci.execute-delegation` | Checked PR merge only for persisted merge-pending identity and current authority; local evidence and base-CI enrollment.                                 | Identity/gates/head-match/reconciliation tests                    |
 | `git_ops::run_sync_progress`                                | `summaries.regenerate`         | Generated README/INDEX/epic status only, for explicit epic/task. Native conflict allowlist and marker checks remain upstream.                            | Native sync conflict tests; sync-progress tests                   |
 | `task_created::ready::verified_digest`                      | `task.ready-verify`            | Read finalized artifacts and return their SHA-256 digest; no publication, consent, claim or launch mutation.                                             | Shared verifier/legacy parity and guided-create claim tests       |
@@ -47,8 +47,6 @@ cleanup errors; those are not validation/mutation success. Delegation refusals
 persist `merge-refused` observation diagnostics. Interrupted native calls report
 cancelled/timed-out with unknown effects; reconcile before retry. Malformed
 operation-specific results and unexpected effect declarations are rejected.
-
-`remote-ci.observe` may invoke the canonical terminal verifier/finalizer only after its own task-linked observation resolves remote CI successfully and the verifier reports `close-eligible`; failed/pending/unavailable/open-PR/human-gated states remain visible and unfinalized.
 
 `task.ready-verify` accepts only `taskPath` and returns `digest`. It shares the
 legacy task-ready verifier without publishing or authorizing a launch. The

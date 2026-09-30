@@ -20,7 +20,7 @@ item = dict(path='fixture-task', active=0, resolved=1, failed=0, unavailable=0, 
 if r['operation'] == 'remote-ci.observe':
     item['changed'] = True
     result = dict(active=0, resolved=1, failed=0, unavailable=0, mergePending=0, changed=1, tasks=1, workspace=r['workspace'], items=[item], delegations=[dict(taskPath='fixture-task', requestId='exact', expectedHead='abc')])
-    effects = ['local-ci-evidence', 'task-finalization']
+    effects = ['local-ci-evidence']
 else:
     assert r['operation'] == 'remote-ci.execute-delegation'
     assert r['payload'] == dict(taskPath='fixture-task', requestId='exact', expectedHead='abc')
@@ -112,7 +112,7 @@ if mode == 'genuine' and attempt == 2:
     category, message = 'unavailable', 'gh auth status failed'
 error = None if success else dict(category=category, message=message, nextAction='Reconcile persisted and authoritative state before retrying mutation')
 result = dict(active=0, resolved=1, failed=0, unavailable=0, mergePending=0, changed=1, tasks=1, workspace=r['workspace'], items=[dict(path='fixture-task', active=0, resolved=1, failed=0, unavailable=0, mergePending=0, changed=True)], delegations=[]) if success else None
-print(json.dumps(dict(version=1, id=r['id'], operation=r['operation'], ok=success, result=result, effects=['local-ci-evidence', 'task-finalization'] if success else [], error=error)))
+print(json.dumps(dict(version=1, id=r['id'], operation=r['operation'], ok=success, result=result, effects=['local-ci-evidence'] if success else [], error=error)))
 "#).unwrap();
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();

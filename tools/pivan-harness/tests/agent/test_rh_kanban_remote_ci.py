@@ -790,49 +790,6 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             self.assertEqual(active[0]["lastObservation"]["runId"], 101)
             self.assertEqual(active[0]["lastObservation"]["checks"][0]["conclusion"], "failure")
 
-    def test_observe_workspace_autofinalizes_after_registered_pending_only_success(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            task = self.make_task(root)
-            request = self.make_base_request(task, state="pending", required_checks=["Harness tooling (Linux)"], required_sha="merge123")
-            metadata = canonical()
-            metadata.update({
-                "currentLane": "Review/PR",
-                "substate": "Done evidence pending",
-                "handoffEvidence": "Local ci:local-full passed; final smoke passed; Release notes: fragment added; PR #739 merged; hosted checks pending as registered async hygiene.",
-                "handoffNextAction": "Remote CI pending as app-owned async hygiene.",
-                "scheduler": {"runState": "succeeded", "runId": "run-1", "attempt": 1, "controller": "gui-kanban-one-click", "taskPath": str(task), "version": None, "piSession": "session", "piSessionName": "T0679", "piSessionPath": str(root / "session.jsonl"), "continuationOf": None, "executionModel": "test", "sessionCostUsd": None, "started": "2026-07-22T12:00:00Z", "lastHeartbeat": "2026-07-22T12:01:00Z", "pauseRequested": None, "stopRequested": None, "stopReason": None, "lastOutcome": "Local ci:local-full passed; final smoke passed; release-note decision recorded; PR #739 merged; hosted checks pending."},
-                "repositories": [{"name": "repohub-gui", "baseBranch": "main", "featureBranch": "feature", "deployTarget": None, "pullRequests": [{"number": 739, "url": "https://github.com/example-org/repohub-gui/pull/739", "state": "MERGED", "ci": "pending", "taskLink": "present"}]}],
-                "remoteCi": {"activeRequests": [request], "runHistory": []},
-            })
-            (task / "kanban.json").write_text(json.dumps(metadata, indent=2) + "\n")
-            bin_dir = root / "bin"
-            bin_dir.mkdir()
-            gh = bin_dir / "gh"
-            gh.write_text(
-                "#!/usr/bin/env python3\n"
-                "import json, sys\n"
-                "args=sys.argv[1:]\n"
-                "if args[:2] == ['run','list']:\n"
-                "  print(json.dumps([{'databaseId': 322, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/322', 'headSha': 'merge123', 'headBranch': 'main', 'status': 'completed', 'conclusion': 'success', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:05:00Z'}]))\n"
-                "elif args[:2] == ['run','view']:\n"
-                "  print(json.dumps({'jobs':[{'name':'Harness tooling (Linux)','status':'completed','conclusion':'success','url':'https://github.com/example-org/repohub-gui/actions/runs/322/job/1'}]}))\n"
-                "else:\n"
-                "  print(json.dumps({}))\n"
-            )
-            gh.chmod(0o755)
-
-            with EnvGuard("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"), \
-                    unittest.mock.patch.object(mod, "finalize_close_eligible_task", return_value={"outcome": "finalized", "closure": "closed", "acknowledgment": "not-applicable", "terminalResult": "close-eligible", "blockers": [], "nextAction": "Finalization complete."}) as finalize:
-                result = mod.observe_workspace_result(root, allow_merge=False)
-            self.assertEqual(result["finalized"], 1)
-            self.assertEqual(result["items"][0]["autoFinalize"]["outcome"], "finalized")
-            finalize.assert_called_once_with(task.resolve())
-            metadata = json.loads((task / "kanban.json").read_text())
-            self.assertEqual(metadata["remoteCi"]["activeRequests"], [])
-            self.assertEqual(metadata["repositories"][0]["pullRequests"][0]["ci"], "task-linked remote CI passed")
-            self.assertEqual(metadata["remoteCi"]["runHistory"][0]["runId"], 322)
-
     def test_observe_retains_base_request_when_covering_success_returns_pending_required_job(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

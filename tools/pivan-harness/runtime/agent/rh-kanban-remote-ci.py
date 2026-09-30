@@ -681,46 +681,6 @@ def history_from_observation(request: dict[str, Any], observation: dict[str, Any
     }
 
 
-def update_repository_pr_ci_from_success(metadata: dict[str, Any], request: dict[str, Any], entry: dict[str, Any] | None) -> bool:
-    """Project provider-confirmed success into task PR metadata for terminal checks.
-
-    The remote-CI domain remains the source evidence. This only retires stale
-    human-facing `ci: pending` text for the exact task-linked PR after a
-    successful observation, so a later verifier/finalizer can use canonical
-    Kanban state without live PR JSON polling.
-    """
-    if not isinstance(entry, dict) or not run_terminal_success(entry):
-        return False
-    pull_request = request.get("pullRequest") if isinstance(request.get("pullRequest"), dict) else {}
-    pr_number = pull_request.get("number")
-    pr_url = first_nonempty(pull_request.get("url"))
-    repository = request.get("repository") if isinstance(request.get("repository"), dict) else {}
-    repo_label = first_nonempty(repository.get("label"), repository.get("name"))
-    if pr_number is None and not pr_url:
-        return False
-    changed = False
-    for repo in metadata.get("repositories") if isinstance(metadata.get("repositories"), list) else []:
-        if not isinstance(repo, dict) or not isinstance(repo.get("pullRequests"), list):
-            continue
-        if repo_label and repo.get("name") not in {repo_label, repository.get("name")}:
-            continue
-        for item in repo["pullRequests"]:
-            if not isinstance(item, dict):
-                continue
-            same_number = pr_number is not None and item.get("number") == pr_number
-            same_url = bool(pr_url and item.get("url") == pr_url)
-            if not (same_number or same_url):
-                continue
-            ci_text = str(item.get("ci") or "").strip().lower()
-            if ci_text not in {"passed", "success", "green", "task-linked remote ci passed"}:
-                item["ci"] = "task-linked remote CI passed"
-                changed = True
-            if entry.get("branch") and not repo.get("featureBranch") and request.get("kind") == "feature":
-                repo["featureBranch"] = entry["branch"]
-                changed = True
-    return changed
-
-
 def dedupe_history(history: list[dict[str, Any]], entry: dict[str, Any], cap: int = 20) -> list[dict[str, Any]]:
     key = (entry.get("runId"), entry.get("attempt"), tuple(entry.get("requestIds") or []), entry.get("conclusion"), entry.get("status"))
     retained = []
@@ -1214,7 +1174,6 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
     fresh_history = []
     source_active, superseded = remove_superseded_feature_requests(metadata, remote_ci["activeRequests"], history)
     resolved = superseded
-    metadata_projection_changed = False
     for request in source_active:
         if not isinstance(request, dict):
             active.append(request)
@@ -1264,8 +1223,6 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
             history = dedupe_history(history, entry)
         if action == "success-cleared":
             resolved += 1
-            if update_repository_pr_ci_from_success(metadata, request, entry):
-                metadata_projection_changed = True
             continue
         if action == "merged":
             resolved += 1
@@ -1282,7 +1239,7 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
     unavailable = sum(isinstance(item, dict) and item.get("state") == "unavailable" for item in active)
     merge_pending = sum(isinstance(item, dict) and item.get("state") == "merge-pending" for item in active)
     validator.validate(metadata, profile="active")
-    changed = atomic_write_if_changed(path, original, metadata) or metadata_projection_changed
+    changed = atomic_write_if_changed(path, original, metadata)
     from remote_ci_evidence import effective_history, supersedes, failed as is_failed
     current = effective_history(fresh_history)
     recovery_evidence = []
@@ -1300,51 +1257,6 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
             "runHistory": history, "effectiveHistory": effective_history(history)}
 
 
-def load_sibling(module_name: str, filename: str):
-    path = Path(__file__).with_name(filename)
-    spec = importlib.util.spec_from_file_location(module_name, path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"packaged helper unavailable: {filename}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-def terminal_outcome_for_task(task_dir: Path) -> str | None:
-    terminal = load_sibling("rh_kanban_terminal_state_for_remote_ci", "rh-kanban-terminal-state.py")
-    result = terminal.verify(task_dir / "kanban.json", task_dir / "checklist.md")
-    return result.outcome
-
-
-def finalize_close_eligible_task(task_dir: Path) -> dict[str, Any]:
-    finalizer = load_sibling("rh_task_finalize_for_remote_ci", "rh-task-finalize.py")
-    ctx = finalizer.resolve_context(task_dir)
-    result = finalizer.finalize(ctx, close_authorized=True)
-    return {
-        "outcome": result.outcome,
-        "closure": result.closure,
-        "acknowledgment": result.acknowledgment,
-        "terminalResult": result.terminal_result,
-        "blockers": result.blockers,
-        "nextAction": result.next_action,
-    }
-
-
-def maybe_auto_finalize_success(path: Path, item: dict[str, Any], *, allow_merge: bool) -> dict[str, Any] | None:
-    if allow_merge or not item.get("changed") or item.get("resolved", 0) <= 0:
-        return None
-    if item.get("failed") or item.get("unavailable") or item.get("mergePending") or item.get("active"):
-        return None
-    task_dir = path.parent
-    outcome = terminal_outcome_for_task(task_dir)
-    if outcome != "close-eligible":
-        return {"outcome": "not-finalized", "terminalResult": outcome, "nextAction": "remote CI resolved; terminal verifier is not close-eligible"}
-    finalized = finalize_close_eligible_task(task_dir)
-    finalized["terminalResultBeforeFinalize"] = outcome
-    return finalized
-
-
 def observe_workspace_result(root: Path, *, allow_merge: bool = True) -> dict[str, Any]:
     root = root.resolve()
     if not root.is_dir():
@@ -1356,9 +1268,6 @@ def observe_workspace_result(root: Path, *, allow_merge: bool = True) -> dict[st
             path.resolve().relative_to(root / "epics")
             result = observe_kanban(path, allow_merge=allow_merge)
             if not allow_merge and not result.get("error"):
-                auto_finalize = maybe_auto_finalize_success(path, result, allow_merge=allow_merge)
-                if auto_finalize is not None:
-                    result["autoFinalize"] = auto_finalize
                 metadata = json.loads(path.read_text())
                 for request in (metadata.get("remoteCi") or {}).get("activeRequests", []):
                     if isinstance(request, dict) and request.get("state") == "merge-pending":
@@ -1375,7 +1284,6 @@ def observe_workspace_result(root: Path, *, allow_merge: bool = True) -> dict[st
         "failed": sum(item["failed"] for item in results),
         "unavailable": sum(item["unavailable"] for item in results),
         "mergePending": sum(item.get("mergePending", 0) for item in results),
-        "finalized": sum(1 for item in results if (item.get("autoFinalize") or {}).get("outcome") == "finalized"),
         "items": results,
     }
     if not allow_merge:

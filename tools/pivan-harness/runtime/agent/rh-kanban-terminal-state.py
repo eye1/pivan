@@ -344,19 +344,6 @@ def kanban_has_failed_remote_ci_request(raw: dict[str, Any]) -> bool:
     return kanban_has_active_remote_ci_state(raw, FAILED_REMOTE_CI_STATES)
 
 
-def kanban_has_successful_remote_ci_history(raw: dict[str, Any]) -> bool:
-    remote_ci = raw.get("remoteCi") if isinstance(raw.get("remoteCi"), dict) else {}
-    for history in remote_ci.get("runHistory") if isinstance(remote_ci.get("runHistory"), list) else []:
-        if not isinstance(history, dict):
-            continue
-        if (
-            str(history.get("status") or "").strip().lower() == "completed"
-            and normalize_check_conclusion(history.get("conclusion")) in SUCCESSFUL_CHECK_CONCLUSIONS
-        ):
-            return True
-    return False
-
-
 def remote_ci_registration_texts(raw: dict[str, Any]) -> list[str]:
     parts: list[str] = []
     for key in ("handoffEvidence", "handoffNextAction"):
@@ -1401,12 +1388,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     pr_open_unmerged = any(pr.open_unmerged for pr in pr_states) and not runner_merge_pending
     pr_pending = any(effective_pending_by_pr) or (
         contains_ci_pending(scheduler_text)
-        and not (
-            remote_pending_registered
-            or async_pending_checks_allowed
-            or any(async_pending_allowed_by_pr)
-            or kanban_has_successful_remote_ci_history(kanban_obj)
-        )
+        and not (remote_pending_registered or async_pending_checks_allowed or any(async_pending_allowed_by_pr))
     )
     pr_failed = any(blocking_failed_by_pr) or any(failed_history_by_pr) or (
         ci_failed and not hosted_ci_override_covers_failed_pr
