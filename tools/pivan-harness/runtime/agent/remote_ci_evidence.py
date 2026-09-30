@@ -23,8 +23,7 @@ def positive(value):
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
-def supersedes(new, old):
-    """Proven newer applicable run/attempt, not merely a later observation."""
+def _same_coverage_contract(new, old):
     a, b = new.get('coverage') or {}, old.get('coverage') or {}
     if a.get('version') != 1 or b.get('version') != 1:
         return False
@@ -35,6 +34,47 @@ def supersedes(new, old):
         left, right = new.get(field) or {}, old.get(field) or {}
         if not any(left.get(k) for k in keys) or any(left.get(k) != right.get(k) for k in keys):
             return False
+    return True
+
+
+def _required_checks_covered(source, target):
+    a, b = source.get('coverage') or {}, target.get('coverage') or {}
+    required = set(b.get('requiredChecks') or []) | {c.get('name') for c in target.get('checks', [])}
+    if not set(b.get('requiredChecks') or []).issubset(a.get('requiredChecks') or []):
+        return False
+    return required.issubset({c.get('name') for c in source.get('checks', [])})
+
+
+def exact_success_clears_stale_base_cancellation(success, cancelled):
+    """An exact required-SHA base success beats a later descendant cancellation."""
+    if not _same_coverage_contract(success, cancelled):
+        return False
+    a, b = success.get('coverage') or {}, cancelled.get('coverage') or {}
+    if str(success.get('status')).lower() != 'completed' or str(success.get('conclusion')).lower() not in SUCCESS:
+        return False
+    if str(cancelled.get('status')).lower() != 'completed' or str(cancelled.get('conclusion')).lower() != 'cancelled':
+        return False
+    required_sha = a.get('requiredSha')
+    if not required_sha or required_sha != b.get('requiredSha'):
+        return False
+    if success.get('headSha') != required_sha or cancelled.get('headSha') == required_sha:
+        return False
+    if success.get('branch') != cancelled.get('branch'):
+        return False
+    if not (set(success.get('requestIds') or []) & set(cancelled.get('requestIds') or [])):
+        return False
+    if not _required_checks_covered(success, cancelled):
+        return False
+    return not any(str(check.get('conclusion')).lower() in FAILURE for check in success.get('checks', []))
+
+
+def supersedes(new, old):
+    """Proven newer applicable run/attempt, not merely a later observation."""
+    a, b = new.get('coverage') or {}, old.get('coverage') or {}
+    if not _same_coverage_contract(new, old):
+        return False
+    if exact_success_clears_stale_base_cancellation(old, new):
+        return False
     merge = a.get('merge') or {}
     merged_coverage = (merge.get('featureRequestId') in (old.get('requestIds') or [])
                        and merge.get('featureSha') == b.get('requiredSha')
@@ -46,10 +86,7 @@ def supersedes(new, old):
                      and bool(a.get('requiredSha')) and a['requiredSha'] == b.get('requiredSha'))
     if not same_coverage and not merged_coverage:
         return False
-    required = set(b.get('requiredChecks') or []) | {c.get('name') for c in old.get('checks', [])}
-    if not set(b.get('requiredChecks') or []).issubset(a.get('requiredChecks') or []):
-        return False
-    if not required.issubset({c.get('name') for c in new.get('checks', [])}):
+    if not _required_checks_covered(new, old):
         return False
     if not positive(new.get('runId')) or not positive(old.get('runId')):
         return False
@@ -67,7 +104,10 @@ def effective_history(history):
                 and all(new.get(k) == old.get(k) for k in ('repository', 'workflow', 'branch', 'headSha', 'requestIds', 'epicId', 'taskId'))
                 and str(new.get('status')).lower() == 'completed'
                 and str(old.get('status')).lower() in PENDING)
-    return [old for old in history if not any(supersedes(new, old) or later_snapshot(new, old) for new in history)]
+    return [old for old in history if not any(
+        supersedes(new, old) or later_snapshot(new, old) or exact_success_clears_stale_base_cancellation(new, old)
+        for new in history
+    )]
 
 
 def failed(history):
