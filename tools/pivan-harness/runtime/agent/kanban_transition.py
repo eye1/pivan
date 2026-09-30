@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from kanban_checkpoint_policy import PHASE_DEFAULTS, status_of, validate_declaration
+from kanban_checkpoint_policy import PHASE_DEFAULTS, CHECKPOINT_PHASES, declare_phase, status_of, validate_declaration, validate_metadata
 from task_state_io import atomic_text, task_writer
 from pr_metadata import bind_delivery_pr_items, load_pr_items
 TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$")
@@ -146,13 +146,13 @@ def normalize_repository(raw: Any, *, new_values: bool = False) -> dict[str, Any
 
 
 def normalize_metadata(raw: Any) -> dict[str, Any]:
-    if not isinstance(raw, dict) or raw.get("schemaVersion") not in (1, 2):
+    if not isinstance(raw, dict) or raw.get("schemaVersion") not in (1, 2, 3):
         raise SystemExit(
-            "kanban.json is malformed or not schemaVersion 1; "
+            "kanban.json is malformed or has unsupported schema/evidence/freshness (supported versions: 1, 2, 3); "
             "run pivan-harness kanban-json-validate for diagnostics"
         )
     expected = set(empty_metadata())
-    optional = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt", "successor", "localValidation"}
+    optional = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt", "successor", "localValidation", "phaseDeclaredAt"}
     actual = set(raw)
     missing = expected - actual
     extra = actual - expected - optional
@@ -161,7 +161,7 @@ def normalize_metadata(raw: Any) -> dict[str, Any]:
             f"kanban.json schema drift: missing={sorted(missing)}, extra={sorted(extra)}"
         )
     metadata = dict(raw)
-    if metadata["schemaVersion"] == 2:
+    if metadata["schemaVersion"] in (2, 3):
         from local_validation import validate
         validate(metadata.get("localValidation"))
     elif "localValidation" in metadata:
@@ -264,6 +264,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", type=Path)
     parser.add_argument("--phase", choices=sorted(PHASE_DEFAULTS))
+    parser.add_argument("--condition", choices=("working", "blocked", "needs-operator"), default="working")
+    parser.add_argument("--reason")
     parser.add_argument("--lane")
     parser.add_argument("--substate")
     parser.add_argument("--run-state")
@@ -327,7 +329,8 @@ def mark_runner_merge_pending_requests(metadata: dict[str, Any]) -> None:
 
 def main() -> int:
     args = build_parser().parse_args()
-    parse_transition(args)  # Reject malformed input before admission bookkeeping.
+    if not args.phase:
+        parse_transition(args)  # Raw legacy tuple syntax, never v3 phase presets.
     try:
         args.pr_metadata = load_pr_items(args.pr_json)
     except ValueError as error:
@@ -383,15 +386,22 @@ def first_implementation_start(metadata, at):
 
 
 def apply_transition(args, kanban_path) -> int:
-    transition = parse_transition(args)
     metadata = read_metadata(kanban_path)
+    explicit = metadata["schemaVersion"] == 3
+    if explicit:
+        if not args.phase or any((args.lane, args.substate, args.run_state)):
+            raise SystemExit("Schema-v3 requires an explicit phase, never a lane/substate/run-state tuple")
+        transition = Transition(metadata["currentLane"], metadata["substate"],
+                                (metadata.get("scheduler") or {}).get("runState"))
+    else:
+        transition = parse_transition(args)
     if metadata["schemaVersion"] == 2 and args.phase == "validation-failed":
         from local_validation import current_observations
         current = current_observations(metadata["localValidation"])
         if not any(o["outcome"] != "passed" for o in current.values()):
             raise SystemExit("Record the actual local outcome through task-check; a phase declaration cannot invent check evidence")
         transition = Transition("QA", "Running", "running")
-    guarded_delivery = metadata["schemaVersion"] == 2 and args.phase in {"done", "runner-merge-pending"}
+    guarded_delivery = metadata["schemaVersion"] in (2, 3) and args.phase in {"done", "runner-merge-pending"}
     if guarded_delivery:
         from local_validation import delivery_reasons
         proof = bind_delivery_pr_items(metadata["repositories"], args.pr_metadata) if args.pr_json else None
@@ -401,24 +411,40 @@ def apply_transition(args, kanban_path) -> int:
     previous_lane = metadata["currentLane"]
     previous_state = (previous_lane, metadata["substate"], (metadata.get("scheduler") or {}).get("runState"))
     declaration = (transition.lane, transition.substate, transition.run_state)
-    validate_declaration(metadata, declaration, status_of(kanban_path.with_name("checklist.md").read_text()))
+    status = status_of(kanban_path.with_name("checklist.md").read_text())
+    if not explicit:
+        validate_declaration(metadata, declaration, status)
+    elif not args.phase:
+        raise SystemExit("Schema-v3 writes require explicit --phase, never a lane/substate/run-state tuple")
     at = canonical_timestamp(args.timestamp)
-    if args.phase in {"implementation", "coding"}:
+    if not explicit and args.phase in {"implementation", "coding"}:
         # New execution facts may not reinterpret wall-clock input as UTC.
         implementation_instant(args.timestamp)
         metadata["implementationStartedAt"] = first_implementation_start(metadata, at)
     outcome = normalize_single_line(args.last_outcome or args.evidence)
 
     metadata["lastUpdated"] = at
-    metadata["currentLane"] = transition.lane
-    metadata["substate"] = transition.substate
-    scheduler = metadata["scheduler"] if isinstance(metadata["scheduler"], dict) else empty_scheduler()
-    scheduler["runState"] = transition.run_state
-    scheduler["lastHeartbeat"] = at
-    scheduler["lastOutcome"] = outcome
-    metadata["scheduler"] = scheduler
+    if explicit:
+        if args.phase in CHECKPOINT_PHASES:
+            if args.condition != "working" and not (args.reason and args.reason.strip()):
+                raise SystemExit("Blocked/operator condition requires --reason")
+            explanation = args.evidence if args.condition == "working" else f"{args.evidence}\nWork condition reason: {args.reason}"
+            declare_phase(metadata, args.phase, args.condition, status, at, args.next_action, explanation)
+        elif status in {"✅ Done", "❌ Cancelled"}:
+            raise SystemExit("Terminal tasks require lifecycle tooling")
+        # Legacy lifecycle names are explanation/delivery requests in v3, not
+        # phase or process facts. Native owns settlement. T1110 owns close.
+    else:
+        metadata["currentLane"] = transition.lane
+        metadata["substate"] = transition.substate
+        scheduler = metadata["scheduler"] if isinstance(metadata["scheduler"], dict) else empty_scheduler()
+        scheduler["runState"] = transition.run_state
+        scheduler["lastHeartbeat"] = at
+        scheduler["lastOutcome"] = outcome
+        metadata["scheduler"] = scheduler
     metadata["handoffNextAction"] = args.next_action
-    metadata["handoffEvidence"] = args.evidence
+    if not (explicit and args.phase in CHECKPOINT_PHASES):
+        metadata["handoffEvidence"] = args.evidence
     if args.resume_prompt:
         metadata["handoffResumePrompt"] = args.resume_prompt
 
@@ -467,11 +493,11 @@ def apply_transition(args, kanban_path) -> int:
             raise SystemExit("pull-request repository must be non-empty")
         upsert_pull_request(ensure_repository(metadata, repository_name), normalize_pull_request(value))
 
-    if transition.substate == "Runner merge pending":
+    if args.phase == "runner-merge-pending" or transition.substate == "Runner merge pending":
         mark_runner_merge_pending_requests(metadata)
 
     note = normalize_single_line(args.transition_note or outcome)
-    if previous_state != declaration:
+    if not explicit and previous_state != declaration:
         metadata["transitions"].append({
             "at": at,
             "phase": args.phase,
@@ -480,7 +506,10 @@ def apply_transition(args, kanban_path) -> int:
             "reason": note,
         })
     # Recheck supplied repository/PR facts as well as the original snapshot.
-    validate_declaration(metadata, declaration, status_of(kanban_path.with_name("checklist.md").read_text()))
+    if explicit:
+        validate_metadata(metadata, status)
+    else:
+        validate_declaration(metadata, declaration, status_of(kanban_path.with_name("checklist.md").read_text()))
     if guarded_delivery:
         # Scalar/JSON upserts cannot rebind proof after its original assessment.
         proof = bind_delivery_pr_items(metadata["repositories"], args.pr_metadata) if args.pr_json else None
@@ -492,7 +521,8 @@ def apply_transition(args, kanban_path) -> int:
         sync_index_row_on_done(kanban_path)
     print(
         f"updated {kanban_path}: {format_lane(previous_lane)} -> "
-        f"{format_lane(transition.lane)} / {transition.substate} ({transition.run_state})"
+        f"{format_lane(metadata['currentLane'])} / {metadata['substate']} "
+        f"({(metadata.get('scheduler') or {}).get('runState')})"
     )
     return 0
 

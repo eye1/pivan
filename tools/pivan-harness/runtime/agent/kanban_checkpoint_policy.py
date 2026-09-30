@@ -18,7 +18,32 @@ PHASE_DEFAULTS = {
     "blocked": ("Review/PR", "Blocked", "blocked"),
     "done": ("Review/PR", "Done evidence pending", "succeeded"),
 }
-CHECKPOINT_PHASES = ("implementation", "coding", "qa", "review-pr", "integrate")
+CHECKPOINT_LANES = {"implementation": "Coding", "coding": "Coding", "qa": "QA", "review-pr": "Review/PR", "integrate": "Integrate"}
+CHECKPOINT_PHASES = tuple(CHECKPOINT_LANES)
+WORK_CONDITIONS = {"working": "Working", "blocked": "Blocked", "needs-operator": "Needs operator"}
+
+
+def declare_phase(metadata, phase, condition, status, at, next_action, evidence):
+    """One phase owner; neither worker settlement nor evidence assessment."""
+    if metadata.get("schemaVersion") != 3:
+        raise ValueError("Explicit work conditions require schemaVersion 3; no automatic migration")
+    if phase not in CHECKPOINT_LANES or condition not in WORK_CONDITIONS:
+        raise ValueError("Explicit supported --phase and --condition required")
+    scheduler = metadata.get("scheduler") or {}
+    if status in {"✅ Done", "❌ Cancelled"} or scheduler.get("runState") == "cancelled":
+        raise ValueError("Cannot checkpoint a terminal/cancelled task")
+    if condition == "working" and (scheduler.get("stopRequested") or scheduler.get("pauseRequested")):
+        raise ValueError("Stop/pause requested; only an observational blocked/operator-waiting checkpoint is allowed")
+    lane = CHECKPOINT_LANES[phase]
+    if metadata["currentLane"] != lane:
+        metadata["transitions"].append({
+            "at": at, "phase": phase, "fromLane": metadata["currentLane"],
+            "toLane": lane, "reason": "Explicit task phase declaration",
+            "evidence": evidence, "nextAction": next_action,
+        })
+    metadata.update(currentLane=lane, substate=WORK_CONDITIONS[condition], phaseDeclaredAt=at,
+                    lastUpdated=at, handoffNextAction=next_action, handoffEvidence=evidence)
+    validate_metadata(metadata, status)
 
 
 def load_runtime(name):
@@ -47,6 +72,8 @@ def validate_metadata(metadata, status):
 def validate_declaration(metadata, declaration, status):
     """New supported writes are strict; historical strings remain readable."""
     lane, substate, run_state = declaration
+    if metadata.get("schemaVersion") == 3:
+        raise ValueError("Schema-v3 phase writes require the explicit declaration API, not legacy worker-state tuples")
     terminal = status in {"✅ Done", "❌ Cancelled"}
     if lane in {"Done", "Cancelled"}:
         if not terminal or (lane == "Done" and status != "✅ Done"):

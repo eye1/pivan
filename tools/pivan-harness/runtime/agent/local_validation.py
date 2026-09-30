@@ -172,7 +172,7 @@ def _accepted_exception(journal, requirement, observation, scope):
 
 
 def accepted_exceptions(metadata, *, scope="publication"):
-    if metadata.get("schemaVersion") != 2:
+    if metadata.get("schemaVersion") not in (2, 3):
         return []
     journal = metadata.get("localValidation")
     validate(journal)
@@ -257,7 +257,7 @@ def delivery_reasons(metadata, task, *, inspect_source=True, scope="publication"
     """Read-only denial reasons, not permission to publish/merge/deploy/close."""
     if metadata.get("operatorOverrides"):
         validate_overrides(metadata)
-    if metadata.get("schemaVersion") != 2:
+    if metadata.get("schemaVersion") not in (2, 3):
         return []
     if scope not in EXCEPTION_SCOPES:
         raise ValueError("Unsupported local validation delivery scope")

@@ -211,6 +211,12 @@ pub struct KanbanRemoteCi {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KanbanMetadata {
     pub schema_version: u32,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_phase_declaration"
+    )]
+    pub phase_declared_at: Option<Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_validation: Option<super::local_validation::LocalValidation>,
     #[serde(
@@ -251,6 +257,12 @@ pub struct KanbanMetadata {
     pub remote_ci: Option<KanbanRemoteCi>,
 }
 
+fn deserialize_phase_declaration<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(deserializer).map(Some)
+}
+
 fn deserialize_successor<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<String>, D::Error> {
@@ -267,6 +279,7 @@ impl KanbanMetadata {
     fn empty() -> Self {
         Self {
             schema_version: 1,
+            phase_declared_at: None,
             local_validation: None,
             successor: None,
             mode_type: None,
@@ -302,8 +315,29 @@ impl KanbanMetadata {
     pub fn validate_schema_v1(&self) -> Result<(), String> {
         match (self.schema_version, &self.local_validation) {
             (1, None) => {},
-            (2, Some(validation)) => validation.validate()?,
+            (2 | 3, Some(validation)) => validation.validate()?,
             _ => return Err(format!("unsupported schemaVersion/evidence combination {}; coordinated app/runtime adoption required", self.schema_version)),
+        }
+        if self.schema_version == 3 {
+            if self.phase_declared_at.is_none() {
+                return Err("schemaVersion 3 requires phaseDeclaredAt".into());
+            }
+            if self
+                .phase_declared_at
+                .as_ref()
+                .and_then(|value| value.as_deref())
+                .is_some_and(|value| !is_kanban_timestamp(value))
+            {
+                return Err("phaseDeclaredAt is not a canonical timestamp".into());
+            }
+            if !matches!(
+                self.substate.as_deref(),
+                Some("Ready" | "Working" | "Blocked" | "Needs operator" | "Complete")
+            ) {
+                return Err("schemaVersion 3 requires an independent work condition".into());
+            }
+        } else if self.phase_declared_at.is_some() {
+            return Err("phaseDeclaredAt requires schemaVersion 3".into());
         }
         if !matches!(
             self.current_lane.as_deref(),

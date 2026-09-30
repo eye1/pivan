@@ -254,6 +254,14 @@ For docs-only changes, a normal local set is formatting or targeted Prettier, `g
 
 ### Local check evidence is not worker settlement
 
+For explicitly adopted source schema-v3 fixtures, use the concise
+[task-state snapshot/checkpoint contract](task-state.md): phase/condition recording
+is independent of worker outcome, preserves existing evidence/gates and needs no
+bookkeeping recovery solely because a check failed. Read refuses incomplete pairs;
+reconcile handles only exact inode-bound interrupted writes. This is not production
+adoption, a new task-check grant or terminal permission. Ordinary new-task defaults
+and supported legacy sessions remain unchanged until coordinated later delivery.
+
 On coordinated v2 native channels, use [ordinary checks/reports](task-recovery.md)
 to bind final/focused/smoke observations to task, command and source without a
 prelaunch contract. Local failures do not stop authorized same-worker repair or

@@ -29,7 +29,7 @@ changes are described in the T1076 section below.
   These are outer modules, not falsely declared pure domain: they include Date/Intl,
   git/workspace DTO projections and workspace template IO. Former lib helpers retain
   their non-React/JSX restrictions. Prompt literals and legacy deadline handling remain.
-- `src/shared/kanban.ts`: one pure versioned v1/v2 contract used by workspace, monitoring,
+- `src/shared/kanban.ts`: one pure versioned v1/v2/v3 contract used by workspace, monitoring,
   cockpit and Kanban. Consumers import it directly; dead root DTO re-exports are gone.
 - `src/services/taskReady.ts`, `taskStart.ts`, `taskSuccessor.ts`: typed native invoke
   mechanics remain platform-owned. Claim/verify/begin/finish payloads are unchanged.
@@ -76,7 +76,17 @@ prove disk atomicity, consent validity or a live provider outcome.
 
 ## Explicit checklist phase checkpoints
 
-Running agents use the packaged `checklist update` contract rather than separate
+The [schema-v3 task-state contract](task-state.md) separates the explicit phase,
+work condition, declaration freshness, app connection and recorded worker outcome.
+Only first Start initializes phase; v3 Resume/settlement and CI observation preserve
+it. Generic physical facts preserve authoritative policy/gates and checkpoint
+explanations rather than replaying a stale card. Tuple/prose inference remains
+legacy-only. Checkpoints can declare blocked/backward/reaffirmed work without
+worker recovery, but never clear underlying evidence/approval gates. New production
+creation remains legacy until the evidence/close contracts and adoption compose.
+No live migration or installed-channel upgrade is implied.
+
+Legacy running agents use the packaged `checklist update` contract rather than separate
 checklist edits and phase guesses; [schema guidance](../tools/pivan-harness/references/checklist-schema.md#explicit-execution-checkpoints)
 owns inputs, rejected/stale updates and incomplete-pair recovery. Python policy
 is packaged in `kanban_checkpoint_policy.py`; the source transition wrapper uses

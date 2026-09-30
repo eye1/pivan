@@ -46,11 +46,16 @@ def test_offline_docs_without_workspace_or_external_tools(installed, tmp_path, s
     assert before == sorted(path.relative_to(installed).as_posix() for path in installed.rglob("*"))
     schema = json.loads((package / "references/kanban.schema.json").read_text())
     assert schema["$id"].endswith("tools/pivan-harness/references/kanban.schema.json")
-    assert schema["properties"]["schemaVersion"] == {"enum": [1, 2]}
+    assert schema["properties"]["schemaVersion"] == {"enum": [1, 2, 3]}
     assert schema["allOf"] == [{
-        "if": {"properties": {"schemaVersion": {"const": 2}}},
+        "if": {"properties": {"schemaVersion": {"enum": [2, 3]}}},
         "then": {"required": ["localValidation"]},
         "else": {"not": {"required": ["localValidation"]}},
+    }, {
+        "if": {"properties": {"schemaVersion": {"const": 3}}},
+        "then": {"required": ["phaseDeclaredAt"], "properties": {"substate": {
+            "enum": ["Ready", "Working", "Blocked", "Needs operator", "Complete"]}}},
+        "else": {"not": {"required": ["phaseDeclaredAt"]}},
     }]
 
 

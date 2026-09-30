@@ -41,6 +41,20 @@ def write_index(epic: Path, rows: list[str]) -> None:
 
 
 class TestRhIndexAudit(unittest.TestCase):
+    def test_blocker_badges_survive_audit_and_repair(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            epic = root / "epics/E9999-demo"
+            task = epic / "T0001-one"
+            write_checklist(task, "v1", "🔴 Blocked", 0)
+            with (task / "checklist.md").open("a") as stream:
+                stream.write("Blocked by: E0005/T1108 — source delivery\n")
+            row = "| T0001 | [one](T0001-one/checklist.md) | □□□□□□□□□□   0% | 🔴 Blocked — ⛔ E0005/T1108 |"
+            write_index(epic, [row])
+            self.assertEqual(mod.audit(root), [])
+            self.assertEqual(mod.repair(root), [])
+            self.assertIn(row, (epic / "INDEX.md").read_text())
+
     def test_audit_detects_missing_status_progress_version_and_orphan_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

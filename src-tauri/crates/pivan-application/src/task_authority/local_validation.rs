@@ -3,7 +3,7 @@ use pivan_domain::task::local_validation::LocalValidation;
 use serde_json::Value;
 
 pub fn validate_repair(metadata: &Value, status: &str) -> Result<(), String> {
-    if !matches!(metadata["schemaVersion"].as_u64(), Some(1 | 2))
+    if !matches!(metadata["schemaVersion"].as_u64(), Some(1..=3))
         || metadata["modeType"] != "Dispatcher-managed"
         || metadata["autonomyLevel"] != "A3"
         || status != "🟡 In progress"
@@ -17,7 +17,7 @@ pub fn validate_repair(metadata: &Value, status: &str) -> Result<(), String> {
     // These are independent unresolved execution/security/hosted gates. Local
     // outcomes live in localValidation, never hidden by editing guardrail status.
     super::continuation::validate_remaining_gates(metadata)?;
-    if metadata["schemaVersion"] == 2 {
+    if matches!(metadata["schemaVersion"].as_u64(), Some(2 | 3)) {
         let validation: LocalValidation =
             serde_json::from_value(metadata["localValidation"].clone())
                 .map_err(|_| "Malformed local validation evidence")?;

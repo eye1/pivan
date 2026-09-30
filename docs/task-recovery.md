@@ -16,6 +16,13 @@ This is distinct from Start, disconnected Resume, operator-gated
 worker, resolves arbitrary operator decisions, expands repair scope or grants a
 retry budget, merge, deploy, release or Done permission.
 
+Schema-v3 source [task-state checkpoints](task-state.md) record phase/condition
+independently of worker outcome and preserve this entire journal/gate contract.
+They need no `task-recover` solely for bookkeeping. The native bookkeeping adapter
+refuses v3; genuine native checks/operator continuation remain separately bound.
+Production default adoption and evidence/close simplification are later slices;
+source support does not migrate live tasks or upgrade installed channels.
+
 ## Ordinary checks — no launch-time contract
 
 Commit the source to be checked and use its canonical task source alias. Declare an
@@ -199,7 +206,8 @@ helper; do not patch installed helpers or restart the operator app to adopt it.
 
 Unchanged schema-v1 records remain supported. Upgrade to v2 occurs only through
 native ordinary-check/reconciliation admission; no bulk migration is performed.
-Older strict writers reject v2 rather than dropping its safety facts. Adopt app,
+Compatible v3 readers retain the same evidence restrictions; no v2-only predicate
+may bypass them. Older strict writers reject v2/v3 rather than dropping safety facts. Adopt app,
 packaged helpers, schema and prompt/scaffold together in a separately authorized
 installation. Source merge cannot upgrade this installed app or already-running
 channels. Do not patch installed files, backfill channels or restart operator apps.
@@ -209,7 +217,7 @@ channels. Do not patch installed files, backfill channels or restart operator ap
 failure before recovery; final and smoke requirements must all be current. Its
 explicit operator-message smoke cancellation remains cancelled, never passed.
 It is not the ordinary v2 path. The ordinary path does not provide a smoke-waiver
-operation. Existing hosted-CI auto-recovery grants remain v1-only and refuse v2
+operation. Existing hosted-CI auto-recovery grants remain v1-only and refuse v2/v3
 rather than silently expanding recovery authority. Genuinely disconnected unfinished
 tasks retain exact-history Resume and saved gates. Compatible v2 native startup may
 bind the exact saved session file only when no task owner is present in the native

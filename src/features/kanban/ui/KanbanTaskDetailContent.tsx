@@ -204,6 +204,18 @@ export function KanbanTaskDetailContent({
           <DetailField label="Task status">{metadataText(task.statusText, "unknown")}</DetailField>
           <DetailField label="Checklist progress">{task.progressPercent ?? 0}%</DetailField>
           <DetailField label="Current lane">{currentLaneLabel(card)}</DetailField>
+          {metadata?.schemaVersion === 3 ? (
+            <>
+              <DetailField label="Work condition">{metadata.substate}</DetailField>
+              <DetailField label="Phase declared at">
+                {metadata.phaseDeclaredAt ?? "Not yet declared"}
+              </DetailField>
+              <DetailField label="Worker activity">
+                {traceability.liveLinkedSession ? "Connected" : "Not connected in this app"}
+              </DetailField>
+              <DetailField label="Recorded outcome">{schedulerState}</DetailField>
+            </>
+          ) : null}
         </dl>
         <details aria-label="Lane explanation">
           <summary>Why this lane?</summary>

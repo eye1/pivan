@@ -25,6 +25,21 @@ def visible_lines(content: str) -> Iterator[str]:
             yield line
 
 
+def blocker_refs(lines: list[str]) -> list[str]:
+    refs = []
+    for line in visible_lines("\n".join(lines)):
+        match = re.match(r"^Blocked by:\s+(E\d{4})/(T(?!0000)[0-9]{4})\s+[—–-]\s+.+$", line)
+        if match:
+            ref = f"{match[1]}/{match[2]}"
+            if ref not in refs:
+                refs.append(ref)
+    return refs
+
+
+def status_with_blockers(status: str, refs: list[str]) -> str:
+    return f"{status} — ⛔ {', '.join(refs)}" if refs else status
+
+
 def task_status(content: str) -> str | None:
     for line in visible_lines(content):
         for prefix in ("## Status:", "**Status:**"):

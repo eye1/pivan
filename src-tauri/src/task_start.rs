@@ -393,7 +393,7 @@ impl Channel {
                 == Some(json!({"taskRecover":2}))
             && session.is_some_and(|path| Path::new(path).is_file())
             && metadata.as_ref().is_some_and(|value| {
-                value["schemaVersion"] == 2
+                matches!(value["schemaVersion"].as_u64(), Some(2 | 3))
                     && value["modeType"] == "Dispatcher-managed"
                     && value["autonomyLevel"] == "A3"
                     && value["scheduler"]["piSessionPath"].as_str() == session

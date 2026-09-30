@@ -31,7 +31,7 @@ def git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True)
 
 
-def prepare(root, *, pending_ci=False):
+def prepare(root, *, pending_ci=False, explicit_phase=False):
     spec = importlib.util.spec_from_file_location("continuation_fixture", Path(__file__).with_name("task_continue_rpc_driver.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -50,6 +50,16 @@ def prepare(root, *, pending_ci=False):
     if pending_ci:
         git(source, "checkout", "-b", "fixture-task")
         (root / "pending-ci-completion-smoke").touch()
+    if explicit_phase:
+        sys.path.insert(0, str(REPO / "tools/pivan-harness/runtime/agent"))
+        from kanban_transition import empty_metadata
+        metadata = empty_metadata()
+        metadata.update(modeType="Dispatcher-managed", autonomyLevel="A3", currentLane="Intake", returnCount=0,
+                        hitlGates={"qaManualSmoke": False, "reviewPr": False, "deployRelease": False})
+        metadata.update(schemaVersion=3, phaseDeclaredAt=None, substate="Ready",
+                        localValidation={"version": 1, "legacyFailure": None, "requirements": [], "observations": []})
+        (task / "kanban.json").write_text(json.dumps(metadata, indent=2) + "\n")
+        (root / "explicit-phase-smoke").touch()
     (root / "bin/pi").unlink()
     (root / "bin/pi").symlink_to(Path(__file__).resolve())
     git(workspace, "add", ".")
@@ -125,6 +135,9 @@ def rpc():
             aliases.mkdir(parents=True)
             (aliases / "fixture").symlink_to(source)
             subprocess.run([sys.executable, str(REPO / "scripts/kanban_session_transition.py"), str(task), "--phase", "qa", "--repo", "fixture", "--base-branch", "main", "--feature-branch", "fixture-task", "--next-action", "Exercise ordinary checks", "--evidence", "Disposable source without remote access"], check=True, capture_output=True)
+            if (root / "explicit-phase-smoke").exists():
+                explicit_phase_story(root, task, source, session, cli, capture_stage)
+                return
             if (root / "pending-ci-completion-smoke").exists():
                 pending_ci_completion(root, task, source, session, cli, checkpoint)
                 return
@@ -182,6 +195,11 @@ def rpc():
             running.clear()
             emit({"type": "agent_end", "messages": []})
             emit({"type": "agent_settled"})
+            if (root / "phase-separation-complete.json").exists():
+                # Deliberate provider-free transport exit: native observes actual
+                # disconnection; no normalized GUI facts or worker metadata fakes.
+                time.sleep(.25)
+                os._exit(0)
 
     for line in sys.stdin:
         request = json.loads(line)
@@ -200,6 +218,48 @@ def rpc():
         if kind == "prompt":
             running.set()
             threading.Thread(target=execute, args=(request.get("message", ""),), daemon=True).start()
+
+
+def explicit_phase_story(root, task, source, session, cli, capture_stage):
+    def declare(phase, condition="working"):
+        state = json.loads(cli("task-state", "read", str(task), "--json").stdout)
+        candidate = task.parents[2] / "tmp/E9999/T0999/explicit-candidate.md"
+        candidate.write_text(state["checklist"])
+        cli("task-state", "checkpoint", str(task), "--expected", state["token"],
+            "--content-file", str(candidate), "--phase", phase, "--condition", condition,
+            "--reason", "Actual native fixture check failed; delivery remains gated" if condition == "blocked" else "Fixture working",
+            "--next-action", "Finish isolated phase-separation story",
+            "--evidence", "Real checkpoint through watcher; worker and local evidence preserved")
+        return json.loads((task / "kanban.json").read_text())
+    before = declare("qa")
+    capture_stage("phase-working")
+    failed = cli("task-check", str(task), "--requirement", "final", "--kind", "final-validation",
+                 "--repository", "fixture", "--", "/bin/sh", "validate.sh", required=False)
+    assert failed.returncode != 0 and json.loads(failed.stdout)["status"] == "evidence-recorded"
+    blocked = declare("qa", "blocked")
+    assert blocked["scheduler"] == before["scheduler"]
+    assert blocked["currentLane"] == "QA" and blocked["substate"] == "Blocked"
+    capture_stage("phase-blocked")
+    implementation = declare("implementation")
+    assert implementation["localValidation"] == blocked["localValidation"]
+    (source / "check-state").write_text("pass\n")
+    git(source, "add", ".")
+    git(source, "commit", "-m", "Repair isolated phase fixture")
+    cli("task-check", str(task), "--requirement", "final")
+    cli("task-check", str(task), "--requirement", "smoke", "--kind", "smoke", "--repository", "fixture",
+        "--", "/bin/sh", "smoke.sh")
+    after = declare("qa")
+    reaffirmed = declare("qa")
+    assert after["transitions"] == reaffirmed["transitions"]
+    for key in ("runId", "attempt", "piSession", "piSessionPath", "started"):
+        assert before["scheduler"][key] == after["scheduler"][key]
+    capture_stage("phase-return")
+    (root / "phase-separation-complete.json").write_text(json.dumps({
+        "pid": os.getpid(), "session": str(session), "runId": after["scheduler"]["runId"],
+        "publicCheckpoint": True, "nativeFailedCheck": True, "phases": ["QA", "Coding", "QA"],
+        "reaffirmation": "no invented transition", "nativeOwnership": "preserved",
+        "next": "observe native transport exit and saved QA through app watcher/projection",
+    }, indent=2))
 
 
 def pending_ci_completion(root, task, source, session, cli, checkpoint):
@@ -267,8 +327,9 @@ def pending_ci_completion(root, task, source, session, cli, checkpoint):
 
 if __name__ == "__main__":
     if len(sys.argv) in {3, 4} and sys.argv[1] == "--prepare":
-        if len(sys.argv) == 4 and sys.argv[3] != "--pending-ci":
-            raise SystemExit("Only --pending-ci is supported after --prepare ROOT")
-        prepare(Path(sys.argv[2]).resolve(), pending_ci=len(sys.argv) == 4)
+        variant = sys.argv[3] if len(sys.argv) == 4 else None
+        if variant not in {None, "--pending-ci", "--explicit-phase"}:
+            raise SystemExit("Only --pending-ci or --explicit-phase is supported after --prepare ROOT")
+        prepare(Path(sys.argv[2]).resolve(), pending_ci=variant == "--pending-ci", explicit_phase=variant == "--explicit-phase")
     elif "--version" in sys.argv: print("0.87.1")
     else: rpc()
