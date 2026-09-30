@@ -5,6 +5,45 @@ import { scanCurrentWorkspace } from "../../../services/workspace";
 import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import { startKanbanSchedulerDispatcher } from "../state/kanbanThunks";
 import type { RootState } from "../../../store/store";
+import type { TaskStartResult } from "../../../services/taskStart";
+
+type PendingTaskStart = Awaited<ReturnType<typeof pendingTaskStarts>>[number];
+
+const retainedEvidenceFallback =
+  "Inspect retained request/target session evidence; never blindly retry.";
+
+function shellQuote(value: string): string {
+  return `"${value.replace(/["\\$`]/g, "\\$&")}"`;
+}
+
+function isMissingSourceAliasMessage(message?: string): boolean {
+  const normalized = message?.toLowerCase() ?? "";
+  return (
+    normalized.includes("missing task-owned source alias") ||
+    normalized.includes("missing task source alias") ||
+    (normalized.includes("source alias") && normalized.includes("task-source-setup"))
+  );
+}
+
+function formatTaskStartWarning(
+  operationLabel: string,
+  request: PendingTaskStart,
+  result: TaskStartResult,
+): string {
+  if (
+    request.kind === "check" &&
+    result.status === "rejected" &&
+    isMissingSourceAliasMessage(result.message)
+  ) {
+    const taskPath = result.taskPath ?? request.taskPath;
+    const setupCommand = taskPath
+      ? `pivan-harness task-source-setup ${shellQuote(taskPath)}`
+      : "pivan-harness task-source-setup <task-path>";
+    const taskContext = taskPath ? "this task" : "the affected task";
+    return `${operationLabel} rejected. The local check did not start, so no validation evidence was recorded. The task-owned source alias is missing because source setup has not run or the alias is unavailable for ${taskContext}. Run \`${setupCommand}\`, then retry the intended local check under the same task authority. Native detail: ${result.message}`;
+  }
+  return `${operationLabel} ${result.status}. ${result.message ?? retainedEvidenceFallback}`;
+}
 
 /** App-owned reconciliation; the caller stays active and navigation never changes. */
 export const reconcileTaskStarts = createAsyncThunk<void, { workspaceRoot: string }>(
@@ -69,7 +108,7 @@ export const reconcileTaskStarts = createAsyncThunk<void, { workspaceRoot: strin
           notificationPush({
             id: `task-start-${request.id}`,
             type: "warning",
-            message: `${operationLabel} ${result.status}. ${result.message ?? "Inspect retained request/target session evidence; never blindly retry."}`,
+            message: formatTaskStartWarning(operationLabel, request, result),
           }),
         );
     }
