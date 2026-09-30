@@ -555,10 +555,24 @@ def pending_history_covers_pending_checks(kanban_path: Path, kanban_raw: dict[st
     return True
 
 
+def pending_history_without_run_ids_covers_pending_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> bool:
+    if not pr.merged or not pr.checks_pending:
+        return False
+    if any(check.run_id for check in pr.pending_check_runs):
+        return False
+    for history in matching_remote_ci_history_items(kanban_path, kanban_raw, pr):
+        status = str(history.get("status") or "").strip().lower()
+        conclusion = normalize_check_conclusion(history.get("conclusion"))
+        if status in PENDING_CHECK_STATUSES and not conclusion:
+            return True
+    return False
+
+
 def registered_async_remote_ci_covers_pending_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> bool:
     return (
         kanban_has_async_remote_ci_request(kanban_raw)
         or pending_history_covers_pending_checks(kanban_path, kanban_raw, pr)
+        or pending_history_without_run_ids_covers_pending_checks(kanban_path, kanban_raw, pr)
         or transition_registration_covers_pending_checks(kanban_path, kanban_raw, pr)
         or repository_pr_metadata_covers_pending_checks(kanban_path, kanban_raw, pr)
     )
@@ -794,9 +808,7 @@ def effective_pr_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrSta
                    failed_check_runs=failed_refs, pending_check_runs=pending_refs)
 
 
-def matching_failed_history_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> list[str]:
-    if not pr.pending_check_runs:
-        return []
+def matching_remote_ci_history_items(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> list[dict[str, Any]]:
     remote_ci = kanban_raw.get("remoteCi") if isinstance(kanban_raw.get("remoteCi"), dict) else {}
     history_items = remote_ci.get("runHistory") if isinstance(remote_ci.get("runHistory"), list) else []
     epic_id, task_id = task_identity_from_path(kanban_path)
@@ -804,23 +816,32 @@ def matching_failed_history_checks(kanban_path: Path, kanban_raw: dict[str, Any]
     expected_branch = expected_branch_for_pr(kanban_raw, pr)
     if not expected_repo or not expected_branch:
         return []
-    history_items = effective_history(history_items)
+    return [
+        history
+        for history in effective_history(history_items)
+        if isinstance(history, dict)
+        and history_matches_pr_provenance(
+            history,
+            epic_id=epic_id,
+            task_id=task_id,
+            expected_owner=expected_owner,
+            expected_repo=expected_repo,
+            expected_branch=expected_branch,
+            expected_head_sha=pr.head_ref_oid,
+        )
+    ]
+
+
+def matching_failed_history_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> list[str]:
+    if not pr.checks_pending:
+        return []
+    history_items = matching_remote_ci_history_items(kanban_path, kanban_raw, pr)
     failed: list[str] = []
     for check_ref in pr.pending_check_runs:
         if not check_ref.run_id:
             continue
         for history in history_items:
-            if not isinstance(history, dict) or str(history.get("runId")) != str(check_ref.run_id):
-                continue
-            if not history_matches_pr_provenance(
-                history,
-                epic_id=epic_id,
-                task_id=task_id,
-                expected_owner=expected_owner,
-                expected_repo=expected_repo,
-                expected_branch=expected_branch,
-                expected_head_sha=pr.head_ref_oid,
-            ):
+            if str(history.get("runId")) != str(check_ref.run_id):
                 continue
             conclusion = normalize_check_conclusion(history.get("conclusion"))
             if (
@@ -830,7 +851,13 @@ def matching_failed_history_checks(kanban_path: Path, kanban_raw: dict[str, Any]
             ):
                 failed.append(check_ref.name)
                 break
-    return failed
+    if failed:
+        return failed
+    if not any(check.run_id for check in pr.pending_check_runs):
+        for history in history_items:
+            if history_failed(history):
+                return list(pr.checks_pending)
+    return []
 
 
 def kanban_requires_hosted_ci_gate(raw: dict[str, Any]) -> bool:
