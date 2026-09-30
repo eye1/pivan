@@ -9,15 +9,25 @@
 
 .workspace-drift-details {
   margin: 12px 0;
-  padding: 12px;
+  padding: 8px 12px;
   overflow-wrap: anywhere;
 }
 
 .workspace-drift-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.workspace-drift-heading .app-settings-section-title,
+.workspace-drift-status {
+  margin: 0;
+}
+
+.workspace-drift-status {
+  flex: 1;
+  font-size: 12px;
 }
 
 .workspace-drift-output {

@@ -55,6 +55,74 @@ beforeEach(() => {
 });
 
 describe("selected workspace drift lifetime", () => {
+  it("keeps a healthy result with extras compact without truncating the diagnostic projection", async () => {
+    const richClean = {
+      ...clean,
+      outputSummary: "checked 18 files; 1 extra ignored: local.md",
+      docsUrl: "https://example.com/template",
+    };
+    check.mockResolvedValue(richClean);
+    const store = selectedStore();
+    renderWithProviders(
+      <>
+        <Lifetime />
+        <WorkspaceDriftDetails />
+      </>,
+      { store },
+    );
+    await screen.findByText("Template-owned files match");
+    const section = screen.getByRole("region", { name: "Current workspace template" });
+    expect(section.querySelectorAll("p")).toHaveLength(1);
+    expect(section.querySelector(".workspace-drift-heading [role=status]")).toHaveTextContent(
+      "Template-owned files match",
+    );
+    expect(section).not.toHaveTextContent("/saved");
+    expect(section).not.toHaveTextContent("Checked at:");
+    expect(section).not.toHaveTextContent("Read-only");
+    expect(section).not.toHaveTextContent(richClean.explanation);
+    expect(section).not.toHaveTextContent(richClean.outputSummary);
+    expect(section).not.toHaveTextContent(richClean.docsUrl);
+    expect(screen.queryByRole("status", { name: "Workspace template warning" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Recheck" })).toBeEnabled();
+    const projected = selectWorkspaceDrift(store.getState());
+    expect(projected.summary).toContain("Selected root: /saved");
+    expect(projected.summary).toContain(`Checked at: ${projected.checkedAt}`);
+    expect(projected.summary).toContain(richClean.explanation);
+    expect(projected.summary).toContain(richClean.outputSummary);
+    expect(projected.summary).toContain(`Docs: ${richClean.docsUrl}`);
+  });
+
+  it.each(["warning", "failed"] as const)("retains actionable %s details", async (status) => {
+    check.mockResolvedValue({
+      ...drift,
+      status,
+      remediationCommand: "Review scaffold files",
+      docsUrl: "https://example.com/template",
+    });
+    renderWithProviders(
+      <>
+        <Lifetime />
+        <WorkspaceDriftDetails />
+      </>,
+      { store: selectedStore() },
+    );
+    await screen.findByText("Workspace template drift detected");
+    expect(screen.getByText(drift.explanation)).toBeTruthy();
+    expect(screen.getByText(drift.outputSummary!)).toBeTruthy();
+    expect(screen.getByText("Guidance: Review scaffold files")).toBeTruthy();
+    expect(screen.getByText("Docs: https://example.com/template")).toBeTruthy();
+    expect(screen.getByText("/saved")).toBeTruthy();
+    expect(screen.getByText(/^Checked at:/)).toBeTruthy();
+    expect(screen.queryByText("Template-owned files match")).toBeNull();
+  });
+
+  it("shows an unchecked result truthfully without starting a dialog-owned check", () => {
+    renderWithProviders(<WorkspaceDriftDetails />, { store: selectedStore() });
+    expect(screen.getByRole("status")).toHaveTextContent("Workspace template not checked");
+    expect(screen.getByRole("button", { name: "Recheck" })).toBeDisabled();
+    expect(check).not.toHaveBeenCalled();
+  });
+
   it("checks a saved root without a wizard; dialogs only consume and Recheck clears all surfaces", async () => {
     const first = deferred<PrerequisiteCheckResult>();
     check.mockReturnValueOnce(first.promise).mockResolvedValue(clean);
@@ -75,6 +143,9 @@ describe("selected workspace drift lifetime", () => {
     act(() => store.dispatch(workspaceLoaded({ root: "/saved", epics: [], repos: [] })));
     expect(check).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Recheck" }));
+    expect(screen.getByText("Checking workspace template…")).toBeTruthy();
+    expect(screen.queryByText(drift.explanation)).toBeNull();
+    expect(screen.queryByText(drift.outputSummary!)).toBeNull();
     await waitFor(() => expect(screen.getByText("Template-owned files match")).toBeTruthy());
     expect(screen.queryByRole("status", { name: "Workspace template warning" })).toBeNull();
     expect(check).toHaveBeenCalledTimes(2);
@@ -100,7 +171,8 @@ describe("selected workspace drift lifetime", () => {
       { store },
     );
     expect(check).not.toHaveBeenCalled();
-    expect(screen.getByText("Unavailable — select a workspace")).toBeTruthy();
+    expect(screen.getByRole("status")).toHaveTextContent("Unavailable — select a workspace");
+    expect(screen.getByRole("button", { name: "Recheck" })).toBeDisabled();
     act(() => store.dispatch(workspaceLoaded({ root: "/later", epics: [], repos: [] })));
     await waitFor(() => expect(selectWorkspaceDrift(store.getState()).warning).toBe(true));
     // Selected-root removal is represented by the workspace reducer's initial state in selector tests.
