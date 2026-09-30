@@ -198,6 +198,7 @@ BENIGN_BYPASS_ASSERTIONS = (
     re.compile(r"\s*(?:[-*]\s+)?(?:no|without|not\s+a)\s+(?:protected[- ]branch|admin)\s+(?P<action>bypass(?:es)?)\s*", re.IGNORECASE),
     re.compile(r"\s*(?:[-*]\s+)?ordinary\s+PR\s+merge\s+completed\s+without\s+protected-branch\s+(?P<action>bypass)\s*", re.IGNORECASE),
     re.compile(r"\s*(?:[-*]\s+)?no\s+(?P<action>direct\s+push)\s+to\s+(?:main|base|(?:a\s+)?protected[- ]branch)\s*", re.IGNORECASE),
+    re.compile(r"\s*(?:[-*]\s+)?(?:this\s+ticket\s+)?does\s+not\s+authorize[^.;\n]{0,180}(?:protected[- ]branch|admin)\s+(?P<action>bypass)(?:es)?(?:[\s,].*)?", re.IGNORECASE),
 )
 
 
@@ -265,7 +266,7 @@ def contains_hosted_ci_override_approval(text: str) -> bool:
 
 def contains_protected_branch_bypass_signal(text: str) -> bool:
     text = mask_assertion_words(text, BENIGN_COMPOUND_PROHIBITIONS, PROHIBITION_BOUNDARY)
-    text = mask_assertion_words(text, BENIGN_BYPASS_ASSERTIONS, ASSERTION_BOUNDARY)
+    text = mask_assertion_words(text, BENIGN_BYPASS_ASSERTIONS, PROHIBITION_BOUNDARY)
     for raw_line in text.splitlines():
         line = raw_line.lower()
         if "bypass" in line and ("protected" in line or "admin" in line):
@@ -1046,6 +1047,24 @@ def delivered_source_recovery_records(kanban_raw: dict[str, Any]) -> list[dict[s
     return records
 
 
+def delivered_source_recovery_covers_pr(record: dict[str, Any], pr: PrState) -> bool:
+    proof = record.get("pr") if isinstance(record, dict) else None
+    if not isinstance(proof, dict) or pr.merged is not True:
+        return False
+    same_number = pr.number is not None and str(proof.get("number")) == str(pr.number)
+    same_url = bool(pr.url and proof.get("url") == pr.url)
+    return same_number or same_url
+
+
+def delivered_source_recovery_allows_async_pending(record: dict[str, Any], pr: PrState) -> bool:
+    proof = record.get("pr") if isinstance(record, dict) else None
+    return (
+        delivered_source_recovery_covers_pr(record, pr)
+        and isinstance(proof, dict)
+        and str(proof.get("checks") or "").strip().lower() == "registered async hygiene"
+    )
+
+
 def validate_delivered_source_recovery(record: dict[str, Any], task_dir: Path) -> str | None:
     required = {
         "schemaVersion", "id", "at", "taskPath", "staleFailureDigest", "repository",
@@ -1123,9 +1142,29 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     validation_failed = any(contains_validation_failure(field) for field in failure_fields)
     ci_failed = any(contains_ci_failure(field) for field in failure_fields)
     kanban_obj = kanban_raw if isinstance(kanban_raw, dict) else {}
+    delivered_records = delivered_source_recovery_records(kanban_obj)
+    valid_delivered_records: list[dict[str, Any]] = []
+    recovery_claimed = text_has(r"\bDelivered-source recovery\b", evidence_text)
+    for record in delivered_records:
+        error = validate_delivered_source_recovery(record, kanban_path.parent)
+        if error:
+            findings.append(Finding("failed", error))
+        else:
+            valid_delivered_records.append(record)
+            findings.append(Finding("warn", f"delivered-source recovery {record['id']} preserved stale failed gate history"))
+    add_if(
+        recovery_claimed and not delivered_records,
+        findings,
+        "failed",
+        "current state claims delivered-source recovery but no append-only recovery record is present",
+    )
+    delivered_recovery_valid = bool(valid_delivered_records)
+    if delivered_recovery_valid:
+        validation_failed = False
+        ci_failed = False
     local_delivery_reasons = []
     repairing_local_failure = False
-    if kanban_obj.get("schemaVersion") == 2:
+    if kanban_obj.get("schemaVersion") == 2 and not delivered_recovery_valid:
         from local_validation import accepted_exceptions, delivery_reasons
         try:
             local_delivery_reasons = delivery_reasons(
@@ -1176,21 +1215,6 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         and "runner merge pending" in substate_norm
         and run_state_norm == "running"
     )
-    delivered_records = delivered_source_recovery_records(kanban_obj)
-    recovery_claimed = text_has(r"\bDelivered-source recovery\b", evidence_text)
-    for record in delivered_records:
-        error = validate_delivered_source_recovery(record, kanban_path.parent)
-        if error:
-            findings.append(Finding("failed", error))
-        else:
-            findings.append(Finding("warn", f"delivered-source recovery {record['id']} preserved stale failed gate history"))
-    add_if(
-        recovery_claimed and not delivered_records,
-        findings,
-        "failed",
-        "current state claims delivered-source recovery but no append-only recovery record is present",
-    )
-
     add_if(
         run_state_norm in TERMINAL_RUN_STATES and lane_norm == "coding",
         findings,
@@ -1256,6 +1280,11 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
                 kanban_obj,
                 pr,
             )
+        ) or (
+            bool(valid_delivered_records)
+            and not pr.checks_failed
+            and not history_failed_checks
+            and any(delivered_source_recovery_allows_async_pending(record, pr) for record in valid_delivered_records)
         )
         stale_pending_checks_allowed = (
             local_close_evidence_sufficient
