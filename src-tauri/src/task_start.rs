@@ -3,6 +3,7 @@
 use pivan_application::task_authority::start;
 use pivan_domain::task_authority::{
     valid_request_id as valid_id, StartAttempt as Attempt, StartRequest as Request,
+    RETENTION_SECONDS,
 };
 use serde::{Deserialize, Serialize};
 mod continuation;
@@ -14,6 +15,7 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 /// A reference to a live native claim, never a cached authorization token.
@@ -49,6 +51,7 @@ pub(crate) struct Channel {
     continuation: continuation::Continuation,
     recovery: recovery::Recovery,
     hosted_recovery: Option<crate::ci_recovery::Authority>,
+    _owner: Option<fs::File>,
 }
 use crate::task_successor::{
     read_metadata, record_bytes, write_record, BINDING_LIMIT, REQUEST_LIMIT,
@@ -65,6 +68,248 @@ fn read_binding(path: &Path) -> Result<Value, String> {
 fn write(path: &Path, value: &impl Serialize) -> Result<(), String> {
     write_record(path, value, REQUEST_LIMIT, "request")
 }
+
+#[derive(Default)]
+struct RetentionCleanup {
+    removed: usize,
+    protected: usize,
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+fn retained_channel_entries(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut entries = fs::read_dir(root)
+        .map_err(|e| e.to_string())?
+        .take(257)
+        .map(|entry| entry.map(|entry| entry.path()).map_err(|e| e.to_string()))
+        .collect::<Result<Vec<_>, _>>()?;
+    entries.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+    Ok(entries)
+}
+
+fn retained_channel_count(root: &Path) -> Result<usize, String> {
+    Ok(retained_channel_entries(root)?.len())
+}
+
+fn claim_retained_channel(directory: &Path) -> Result<Option<fs::File>, String> {
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(directory.join("owner.lock"))
+        .map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+            return Err("task-start channel already active in another session".into());
+        }
+    }
+    Ok(Some(file))
+}
+
+fn retained_channel_is_active(directory: &Path) -> bool {
+    let Ok(file) = fs::OpenOptions::new()
+        .write(true)
+        .open(directory.join("owner.lock"))
+    else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+fn cleanup_stale_retained_channels(root: &Path) -> Result<RetentionCleanup, String> {
+    let mut cleanup = RetentionCleanup::default();
+    for directory in retained_channel_entries(root)? {
+        if stale_retained_channel_is_safe_to_remove(&directory).unwrap_or(false) {
+            if fs::remove_dir_all(&directory).is_ok() {
+                cleanup.removed += 1;
+            } else {
+                cleanup.protected += 1;
+            }
+        } else {
+            cleanup.protected += 1;
+        }
+    }
+    Ok(cleanup)
+}
+
+fn stale_retained_channel_is_safe_to_remove(directory: &Path) -> Result<bool, String> {
+    let metadata = fs::symlink_metadata(directory).map_err(|e| e.to_string())?;
+    if !metadata.file_type().is_dir() || metadata.file_type().is_symlink() {
+        return Ok(false);
+    }
+    if retained_channel_is_active(directory) {
+        return Ok(false);
+    }
+    let context: Context =
+        serde_json::from_value(read_binding(&directory.join("start-context.json"))?)
+            .map_err(|_| "Invalid task-start retained context schema".to_string())?;
+    if context.schema_version != 1 {
+        return Ok(false);
+    }
+    let entries = fs::read_dir(directory)
+        .map_err(|_| "Task-start retained channel unreadable".to_string())?
+        .take(260)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| "Task-start retained channel unreadable".to_string())?;
+    if entries.len() >= 260 {
+        return Ok(false);
+    }
+    let mut latest = metadata.modified().map_err(|e| e.to_string())?;
+    let mut has_completion_binding = false;
+    let mut has_completion_invalidation = false;
+    for entry in &entries {
+        let path = entry.path();
+        let file_type = entry.file_type().map_err(|e| e.to_string())?;
+        if !file_type.is_file() {
+            return Ok(false);
+        }
+        if let Ok(modified) = entry.metadata().and_then(|m| m.modified()) {
+            if modified > latest {
+                latest = modified;
+            }
+        } else {
+            return Ok(false);
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        match retained_record(&name, &path)? {
+            RetainedRecord::StartCompletion => has_completion_binding = true,
+            RetainedRecord::CompletionInvalidation => has_completion_invalidation = true,
+            RetainedRecord::Pending { id } => {
+                if !directory.join(format!("outcome-{id}.json")).exists() {
+                    return Ok(false);
+                }
+            }
+            RetainedRecord::Outcome { terminal } => {
+                if !terminal {
+                    return Ok(false);
+                }
+            }
+            RetainedRecord::Known => {}
+            RetainedRecord::Ambiguous => return Ok(false),
+        }
+    }
+    if has_completion_binding && !has_completion_invalidation {
+        return Ok(false);
+    }
+    if now().saturating_sub(
+        latest
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs(),
+    ) <= RETENTION_SECONDS
+    {
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+enum RetainedRecord {
+    Known,
+    Pending { id: String },
+    Outcome { terminal: bool },
+    StartCompletion,
+    CompletionInvalidation,
+    Ambiguous,
+}
+
+fn retained_record(name: &str, path: &Path) -> Result<RetainedRecord, String> {
+    match name {
+        "start-context.json" | "operator-message.json" => {
+            read_binding(path)?;
+            return Ok(RetainedRecord::Known);
+        }
+        "start-completion.json" => {
+            read_binding(path)?;
+            return Ok(RetainedRecord::StartCompletion);
+        }
+        "completion-invalidated.json" => {
+            read_binding(path)?;
+            return Ok(RetainedRecord::CompletionInvalidation);
+        }
+        "owner.lock" => return Ok(RetainedRecord::Known),
+        _ => {}
+    }
+    if let Some(id) = name
+        .strip_prefix("operator-")
+        .and_then(|value| value.strip_suffix(".json"))
+    {
+        read(path)?;
+        return Ok(if valid_id(id) {
+            RetainedRecord::Known
+        } else {
+            RetainedRecord::Ambiguous
+        });
+    }
+    if let Some(id) = name
+        .strip_prefix("check-receipt-")
+        .or_else(|| name.strip_prefix("commit-"))
+        .and_then(|value| value.strip_suffix(".json"))
+    {
+        read(path)?;
+        return Ok(if valid_id(id) {
+            RetainedRecord::Known
+        } else {
+            RetainedRecord::Ambiguous
+        });
+    }
+    for prefix in ["request-", "continue-", "check-", "recover-"] {
+        if let Some(id) = name
+            .strip_prefix(prefix)
+            .and_then(|value| value.strip_suffix(".json"))
+        {
+            read(path)?;
+            return Ok(if valid_id(id) {
+                RetainedRecord::Pending { id: id.into() }
+            } else {
+                RetainedRecord::Ambiguous
+            });
+        }
+    }
+    if let Some(id) = name
+        .strip_prefix("outcome-")
+        .and_then(|value| value.strip_suffix(".json"))
+    {
+        let value = read(path)?;
+        return Ok(if valid_id(id) {
+            RetainedRecord::Outcome {
+                terminal: terminal_outcome(&value),
+            }
+        } else {
+            RetainedRecord::Ambiguous
+        });
+    }
+    Ok(RetainedRecord::Ambiguous)
+}
+
+fn terminal_outcome(value: &Value) -> bool {
+    match value["status"].as_str() {
+        Some("applied" | "started" | "rejected" | "evidence-recorded" | "already-consumed") => true,
+        Some("claimed" | "launching" | "checking" | "committing" | "uncertain" | "unknown") => {
+            false
+        }
+        Some(_) => false,
+        None => match value["outcome"].as_str() {
+            Some("passed" | "failed") => true,
+            Some("incomplete") => false,
+            _ => false,
+        },
+    }
+}
+
 pub(crate) fn require_runtime() -> Result<(), String> {
     let runtime = std::env::var_os("PIVAN_HARNESS_RUNTIME_ROOT")
         .map(PathBuf::from)
@@ -105,16 +350,17 @@ impl Channel {
             return Ok(None);
         }
         fs::create_dir_all(root).map_err(|e| e.to_string())?;
-        if fs::read_dir(root)
-            .map_err(|e| e.to_string())?
-            .take(257)
-            .count()
-            >= 256
-        {
-            return Err(
-                "Task-start retained channel capacity reached; inspect evidence before cleanup"
-                    .into(),
-            );
+        if retained_channel_count(root)? >= 256 {
+            let cleanup = cleanup_stale_retained_channels(root)?;
+            if retained_channel_count(root)? >= 256 {
+                return Err(format!(
+                    "Task-start retained channel capacity reached; preserved protected evidence (removed {} stale channel{}, preserved {} protected/ambiguous entr{}); inspect retained channels before manual cleanup",
+                    cleanup.removed,
+                    if cleanup.removed == 1 { "" } else { "s" },
+                    cleanup.protected,
+                    if cleanup.protected == 1 { "y" } else { "ies" },
+                ));
+            }
         }
         let directory = tempfile::Builder::new()
             .prefix("session-")
@@ -127,6 +373,7 @@ impl Channel {
             fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))
                 .map_err(|e| e.to_string())?;
         }
+        let owner = claim_retained_channel(&directory)?;
         let metadata =
             task.and_then(|path| read_metadata(&Path::new(path).join("kanban.json")).ok());
         let fresh = metadata.as_ref().is_some_and(|value| {
@@ -227,6 +474,7 @@ impl Channel {
             continuation,
             recovery,
             hosted_recovery,
+            _owner: owner,
         }))
     }
 

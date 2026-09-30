@@ -101,8 +101,11 @@ Writers retain the existing inode lease, expected digests and
 `checkpoint-incomplete.json` fence. Native also compares its in-memory journal with
 persisted facts. A partial write, external evidence edit, stale request or ownership
 change refuses without superseding newer data. Logs and retained channel files do
-not reconstruct native authority after restart. Capacity exhaustion requires
-reviewed retention, not pruning/resetting history to force continuation.
+not reconstruct native authority after restart. Task-start provisioning may remove
+only stale inactive retained channels whose records are terminal and unambiguous;
+active, recent, malformed or incomplete evidence remains protected. Capacity that
+is still full after conservative cleanup requires reviewed retention, not
+pruning/resetting protected history to force continuation.
 
 ## Outcomes and compatibility
 
