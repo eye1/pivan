@@ -92,6 +92,36 @@ def test_automatic_completion_only_after_entire_finalizer_tail(fixture, monkeypa
     assert not list(channel.glob("request-*"))  # no per-task registration ceremony
 
 
+def complete_metadata(task, schema_version):
+    (task / ".lock").unlink()
+    metadata = json.loads((task / "kanban.json").read_text())
+    if schema_version is None:
+        metadata.pop("schemaVersion", None)
+    else:
+        metadata["schemaVersion"] = schema_version
+    metadata["currentLane"] = "Done"
+    metadata["substate"] = "Complete"
+    metadata["scheduler"]["runState"] = "succeeded"
+    (task / "kanban.json").write_text(json.dumps(metadata))
+
+
+@pytest.mark.parametrize("schema_version", [1, 2])
+def test_automatic_completion_accepts_supported_kanban_schemas(fixture, schema_version):
+    _, a, _, channel, binding = fixture
+    complete_metadata(a, schema_version)
+    start.complete(a)
+    assert json.loads((channel / "start-completion.json").read_text()) == binding
+
+
+@pytest.mark.parametrize("schema_version", [None, 0, 3, True, "1"])
+def test_automatic_completion_rejects_unsupported_kanban_schemas(fixture, schema_version):
+    _, a, _, channel, _ = fixture
+    complete_metadata(a, schema_version)
+    with pytest.raises(ValueError, match="Incomplete finalizer release/run evidence"):
+        start.complete(a)
+    assert not (channel / "start-completion.json").exists()
+
+
 def test_generated_or_missing_operator_message_is_not_helper_consent(fixture):
     _, _, b, channel, _ = fixture
     (channel / "operator-message.json").unlink()

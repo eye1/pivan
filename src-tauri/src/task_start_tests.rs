@@ -111,7 +111,11 @@ mod contract {
             write(&predecessor.join("kanban.json"), &value).unwrap();
         }
         fn done(&self) {
+            self.done_with_schema(json!(1));
+        }
+        fn done_with_schema(&self, schema_version: Value) {
             let mut value = read(&self.a.join("kanban.json")).unwrap();
+            value["schemaVersion"] = schema_version;
             value["currentLane"] = json!("Done");
             value["substate"] = json!("Complete");
             value["scheduler"]["runState"] = json!("succeeded");
@@ -294,9 +298,17 @@ mod contract {
         );
     }
     #[test]
+    fn completion_without_edge_accepts_schema_v2() {
+        let mut f = Fixture::new();
+        f.done_with_schema(json!(2));
+        f.channel.settle(false).unwrap();
+        assert!(!f.channel.completion_enabled);
+    }
+
+    #[test]
     fn completion_without_edge_checks_identity_schema_stop_and_release() {
         for case in [
-            "schema",
+            "unsupported-schema",
             "run",
             "session",
             "stop",
@@ -310,7 +322,7 @@ mod contract {
             let path = f.a.join("kanban.json");
             let mut metadata = read_metadata(&path).unwrap();
             match case {
-                "schema" => metadata["schemaVersion"] = json!(2),
+                "unsupported-schema" => metadata["schemaVersion"] = json!(3),
                 "run" => metadata["scheduler"]["runId"] = json!("foreign"),
                 "session" => metadata["scheduler"]["piSessionPath"] = json!("foreign"),
                 "stop" => metadata["scheduler"]["stopRequested"] = json!(true),

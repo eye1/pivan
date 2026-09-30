@@ -51,7 +51,8 @@ pub(crate) struct Channel {
     hosted_recovery: Option<crate::ci_recovery::Authority>,
 }
 use crate::task_successor::{
-    read_metadata, record_bytes, write_record, BINDING_LIMIT, REQUEST_LIMIT,
+    read_metadata, record_bytes, supported_kanban_schema, write_record, BINDING_LIMIT,
+    REQUEST_LIMIT,
 };
 
 fn read(path: &Path) -> Result<Value, String> {
@@ -551,7 +552,7 @@ impl Channel {
             }
             let metadata = read_metadata(&path.join("kanban.json"))?;
             let scheduler = &metadata["scheduler"];
-            if metadata["schemaVersion"] != 1
+            if !supported_kanban_schema(&metadata)
                 || metadata["currentLane"] != "Done"
                 || metadata["substate"] != "Complete"
                 || scheduler["runState"] != "succeeded"
