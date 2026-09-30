@@ -264,6 +264,45 @@ def test_confirmed_removal_preserves_refs_primary_task_scratch_and_aliases(resou
     assert remove(resources, result['token'])['state'] == 'refused'
 
 
+def test_receipt_backed_branch_drift_uses_current_verified_branch(resources):
+    root, task, scratch, primary, path, metadata = resources
+    before = git(primary, "show-ref")
+    remote = git(primary, "ls-remote", "--refs", "origin")
+    receipt_exists = (ownership.registration(path) / ownership.NAME).exists()
+    metadata['repositories'][0]['featureBranch'] = 't0001-stale-recorded-branch'
+    (task / 'kanban.json').write_text(json.dumps(metadata))
+    git(root, 'add', '.')
+    git(root, 'commit', '-m', 'stale recorded branch')
+    result = inspect(resources)
+    if not receipt_exists:
+        assert result['state'] == 'refused', result
+        assert path.exists() and scratch.exists()
+        return
+    assert result['state'] == 'eligible', result
+    assert result['branch'] == 't0001-feature'
+    assert result['repository'] == 'demo'
+    assert result['token']
+    removed = remove(resources, result['token'])
+    assert removed['state'] == 'removed', removed
+    assert git(primary, 'show-ref') == before
+    assert git(primary, 'ls-remote', '--refs', 'origin') == remote
+    assert (task / 'kanban.json').is_file() and scratch.exists()
+
+
+def test_receipt_backed_branch_drift_requires_unique_repository_record(resources):
+    root, task, scratch, primary, path, metadata = resources
+    metadata['repositories'][0]['featureBranch'] = 't0001-stale-recorded-branch'
+    metadata['repositories'].append({**metadata['repositories'][0], 'featureBranch': 'another-stale-branch'})
+    (task / 'kanban.json').write_text(json.dumps(metadata))
+    git(root, 'add', '.')
+    git(root, 'commit', '-m', 'ambiguous stale recorded branches')
+    result = inspect(resources)
+    assert result['state'] == 'refused', result
+    assert 'unique canonical task repository association' in result['reason']
+    assert path.exists() and scratch.exists()
+    assert git(primary, 'branch', '--list', 't0001-feature')
+
+
 @pytest.mark.parametrize('condition', ['dirty', 'untracked', 'task-lock', 'git-lock', 'nonexclusive',
                                      'nonterminal', 'live', 'unavailable', 'shared'])
 def test_refusal_preserves_everything(resources, monkeypatch, condition):

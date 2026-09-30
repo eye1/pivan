@@ -110,6 +110,32 @@ describe("worktree removal fresh recheck", () => {
     expect(sourceService.removeSourceWorktree).not.toHaveBeenCalled();
   });
 
+  it("rechecks branch-drift refusals and displays the verified current branch", async () => {
+    const store = setup();
+    const driftRefusal = {
+      ...refused,
+      reason:
+        "repositories: worktree has no unique canonical task repository association; reconcile this task's metadata, then Recheck the selected worktree",
+    };
+    const currentBranch = { ...eligible, branch: "t0994-reviewed-execution-time-repairs" };
+    vi.mocked(sourceService.inspectSourceWorktree)
+      .mockResolvedValueOnce(driftRefusal)
+      .mockResolvedValueOnce(currentBranch);
+    render(
+      <Provider store={store}>
+        <DeleteEntryModal />
+      </Provider>,
+    );
+    await screen.findByText(driftRefusal.reason);
+    const remove = screen.getByRole("button", { name: "Remove worktree" });
+    expect(remove).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Recheck" }));
+    await screen.findByText("t0994-reviewed-execution-time-repairs");
+    expect(screen.queryByText("verified-branch")).toBeNull();
+    expect(remove).not.toBeDisabled();
+    expect(sourceService.removeSourceWorktree).not.toHaveBeenCalled();
+  });
+
   it("recovers from initial busy without auto-removing, clears old permission on error, and cancels", async () => {
     const store = setup();
     const pending = deferred<sourceService.SourceWorktreeResult>();

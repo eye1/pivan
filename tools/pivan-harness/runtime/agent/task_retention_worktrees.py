@@ -26,18 +26,13 @@ def repository_records(root, task, metadata):
     return metadata.get("repositories", [])
 
 
-def manual_reference(root, task, repo, index, target):
-    """Exclude only references with a provably different canonical path component.
-
-    An invalid/missing component is unknown, not a wildcard exclusion. Aliases are
-    independently checked by callers; this classifies repository records only.
-    """
+def manual_components(root, task, repo, index):
     field = f"repositories[{index}]"
     if not isinstance(repo, dict):
         raise metadata_refusal(root, task, field, "malformed repository reference")
-    name, branch = repo.get("name"), repo.get("featureBranch")
     components = []
-    for key, value in (("name", name), ("featureBranch", branch)):
+    for key in ("name", "featureBranch"):
+        value = repo.get(key)
         component = None
         if isinstance(value, str) and value:
             try:
@@ -47,7 +42,16 @@ def manual_reference(root, task, repo, index, target):
         if component in (".", "..", ""):
             component = None
         components.append(component)
-    repo_component, branch_component = components
+    return field, components[0], components[1]
+
+
+def manual_reference(root, task, repo, index, target):
+    """Exclude only references with a provably different canonical path component.
+
+    An invalid/missing component is unknown, not a wildcard exclusion. Aliases are
+    independently checked by callers; this classifies repository records only.
+    """
+    field, repo_component, branch_component = manual_components(root, task, repo, index)
     if repo_component is not None:
         candidate_parent = canonical_root() / repo_component
         try:
@@ -59,11 +63,61 @@ def manual_reference(root, task, repo, index, target):
         if (repo_component != target.parent.name
                 or (branch_component is not None and branch_component != target.name)):
             return False
-    missing = [key for key, value in zip(("name", "featureBranch"), components) if value is None]
+    missing = []
+    if repo_component is None:
+        missing.append("name")
+    if branch_component is None:
+        missing.append("featureBranch")
     if missing:
         raise metadata_refusal(root, task, field + "." + "/".join(missing),
                                "incomplete/invalid identity could reference the selected worktree")
     return True
+
+
+def receipt_backed_drift_resource(root, task, repo, index, target):
+    """Resolve one receipt-backed selected worktree whose recorded branch drifted.
+
+    This is not used for no-receipt legacy verification. The owning receipt and
+    caller's terminal-task checks identify the task; this helper only recovers the
+    repository resource when stale task metadata names the right repository but an
+    old feature branch. Later inspect/remove checks still revalidate ownership,
+    clean status, delivery proof, aliases, HEAD and branch.
+    """
+    field, repo_component, branch_component = manual_components(root, task, repo, index)
+    if repo_component is None or branch_component is None:
+        missing = []
+        if repo_component is None:
+            missing.append("name")
+        if branch_component is None:
+            missing.append("featureBranch")
+        raise metadata_refusal(root, task, field + "." + "/".join(missing),
+                               "incomplete/invalid identity could reference the selected worktree")
+    candidate_parent = canonical_root() / repo_component
+    try:
+        no_symlink_components(candidate_parent, canonical_root())
+        no_symlink_components(candidate_parent / branch_component, canonical_root())
+    except (OSError, ValueError) as exc:
+        raise metadata_refusal(root, task, field, "repository path has uncertain physical aliases") from exc
+    if repo_component != target.parent.name or branch_component == target.name:
+        return None
+    name, base = repo.get("name"), repo.get("baseBranch")
+    if not isinstance(name, str) or not name or not isinstance(base, str) or not base:
+        raise metadata_refusal(root, task, field + ".baseBranch",
+                               "incomplete task repository ownership metadata")
+    no_symlink_components(target, canonical_root())
+    current_branch = git(target, "branch", "--show-current")
+    if not current_branch:
+        raise metadata_refusal(root, task, field + ".featureBranch",
+                               "current worktree branch is unavailable")
+    workspace_common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    target_common = Path(git(target, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    primary = root if target_common == workspace_common else repository_path(name)
+    primary_common = Path(git(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    if target_common != primary_common:
+        raise metadata_refusal(root, task, field,
+                               "current worktree Git repository disagrees with task repository metadata")
+    return {"path": target, "primary": primary, "branch": current_branch,
+            "base": base.removeprefix("origin/"), "metadata": repo}
 
 
 def read_references(root, task):
@@ -77,7 +131,7 @@ def read_references(root, task):
         raise metadata_refusal(root, task, "repositories", "unreadable or malformed catalog") from exc
 
 
-def associated(root, task, metadata, scratch, *, manual_target=None):
+def associated(root, task, metadata, scratch, *, manual_target=None, allow_branch_drift=False):
     resources = []
     alias_targets = set()
     records = repository_records(root, task, metadata) if manual_target is not None else (metadata or {}).get("repositories", [])
@@ -103,6 +157,11 @@ def associated(root, task, metadata, scratch, *, manual_target=None):
             primary = root if candidate_common == workspace_common else repository_path(name)
             resources.append({"path": candidate, "primary": primary, "branch": branch,
                               "base": base.removeprefix("origin/"), "metadata": repo})
+    if manual_target is not None and allow_branch_drift and not resources:
+        for index, repo in enumerate(records):
+            recovered = receipt_backed_drift_resource(root, task, repo, index, manual_target)
+            if recovered is not None:
+                resources.append(recovered)
     aliases = []
     if os.path.lexists(scratch):
         no_symlink_components(scratch, root)
