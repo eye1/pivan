@@ -285,7 +285,8 @@ use crate::facade;
             directory = self.root / 'src-tauri/crates' / crate / 'src'
             directory.mkdir(parents=True)
             (directory / 'lib.rs').write_text(text)
-            self.inventory['owners'].append({'layer': crate.removeprefix('pivan-'),
+            layer = crate[len('pivan-'):] if crate.startswith('pivan-') else crate
+            self.inventory['owners'].append({'layer': layer,
                 'capability': 'core-composition', 'paths': [str((directory / 'lib.rs').relative_to(self.root / 'src-tauri'))]})
         directory = self.root / 'src-tauri/crates/pivan-domain/src'
         for name, text in (('first', 'use crate::second::Value;'), ('second', 'pub struct Value;')):
