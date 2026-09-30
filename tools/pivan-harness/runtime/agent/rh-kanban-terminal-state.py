@@ -28,6 +28,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from remote_ci_evidence import effective_history, supersedes, failed as history_failed, PENDING
+from operator_overrides import accepted_effects, validate_overrides
 
 TERMINAL_RUN_STATES = {"succeeded", "needs-operator", "failed", "blocked"}
 DONE_SUBSTATES = {"done evidence pending", "complete", "closed", "done"}
@@ -575,6 +576,19 @@ def failed_checks_are_hosted_ci(pr: PrState) -> bool:
     )
 
 
+def structured_hosted_ci_override_allowed(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> bool:
+    if pr.merged is not True or not pr.checks_failed or not failed_checks_are_hosted_ci(pr):
+        return False
+    _owner, repo = expected_repository_for_pr(kanban_raw, pr)
+    if not repo or pr.number is None:
+        return False
+    target = {"taskPath": str(kanban_path.parent), "repository": repo, "pr": int(pr.number)}
+    try:
+        return "allow-terminal-close" in accepted_effects(kanban_raw, "hosted-ci.failed", target)
+    except ValueError:
+        return False
+
+
 def contains_local_ci_sufficient_pass(text: str) -> bool:
     return text_has(
         r"\b(ci:local-full|local[- ]full|local ci|local validation|local build|npm\s+run\s+validate|build|validation)\b[^\n.;]{0,140}\b(pass(?:ed)?|succeed(?:ed)?|green|successful)\b|\b(pass(?:ed)?|succeed(?:ed)?|green|successful)\b[^\n.;]{0,140}\b(ci:local-full|local[- ]full|local ci|local validation|local build|npm\s+run\s+validate|build|validation)\b",
@@ -1023,6 +1037,11 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     validation_failed = any(contains_validation_failure(field) for field in failure_fields)
     ci_failed = any(contains_ci_failure(field) for field in failure_fields)
     kanban_obj = kanban_raw if isinstance(kanban_raw, dict) else {}
+    if kanban_obj.get("operatorOverrides"):
+        try:
+            validate_overrides(kanban_obj)
+        except ValueError as error:
+            findings.append(Finding("failed", "Operator override invalid: " + str(error)))
     local_delivery_reasons = []
     repairing_local_failure = False
     if kanban_obj.get("schemaVersion") == 2:
@@ -1053,9 +1072,12 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     protected_branch_bypass_recorded = contains_protected_branch_bypass_signal(
         "\n".join((*failure_fields, checklist_text))
     )
+    structured_hosted_ci_override_covers_failed_pr = any(
+        structured_hosted_ci_override_allowed(kanban_path, kanban_obj, pr) for pr in pr_states
+    )
     hosted_ci_override_covers_failed_pr = (
         bool(pr_states)
-        and hosted_ci_override_recorded
+        and (hosted_ci_override_recorded or structured_hosted_ci_override_covers_failed_pr)
         and local_override_evidence_sufficient
         and not protected_branch_bypass_recorded
         and any(pr.merged is True and failed_checks_are_hosted_ci(pr) for pr in pr_states)
@@ -1143,11 +1165,12 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
                 pr,
             )
         )
+        structured_hosted_ci_override_allowed_for_pr = structured_hosted_ci_override_allowed(kanban_path, kanban_obj, pr)
         hosted_ci_override_allowed_for_pr = (
             pr.merged is True
             and bool(pr.checks_failed)
             and failed_checks_are_hosted_ci(pr)
-            and hosted_ci_override_recorded
+            and (hosted_ci_override_recorded or structured_hosted_ci_override_allowed_for_pr)
             and local_override_evidence_sufficient
             and not protected_branch_bypass_recorded
         )
@@ -1156,7 +1179,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
             findings.append(
                 Finding(
                     "warn",
-                    f"{label} has failing hosted CI checks accepted by recorded operator-approved hosted-CI override: {', '.join(pr.checks_failed)}",
+                    f"{label} has failing hosted CI checks accepted by recorded operator-approved hosted-CI override/exception: {', '.join(pr.checks_failed)}",
                 )
             )
         add_if(

@@ -41,6 +41,10 @@ def test_publication_is_not_acknowledgment_or_a_task_write(bound):
     assert request["runId"] == "run-1"
     assert request["rpcSessionId"] == "rpc-1"
     assert request["operatorMessageId"] == "a" * 64
+    assert request["operatorOverride"]["gate"] == "live-continuation.needs-operator"
+    assert request["operatorOverride"]["effects"] == ["allow-continuation"]
+    assert request["operatorOverride"]["operator"]["messageId"] == "a" * 64
+    assert request["operatorOverride"]["target"]["runId"] == "run-1"
     assert len(request["kanbanSha256"]) == 64
     assert (task / "kanban.json").read_bytes() == before
     assert not list(channel.glob("request-*.json"))  # Never Start.

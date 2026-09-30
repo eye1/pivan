@@ -22,7 +22,7 @@ TOP_LEVEL_FIELDS = {
     "handoffResumePrompt", "handoffEvidence", "transitions", "pushback",
     "scheduler", "warnings", "historicalExecutionEvidence",
 }
-OPTIONAL_TOP_LEVEL_FIELDS = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt", "successor", "localValidation"}
+OPTIONAL_TOP_LEVEL_FIELDS = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt", "successor", "localValidation", "operatorOverrides"}
 ACTIVE_REPOSITORY_EXTRA_FIELDS = {
     "path", "repoPath", "worktree", "worktreePath", "baseRef", "baseRefName",
     "baseSha", "headRef", "headRefName", "headSha", "upstream",
@@ -287,6 +287,12 @@ def validate(
             raise ValidationError(str(error)) from error
     elif "localValidation" in data:
         raise ValidationError("localValidation requires schemaVersion 2")
+    if "operatorOverrides" in data:
+        from operator_overrides import validate_overrides
+        try:
+            validate_overrides(data)
+        except ValueError as error:
+            raise ValidationError(str(error)) from error
     for key in (
         "modeType", "autonomyLevel", "ownerSession", "timeBudget", "lanePersona",
         "targetReturnLane", "handoffNextAction", "handoffResumePrompt", "handoffEvidence",

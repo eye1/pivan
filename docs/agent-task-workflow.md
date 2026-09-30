@@ -220,7 +220,7 @@ For example, from the source worktree, with an appropriate finite outer tool dea
 
 This is documented caller control flow, not an executing checker API or an automatic retry service. Record the child's actual result and preserve evidence before proposing another action. A successful checker exit is never a child/final-profile pass, native recovery receipt or resolution of an explicit operator gate.
 
-Failure/interruption stays failed/incomplete until the complete required final profile passes on the final synchronized head. Content changes require fresh final evidence; focused success, lower coverage, stale passes, retry exhaustion and modified expectations are never substitutes. A stack dump alone never classifies the failure. Known failed hosted checks/guardrails still block merge/close; local recovery adds no hosted rerun, deploy, release or lifecycle authority.
+Failure/interruption stays failed/incomplete until the complete required final profile passes on the final synchronized head, or a supported [operator override record](operator-overrides.md) accepts the exact Pivan-owned local-validation environment exception. Content changes require fresh final evidence; focused success, lower coverage, stale passes, retry exhaustion and modified expectations are never substitutes. A stack dump alone never classifies the failure. Known failed hosted checks/guardrails still block merge/close; local recovery adds no hosted rerun, deploy, release or lifecycle authority. After a valid override is recorded, continue to the next delivery gate without re-asking that same question; otherwise report the invalid or impossible override reason.
 
 Useful targeted local commands from the repo root:
 

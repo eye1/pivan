@@ -9,9 +9,12 @@ import argparse
 import hashlib
 import importlib.util
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 import sys
 import time
+
+from operator_overrides import build_record
 
 
 def start_module():
@@ -36,8 +39,39 @@ def request(task, operator_message, phase, next_action, evidence, wait=15):
     if phase not in {"implementation", "qa", "review-pr", "integrate"} or not next_action.strip() or not evidence.strip():
         raise ValueError("An active phase, next action and explicit gate-resolution evidence are required")
     identity = task.stat()
+    override_basis = {
+        "gate": "live-continuation.needs-operator",
+        "taskPath": str(task),
+        "runId": binding["runId"],
+        "rpcSessionId": binding["rpcSessionId"],
+        "sessionPath": binding["sessionPath"],
+        "operatorMessageId": message,
+        "phase": phase,
+        "nextAction": next_action,
+    }
+    operator_override = build_record(
+        record_id=hashlib.sha256(json.dumps(override_basis, sort_keys=True).encode()).hexdigest(),
+        gate="live-continuation.needs-operator",
+        effects=["allow-continuation"],
+        target={
+            "taskPath": str(task),
+            "runId": binding["runId"],
+            "rpcSessionId": binding["rpcSessionId"],
+            "sessionPath": binding["sessionPath"],
+        },
+        provenance="native-operator-message",
+        message_id=message,
+        summary=evidence,
+        recorded_at=datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        evidence=[
+            {"kind": "gate-state", "ref": phase, "summary": next_action},
+            {"kind": "operator-approval", "ref": message, "summary": evidence},
+        ],
+        expires="on-consumption",
+    )
     payload = {
         "taskContinue": 1, "operatorMessageId": message,
+        "operatorOverride": operator_override,
         "target": str(task), "targetIdentity": f"{identity.st_dev}:{identity.st_ino}",
         "runId": binding["runId"], "rpcSessionId": binding["rpcSessionId"],
         "sessionPath": binding["sessionPath"],

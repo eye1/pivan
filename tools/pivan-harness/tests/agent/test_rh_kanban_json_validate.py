@@ -181,6 +181,33 @@ class ValidationTests(unittest.TestCase):
         value["remoteCi"]["activeRequests"][0]["state"] = "merge-pending"
         mod.validate(value, profile="active")
 
+    def test_optional_operator_overrides_validate_gate_catalog(self):
+        record = {
+            "schemaVersion": 1,
+            "id": "f" * 64,
+            "gate": "hosted-ci.failed",
+            "state": "accepted",
+            "effects": ["allow-terminal-close"],
+            "target": {"taskPath": "/workspace/task", "repository": "pivan", "pr": 42},
+            "operator": {
+                "provenance": "task-trace-explicit",
+                "messageId": None,
+                "summary": "Operator approved this scoped hosted-CI exception.",
+                "recordedAt": "2026-09-30T09:00:00Z",
+            },
+            "evidence": [
+                {"kind": "failed-check", "ref": "run", "summary": "Hosted CI failed."},
+                {"kind": "local-proof", "ref": "local", "summary": "Local validation and smoke passed."},
+                {"kind": "operator-approval", "ref": "trace", "summary": "Approval recorded."},
+            ],
+            "expires": {"mode": "on-target-change"},
+            "consumedBy": [],
+        }
+        mod.validate(canonical(operatorOverrides=[record]), profile="active")
+        record["target"]["pr"] = "42"
+        with self.assertRaisesRegex(mod.ValidationError, "target.pr"):
+            mod.validate(canonical(operatorOverrides=[record]), profile="active")
+
     def test_run_is_read_only_and_reports_active_forward_compatibility(self):
         with tempfile.TemporaryDirectory() as tmp:
             version = Path(tmp)

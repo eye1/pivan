@@ -3,9 +3,13 @@
 Local check outcomes are not worker lifecycle outcomes. On coordinated native
 `taskRecover: 2` channels, an ordinary local failure leaves the exact worker running
 and able to record truthful checkpoints under existing repair authority. Failed,
-incomplete and stale evidence still blocks publication and close. Stop/Pause,
-cancellation, ownership changes, unknown execution failures, independent guardrails,
-hosted CI and selected human gates retain their own refusals.
+incomplete and stale evidence still blocks publication and close unless a scoped
+[`local-validation.final` operator override record](operator-overrides.md) accepts a
+deterministic validation-environment exception for the exact repository revision.
+That exception is reported as operator-approved/excepted local validation, never as
+passed validation. Stop/Pause, cancellation, ownership changes, unknown execution
+failures, independent guardrails, hosted CI and selected human gates retain their
+own refusals.
 
 This is distinct from Start, disconnected Resume, operator-gated
 [task-continue](task-continuation.md) and finalization. No operation here creates a
@@ -138,8 +142,8 @@ grants are not reconstructed from files. V1/unbound channels keep their old limi
 
 Native disposable tests execute real child failures, repair commits, reported-shell
 observations, helper checkpoints and unchanged-on-refusal controls without launching
-another worker. Python tests cover delivery denial versus repair checkpointing;
-frontend tests cover preservation/projection, not native authority. Isolated app
-smoke substitutes only provider transport and separately proves native/helper/UI
-integration. Final synchronized local CI and inspected screenshots remain delivery
-requirements for the implementation itself.
+another worker. Python tests cover delivery denial versus repair checkpointing and the shared
+operator-override validation model; frontend tests cover preservation/projection,
+not native authority. Isolated app smoke substitutes only provider transport and
+separately proves native/helper/UI integration. Final synchronized local CI and
+inspected screenshots remain delivery requirements for the implementation itself.

@@ -4,6 +4,8 @@ import re
 import subprocess
 from datetime import datetime
 
+from operator_overrides import accepted_effects, validate_overrides
+
 DEFINITION_KEYS = {"id", "kind", "repository", "argv"}
 OBSERVATION_KEYS = {"requestId", "requirementId", "taskPath", "runId", "rpcSessionId", "sessionPath",
                     "worktree", "revision", "logPath", "observedAt", "failureGeneration", "outcome",
@@ -68,6 +70,8 @@ def current_observations(journal):
 
 def delivery_reasons(metadata, task, *, inspect_source=True):
     """Read-only denial reasons, not permission to publish/merge/deploy/close."""
+    if metadata.get("operatorOverrides"):
+        validate_overrides(metadata)
     if metadata.get("schemaVersion") != 2:
         return []
     journal = metadata.get("localValidation")
@@ -89,7 +93,14 @@ def delivery_reasons(metadata, task, *, inspect_source=True):
     for requirement in journal["requirements"]:
         observation = latest.get(requirement["id"])
         label = f"{requirement['repository']}/{requirement['id']}"
-        if not observation or observation["outcome"] != "passed":
+        excepted_effects = set()
+        if observation and requirement["kind"] == "final-validation" and observation["outcome"] in {"failed", "incomplete"}:
+            excepted_effects = accepted_effects(metadata, "local-validation.final", {
+                "taskPath": str(task),
+                "repository": requirement["repository"],
+                "revision": observation["revision"],
+            })
+        if not observation or (observation["outcome"] != "passed" and "allow-publication" not in excepted_effects):
             reasons.append(f"{label}: {observation['outcome'] if observation else 'missing'} local evidence")
             continue
         if observation["failureGeneration"] != generation:
@@ -124,7 +135,7 @@ def delivery_reasons(metadata, task, *, inspect_source=True):
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 reasons.append(f"{label}: {error}")
                 continue
-        if requirement["kind"] == "final-validation" and observation["supersedesLegacy"] == journal["legacyFailure"]:
+        if requirement["kind"] == "final-validation" and (observation["supersedesLegacy"] == journal["legacyFailure"] or "allow-publication" in excepted_effects):
             legacy_resolved = True
     if not legacy_resolved:
         reasons.append("Legacy local validation failure has not been explicitly superseded")
