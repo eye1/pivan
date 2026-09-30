@@ -49,7 +49,9 @@ def target(root, requested):
     reason = retention.protected(task, metadata)
     if reason:
         raise ValueError(reason)
-    resources = worktrees.associated(root, task, metadata, task_scratch_path(task, root), manual_target=path)
+    receipt_backed = receipt.get('mode') != 'manual-legacy'
+    resources = worktrees.associated(root, task, metadata, task_scratch_path(task, root),
+                                     manual_target=path, allow_branch_drift=receipt_backed)
     matches = [item for item in resources if item['path'] == path]
     if len(matches) != 1:
         raise worktrees.metadata_refusal(root, task, 'repositories',
