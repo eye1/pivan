@@ -161,6 +161,22 @@ describe("workspace dispatcher contracts", () => {
     },
   );
 
+  it("preserves source worktree evidence through terminal verification and finalization", async () => {
+    const text = await prompt();
+    for (const phrase of [
+      "keep the recorded source worktree and the task-scratch `source-worktrees/<repo>` alias present",
+      "until `pivan-harness kanban-terminal-state` and `pivan-harness task-finalize` have consumed local delivery evidence",
+      "Do not delete, remove, or rewrite the recorded source worktree/alias before terminal verifier/finalizer succeeds",
+      "if a gate remains, preserve the source evidence or record a concrete keep reason",
+      "After finalizer success, clean up the source worktree/branch through approved helpers",
+      "applies only to recorded source repositories/local evidence, not docs-only/no-source tasks",
+      "including whether any recorded source worktree/alias was preserved through terminal verifier/finalizer before cleanup or kept with a reason",
+      "keep the recorded source worktree and task-scratch source alias inspectable through terminal verifier/finalizer",
+      "After finalizer success, clean it up through approved helpers",
+    ])
+      expect(text).toContain(phrase);
+  });
+
   it("preserves smoke analysis, PR backlinks and truthful terminalization", async () => {
     const text = await prompt();
     for (const phrase of [
