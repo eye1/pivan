@@ -92,6 +92,10 @@ describe("kanbanBoard derivation", () => {
 
     expect(cards.map((card) => [card.task.id, card.laneId])).toEqual([["T0178", "intake"]]);
     expect(cards[0]?.laneReason).toContain("not-started task status");
+    expect(cards[0]?.nextAction).toContain("Review the proposal approval gate");
+    expect(cards[0]?.nextAction).not.toBe("Activate the task when ready to execute.");
+    expect(cards[0]?.showNextAction).toBe(true);
+    expect(cards[0]?.tooltip).toContain("Target layer + Cost estimate");
   });
 
   it("omits transient non-proposed task-creation stubs from normal Kanban cards", () => {
