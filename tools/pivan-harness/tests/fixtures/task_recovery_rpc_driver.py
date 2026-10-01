@@ -31,7 +31,7 @@ def git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True)
 
 
-def prepare(root, *, pending_ci=False, explicit_phase=False):
+def prepare(root, *, pending_ci=False, explicit_phase=False, durable_evidence=False):
     spec = importlib.util.spec_from_file_location("continuation_fixture", Path(__file__).with_name("task_continue_rpc_driver.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -43,14 +43,14 @@ def prepare(root, *, pending_ci=False, explicit_phase=False):
     source.mkdir()
     (source / "validate.sh").write_text("grep -qx pass check-state\n")
     (source / "smoke.sh").write_text("test -f validate.sh && grep -qx pass check-state\n")
-    (source / "check-state").write_text("pass\n" if pending_ci else "fail\n")
+    (source / "check-state").write_text("pass\n" if pending_ci or durable_evidence else "fail\n")
     for args in [("init", "-b", "main"), ("config", "user.name", "Fixture"), ("config", "user.email", "fixture@example.invalid"), ("add", "."), ("commit", "-m", "Required check fixture")]:
         git(source, *args)
     git(source, "update-ref", "refs/remotes/origin/main", "HEAD")
     if pending_ci:
         git(source, "checkout", "-b", "fixture-task")
         (root / "pending-ci-completion-smoke").touch()
-    if explicit_phase:
+    if explicit_phase or durable_evidence:
         sys.path.insert(0, str(REPO / "tools/pivan-harness/runtime/agent"))
         from kanban_transition import empty_metadata
         metadata = empty_metadata()
@@ -59,7 +59,7 @@ def prepare(root, *, pending_ci=False, explicit_phase=False):
         metadata.update(schemaVersion=3, phaseDeclaredAt=None, substate="Ready",
                         localValidation={"version": 1, "legacyFailure": None, "requirements": [], "observations": []})
         (task / "kanban.json").write_text(json.dumps(metadata, indent=2) + "\n")
-        (root / "explicit-phase-smoke").touch()
+        (root / ("durable-evidence-smoke" if durable_evidence else "explicit-phase-smoke")).touch()
     (root / "bin/pi").unlink()
     (root / "bin/pi").symlink_to(Path(__file__).resolve())
     git(workspace, "add", ".")
@@ -75,22 +75,29 @@ def rpc():
     source = root / "source"
     assert not git(source, "remote").stdout.strip()
     args = sys.argv[1:]
-    session = Path(args[args.index("--session") + 1])
+    # Normal Resume starts a clean RPC shell, then sends switch_session.
+    session = Path(args[args.index("--session") + 1]) if "--session" in args else root / ("resume-shell-" + uuid.uuid4().hex + ".jsonl")
     session.parent.mkdir(parents=True, exist_ok=True)
     if not session.exists():
         append(session, {"type": "session", "version": 3, "id": str(uuid.uuid4()), "timestamp": datetime.now(timezone.utc).isoformat(), "cwd": str(workspace)})
-    append(root / "workers.jsonl", {"pid": os.getpid(), "session": str(session), "task": str(task)})
+    # Read-only model/auth discovery can open transport shells too. Retain them
+    # separately; a task worker is recorded only after a real task prompt/owner ack.
+    append(root / "rpc-shells.jsonl", {"pid": os.getpid(), "session": str(session), "task": str(task)})
     name = "Native recovery fixture"
     model = {"id": "smoke", "provider": "fixture", "name": "No provider", "contextWindow": 200000, "maxTokens": 4096, "reasoning": True, "input": ["text"], "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}
     output = threading.Lock()
     running = threading.Event()
+    worker_recorded = threading.Event()
 
     def emit(value):
         with output:
             print(json.dumps(value), flush=True)
 
     def cli(*args, required=True):
-        result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/cli.py"), "--workspace", str(workspace), *args], cwd=workspace, capture_output=True, text=True, timeout=60)
+        environment = dict(os.environ)
+        if (root / "durable-evidence-smoke").exists():
+            environment.pop("PIVAN_TASK_START_CHANNEL", None)
+        result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/cli.py"), "--workspace", str(workspace), *args], cwd=workspace, env=environment, capture_output=True, text=True, timeout=60)
         append(root / "helpers.jsonl", {"command": args[0], "code": result.returncode, "stdout": result.stdout, "stderr": result.stderr})
         if required and result.returncode:
             raise RuntimeError(f"{args[0]} failed; inspect fixture helper log")
@@ -123,18 +130,30 @@ def rpc():
     def execute(message):
         try:
             emit({"type": "agent_start"})
-            assert f"Task path: {task}" in message
+            resumed_evidence = (root / "durable-evidence-smoke").exists() and (root / "evidence-first-complete.json").exists()
+            assert str(task) in message or (resumed_evidence and message == "resume work")
+            previous_rpc = json.loads((root / "evidence-original.json").read_text())["scheduler"]["piSession"] if resumed_evidence else None
             deadline = time.monotonic() + 15
-            while json.loads((task / "kanban.json").read_text())["scheduler"]["runState"] != "running":
+            def acknowledged():
+                scheduler = json.loads((task / "kanban.json").read_text())["scheduler"]
+                return scheduler["runState"] == "running" and (not resumed_evidence or scheduler["piSession"] != previous_rpc)
+            while not acknowledged():
                 if time.monotonic() > deadline:
                     raise RuntimeError("Dispatcher startup not acknowledged")
                 time.sleep(.05)
+            if not worker_recorded.is_set():
+                append(root / "workers.jsonl", {"pid": os.getpid(), "session": str(session), "task": str(task)})
+                worker_recorded.set()
             cli("lock", str(task / ".lock"))
             checkpoint()
             aliases = workspace / "tmp/E9999/T0999/source-worktrees"
-            aliases.mkdir(parents=True)
-            (aliases / "fixture").symlink_to(source)
+            aliases.mkdir(parents=True, exist_ok=True)
+            if not (aliases / "fixture").exists():
+                (aliases / "fixture").symlink_to(source)
             subprocess.run([sys.executable, str(REPO / "scripts/kanban_session_transition.py"), str(task), "--phase", "qa", "--repo", "fixture", "--base-branch", "main", "--feature-branch", "fixture-task", "--next-action", "Exercise ordinary checks", "--evidence", "Disposable source without remote access"], check=True, capture_output=True)
+            if (root / "durable-evidence-smoke").exists():
+                durable_evidence_story(root, task, source, session, cli, capture_stage)
+                return
             if (root / "explicit-phase-smoke").exists():
                 explicit_phase_story(root, task, source, session, cli, capture_stage)
                 return
@@ -195,7 +214,7 @@ def rpc():
             running.clear()
             emit({"type": "agent_end", "messages": []})
             emit({"type": "agent_settled"})
-            if (root / "phase-separation-complete.json").exists():
+            if (root / "phase-separation-complete.json").exists() or (root / "evidence-first-complete.json").exists():
                 # Deliberate provider-free transport exit: native observes actual
                 # disconnection; no normalized GUI facts or worker metadata fakes.
                 time.sleep(.25)
@@ -204,6 +223,13 @@ def rpc():
     for line in sys.stdin:
         request = json.loads(line)
         kind, data = request.get("type"), {}
+        if kind in ("switch_session", "resume_session"):
+            requested = Path(request["sessionPath"])
+            expected = json.loads((task / "kanban.json").read_text())["scheduler"]["piSessionPath"]
+            assert str(requested) == expected and requested.is_file()
+            session = requested
+            append(root / "session-switches.jsonl", {"pid": os.getpid(), "session": str(session), "command": kind})
+            data = {"cancelled": False}
         if kind == "set_session_name":
             name = request["name"]
         if kind == "get_state":
@@ -260,6 +286,42 @@ def explicit_phase_story(root, task, source, session, cli, capture_stage):
         "reaffirmation": "no invented transition", "nativeOwnership": "preserved",
         "next": "observe native transport exit and saved QA through app watcher/projection",
     }, indent=2))
+
+
+def durable_evidence_story(root, task, source, session, cli, capture_stage):
+    """Real scripts/app/watchers; no recovery channel in helper children."""
+    if (root / "evidence-first-complete.json").exists():
+        before = json.loads((root / "evidence-original.json").read_text())
+        current = json.loads((task / "kanban.json").read_text())
+        assert current["localValidation"] == before["localValidation"]
+        assert current["scheduler"]["piSession"] != before["scheduler"]["piSession"]
+        assert current["scheduler"]["piSessionPath"] == before["scheduler"]["piSessionPath"]
+        assessment = json.loads(cli("task-evidence", "assess", str(task), "--json").stdout)
+        assert not assessment["blocked"]
+        capture_stage("evidence-resumed")
+        (root / "evidence-resume-complete.json").write_text(json.dumps({"session": str(session), "assessment": assessment, "historicalJournal": "unchanged", "ordinaryResume": True}))
+        return
+    scratch = task.parents[2] / "tmp/E9999/T0999"
+    log = scratch / "actual-shell.log"
+    command = ["/bin/sh", "validate.sh"]
+    with log.open("w") as output:
+        subprocess.run(command, cwd=source, stdout=output, stderr=subprocess.STDOUT, check=True)
+    report = scratch / "actual-report.json"
+    report.write_text(json.dumps({"argv": command, "revision": git(source, "rev-parse", "HEAD").stdout.strip(), "logPath": str(log), "outcome": "passed"}))
+    cli("task-evidence", "record", str(task), "--repository", "fixture", "--kind", "final-validation", "--report-file", str(report))
+    cli("task-evidence", "run", str(task), "--repository", "fixture", "--kind", "smoke", "--", "/bin/sh", "smoke.sh")
+    assessment = json.loads(cli("task-evidence", "assess", str(task), "--json").stdout)
+    assert not assessment["blocked"]
+    (root / "evidence-original.json").write_bytes((task / "kanban.json").read_bytes())
+    capture_stage("evidence-passed")
+    failed = cli("task-evidence", "run", str(task), "--repository", "fixture", "--kind", "smoke", "--", "/bin/sh", "-c", "exit 1", required=False)
+    assert failed.returncode == 1
+    assessment = json.loads(cli("task-evidence", "assess", str(task), "--json").stdout)
+    assert [p["status"] for p in assessment["purposes"]] == ["passed", "failed"]
+    capture_stage("evidence-failed")
+    cli("task-evidence", "run", str(task), "--repository", "fixture", "--kind", "smoke", "--", "/bin/sh", "smoke.sh")
+    (root / "evidence-original.json").write_bytes((task / "kanban.json").read_bytes())
+    (root / "evidence-first-complete.json").write_text(json.dumps({"session": str(session), "reportWithoutChannel": True, "helperExecution": True, "smokeFailurePreservesFinal": True}))
 
 
 def pending_ci_completion(root, task, source, session, cli, checkpoint):
@@ -328,8 +390,8 @@ def pending_ci_completion(root, task, source, session, cli, checkpoint):
 if __name__ == "__main__":
     if len(sys.argv) in {3, 4} and sys.argv[1] == "--prepare":
         variant = sys.argv[3] if len(sys.argv) == 4 else None
-        if variant not in {None, "--pending-ci", "--explicit-phase"}:
-            raise SystemExit("Only --pending-ci or --explicit-phase is supported after --prepare ROOT")
-        prepare(Path(sys.argv[2]).resolve(), pending_ci=variant == "--pending-ci", explicit_phase=variant == "--explicit-phase")
+        if variant not in {None, "--pending-ci", "--explicit-phase", "--durable-evidence"}:
+            raise SystemExit("Only --pending-ci, --explicit-phase or --durable-evidence is supported after --prepare ROOT")
+        prepare(Path(sys.argv[2]).resolve(), pending_ci=variant == "--pending-ci", explicit_phase=variant == "--explicit-phase", durable_evidence=variant == "--durable-evidence")
     elif "--version" in sys.argv: print("0.87.1")
     else: rpc()

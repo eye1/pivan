@@ -86,7 +86,12 @@ After syncing with `origin/main`, choose one route and record the decision, comm
 
 The final frontend profile runs cacheless formatting, lint, build, uninstrumented Vitest, knip and release-note validation. Rust runs format/backend guardrails, clippy, build, serial tests, udeps and fragment validation; harness runs portable pytest, Bash syntax, CLI diagnostics and fragments. Mixed/unknown changes run the complete non-coverage profile plus the production app build. Missing prerequisites or failed stages block: partial/focused evidence is not a final pass.
 
-Supported task-scoped final runs can reuse input-equivalent ESLint, TypeScript/Vite build and knip successes; every test suite still executes. Use `npm run ci:local-full -- --force-fresh` for a fresh control. See [Local CI stage evidence](local-ci-stage-evidence.md) for input boundaries, current-run reporting, storage and failure behavior. These records do not replace native Check/history/recovery authority.
+Supported task-scoped final runs can reuse input-equivalent ESLint, TypeScript/Vite build and knip successes; every test suite still executes. Use `npm run ci:local-full -- --force-fresh` for a fresh control. See [Local CI stage evidence](local-ci-stage-evidence.md) for input boundaries, current-run reporting, storage and failure behavior. These stage records do not replace task evidence. Legacy journal1 retains native
+Check/history/recovery authority; explicit schema-v3 journal2 uses the
+[script-owned evidence contract](task-recovery.md#durable-script-owned-evidence--explicit-schema-v3-journal2)
+with distinct report/helper provenance, required final/smoke purposes and the same
+source/delivery gates. Source support does not migrate this task or change
+production defaults.
 
 Docs-only changes use targeted formatting, `git diff --check`, link/anchor/source checks and fragment validation. Record exempt jobs as not applicable, not passed. Before failure/interruption recovery read [Isolated focused checks and failure recovery](#isolated-focused-checks-and-failure-recovery); before CI implementation/toolchain/isolation changes read the next section plus diagnostics and current source/tests.
 

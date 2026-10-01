@@ -78,6 +78,20 @@ or repaired. Authors maintain status/work items, not percentages or milestone we
 Even 100% does not authorize task close. The command never updates task state. Invalid
 or unreadable inputs emit failure diagnostics without the success summary.
 
+## Durable task evidence
+
+The explicit schema-v3 journal2 profile exposes `task-evidence record`, `run` and
+`assess`. Ordinary reports need no native recovery channel and remain
+worker-report declarations; optional owned child execution records stronger
+helper-execution facts. Final-validation and smoke are separate per repository,
+focused checks are diagnostic, and legitimate session replacement preserves
+historical provenance. Source/input changes and relevant failures still block
+local delivery. The CLI result is not launch/merge/close permission.
+
+See the complete [journal2 command, report and compatibility contract](task-recovery.md#durable-script-owned-evidence--explicit-schema-v3-journal2).
+Production defaults and existing journal1 native checks are unchanged; compatible
+source support does not migrate live tasks or upgrade installed helpers.
+
 ## Source Kanban declaration proof input
 
 The source wrapper `python3 scripts/kanban_session_transition.py <task> --phase

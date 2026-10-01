@@ -219,6 +219,9 @@ pub struct KanbanMetadata {
     pub phase_declared_at: Option<Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_validation: Option<super::local_validation::LocalValidation>,
+    /// Runtime-only helper projection; canonical readers never accept it as evidence.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub local_evidence_assessment: Option<serde_json::Value>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -281,6 +284,7 @@ impl KanbanMetadata {
             schema_version: 1,
             phase_declared_at: None,
             local_validation: None,
+            local_evidence_assessment: None,
             successor: None,
             mode_type: None,
             autonomy_level: None,
@@ -317,6 +321,14 @@ impl KanbanMetadata {
             (1, None) => {},
             (2 | 3, Some(validation)) => validation.validate()?,
             _ => return Err(format!("unsupported schemaVersion/evidence combination {}; coordinated app/runtime adoption required", self.schema_version)),
+        }
+        if self.schema_version != 3
+            && self
+                .local_validation
+                .as_ref()
+                .is_some_and(|v| v.version == 2)
+        {
+            return Err("Durable journal2 requires coordinated schema-v3 support".into());
         }
         if self.schema_version == 3 {
             if self.phase_declared_at.is_none() {

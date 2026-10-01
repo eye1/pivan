@@ -95,6 +95,9 @@ def validate_exception(exception, journal):
 
 
 def validate(journal):
+    if isinstance(journal, dict) and journal.get("version") == 2:
+        from durable_validation import validate as validate_durable
+        return validate_durable(journal)
     if not isinstance(journal, dict):
         raise ValueError("Invalid localValidation fields")
     required = {"version", "legacyFailure", "requirements", "observations"}
@@ -177,11 +180,16 @@ def accepted_exceptions(metadata, *, scope="publication"):
     journal = metadata.get("localValidation")
     validate(journal)
     latest = current_observations(journal)
+    selected = None
+    if journal["version"] == 2:
+        from durable_validation import assess
+        task = Path((metadata.get("scheduler") or {}).get("taskPath") or ".")
+        selected = {item["observationId"] for item in assess(metadata, task, inspect_source=False, scope=scope)["purposes"] if item["status"] == "excepted"}
     accepted = []
     for requirement in journal["requirements"]:
         observation = latest.get(requirement["id"])
         exception = _accepted_exception(journal, requirement, observation, scope)
-        if exception:
+        if exception and (selected is None or observation["requestId"] in selected):
             accepted.append({"requirement": requirement, "observation": observation, "exception": exception})
     return accepted
 
@@ -263,6 +271,9 @@ def delivery_reasons(metadata, task, *, inspect_source=True, scope="publication"
         raise ValueError("Unsupported local validation delivery scope")
     journal = metadata.get("localValidation")
     validate(journal)
+    if journal["version"] == 2:
+        from durable_validation import assess
+        return [item["message"] for item in assess(metadata, task, inspect_source=inspect_source, scope=scope, pr_metadata=pr_metadata)["reasons"]]
     latest = current_observations(journal)
     reasons = []
     generation = max((o["failureGeneration"] for o in journal["observations"]), default=0)

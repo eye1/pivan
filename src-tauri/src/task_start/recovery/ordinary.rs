@@ -188,6 +188,10 @@ impl Channel {
                 CheckProvenance::NativeExecution
             },
             supersedes_legacy: job.supersedes_legacy.clone(),
+            sequence: None,
+            log_digest: None,
+            execution_id: None,
+            environment: None,
         }
     }
 

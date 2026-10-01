@@ -14,6 +14,7 @@ const OUTPUT_LIMIT: usize = 4 * 1024 * 1024;
 pub(crate) enum Operation<'a> {
     Validate,
     VerifyTaskReady(&'a Path),
+    AssessTaskEvidence(&'a Path),
     CheckAndRepair,
     ObserveRemoteCi,
     ExecuteDelegation(&'a Value),
@@ -35,6 +36,9 @@ impl Operation<'_> {
         let (name, payload, seconds) = match self {
             Self::Validate => ("workspace.validate", json!({}), 10),
             Self::VerifyTaskReady(task) => ("task.ready-verify", json!({"taskPath": task}), 10),
+            Self::AssessTaskEvidence(task) => {
+                ("task.evidence-assess", json!({"taskPath": task}), 30)
+            }
             Self::CheckAndRepair => ("workspace.check-and-repair", json!({}), 120),
             Self::ObserveRemoteCi => ("remote-ci.observe", json!({}), 180),
             Self::ExecuteDelegation(identity) => {
@@ -138,9 +142,11 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         );
     }
     let expected_effects: &[&str] = match operation {
-        "workspace.validate" | "task.ready-verify" | "task.ready-inspect" | "retention.inspect" => {
-            &[]
-        }
+        "workspace.validate"
+        | "task.ready-verify"
+        | "task.ready-inspect"
+        | "task.evidence-assess"
+        | "retention.inspect" => &[],
         "retention.sweep" => &["task-local-resource-deletion"],
         "source-worktree.inspect" => &[],
         "source-worktree.remove" => &["worktree-only-removal"],
@@ -191,6 +197,13 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
             && item.get("changed").and_then(Value::as_bool).is_some()
     };
     let valid = match operation {
+        "task.evidence-assess" => {
+            value["version"] == 1
+                && value["blocked"].is_boolean()
+                && value["summary"].is_string()
+                && value["purposes"].is_array()
+                && value["reasons"].is_array()
+        }
         "source-worktree.inspect" | "source-worktree.remove" => {
             let state = value.get("state").and_then(Value::as_str);
             matches!(state, Some("eligible" | "refused" | "removed" | "failed"))

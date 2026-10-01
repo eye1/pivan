@@ -93,7 +93,10 @@
           "substate": { "enum": ["Ready", "Working", "Blocked", "Needs operator", "Complete"] }
         }
       },
-      "else": { "not": { "required": ["phaseDeclaredAt"] } }
+      "else": {
+        "not": { "required": ["phaseDeclaredAt"] },
+        "properties": { "localValidation": { "properties": { "version": { "const": 1 } } } }
+      }
     }
   ],
   "$defs": {
@@ -101,8 +104,44 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["version", "legacyFailure", "requirements", "observations"],
+      "allOf": [
+        {
+          "if": { "properties": { "version": { "const": 2 } } },
+          "then": {
+            "properties": {
+              "observations": {
+                "items": { "required": ["sequence", "logDigest", "executionId", "environment"] }
+              }
+            }
+          },
+          "else": {
+            "not": { "required": ["legacyJournal"] },
+            "properties": {
+              "observations": {
+                "items": {
+                  "not": {
+                    "anyOf": [
+                      { "required": ["sequence"] },
+                      { "required": ["logDigest"] },
+                      { "required": ["executionId"] },
+                      { "required": ["environment"] }
+                    ]
+                  },
+                  "properties": { "provenance": { "enum": ["native-execution", "worker-report"] } }
+                }
+              }
+            }
+          }
+        }
+      ],
       "properties": {
-        "version": { "const": 1 },
+        "version": { "enum": [1, 2] },
+        "legacyJournal": {
+          "allOf": [
+            { "$ref": "#/$defs/localValidation" },
+            { "properties": { "version": { "const": 1 } } }
+          ]
+        },
         "legacyFailure": { "type": ["string", "null"], "pattern": "^[a-fA-F0-9]{64}$" },
         "exceptions": {
           "type": "array",
@@ -230,7 +269,14 @@
         "observedAt": { "type": "string", "format": "date-time" },
         "failureGeneration": { "type": "integer", "minimum": 0 },
         "outcome": { "enum": ["incomplete", "failed", "passed"] },
-        "provenance": { "enum": ["native-execution", "worker-report"] },
+        "provenance": { "enum": ["native-execution", "helper-execution", "worker-report"] },
+        "sequence": { "type": "integer", "minimum": 1 },
+        "executionId": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+        "environment": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "maxLength": 4096 }
+        },
+        "logDigest": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
         "supersedesLegacy": { "type": ["string", "null"], "pattern": "^[a-fA-F0-9]{64}$" }
       }
     },

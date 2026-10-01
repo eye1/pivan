@@ -57,6 +57,7 @@ function localCheckObservation(
   raw: unknown,
   ids: Set<string>,
   legacyFailure: unknown,
+  version: 1 | 2,
 ): LocalCheckObservation {
   const observation = record(raw, "check observation");
   exactKeys(
@@ -76,6 +77,7 @@ function localCheckObservation(
       "outcome",
       "provenance",
       "supersedesLegacy",
+      ...(version === 2 ? ["sequence", "logDigest", "executionId", "environment"] : []),
     ],
     "check observation",
   );
@@ -86,7 +88,16 @@ function localCheckObservation(
     !Number.isSafeInteger(observation.failureGeneration) ||
     Number(observation.failureGeneration) < 0 ||
     !["incomplete", "failed", "passed"].includes(String(observation.outcome)) ||
-    !["native-execution", "worker-report"].includes(String(observation.provenance)) ||
+    !(
+      version === 2
+        ? ["native-execution", "helper-execution", "worker-report"]
+        : ["native-execution", "worker-report"]
+    ).includes(String(observation.provenance)) ||
+    (version === 2 &&
+      (!Number.isSafeInteger(observation.sequence) ||
+        Number(observation.sequence) < 1 ||
+        !digest(observation.logDigest, 64) ||
+        !digest(observation.executionId, 64))) ||
     (observation.supersedesLegacy !== null && observation.supersedesLegacy !== legacyFailure) ||
     typeof observation.observedAt !== "string" ||
     !Number.isFinite(Date.parse(observation.observedAt))
@@ -96,6 +107,15 @@ function localCheckObservation(
     const value = observation[key];
     if (typeof value !== "string" || !value || value.length > 4096 || value.includes("\u0000"))
       throw new Error("Invalid local check provenance binding.");
+  }
+  if (version === 2) {
+    const environment = record(observation.environment, "known validation environment");
+    if (
+      Object.values(environment).some(
+        (v) => typeof v !== "string" || v.length > 4096 || v.includes("\u0000"),
+      )
+    )
+      throw new Error("Invalid known validation environment.");
   }
   return observation as LocalCheckObservation;
 }
@@ -213,7 +233,7 @@ function localValidationExceptions(
   return parsed.length ? parsed : undefined;
 }
 
-export function localValidation(value: unknown): LocalValidation {
+export function localValidation(value: unknown, retained = false): LocalValidation {
   const journal = record(value, "localValidation");
   exactKeys(
     journal,
@@ -223,11 +243,13 @@ export function localValidation(value: unknown): LocalValidation {
       "requirements",
       "observations",
       ...(journal.exceptions === undefined ? [] : ["exceptions"]),
+      ...(journal.version === 2 && journal.legacyJournal !== undefined ? ["legacyJournal"] : []),
     ],
     "localValidation",
   );
   if (
-    journal.version !== 1 ||
+    (journal.version !== 1 && journal.version !== 2) ||
+    (retained && journal.version !== 1) ||
     (journal.legacyFailure !== null && !digest(journal.legacyFailure, 64)) ||
     !Array.isArray(journal.requirements) ||
     journal.requirements.length > 64 ||
@@ -238,14 +260,23 @@ export function localValidation(value: unknown): LocalValidation {
   const ids = new Set<string>();
   const requirements = journal.requirements.map((raw) => localCheckDefinition(raw, ids));
   const observations = journal.observations.map((raw) =>
-    localCheckObservation(raw, ids, journal.legacyFailure),
+    localCheckObservation(raw, ids, journal.legacyFailure, journal.version as 1 | 2),
   );
+  if (
+    journal.version === 2 &&
+    (observations.some((o, i) => o.sequence !== i + 1) ||
+      new Set(observations.map((o) => o.requestId)).size !== observations.length)
+  )
+    throw new Error("Invalid durable evidence sequence or duplicate id.");
   const exceptions = localValidationExceptions(journal.exceptions, requirements, observations);
   return {
-    version: 1,
+    version: journal.version as 1 | 2,
     legacyFailure: journal.legacyFailure as string | null,
     requirements,
     observations,
     ...(exceptions ? { exceptions } : {}),
+    ...(journal.legacyJournal === undefined
+      ? {}
+      : { legacyJournal: localValidation(journal.legacyJournal, true) }),
   };
 }

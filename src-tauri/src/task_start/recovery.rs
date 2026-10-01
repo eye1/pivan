@@ -192,6 +192,9 @@ impl Channel {
         let metadata = metadata_text(&Path::new(task).join("kanban.json"))?;
         let value: Value =
             serde_json::from_str(&metadata).map_err(|_| "Invalid recovery metadata")?;
+        if value["localValidation"]["version"] == 2 {
+            return Err("Durable evidence is script-owned: use task-evidence record/run. Native recovery is a journal1 compatibility adapter, not repair admission for this profile".into());
+        }
         if self.context.task_recover == Some(2) {
             pivan_application::task_authority::local_validation::validate_repair(
                 &value,

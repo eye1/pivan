@@ -1265,6 +1265,13 @@ retains the ultimate target provenance, so it cannot hide that removed edge.
 
 ### Maintaining edges and regression evidence
 
+The journal2 workspace catalog implements the application `TaskRead` assessment
+port through the exact declared `workspace_scan.rs → app_operations.rs` edge.
+Only typed read-only `task.evidence-assess` is used, with no effect authority or
+local verdict engine added to native/application code. Python owns applicability;
+missing helper data is unavailable, not passed. The inventory reason and public
+app/effect parity plus real Resume smoke cover this intended adapter dependency.
+
 When adding a capability, register its files/layer/role, declare its modules and
 add only the exact intended cross-owner edges with reasons. Inspect the checker
 reference diagnostics and the target implementation before accepting an edge.

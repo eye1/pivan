@@ -2,6 +2,7 @@ import type { KanbanTask as TaskSummary } from "../domain/runContract";
 import { isCanonicalTaskId } from "../../../lib/taskIdentity";
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 import { localValidation } from "./localValidationJson";
+import { localEvidenceAssessment } from "./localEvidenceAssessmentJson";
 import type {
   KanbanGuardrail,
   KanbanGuardrailStatus,
@@ -50,6 +51,7 @@ const OPTIONAL_KANBAN_KEYS = [
   "implementationStartedAt",
   "successor",
   "localValidation",
+  "localEvidenceAssessment",
   "phaseDeclaredAt",
 ] as const;
 
@@ -542,6 +544,8 @@ function versionedEvidence(item: Record<string, unknown>): {
   if (item.schemaVersion === 1 && item.localValidation !== undefined)
     throw new Error("localValidation requires schemaVersion 2 or 3.");
   const validation = item.schemaVersion !== 1 ? localValidation(item.localValidation) : undefined;
+  if (validation?.version === 2 && item.schemaVersion !== 3)
+    throw new Error("Durable journal2 requires schema-v3 support.");
   if (item.schemaVersion === 3) {
     if (!("phaseDeclaredAt" in item)) throw new Error("schemaVersion 3 requires phaseDeclaredAt.");
     timestamp(item.phaseDeclaredAt, "kanban.json.phaseDeclaredAt");
@@ -660,6 +664,9 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
       ? { phaseDeclaredAt: timestamp(item.phaseDeclaredAt, "kanban.json.phaseDeclaredAt") }
       : {}),
     ...(validation === undefined ? {} : { localValidation: validation }),
+    ...(item.localEvidenceAssessment === undefined
+      ? {}
+      : { localEvidenceAssessment: localEvidenceAssessment(item.localEvidenceAssessment) }),
     modeType: nullableString(item.modeType, "kanban.json.modeType"),
     autonomyLevel: nullableString(item.autonomyLevel, "kanban.json.autonomyLevel"),
     ownerSession: nullableString(item.ownerSession, "kanban.json.ownerSession"),
@@ -816,7 +823,8 @@ export function parseKanbanJsonContent(content: string | null | undefined): Kanb
 }
 
 export function stringifyKanbanMetadata(metadata: KanbanMetadata): string {
-  return `${JSON.stringify(validateKanbanMetadata(metadata), null, 2)}\n`;
+  const { localEvidenceAssessment: _projection, ...canonical } = validateKanbanMetadata(metadata);
+  return `${JSON.stringify(canonical, null, 2)}\n`;
 }
 
 export function kanbanMetadataFromTask(

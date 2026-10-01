@@ -11,6 +11,10 @@ use std::path::Path;
 pub trait TaskRead {
     /// UTF-8 content; unavailable (including read/decode failure) is None.
     fn read_text(&self, path: &Path) -> Option<String>;
+    /// Optional read-only app-helper result. No publication policy in the scanner.
+    fn local_evidence_assessment(&self, _task: &Path) -> Option<serde_json::Value> {
+        None
+    }
 }
 
 pub fn read_task_status(
@@ -60,6 +64,13 @@ pub fn read_task_kanban_metadata(
 ) -> Option<KanbanMetadata> {
     let content = reader.read_text(&task_path.join("kanban.json"))?;
     let mut metadata = parse_kanban_metadata(&content);
+    if metadata
+        .local_validation
+        .as_ref()
+        .is_some_and(|v| v.version == 2)
+    {
+        metadata.local_evidence_assessment = reader.local_evidence_assessment(task_path);
+    }
     if !metadata
         .repositories
         .iter()

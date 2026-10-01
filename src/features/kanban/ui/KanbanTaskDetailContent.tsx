@@ -470,6 +470,7 @@ export function KanbanTaskDetailContent({
               <button
                 type="button"
                 className="secondary-button compact-button active-toggle"
+                aria-label="Resume task run"
                 title={traceability.reason ?? "Start a replacement Pi RPC session for this run."}
                 onClick={() => void onResumeDispatcher?.(task)}
               >

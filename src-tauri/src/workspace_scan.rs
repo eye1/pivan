@@ -8,6 +8,14 @@ impl TaskRead for FsWorkspaceCatalog {
     fn read_text(&self, path: &Path) -> Option<String> {
         fs::read_to_string(path).ok()
     }
+    fn local_evidence_assessment(&self, task: &Path) -> Option<serde_json::Value> {
+        let workspace = task.parent()?.parent()?.parent()?;
+        crate::app_operations::call(
+            workspace,
+            crate::app_operations::Operation::AssessTaskEvidence(task),
+        )
+        .ok()
+    }
 }
 impl WorkspaceCatalog for FsWorkspaceCatalog {
     fn path_exists(&self, path: &Path) -> bool {
