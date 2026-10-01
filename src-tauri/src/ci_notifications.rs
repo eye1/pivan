@@ -378,7 +378,6 @@ fn deliver<R: Runtime>(
                     successor_request_id: None,
                     task_start_claim: None,
                     notification_only: true,
-                    recovery_grant: None,
                 },
                 Some(PiRpcShellContextInput {
                     task_path: Some(candidate.task.clone()),

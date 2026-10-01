@@ -66,6 +66,13 @@ not a historical profile made eligible by a narrative success marker.
 | Checkpoint        | v3 `declare_phase`, current-writer/digest checks and incomplete-pair recovery; old metadata codecs                 | schema1/2 executable checkpoint branch, `PHASE_DEFAULTS`, `validate_declaration`, raw worker tuples, phase-as-first-start and Done/index mutation                          |
 | Rehearsal         | `task_evidence_rpc_driver` for real fresh Start/Resume/checks/source closure; current completion/successor fixture | `task_recovery_rpc_driver`, old recovery launch mode and native-check/legacy-repair/pending-CI completion emulation                                                        |
 
+The schema1-only hosted-CI `ci_recovery` engine is also removed: native grant/seal,
+ledger writer, private automatic Resume, observer execution and non-informational
+machine-prompt lane. `pivan-domain::ci_recovery` retains bounded ledger/episode/
+revocation codecs only. Structured CI observation, shared effective coverage and
+informational notifications remain; no old receipt creates new launch authority.
+See [hosted CI history](hosted-ci-recovery.md).
+
 The removal inventory is source ownership, not permission to delete live task
 state, retained artifacts, aliases before evidence consumption, physical
 worktrees or operator-installed runtime. Historical logs/receipts remain truthful

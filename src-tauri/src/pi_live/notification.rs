@@ -125,29 +125,8 @@ pub(crate) fn request(
 pub(crate) fn request_guarded(
     state: &RpcGlobalState,
     session: &str,
-    command: Value,
-    verify: impl FnOnce(&mut super::PiRpcSessionHandle) -> Result<(), String>,
-) -> Result<Value, String> {
-    request_guarded_mode(state, session, command, verify, true)
-}
-
-/// Only the separately admitted native hosted-recovery owner uses this lane.
-/// No operator-message provenance is minted; existing execution authority applies.
-pub(crate) fn request_recovery_guarded(
-    state: &RpcGlobalState,
-    session: &str,
-    command: Value,
-    verify: impl FnOnce(&mut super::PiRpcSessionHandle) -> Result<(), String>,
-) -> Result<Value, String> {
-    request_guarded_mode(state, session, command, verify, false)
-}
-
-fn request_guarded_mode(
-    state: &RpcGlobalState,
-    session: &str,
     mut command: Value,
     verify: impl FnOnce(&mut super::PiRpcSessionHandle) -> Result<(), String>,
-    information_only: bool,
 ) -> Result<Value, String> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let id = format!(
@@ -163,7 +142,7 @@ fn request_guarded_mode(
             .get_mut(session)
             .ok_or("Notification recipient disconnected")?;
         verify(handle)?;
-        if information_only && command.get("type").and_then(Value::as_str) == Some("prompt") {
+        if command.get("type").and_then(Value::as_str) == Some("prompt") {
             handle.notification.pending_notification =
                 Some((id.clone(), handle.notification.sequence.wrapping_add(1)));
         }

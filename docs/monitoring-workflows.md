@@ -52,15 +52,14 @@ dependency. Harness divergence remains the existing Git-owned indicator, not CI 
   suppression and immediate hiding on recovery. Remote failure remains independent.
   Only explicit repair gestures navigate/open confirmation; snapshots never navigate.
 
-## Effective hosted CI and native recovery (T1058)
+## Effective hosted CI and historical recovery
 
-The shared observer/terminal policy projects proven superseding runs or attempts
-without deleting raw failures or treating pending as success. Native recovery
-consumes matching raw/effective snapshots under a separately captured original
-execution grant, durable budget and exclusive worker admission. Monitoring and
-informational notifications do not grant repair or finalization authority. See
-[effective hosted CI and bounded native recovery](hosted-ci-recovery.md) for
-coverage, lifecycle, refusal and compatibility contracts.
+The shared observer/delivery policy projects proven superseding runs or attempts
+without deleting raw failures or treating pending as success. T1110 removes the
+schema1-only automatic native recovery engine; its retained artifacts are read-only.
+Monitoring and informational notifications cannot launch repair, rewrite work phase
+or authorize finalization. See [effective hosted CI and historical recovery](hosted-ci-recovery.md)
+for coverage and compatibility contracts.
 
 ## Remote failure notifications (T1041)
 

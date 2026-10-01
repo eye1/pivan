@@ -933,17 +933,17 @@ T0987 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-application/src/task_authority/mod.rs`, `../crates/pivan-application/src/task_authority/publication.rs`, `../crates/pivan-application/src/task_authority/ready.rs`.
 - `../crates/pivan-application/src/task_authority/start.rs`, `../crates/pivan-application/src/task_authority/successor.rs`, `../crates/pivan-application/src/task_authority/tests.rs`.
 
-## Hosted-CI recovery ownership (T1058)
+## Hosted CI and historical recovery ownership
 
 The packaged pure `remote_ci_evidence.py` owns effective provider coverage for
-observer and terminal projection. Native `ci_recovery` owns captured execution
-provenance, durable stop/episode receipts, canonical-snapshot validation, shared
-startup exclusion, exact-history resumption and correlated machine delivery.
-`pivan-domain::ci_recovery` owns pure eligibility/budget and preserved metadata
-projection; its store is an outer adapter. `ci_notifications` retains its separate
-informational-only grant. No observer, frontend event or task Boolean can issue a
-recovery grant. See [hosted recovery](hosted-ci-recovery.md) and the exact ownership
-inventory for persistence, revocation, compatibility and exceptional-flow proof.
+observer and shared delivery assessment. T1110 removes the schema1-only native
+`ci_recovery` grant/seal/episode writer, private automatic Resume and machine-prompt
+lane rather than retaining its label/phase-based execution. The domain module now
+owns only bounded strict historical ledger/episode/revocation codecs, with no
+admission or metadata projection. `ci_notifications` retains its independent
+informational-only path; ordinary native Start, explicit continuation and approved
+successors retain their existing safety boundaries. See [hosted CI history](hosted-ci-recovery.md)
+and the exact ownership inventory. No installed artifacts or live worker are migrated.
 
 ## CI monitoring, local history and retention (T0988)
 

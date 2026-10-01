@@ -683,7 +683,6 @@ pub(crate) fn start_remote_ci_monitor_scheduler(
                 let cancelled = cancelled.clone();
                 // Keep notification IO off the established monitor cadence; the durable lock coalesces overlap.
                 tauri::async_runtime::spawn_blocking(move || {
-                    crate::ci_recovery::observe(&app, &cancelled, &snapshot);
                     crate::ci_notifications::observe(&app, &cancelled, &snapshot)
                 });
             }
@@ -764,7 +763,6 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
             successor_request_id: authority.successor_request_id.as_deref(),
             task_start_claim: authority.task_start_claim.as_ref(),
             notification_only: false,
-            recovery_grant: None,
         },
         session_context,
         app,

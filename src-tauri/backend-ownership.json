@@ -2,21 +2,9 @@
   "schemaVersion": 1,
   "owners": [
     {
-      "capability": "hosted-ci-recovery",
-      "layer": "outer",
-      "role": "Fresh native execution grants, sealed CI-only stops, durable bounded episodes and exact-history recovery admission; not notification consent.",
-      "paths": ["src/ci_recovery.rs", "src/ci_recovery/storage.rs"]
-    },
-    {
-      "capability": "hosted-ci-recovery",
-      "layer": "test",
-      "role": "Disposable native grant, source, ledger and raw RPC recovery/refusal evidence.",
-      "paths": ["src/ci_recovery/tests.rs"]
-    },
-    {
       "capability": "ci_recovery",
       "layer": "domain",
-      "role": "Pure hosted-recovery episode limits, admission gates and metadata projection; no launch effects.",
+      "role": "Strict bounded historical hosted-recovery ledger, episode and revocation codecs; no admission, writer, projection or execution authority.",
       "paths": ["crates/pivan-domain/src/ci_recovery.rs"]
     },
     {
@@ -558,14 +546,6 @@
     }
   ],
   "nativeOpsEdges": {
-    "src/ci_recovery.rs": {
-      "pi_rpc_ops": "Reuse exact-file RPC lifetime under a private verified recovery grant.",
-      "session_id_ops": "Publish background session facts without navigation.",
-      "workspace_ops": "Recheck selected canonical workspace before recovery effects."
-    },
-    "src/ci_recovery/storage.rs": {
-      "pi_rpc_ops": "Resolve the existing app-owned durable storage root."
-    },
     "src/ci_notifications.rs": {
       "pi_rpc_ops": "Reuse correlated RPC and exact-file notification startup with resource admission and without task authority.",
       "session_id_ops": "Allocate a native recipient identifier, never select UI.",
@@ -654,60 +634,10 @@
     }
   },
   "capabilityEdges": {
-    "src/ci_recovery.rs": {
-      "crates/pivan-domain/src/ci_recovery.rs": {
-        "owner": "domain:ci_recovery",
-        "reason": "Pure episode, gate and preserved-state decisions."
-      },
-      "crates/pivan-domain/src/git_inspection.rs": {
-        "owner": "domain:git_inspection",
-        "reason": "Normalize source GitHub origin identity before binding provider failure to a managed task worktree."
-      },
+    "crates/pivan-domain/src/ci_recovery.rs": {
       "crates/pivan-domain/src/ci_notification.rs": {
         "owner": "domain:ci_notification",
-        "reason": "Reuse provider failure identity only, never informational consent or wording."
-      },
-      "crates/pivan-domain/src/remote_ci.rs": {
-        "owner": "domain:remote_ci",
-        "reason": "Consume fresh shared-helper evidence on the existing native cadence."
-      },
-      "src/ci_notifications.rs": {
-        "owner": "outer:ci-notifications",
-        "reason": "Reuse bounded provider/history observations and quiet-state confirmation, not notification delivery authority."
-      },
-      "src/pi_rpc_ops.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Exact-history native startup under a private recovery grant and process lifetime ownership."
-      },
-      "src/pi_live/notification.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Separate guarded machine RPC acceptance without operator-message or notification-only authority."
-      },
-      "src/session_id_ops.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Register background session identity without selecting UI."
-      },
-      "src/workspace_ops.rs": {
-        "owner": "outer:workspace",
-        "reason": "Fresh selected-workspace identity before asynchronous effects."
-      },
-      "src/task_successor.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Reuse canonical directory identity, not successor launch consent."
-      },
-      "src/task_resource_fence.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Task writer and resource exclusion around native recovery persistence."
-      },
-      "src/kanban_start.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Share exclusive startup ownership with manual Start and Resume."
-      }
-    },
-    "src/ci_recovery/storage.rs": {
-      "src/pi_rpc_ops.rs": {
-        "owner": "outer:pi-live",
-        "reason": "Resolve existing app-owned support root for durable native receipts."
+        "reason": "Decode original failure identities in historical recovery ledgers; no notification or execution grant."
       }
     },
     "crates/pivan-domain/src/ci_notification.rs": {
@@ -1347,10 +1277,6 @@
       }
     },
     "src/pi_rpc_ops.rs": {
-      "src/ci_recovery.rs": {
-        "owner": "outer:hosted-ci-recovery",
-        "reason": "Validate private exact-history recovery grants and reject competing recovered workers."
-      },
       "src/task_retention_ops.rs": {
         "owner": "outer:ci-maintenance",
         "reason": "Request reevaluation after session resource lease drops; surviving processes and other participants remain protected."
@@ -1585,10 +1511,6 @@
       }
     },
     "src/task_start.rs": {
-      "src/ci_recovery.rs": {
-        "owner": "outer:hosted-ci-recovery",
-        "reason": "Capture fresh native execution authority and seal eligible original-worker CI stops at settlement."
-      },
       "crates/pivan-application/src/task_authority/start.rs": {
         "owner": "application:task_authority",
         "reason": "Native adapter implements/delegates the task_authority use-case contract; effects remain outer."
@@ -1699,10 +1621,6 @@
       }
     },
     "src/transport.rs": {
-      "src/ci_recovery.rs": {
-        "owner": "outer:hosted-ci-recovery",
-        "reason": "Compose existing remote snapshots with separately admitted native recovery; no second poller."
-      },
       "src/ci_notifications.rs": {
         "owner": "outer:ci-notifications",
         "reason": "Compose observed CI and explicit user readiness into notification-only delivery."

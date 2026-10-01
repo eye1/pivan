@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Deterministic Pi 0.85.1 transport for isolated live/history error smoke.
 
-No provider calls, credentials or normalized GUI events. The explicit ci-stop
-mode invokes the canonical transition only for its disposable task; other modes
-do not write tasks. Prepare a new scratch root with its bin/pi and HOME, then send
+No provider calls, credentials, normalized GUI events or task mutations.
+Prepare a new scratch root with its bin/pi and HOME, then send
 quota/auth/retry.
 Create ROOT/release-retry to permit recovery. lifecycle additionally streams text
 and tool facts; hold waits for abort. Active prompts are rejected with correlation.
@@ -98,14 +97,7 @@ def rpc():
             emit({"type": "tool_execution_start", "toolCallId": "fixture-tool", "toolName": "bash", "args": {"command": "fixture-only; no subprocess"}})
             emit({"type": "tool_execution_update", "toolCallId": "fixture-tool", "toolName": "bash", "args": {}, "partialResult": {"content": [{"type": "text", "text": "streamed fixture output"}]}})
             emit({"type": "tool_execution_end", "toolCallId": "fixture-tool", "toolName": "bash", "isError": False, "result": {"content": [{"type": "text", "text": "fixture complete"}]}})
-        if message == "ci-stop":
-            task = Path(os.environ["PIVAN_CI_RECOVERY_FIXTURE_TASK"])
-            import subprocess
-            transition = Path(__file__).resolve().parents[2] / "tools/pivan-harness/runtime/agent/kanban_transition.py"
-            subprocess.run([sys.executable, str(transition), str(task / "kanban.json"),
-                            "--phase", "ci-failed", "--next-action", "Await separately admitted native hosted recovery",
-                            "--evidence", "Current hosted CI failed"], check=True, stdout=sys.stderr)
-        if message == "ci-stop" or message.startswith(("Remote CI failure notification", "Native hosted-CI recovery")):
+        if message.startswith("Remote CI failure notification"):
             attempt = assistant()
             emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
             state["active"] = False
@@ -151,15 +143,6 @@ def rpc():
             state["name"] = request["name"]
             persist({"type": "session_info", "name": state["name"]})
         elif kind == "get_state":
-            if (root / "probe-recovery-writer").exists():
-                sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/pivan-harness/runtime/agent"))
-                from task_state_io import task_writer
-                try:
-                    with task_writer(Path(os.environ["PIVAN_CI_RECOVERY_FIXTURE_TASK"])):
-                        result = "acquired"
-                except ValueError as error:
-                    result = str(error)
-                (root / "recovery-writer-result").write_text(result)
             data = {"sessionName": state["name"], "sessionFile": str(session), "sessionId": session_id, "isStreaming": state["active"], "isCompacting": False, "pendingMessageCount": 0, "model": model, "thinkingLevel": "medium", "messageCount": 1}
         elif kind == "get_available_models":
             data = {"models": [model]}

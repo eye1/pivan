@@ -169,6 +169,22 @@ def test_native_callers_cannot_bypass_app_contract():
     assert re.search(r'command\s*\.arg\("app"\)', (source / "app_operations.rs").read_text())
 
 
+def test_historical_hosted_recovery_cannot_be_enrolled_or_invoked():
+    source = PACKAGE.parents[1] / 'src-tauri/src'
+    assert not (PACKAGE / 'runtime/hosted-ci-recovery-protocol.json').exists()
+    assert not (source / 'ci_recovery.rs').exists()
+    assert not (source / 'ci_recovery').exists()
+    for relative in ('task_start.rs', 'pi_rpc_ops.rs', 'transport.rs', 'pi_live/notification.rs'):
+        code = (source / relative).read_text()
+        for retired in ('crate::ci_recovery::', 'recovery_grant', 'seal_hosted', 'resume_hosted', 'request_recovery_guarded'):
+            assert retired not in code, (relative, retired)
+    driver = (source.parent / 'test-fixtures/pi_error_rpc_driver.py').read_text()
+    assert 'PIVAN_CI_RECOVERY_FIXTURE_TASK' not in driver and '"ci-stop"' not in driver
+    # Current remote evidence still reaches informational-only notification.
+    assert 'crate::ci_notifications::observe' in (source / 'transport.rs').read_text()
+    assert 'pending_notification =' in (source / 'pi_live/notification.rs').read_text()
+
+
 def test_ready_digest_shared_with_legacy_verifier_and_read_only(tmp_path):
     root = workspace(tmp_path)
     fixture = fixture_module("agent/test_rh_task_ready.py")
