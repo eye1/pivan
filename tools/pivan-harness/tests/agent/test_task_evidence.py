@@ -324,6 +324,20 @@ def test_current_report_revision_and_optimistic_concurrent_writes(fixture):
     assert len(json.loads((folder / "kanban.json").read_text())["localValidation"]["observations"]) == 1
 
 
+def test_durable_assessment_refuses_legacy_profile_claim(fixture):
+    folder, _, _ = fixture
+    assert run(fixture, "final-validation").returncode == 0
+    assert run(fixture, "smoke").returncode == 0
+    data = json.loads((folder / "kanban.json").read_text())
+    data["schemaVersion"] = 2
+    (folder / "kanban.json").write_text(json.dumps(data))
+    result = invoke(folder, "assess", "--json")
+    assert result.returncode == 2 and "schema-v3" in result.stderr
+    from local_validation import delivery_reasons
+    with pytest.raises(ValueError, match="schema-v3"):
+        delivery_reasons(data, folder)
+
+
 def test_public_task_check_adapter_uses_scripts_and_help_remains_available(fixture):
     folder, _, _ = fixture
     assert run(fixture, "focused").returncode == 0  # Explicit journal2 writer activation.

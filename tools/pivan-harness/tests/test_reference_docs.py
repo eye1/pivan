@@ -55,7 +55,8 @@ def test_offline_docs_without_workspace_or_external_tools(installed, tmp_path, s
         "if": {"properties": {"schemaVersion": {"const": 3}}},
         "then": {"required": ["phaseDeclaredAt"], "properties": {"substate": {
             "enum": ["Ready", "Working", "Blocked", "Needs operator", "Complete"]}}},
-        "else": {"not": {"required": ["phaseDeclaredAt"]}},
+        "else": {"not": {"required": ["phaseDeclaredAt"]}, "properties": {
+            "localValidation": {"properties": {"version": {"const": 1}}}}},
     }]
 
 

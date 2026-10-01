@@ -66,6 +66,8 @@ def assess(metadata, task, *, inspect_source=True, scope="publication", pr_metad
         return {"version": 1, "blocked": bool(reasons), "purposes": [],
                 "reasons": [{"code": "legacy-evidence", "message": r} for r in reasons],
                 "summary": "Legacy local evidence: " + ("; ".join(reasons) or "applicable; remaining gates still require verification")}
+    if metadata.get("schemaVersion") != 3:
+        raise ValueError("Durable journal2 assessment requires schema-v3 metadata")
     definitions = {r["id"]: r for r in journal["requirements"]}
     # Initial incomplete and terminal fact are one execution, not two diagnostics.
     executions = {o["executionId"]: o for o in journal["observations"]}
