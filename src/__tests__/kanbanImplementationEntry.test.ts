@@ -88,7 +88,15 @@ describe("Implementation entry recording", () => {
   );
 
   it("records actual one-click running entry, not preflight, and retains the first entry across retries", () => {
-    let content = JSON.stringify(makeKanbanMetadata({ currentLane: "Intake" }));
+    let content = JSON.stringify(
+      makeKanbanMetadata({
+        currentLane: "Intake",
+        substate: "Ready",
+        schemaVersion: 3,
+        phaseDeclaredAt: null,
+        localValidation: { version: 2, legacyFailure: null, requirements: [], observations: [] },
+      }),
+    );
     for (const state of ["queued", "preflight", "starting"] as const) {
       content = update(content, state, "2026-07-01T09:00:00Z");
       expect(parseKanbanJsonContent(content)?.transitions).toEqual([]);
@@ -98,7 +106,7 @@ describe("Implementation entry recording", () => {
     expect(first).toMatchObject({
       at: "2026-07-21T10:00:00Z",
       phase: "implementation",
-      fromLane: "Coding",
+      fromLane: "Intake",
       toLane: "Coding",
     });
     content = update(content, "running", "2026-07-21T10:15:00Z");
@@ -106,7 +114,8 @@ describe("Implementation entry recording", () => {
     content = update(content, "failed", "2026-07-21T10:30:00Z");
     content = update(content, "running", "2026-07-21T11:00:00Z", "run-2");
     const metadata = parseKanbanJsonContent(content)!;
-    expect(metadata.transitions).toHaveLength(2);
+    expect(metadata.transitions).toHaveLength(1);
+    expect(metadata.phaseDeclaredAt).toBe("2026-07-21T10:00:00Z");
     expect(metadata.transitions[0]).toEqual(first);
     expect(metadata.implementationStartedAt).toBe("2026-07-21T10:00:00Z");
     const model = deriveKanbanVelocity(

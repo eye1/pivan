@@ -1,6 +1,11 @@
-//! Hosted-CI recovery admission is distinct from delivery and notification consent.
+//! Read-only codecs for retained hosted-ci-recovery-v1 artifacts.
+//!
+//! These records describe the removed schema1 execution engine. There is no
+//! admission, budget renewal, metadata projection, writer or launch capability.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -19,201 +24,135 @@ pub struct Attempt {
     pub outcome: String,
 }
 
-impl Episode {
-    pub fn within_deadline(&self, now: i64) -> bool {
-        now.checked_sub(self.started_at)
-            .is_some_and(|elapsed| (0..3600).contains(&elapsed))
-    }
-    pub fn admit(
-        &mut self,
-        now: i64,
-        fingerprint: &str,
-        condition: &str,
-        diagnosis: &str,
-    ) -> Result<(), String> {
-        if !self.within_deadline(now) || self.attempts.len() >= 3 {
-            return Err("Hosted recovery episode budget exhausted; no automatic replay".into());
-        }
-        if [fingerprint, condition, diagnosis]
-            .iter()
-            .any(|v| v.trim().is_empty() || v.len() > 4096)
-        {
-            return Err(
-                "Recovery requires bounded diagnosis, fingerprint and changed condition".into(),
-            );
-        }
-        if self
-            .attempts
-            .iter()
-            .any(|a| a.fingerprint == fingerprint && a.condition == condition)
-        {
-            return Err("Hosted recovery made no progress for this fingerprint/condition".into());
-        }
-        if self
-            .attempts
-            .last()
-            .is_some_and(|a| !matches!(a.outcome.as_str(), "accepted" | "rejected"))
-        {
-            return Err(
-                "Previous recovery claim is incomplete/uncertain; inspect retained evidence".into(),
-            );
-        }
-        self.attempts.push(Attempt {
-            fingerprint: fingerprint.into(),
-            condition: condition.into(),
-            diagnosis: diagnosis.into(),
-            claimed_at: now,
-            outcome: "claimed".into(),
-        });
-        Ok(())
-    }
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HistoricalAuthority {
+    pub workspace: PathBuf,
+    pub workspace_identity: String,
+    pub task: String,
+    pub task_identity: String,
+    pub run: String,
+    pub rpc: String,
+    pub history: String,
+    pub policy: Value,
+    pub packet: String,
 }
 
-pub fn authority(metadata: &Value) -> Value {
-    let fields = [
-        "schemaVersion",
-        "modeType",
-        "autonomyLevel",
-        "ownerSession",
-        "allowedActions",
-        "forbiddenActions",
-        "stopConditions",
-        "hitlGates",
-        "timeBudget",
-    ];
-    Value::Object(
-        fields
-            .into_iter()
-            .map(|key| (key.into(), metadata[key].clone()))
-            .collect(),
-    )
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HistoricalStop {
+    pub authority: HistoricalAuthority,
+    pub metadata: Value,
+    pub checklist: String,
+    pub sources: BTreeMap<String, String>,
+    pub failures: Vec<crate::ci_notification::Failure>,
+    pub episode: Episode,
+    pub request: String,
+    pub state: String,
+    pub history_digest: Option<String>,
+    pub session_id: Option<String>,
+    pub session_name: Option<String>,
+    pub owner_pid: u32,
+    #[serde(default)]
+    pub evidence: Vec<Value>,
 }
 
-/// Conservative admission: never interpret prose as a waiver of a saved gate.
-pub fn validate(metadata: &Value, status: &str) -> Result<(), String> {
-    if metadata["schemaVersion"] != 1
-        || metadata["modeType"] != "Dispatcher-managed"
-        || metadata["autonomyLevel"] != "A3"
-        || status != "🟡 In progress"
-    {
-        return Err("Hosted recovery requires an unfinished originally authorized A3 task".into());
-    }
-    let scheduler = &metadata["scheduler"];
-    for key in ["pauseRequested", "stopRequested"] {
-        if !scheduler[key].is_null() && scheduler[key] != false {
-            return Err("Explicit Stop/Pause fences hosted recovery".into());
-        }
-    }
-    if !matches!(scheduler["runState"].as_str(), Some("running" | "failed"))
-        || (scheduler["runState"] == "failed"
-            && (metadata["substate"] != "CI failed" || metadata["currentLane"] != "Review/PR"))
-    {
-        return Err("Only a native-recorded hosted-CI stop is eligible".into());
-    }
-    if metadata["hitlGates"]
-        .as_object()
-        .is_none_or(|gates| gates.values().any(|gate| gate != false))
-        || metadata["allowedActions"]
-            .as_array()
-            .is_none_or(|items| !items.is_empty())
-        || metadata["forbiddenActions"]
-            .as_array()
-            .is_none_or(|items| !items.is_empty())
-        || metadata["stopConditions"]
-            .as_array()
-            .is_none_or(|items| !items.is_empty())
-        || !metadata["timeBudget"].is_null()
-    {
-        return Err("Saved human/action/deadline policy requires explicit recovery routing".into());
-    }
-    if metadata["guardrails"].as_array().is_none_or(|items| {
-        items.iter().any(|g| {
-            matches!(
-                g["status"].as_str(),
-                Some("failed" | "needs-operator" | "blocked")
-            )
-        })
-    }) {
-        return Err("Independent guardrail remains blocking".into());
-    }
-    Ok(())
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct HistoricalRevocation {
+    pub revoked: bool,
 }
 
-pub fn resume_metadata(
-    metadata: &Value,
-    rpc: &str,
-    at: &str,
-    receipt: &str,
-) -> Result<Value, String> {
-    let mut result = metadata.clone();
-    let history = result["historicalExecutionEvidence"]
-        .as_array_mut()
-        .ok_or("Missing historical evidence")?;
-    for field in [
-        "handoffEvidence",
-        "handoffNextAction",
-        "handoffResumePrompt",
-        "pushback",
-        "scheduler",
-    ] {
-        history.push(serde_json::json!({"field":field,"value":metadata[field],"reason":"Native bounded hosted-CI recovery; prior stop remains evidence"}));
+pub fn parse_historical_ledger(bytes: &[u8]) -> Result<BTreeMap<String, HistoricalStop>, String> {
+    if bytes.len() > 8 * 1024 * 1024 {
+        return Err("Historical recovery ledger exceeds retained 8 MiB budget".into());
     }
-    result["transitions"].as_array_mut().ok_or("Missing transitions")?.push(serde_json::json!({
-        "at":at,"phase":"implementation","fromLane":metadata["currentLane"],"toLane":"Coding",
-        "reason":"Native hosted-CI recovery admitted","evidence":receipt,"nextAction":"Diagnose within retained episode budget; local validation/smoke and ordinary delivery gates remain"
-    }));
-    result["currentLane"] = serde_json::json!("Coding");
-    result["substate"] = serde_json::json!("Running");
-    result["scheduler"]["runState"] = serde_json::json!("running");
-    result["scheduler"]["piSession"] = serde_json::json!(rpc);
-    result["scheduler"]["lastOutcome"] =
-        serde_json::json!("Native bounded hosted-CI recovery admitted; not a delivery pass");
-    result["scheduler"]["stopReason"] = Value::Null;
-    result["handoffEvidence"] = serde_json::json!(receipt);
-    result["handoffNextAction"] = serde_json::json!("Continue the original task within native recovery budget; required checks still gate delivery");
-    result["handoffResumePrompt"] = Value::Null;
-    result["pushback"] = Value::Null;
-    result["lastUpdated"] = serde_json::json!(at);
-    Ok(result)
+    let records: BTreeMap<String, HistoricalStop> = serde_json::from_slice(bytes)
+        .map_err(|e| format!("Historical recovery ledger invalid: {e}"))?;
+    if records.len() > 256 {
+        return Err("Historical recovery ledger exceeds retained record budget".into());
+    }
+    Ok(records)
+}
+
+pub fn parse_historical_revocation(bytes: &[u8]) -> Result<HistoricalRevocation, String> {
+    if bytes.len() > 1024 {
+        return Err("Historical revocation exceeds budget".into());
+    }
+    serde_json::from_slice(bytes).map_err(|e| format!("Historical revocation invalid: {e}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn stop(state: &str) -> Value {
+        serde_json::json!({
+            "authority":{"workspace":"/retained/ws","workspaceIdentity":"1:2",
+                "task":"/retained/task","taskIdentity":"1:3","run":"old-run",
+                "rpc":"old-rpc","history":"/expired/history.jsonl","policy":{"schemaVersion":1},"packet":"old-digest"},
+            "metadata":{"schemaVersion":1,"currentLane":"Review/PR","substate":"CI failed",
+                "scheduler":{"runState":"failed"}},
+            "checklist":"## Status: 🟡 In progress","sources":{"repo":"expired-source-proof"},
+            "failures":[],"episode":{"startedAt":100,"attempts":[{"fingerprint":"run/1",
+                "condition":"old-sha","diagnosis":"retained failure","claimedAt":101,"outcome":state}]},
+            "request":"old-request","state":state,"historyDigest":null,"sessionId":"old-session",
+            "sessionName":"Original work","ownerPid":42,"evidence":[{"unavailable":"expired-log"}]
+        })
+    }
+
     #[test]
-    fn episode_survives_serialization_and_never_resets_or_replays_uncertainty() {
-        let mut e = Episode {
-            started_at: 100,
-            attempts: vec![],
-        };
-        e.admit(101, "run/1", "sha1", "Inspect first current failure")
-            .unwrap();
-        let bytes = serde_json::to_vec(&e).unwrap();
-        let mut restored: Episode = serde_json::from_slice(&bytes).unwrap();
-        assert!(restored
-            .admit(102, "run/2", "sha2", "Changed source")
-            .is_err());
-        restored.attempts[0].outcome = "accepted".into();
-        assert!(restored
-            .admit(102, "run/1", "sha1", "Renamed diagnosis")
-            .is_err());
-        restored
-            .admit(102, "run/2", "sha2", "Changed source")
-            .unwrap();
-        restored.attempts[1].outcome = "accepted".into();
-        restored
-            .admit(103, "run/3", "sha3", "Changed source")
-            .unwrap();
-        restored.attempts[2].outcome = "accepted".into();
-        assert!(restored
-            .admit(104, "run/4", "sha4", "Changed source")
-            .is_err());
-        assert!(e.admit(3700, "run/2", "sha2", "Changed source").is_err());
-        assert!(e.admit(99, "run/2", "sha2", "Clock reversal").is_err());
-        e.started_at = i64::MIN;
-        assert!(!e.within_deadline(i64::MAX));
-        assert!(e
-            .admit(i64::MAX, "run/2", "sha2", "Corrupt retained time")
-            .is_err());
+    fn all_retained_outcomes_roundtrip_without_projecting_or_reopening_tasks() {
+        for state in [
+            "queued",
+            "claimed",
+            "committing",
+            "accepted",
+            "rejected",
+            "uncertain",
+            "revoked",
+        ] {
+            let original = serde_json::json!({"/expired/history.jsonl":stop(state)});
+            let bytes = serde_json::to_vec(&original).unwrap();
+            let records = parse_historical_ledger(&bytes).unwrap();
+            assert_eq!(serde_json::to_value(records).unwrap(), original);
+            assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap(), original);
+        }
+    }
+
+    #[test]
+    fn missing_old_optional_evidence_is_readable_not_reconstructed() {
+        let mut value = stop("uncertain");
+        value.as_object_mut().unwrap().remove("evidence");
+        let bytes = serde_json::to_vec(&serde_json::json!({"history":value})).unwrap();
+        let records = parse_historical_ledger(&bytes).unwrap();
+        assert!(records["history"].evidence.is_empty());
+        assert_eq!(
+            records["history"].authority.history,
+            "/expired/history.jsonl"
+        );
+    }
+
+    #[test]
+    fn malformed_and_oversized_history_refuses_without_salvaging_authority() {
+        assert!(parse_historical_ledger(b"broken").is_err());
+        assert!(parse_historical_ledger(&vec![b' '; 8 * 1024 * 1024 + 1]).is_err());
+        let mut bad = stop("accepted");
+        bad["newPermission"] = serde_json::json!(true);
+        assert!(parse_historical_ledger(
+            &serde_json::to_vec(&serde_json::json!({"history":bad})).unwrap()
+        )
+        .is_err());
+        let too_many: BTreeMap<_, _> = (0..257).map(|i| (i.to_string(), stop("queued"))).collect();
+        assert!(parse_historical_ledger(&serde_json::to_vec(&too_many).unwrap()).is_err());
+    }
+
+    #[test]
+    fn revocation_remains_a_strict_historical_fact() {
+        let bytes = br#"{"revoked":true}"#;
+        assert!(parse_historical_revocation(bytes).unwrap().revoked);
+        assert!(parse_historical_revocation(br#"{"revoked":"true"}"#).is_err());
+        assert!(parse_historical_revocation(br#"{"revoked":true,"resume":true}"#).is_err());
+        assert!(parse_historical_revocation(&vec![b' '; 1025]).is_err());
     }
 }

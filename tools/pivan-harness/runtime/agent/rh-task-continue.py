@@ -58,8 +58,8 @@ def _route_hint(task):
         f"substate={substate}, runState={run_state}."
     )
     if lane == "Review/PR" and substate == "Validation failed" and run_state == "failed":
-        route = "This is a local validation/check failure; use task-check and supported task-recover, not task-continue."
-    elif lane == "Review/PR" and substate == "Needs operator" and run_state == "needs-operator":
+        route = "Local check failures are script-owned evidence; inspect task-evidence and the installed profile, not task-continue or a replacement worker."
+    elif run_state == "needs-operator":
         route = "Use task-continue only after explicit operator gate resolution in this live conversation; saved HITL gates remain."
     elif run_state == "running":
         route = "The worker is not operator-gated; continue normal checkpoint/update flow."

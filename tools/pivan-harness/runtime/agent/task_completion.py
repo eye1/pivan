@@ -52,6 +52,13 @@ def capture(task):
     return channels
 
 
+def lifecycle_completed(task, metadata):
+    if metadata.get("schemaVersion") == 3:
+        from task_close import completed
+        return completed(task) is not None
+    return False  # Historical scheduler outcomes are readable, not close/launch proof.
+
+
 def proof(task, binding):
     return {"schemaVersion": 1, "taskIdentity": identity(task), "binding": binding}
 

@@ -1,9 +1,9 @@
 # Explicit task phase and checkpoint state
 
-T1108 delivers a coordinated **schema-v3** source contract. Ordinary production
-creation/Start still defaults to the existing legacy profile. T1110 owns adoption
-after the evidence and close slices compose; source delivery does not migrate live
-tasks, upgrade installed channels, approve successors or restart the app.
+Fresh compatible creation/Start uses the coordinated **schema3/journal2** contract.
+Phase, script evidence and durable close compose without a recovery ritual.
+Historical profiles remain readable; source delivery does not migrate live tasks,
+upgrade installed channels, approve successors or restart the app.
 
 ## Independent owners
 
@@ -83,21 +83,19 @@ fabricate bindings. Direct external edits/old writers are outside this guarantee
 
 ## Compatibility and removal boundaries
 
-V3 requires and preserves the existing version-1 `localValidation` journal, including
-exceptions. Every evidence/terminal/retention/source-setup reader treats v2/v3
-compatible evidence alike: changing schema cannot skip a delivery restriction.
-Native check/continuation binding and current source/generation/HITL gates stay in
-force. T1109/T1110 own evidence and closure simplification, not this change.
+Fresh compatible tasks use schema3 with version2 `localValidation` (journal2).
+Historical schema1/2 and journal1 remain readable, including retained exceptions,
+but cannot execute old phase/check/recovery/delivery workflows. Changing a version
+number does not grant current evidence or approval. Existing inputs are never silently
+upgraded; actually in-flight installed workers retain their installed-profile gates.
 
-The v3 declaration branch never selects `PHASE_DEFAULTS` worker tuples or
-non-running-checkpoint recovery instructions. Frontend v3 Start/Resume/settlement
-never applies prose-based `effectiveSchedulerRequest`, tuple lane selection or
-legacy `isRunningPhase` inference. A real first Start initializes phase once;
-Resume/settlement preserves declaration and condition. Generic worker observations
-also preserve authoritative policy/gates and checkpoint explanations instead of
-replaying a stale card snapshot. The tuple/prose adapters remain only for supported
-v1/v2 records. Native `task-recover` refuses v3 bookkeeping requests; native check
-execution and genuine operator continuation remain separately authorized.
+The old `PHASE_DEFAULTS`/tuple worker mutation and prose-based
+`effectiveSchedulerRequest` engines are removed. Phase recording never supplies
+worker settlement or native first-start timing. Actual first Start initializes the
+phase once; Resume/settlement preserve declaration/condition/freshness, policy/gates,
+evidence and checkpoint explanations rather than replaying stale projections.
+Script evidence owns checks, shared delivery assessment owns publication/merge/close,
+and original native provenance separately owns operator continuation and successors.
 
 Legacy outcome-wrapper names (CI failed, validation failed, blocked and operator
 wait) are explanation requests in v3, not new phase/condition/worker declarations.
@@ -115,9 +113,10 @@ is introduced. See [local evidence](task-recovery.md),
 ## Real-path regression smoke
 
 `python3 scripts/smoke_task_phase_separation.py --scratch <task-scratch> --instance <fresh-name>
---port <vite-port> --bridge-port <bridge-port>` owns a disposable predeclared v3
-fixture and real dev app. Only raw Pi transport is replaced. Real Start, public
-read/checkpoint, native failed/successful checks, file watcher and Kanban/Cockpit
+--port <vite-port> --bridge-port <bridge-port>` owns a fresh disposable task with
+absent metadata and a real dev app. Only raw Pi transport is replaced. Actual app
+Start creates the v3/journal2 default; public read/checkpoint, script-owned
+failed/successful checks, file watcher and Kanban/Cockpit
 projection exercise QA/Working → QA/Blocked → Coding repair → QA/reaffirmation →
 transport exit with saved QA. The controller checks exactly one worker, captures
 screenshots, requires source-harness selection plus native-app PID-correlated CLI

@@ -80,36 +80,27 @@ The [schema-v3 task-state contract](task-state.md) separates the explicit phase,
 work condition, declaration freshness, app connection and recorded worker outcome.
 Only first Start initializes phase; v3 Resume/settlement and CI observation preserve
 it. Generic physical facts preserve authoritative policy/gates and checkpoint
-explanations rather than replaying a stale card. Tuple/prose inference remains
-legacy-only. Checkpoints can declare blocked/backward/reaffirmed work without
-worker recovery, but never clear underlying evidence/approval gates. New production
-creation remains legacy until the evidence/close contracts and adoption compose.
+explanations rather than replaying a stale card. Tuple/prose execution engines are
+removed; historical schemas remain readable without new execution authority.
+Checkpoints can declare blocked/backward/reaffirmed work but never clear underlying
+evidence/approval gates. Fresh compatible creation defaults to v3/journal2 after
+integrated native continuation, successor and source-delivery qualification.
 No live migration or installed-channel upgrade is implied.
 
-Legacy running agents use the packaged `checklist update` contract rather than separate
-checklist edits and phase guesses; [schema guidance](../tools/pivan-harness/references/checklist-schema.md#explicit-execution-checkpoints)
-owns inputs, rejected/stale updates and incomplete-pair recovery. Python policy
-is packaged in `kanban_checkpoint_policy.py`; the source transition wrapper uses
-that same declaration matrix. Lifecycle settlement remains a separate verified
-path. [Operator-gated live continuation](task-continuation.md) is a distinct native
-request, never permission inferred from a checkpoint or live-session presence.
-[Local evidence and repair](task-recovery.md) separates schema-v2 validation
-observations from worker execution. Ordinary checks need no advance contract;
-failed checks remain visible while the exact authorized worker can checkpoint and
-repair. Native same-owner reconciliation handles generic legacy local failures
-without Start, waiver or finalization authority. Captured-contract recovery remains
-an explicit v1 compatibility adapter, not the ordinary path. The frontend phase projection in `model/kanbanPhasePolicy.ts` preserves
-historical reading, diagnoses contradictions and never consumes percentages.
+Use packaged `checklist update` or `task-state checkpoint`; [schema guidance](../tools/pivan-harness/references/checklist-schema.md#explicit-execution-checkpoints)
+owns rejected/stale updates and incomplete-pair recovery. Python
+`kanban_checkpoint_policy.py` owns declaration, not worker settlement or first-start
+timing. [Operator-gated continuation](task-continuation.md) requires original native
+consent; phase/condition and current evidence remain unchanged. [Script evidence](task-recovery.md)
+owns checks, and [shared delivery](task-delivery.md) owns publication/merge/close.
+Old native check/recovery and captured-contract execution adapters are removed.
+Historical projection remains readable and never treats percentages as authority.
 
-Same-run generic running writes retain a valid intermediate phase; fresh Start
-and settled outcomes retain lifecycle precedence. Explicit acknowledged Resume
-uses a separate internal builder intent: the saved Coding, QA, Review/PR or
-Integrate lane from canonical metadata survives, while its lifecycle substate
-becomes Running. Review/PR + Running means a resumed session in review, not an
-open PR, merge permission or completion. This does not change packaged checkpoint
-presets, native eligibility or settlement routing. Native Start/Resume
-writes compare the content they read before replacing it, so a newer checkpoint
-is a conflict, not a stale overwrite. Task-directory writer leases coordinate
+Explicit acknowledged Resume preserves the saved phase, condition, declaration
+freshness, evidence and selected gates while native ownership changes. Physical
+success/failure cannot rewrite phase or claim Done; durable close is separate from
+worker settlement and native acknowledgment. Native Start/Resume writes compare
+read content before replacement, so a newer checkpoint is a conflict, not an overwrite. Task-directory writer leases coordinate
 supported native and packaged writers, independently of retention admission;
 older/external edits are outside the guarantee. No new navigation, consent,
 worker-launch or finalization authority is added.

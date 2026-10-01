@@ -37,24 +37,6 @@ pub(crate) async fn task_start_operation(
     tauri::async_runtime::spawn_blocking(move || {
         let workspace = crate::workspace_ops::current_workspace_root()?;
         let mut authority = channel.lock().map_err(|e| e.to_string())?;
-        if operation == "claim" && authority.has_check_request(&request_id) {
-            let job = match authority.begin_check(&workspace, &request_id) {
-                Ok(job) => job,
-                Err(message) => return Ok(json!({"status":"rejected","message":message})),
-            };
-            // Check execution never holds the channel/task writer lock. Stop,
-            // reassignment and metadata writers remain effective while it runs.
-            drop(authority);
-            tauri::async_runtime::spawn_blocking(move || {
-                let execution = job.execute();
-                let result = channel.lock().map_err(|e| e.to_string())
-                    .and_then(|mut authority| authority.finish_check(job, execution));
-                if result.is_err() {
-                    eprintln!("Native required-check settlement incomplete; inspect retained outcome and task writer fence");
-                }
-            });
-            return Ok(json!({"status":"checking","requestId":request_id}));
-        }
         authority.operation(
             &workspace,
             &operation,

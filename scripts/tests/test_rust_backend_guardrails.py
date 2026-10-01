@@ -65,7 +65,10 @@ class WorkspaceCoverageTests(unittest.TestCase):
             if change == 'missing': value['owners'][0]['paths'].pop()
             if change == 'stale': value['owners'][0]['paths'].append('src/removed.rs')
             if change == 'duplicate': value['owners'].append(value['owners'][0])
-            if change == 'layer': value['owners'][0]['layer'] = 'domain'
+            if change == 'layer':
+                # Inventory order is not a contract: mutate an actual outer owner.
+                owner = next(item for item in value['owners'] if item['layer'] == 'outer')
+                owner['layer'] = 'domain'
             self.assertTrue(guard.check_ownership(value, paths), change)
 
     def test_workspace_member_and_default_selection_cannot_silently_shrink_or_expand(self):

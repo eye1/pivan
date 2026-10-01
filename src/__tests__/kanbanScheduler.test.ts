@@ -123,7 +123,9 @@ describe("kanbanScheduler", () => {
     });
     const parsed = JSON.parse(created ?? "{}") as KanbanMetadata;
 
-    expect(parsed.schemaVersion).toBe(1);
+    expect(parsed.schemaVersion).toBe(3);
+    expect(parsed.localValidation?.version).toBe(2);
+    expect(parsed.phaseDeclaredAt).toBeNull();
     expect(parsed.currentLane).toBe("Intake");
     expect(parsed.substate).toBe("Ready");
     expect(parsed.modeType).toBe("Dispatcher-managed");
@@ -340,7 +342,15 @@ describe("kanbanScheduler", () => {
   it("writes parser-compatible Scheduler, Handoff, HITL Gates, and trace checkpoints", () => {
     const built = buildKanbanSchedulerFiles({
       task: task(),
-      existingKanbanContent: JSON.stringify(metadata({ handoffNextAction: "Old" })),
+      existingKanbanContent: JSON.stringify(
+        metadata({
+          handoffNextAction: "Old",
+          substate: "Working",
+          schemaVersion: 3,
+          phaseDeclaredAt: null,
+          localValidation: { version: 2, legacyFailure: null, requirements: [], observations: [] },
+        }),
+      ),
       existingTraceContent: "# Trace\n",
       timestamp: "2026-06-05 10:15",
       request: {
@@ -351,6 +361,7 @@ describe("kanbanScheduler", () => {
         piSession: "rpc-1 cockpit:7",
         executionModel: "openai/gpt-5 (explicit Start override)",
         lastOutcome: "Pi RPC session started",
+        implementationStartedAt: "2026-06-05T10:15:00Z",
         nextAction: "Observe run.",
         resumePrompt: "Resume run.",
         evidence: "cockpit 7",
@@ -360,7 +371,7 @@ describe("kanbanScheduler", () => {
     });
 
     const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
-    expect(kanban.schemaVersion).toBe(1);
+    expect(kanban.schemaVersion).toBe(3);
     expect(kanban.modeType).toBe("Dispatcher-managed");
     expect(kanban.scheduler).toMatchObject({
       runState: "running",
@@ -376,7 +387,7 @@ describe("kanbanScheduler", () => {
       deployRelease: false,
     });
     expect(kanban.currentLane).toBe("Coding");
-    expect(kanban.substate).toBe("Running");
+    expect(kanban.substate).toBe("Working");
     expect(kanban.handoffNextAction).toBe("Observe run.");
     expect(built.traceContent).toContain("### 2026-06-05 10:15 — Kanban dispatcher workflow");
     expect(built.traceContent).toContain(
@@ -406,15 +417,15 @@ describe("kanbanScheduler", () => {
     const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
     expect(kanban.pushback?.failedCheck).toBe("Dispatcher workflow outcome");
     expect(kanban.pushback?.observed).toBe("Worker requested merge approval.");
-    expect(kanban.currentLane).toBe("Review/PR");
-    expect(kanban.substate).toBe("Merge approval required");
-    expect(kanban.pushback?.returnCriteria).toContain("Resolve the exact operator gate");
-    expect(kanban.pushback?.returnCriteria).toContain("live worker may use native task-continue");
-    expect(kanban.pushback?.returnCriteria).toContain("disconnected worker uses Resume");
-    expect(kanban.pushback?.returnCriteria).toContain("Remaining gates still apply");
+    expect(kanban.currentLane).toBe(metadata().currentLane);
+    expect(kanban.substate).toBe(metadata().substate);
+    expect(kanban.scheduler?.runState).toBe("needs-operator");
+    expect(kanban.pushback?.returnCriteria).toContain("underlying gate");
+    expect(kanban.pushback?.returnCriteria).toContain("operator continuation remain native");
+    expect(kanban.pushback?.returnCriteria).toContain("Never start a duplicate worker");
   });
 
-  it("prevents false Done terminalization while a PR is open or unmerged", () => {
+  it("a physical success with open-PR narrative cannot change phase or grant Done", () => {
     const built = buildKanbanSchedulerFiles({
       task: task(),
       existingKanbanContent: JSON.stringify(metadata()),
@@ -434,15 +445,16 @@ describe("kanbanScheduler", () => {
     });
 
     const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
-    expect(kanban.scheduler?.runState).toBe("needs-operator");
-    expect(kanban.currentLane).toBe("Review/PR");
-    expect(kanban.substate).toBe("PR open");
+    expect(kanban.scheduler?.runState).toBe("succeeded");
+    expect(kanban.currentLane).toBe(metadata().currentLane);
+    expect(kanban.substate).toBe(metadata().substate);
     expect(kanban.scheduler?.lastOutcome).toBe(
-      "Open/unmerged PR prevents Done: Implementation validated, but PR #20 remains open and unmerged.",
+      "Implementation validated, but PR #20 remains open and unmerged.",
     );
+    expect(kanban.repositories).toEqual(metadata().repositories);
   });
 
-  it("routes succeeded terminalization to Review/PR evidence-pending after safe auto-merge evidence", () => {
+  it("auto-merge narrative cannot generate evidence-pending or Done", () => {
     const built = buildKanbanSchedulerFiles({
       task: task(),
       existingKanbanContent: JSON.stringify(metadata()),
@@ -465,11 +477,11 @@ describe("kanbanScheduler", () => {
 
     const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
     expect(kanban.scheduler?.runState).toBe("succeeded");
-    expect(kanban.currentLane).toBe("Review/PR");
-    expect(kanban.substate).toBe("Done evidence pending");
+    expect(kanban.currentLane).toBe(metadata().currentLane);
+    expect(kanban.substate).toBe(metadata().substate);
   });
 
-  it("requires succeeded terminal handoff evidence to include a PR URL or explicit no-PR rationale", () => {
+  it("physical settlement needs no prose PR ritual and cannot replace delivery evidence", () => {
     expect(() =>
       buildKanbanSchedulerFiles({
         task: task(),
@@ -488,7 +500,7 @@ describe("kanbanScheduler", () => {
           traceSummary: "Worker completed task.",
         },
       }),
-    ).toThrow(/GitHub PR URL or `PR: N\/A/);
+    ).not.toThrow();
 
     const noPr = buildKanbanSchedulerFiles({
       task: task(),
@@ -509,12 +521,13 @@ describe("kanbanScheduler", () => {
       },
     });
 
-    expect((JSON.parse(noPr.kanbanContent) as KanbanMetadata).handoffEvidence).toContain(
-      "PR: N/A — docs/audit-only task",
-    );
+    const reported = JSON.parse(noPr.kanbanContent) as KanbanMetadata;
+    expect(reported.handoffEvidence).toBe(metadata().handoffEvidence);
+    expect(reported.currentLane).toBe(metadata().currentLane);
+    expect(reported.repositories).toEqual(metadata().repositories);
   });
 
-  it("rejects finalizer-owned Done/Complete state for scheduler pre-final handoff", () => {
+  it("accepts already-closed metadata for physical settlement without a pre-close ritual", () => {
     expect(() =>
       assertKanbanFinalizationState(
         JSON.stringify(
@@ -525,13 +538,16 @@ describe("kanbanScheduler", () => {
           }),
         ),
       ),
-    ).toThrow(/Current lane: Review\/PR/);
+    ).not.toThrow();
   });
 
-  it("keeps explicit human merge approval as an operator gate", () => {
+  it("physical success cannot clear an explicit human merge approval gate", () => {
+    const gated = metadata({
+      hitlGates: { qaManualSmoke: false, reviewPr: true, deployRelease: false },
+    });
     const built = buildKanbanSchedulerFiles({
       task: task(),
-      existingKanbanContent: JSON.stringify(metadata()),
+      existingKanbanContent: JSON.stringify(gated),
       existingTraceContent: "# Trace\n",
       timestamp: "2026-06-05 11:10",
       request: {
@@ -549,14 +565,15 @@ describe("kanbanScheduler", () => {
     });
 
     const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
-    expect(kanban.scheduler?.runState).toBe("needs-operator");
-    expect(kanban.substate).toBe("Merge approval required");
+    expect(kanban.scheduler?.runState).toBe("succeeded");
+    expect(kanban.substate).toBe(gated.substate);
+    expect(kanban.hitlGates).toEqual(gated.hitlGates);
     expect(kanban.scheduler?.lastOutcome).toBe(
-      "Merge approval required before Done: Validation passed, but explicit approval required before merge by task files.",
+      "Validation passed, but explicit approval required before merge by task files.",
     );
   });
 
-  it("keeps CI and validation failures out of Coding with specific terminal substates", () => {
+  it("records failed physical outcomes without converting prose to delivery or phase facts", () => {
     const ciFailed = buildKanbanSchedulerFiles({
       task: task(),
       existingKanbanContent: JSON.stringify(metadata()),
@@ -593,14 +610,14 @@ describe("kanbanScheduler", () => {
       },
     });
 
-    expect(JSON.parse(ciFailed.kanbanContent)).toMatchObject({
-      currentLane: "Review/PR",
-      substate: "CI failed",
-    });
-    expect(JSON.parse(validationFailed.kanbanContent)).toMatchObject({
-      currentLane: "Review/PR",
-      substate: "Validation failed",
-    });
+    for (const observed of [ciFailed, validationFailed]) {
+      expect(JSON.parse(observed.kanbanContent)).toMatchObject({
+        currentLane: metadata().currentLane,
+        substate: metadata().substate,
+        scheduler: { runState: "failed" },
+        guardrails: metadata().guardrails,
+      });
+    }
   });
 
   it("persists task path, version, and continuation fields for resumed runs", () => {

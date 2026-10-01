@@ -52,10 +52,6 @@ export type KanbanSchedulerUpdateRequest = {
   hitlGates?: Partial<KanbanStartHitlGates> | null;
 };
 
-export type EffectiveSchedulerRequest = KanbanSchedulerUpdateRequest & {
-  terminalSubstate?: string;
-};
-
 export type BuildKanbanSchedulerFilesInput = {
   /** Acknowledged explicit Resume only; never persisted or inferred from bookkeeping. */
   intent?: "resume";

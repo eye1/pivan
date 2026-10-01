@@ -85,7 +85,7 @@ Compatible running predecessors, including those started without an edge, need n
 
 ## Automatic completion
 
-No per-task `task-successor` registration item is needed. Fresh compatible task runs receive a native session-bound channel. The successful canonical finalizer tail acknowledges completion only after dependent unblock/verification, dependent and predecessor progress sync, and predecessor lock removal. Authoritative Pi settlement then registers the approved current link automatically. Bare Done text, filesystem edits or an incomplete finalizer tail cannot trigger this path.
+No per-task `task-successor` registration item is needed. Fresh compatible schema3/journal2 runs receive a native session-bound channel. Ordinary finalization first commits durable closure, dependency/summary effects and lock release, then independently attempts notification. Missing channels do not block close. Native settlement consumes actual published completion and registers an independently approved current link. Bare Done text, historical succeeded outcomes or an incomplete close cannot trigger launch; a durable receipt alone is not consent.
 
 Native reconciliation rechecks declaration/revision, task directory identities, completion/run/release, target readiness and normal dispatcher eligibility. Manual, planner, coding and successor starts share `.pivan/kanban-start-claims` and deterministic session identities. Final RPC commitment is serialized with revocation; startup submission is never reported as confirmed success.
 
@@ -104,13 +104,15 @@ reviewed recovery, never truncation or removal of safety checks.
 The canonical finalizer prints independent `Closure:` and `Acknowledgment:`
 facts alongside `RESULT:`. Successful closure includes final verification,
 dependent unblock/sync, predecessor progress sync and lock removal. An
-acknowledgment publication error **after** those stages returns
-`RESULT: closed-ack-pending` (exit **4**), `Closure: closed`,
-`Acknowledgment: pending`. The task remains Done/Complete; this is not failed
-source validation and does not request another task Start or finalization.
-Normal completion retains `RESULT: finalized` (exit 0); acknowledgment is
-`published` for a bound channel or `not-applicable` for ordinary unbound/manual
-completion. Dry-run reports `Closure: dry-run` and publishes no proof.
+acknowledgment publication error after those stages still returns
+`RESULT: finalized` (exit **0**), `Closure: closed`, with independently reported
+`Acknowledgment: pending` or `unavailable`. A valid original channel may report
+`published`; ordinary unbound completion is `not-applicable`. Historical
+`closed-ack-pending` outcomes remain interpretable, not the new close requirement.
+No notification limitation requests another task Start or a redo of close.
+Dry-run reports `Closure: dry-run` and publishes no proof. Task-bound durable
+`closure.json` (256 KiB) and `close-operation.json` (4 MiB) are separate from the
+small channel-bound close-tail receipt and never fabricate physical worker success.
 
 Only the original successful tail can immutably retain `start-close-tail.json`
 or legacy `successor-close-tail.json` in its app-owned session channel. The exact
@@ -149,7 +151,9 @@ and `--retry-ack` interface require the new helper, and consistent native limits
 and no-edge identity checks require the new app. Source merge does not install
 these changes or retrofit old sessions. In particular, a completed historical
 task without retained original tail proof cannot be recovered by manufacturing
-receipts, copying channels, restarting or reopening it.
+receipts, copying channels, restarting or reopening it. Schema1/2 completion codecs
+remain historical; new native acceptance requires matching v3 durable closure
+alongside the original native context. Metadata versions are not protocol versions.
 
 The disposable `task_completion_fixture.py` plus
 `scripts/smoke_task_completion.py` exercises actual helpers, native settlement

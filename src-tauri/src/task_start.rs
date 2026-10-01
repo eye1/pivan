@@ -8,7 +8,6 @@ use pivan_domain::task_authority::{
 use serde::{Deserialize, Serialize};
 mod continuation;
 mod evidence;
-mod recovery;
 use evidence::NativeStart;
 use serde_json::{json, Value};
 use std::{
@@ -49,8 +48,6 @@ pub(crate) struct Channel {
     completion_enabled: bool,
     completion_identity: Option<String>,
     continuation: continuation::Continuation,
-    recovery: recovery::Recovery,
-    hosted_recovery: Option<crate::ci_recovery::Authority>,
     _owner: Option<fs::File>,
 }
 use crate::task_successor::{
@@ -382,18 +379,14 @@ impl Channel {
                 && value["scheduler"]["piSession"] == rpc
                 && value["scheduler"]["piSessionPath"].as_str() == session
         });
-        // A disconnected v2 task may bind observations to its exact retained
-        // history in a new native channel. This is not restored receipt/consent
-        // memory: no check is admitted until the normal Resume writer records
-        // this new RPC owner as running. Old observations remain foreign until
-        // revalidated; Start/successor completion authority is not enabled here.
+        // A disconnected v3 task may bind same-worker continuation to its exact
+        // resumed owner. Script evidence has no native check/recovery authority;
+        // Start/successor completion is never reconstructed from retained files.
         let resumed_validation = !fresh
             && resume_owner_available
-            && read(&runtime.join("task-recover-protocol.json")).ok()
-                == Some(json!({"taskRecover":2}))
             && session.is_some_and(|path| Path::new(path).is_file())
             && metadata.as_ref().is_some_and(|value| {
-                matches!(value["schemaVersion"].as_u64(), Some(2 | 3))
+                value["schemaVersion"].as_u64() == Some(3)
                     && value["modeType"] == "Dispatcher-managed"
                     && value["autonomyLevel"] == "A3"
                     && value["scheduler"]["piSessionPath"].as_str() == session
@@ -431,15 +424,7 @@ impl Channel {
                 && read(&runtime.join("task-continue-protocol.json")).ok()
                     == Some(json!({"taskContinue":1})))
             .then_some(1),
-            task_recover: if bound_validation {
-                match read(&runtime.join("task-recover-protocol.json")).ok() {
-                    Some(value) if value == json!({"taskRecover":2}) => Some(2),
-                    Some(value) if value == json!({"taskRecover":1}) => Some(1),
-                    _ => None,
-                }
-            } else {
-                None
-            },
+            task_recover: None, // Historical binding field, never a new execution capability.
         };
         write_record(
             &directory.join("start-context.json"),
@@ -448,21 +433,6 @@ impl Channel {
             "binding",
         )?;
         let continuation = continuation::Continuation::bound(context.task_path.as_deref());
-        let recovery = recovery::Recovery::bound(context.task_path.as_deref(), metadata.as_ref());
-        let hosted_recovery = if fresh
-            && read(&runtime.join("hosted-ci-recovery-protocol.json")).ok()
-                == Some(json!({"hostedCiRecovery":1}))
-        {
-            match (task, session, metadata.as_ref()) {
-                (Some(task), Some(session), Some(metadata)) => {
-                    crate::ci_recovery::Authority::capture(workspace, task, rpc, session, metadata)
-                        .ok()
-                }
-                _ => None,
-            }
-        } else {
-            None
-        };
         Ok(Some(Self {
             directory,
             context,
@@ -473,8 +443,6 @@ impl Channel {
             completion_identity: task
                 .and_then(|path| crate::task_successor::directory_identity(Path::new(path)).ok()),
             continuation,
-            recovery,
-            hosted_recovery,
             _owner: owner,
         }))
     }
@@ -488,9 +456,6 @@ impl Channel {
         }
         if message.trim().is_empty() {
             return Ok(());
-        }
-        if let Some(authority) = self.hosted_recovery.take() {
-            authority.revoke()?;
         }
         if self.messages.len() >= 64 {
             // Bound live consent references without making long sessions unsendable.
@@ -517,7 +482,6 @@ impl Channel {
         // Native memory, not editable evidence files, proves this message's provenance.
         self.messages.push(id.clone());
         self.observe_continuation_message(&id);
-        self.observe_recovery_message(&id);
         write(
             &self.directory.join("operator-message.json"),
             &json!({"id":id}),
@@ -572,8 +536,6 @@ impl Channel {
                 if let Some(id) = name
                     .strip_prefix("request-")
                     .or_else(|| name.strip_prefix("continue-"))
-                    .or_else(|| name.strip_prefix("check-"))
-                    .or_else(|| name.strip_prefix("recover-"))
                     .and_then(|s| s.strip_suffix(".json"))
                     .filter(|id| valid_id(id))
                 {
@@ -582,20 +544,10 @@ impl Channel {
                     {
                         let kind = if name.starts_with("continue-") {
                             "continue"
-                        } else if name.starts_with("check-") {
-                            "check"
-                        } else if name.starts_with("recover-") {
-                            "recover"
                         } else {
                             "start"
                         };
-                        let mut request = json!({"id":id,"workspaceRoot":workspace,"kind":kind});
-                        if kind == "check" {
-                            if let Some(task) = self.context.task_path.as_deref() {
-                                request["taskPath"] = json!(task);
-                            }
-                        }
-                        requests.push(request);
+                        requests.push(json!({"id":id,"workspaceRoot":workspace,"kind":kind}));
                     }
                 }
             }
@@ -604,9 +556,6 @@ impl Channel {
         let id = id
             .filter(|id| valid_id(id))
             .ok_or("Invalid task-start request identity")?;
-        if operation == "claim" && self.directory.join(format!("recover-{id}.json")).exists() {
-            return self.recover_worker(id);
-        }
         if operation == "claim" && self.directory.join(format!("continue-{id}.json")).exists() {
             return self.continue_worker(id);
         }
@@ -726,52 +675,11 @@ impl Channel {
     }
 
     pub(crate) fn invalidate_disconnected(&mut self) {
-        // A sealed CI-only stop may survive a process/app disconnect. This never
-        // reconstructs a live channel or backfills legacy execution authority.
-        self.invalidated = true;
-        self.mark_completion_invalidated();
-        self.recovery.invalidate();
-        self.hosted_recovery = None;
+        self.invalidate();
     }
     pub(crate) fn invalidate(&mut self) {
         self.invalidated = true;
         self.mark_completion_invalidated();
-        self.recovery.invalidate();
-        if let Some(authority) = self.hosted_recovery.take() {
-            if let Err(error) = authority.revoke() {
-                eprintln!("Hosted recovery revocation failed: {error}");
-            }
-        }
-    }
-    pub(crate) fn seal_hosted(&self, cancelled: bool, owner_pid: u32) {
-        if !self.invalidated {
-            if let Some(authority) = &self.hosted_recovery {
-                if let Err(error) = authority.seal(cancelled, owner_pid) {
-                    eprintln!("Hosted recovery not admitted: {error}");
-                }
-            }
-        }
-    }
-    pub(crate) fn resume_hosted(
-        &mut self,
-        grant: &crate::ci_recovery::ResumeGrant,
-    ) -> Result<(), String> {
-        let authority = grant.authority();
-        let (task, run, rpc, history) = authority.binding();
-        grant.validate(
-            &self.context.workspace_root,
-            Some(task),
-            Some(history),
-            &self.context.rpc_session_id,
-        )?;
-        self.context.task_path = Some(task.into());
-        self.context.run_id = Some(run.into());
-        self.context.rpc_session_id = rpc.into();
-        self.context.session_path = Some(history.into());
-        // Original execution completion survives; no old operator messages or local-check receipts are backfilled.
-        self.completion_enabled = true;
-        self.hosted_recovery = Some(authority);
-        write(&self.directory.join("start-context.json"), &self.context)
     }
     pub(crate) fn settle(&mut self, cancelled: bool) -> Result<(), String> {
         if cancelled {
@@ -809,7 +717,7 @@ impl Channel {
             if !supported_kanban_schema(&metadata)
                 || metadata["currentLane"] != "Done"
                 || metadata["substate"] != "Complete"
-                || scheduler["runState"] != "succeeded"
+                || !crate::task_successor::lifecycle_completed(path, &metadata)?
                 || scheduler["runId"] != *run
                 || scheduler["piSessionPath"] != *session
                 || !scheduler["pauseRequested"].is_null()

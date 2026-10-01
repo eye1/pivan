@@ -1,4 +1,4 @@
-"""Actual-app T1077 smoke scenario; only raw Pi/provider transport is substituted."""
+"""Actual-app v3 close/notification/successor scenario; only provider transport is substituted."""
 import json
 import os
 from pathlib import Path
@@ -17,11 +17,15 @@ def setup(root):
     tasks = [Path(p) for p in json.loads((root / "tasks.json").read_text())]
     template = json.loads((tasks[-1] / "kanban.json").read_text())
     template["hitlGates"] = {key: False for key in template["hitlGates"]}
+    template.update(schemaVersion=3, phaseDeclaredAt=None,
+                    localValidation={"version":2,"legacyFailure":None,"requirements":[],"observations":[]})
     for task in tasks:
         value = dict(template)
         if task == tasks[0]:
             value["successor"] = tasks[1].relative_to(workspace).as_posix()
         (task / "kanban.json").write_text(json.dumps(value))
+    from task_delivery_source_fixture import setup as setup_source
+    setup_source(root, tasks[0])
     (root / "completion-smoke").touch()
     persist_fixture(workspace)
 
@@ -49,19 +53,32 @@ def execute(workspace, root, session, message):
     path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2))
     cli(workspace, root, task, "kanban-json-validate", str(path))
     assert path.stat().st_size > 16384
-    import subprocess
-    evidence = "PR: N/A — docs-only disposable fixture. Local validation passed; final native smoke passed. Screenshot: not applicable — completion protocol. Release notes: not required — disposable fixture."
-    subprocess.run([sys.executable, str(REPO / "scripts/kanban_session_transition.py"), str(task), "--phase", "done", "--next-action", "Canonical finalization", "--evidence", evidence], check=True, capture_output=True)
+    proof_args = []
+    source_task = task.name[:5] == "T0001" and (root / "source-integration").exists()
+    if source_task:
+        from task_delivery_source_fixture import qualify
+        proof_args = ["--pr-json", str(qualify(workspace, root, task))]
+    else:
+        evidence = "PR: N/A — docs-only disposable fixture. Local validation passed; final native smoke passed. Screenshot: not applicable — completion protocol. Release notes: not required — disposable fixture."
+        facts = root / (task.name[:5] + "-delivery-facts-input.json")
+        facts.write_text(json.dumps({"repositories": {}, "noSource": evidence}))
+        cli(workspace, root, task, "task-delivery", "record", str(task), "--facts-file", str(facts))
+    original_worker = json.loads(path.read_text())["scheduler"]
+    assert original_worker["runState"] == "running"
+    assert json.loads(path.read_text())["schemaVersion"] == 3
     channel = Path(os.environ["PIVAN_TASK_START_CHANNEL"])
     completion = channel / "start-completion.json"
     inject = task.name[:5] in {"T0001", "T0003"}
     if inject:
         completion.mkdir()  # Task-owned obstruction, not a forged completion record.
-    result = cli(workspace, root, task, "task-finalize", str(task), "--close-authorized", allow_rejection=inject)
+    result = cli(workspace, root, task, "task-finalize", str(task), "--close-authorized", *proof_args, allow_rejection=inject)
     if not inject:
         assert result.returncode == 0 and "Acknowledgment: published" in result.stdout
         return
-    assert result.returncode == 4 and "RESULT: closed-ack-pending" in result.stdout
+    assert result.returncode == 0 and "RESULT: finalized" in result.stdout
+    assert "Closure: closed" in result.stdout and "Acknowledgment: pending" in result.stdout
+    assert json.loads(path.read_text())["scheduler"] == original_worker
+    assert json.loads((task / "closure.json").read_text())["closure"] == "closed"
     assert (channel / "start-close-tail.json").is_file()
     assert not (task / ".lock").exists()
     assert json.loads(path.read_text())["substate"] == "Complete"
@@ -82,6 +99,10 @@ def execute(workspace, root, session, message):
         assert completion.stat().st_ino == inode
         disposition = "published-idempotently-awaiting-native-settlement"
     assert all(Path(p).read_bytes() == value for p, value in before.items())
+    if source_task:
+        from task_delivery_source_fixture import cleanup
+        cleanup(workspace, root, task)
+        assert all(Path(p).read_bytes() == value for p, value in before.items())
     append(root / "completion-evidence.jsonl", {"task": task.name[:5], "metadataBytes": path.stat().st_size,
            "closure": "closed", "initialAck": "pending", "retry": disposition, "taskBytesUnchanged": True})
 

@@ -120,7 +120,6 @@ impl Channel {
 
     pub(crate) fn invalidate_continuation(&mut self) {
         self.continuation.invalidate();
-        self.recovery.invalidate();
     }
 
     pub(super) fn continue_worker(&mut self, id: &str) -> Result<Value, String> {

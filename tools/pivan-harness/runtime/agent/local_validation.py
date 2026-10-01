@@ -1,10 +1,7 @@
 """Versioned local check facts and delivery eligibility, never worker authority."""
 from pathlib import Path
 import re
-import subprocess
 from datetime import datetime
-
-from operator_overrides import accepted_effects, validate_overrides
 
 DEFINITION_KEYS = {"id", "kind", "repository", "argv"}
 OBSERVATION_KEYS = {"requestId", "requirementId", "taskPath", "runId", "rpcSessionId", "sessionPath",
@@ -60,8 +57,6 @@ def validate_exception(exception, journal):
     if approval["source"] not in {"operator-message", "task-state", "trace", "kanban"}:
         raise ValueError("Validation exception requires operator approval provenance")
     _string(approval["summary"], "operator approval summary")
-    if not re.search(r"\boperator\b.*\b(approv|override|waiv|no further|no rerun)|\b(explicit|approved)\b", approval["summary"], re.I):
-        raise ValueError("Validation exception approval must summarize the explicit operator decision")
     _timestamp(approval["recordedAt"], "operator approval")
 
     scopes = exception["allowedScopes"]
@@ -175,7 +170,7 @@ def _accepted_exception(journal, requirement, observation, scope):
 
 
 def accepted_exceptions(metadata, *, scope="publication"):
-    if metadata.get("schemaVersion") not in (2, 3):
+    if metadata.get("schemaVersion") != 3:
         return []
     journal = metadata.get("localValidation")
     validate(journal)
@@ -263,97 +258,15 @@ def _merged_pr_proves_delivery(repository, revision, base_ref, git_is_ancestor, 
 
 def delivery_reasons(metadata, task, *, inspect_source=True, scope="publication", pr_metadata=None):
     """Read-only denial reasons, not permission to publish/merge/deploy/close."""
-    if metadata.get("operatorOverrides"):
-        validate_overrides(metadata)
-    if metadata.get("schemaVersion") not in (2, 3):
-        return []
     if scope not in EXCEPTION_SCOPES:
         raise ValueError("Unsupported local validation delivery scope")
-    journal = metadata.get("localValidation")
-    validate(journal)
-    if journal["version"] == 2:
-        from durable_validation import assess
-        return [item["message"] for item in assess(metadata, task, inspect_source=inspect_source, scope=scope, pr_metadata=pr_metadata)["reasons"]]
-    latest = current_observations(journal)
-    reasons = []
-    generation = max((o["failureGeneration"] for o in journal["observations"]), default=0)
-    repos = {r["name"] for r in metadata.get("repositories", [])}
-    repos.update(r["repository"] for r in journal["requirements"])
-    if not repos:
-        reasons.append("No repository-bound final validation and smoke evidence")
-    for repo in sorted(repos):
-        kinds = {r["kind"] for r in journal["requirements"] if r["repository"] == repo}
-        for kind in ("final-validation", "smoke"):
-            if kind not in kinds:
-                reasons.append(f"{repo}: required {kind} not recorded")
-    legacy_resolved = journal["legacyFailure"] is None
-    revisions = {}
-    for requirement in journal["requirements"]:
-        observation = latest.get(requirement["id"])
-        exception = _accepted_exception(journal, requirement, observation, scope)
-        label = f"{requirement['repository']}/{requirement['id']}"
-        if not observation:
-            reasons.append(f"{label}: missing local evidence")
-            continue
-        override_effects = set()
-        if requirement["kind"] == "final-validation" and observation["outcome"] in {"failed", "incomplete"}:
-            override_effects = accepted_effects(metadata, "local-validation.final", {
-                "taskPath": str(task),
-                "repository": requirement["repository"],
-                "revision": observation["revision"],
-            })
-        override_effect = "allow-publication" if scope == "publication" else "allow-terminal-close"
-        operator_exception = override_effect in override_effects
-        if observation["outcome"] != "passed" and not (exception or operator_exception):
-            reasons.append(f"{label}: {observation['outcome']} local evidence")
-            continue
-        if observation["failureGeneration"] != generation and not (exception or operator_exception):
-            reasons.append(f"{label}: evidence predates a newer local failure")
-            continue
-        scheduler = metadata.get("scheduler") or {}
-        if observation["taskPath"] != str(task) or any(observation[key] != scheduler.get(key) for key in ("runId",)) or observation["rpcSessionId"] != str(scheduler.get("piSession") or "").split(" ")[0] or observation["sessionPath"] != scheduler.get("piSessionPath"):
-            reasons.append(f"{label}: evidence belongs to another task/run/session")
-            continue
-        if inspect_source:
-            try:
-                root = Path(observation["worktree"]).resolve(strict=True)
-                alias = task.parents[2] / "tmp" / task.parent.name[:5] / task.name[:5] / "source-worktrees" / requirement["repository"]
-                if alias.resolve(strict=True) != root:
-                    raise ValueError("source alias changed")
-                source_key = (requirement["repository"], root)
-                if source_key not in revisions:
-                    def git(*args):
-                        result = subprocess.run(["git", "-C", str(root), *args], text=True, capture_output=True, timeout=15)
-                        if result.returncode:
-                            raise ValueError("source inspection failed")
-                        return result.stdout.strip()
-                    def git_is_ancestor(commit, ancestor):
-                        result = subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", commit, ancestor],
-                                                text=True, capture_output=True, timeout=15)
-                        if result.returncode not in (0, 1):
-                            raise ValueError("source inspection failed")
-                        return result.returncode == 0
-                    if git("status", "--porcelain", "--untracked-files=normal"):
-                        raise ValueError("source is not clean")
-                    revisions[source_key] = git("rev-parse", "HEAD")
-                    repository = next((r for r in metadata.get("repositories", []) if r["name"] == requirement["repository"]), None)
-                    if not repository or not repository.get("baseBranch"):
-                        raise ValueError("base branch evidence missing")
-                    base = repository["baseBranch"]
-                    base_ref = base if base.startswith("origin/") else "origin/" + base
-                    if not git_is_ancestor(base_ref, "HEAD"):
-                        if not _merged_pr_proves_delivery(repository, observation["revision"], base_ref, git_is_ancestor, pr_metadata=pr_metadata):
-                            raise ValueError("merged PR proof missing")
-                if revisions[source_key] != observation["revision"]:
-                    raise ValueError("source revision advanced")
-            except (OSError, ValueError, subprocess.SubprocessError) as error:
-                reasons.append(f"{label}: {error}")
-                continue
-        if requirement["kind"] == "final-validation" and (observation["supersedesLegacy"] == journal["legacyFailure"] or exception or operator_exception):
-            legacy_resolved = True
-    if not legacy_resolved:
-        reasons.append("Legacy local validation failure has not been explicitly superseded")
-    return reasons
+    from task_delivery import assess
+    action = "publication" if scope == "publication" else "close"
+    # Historical validation remains a codec, never a second runnable assessor.
+    if isinstance(pr_metadata, dict):
+        pr_metadata = [item for items in pr_metadata.values() for item in items]
+    return [reason["message"] for reason in assess(metadata, task, action,
+            inspect_source=inspect_source, pr_items=pr_metadata)["reasons"]]
 
 
 if __name__ == "__main__":
@@ -362,7 +275,11 @@ if __name__ == "__main__":
     task = Path(sys.argv[1]).resolve()
     try:
         metadata = json.loads((task / "kanban.json").read_text())
-        reasons = delivery_reasons(metadata, task)
+        if metadata.get("schemaVersion") == 3:
+            from task_delivery import assess
+            reasons = [r["message"] for r in assess(metadata, task, "publication")["reasons"]]
+        else:
+            reasons = delivery_reasons(metadata, task)
         if reasons:
             print("Local delivery refused: " + "; ".join(reasons), file=sys.stderr)
             sys.exit(1)

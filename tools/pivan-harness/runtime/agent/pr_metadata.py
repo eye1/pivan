@@ -33,10 +33,17 @@ def bind_delivery_pr_items(repositories: list[dict], items: list[dict]) -> dict[
         for key in ("state", "headRefName", "baseRefName", "headRefOid"):
             if not isinstance(item.get(key), str) or not item[key].strip():
                 raise ValueError(f"PR proof requires nonempty {key}")
+        if item["state"].upper() not in {"OPEN", "CLOSED", "MERGED"}:
+            raise ValueError("PR proof state must be OPEN, CLOSED or MERGED")
+        for key in ("isDraft", "draft"):
+            if key in item and type(item[key]) is not bool:
+                raise ValueError("PR draft proof must be boolean")
         if not SHA.fullmatch(item["headRefOid"]):
             raise ValueError("PR proof requires a full headRefOid SHA")
         if "merged" in item and type(item["merged"]) is not bool:
             raise ValueError("PR proof merged must be boolean")
+        if "merged" in item and item["merged"] != (item["state"].upper() == "MERGED"):
+            raise ValueError("Contradictory PR merged/state proof")
         merge = item.get("mergeCommit") or item.get("mergeCommitOid") or item.get("mergeCommitSha")
         if isinstance(merge, dict):
             merge = merge.get("oid") or merge.get("sha")

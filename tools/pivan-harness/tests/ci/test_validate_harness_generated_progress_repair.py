@@ -260,6 +260,7 @@ def test_scoped_validation_demotes_out_of_scope_task_lock(tmp_path, noise_policy
     ("🟡 In progress", "handoff-writing", "Running"),
     ("🟡 In progress", "succeeded", "Running"),
     ("🟡 In progress", "failed", "CI failed"),
+    ("🟡 In progress", "failed", "Done evidence pending"),
     ("🔴 Blocked", "blocked", "Blocked"),
     ("🔴 Blocked", "timeout", "Timed out"),
     ("❌ Cancelled", "cancelled", "Cancelled"),
@@ -313,7 +314,7 @@ def test_validation_accepts_normal_locks_without_task_mutation(tmp_path, noise_p
     ("🔴 Blocked", "Review/PR", "needs-operator", "Needs operator", True, "malformed task lock"),
     ("🟡 In progress", "Unknown", "failed", "CI failed", False, "currentLane"),
     ("🔴 Blocked", "Review/PR", "unknown", "CI failed", False, "scheduler.runState"),
-    ("🟡 In progress", "Review/PR", "failed", "Done evidence pending", False, "terminal verification failed"),
+    ("🟡 In progress", "Review/PR", "failed", 123, False, "substate"),
 ])
 def test_validation_preserves_rejected_lock_guards(tmp_path, noise_policy, scoped, status, lane, run_state, substate, malformed, diagnostic):
     ws = prepare_workspace(tmp_path)

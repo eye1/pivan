@@ -25,6 +25,16 @@ def visible_lines(content: str) -> Iterator[str]:
             yield line
 
 
+def canonical_blocker_lines(content: str) -> Iterator[tuple[int, str]]:
+    """Physical line indexes in declared Status/Phases, never Notes/examples."""
+    section = None
+    for index, line in enumerate(visible_lines(content)):
+        if line.startswith("## "):
+            section = "task" if line.startswith("## Status:") else "phases" if line.strip() == "## Phases" else None
+        if section and line.startswith("Blocked by:"):
+            yield index, line
+
+
 def blocker_refs(lines: list[str]) -> list[str]:
     refs = []
     for line in visible_lines("\n".join(lines)):

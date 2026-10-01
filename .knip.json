@@ -3,6 +3,7 @@
     "src/main.tsx!",
     "src-tauri/src/pi_auth_ops/helper.js!",
     "src-tauri/test-fixtures/auth-model-runtime.js!",
+    "tools/pivan-harness/tests/fixtures/v3_worker_writer.ts!",
     "scripts/local_ci_import_inputs.mjs!"
   ],
   "ignore": [

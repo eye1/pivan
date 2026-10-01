@@ -463,7 +463,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             self.assertEqual(updated["remoteCi"]["activeRequests"], [])
             self.assertEqual(len(updated["remoteCi"]["runHistory"]), 1)
 
-    def test_observe_merge_pending_uses_ordinary_merge_and_registers_base(self):
+    def test_historical_merge_pending_is_observed_but_never_executed(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             task = self.make_task(root)
@@ -513,12 +513,15 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             ):
                 result = mod.observe_kanban(task / "kanban.json")
             self.assertTrue(result["changed"])
-            self.assertEqual(result["resolved"], 1)
+            self.assertEqual(result["resolved"], 0)
             updated = json.loads((task / "kanban.json").read_text())
             active = updated["remoteCi"]["activeRequests"]
             self.assertEqual(len(active), 1)
-            self.assertEqual(active[0]["kind"], "base")
-            self.assertEqual(active[0]["requiredSha"], "def456")
+            self.assertEqual(active[0]["kind"], "feature")
+            self.assertEqual(active[0]["requiredSha"], "abc123")
+            self.assertEqual(active[0]["state"], "unavailable")
+            self.assertIn("historical execution profile is read-only", active[0]["lastObservation"]["error"])
+            self.assertFalse((root / "merged.marker").exists())
 
     def test_observe_clears_exact_success_and_preserves_history(self):
         with tempfile.TemporaryDirectory() as tmp:

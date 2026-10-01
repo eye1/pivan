@@ -14,7 +14,7 @@ export function pendingTaskStarts(): Promise<
     id: string;
     workspaceRoot: string;
     rpcSessionId: string;
-    kind?: "start" | "continue" | "check" | "recover";
+    kind?: "start" | "continue";
     taskPath?: string;
   }[]
 > {

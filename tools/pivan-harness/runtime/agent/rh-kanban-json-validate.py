@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 import re
@@ -543,26 +542,6 @@ def ignored_scratch_paths_for(root: Path) -> list[Path]:
     return sorted(path for path in root.glob(pattern) if is_scratch_kanban_path(path))
 
 
-_terminal_state_module: Any | None = None
-
-
-def terminal_state_module() -> Any:
-    """Load the read-only terminal verifier without importing a hyphenated module by name."""
-    global _terminal_state_module
-    if _terminal_state_module is not None:
-        return _terminal_state_module
-    runtime_root = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1]))
-    module_path = runtime_root / "agent" / "rh-kanban-terminal-state.py"
-    spec = importlib.util.spec_from_file_location("rh_kanban_terminal_state_for_lock_validation", module_path)
-    if spec is None or spec.loader is None:
-        raise ValidationError(f"could not load terminal verifier at {module_path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    _terminal_state_module = module
-    return module
-
-
 def task_dir_for_kanban(path: Path) -> Path | None:
     if path.name != "kanban.json":
         return None
@@ -684,16 +663,11 @@ def lock_lifecycle_diagnostics(
     if not path.with_name("checklist.md").is_file():
         raise ValidationError(f"missing task checklist at {path.with_name('checklist.md')}")
 
-    if "done evidence pending" in substate.lower():
-        verifier = terminal_state_module()
-        terminal = verifier.verify(path, path.with_name("checklist.md"))
-        if terminal.outcome == "close-eligible":
-            return [
-                f"close-eligible task lock: {label} owner={owner} started={started} "
-                f"lane={display_lane(lane)} substate={substate}; next: run terminal verifier then task-finalize --close-authorized"
-            ]
-        finding_text = "; ".join(f"{finding.severity}: {finding.message}" for finding in terminal.findings) or terminal.outcome
-        raise ValidationError(f"Done evidence pending terminal verification failed at {path}: terminal verifier returned {terminal.outcome} ({finding_text})")
+    if status == "✅ Done" and lane != "Done" and (data.get("schemaVersion") == 3 or substate == "Done evidence pending"):
+        raise ValidationError(f"Completed checklist retains lane={display_lane(lane)} instead of Done at {path}")
+    # A historical substate label cannot execute delivery policy. This reader
+    # checks retained ownership/lifecycle consistency only; task_delivery owns
+    # action eligibility using full source/provider proof.
 
     return [
         f"active-task-lock-warning: {label} owner={owner} started={started} "

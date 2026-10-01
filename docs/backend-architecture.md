@@ -933,17 +933,17 @@ T0987 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-application/src/task_authority/mod.rs`, `../crates/pivan-application/src/task_authority/publication.rs`, `../crates/pivan-application/src/task_authority/ready.rs`.
 - `../crates/pivan-application/src/task_authority/start.rs`, `../crates/pivan-application/src/task_authority/successor.rs`, `../crates/pivan-application/src/task_authority/tests.rs`.
 
-## Hosted-CI recovery ownership (T1058)
+## Hosted CI and historical recovery ownership
 
 The packaged pure `remote_ci_evidence.py` owns effective provider coverage for
-observer and terminal projection. Native `ci_recovery` owns captured execution
-provenance, durable stop/episode receipts, canonical-snapshot validation, shared
-startup exclusion, exact-history resumption and correlated machine delivery.
-`pivan-domain::ci_recovery` owns pure eligibility/budget and preserved metadata
-projection; its store is an outer adapter. `ci_notifications` retains its separate
-informational-only grant. No observer, frontend event or task Boolean can issue a
-recovery grant. See [hosted recovery](hosted-ci-recovery.md) and the exact ownership
-inventory for persistence, revocation, compatibility and exceptional-flow proof.
+observer and shared delivery assessment. T1110 removes the schema1-only native
+`ci_recovery` grant/seal/episode writer, private automatic Resume and machine-prompt
+lane rather than retaining its label/phase-based execution. The domain module now
+owns only bounded strict historical ledger/episode/revocation codecs, with no
+admission or metadata projection. `ci_notifications` retains its independent
+informational-only path; ordinary native Start, explicit continuation and approved
+successors retain their existing safety boundaries. See [hosted CI history](hosted-ci-recovery.md)
+and the exact ownership inventory. No installed artifacts or live worker are migrated.
 
 ## CI monitoring, local history and retention (T0988)
 
@@ -1142,16 +1142,16 @@ require adapter reading. No speed or stronger atomicity claim is made.
 
 ## Native Pi/task-start seam (T1020)
 
-T1076 adds [ordinary local evidence and repair](task-recovery.md) to the same
-channel and inode-writer fence. Domain `task/local_validation.rs` owns the typed
-journal; application `task_authority/local_validation.rs` owns pure repair admission
-and legacy reconciliation; native `task_start/recovery/ordinary.rs` binds requests,
-source and observations. Check outcomes never supply worker identity or Start
-permission. Captured-contract v1 remains an explicit compatibility adapter; v2
-ordinary native execution and clearly labeled worker reports require no prelaunch
-contract. Python terminal/publication assessment owns delivery-denial checks, not
-native execution authority. New readers preserve schema v2; old strict writers
-refuse it. Source/installed adoption remains coordinated and separately authorized.
+Current [script-owned local evidence](task-recovery.md) uses journal2 under the
+inode-writer fence. Python `task_evidence` owns recording/owned execution and
+`durable_validation` local applicability; `task_delivery` owns publication/merge/close
+policy. `task_close` persists idempotent closure before independent notification.
+Domain journal/context/receipt codecs retain history, but application
+`task_authority/local_validation`/recovery and native `task_start/recovery` execution
+are removed, not compatibility adapters. Facts never supply worker identity,
+consent or Start permission. Fresh app tasks use schema3/journal2; historical profiles
+are readable but cannot execute old workflows. Source delivery does not install or
+migrate an actually in-flight worker.
 
 T1048 adds [same-worker gate continuation](task-continuation.md) to this existing
 channel/reconciliation seam. Native message-time observations and task writer

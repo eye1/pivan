@@ -57,6 +57,15 @@ def canonical_kanban():
     }
 
 
+def current_kanban():
+    metadata = canonical_kanban()
+    metadata.update(schemaVersion=3, phaseDeclaredAt=None, substate="Working",
+                    localValidation={"version": 2, "legacyFailure": None, "requirements": [], "observations": []})
+    metadata["scheduler"].pop("deadline")
+    metadata["hitlGates"]["deployRelease"] = False
+    return metadata
+
+
 class TestKanbanSessionTransition(unittest.TestCase):
     def make_workspace(self, root: Path) -> Path:
         (root / "AGENTS.md").write_text("# Fixture policy\n")
@@ -73,7 +82,9 @@ class TestKanbanSessionTransition(unittest.TestCase):
         (task / "checklist.md").write_text(
             "# Task T0999 — Fixture\n\n## Status: 🟡 In progress\n**Epic:** E9999-fixture\n"
         )
-        (task / "kanban.json").write_text(json.dumps(canonical_kanban(), indent=2) + "\n")
+        metadata = current_kanban()
+        metadata["scheduler"]["taskPath"] = str(task)
+        (task / "kanban.json").write_text(json.dumps(metadata, indent=2) + "\n")
         return task
 
     def run_transition(self, v1: Path, phase: str, *extra: str):
@@ -107,16 +118,18 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertIn("Implementation -> Implementation", result.stdout)
             kanban = json.loads((v1 / "kanban.json").read_text())
             self.assertEqual(kanban["currentLane"], "Coding")
-            self.assertEqual(kanban["substate"], "Running")
+            self.assertEqual(kanban["substate"], "Working")
             self.assertEqual(kanban["scheduler"]["runState"], "running")
             self.assertEqual(kanban["transitions"], [])  # Same-state reaffirmation is not movement.
-            self.assertEqual(kanban["implementationStartedAt"], "2026-06-24T10:05:00Z")
+            self.assertNotIn("implementationStartedAt", kanban)
+            self.assertEqual(kanban["phaseDeclaredAt"], "2026-06-24T10:05:00Z")
 
     def test_single_start_field_preserved_across_retries_and_non_start_updates(self):
         with tempfile.TemporaryDirectory() as tmp:
             task = self.make_workspace(Path(tmp))
             path = task / "kanban.json"
-            metadata = canonical_kanban()
+            metadata = current_kanban()
+            metadata["implementationStartedAt"] = "2026-06-24T09:00:00Z"
             metadata["transitions"] = [{"at": "2026-06-24T09:00:00Z", "fromLane": "Intake", "toLane": "Coding", "reason": "Started"}]
             path.write_text(json.dumps(metadata))
             for phase in ("implementation", "qa", "implementation", "needs-operator"):
@@ -137,10 +150,10 @@ class TestKanbanSessionTransition(unittest.TestCase):
             before = path.read_bytes()
             result = self.run_transition(task, "implementation")
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("original", result.stderr)
+            self.assertIn("Historical task profiles are read-only", result.stderr)
             self.assertEqual(path.read_bytes(), before)
 
-    def test_zero_duration_original_and_reordered_reopen_preserve_first_start(self):
+    def test_historical_reordered_reopen_is_not_an_executable_start_grant(self):
         with tempfile.TemporaryDirectory() as tmp:
             task = self.make_workspace(Path(tmp))
             path = task / "kanban.json"
@@ -151,9 +164,11 @@ class TestKanbanSessionTransition(unittest.TestCase):
                 {"at": "2026-06-24T08:00:00Z", "phase": "implementation", "toLane": "Coding"},
             ]
             path.write_text(json.dumps(metadata))
+            before = path.read_bytes()
             result = self.run_transition(task, "implementation")
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(json.loads(path.read_text())["implementationStartedAt"], "2026-06-24T08:00:00Z")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Historical task profiles are read-only", result.stderr)
+            self.assertEqual(path.read_bytes(), before)
 
     def test_new_repository_sentinels_rejected_without_writes(self):
         for field, flag in (("baseBranch", "--base-branch"), ("featureBranch", "--feature-branch"), ("deployTarget", "--deploy-target")):
@@ -185,8 +200,21 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertNotIn("implementationStartedAt", json.loads((task / "kanban.json").read_text()))
 
-    def test_new_start_rejects_timezone_less_and_invalid_instants(self):
-        for at in ("2026-06-24 10:00", "2026-02-30T10:00:00Z"):
+    def test_preserved_first_start_reader_rejects_invalid_instants_without_mutation(self):
+        for value in ("2026-06-24 10:00", "2026-02-30T10:00:00Z", "not-time", 5):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as tmp:
+                task = self.make_workspace(Path(tmp))
+                path = task / "kanban.json"
+                metadata = json.loads(path.read_text())
+                metadata["implementationStartedAt"] = value
+                path.write_text(json.dumps(metadata))
+                before = path.read_bytes()
+                result = self.run_transition(task, "qa")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(path.read_bytes(), before)
+
+    def test_phase_declaration_rejects_malformed_and_invalid_instants(self):
+        for at in ("not-a-timestamp", "2026-02-30T10:00:00Z"):
             with tempfile.TemporaryDirectory() as tmp:
                 task = self.make_workspace(Path(tmp))
                 before = (task / "kanban.json").read_bytes()
@@ -194,7 +222,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual((task / "kanban.json").read_bytes(), before)
 
-    def test_legacy_deadline_round_trip_omits_only_obsolete_field(self):
+    def test_historical_deadline_artifacts_are_never_rewritten_by_new_execution(self):
         fixture = json.loads((SCRIPT.parents[1] / "src/__tests__/fixtures/task-run-legacy.json").read_text())
         for value in (None, "2000-01-01T00:00:00Z", "2099-01-01T00:00:00Z", "bad", 42, {"invalid": True}):
             with self.subTest(value=value), tempfile.TemporaryDirectory() as tmp:
@@ -202,15 +230,11 @@ class TestKanbanSessionTransition(unittest.TestCase):
                 data = json.loads(json.dumps(fixture))
                 data["scheduler"]["deadline"] = value
                 (task / "kanban.json").write_text(json.dumps(data))
+                before = (task / "kanban.json").read_bytes()
                 result = self.run_transition(task, "needs-operator")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                output = json.loads((task / "kanban.json").read_text())
-                self.assertNotIn("deadline", output["scheduler"])
-                for key in ("hitlGates", "repositories", "historicalExecutionEvidence", "forbiddenActions"):
-                    self.assertEqual(output[key], fixture[key])
-                # New-format writes remain valid on the next normal update.
-                result = self.run_transition(task, "needs-operator")
-                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Historical task profiles are read-only", result.stderr)
+                self.assertEqual((task / "kanban.json").read_bytes(), before)
 
     def test_transition_preserves_optional_planning_session_cost(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -233,11 +257,11 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             kanban = json.loads((v1 / "kanban.json").read_text())
             self.assertEqual(kanban["currentLane"], "Review/PR")
-            self.assertEqual(kanban["substate"], "PR open")
+            self.assertEqual(kanban["substate"], "Working")
             self.assertEqual(kanban["scheduler"]["runState"], "running")
             self.assertEqual(kanban["transitions"][-1]["fromLane"], "Coding")
 
-    def test_runner_merge_pending_transition_is_non_operator_review_pr_state(self):
+    def test_runner_merge_pending_requires_real_delivery_facts_not_partial_ci_records(self):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = self.make_workspace(Path(tmp))
             kanban_path = v1 / "kanban.json"
@@ -250,23 +274,21 @@ class TestKanbanSessionTransition(unittest.TestCase):
                 "runHistory": [],
             }
             kanban_path.write_text(json.dumps(metadata, indent=2) + "\n")
+            before = kanban_path.read_bytes()
             result = self.run_transition(v1, "runner-merge-pending")
-            self.assertEqual(result.returncode, 0, result.stderr)
-            kanban = json.loads((v1 / "kanban.json").read_text())
-            self.assertEqual(kanban["currentLane"], "Review/PR")
-            self.assertEqual(kanban["substate"], "Runner merge pending")
-            self.assertEqual(kanban["scheduler"]["runState"], "running")
-            self.assertEqual(kanban["remoteCi"]["activeRequests"][0]["state"], "merge-pending")
-            self.assertEqual(kanban["remoteCi"]["activeRequests"][1]["state"], "pending")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Delivery declaration refused", result.stderr)
+            self.assertEqual(kanban_path.read_bytes(), before)
 
-    def test_needs_operator_transition_remains_explicit_human_gate(self):
+    def test_needs_operator_observation_cannot_settle_worker_or_invent_approval(self):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = self.make_workspace(Path(tmp))
             result = self.run_transition(v1, "needs-operator")
             self.assertEqual(result.returncode, 0, result.stderr)
             kanban = json.loads((v1 / "kanban.json").read_text())
-            self.assertEqual(kanban["substate"], "Needs operator")
-            self.assertEqual(kanban["scheduler"]["runState"], "needs-operator")
+            self.assertEqual(kanban["substate"], "Working")
+            self.assertEqual(kanban["scheduler"]["runState"], "running")
+            self.assertEqual(kanban["hitlGates"], current_kanban()["hitlGates"])
 
     def test_multi_repo_and_multi_pr_updates_preserve_relationships(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -310,7 +332,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertEqual(repository["featureBranch"], "e0007-t0542")
             self.assertEqual([pr["number"] for pr in repository["pullRequests"]], [410, 411])
 
-    def test_done_handoff_leaves_lifecycle_and_index_for_finalizer(self):
+    def test_done_request_without_proof_leaves_all_lifecycle_state_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             task = self.make_workspace(root)
@@ -319,14 +341,12 @@ class TestKanbanSessionTransition(unittest.TestCase):
             index = root / "epics" / "E9999-fixture" / "INDEX.md"
             original_index = index.read_text()
             original_checklist = checklist.read_text()
+            original_metadata = (task / "kanban.json").read_bytes()
             for _ in range(2):
                 result = self.run_transition(task, "done")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("Review/PR / Done evidence pending (succeeded)", result.stdout)
-                metadata = json.loads((task / "kanban.json").read_text())
-                self.assertEqual(metadata["currentLane"], "Review/PR")
-                self.assertEqual(metadata["substate"], "Done evidence pending")
-                self.assertEqual(metadata["scheduler"]["runState"], "succeeded")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Delivery declaration refused", result.stderr)
+                self.assertEqual((task / "kanban.json").read_bytes(), original_metadata)
                 self.assertEqual(index.read_text(), original_index)
                 self.assertEqual(checklist.read_text(), original_checklist)
 
@@ -341,11 +361,13 @@ class TestKanbanSessionTransition(unittest.TestCase):
             ], capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(path.read_bytes(), before)
-            self.assertEqual(self.run_transition(task, "needs-operator").returncode, 0)
+            metadata = json.loads(path.read_text())
+            metadata["scheduler"]["stopRequested"] = True
+            path.write_text(json.dumps(metadata))
             before = path.read_bytes()
             result = self.run_transition(task, "qa")
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Resume", result.stderr)
+            self.assertIn("Stop/pause", result.stderr)
             self.assertEqual(path.read_bytes(), before)
 
     def test_rejects_legacy_json_shape(self):

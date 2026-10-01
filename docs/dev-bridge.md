@@ -157,29 +157,30 @@ retains evidence and reports incomplete cleanup/remaining PIDs rather than using
 broad kill or force-deleting directories. If the supervisor is externally killed,
 inspect the receipt and process ownership manually; a stale receipt is not safe
 kill authority. Do not start Pi/provider workers in ordinary launch-isolation smoke.
-For the explicit provider-free native lifecycle story only, prepare the source-owned
-`tools/pivan-harness/tests/fixtures/task_recovery_rpc_driver.py --prepare <scratch-child>`
-fixture and pass `--rpc-fixture task-recovery`. This opt-in accepts only that exact
-source-owned driver and disposable workspace marker, selects system transport plus
-the source harness, and still strips credentials/routing. It never inherits an
-ambient Pi-source override. Start its single disposable task through normal Kanban;
-inspect `stage.json`, capture its changed states and release each bounded fixture
-stage with its documented `release-<stage>` file. `workers.jsonl`, `helpers.jsonl`
-and `recovery-complete.json` retain actual native/helper/single-worker proof. No
-operator task, provider execution, synthetic grant or alternate Start API is used.
-DOM capture proves the targeted fixture UI, not native keyboard/Accessibility/TCC
-certification. Inspect captured PNGs and promote them with `pr_smoke_assets.sh`.
+For provider-free script-evidence/phase/Resume qualification, prepare the exact
+source-owned `tools/pivan-harness/tests/fixtures/task_evidence_rpc_driver.py
+--prepare <scratch-child> --durable-evidence` (or `--explicit-phase`) and use
+`--source-harness --rpc-fixture task-evidence`. The guarded opt-in checks that exact
+driver and disposable marker, strips credentials/routing, and never inherits an
+ambient Pi override. The old native-recovery fixture and launch mode are removed.
 
-For pending-hosted-CI completion, prepare that same provider-free fixture with
-`task_recovery_rpc_driver.py --prepare <scratch-child> --pending-ci`, then use the
-same `--rpc-fixture task-recovery` launch and one normal Kanban Start. This variant
-substitutes registered merged/pending PR metadata only; native executes real local
-validation/smoke, and the existing worker declares completion and calls the canonical
-finalizer. The release decision is present only in the exact linked PR's Release
-notes section. `pending-ci-complete.json`, `workers.jsonl` and `helpers.jsonl` retain
-same-run/channel, authorization refusal, close and acknowledgment evidence. No
-observer-side lifecycle permission, operator-message approval or CI wait is added.
-This disposable fixture does not certify live GitHub or installed-app behavior.
+Prefer the owning controllers `scripts/smoke_task_evidence.py` and
+`scripts/smoke_task_phase_separation.py` with fresh `--scratch`, `--instance`,
+`--port` and `--bridge-port`. Actual app Start creates v3/journal2 from absent
+metadata. Real helpers/Git execute checks and failures. The evidence story performs
+actual disconnected Resume, preserves original observations, repairs source,
+assesses publication, supplies exact provider-fixture squash proof, closes without
+a helper notification channel and checks byte-identical cleanup replay.
+`app-created-default.json`, `workers.jsonl`, `helpers.jsonl`, source-dispatch markers
+and result files separate fresh creation, worker identity, facts, close and cleanup.
+
+`task_completion_fixture.py` with `--rpc-fixture task-completion` and
+`smoke_task_completion.py` separately composes actual helper publication, native
+acceptance and exactly one independently approved successor. Provider transport is
+fixture data; helpers, Git, native authority and dispatcher are real. Neither story
+certifies live GitHub, installed-app adoption or consent for another task. Controllers
+stop only their owned app groups. Inspect PNGs and promote with `pr_smoke_assets.sh`;
+DOM capture is not native keyboard/Accessibility/TCC certification.
 
 ### Production build
 

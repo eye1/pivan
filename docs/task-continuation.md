@@ -18,14 +18,12 @@ prose. No special chat grammar or second Resume click is required. Mere input,
 activity or request publication does **not** resume anything.
 
 Local check evidence has a separate [repair and delivery contract](task-recovery.md).
-On coordinated v2 channels, failures do not stop repair-capable execution and legacy
-local-failure reconciliation needs no operator message. Continuation rejections now
-include the current lane/substate/run-state when available: local validation/check
-failures route to `task-check`/`task-recover`, running non-gated tasks continue the
-normal checkpoint flow, disconnected unfinished tasks use Resume, and terminal tasks
-or failed guardrails/CI remain hard stops. This does not broaden the operator-gate
-continuation contract or waive independent failures. Schema-v2 evidence is preserved
-when an actual human decision is resolved in this same worker.
+Script-owned journal2 checks do not stop authorized repair or require operator
+continuation. Failures use `task-evidence`; running non-gated tasks continue normal
+checkpoints, disconnected unfinished tasks use Resume, and genuine guardrail/CI
+restrictions remain. Current continuation requires task schema3 and original native
+operator provenance; historical schema/journal codecs grant no new execution.
+Task-metadata version3 is distinct from channel `taskContinue: 1`.
 
 ## Native authority and persistence
 
@@ -36,13 +34,14 @@ The ordinary `taskStart: 1` protocol is unchanged. The helper publishes a distin
 acknowledges it as `applied` without a Start claim, spawn or navigation action.
 
 At explicit native operator input, native memory captures the exact unfinished
-Review/PR + Needs operator snapshot and task-directory identity. At application it
+needs-operator worker snapshot and task-directory identity, regardless of independently
+declared phase/condition (including QA/Working or QA/Blocked). At application it
 rechecks message membership, captured state, task/run/RPC/session ownership, current
 checklist/Kanban SHA-256 digests, stop/pause and remaining structured guardrail/CI
 failures under the task writer lease. A pre-gate, expired, foreign or replayed
 message cannot resolve a later gate. Reassignment, identity switch, cancellation
-or disconnect invalidates continuation. Unsupported gate substates refuse rather
-than inventing approval semantics.
+or disconnect invalidates continuation. A work-condition label alone cannot resolve
+an operator gate or supply consent.
 
 Saved HITL configuration is retained, **not approved or cleared**. Continuation
 requests carry a validated [`live-continuation.needs-operator` operator override
@@ -53,11 +52,12 @@ The model must still enforce task/epic policy and any unstructured explicit gate
 Failed or needs-operator guardrails and failed CI must first be resolved through
 their normal workflow; this operation cannot waive them.
 
-Only current lane/substate/run-state, current outcome/handoff and last-updated fields
-change. Identity, attempts, initial timestamps, first implementation time, costs,
-repositories/PR/CI records, successor declarations and historical evidence survive.
-The old handoff/pushback is retained in historical execution evidence, and one
-transition records the request/message reference and explicit resolution evidence.
+Only worker run-state, current outcome/handoff and last-updated fields change.
+Phase, work condition, declaration freshness and transitions remain unchanged;
+subsequent explicit checkpointing owns them. Identity, attempts, initial timestamps,
+first implementation time, costs, repository/PR/CI records, successor declarations
+and validation evidence survive. Old handoff/pushback/outcome is retained in
+historical execution evidence; native request/acknowledgment retains resolution provenance.
 No channel credentials or operator-message body belongs in the public handoff.
 
 ## Outcomes and recovery

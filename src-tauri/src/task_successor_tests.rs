@@ -106,12 +106,22 @@ mod contract {
             }
         }
         fn complete(&self) {
-            self.complete_with_schema(json!(1));
+            self.complete_with_schema(json!(3));
         }
         fn complete_with_schema(&self, schema_version: Value) {
             write(&self.channel.join("request.json"), &self.binding).unwrap();
             write(&self.channel.join("completion.json"), &self.binding).unwrap();
-            write(&Path::new(&self.a).join("kanban.json"), &json!({"schemaVersion":schema_version,"currentLane":"Done","substate":"Complete","scheduler":{"runId":"run-1","piSession":"rpc-1 cockpit:1","piSessionPath":"/session/first.jsonl","runState":"succeeded"}})).unwrap();
+            write(&Path::new(&self.a).join("kanban.json"), &json!({"schemaVersion":schema_version,"currentLane":"Done","substate":"Complete","scheduler":{"runId":"run-1","piSession":"rpc-1 cockpit:1","piSessionPath":"/session/first.jsonl","runState":"running"}})).unwrap();
+            if schema_version == 3 {
+                // Explicit close-record fixture, not a portable native grant.
+                write(
+                    &Path::new(&self.a).join("closure.json"),
+                    &json!({"version":1,
+                    "taskIdentity":directory_identity(Path::new(&self.a)).unwrap(),
+                    "operationId":"a".repeat(64),"closure":"closed"}),
+                )
+                .unwrap();
+            }
         }
         fn release(&self) {
             self.complete();
@@ -165,13 +175,17 @@ mod contract {
         assert_eq!(f.op("claim")["status"], "already-consumed");
     }
     #[test]
-    fn schema_v2_closed_predecessor_releases_successor_once() {
-        let f = Fixture::new();
-        f.complete_with_schema(json!(2));
-        settle(&f.channel, Some("rpc-1"), false).unwrap();
-        assert_eq!(f.op("pending")[0]["taskPath"], f.b);
-        assert_eq!(f.op("claim")["status"], "claimed");
-        assert_eq!(f.op("claim")["status"], "already-consumed");
+    fn historical_succeeded_predecessor_never_releases_a_new_successor() {
+        for schema in [1, 2] {
+            let f = Fixture::new();
+            f.complete_with_schema(json!(schema));
+            let path = Path::new(&f.a).join("kanban.json");
+            let mut metadata: Value = read(&path).unwrap();
+            metadata["scheduler"]["runState"] = json!("succeeded");
+            write(&path, &metadata).unwrap();
+            assert!(settle(&f.channel, Some("rpc-1"), false).is_err());
+            assert_eq!(f.op("pending"), json!([]));
+        }
     }
 
     #[test]
@@ -202,7 +216,7 @@ mod contract {
                     let path = Path::new(&f.a).join("kanban.json");
                     let mut metadata: Value = read(&path).unwrap();
                     if case == "unsupported-schema" {
-                        metadata["schemaVersion"] = json!(3);
+                        metadata["schemaVersion"] = json!(4);
                     } else {
                         metadata["scheduler"][if case == "run" {
                             "runId"

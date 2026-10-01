@@ -3,6 +3,7 @@ import json
 
 import pytest
 from test_rh_task_start import fixture, start, finalizer
+from test_rh_task_finalize import add_dependent_task
 from test_rh_task_successor import successor
 from test_rh_kanban_json_validate import mod as validator
 from test_rh_task_successor import fixture as legacy_fixture
@@ -19,26 +20,23 @@ def retained_history(task):
          "nextAction": "Inspect retained completion evidence"}
         for i in range(64)
     ]
-    metadata["repositories"] = [{"name": "pivan", "baseBranch": "main", "featureBranch": "fixture",
-                                 "deployTarget": None, "pullRequests": []}]
     validator.validate(metadata, profile="terminal")
     path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2))
     assert 20000 < path.stat().st_size < 40000
     return metadata
 
 
-def stub_tail(monkeypatch):
-    for name in ("register_base_remote_ci", "verify_lock_owner", "verify_checklist", "unblock_dependents", "run_index_row_sync"):
-        monkeypatch.setattr(finalizer, name, lambda *args: True)
-    monkeypatch.setattr(finalizer, "run_terminal_verifier", lambda *args: "close-eligible")
+def close(task, **options):
+    # Real assessment and deterministic effects; fixture owns its tester lock.
+    return finalizer.finalize(finalizer.resolve_context(task), close_authorized=True,
+                              current_owner="tester", **options)
 
 
 def test_retained_history_snapshot_and_finalization(fixture, monkeypatch):
     root, task, _, channel, binding = fixture
     metadata = retained_history(task)
     assert len(start.snapshot(task, root)) == 1
-    stub_tail(monkeypatch)
-    result = finalizer.finalize(finalizer.resolve_context(task), close_authorized=True)
+    result = close(task)
     assert result.outcome == "finalized"
     assert json.loads((channel / "start-completion.json").read_text()) == binding
     assert json.loads((task / "kanban.json").read_text())["transitions"][:64] == metadata["transitions"]
@@ -46,11 +44,10 @@ def test_retained_history_snapshot_and_finalization(fixture, monkeypatch):
 
 def test_post_close_publication_failure_is_not_failed_closure(fixture, monkeypatch):
     _, task, _, channel, _ = fixture
-    stub_tail(monkeypatch)
     # Immutable conflict injects failure only after the entire close tail.
     (channel / "start-completion.json").write_text('{"conflict": true}')
-    result = finalizer.finalize(finalizer.resolve_context(task), close_authorized=True)
-    assert result.outcome == "closed-ack-pending"
+    result = close(task)
+    assert result.outcome == "finalized"
     assert result.closure == "closed"
     assert result.acknowledgment == "pending"
     assert not (task / ".lock").exists()
@@ -119,13 +116,13 @@ def test_invalid_record_types_and_json_are_redacted(tmp_path, kind):
 
 
 def close_with_injected_ack_failure(task, monkeypatch):
-    stub_tail(monkeypatch)
     with monkeypatch.context() as injection:
         def fail(*args):
             raise OSError("injected publication failure")
         injection.setattr(task_completion, "acknowledge", fail)
-        result = finalizer.finalize(finalizer.resolve_context(task), close_authorized=True)
-    assert result.outcome == "closed-ack-pending"
+        result = close(task)
+    assert result.outcome == "finalized" and result.closure == "closed"
+    assert result.acknowledgment == "pending"
     return result
 
 
@@ -140,7 +137,7 @@ def test_ack_retry_is_idempotent_without_any_close_effects(fixture, monkeypatch)
     before = protected_bytes(task)
     def forbidden(*args, **kwargs):
         pytest.fail("ack retry repeated close effects")
-    for name in ("verify_checklist", "unblock_dependents", "run_index_row_sync", "remove_lock", "set_checklist_done", "set_kanban_done", "run_terminal_verifier"):
+    for name in ("verify_checklist", "remove_completed_blockers", "run_index_row_sync", "remove_lock"):
         monkeypatch.setattr(finalizer, name, forbidden)
     ctx = finalizer.resolve_context(task)
     assert finalizer.retry_acknowledgment(ctx).acknowledgment == "published"
@@ -189,17 +186,18 @@ def test_retry_refuses_without_changing_task_or_completion(fixture, monkeypatch,
 @pytest.mark.parametrize("stage", ["verify", "dependents", "index", "dry-run"])
 def test_incomplete_tail_has_no_recoverable_proof(fixture, monkeypatch, stage):
     _, task, _, channel, _ = fixture
-    stub_tail(monkeypatch)
-    name = {"verify": "verify_checklist", "dependents": "unblock_dependents", "index": "run_index_row_sync"}.get(stage)
+    if stage == "dependents":
+        add_dependent_task(task.parents[2], blockers=["E9999/T0999 — prerequisite"])
+    name = {"verify": "verify_checklist", "dependents": "sync_task_progress", "index": "run_index_row_sync"}.get(stage)
     if name:
         monkeypatch.setattr(finalizer, name, lambda *args: False)
-    finalizer.finalize(finalizer.resolve_context(task), close_authorized=True, dry_run=stage == "dry-run")
+    close(task, dry_run=stage == "dry-run")
     assert not (channel / "start-close-tail.json").exists()
     with pytest.raises((ValueError, OSError)):
         task_completion.retry(task)
 
 
-def test_legacy_large_history_and_ack_retry(legacy_fixture, monkeypatch):
+def test_original_successor_channel_large_history_and_ack_retry(legacy_fixture, monkeypatch):
     _, task, target, channel, binding = legacy_fixture
     monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)
     retained_history(task)
@@ -216,34 +214,33 @@ def test_closed_task_cannot_manufacture_missing_proof(fixture, monkeypatch):
     _, task, _, channel, _ = fixture
     close_with_injected_ack_failure(task, monkeypatch)
     (channel / "start-close-tail.json").unlink()
-    result = finalizer.finalize(finalizer.resolve_context(task), close_authorized=True)
-    assert result.outcome == "closed-ack-pending"
+    result = close(task)
+    assert result.outcome == "finalized" and result.closure == "closed"
     assert not (channel / "start-close-tail.json").exists()
 
 
 def test_failed_proof_persistence_does_not_reconstruct_from_done(fixture, monkeypatch):
     _, task, _, channel, _ = fixture
-    stub_tail(monkeypatch)
     with monkeypatch.context() as injection:
         def fail(*args):
             raise OSError("injected proof persistence failure")
         injection.setattr(task_completion, "record_tail", fail)
-        result = finalizer.finalize(finalizer.resolve_context(task), close_authorized=True)
-    assert result.outcome == "closed-ack-pending" and result.closure == "closed"
+        result = close(task)
+    assert result.outcome == "finalized" and result.closure == "closed"
+    assert result.acknowledgment == "pending"
     assert not (channel / "start-close-tail.json").exists()
     assert finalizer.retry_acknowledgment(finalizer.resolve_context(task)).outcome == "blocked"
-    assert finalizer.finalize(finalizer.resolve_context(task), close_authorized=True).outcome == "closed-ack-pending"
+    assert close(task).closure == "closed"
     assert not (channel / "start-close-tail.json").exists()
 
 
 def test_lock_release_failure_never_records_tail(fixture, monkeypatch):
     _, task, _, channel, _ = fixture
-    stub_tail(monkeypatch)
     def fail(*args):
         raise OSError("injected lock release failure")
     monkeypatch.setattr(finalizer, "remove_lock", fail)
     with pytest.raises(OSError):
-        finalizer.finalize(finalizer.resolve_context(task), close_authorized=True)
+        close(task)
     assert (task / ".lock").exists()
     assert not (channel / "start-close-tail.json").exists()
     assert not (channel / "start-completion.json").exists()

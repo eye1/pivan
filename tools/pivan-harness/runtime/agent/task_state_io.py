@@ -4,10 +4,46 @@ The task directory inode is stable across atomic file replacements. Native file
 writers use the same flock. This does not intercept external editors/old builds.
 """
 from contextlib import contextmanager
+import errno
 import fcntl
+import json
 import os
+import stat
 from pathlib import Path
 import tempfile
+
+
+def read_task_metadata(task: Path, *, current_writer=False):
+    """One bounded regular-file snapshot; ownership is not native launch consent."""
+    try:
+        fd = os.open(task / "kanban.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise ValueError("Redirected task metadata") from error
+        raise
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 1024 * 1024:
+            raise ValueError("Task metadata must be a regular file within 1 MiB")
+        content = stream.read(1024 * 1024 + 1)
+    if len(content) > 1024 * 1024:
+        raise ValueError("Task metadata exceeds 1 MiB")
+    text = content.decode("utf-8")
+    metadata = json.loads(text)
+    if not isinstance(metadata, dict):
+        raise ValueError("Task metadata must be an object")
+    if current_writer:
+        binding = os.environ.get("PIVAN_TASK_PATH")
+        if binding and Path(binding).resolve() != task:
+            raise ValueError("Foreign task writer binding")
+        scheduler = metadata.get("scheduler")
+        if scheduler is not None and (not isinstance(scheduler, dict) or scheduler.get("taskPath") != str(task)):
+            raise ValueError("Scheduler task identity differs from writer task")
+        session = os.environ.get("PI_SESSION_FILE")
+        if session and (scheduler or {}).get("piSessionPath") != session:
+            raise ValueError("Current writer session differs from scheduler owner")
+        # Standalone work without a native session needs no invented scheduler.
+    return metadata, text
 
 
 @contextmanager

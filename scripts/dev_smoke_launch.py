@@ -316,13 +316,25 @@ def start(args) -> int:
     ports = [args.port, args.hmr_port or args.port + 1, args.bridge_port]
     check_ports(ports)
     env = child_environment(fixture, run, args.instance, ports)
-    if getattr(args, "rpc_fixture", None) == "task-recovery":
-        driver = REPO / "tools/pivan-harness/tests/fixtures/task_recovery_rpc_driver.py"
+    if getattr(args, "rpc_fixture", None) == "task-evidence":
+        driver = REPO / "tools/pivan-harness/tests/fixtures/task_evidence_rpc_driver.py"
         selected = fixture.parent / "bin/pi"
         if selected.resolve(strict=True) != driver.resolve(strict=True):
-            raise ValueError("RPC fixture must select the exact source-owned task recovery driver")
-        if not (fixture / "AGENTS.md").read_text().startswith("# Disposable native-recovery smoke"):
+            raise ValueError("RPC fixture must select the exact source-owned script evidence driver")
+        if not (fixture / "AGENTS.md").read_text().startswith("# Disposable script-evidence smoke"):
             raise ValueError("RPC fixture workspace marker missing")
+        env["PATH"] = str(selected.parent) + os.pathsep + env["PATH"]
+        env["PIVAN_PI_RPC_SOURCE"] = "system"
+        env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(REPO / "tools/pivan-harness/runtime")
+    if getattr(args, "rpc_fixture", None) == "task-completion":
+        driver = REPO / "tools/pivan-harness/tests/fixtures/task_successor_rpc_driver.py"
+        root = fixture.parent.parent
+        selected = root / "bin/pi"
+        if (selected.resolve(strict=True) != driver.resolve(strict=True)
+                or not (root / "completion-smoke").is_file()
+                or not (fixture / "AGENTS.md").read_text().startswith("# Disposable task-created smoke")
+                or not args.source_harness):
+            raise ValueError("Completion smoke requires the exact source driver, disposable marker and source harness")
         env["PATH"] = str(selected.parent) + os.pathsep + env["PATH"]
         env["PIVAN_PI_RPC_SOURCE"] = "system"
         env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(REPO / "tools/pivan-harness/runtime")
@@ -390,7 +402,7 @@ def main() -> int:
     launch.add_argument("--hmr-port", type=int)
     launch.add_argument("--bridge-port", type=int, required=True)
     launch.add_argument("--timeout", type=float, default=180, help="readiness seconds (default 180)")
-    launch.add_argument("--rpc-fixture", choices=("task-recovery",), help="explicit source-owned provider-free native lifecycle fixture; never inherited")
+    launch.add_argument("--rpc-fixture", choices=("task-evidence", "task-completion"), help="explicit source-owned provider-free native lifecycle fixture; never inherited")
     shutdown = commands.add_parser("stop", help="request owned cleanup; retain all evidence")
     shutdown.add_argument("--run-dir", required=True)
     args = parser.parse_args()

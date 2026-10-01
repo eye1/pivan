@@ -776,7 +776,9 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
 
 export function emptyKanbanMetadata(): KanbanMetadata {
   return {
-    schemaVersion: 1,
+    schemaVersion: 3,
+    phaseDeclaredAt: null,
+    localValidation: { version: 2, legacyFailure: null, requirements: [], observations: [] },
     modeType: null,
     autonomyLevel: null,
     ownerSession: null,
@@ -788,7 +790,7 @@ export function emptyKanbanMetadata(): KanbanMetadata {
     lanePersona: null,
     hitlGates: null,
     currentLane: "Coding",
-    substate: "Ready",
+    substate: "Working",
     returnCount: null,
     targetReturnLane: null,
     repositories: [],
@@ -835,7 +837,7 @@ export function kanbanMetadataFromTask(
     const parsed = parseKanbanJsonContent(existingContent);
     if (!parsed)
       throw new Error(
-        "kanban.json is not valid schemaVersion 1; run pivan-harness kanban-json-validate before updating it.",
+        "kanban.json has unsupported or invalid schema/evidence; run pivan-harness kanban-json-validate before updating it.",
       );
     return parsed;
   }

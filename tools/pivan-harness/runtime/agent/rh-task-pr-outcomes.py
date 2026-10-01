@@ -79,8 +79,8 @@ def registration_result(output, pr, task, repo_path):
         require(result.get("reason") == NON_ENROLLED_REASON and result.get("changed") is False
                 and result.get("repository") == f"{owner}/{name}" and "requestId" not in result,
                 "unknown or mismatched registration skip")
-        policy = load_sibling("rh-kanban-terminal-state")
-        require(not policy.kanban_requires_hosted_ci_gate(metadata),
+        from ci_projection import kanban_requires_hosted_ci_gate
+        require(not kanban_requires_hosted_ci_gate(metadata),
                 "explicit hosted-CI gate requires enrollment")
         require(registrar.existing_request_contract(kanban, owner, name) is None
                 and not any(registrar.workflow_from_pr(pr, repo_path).values()),

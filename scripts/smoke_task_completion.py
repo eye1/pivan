@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise T1077 through real Start controls in an isolated completion fixture app."""
+"""Exercise v3 durable close and approved successor via real isolated-app Start controls."""
 import argparse
 from functools import partial
 import json
@@ -93,9 +93,31 @@ def main():
     evidence = rows("completion-evidence.jsonl")
     assert len(evidence) == 2 and all(row["metadataBytes"] > 16384 and row["taskBytesUnchanged"] for row in evidence)
     assert evidence[0]["retry"] == "published-idempotently-awaiting-native-settlement"
-    summary = {"result": "passed", "nativeSuccessorConsumptions": 1, "workers": 3,
+    shots = root / "tmp/screenshots"
+    shots.mkdir(parents=True, exist_ok=True)
+    bridge("wait-for-text", "3 done", "10000", "#root")
+    bridge("capture-self", str(shots / "completion-board.png"))
+    bridge("click-selector", 'button[aria-label="AI Sessions (⌘4)"]')
+    session = '.pi-session-tab-button[title*="T0001"]'
+    bridge("wait-for-selector", session, "10000")
+    bridge("click-selector", session)
+    bridge("wait-for-selector", ".task-cockpit-surface", "10000")
+    bridge("dispatch", json.dumps({"type": "uiPrefs/cockpitRailPanelSet", "payload": "details"}))
+    bridge("wait-for-selector", ".kanban-detail-status-grid", "10000")
+    # Self-DOM capture cannot faithfully render a closed disclosure's hidden
+    # descendants. Open the real disclosure and verify layout before capture.
+    disclosure = '.task-cockpit-surface details[aria-label="Lane explanation"]'
+    bridge("click-selector", disclosure + " > summary")
+    bridge("assert-selector", disclosure + "[open]")
+    bridge("capture-self", str(shots / "completion-cockpit.png"))
+    assert all(json.loads((task / "kanban.json").read_text())["schemaVersion"] == 3 for task in tasks[:3])
+    source_evidence = rows("source-integration-evidence.jsonl")
+    assert len(source_evidence) == 2 and source_evidence[0]["focusedFailureRetained"]
+    assert source_evidence[1]["postCleanupClose"] == "read-only-closed" and source_evidence[1]["sourceAliasRemoved"]
+    summary = {"result": "passed", "taskProfile": 3, "nativeSuccessorConsumptions": 1, "workers": 3,
+               "publicSourceRepairSquashCleanup": True,
                "largeMetadata": True, "postClosePending": True, "idempotentRetry": True,
-               "protectedRefusal": True, "screenshot": "not applicable: native/helper protocol, no presentation change"}
+               "protectedRefusal": True, "screenshots": [str(shots / "completion-cockpit.png"), str(shots / "completion-board.png")]}
     (root / "smoke-result.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary))
 

@@ -130,7 +130,6 @@ impl Fixture {
                 successor_request_id: successor,
                 task_start_claim: claim,
                 notification_only: false,
-                recovery_grant: None,
             },
             shell_context: Some(PiRpcShellContextInput {
                 task_path: Some(self.target.to_string_lossy().into_owned()),
