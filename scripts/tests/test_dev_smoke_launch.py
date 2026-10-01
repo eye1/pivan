@@ -204,14 +204,14 @@ else:
         self.assertTrue((run / 'about.json').is_file())
 
     def test_rpc_fixture_is_explicit_exact_source_owned_and_still_isolated(self):
-        driver = self.repo / 'tools/pivan-harness/tests/fixtures/task_recovery_rpc_driver.py'
+        driver = self.repo / 'tools/pivan-harness/tests/fixtures/task_evidence_rpc_driver.py'
         driver.parent.mkdir(parents=True)
         driver.write_text('# fixture transport placeholder; fake app does not launch Pi\n')
         selected = self.fixture.parent / 'bin/pi'
         selected.parent.mkdir()
         selected.symlink_to(driver)
-        (self.fixture / 'AGENTS.md').write_text('# Disposable native-recovery smoke\n')
-        result = self.start(extra=('--rpc-fixture', 'task-recovery'))
+        (self.fixture / 'AGENTS.md').write_text('# Disposable script-evidence smoke\n')
+        result = self.start(extra=('--rpc-fixture', 'task-evidence'))
         self.assertEqual(result.returncode, 0, result.stderr)
         env = json.loads((self.scratch / 'one/child-env.json').read_text())
         self.assertEqual(env['PIVAN_PI_RPC_SOURCE'], 'system')
@@ -220,7 +220,7 @@ else:
         self.assertNotIn('PIVAN_TASK_PATH', env)
         selected.unlink()
         selected.symlink_to(self.repo / 'bin/node')
-        rejected = self.start(instance='foreign', extra=('--rpc-fixture', 'task-recovery'))
+        rejected = self.start(instance='foreign', extra=('--rpc-fixture', 'task-evidence'))
         self.assertNotEqual(rejected.returncode, 0)
         self.assertIn('exact source-owned', rejected.stderr)
         self.assertFalse((self.scratch / 'foreign/receipt.json').exists())

@@ -111,15 +111,26 @@ mod contract {
             write(&predecessor.join("kanban.json"), &value).unwrap();
         }
         fn done(&self) {
-            self.done_with_schema(json!(1));
+            self.done_with_schema(json!(3));
         }
         fn done_with_schema(&self, schema_version: Value) {
             let mut value = read(&self.a.join("kanban.json")).unwrap();
-            value["schemaVersion"] = schema_version;
+            value["schemaVersion"] = schema_version.clone();
             value["currentLane"] = json!("Done");
             value["substate"] = json!("Complete");
-            value["scheduler"]["runState"] = json!("succeeded");
+            value["scheduler"]["runState"] = json!("running");
             write(&self.a.join("kanban.json"), &value).unwrap();
+            if schema_version == 3 {
+                // Boundary fixture substitutes script close, not native consent.
+                // Public helper -> actual app composition is qualified separately.
+                write(
+                    &self.a.join("closure.json"),
+                    &json!({"version":1,
+                    "taskIdentity":crate::task_successor::directory_identity(&self.a).unwrap(),
+                    "operationId":"a".repeat(64),"closure":"closed"}),
+                )
+                .unwrap();
+            }
             write(
                 &self.channel.directory.join("start-completion.json"),
                 &self.channel.context,
@@ -441,11 +452,17 @@ mod contract {
         );
     }
     #[test]
-    fn completion_without_edge_accepts_schema_v2() {
-        let mut f = Fixture::new();
-        f.done_with_schema(json!(2));
-        f.channel.settle(false).unwrap();
-        assert!(!f.channel.completion_enabled);
+    fn historical_outcome_cannot_authorize_new_completion() {
+        for schema in [1, 2] {
+            let mut f = Fixture::new();
+            f.done_with_schema(json!(schema));
+            let path = f.a.join("kanban.json");
+            let mut metadata = read_metadata(&path).unwrap();
+            metadata["scheduler"]["runState"] = json!("succeeded");
+            write(&path, &metadata).unwrap();
+            assert!(f.channel.settle(false).is_err());
+            assert!(f.channel.completion_enabled);
+        }
     }
 
     #[test]
@@ -465,7 +482,7 @@ mod contract {
             let path = f.a.join("kanban.json");
             let mut metadata = read_metadata(&path).unwrap();
             match case {
-                "unsupported-schema" => metadata["schemaVersion"] = json!(3),
+                "unsupported-schema" => metadata["schemaVersion"] = json!(4),
                 "run" => metadata["scheduler"]["runId"] = json!("foreign"),
                 "session" => metadata["scheduler"]["piSessionPath"] = json!("foreign"),
                 "stop" => metadata["scheduler"]["stopRequested"] = json!(true),

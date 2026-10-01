@@ -192,7 +192,8 @@ def test_same_run_rollup_without_attempt_proof_cannot_clear_a_newer_failure():
     assert mod.effective_pr_checks(path, metadata, pr).checks_failed == []
     pr.failed_check_runs = [mod.CheckRunRef('test', '1', 3)]
     assert mod.effective_pr_checks(path, metadata, pr).checks_failed == ['test']
-    parsed = mod.parse_pr_item({'statusCheckRollup': [{'name': 'test', 'conclusion': 'failure',
+    parsed = mod.parse_pr_item({'url': 'https://github.com/a/b/pull/1',
+                              'statusCheckRollup': [{'name': 'test', 'conclusion': 'failure',
                               'detailsUrl': 'https://github.com/a/b/actions/runs/1/attempts/3'}]})
     assert parsed.failed_check_runs == [mod.CheckRunRef('test', '1', 3)]
 

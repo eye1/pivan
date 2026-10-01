@@ -1057,7 +1057,9 @@ def validate_delegation_authority(metadata: dict[str, Any]) -> None:
     if any(bool(value) for value in (metadata.get("hitlGates") or {}).values()):
         raise RuntimeError("delegated merge refused: a human gate is selected")
     scheduler = metadata.get("scheduler") or {}
-    if scheduler.get("stopRequested") or scheduler.get("pauseRequested") or scheduler.get("runState") in {"failed", "blocked", "needs-operator"}:
+    if metadata.get("schemaVersion") != 3:
+        raise RuntimeError("delegated merge refused: historical execution profile is read-only")
+    if scheduler.get("stopRequested") or scheduler.get("pauseRequested"):
         raise RuntimeError("delegated merge refused: current run is stopped or gated")
     stop_conditions = metadata.get("stopConditions") or []
     if any(re.search(r"merge.*approval|approval.*merge|manual.merge|human.merge", str(item), re.I) for item in stop_conditions):
@@ -1078,25 +1080,14 @@ def validate_delegation_authority(metadata: dict[str, Any]) -> None:
 
 
 def validate_delegation_evidence(path: Path, metadata: dict[str, Any], request: dict[str, Any], pr: dict[str, Any]) -> None:
-    """Reuse existing evidence semantics; a request marker alone grants no merge."""
-    policy_path = Path(__file__).with_name("rh-kanban-terminal-state.py")
-    spec = importlib.util.spec_from_file_location("remote_ci_evidence_policy", policy_path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError("delegated merge refused: packaged evidence policy unavailable")
-    policy = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = policy
-    spec.loader.exec_module(policy)
-    checklist = path.with_name("checklist.md")
-    checklist_text = checklist.read_text() if checklist.is_file() else ""
-    evidence = "\n".join(str(metadata.get(key) or "") for key in ("handoffEvidence", "handoffNextAction"))
-    scheduler = metadata.get("scheduler") or {}
-    evidence += "\n" + str(scheduler.get("lastOutcome") or "")
-    trace = path.with_name("trace.md")
-    if trace.is_file():
-        evidence += "\n" + trace.read_text()
-    if not policy.local_ci_sufficient_close_evidence(metadata, evidence, checklist_text, ignore_hosted_ci_gate=True):
-        raise RuntimeError("delegated merge refused: local validation, final smoke and release-note evidence are required")
-    if policy.kanban_requires_hosted_ci_gate(metadata):
+    """The shared action owner assesses merge; a request marker grants nothing."""
+    from task_delivery import assess
+    from ci_projection import kanban_requires_hosted_ci_gate
+    answer = assess(metadata, path.parent, "merge", pr_items=[pr])
+    if answer["state"] != "eligible":
+        detail = "; ".join(reason["message"] for reason in answer["reasons"])
+        raise RuntimeError("delegated merge refused: " + detail)
+    if kanban_requires_hosted_ci_gate(metadata):
         checks = check_items(pr)
         seen = {first_nonempty(item.get("name"), item.get("context")) for item in checks}
         if not checks or not set(request.get("requiredChecks") or []).issubset(seen):

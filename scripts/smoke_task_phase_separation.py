@@ -58,12 +58,12 @@ def main():
     launched = False
     result = {"fixture": str(fixture), "runDir": str(run), "log": str(log)}
     try:
-        execute([sys.executable, str(REPO / "tools/pivan-harness/tests/fixtures/task_recovery_rpc_driver.py"),
+        execute([sys.executable, str(REPO / "tools/pivan-harness/tests/fixtures/task_evidence_rpc_driver.py"),
                  "--prepare", str(fixture), "--explicit-phase"], timeout=60)
         execute([str(REPO / "scripts/launch_dev_smoke.sh"), "start", "--scratch", str(scratch),
                  "--workspace", str(fixture / "workspace"), "--instance", args.instance,
                  "--port", str(args.port), "--hmr-port", str(args.port + 1), "--bridge-port", str(args.bridge_port),
-                 "--timeout", "180", "--rpc-fixture", "task-recovery", "--source-harness"], timeout=240)
+                 "--timeout", "180", "--rpc-fixture", "task-evidence", "--source-harness"], timeout=240)
         launched = True
         about = bridge("get-about-info")
         (run / "phase-about.json").write_text(json.dumps(about, indent=2))

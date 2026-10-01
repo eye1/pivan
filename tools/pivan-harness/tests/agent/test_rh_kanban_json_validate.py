@@ -444,7 +444,7 @@ class ValidationTests(unittest.TestCase):
             with self.assertRaisesRegex(mod.ValidationError, "retained task lock conflicts with lane=Done"):
                 mod.run(v1 / "kanban.json")
 
-    def test_done_evidence_pending_close_eligible_lock_is_warning_not_failure(self):
+    def test_historical_done_evidence_label_is_not_executable_close_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = Path(tmp) / "epics/E0001-fixture/T0002-close-ready"
             v1.mkdir(parents=True)
@@ -458,8 +458,9 @@ class ValidationTests(unittest.TestCase):
             result = mod.run(v1 / "kanban.json")
 
             self.assertEqual(len(result.warnings), 1)
-            self.assertIn("close-eligible task lock", result.warnings[0])
-            self.assertIn("task-finalize --close-authorized", result.warnings[0])
+            self.assertIn("active-task-lock-warning", result.warnings[0])
+            self.assertNotIn("close-eligible", result.warnings[0])
+            self.assertNotIn("task-finalize --close-authorized", result.warnings[0])
 
     def test_done_lane_open_checklist_lock_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -770,13 +771,18 @@ def test_active_lock_does_not_bypass_other_guards(tmp_path, noise_policy, case, 
     if case == "missing-checklist":
         (task / "checklist.md").unlink()
     before = {p.name: p.read_bytes() for p in task.iterdir()}
-    with pytest.raises(mod.ValidationError) as error:
-        if case == "strict-schema" and status == "🟡 In progress":
-            mod.validate(value, profile="strict", local_check_noise_policy=noise_policy)
-        else:
-            mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
     if case == "done-evidence":
-        assert "Done evidence pending terminal verification failed" in str(error.value)
+        result = mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
+        assert len(result.warnings) == 1 and "active-task-lock-warning" in result.warnings[0]
+        assert "close-eligible" not in result.warnings[0]
+        from task_delivery import assess
+        assert assess(value, task, "close")["state"] != "eligible"
+    else:
+        with pytest.raises(mod.ValidationError):
+            if case == "strict-schema" and status == "🟡 In progress":
+                mod.validate(value, profile="strict", local_check_noise_policy=noise_policy)
+            else:
+                mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
     assert {p.name: p.read_bytes() for p in task.iterdir()} == before
 
 
@@ -791,12 +797,13 @@ def test_terminal_evidence_cannot_override_lane_policy(tmp_path, noise_policy, l
     before = task_bytes(task)
     if lane == "Review/PR" and status == "✅ Done":
         # Independent terminal consistency still rejects Done outside the Done lane.
-        with pytest.raises(mod.ValidationError, match="terminal verification failed.*instead of Done"):
+        with pytest.raises(mod.ValidationError, match="Completed checklist.*instead of Done"):
             mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
     elif lane == "Review/PR":
         result = mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
         assert len(result.warnings) == 1
-        assert "close-eligible task lock" in result.warnings[0]
+        assert "active-task-lock-warning" in result.warnings[0]
+        assert "close-eligible" not in result.warnings[0]
     else:
         with pytest.raises(mod.ValidationError, match=f"retained task lock conflicts with lane={lane}"):
             mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)

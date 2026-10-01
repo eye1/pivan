@@ -1,201 +1,144 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { makeKanbanMetadata } from "./factories";
 
 const scriptPath = resolve(
   dirname(fileURLToPath(import.meta.url)),
   "../../scripts/kanban_session_transition.py",
 );
-
-function fixtureTask(prefix: string) {
-  const root = mkdtempSync(join(tmpdir(), prefix));
+function fixtureTask() {
+  const root = mkdtempSync(join(tmpdir(), "pivan-v3-transition-"));
   const task = join(root, "epics", "E9999-fixture", "T0999-fixture");
   mkdirSync(task, { recursive: true });
   writeFileSync(join(root, "AGENTS.md"), "# rules\n");
   writeFileSync(join(root, "README.md"), "# workspace\n");
   writeFileSync(join(task, "checklist.md"), "## Status: 🟡 In progress\n");
-  return task;
+  const metadata = makeKanbanMetadata({
+    schemaVersion: 3,
+    phaseDeclaredAt: null,
+    substate: "Working",
+    repositories: [],
+    localValidation: { version: 2, legacyFailure: null, requirements: [], observations: [] },
+  });
+  writeFileSync(join(task, "kanban.json"), JSON.stringify(metadata));
+  return { task, path: join(task, "kanban.json"), metadata };
 }
-
-function writeFixtureKanban(dir: string) {
-  const kanbanPath = join(dir, "kanban.json");
-  writeFileSync(
-    kanbanPath,
-    `${JSON.stringify(
-      {
-        schemaVersion: 1,
-        modeType: "Dispatcher-managed",
-        autonomyLevel: "A3",
-        ownerSession: null,
-        lastUpdated: "2026-06-08T19:00:00Z",
-        allowedActions: [],
-        forbiddenActions: [],
-        timeBudget: null,
-        stopConditions: [],
-        lanePersona: null,
-        hitlGates: { qaManualSmoke: false, reviewPr: false },
-        currentLane: "Coding",
-        substate: "Running",
-        returnCount: 0,
-        targetReturnLane: null,
-        repositories: [],
-        guardrails: [],
-        handoffNextAction: "Implement.",
-        handoffResumePrompt: null,
-        handoffEvidence: "started",
-        transitions: [],
-        pushback: null,
-        scheduler: {
-          runState: "running",
-          runId: "workflow-1",
-          attempt: 1,
-          controller: "test",
-          taskPath: "/ws/task",
-          version: null,
-          piSession: null,
-          piSessionName: null,
-          piSessionPath: null,
-          continuationOf: null,
-          executionModel: null,
-          sessionCostUsd: null,
-          started: "2026-06-08T19:00:00Z",
-          deadline: null,
-          lastHeartbeat: "2026-06-08T19:00:00Z",
-          pauseRequested: null,
-          stopRequested: null,
-          stopReason: null,
-          lastOutcome: "started",
-        },
-        warnings: [],
-        historicalExecutionEvidence: [],
-      },
-      null,
-      2,
-    )}\n`,
-  );
-  return kanbanPath;
-}
-
-describe("kanban_session_transition.py", () => {
-  it("accepts implementation as the preferred display phase alias while writing Coding", () => {
-    const dir = fixtureTask("pivan-kanban-transition-implementation-");
-    const kanbanPath = writeFixtureKanban(dir);
-
-    const output = execFileSync("python3", [
+function invoke(task: string, ...args: string[]) {
+  return spawnSync(
+    "python3",
+    [
       scriptPath,
-      dir,
-      "--phase",
-      "implementation",
+      task,
       "--next-action",
-      "Continue implementation.",
+      "Continue.",
       "--evidence",
-      "Implementation is active.",
+      "Observed phase facts.",
       "--timestamp",
       "2026-06-08T19:10:00Z",
-    ]).toString();
+      ...args,
+    ],
+    { encoding: "utf8" },
+  );
+}
 
-    const content = JSON.parse(readFileSync(kanbanPath, "utf8"));
-    expect(output).toContain("Implementation -> Implementation / Running (running)");
+describe("kanban_session_transition.py current-profile transport", () => {
+  it("declares implementation without inventing native first-start or a scheduler", () => {
+    const { task, path } = fixtureTask();
+    const result = invoke(task, "--phase", "implementation");
+    expect(result.status, result.stderr).toBe(0);
+    const content = JSON.parse(readFileSync(path, "utf8"));
+    expect(result.stdout).toContain("Implementation -> Implementation / Working");
     expect(content.currentLane).toBe("Coding");
-    expect(content.implementationStartedAt).toBe("2026-06-08T19:10:00Z");
-    expect(content.transitions).toEqual([]); // Same-state reaffirmation is not a new transition.
+    expect(content.phaseDeclaredAt).toBe("2026-06-08T19:10:00Z");
+    expect(content.implementationStartedAt).toBeUndefined();
+    expect(content.scheduler).toBeNull();
+    expect(content.transitions).toEqual([]);
   });
-
-  it("updates parser-compatible one-session phase fields and transition history", () => {
-    const dir = fixtureTask("pivan-kanban-transition-");
-    const kanbanPath = writeFixtureKanban(dir);
-
-    execFileSync("python3", [
-      scriptPath,
-      dir,
+  it("updates typed phase/history and repository metadata without changing worker facts", () => {
+    const { task, path, metadata } = fixtureTask();
+    const result = invoke(
+      task,
       "--phase",
       "qa",
-      "--next-action",
-      "Run focused and full validation.",
-      "--evidence",
-      "Implementation complete; validation started.",
       "--repo",
-      "repohub-gui",
+      "fixture",
       "--base-branch",
-      "origin/main",
+      "main",
       "--feature-branch",
-      "t0204-kanban-session-flow-transitions",
-      "--timestamp",
-      "2026-06-08 19:12",
-    ]);
-
-    const content = JSON.parse(readFileSync(kanbanPath, "utf8"));
+      "task-fixture",
+    );
+    expect(result.status, result.stderr).toBe(0);
+    const content = JSON.parse(readFileSync(path, "utf8"));
     expect(content.currentLane).toBe("QA");
-    expect(content.substate).toBe("Running");
-    expect(content.scheduler.runState).toBe("running");
-    expect(content.scheduler.lastHeartbeat).toBe("2026-06-08T19:12:00Z");
+    expect(content.substate).toBe("Working");
+    expect(content.scheduler).toEqual(metadata.scheduler);
+    expect(content.localValidation).toEqual(metadata.localValidation);
     expect(content.repositories).toEqual([
       {
-        name: "repohub-gui",
-        baseBranch: "origin/main",
-        featureBranch: "t0204-kanban-session-flow-transitions",
+        name: "fixture",
+        baseBranch: "main",
+        featureBranch: "task-fixture",
         deployTarget: null,
         pullRequests: [],
       },
     ]);
-    expect(content.transitions).toContainEqual({
-      at: "2026-06-08T19:12:00Z",
-      phase: "qa",
-      fromLane: "Coding",
-      toLane: "QA",
-      reason: "Implementation complete; validation started.",
-    });
+    expect(content.transitions).toEqual([
+      {
+        at: "2026-06-08T19:10:00Z",
+        phase: "qa",
+        fromLane: "Coding",
+        toLane: "QA",
+        reason: "Explicit task phase declaration",
+        evidence: "Observed phase facts.",
+        nextAction: "Continue.",
+      },
+    ]);
   });
-
-  it("maps done to Review/PR evidence-pending until the finalizer normalizes Complete", () => {
-    const root = mkdtempSync(join(tmpdir(), "pivan-kanban-transition-done-"));
-    const workspace = join(root, "workspace");
-    const dir = join(workspace, "epics", "E9999-fixture", "T0999-fixture");
-    mkdirSync(dir, { recursive: true });
-    mkdirSync(join(workspace, ".agents", "skills"), { recursive: true });
-    writeFileSync(join(workspace, "AGENTS.md"), "# rules\n");
-    writeFileSync(join(workspace, "README.md"), "# workspace\n");
-    writeFileSync(join(dir, "checklist.md"), "## Status: 🟡 In progress\n");
-    const bin = join(root, "bin");
-    mkdirSync(bin);
-    writeFileSync(join(bin, "pivan-harness"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-    const kanbanPath = writeFixtureKanban(dir);
-
-    execFileSync(
-      "python3",
-      [
-        scriptPath,
-        dir,
-        "--phase",
-        "done",
-        "--next-action",
-        "Run finalization.",
-        "--evidence",
-        "Merged PR evidence is recorded.",
-      ],
-      { env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` } },
-    );
-
-    const content = JSON.parse(readFileSync(kanbanPath, "utf8"));
-    expect(content.currentLane).toBe("Review/PR");
-    expect(content.substate).toBe("Done evidence pending");
-    expect(content.scheduler.runState).toBe("succeeded");
-  });
-
-  it("rejects explicit transitions with missing lane/substate/run-state fields", () => {
-    const dir = fixtureTask("pivan-kanban-transition-invalid-");
-    writeFixtureKanban(dir);
-
-    const result = spawnSync(
-      "python3",
-      [scriptPath, dir, "--next-action", "Continue.", "--evidence", "No phase preset."],
-      { encoding: "utf8" },
-    );
-
+  it("done without actual delivery proof refuses rather than synthesizing succeeded/evidence-pending", () => {
+    const { task, path } = fixtureTask();
+    const before = readFileSync(path, "utf8");
+    const checklist = readFileSync(join(task, "checklist.md"), "utf8");
+    const result = invoke(task, "--phase", "done");
     expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain("missing required transition field");
+    expect(result.stderr).toContain("Delivery declaration refused");
+    expect(readFileSync(path, "utf8")).toBe(before);
+    expect(readFileSync(join(task, "checklist.md"), "utf8")).toBe(checklist);
   });
+  it("refuses all custom worker tuples without mutation", () => {
+    const { task, path } = fixtureTask();
+    const before = readFileSync(path, "utf8");
+    for (const args of [
+      [],
+      ["--lane", "Done", "--substate", "Complete", "--run-state", "succeeded"],
+    ]) {
+      const result = invoke(task, ...args);
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain("legacy lane/substate/run-state execution is removed");
+      expect(readFileSync(path, "utf8")).toBe(before);
+    }
+  });
+  it.each([1, 2] as const)(
+    "historical schema%s is readable data, not transition authority",
+    (schemaVersion) => {
+      const { task, path } = fixtureTask();
+      const historical = makeKanbanMetadata({ schemaVersion });
+      if (schemaVersion === 2)
+        historical.localValidation = {
+          version: 1,
+          legacyFailure: null,
+          requirements: [],
+          observations: [],
+        };
+      writeFileSync(path, JSON.stringify(historical));
+      const before = readFileSync(path, "utf8");
+      const result = invoke(task, "--phase", "implementation");
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain("Historical task profiles are read-only");
+      expect(readFileSync(path, "utf8")).toBe(before);
+    },
+  );
 });

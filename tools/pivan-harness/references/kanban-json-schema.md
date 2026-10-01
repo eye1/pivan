@@ -42,22 +42,21 @@ Validation never writes task state. It prints bounded file, valid, warning, and 
 
 ## Versioned local evidence
 
-Schemas v2/v3 require `localValidation` version 1; v1 forbids that field. Native ordinary
-check/reconciliation admission owns the opt-in upgrade; no mass migration or
-installed-channel backfill occurs. The journal contains immutable check definitions
-(`id`, `kind`, `repository`, `argv`), append-only incomplete/completed observations
-and an optional archived generic-failure digest. Observations bind request/check,
-task/run/RPC/session, repository worktree/revision, log/time, failure generation,
-outcome, native-execution versus worker-report provenance and exact legacy
-supersession. Native memory owns write authority; serialized data alone is not a
-new worker grant. See source `docs/task-recovery.md` for the complete trust contract.
+Historical schema2 requires `localValidation` version1; schema1 forbids it. Schema3
+codecs retain journal1 artifacts and support current journal2, but historical journals
+cannot grant new delivery. Fresh compatible tasks default to schema3/journal2.
+No native adoption or mass migration occurs. Check definitions and append-only
+observations preserve exact task/source/purpose/provenance. Journal2 adds writer-owned
+ordering and log digests; script reports remain declarations and owned execution is
+labeled helper-execution. Old native-execution/legacy-recovery records remain history.
+See source [evidence contract](../../../docs/task-recovery.md).
 
-New Rust/Python/frontend writers preserve v2/v3 and all observations. Strict old writers
-reject unsupported versions instead of silently erasing safety facts. Execution stays
-running during authorized local repair; delivery assessment independently rejects
-missing/failing/incomplete/stale/foreign local evidence and requires current final
-validation and smoke. Generic checkpoints cannot write a pass or clear other gates.
-Read-only schema validation does not authenticate reports or authorize delivery.
+Readers preserve all supported observations; unsupported writers refuse rather than
+drop fields. Phase/checkpoint/evidence/delivery execution requires the current profile;
+no old tuple/recovery engine remains. Delivery independently checks missing, failed,
+incomplete, stale or foreign evidence and applicable final validation/smoke. A generic
+checkpoint cannot write a pass or clear gates. Schema validation never authenticates
+reports or authorizes delivery; original native consent separately owns launch.
 
 ## Schema v3 — independent declaration
 
@@ -66,8 +65,8 @@ forbid it. `currentLane` remains the single declared phase; `substate` is work
 condition, not process liveness or proof a PR exists. A declaration/reaffirmation
 never changes scheduler outcome, ownership, local evidence or gates. First Start
 initializes phase once; Resume/settlement/CI observations preserve it. Existing
-local-evidence and delivery restrictions still apply to v3. No migration or
-production-default switch occurs in T1108. See the source
+local-evidence and delivery restrictions still apply to v3. T1110 enables fresh
+v3/journal2 defaults after integrated qualification, without live migration. See the source
 [task-state API and compatibility/removal contract](../../../docs/task-state.md).
 
 The field-use table above describes the retained v1 contract; v3 phase declarations

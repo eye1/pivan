@@ -30,7 +30,7 @@ def fixture(tmp_path, task):
     folder = task
     metadata = json.loads((folder / "kanban.json").read_text())
     metadata.update(schemaVersion=3, phaseDeclaredAt=None, substate="Working",
-                    localValidation={"version": 1, "legacyFailure": None, "requirements": [], "observations": []})
+                    localValidation={"version": 2, "legacyFailure": None, "requirements": [], "observations": []})
     repo = tmp_path / "source"
     repo.mkdir()
     git(repo, "init", "-b", "main")
@@ -169,11 +169,17 @@ def test_shared_publication_and_app_result_contract(fixture):
     assert run(fixture, "final-validation").returncode == 0
     assert run(fixture, "smoke").returncode == 0
     from local_validation import delivery_reasons
+    from task_delivery import assess as delivery
     data = json.loads((folder / "kanban.json").read_text())
-    assert delivery_reasons(data, folder) == []
+    assert not assess(fixture)["blocked"]  # local facts alone are not delivery permission
+    answer = delivery(data, folder, "publication")
+    assert answer["state"] != "eligible"  # no exact source/release/visual decisions
+    assert delivery_reasons(data, folder) == [r["message"] for r in answer["reasons"]]
+    assert delivery_reasons(data, folder, scope="merge-close") == [r["message"] for r in delivery(data, folder, "close")["reasons"]]
     assert run(fixture, "smoke", "raise SystemExit(1)").returncode == 1
     data = json.loads((folder / "kanban.json").read_text())
-    assert delivery_reasons(data, folder) == [r["message"] for r in assess(fixture)["reasons"]]
+    assert assess(fixture)["blocked"]
+    assert delivery_reasons(data, folder) == [r["message"] for r in delivery(data, folder, "publication")["reasons"]]
     request = {"version": 1, "id": "test", "operation": "task.evidence-assess", "workspace": str(folder.parents[2]), "payload": {"taskPath": str(folder)}}
     environment = {k: v for k, v in os.environ.items() if k not in ("PIVAN_TASK_PATH", "PIVAN_TASK_START_CHANNEL", "PI_SESSION_FILE")}
     response = subprocess.run([sys.executable, str(CLI), "app"], input=json.dumps(request),
@@ -184,18 +190,34 @@ def test_shared_publication_and_app_result_contract(fixture):
     assert result["result"] == assess(fixture)
 
 
-def test_explicit_legacy_adoption_retains_unresolved_history(fixture):
+def test_historical_journals_are_readable_but_never_adopted_or_executed(fixture):
     folder, _, _ = fixture
     data = json.loads((folder / "kanban.json").read_text())
     journal = data["localValidation"]
-    journal["legacyFailure"] = "f" * 64
+    journal.update(version=1, legacyFailure="f" * 64)
     (folder / "kanban.json").write_text(json.dumps(data))
-    assert run(fixture, "final-validation").returncode != 0
-    result = invoke(folder, "run", "--repository", "fixture", "--kind", "final-validation", "--adopt-legacy", "--", sys.executable, "-c", "print('real final')")
-    assert result.returncode == 0, result.stderr
-    retained = json.loads((folder / "kanban.json").read_text())["localValidation"]["legacyJournal"]
-    assert retained == journal
+    before = (folder / "kanban.json").read_bytes()
+    result = run(fixture, "final-validation", "print('must not execute')")
+    assert result.returncode != 0 and "must not execute" not in result.stdout
+    result = invoke(folder, "run", "--repository", "fixture", "--kind", "final-validation", "--adopt-legacy", "--", sys.executable, "-c", "print('must not execute')")
+    assert result.returncode != 0 and "must not execute" not in result.stdout
+    assert (folder / "kanban.json").read_bytes() == before
+    assert json.loads(before)["localValidation"] == journal
     assert assess(fixture)["blocked"]
+
+
+def test_standalone_script_check_needs_no_invented_native_scheduler(fixture):
+    folder, _, _ = fixture
+    path = folder / 'kanban.json'
+    metadata = json.loads(path.read_text())
+    metadata['scheduler'] = None
+    path.write_text(json.dumps(metadata))
+    assert run(fixture, 'final-validation').returncode == 0
+    assert run(fixture, 'smoke').returncode == 0
+    actual = json.loads(path.read_text())
+    assert actual['scheduler'] is None
+    assert not assess(fixture)['blocked']
+    assert all(o['provenance'] == 'helper-execution' for o in actual['localValidation']['observations'])
 
 
 def test_changed_known_environment_is_not_a_pass(fixture, monkeypatch):
@@ -334,19 +356,28 @@ def test_durable_assessment_refuses_legacy_profile_claim(fixture):
     result = invoke(folder, "assess", "--json")
     assert result.returncode == 2 and "schema-v3" in result.stderr
     from local_validation import delivery_reasons
-    with pytest.raises(ValueError, match="schema-v3"):
-        delivery_reasons(data, folder)
+    from task_delivery import assess as delivery
+    answer = delivery(data, folder, "close")
+    assert answer["state"] != "eligible" and answer["reasons"][0]["code"] == "historical-profile"
+    assert delivery_reasons(data, folder) == [r["message"] for r in answer["reasons"]]
 
 
-def test_public_task_check_adapter_uses_scripts_and_help_remains_available(fixture):
+def test_public_script_evidence_replaces_check_recovery_adapters(fixture):
     folder, _, _ = fixture
-    assert run(fixture, "focused").returncode == 0  # Explicit journal2 writer activation.
+    assert run(fixture, "focused").returncode == 0
     environment = {k: v for k, v in os.environ.items() if k not in ("PIVAN_TASK_PATH", "PIVAN_TASK_START_CHANNEL", "PI_SESSION_FILE")}
-    cli = [sys.executable, str(CLI), "--workspace", str(folder.parents[2]), "task-check"]
-    result = subprocess.run(cli + [str(folder), "--repository", "fixture", "--kind", "smoke", "--", sys.executable, "-c", "print('adapter child')"],
+    base = [sys.executable, str(CLI), "--workspace", str(folder.parents[2])]
+    cli = base + ["task-evidence"]
+    result = subprocess.run(cli + ["run", str(folder), "--repository", "fixture", "--kind", "smoke", "--", sys.executable, "-c", "print('script child')"],
                             env=environment, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     observation = json.loads(result.stdout)["observation"]
     assert observation["provenance"] == "helper-execution" and observation["outcome"] == "passed"
     help_result = subprocess.run(cli + ["--help"], env=environment, capture_output=True, text=True, timeout=30)
     assert help_result.returncode == 0 and "usage:" in help_result.stdout
+    before = (folder / "kanban.json").read_bytes()
+    for retired in ("task-check", "task-recover", "task-delivered-recover"):
+        refused = subprocess.run(base + [retired, str(folder)], env=environment,
+                                 capture_output=True, text=True, timeout=30)
+        assert refused.returncode != 0 and "unknown command" in refused.stderr
+    assert (folder / "kanban.json").read_bytes() == before

@@ -63,9 +63,27 @@ pub(crate) fn read_metadata(path: &Path) -> Result<Value, String> {
 pub(crate) fn supported_kanban_schema(metadata: &Value) -> bool {
     matches!(
         metadata.get("schemaVersion").and_then(Value::as_u64),
-        Some(1 | 2)
+        Some(1 | 2 | 3)
     )
 }
+pub(crate) fn lifecycle_completed(task: &Path, metadata: &Value) -> Result<bool, String> {
+    if metadata["schemaVersion"] != 3 {
+        return Ok(false); // Historical worker outcomes are not a new close/launch grant.
+    }
+    let receipt: Value = serde_json::from_slice(&record_bytes(
+        &task.join("closure.json"),
+        REQUEST_LIMIT,
+        "durable task closure",
+    )?)
+    .map_err(|_| "Invalid durable closure record")?;
+    Ok(receipt["version"] == 1
+        && receipt["closure"] == "closed"
+        && receipt["taskIdentity"] == directory_identity(task)?
+        && receipt["operationId"]
+            .as_str()
+            .is_some_and(|id| id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit())))
+}
+
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
     serde_json::from_slice(&bytes(path)?).map_err(|_| "Invalid successor record schema".into())
 }
@@ -217,7 +235,7 @@ fn completed(binding: &Binding) -> Result<(), String> {
     if !supported_kanban_schema(&metadata)
         || scheduler["runId"] != binding.run_id
         || scheduler["piSessionPath"] != binding.session_path
-        || scheduler["runState"] != "succeeded"
+        || !lifecycle_completed(&predecessor, &metadata)?
         || !scheduler["pauseRequested"].is_null()
         || !scheduler["stopRequested"].is_null()
         || predecessor.join(".lock").exists()

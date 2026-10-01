@@ -43,7 +43,7 @@ def canonical(task, workspace):
 
 
 def supported_kanban_schema(value):
-    return type(value) is int and value in (1, 2)
+    return type(value) is int and value in (1, 2, 3)
 
 
 def snapshot(task, workspace):
@@ -103,7 +103,8 @@ def complete(task):
     successor = load("task-successor")
     metadata = successor.read_metadata(task / "kanban.json")
     scheduler = metadata.get("scheduler") or {}
-    if not supported_kanban_schema(metadata.get("schemaVersion")) or metadata.get("currentLane") != "Done" or metadata.get("substate") != "Complete" or scheduler.get("runState") != "succeeded" or scheduler.get("runId") != binding["runId"] or scheduler.get("piSessionPath") != binding["sessionPath"] or scheduler.get("pauseRequested") or scheduler.get("stopRequested") or (task / ".lock").exists():
+    from task_completion import lifecycle_completed
+    if not supported_kanban_schema(metadata.get("schemaVersion")) or metadata.get("currentLane") != "Done" or metadata.get("substate") != "Complete" or not lifecycle_completed(task, metadata) or scheduler.get("runId") != binding["runId"] or scheduler.get("piSessionPath") != binding["sessionPath"] or scheduler.get("pauseRequested") or scheduler.get("stopRequested") or (task / ".lock").exists():
         raise ValueError("Incomplete finalizer release/run evidence")
     successor.publish(channel / "start-completion.json", binding)
 

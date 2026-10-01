@@ -88,21 +88,20 @@ def test_snapshot_preserves_independent_cost_writer_and_conflicts_on_phase(task)
     assert bytes_pair(task) == before
 
 
-def test_disposable_predeclared_v3_fixture_is_complete_and_start_ready(tmp_path):
+def test_disposable_fixture_requires_actual_app_to_create_fresh_profile(tmp_path):
     import importlib.util
     from kanban_checkpoint_policy import validate_metadata
-    source = RUNTIME.parents[1] / "tests/fixtures/task_recovery_rpc_driver.py"
+    source = RUNTIME.parents[1] / "tests/fixtures/task_evidence_rpc_driver.py"
     spec = importlib.util.spec_from_file_location("explicit_phase_fixture", source)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     root = tmp_path / "explicit"
     module.prepare(root, explicit_phase=True)
     path = Path((root / "task-path").read_text())
-    data = json.loads((path / "kanban.json").read_text())
-    validate_metadata(data, "🟡 Not started")
-    assert data["schemaVersion"] == 3 and data["phaseDeclaredAt"] is None
-    assert data["modeType"] == "Dispatcher-managed" and data["autonomyLevel"] == "A3"
-    assert data["currentLane"] == "Intake" and data["scheduler"] is None
+    assert not (path / "kanban.json").exists()
+    assert "**Task creation state:** finalized" in (path / "checklist.md").read_text()
+    assert "## Status: 🟡 Not started" in (path / "checklist.md").read_text()
+    assert (root / "explicit-phase-smoke").exists()
 
 
 @pytest.mark.parametrize("event", ["ci-failed", "validation-failed", "needs-operator", "blocked"])
@@ -121,14 +120,14 @@ def test_legacy_outcome_wrapper_preserves_v3_declaration_and_worker_facts(task, 
         assert current[field] == data[field]
 
 
-def test_v3_phase_adapter_never_selects_legacy_tuple_presets(task, monkeypatch):
+def test_v3_phase_adapter_has_no_legacy_tuple_engine(task):
     import kanban_transition as adapter
     explicit(task)
     args = adapter.build_parser().parse_args([str(task / "kanban.json"), "--phase", "qa",
         "--next-action", "Inspect QA", "--evidence", "Explicit declaration"])
-    def forbidden(*args):
-        raise AssertionError("V3 reached legacy tuple selection")
-    monkeypatch.setattr(adapter, "parse_transition", forbidden)
+    assert not hasattr(adapter, "parse_transition")
+    assert not hasattr(adapter, "first_implementation_start")
+    assert not hasattr(adapter, "sync_index_row_on_done")
     assert adapter.apply_transition(args, task / "kanban.json") == 0
     assert snapshot(task)["metadata"]["currentLane"] == "QA"
 
@@ -136,7 +135,7 @@ def test_v3_phase_adapter_never_selects_legacy_tuple_presets(task, monkeypatch):
 def test_schema_v3_cannot_bypass_local_delivery_gate(task):
     data = explicit(task)
     assert delivery_reasons(data, task, inspect_source=False) == [
-        "No repository-bound final validation and smoke evidence"]
+        "Historical local journals are readable, not an executable delivery profile"]
 
 
 @pytest.mark.parametrize("field, value", [

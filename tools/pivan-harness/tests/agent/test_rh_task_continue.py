@@ -92,4 +92,4 @@ def test_cli_rejection_routes_local_validation_to_recovery(bound, capsys):
     assert module.main(args) == 1
     message = json.loads(capsys.readouterr().out)["message"]
     assert "Current task state: status=🟡 In progress, lane=Review/PR, substate=Validation failed, runState=failed" in message
-    assert "use task-check and supported task-recover, not task-continue" in message
+    assert "Local check failures are script-owned evidence" in message

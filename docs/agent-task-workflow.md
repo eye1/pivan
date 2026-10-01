@@ -23,7 +23,7 @@ The release runbook retains exact-main provenance, ordinary checked PR, producti
    pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0123-task-slug
    git -C "$PIVAN_TASK_SCRATCH/source-worktree" status --short --branch
    ```
-   Use `--repo <name>` for an ambiguous catalog. Use `--repo-path <absolute-primary-checkout>` for an explicit non-catalog primary checkout such as workspace-repository work; pair it with `--repo <name>` when the path basename is not the intended `task-check --repository <name>` identifier, and add `--allow-dirty-primary` only after classifying primary dirt as explained and unrelated.
+   Use `--repo <name>` for an ambiguous catalog. Use `--repo-path <absolute-primary-checkout>` for an explicit non-catalog primary checkout such as workspace-repository work; pair it with `--repo <name>` when the path basename is not the intended `task-evidence --repository <name>` identifier, and add `--allow-dirty-primary` only after classifying primary dirt as explained and unrelated.
    The helper creates or reuses the canonical app-owned worktree through `task-worktree`, updates task/Kanban source metadata, and creates root task-scratch aliases. Later Pi RPC Bash calls receive `PIVAN_SOURCE_WORKTREE` for one-repo tasks; multi-repo tasks receive indexed `PIVAN_SOURCE_REPO_<N>_WORKTREE` variables and no ambiguous default.
 2. **Confirm CI scope** from [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml). Mirror relevant jobs locally where practical; do not claim full CI parity unless you ran equivalent checks.
 3. **Implement only reviewed repo deliverables** on the task branch. During focused iteration, rehearse relevant smoke in a disposable fixture to expose source or smoke-driver repairs before the expensive final pass; never use the live operator workspace. Follow [smoke tooling](#dev-app-and-smoke-evidence) or the [nonvisual evidence route](#non-visual-or-docs-only-changes). Diagnose early failures under existing recovery rules, then stabilize source and smoke drivers. Rehearsal is diagnostic, not final evidence. Keep the primary checkout under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan` on `main`.
@@ -86,12 +86,12 @@ After syncing with `origin/main`, choose one route and record the decision, comm
 
 The final frontend profile runs cacheless formatting, lint, build, uninstrumented Vitest, knip and release-note validation. Rust runs format/backend guardrails, clippy, build, serial tests, udeps and fragment validation; harness runs portable pytest, Bash syntax, CLI diagnostics and fragments. Mixed/unknown changes run the complete non-coverage profile plus the production app build. Missing prerequisites or failed stages block: partial/focused evidence is not a final pass.
 
-Supported task-scoped final runs can reuse input-equivalent ESLint, TypeScript/Vite build and knip successes; every test suite still executes. Use `npm run ci:local-full -- --force-fresh` for a fresh control. See [Local CI stage evidence](local-ci-stage-evidence.md) for input boundaries, current-run reporting, storage and failure behavior. These stage records do not replace task evidence. Legacy journal1 retains native
-Check/history/recovery authority; explicit schema-v3 journal2 uses the
+Supported task-scoped final runs can reuse input-equivalent ESLint, TypeScript/Vite build and knip successes; every test suite still executes. Use `npm run ci:local-full -- --force-fresh` for a fresh control. See [Local CI stage evidence](local-ci-stage-evidence.md) for input boundaries, current-run reporting, storage and failure behavior. These stage records do not replace task evidence. Historical journal1 is read-only,
+not native check/recovery authority. Fresh schema3/journal2 uses the
 [script-owned evidence contract](task-recovery.md#durable-script-owned-evidence--explicit-schema-v3-journal2)
-with distinct report/helper provenance, required final/smoke purposes and the same
-source/delivery gates. Source support does not migrate this task or change
-production defaults.
+with distinct report/helper provenance, required final/smoke purposes and independent
+source/delivery gates. Source support does not migrate this task or upgrade its
+installed profile.
 
 Docs-only changes use targeted formatting, `git diff --check`, link/anchor/source checks and fragment validation. Record exempt jobs as not applicable, not passed. Before failure/interruption recovery read [Isolated focused checks and failure recovery](#isolated-focused-checks-and-failure-recovery); before CI implementation/toolchain/isolation changes read the next section plus diagnostics and current source/tests.
 
@@ -259,24 +259,22 @@ For docs-only changes, a normal local set is formatting or targeted Prettier, `g
 
 ### Local check evidence is not worker settlement
 
-For explicitly adopted source schema-v3 fixtures, use the concise
+Fresh compatible tasks use schema3/journal2 and the
 [task-state snapshot/checkpoint contract](task-state.md): phase/condition recording
-is independent of worker outcome, preserves existing evidence/gates and needs no
-bookkeeping recovery solely because a check failed. Read refuses incomplete pairs;
-reconcile handles only exact inode-bound interrupted writes. This is not production
-adoption, a new task-check grant or terminal permission. Ordinary new-task defaults
-and supported legacy sessions remain unchanged until coordinated later delivery.
+is independent of worker outcome and preserves existing evidence/gates. Reads
+refuse incomplete pairs; reconcile handles only exact inode-bound interrupted writes.
+Historical profiles remain readable, but the old tuple/recovery/check/close engines
+are removed; no automatic live adoption or replacement worker is required.
 
-On coordinated v2 native channels, use [ordinary checks/reports](task-recovery.md)
-to bind final/focused/smoke observations to task, command and source without a
-prelaunch contract. Local failures do not stop authorized same-worker repair or
-truthful checkpoints. Legacy generic local failures require native exact-owner
-reconciliation, not a metadata reset or disconnect. Local publication/close remains
-blocked by failing, incomplete, stale or missing required evidence. Worker reports
-remain reports; neither a log nor a phase supplies native execution authority.
-Existing repair limits, independent guards, human gates and full final-profile
-requirements above are unchanged. Do not adopt v2 instructions in an incompatible
-installed app/channel.
+Use [script-owned checks/reports](task-recovery.md) to bind final/focused/smoke
+observations to task, command and source. Local failure does not stop authorized
+repair or truthful checkpoints. Reports remain declarations, not authenticated
+execution. [Shared delivery assessment](task-delivery.md) composes current local,
+source, PR, CI and approval facts. Ordinary finalization closes directly without a
+succeeded/Done-evidence ritual; notification and successor authority remain separate.
+Existing repair limits, genuine guards and full final-profile requirements above
+are unchanged. Source delivery never patches/restarts an installed worker or migrates
+its running task; its installed-profile gates remain binding.
 
 ## Single-publish PR handoff
 

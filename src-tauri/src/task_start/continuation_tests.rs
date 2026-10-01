@@ -21,7 +21,7 @@ impl Fixture {
             "continuationOf":null,"executionModel":"fixture","sessionCostUsd":2.5,"started":"2026-09-27T09:00:00Z",
             "lastHeartbeat":"2026-09-27T10:00:00Z","pauseRequested":null,"stopRequested":null,"stopReason":null,"lastOutcome":"Operator gate"});
         write(&task.join("kanban.json"), &json!({
-            "schemaVersion":1,"modeType":"Dispatcher-managed","autonomyLevel":"A3","ownerSession":null,
+            "schemaVersion":3,"phaseDeclaredAt":null,"localValidation":{"version":2,"legacyFailure":null,"requirements":[],"observations":[]},"modeType":"Dispatcher-managed","autonomyLevel":"A3","ownerSession":null,
             "lastUpdated":"2026-09-27T10:00:00Z","allowedActions":[],"forbiddenActions":[],"timeBudget":null,
             "stopConditions":[],"lanePersona":null,"hitlGates":{"qaManualSmoke":true,"reviewPr":true,"deployRelease":true},
             "currentLane":"Review/PR","substate":"Needs operator","returnCount":0,"targetReturnLane":null,
@@ -71,6 +71,53 @@ impl Fixture {
         let mut value = read(&self.task.join("kanban.json")).unwrap();
         change(&mut value);
         write(&self.task.join("kanban.json"), &value).unwrap();
+    }
+    fn v3_waiting(&mut self, condition: &str) {
+        self.change(|v| {
+            v["schemaVersion"] = json!(3);
+            v["currentLane"] = json!("QA");
+            v["substate"] = json!(condition);
+            v["phaseDeclaredAt"] = json!("2026-09-27T10:00:00Z");
+            v["localValidation"] =
+                json!({"version":2,"legacyFailure":null,"requirements":[],"observations":[]});
+        });
+        if let Ok(writer) = std::env::var("PIVAN_V3_WORKER_WRITER") {
+            use std::io::Write;
+            use std::process::Stdio;
+            self.change(|v| v["scheduler"]["runState"] = json!("running"));
+            let before = read(&self.task.join("kanban.json")).unwrap();
+            let mut child = Command::new("node")
+                .arg(writer)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(&serde_json::to_vec(&before).unwrap())
+                .unwrap();
+            let output = child.wait_with_output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let produced: Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(produced["scheduler"]["runState"], "needs-operator");
+            for field in [
+                "currentLane",
+                "substate",
+                "phaseDeclaredAt",
+                "hitlGates",
+                "localValidation",
+            ] {
+                assert_eq!(produced[field], before[field]);
+            }
+            write(&self.task.join("kanban.json"), &produced).unwrap();
+        }
     }
     fn request(&mut self) -> String {
         self.channel.operator_input("Use the proposed design and continue this task in this conversation; do not waive the saved merge/deploy gates.").unwrap();
@@ -136,16 +183,27 @@ impl Fixture {
 }
 
 #[test]
-fn same_worker_native_authority_unlocks_real_checkpoint_without_launch() {
+fn same_worker_native_authority_resolves_gate_without_checkpoint_or_launch_permission() {
     let mut f = Fixture::new();
-    let refusal = f.checkpoint();
-    assert!(!refusal.status.success());
+    let original = read(&f.task.join("kanban.json")).unwrap();
+    let observation = f.checkpoint();
     assert!(
-        String::from_utf8_lossy(&refusal.stderr).contains("cannot start/resume/settle"),
-        "stdout={} stderr={}",
-        String::from_utf8_lossy(&refusal.stdout),
-        String::from_utf8_lossy(&refusal.stderr)
+        observation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&observation.stderr)
     );
+    let observed = read(&f.task.join("kanban.json")).unwrap();
+    // V3 factual phase/checklist updates never resolve native operator wait.
+    assert_eq!(observed["scheduler"], original["scheduler"]);
+    assert_eq!(observed["hitlGates"], original["hitlGates"]);
+    assert_eq!(observed["localValidation"], original["localValidation"]);
+    assert_eq!(
+        f.channel
+            .operation(&f.workspace(), "pending", None, None)
+            .unwrap(),
+        json!([])
+    );
+    assert!(f.channel.attempts.is_empty());
     let before = read(&f.task.join("kanban.json")).unwrap();
     let id = f.request();
     assert_eq!(
@@ -191,6 +249,59 @@ fn same_worker_native_authority_unlocks_real_checkpoint_without_launch() {
         read(&f.task.join("kanban.json")).unwrap()["currentLane"],
         "QA"
     );
+}
+
+#[test]
+fn v3_operator_resolution_preserves_working_and_blocked_declarations() {
+    for condition in ["Working", "Blocked"] {
+        let mut f = Fixture::new();
+        f.v3_waiting(condition);
+        let before = read(&f.task.join("kanban.json")).unwrap();
+        let id = f.request();
+        assert_eq!(f.claim(&id).unwrap()["status"], "applied", "{condition}");
+        let after = read(&f.task.join("kanban.json")).unwrap();
+        for field in [
+            "currentLane",
+            "substate",
+            "phaseDeclaredAt",
+            "hitlGates",
+            "localValidation",
+        ] {
+            assert_eq!(before[field], after[field], "{condition}/{field}");
+        }
+        assert_eq!(after["scheduler"]["runState"], "running");
+        assert!(f.channel.attempts.is_empty());
+        assert_eq!(f.claim(&id).unwrap()["status"], "already-consumed");
+    }
+}
+
+#[test]
+fn v3_working_without_operator_wait_or_provenance_cannot_continue() {
+    for case in [
+        "running",
+        "missing-consent",
+        "stop",
+        "pause",
+        "guardrail",
+        "foreign",
+    ] {
+        let mut f = Fixture::new();
+        f.v3_waiting("Working");
+        let id = f.request();
+        match case {
+            "running" => f.change(|v| v["scheduler"]["runState"] = json!("running")),
+            "missing-consent" => f.channel.continuation.messages.clear(),
+            "stop" => f.change(|v| v["scheduler"]["stopRequested"] = json!(true)),
+            "pause" => f.change(|v| v["scheduler"]["pauseRequested"] = json!(true)),
+            "guardrail" => f.change(|v| v["guardrails"] = json!([{"status":"failed"}])),
+            "foreign" => f.change(|v| v["scheduler"]["piSession"] = json!("foreign")),
+            _ => unreachable!(),
+        }
+        let before = fs::read(f.task.join("kanban.json")).unwrap();
+        assert_eq!(f.claim(&id).unwrap()["status"], "rejected", "{case}");
+        assert_eq!(fs::read(f.task.join("kanban.json")).unwrap(), before);
+        assert!(f.channel.attempts.is_empty());
+    }
 }
 
 #[test]
@@ -302,7 +413,7 @@ fn wrong_state_continuation_rejection_names_state_and_recovery_route() {
     let message = rejection["message"].as_str().unwrap();
     assert!(message.contains("Current task state: status=🟡 In progress, lane=Review/PR, substate=Validation failed, runState=failed"), "{message}");
     assert!(
-        message.contains("use task-check and supported task-recover, not task-continue"),
+        message.contains("local check failures are script-owned evidence"),
         "{message}"
     );
 }

@@ -131,6 +131,10 @@ vi.mock("../store/thunks/harnessThunks", () => ({
 
 function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return makeKanbanMetadata({
+    schemaVersion: 3,
+    phaseDeclaredAt: null,
+    localValidation: { version: 2, legacyFailure: null, requirements: [], observations: [] },
+    substate: "Working",
     ownerSession: "gui-kanban-one-click",
     lastUpdated: "2026-06-08T19:52:00Z",
     lanePersona: "Implementer",

@@ -1,0 +1,89 @@
+# Structured task delivery and durable close
+
+The coordinated schema-v3 bundle uses script-owned journal2 evidence and one
+Python action owner, `task_delivery.assess`, for publication, merge and close.
+A lifecycle phase, worker outcome, narrative claim or native channel is not a
+passing check or consent. Source delivery does not install the bundle or migrate
+an actually in-flight task.
+
+## Public contract
+
+- `task-evidence run|record|assess` records helper execution or truthful worker
+  reports and projects current repository/revision-bound local purposes. Reports
+  are declarations, not authenticated native execution. Failed history stays
+  retained; a focused pass cannot stand in for final validation or smoke.
+- `task-delivery record` records bounded task-inode/revision-bound release-note
+  and inspected visual/nonvisual decisions, or concrete no-source rationale.
+  These declarations cannot approve an action or authenticate checks.
+- `task-delivery assess --action publication|merge|close --pr-json <scratch>`
+  composes the same facts for all callers. Provider proof must match recorded
+  repository, PR URL/number, feature/base, validated head and actual Git origin.
+  Publication binds the caller's actual `--source-root`, `--base-branch` and
+  `--feature-branch`; another repo or no-source facts cannot authorize that target.
+  Close requires exact merged containment, including squash delivery. Missing
+  provider snapshots and unrelated or malformed coverage remain unknown/refused.
+- `kanban-terminal-state` is read-only routing of that close assessment. Canonical
+  PR summaries are not reconstructed into provider proof. Completed historical
+  profiles report `historical-read-only`, never executable close authority.
+- `task-finalize --close-authorized` directly assesses complete work under the
+  current writer lease. No succeeded-worker or Done-evidence declaration is
+  needed. It persists bounded accepted inputs/targets/effect progress in
+  `close-operation.json`, performs idempotent dependency/index synchronization,
+  persists `closure.json` and only then releases the task lock.
+- Native notification is best-effort after durable close. `published` is not
+  native acceptance or successor startup. Missing/invalidated channels cannot
+  reopen a durably closed task. Optional `--retry-ack` uses retained original
+  channel/proof and cannot reconstruct consent or repeat close effects.
+- Completed closure survives supported source-alias/log cleanup. Repeated close
+  and inspection read the committed task-bound receipt without source inspection,
+  timestamp/event replay or duplicate notification/launch. An incomplete close
+  always reassesses delivery; newer conflicting edits are never rolled back.
+
+Actual Stop/Pause, current ownership, selected human gates, failed checks, exact
+PR/review/merge proof and physical branch/API protection remain independent.
+Registered asynchronous pending CI remains pending, not green. Supersession
+requires exact task/provider/workflow/request/check coverage and newer attempt/run
+proof; cross-branch coverage additionally binds this PR and merge. A scoped
+hosted-CI close exception cannot waive local failures, merge gates or another
+repository. Physical worker activity is owned by native settlement, not close.
+
+## Ownership and retirement inventory
+
+| Boundary          | Kept replacement / historical reader                                                                               | Removed executable owner                                                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local evidence    | `task_evidence`, `durable_validation`; journal1/schema codecs for retained artifacts                               | `rh-task-check`, `rh-task-recover`; native `task_start/recovery` execution/ordinary/recovery modules and capability marker                                                 |
+| Action policy     | `task_delivery`, exact source proof helpers, `ci_projection`, shared `remote_ci_evidence` projection               | terminal prose/pass/failure/approval, CI and delivered-recovery eligibility engines; journal1 runnable delivery evaluator; duplicate Rust local-validation/recovery policy |
+| Close             | `task_close`; thin `rh-task-finalize` effect orchestration                                                         | old channel-gated finalizer, succeeded-mutating `set_kanban_done` and prose verdict transport                                                                              |
+| Delivery recovery | retained `historicalExecutionEvidence` including old settlement records                                            | `rh-task-delivered-recover` and its command/eligibility adapter                                                                                                            |
+| Native launch     | original native Start, same-worker operator continuation and independently approved successor admission/settlement | native check/recover request ingestion and frontend executable recovery warning/admission adapters                                                                         |
+| Completion        | matching v3 durable receipt plus original channel/consent/identity checks; historical codecs                       | historical succeeded scheduler outcome as new completion grant                                                                                                             |
+| Worker projection | physical events, preserved phase/gates/evidence; first actual Start initializes phase                              | `effectiveSchedulerRequest`, success/PR prose tests and tuple-based phase/condition rewriting                                                                              |
+| Checkpoint        | v3 `declare_phase`, current-writer/digest checks and incomplete-pair recovery; old metadata codecs                 | schema1/2 executable checkpoint branch, `PHASE_DEFAULTS`, `validate_declaration`, raw worker tuples, phase-as-first-start and Done/index mutation                          |
+| Rehearsal         | `task_evidence_rpc_driver` for real fresh Start/Resume/checks/source closure; current completion/successor fixture | `task_recovery_rpc_driver`, old recovery launch mode and native-check/legacy-repair/pending-CI completion emulation                                                        |
+
+The removal inventory is source ownership, not permission to delete live task
+state, retained artifacts, aliases before evidence consumption, physical
+worktrees or operator-installed runtime. Historical logs/receipts remain truthful
+history and cannot be copied into a new portable launch grant. Matching app/helper
+versions are required; unsupported writers refuse rather than losing fields.
+
+## Qualification and rollout boundary
+
+Focused public/helper/provider/close tests and disposable native/UI fixtures are
+necessary diagnostic evidence, not final synchronized delivery evidence. Fresh
+v3/journal2 defaults are now used for fresh metadata and guided Create, after actual
+C1 same-worker continuation, C2 approved successor and native Resume/source-close
+qualification. A further actual app story starts without metadata: Start creates the
+profile before helpers run, then Resume preserves evidence through repair/squash/close.
+Existing profiles are not silently adopted; historical checkpoint/evidence/delivery
+execution refuses while codecs preserve history. Final delivery must include current
+base synchronization, applicable local validation, inspected smoke, release
+fragment and normal checked PR/merge. Installation/restart and any live migration
+require separately authorized adoption. Do not patch an installed worker to use
+source fixture receipts or force an old task through the replacement profile.
+
+Rollback is bundle-level before new-profile writes, or a reviewed compatible forward
+fix afterward. Never downgrade a v3 journal/closure into old fields or run an old
+strict writer against it. Operational workspace skills still matching the installed
+runtime need separately approved guidance/adoption work when installation is authorized;
+this source PR does not edit the operator workspace's skills or live task state.

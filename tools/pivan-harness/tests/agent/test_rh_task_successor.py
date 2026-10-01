@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 import pytest
-from test_rh_task_finalize import mod as finalizer, make_workspace
+from test_rh_task_finalize import mod as finalizer, make_delivery_workspace as make_workspace, add_dependent_task
 
 AGENT = Path(__file__).resolve().parents[2] / "runtime/agent"
 spec = importlib.util.spec_from_file_location("successor", AGENT / "rh-task-successor.py")
@@ -14,6 +14,9 @@ WIRE = json.loads((Path(__file__).parent.parent / "fixtures/task-successor-v1.js
 
 @pytest.fixture
 def fixture(tmp_path, monkeypatch):
+    monkeypatch.delenv("PI_SESSION_FILE", raising=False)
+    monkeypatch.delenv("PIVAN_TASK_PATH", raising=False)
+    monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)
     root = tmp_path.resolve()
     predecessor = make_workspace(root)
     target = predecessor.parent / "T0002-second"
@@ -74,14 +77,16 @@ def test_rejections(fixture, monkeypatch, case):
 def test_finalizer_only_publishes_after_successful_tail(fixture, monkeypatch, stage):
     root, predecessor, target, channel, binding = fixture
     successor.register(target)
-    # Isolate finalizer ordering, not acceptance/PR policy, covered by finalizer suite.
-    monkeypatch.setattr(finalizer, "register_base_remote_ci", lambda *args: True)
-    monkeypatch.setattr(finalizer, "run_terminal_verifier", lambda *args: "close-eligible")
-    monkeypatch.setattr(finalizer, "verify_lock_owner", lambda *args: True)
-    monkeypatch.setattr(finalizer, "verify_checklist", lambda *args: stage != "verify")
-    monkeypatch.setattr(finalizer, "unblock_dependents", lambda *args: stage != "dependents")
-    monkeypatch.setattr(finalizer, "run_index_row_sync", lambda *args: stage != "index")
-    result = finalizer.finalize(finalizer.resolve_context(predecessor), close_authorized=True, dry_run=stage == "dry-run")
+    # Real structured assessment/effects; inject only the named tail fault.
+    if stage == "verify":
+        monkeypatch.setattr(finalizer, "verify_checklist", lambda *args: False)
+    if stage == "dependents":
+        dependent = add_dependent_task(root, blockers=["E9999/T0999 — predecessor"])
+        original = finalizer.verify_checklist_path
+        monkeypatch.setattr(finalizer, "verify_checklist_path", lambda ctx, result, path: False if path == dependent / "checklist.md" else original(ctx, result, path))
+    if stage == "index":
+        monkeypatch.setattr(finalizer, "run_index_row_sync", lambda *args: False)
+    result = finalizer.finalize(finalizer.resolve_context(predecessor), close_authorized=True, dry_run=stage == "dry-run", current_owner="tester")
     assert (channel / "completion.json").exists() == (stage == "success")
     if stage == "success":
         assert result.outcome == "finalized"

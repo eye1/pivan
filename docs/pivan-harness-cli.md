@@ -58,7 +58,7 @@ The `run <runtime-relative-path>` compatibility surface exposes every migrated o
 
 `checklist verify` accepts an explicit readable UTF-8 checklist **file**, not a task directory. Directory errors suggest `<task>/checklist.md` without selecting or reading it automatically. Missing, non-regular, unreadable, and invalid UTF-8 inputs exit nonzero with corrective diagnostics; verification never writes files and schema violations retain their existing exit status.
 
-`checklist update <checklist-file> --content-file <scratch-candidate> --expected-sha256 <original-checklist-digest> --expected-kanban-sha256 <original-kanban-digest> --run-id <run-id> --phase qa --next-action "..." --evidence "..."` is the separate coupled execution checkpoint. A running Kanban update requires an explicit active phase even when unchanged. It prevalidates candidates, rejects stale snapshots/stopped runs, preserves unrelated metadata and never finalizes Done. Non-Kanban/creation bookkeeping omits execution flags without creating a scheduler. The [canonical checkpoint contract](../tools/pivan-harness/references/checklist-schema.md#explicit-execution-checkpoints) owns presets, exit behavior, cooperative writer limits and incomplete-write recovery. Upgrade the app/runtime before adopting its scaffold instructions; no live mass migration is required.
+`checklist update <checklist-file> --content-file <scratch-candidate> --expected-sha256 <original-checklist-digest> --expected-kanban-sha256 <original-kanban-digest> --run-id <run-id> --phase qa --next-action "..." --evidence "..."` is the separate coupled execution checkpoint. A running Kanban update requires an explicit active phase even when unchanged. It prevalidates candidates, rejects stale snapshots and unauthorized terminal/Stop/Pause writes, preserves unrelated metadata and never finalizes Done. Non-Kanban/creation bookkeeping omits execution flags without creating a scheduler. The [canonical checkpoint contract](../tools/pivan-harness/references/checklist-schema.md#explicit-execution-checkpoints) owns presets, exit behavior, cooperative writer limits and incomplete-write recovery. Upgrade the app/runtime before adopting its scaffold instructions; no live mass migration is required.
 
 Successful verification preserves `✅ valid` and reports canonical derived progress:
 
@@ -89,25 +89,25 @@ historical provenance. Source/input changes and relevant failures still block
 local delivery. The CLI result is not launch/merge/close permission.
 
 See the complete [journal2 command, report and compatibility contract](task-recovery.md#durable-script-owned-evidence--explicit-schema-v3-journal2).
-Production defaults and existing journal1 native checks are unchanged; compatible
-source support does not migrate live tasks or upgrade installed helpers.
+Fresh compatible tasks default to v3/journal2. Historical journals remain readable,
+not executable native checks; source delivery does not migrate live tasks or upgrade
+installed helpers.
 
 ## Source Kanban declaration proof input
 
 The source wrapper `python3 scripts/kanban_session_transition.py <task> --phase
 done --pr-json <scratch-pr.json> --next-action "..." --evidence "..."` accepts an
-optional PR object/list for the schema-v2 source-delivery guard. It binds proof
-to already-recorded repository/PR identity and branches, then reuses exact
-validation-revision/merge-reachability checks. Proof is not persisted and does
-not authorize close or clear CI/approval gates; `done` remains Done evidence
-pending. No-flag/schema-v1 and synchronized runner-merge-pending behavior remain
-supported. See [proof fields and compatibility](task-recovery.md#merged-pr-proof-for-the-source-done-declaration).
-This requires a compatible packaged runtime; source delivery is not installed
-helper adoption or permission to patch/restart the app.
+optional PR object/list for the shared v3 delivery assessment. It binds exact
+repository/PR identity, branches, source head and merge proof before and after repo
+upserts. The request cannot set worker success, phase Done or evidence-pending;
+ordinary finalization owns durable close. `runner-merge-pending` similarly assesses
+actual merge gates before registering runner ownership. Historical profiles and raw
+worker tuples refuse without mutation. See [shared delivery](task-delivery.md).
+Source delivery is not installed helper adoption or permission to patch/restart the app.
 
 ## Task source aliases
 
-`task-source-setup <task>` creates the task-owned `tmp/<epic>/<task>/source-worktree` and `source-worktrees/<repo>` aliases consumed by `task-check`. Catalog repositories continue to use `--repo <name>` or the single repo in `repos.md`. Workspace-repository tasks whose primary checkout is intentionally outside the catalog can pass `--repo-path <absolute-primary-checkout>`; pair it with `--repo <name>` when the path basename is not the desired `task-check --repository <name>` identifier. `--allow-dirty-primary` only forwards the existing task-worktree exception after the primary checkout dirt has been classified as explained and unrelated.
+`task-source-setup <task>` creates the task-owned `tmp/<epic>/<task>/source-worktree` and `source-worktrees/<repo>` aliases consumed by `task-evidence` and shared delivery assessment. Catalog repositories continue to use `--repo <name>` or the single repo in `repos.md`. Workspace-repository tasks whose primary checkout is intentionally outside the catalog can pass `--repo-path <absolute-primary-checkout>`; pair it with `--repo <name>` when the path basename is not the desired `task-evidence --repository <name>` identifier. `--allow-dirty-primary` only forwards the existing task-worktree exception after the primary checkout dirt has been classified as explained and unrelated.
 
 ## Task PR selection and remote-CI outcomes
 

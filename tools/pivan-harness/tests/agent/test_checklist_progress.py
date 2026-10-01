@@ -57,16 +57,24 @@ Test.
     assert any('R13' in item for item in load('rh-checklist')._verify_content(pending_child, tmp_path / 'checklist.md'))
 
 
-def test_finalizer_changes_only_status_and_never_adds_progress(tmp_path):
+def test_finalizer_changes_only_status_and_never_adds_progress(tmp_path, monkeypatch):
+    from test_rh_task_finalize import make_delivery_workspace
     finalizer = load('rh-task-finalize')
-    for metadata in ['', '**Progress:** legacy 3%\n']:
-        path = tmp_path / 'checklist.md'
-        content = f'## Status: 🟡 In progress\n{metadata}## Phases\n- [-] Removed\n'
+    monkeypatch.delenv('PI_SESSION_FILE', raising=False)
+    monkeypatch.delenv('PIVAN_TASK_PATH', raising=False)
+    for index, metadata in enumerate(['', '**Progress:** legacy 3%\n']):
+        root = tmp_path / str(index)
+        root.mkdir()
+        task = make_delivery_workspace(root)
+        path = task / 'checklist.md'
+        content = path.read_text().replace('**Progress:** 90%\n', metadata)
         path.write_text(content)
         assert not finalizer.checklist_has_unchecked_phase_items(path)
-        assert finalizer.set_checklist_done(path)
+        ctx = finalizer.resolve_context(task)
+        assert finalizer.finalize(ctx, close_authorized=True, current_owner='tester').closure == 'closed'
         assert path.read_text() == content.replace('🟡 In progress', '✅ Done')
-        assert not finalizer.set_checklist_done(path)
+        assert finalizer.finalize(ctx, close_authorized=True, current_owner='tester').closure == 'closed'
+        assert path.read_text() == content.replace('🟡 In progress', '✅ Done')
     path.write_text('## Phases\n- [-] Parent\n  + [ ] Pending\n')
     assert finalizer.checklist_has_unchecked_phase_items(path)
 

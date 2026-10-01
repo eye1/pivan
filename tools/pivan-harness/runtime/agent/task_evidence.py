@@ -60,47 +60,20 @@ def safe_log(task, path):
 
 def metadata_for_write(task):
     task_workspace(task)
-    binding = os.environ.get("PIVAN_TASK_PATH")
-    if binding and Path(binding).resolve() != task:
-        raise ValueError("Foreign task writer binding")
-    path = task / "kanban.json"
-    if path.is_symlink():
-        raise ValueError("Redirected task metadata")
-    encoded = path.read_bytes()
-    if len(encoded) > 1024 * 1024:
-        raise ValueError("Task metadata exceeds 1 MiB")
-    metadata = json.loads(encoded)
+    from task_state_io import read_task_metadata
+    metadata, _ = read_task_metadata(task, current_writer=True)
     status = status_of((task / "checklist.md").read_text())
     validate_metadata(metadata, status)
-    if metadata.get("schemaVersion") != 3:
-        raise ValueError("Durable evidence requires coordinated schema-v3 source support; no live migration")
+    if metadata.get("schemaVersion") != 3 or metadata["localValidation"]["version"] != 2:
+        raise ValueError("Evidence writing requires coordinated schema-v3 journal2; historical journals are read-only, no live migration")
     scheduler = metadata.get("scheduler") or {}
     if status in ("✅ Done", "❌ Cancelled") or scheduler.get("runState") == "cancelled":
         raise ValueError("Cannot record evidence for a terminal/cancelled task")
-    if scheduler.get("taskPath") != str(task):
-        raise ValueError("Scheduler task identity differs from writer task")
-    session = os.environ.get("PI_SESSION_FILE")
-    if session and scheduler.get("piSessionPath") != session:
-        raise ValueError("Current writer session differs from scheduler owner")
     return metadata, status
 
 
-def durable_journal(metadata, adopt_legacy):
-    journal = metadata["localValidation"]
-    if journal["version"] == 2:
-        return journal
-    retained = bool(journal["observations"] or journal["requirements"] or journal["legacyFailure"] or journal.get("exceptions"))
-    if retained and not adopt_legacy:
-        raise ValueError("Nonempty journal1 requires explicit --adopt-legacy; historical facts stay unchanged")
-    new = {"version": 2, "legacyFailure": None, "requirements": [], "observations": []}
-    if retained:
-        new["legacyJournal"] = journal
-    metadata["localValidation"] = new
-    return new
-
-
 def append(task, repository, kind, argv, revision, log, outcome, *, provenance="worker-report",
-           submission=None, expected_sequence=None, adopt_legacy=False, execution_binding=None, execution_id=None):
+           submission=None, expected_sequence=None, execution_binding=None, execution_id=None):
     from local_validation import validate
     with task_writer(task):
         metadata, status = metadata_for_write(task)
@@ -114,7 +87,7 @@ def append(task, repository, kind, argv, revision, log, outcome, *, provenance="
             if (expected_root, expected_revision, identity, actor) != (root, current, current_identity, current_actor):
                 raise ValueError("Execution source/task/actor binding changed; incomplete observation retained")
         path = safe_log(task, log)
-        journal = durable_journal(metadata, adopt_legacy)
+        journal = metadata["localValidation"]
         sequence = len(journal["observations"]) + 1
         if expected_sequence is not None and expected_sequence != sequence - 1:
             raise ValueError("Stale journal sequence; reread before writing")
@@ -141,7 +114,7 @@ def append(task, repository, kind, argv, revision, log, outcome, *, provenance="
         return observed
 
 
-def execute(task, repository, kind, argv, timeout, adopt_legacy=False):
+def execute(task, repository, kind, argv, timeout):
     """Own one child group; interruptions never terminate the task worker."""
     with task_writer(task):
         metadata, _ = metadata_for_write(task)
@@ -154,7 +127,7 @@ def execute(task, repository, kind, argv, timeout, adopt_legacy=False):
     log = task_scratch_path(task, create=True) / ("evidence-" + uuid.uuid4().hex + ".log")
     log.touch(exist_ok=False)
     initial = append(task, repository, kind, argv, revision, log, "incomplete",
-                     provenance="helper-execution", adopt_legacy=adopt_legacy)
+                     provenance="helper-execution")
     interrupted = False
     child = None
     def cancel(_signal, _frame):
@@ -168,7 +141,7 @@ def execute(task, repository, kind, argv, timeout, adopt_legacy=False):
             deadline = time.monotonic() + timeout
             while child.poll() is None:
                 saved = json.loads((task / "kanban.json").read_text()).get("scheduler") or {}
-                if interrupted or time.monotonic() >= deadline or saved.get("stopRequested") or saved.get("pauseRequested") or saved.get("runId") != metadata["scheduler"].get("runId"):
+                if interrupted or time.monotonic() >= deadline or saved.get("stopRequested") or saved.get("pauseRequested") or any(saved.get(key) != value for key, value in actor.items()):
                     interrupted = True
                     break
                 time.sleep(0.1)
@@ -214,7 +187,6 @@ def main(argv=None):
             continue
         p.add_argument("--repository", required=True)
         p.add_argument("--kind", choices=KINDS, required=True)
-        p.add_argument("--adopt-legacy", action="store_true")
         if action == "record":
             p.add_argument("--report-file", type=Path, required=True)
             p.add_argument("--submission")
@@ -235,11 +207,11 @@ def main(argv=None):
             if set(report) != {"revision", "logPath", "outcome", "argv"}:
                 raise ValueError("Report accepts only revision, logPath, outcome, argv; provenance/order/identity belong to writer")
             observed = append(task, args.repository, args.kind, report["argv"], report["revision"], report["logPath"], report["outcome"],
-                              submission=args.submission, expected_sequence=args.expected_sequence, adopt_legacy=args.adopt_legacy)
+                              submission=args.submission, expected_sequence=args.expected_sequence)
         else:
             if not command or not 0 < args.timeout <= 3600:
                 raise ValueError("Exact command argv and finite timeout <=3600 required")
-            observed = execute(task, args.repository, args.kind, command, args.timeout, args.adopt_legacy)
+            observed = execute(task, args.repository, args.kind, command, args.timeout)
         print(json.dumps({"status": "evidence-recorded", "observation": observed}))
         return 0 if observed["outcome"] == "passed" else 1
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:

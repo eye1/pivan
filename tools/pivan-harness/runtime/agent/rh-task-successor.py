@@ -101,7 +101,8 @@ def verify_run(context, task, *, completed=False):
     if scheduler.get("pauseRequested") or scheduler.get("stopRequested"):
         raise ValueError("predecessor continuation was paused or stopped")
     if completed:
-        if metadata.get("schemaVersion") != 1 or scheduler.get("runState") != "succeeded" or metadata.get("currentLane") != "Done" or metadata.get("substate") != "Complete" or (task / ".lock").exists():
+        from task_completion import lifecycle_completed
+        if not lifecycle_completed(task, metadata) or metadata.get("currentLane") != "Done" or metadata.get("substate") != "Complete" or (task / ".lock").exists():
             raise ValueError("predecessor finalization/ownership release is incomplete")
     elif scheduler.get("runState") not in {"running", "succeeded"}:
         raise ValueError("predecessor is not an active successful run")

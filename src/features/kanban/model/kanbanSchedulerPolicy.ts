@@ -1,10 +1,6 @@
 import type { KanbanMetadata } from "../../../shared/kanban";
 import { formatKanbanLane } from "./kanbanBoard";
 import { KANBAN_COMPACT_SAFETY_GATES, buildTaskSpecificKanbanPolicy } from "./kanbanAutonomy";
-import type {
-  EffectiveSchedulerRequest,
-  KanbanSchedulerUpdateRequest,
-} from "../domain/schedulerTypes";
 import type { KanbanStartHitlGates } from "../domain/startIntent";
 
 export function normalizeSingleLine(value: string | null | undefined): string {
@@ -79,103 +75,4 @@ export function formatPolicyExceptions(metadata: KanbanMetadata | null | undefin
     lines.push("No task-specific policy exceptions are recorded in kanban.json.");
   }
   return lines.join("\n");
-}
-
-function lowerTerminalSignal(request: KanbanSchedulerUpdateRequest) {
-  return [
-    request.lastOutcome,
-    request.stopReason,
-    request.nextAction,
-    request.resumePrompt,
-    request.evidence,
-    request.traceSummary,
-  ]
-    .map((value) => normalizeSingleLine(value).toLowerCase())
-    .filter(Boolean)
-    .join(" ");
-}
-
-function hasOpenPrSignal(signal: string) {
-  return (
-    /\b(pr|pull request)\b/.test(signal) &&
-    /(open pr|pr #[0-9]+ open|still open|remains open|unmerged|not merged|pending review|review required|required before merge)/.test(
-      signal,
-    )
-  );
-}
-
-function hasSafeAutoMergeSignal(signal: string) {
-  return /(safe auto-merge (preconditions|conditions) (are )?(satisfied|met)|safe auto-merge allowed|auto-merge allowed)/.test(
-    signal,
-  );
-}
-
-function hasMergeApprovalSignal(signal: string) {
-  return /(merge approval (required|requested)|requested merge approval|approval required|operator approval required|explicit approval required|required before merge)/.test(
-    signal,
-  );
-}
-
-function hasCiFailedSignal(signal: string) {
-  return (
-    /\b(ci|github actions|check run|checks?)\b/.test(signal) && /(failed|failure|red)/.test(signal)
-  );
-}
-
-function hasValidationFailedSignal(signal: string) {
-  return (
-    /(validation|smoke|test|guardrail|lint|typecheck|type check)/.test(signal) &&
-    /(failed|failure|red)/.test(signal)
-  );
-}
-
-function withLastOutcomePrefix(
-  request: KanbanSchedulerUpdateRequest,
-  prefix: string,
-): KanbanSchedulerUpdateRequest {
-  const outcome = normalizeSingleLine(request.lastOutcome) || request.runState;
-  return {
-    ...request,
-    lastOutcome: outcome.toLowerCase().startsWith(prefix.toLowerCase())
-      ? outcome
-      : `${prefix}: ${outcome}`,
-  };
-}
-
-export function effectiveSchedulerRequest(
-  request: KanbanSchedulerUpdateRequest,
-): EffectiveSchedulerRequest {
-  const signal = lowerTerminalSignal(request);
-  const mergeApproval = hasMergeApprovalSignal(signal);
-  const safeAutoMerge = hasSafeAutoMergeSignal(signal);
-  const openPr = hasOpenPrSignal(signal) && !safeAutoMerge;
-
-  if (request.runState === "succeeded" && (openPr || mergeApproval)) {
-    const guarded = withLastOutcomePrefix(
-      request,
-      openPr ? "Open/unmerged PR prevents Done" : "Merge approval required before Done",
-    );
-    return {
-      ...guarded,
-      runState: "needs-operator",
-      terminalSubstate: openPr ? "PR open" : "Merge approval required",
-    };
-  }
-
-  if (request.runState === "needs-operator" && (openPr || mergeApproval)) {
-    return {
-      ...request,
-      terminalSubstate: openPr ? "PR open" : "Merge approval required",
-    };
-  }
-
-  if (request.runState === "failed" && hasCiFailedSignal(signal)) {
-    return { ...request, terminalSubstate: "CI failed" };
-  }
-
-  if (request.runState === "failed" && hasValidationFailedSignal(signal)) {
-    return { ...request, terminalSubstate: "Validation failed" };
-  }
-
-  return request;
 }

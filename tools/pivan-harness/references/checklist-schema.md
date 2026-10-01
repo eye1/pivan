@@ -107,13 +107,11 @@ pivan-harness checklist update "$PIVAN_TASK_PATH/checklist.md" \
   --phase qa --next-action "Inspect smoke" --evidence "Focused tests passed"
 ```
 
-Legacy v1/v2 active presets: `implementation` (`coding` alias), `qa`, `review-pr`, `integrate`. They declare lane and substate together under the existing running scheduler. Every running Kanban update requires an explicit phase, including unchanged-state reaffirmation; reaffirmation does not append a fictitious transition. The update preserves gates, scheduler/session timing/identity, first implementation time, costs, PR/CI facts and successor declaration. No progress, phase heading or assistant narrative establishes workflow phase.
+Current schema3 presets are `implementation` (`coding` alias), `qa`, `review-pr`, `integrate`, with independent `working`, `blocked` or `needs-operator` condition. Explicit phase is required even for reaffirmation, which adds no fictitious transition. Checkpoints preserve gates, worker/session identity and timing, first implementation time, costs, PR/CI facts, validation and successor declarations. They do not launch/resume/settle a worker or infer phase from progress/prose.
 
-For legacy v1/v2, missing/invalid phase, stale digest/run/task identity, non-running scheduler, stop/pause requests, malformed candidates/metadata and terminal checklist claims reject with nonzero exit before accepting a live update. A checkpoint cannot launch/resume/settle a worker, clear gates, authorize successor consent or finalize Done. Use existing lifecycle/terminal verification and task-finalize for those paths. Non-Kanban/creation updates may omit execution parameters and never manufacture a scheduler. `verify` remains read-only and takes no phase parameters.
+Historical schema1/2 managed execution refuses without mutation; codecs remain readable and no automatic adoption occurs. Stale digest/run/task identity, malformed candidates and terminal/cancelled writes refuse before effects. Stop/Pause permits only observational non-working conditions with an explicit reason. A failed/operator-waiting physical worker alone does not prevent factual checkpointing or clear its restrictions. Non-Kanban/creation bookkeeping never manufactures a scheduler; `verify` stays read-only.
 
-On coordinated native `taskRecover: 2` channels, ordinary `task-check` declarations need no prelaunch contract. Schema-v2 local failure evidence does not stop the owning worker; checkpoints preserve that evidence and delivery remains blocked. Native `task-recover` can reconcile exact-owner legacy generic Validation failed into repair-capable bookkeeping while retaining an unresolved failure reference. Existing shell reports are explicitly worker-reported, not native execution receipts; arbitrary logs or bare phases cannot clear gates. See source `docs/task-recovery.md` for exact commands, supersession and adoption. Await `applied`, reread canonical files and continue normal checkpoints. Legacy `taskRecover: 1` retains captured-contract/native-receipt recovery; missing capabilities/contracts are not backfilled. Explicitly cancelled legacy requirements remain cancelled, never passed.
-
-A non-running checkpoint refusal does not imply the linked RPC worker disconnected. If it is live, a compatible native channel may accept `pivan-harness task-continue "$PIVAN_TASK_PATH" --operator-message latest --phase implementation --next-action "Continue the approved work" --evidence "Explicit operator gate resolution"` only after the model verifies that exact operator intent. Await `applied`, reread both files and rebuild the checkpoint. Saved gates remain; arbitrary chat, copied records or phase declarations grant nothing. Unsupported/uncertain outcomes require evidence inspection, not another worker. Disconnected workers retain native Resume.
+Use source [script evidence](../../../docs/task-recovery.md) for actual check facts and [shared delivery](../../../docs/task-delivery.md) for publication/merge/close. Removed native check/recovery engines are not a prerequisite to repair. Genuine operator resolution uses `task-continue` only with original native message provenance, preserving phase/condition/evidence and independent gates. Disconnected unfinished workers use normal Resume; a checkpoint or missing acknowledgment never requests a duplicate worker.
 
 Writers cooperate through a task-directory inode lease separate from retention admission. Each file replacement is atomic; the two-file pair is **not** a filesystem transaction. An interruption returns `INCOMPLETE` and retains original/candidate snapshots at task scratch `checkpoint-incomplete.json`; subsequent supported writes refuse until recovery. Inspect both live files and the recovery record, reconcile with current lifecycle facts under exclusive task-writer ownership, then archive/remove the recovery record only after schema/consistency verification. Never blindly retry or roll back newer facts. A crash after both replacements but before record removal is still incomplete until inspected. Direct human/legacy/external edits remain possible and are outside this coupled guarantee.
 
@@ -137,15 +135,16 @@ cost observations survive. Read refuses an incomplete pair. `task-state reconcil
 can roll forward only its exact inode-bound retained pair, never overwrite newer
 facts, clear failures or grant worker/Done authority. Existing digest callers remain
 supported conservatively. See the complete source [task-state contract](../../../docs/task-state.md).
-Production creation remains legacy pending coordinated later adoption; do not
-migrate live records, retrofit channels or patch installed tools.
+Fresh compatible production creation uses schema3/journal2. Existing records are
+not migrated; source delivery never retrofits channels or patches installed tools.
 
 ## Closed task with pending completion acknowledgment
 
 Compatible finalizers distinguish completed task closure from its native-channel
-acknowledgment. `RESULT: closed-ack-pending` (exit 4) with `Closure: closed` leaves
-Done/Complete intact; do not convert it to a validation failure or restart/reopen
-the task. `task-finalize <task> --retry-ack` may publish only the acknowledgment
+acknowledgment. Current `RESULT: finalized` (exit 0) with `Closure: closed` may
+report pending/unavailable acknowledgment; historical `closed-ack-pending` (exit4)
+remains interpretable. Done/Complete stays intact; do not convert notification
+limitations into validation failure or restart/reopen the task. `task-finalize <task> --retry-ack` may publish only the acknowledgment
 using the retained original channel and immutable successful close-tail proof.
 Missing proof, invalidated authority or conflicting records refuse. Never create
 replacement proof from checklist text or copy channels. `Acknowledgment:

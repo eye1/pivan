@@ -70,6 +70,7 @@ describe("explicit phase writer/board contract", () => {
   it("completed historical evidence is displayed without live-session eligibility", () => {
     const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
     metadata.schemaVersion = 2;
+    delete metadata.phaseDeclaredAt;
     metadata.localValidation = {
       version: 1,
       legacyFailure: null,
@@ -276,6 +277,7 @@ describe("explicit phase writer/board contract", () => {
   it("preserves v2 failed observations through running writes and distinguishes repair from delivery", () => {
     const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
     metadata.schemaVersion = 2;
+    delete metadata.phaseDeclaredAt;
     metadata.scheduler!.piSession = "rpc-1 cockpit:1";
     metadata.scheduler!.piSessionPath = "/fixture/session";
     metadata.localValidation = {
@@ -364,14 +366,16 @@ describe("explicit phase writer/board contract", () => {
     const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
     expect(parseKanbanJsonContent(JSON.stringify({ ...metadata, schemaVersion: 2 }))).toBeNull();
     expect(parseKanbanJsonContent(JSON.stringify({ ...metadata, localValidation: {} }))).toBeNull();
-    expect(parseKanbanJsonContent(JSON.stringify({ ...metadata, schemaVersion: 3 }))).toBeNull();
+    expect(
+      parseKanbanJsonContent(JSON.stringify({ ...metadata, phaseDeclaredAt: undefined })),
+    ).toBeNull();
   });
   it.each([
-    ["QA", "Running", "qa"],
-    ["Review/PR", "Running", "review-pr"],
-    ["Review/PR", "PR open", "review-pr"],
-    ["Review/PR", "Runner merge pending", "review-pr"],
-    ["Integrate", "Running", "integrate"],
+    ["QA", "Working", "qa"],
+    ["Review/PR", "Working", "review-pr"],
+    ["Review/PR", "Needs operator", "review-pr"],
+    ["Review/PR", "Blocked", "review-pr"],
+    ["Integrate", "Working", "integrate"],
   ] as const)("preserves %s / %s across generic same-run writes", (lane, substate, boardLane) => {
     const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
     metadata.currentLane = lane;
@@ -420,7 +424,7 @@ describe("explicit phase writer/board contract", () => {
     ({ lane, runState }) => {
       const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
       metadata.currentLane = lane;
-      metadata.substate = runState === "succeeded" ? "Done evidence pending" : "Needs operator";
+      metadata.substate = runState === "succeeded" ? "Blocked" : "Needs operator";
       metadata.scheduler!.runState = runState;
       metadata.scheduler!.stopRequested = true;
       metadata.scheduler!.pauseRequested = true;
@@ -481,7 +485,9 @@ describe("explicit phase writer/board contract", () => {
         ).kanbanContent,
       )!;
       expect(next.currentLane).toBe(lane);
-      expect(next.substate).toBe("Running");
+      expect(next.substate).toBe(metadata.substate);
+      expect(next.phaseDeclaredAt).toBe(metadata.phaseDeclaredAt);
+      expect(next.localValidation).toEqual(metadata.localValidation);
       expect(next.scheduler).toMatchObject({
         runState: "running",
         started: metadata.scheduler!.started,
@@ -516,18 +522,18 @@ describe("explicit phase writer/board contract", () => {
   );
 
   it.each(["Intake", "Done", "Cancelled"] as const)(
-    "does not establish %s as a resumed execution phase",
+    "observation cannot rewrite %s into an execution phase",
     (lane) => {
       const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
       metadata.currentLane = lane;
       expect(
         parseKanbanJsonContent(build(JSON.stringify(metadata), {}, "resume").kanbanContent)!
           .currentLane,
-      ).toBe("Coding");
+      ).toBe(lane);
     },
   );
 
-  it("does not preserve a phase for a mismatched run or explicit new launch", () => {
+  it("Resume or mismatched worker observations cannot declare a new phase", () => {
     const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
     metadata.currentLane = "QA";
     for (const override of [
@@ -537,17 +543,17 @@ describe("explicit phase writer/board contract", () => {
       expect(
         parseKanbanJsonContent(build(JSON.stringify(metadata), override, "resume").kanbanContent)!
           .currentLane,
-      ).toBe("Coding");
+      ).toBe("QA");
     }
   });
 
-  it("keeps generic settled bookkeeping distinct from explicit Resume", () => {
+  it("generic settled bookkeeping cannot move an unfinished task to Done", () => {
     const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
     metadata.currentLane = "Review/PR";
-    metadata.substate = "Done evidence pending";
+    metadata.substate = "Blocked";
     metadata.scheduler!.runState = "succeeded";
     expect(parseKanbanJsonContent(build(JSON.stringify(metadata)).kanbanContent)!.currentLane).toBe(
-      "Coding",
+      "Review/PR",
     );
   });
 
@@ -567,11 +573,12 @@ describe("explicit phase writer/board contract", () => {
         evidence: "Validation failed",
       }).kanbanContent,
     )!;
-    expect(failure.currentLane).toBe("Review/PR");
+    expect(failure.currentLane).toBe("QA");
+    expect(failure.substate).toBe(metadata.substate);
     expect(failure.scheduler?.runState).toBe("failed");
   });
 
-  it("diagnoses contradictory state without turning rounded 100% into Done", () => {
+  it("failed physical worker preserves explicit QA and never turns rounded 100% into Done", () => {
     const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
     metadata.currentLane = "QA";
     metadata.scheduler!.runState = "failed";
@@ -586,8 +593,8 @@ describe("explicit phase writer/board contract", () => {
         ],
       }),
     ]);
-    expect(card?.laneId).toBe("coding");
-    expect(card?.laneReason).toContain("conflicts with scheduler failed");
+    expect(card?.laneId).toBe("qa");
+    expect(card?.laneReason).toBe("kanban.json current lane: QA");
     expect(card?.overlays.qaFailed).toBe(true);
   });
 });

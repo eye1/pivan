@@ -34,7 +34,7 @@ Exercise checkpoints.
 ### Phase 1 — Work
 - [ ] Work
 """)
-    metadata = fixture.canonical_kanban()
+    metadata = fixture.current_kanban()
     metadata["scheduler"]["taskPath"] = str(task)
     (task / "kanban.json").write_text(json.dumps(metadata))
     return task
@@ -69,7 +69,7 @@ def test_explicit_reaffirmation_preserves_metadata_and_timing(task):
     for key in ("planningSessionCostUsd", "implementationStartedAt", "successor", "hitlGates"):
         assert second[key] == metadata[key]
     expected = dict(metadata["scheduler"])
-    expected.pop("deadline")
+    expected.pop("deadline", None)
     assert second["scheduler"] == expected
 
 
@@ -95,7 +95,28 @@ def test_checkpoint_cannot_resume_or_settle(task, run_state):
     metadata["scheduler"]["runState"] = run_state
     (task / "kanban.json").write_text(json.dumps(metadata))
     before = bytes_pair(task)
-    with pytest.raises(ValueError, match="cannot start/resume/settle"):
+    if run_state == "cancelled":
+        with pytest.raises(ValueError, match="terminal/cancelled"):
+            checkpoint(task)
+        assert bytes_pair(task) == before
+    else:
+        checkpoint(task)
+        current = json.loads((task / "kanban.json").read_text())
+        assert current["scheduler"] == metadata["scheduler"]
+        assert current["localValidation"] == metadata["localValidation"]
+        assert current["hitlGates"] == metadata["hitlGates"]
+
+
+@pytest.mark.parametrize("schema", [1, 2])
+def test_historical_profiles_refuse_new_checkpoint_without_mutation(task, schema):
+    metadata = fixture.canonical_kanban()
+    metadata["schemaVersion"] = schema
+    metadata["scheduler"]["taskPath"] = str(task)
+    if schema == 2:
+        metadata["localValidation"] = {"version": 1, "legacyFailure": None, "requirements": [], "observations": []}
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    before = bytes_pair(task)
+    with pytest.raises(ValueError, match="Historical task profiles are read-only"):
         checkpoint(task)
     assert bytes_pair(task) == before
 
@@ -153,7 +174,7 @@ def test_stale_same_checklist_cannot_overwrite_a_newer_phase(task):
 
 def test_open_pr_return_for_fixes_preserves_failed_ci_and_saved_gates(task):
     metadata = json.loads((task / "kanban.json").read_text())
-    metadata["currentLane"], metadata["substate"] = "Review/PR", "PR open"
+    metadata["currentLane"], metadata["substate"] = "Review/PR", "Working"
     metadata["repositories"] = [{"name": "fixture", "baseBranch": "main", "featureBranch": "fix", "deployTarget": None,
         "pullRequests": [{"number": 1, "url": "https://github.com/example/fixture/pull/1", "state": "OPEN", "ci": "failed", "taskLink": "T0999"}]}]
     metadata["hitlGates"]["reviewPr"] = True

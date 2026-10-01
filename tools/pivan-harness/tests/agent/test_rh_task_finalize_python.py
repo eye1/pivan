@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from test_rh_task_finalize import HARNESS_ROOT, add_dependent_task, make_workspace
+from test_rh_task_finalize import HARNESS_ROOT, add_dependent_task, make_delivery_workspace
 
 
 @pytest.fixture(params=["direct-git", "source-adapter"])
@@ -34,7 +34,9 @@ def dispatch_fixture(tmp_path, request):
         "    log.write(json.dumps({'python': sys.executable, 'argv': sys.argv, 'path': os.environ['PATH']}) + '\\n')\n"
     )
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("PIVAN_", "GIT_")) and key != "BASH_ENV"}
+           if not key.startswith(("PIVAN_", "GIT_")) and key not in ("BASH_ENV", "PI_SESSION_FILE")}
+    # Disposable interpreter fixture has no native session. Never inherit the
+    # live GUI actor; current-writer mismatch refusal is independently protected.
     env.update({
         "PATH": str(poison) + os.pathsep + os.environ.get("PATH", ""),
         "PYTHONDONTWRITEBYTECODE": "1",
@@ -109,23 +111,15 @@ def assert_identity(fixture):
 @pytest.mark.parametrize("kanban", [False, True])
 def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_fixture, layout, entrypoint, kanban):
     root, _, _ = dispatch_fixture
-    task = make_workspace(root, kanban=kanban,
-                          evidence="PR #12 merged; local CI/build validation passed; final smoke passed; Release notes: fragment added.")
+    task = make_delivery_workspace(root, scheduler=kanban)
     # Package/source runtime routing must not rely on legacy workspace scripts.
     shutil.rmtree(root / "scripts")
     dependent = add_dependent_task(root, blockers=["E9999/T0999 — prerequisite"])
     (dependent / ".lock").write_text('{"owner": "another-worker"}\n')
-    pr = tmp_path / "merged pr.json"
-    pr.write_text(json.dumps({
-        "number": 12, "url": "https://github.com/example-org/fixture/pull/12",
-        "state": "MERGED", "headRefName": "feature", "baseRefName": "main",
-        "mergeCommit": {"oid": "a" * 40},
-        "body": f"## Pivan task\n- Checklist: {task / 'checklist.md'}",
-        "statusCheckRollup": [{"name": "Tests", "workflowName": "CI",
-                               "status": "COMPLETED", "conclusion": "SUCCESS"}],
-    }))
+    # Text-only scope: actual selected-interpreter effects, no synthetic PR
+    # standing in for source proof. Real Git/provider proof has its own corpus.
     result = run_finalizer(dispatch_fixture, package_root(tmp_path, layout), task, entrypoint,
-                           "--close-authorized", "--pr-json", str(pr))
+                           "--close-authorized")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "RESULT: finalized" in result.stdout
     assert not (task / ".lock").exists()
@@ -138,30 +132,44 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
     helpers = assert_identity(dispatch_fixture)
     assert helpers.count("rh-checklist.py") == 3
     assert helpers.count("rh-sync-progress.py") == 2
-    assert ("rh-kanban-terminal-state.py" in helpers) == kanban
-    assert ("rh-kanban-remote-ci.py" in helpers) == kanban
-    if kanban:
-        metadata = json.loads((task / "kanban.json").read_text())
-        assert metadata["currentLane"] == "Done"
-        assert metadata["substate"] == "Complete"
-        requests = metadata["remoteCi"]["activeRequests"]
-        assert len(requests) == 1
-        assert requests[0]["kind"] == "base"
-        assert requests[0]["requiredSha"] == "a" * 40
+    assert "rh-kanban-terminal-state.py" not in helpers
+    assert "rh-kanban-remote-ci.py" not in helpers
+    metadata = json.loads((task / "kanban.json").read_text())
+    assert metadata["currentLane"] == "Done" and metadata["substate"] == "Complete"
+    assert metadata["scheduler"] is None if not kanban else metadata["scheduler"]["runState"] == "running"
+    assert json.loads((task / "closure.json").read_text())["closure"] == "closed"
+
+
+def test_selected_python_never_waives_foreign_native_writer(dispatch_fixture, tmp_path):
+    root, _, env = dispatch_fixture
+    task = make_delivery_workspace(root)
+    path = task / "kanban.json"
+    metadata = json.loads(path.read_text())
+    metadata["scheduler"]["piSessionPath"] = "/fixture/owner.jsonl"
+    path.write_text(json.dumps(metadata))
+    env["PI_SESSION_FILE"] = "/fixture/foreign.jsonl"
+    before = {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
+    result = run_finalizer(dispatch_fixture, package_root(tmp_path, "package"), task, "cli", "--close-authorized")
+    assert result.returncode == 3 and "Current writer session differs" in result.stdout
+    assert {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()} == before
+    assert_identity(dispatch_fixture)
 
 
 @pytest.mark.parametrize("failure,expected", [
     ("authorization", "needs-operator"), ("foreign-lock", "blocked"),
-    ("unchecked", "needs-operator"), ("terminal", "needs-operator"),
+    ("unchecked", "blocked"), ("selected-human-gate", "blocked"),
     ("checklist", "failed"), ("sync", "failed"), ("dependent-sync", "failed"),
-    ("registration", "failed"),
+    ("missing-facts", "blocked"),
 ])
 def test_selected_python_preserves_close_refusals(tmp_path, dispatch_fixture, failure, expected):
     root, _, _ = dispatch_fixture
-    task = make_workspace(root, phase_box=" " if failure == "unchecked" else "x",
-                          malformed_index=failure == "sync",
-                          substate="PR open" if failure == "terminal" else "Done evidence pending",
-                          evidence="PR #12 open; approval required." if failure == "terminal" else "PR #12 merged; final smoke passed.")
+    task = make_delivery_workspace(root, phase_box=" " if failure == "unchecked" else "x",
+                                   malformed_index=failure == "sync")
+    if failure == "selected-human-gate":
+        path = task / "kanban.json"
+        metadata = json.loads(path.read_text())
+        metadata["hitlGates"]["qaManualSmoke"] = True
+        path.write_text(json.dumps(metadata))
     if failure == "foreign-lock":
         (task / ".lock").write_text('{"owner": "another-worker"}\n')
     if failure == "checklist":
@@ -171,10 +179,8 @@ def test_selected_python_preserves_close_refusals(tmp_path, dispatch_fixture, fa
     before_lock = (task / ".lock").read_bytes()
     before_checklist = (task / "checklist.md").read_bytes()
     args = [] if failure == "authorization" else ["--close-authorized"]
-    if failure == "registration":
-        pr = tmp_path / "invalid merged pr.json"
-        pr.write_text('{"state": "MERGED", "url": "invalid"}\n')
-        args += ["--pr-json", str(pr)]
+    if failure == "missing-facts":
+        (task / "delivery-facts.json").unlink()
     result = run_finalizer(dispatch_fixture, package_root(tmp_path, "package"), task, "cli", *args)
     assert result.returncode == (2 if expected == "needs-operator" else 3), result.stdout + result.stderr
     assert f"RESULT: {expected}" in result.stdout

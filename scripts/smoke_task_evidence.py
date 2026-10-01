@@ -56,9 +56,9 @@ def main():
 
     result = {"fixture": str(fixture), "runDir": str(run), "log": str(log), "provider": "raw Pi fixture only"}
     try:
-        execute([sys.executable, str(REPO / "tools/pivan-harness/tests/fixtures/task_recovery_rpc_driver.py"), "--prepare", str(fixture), "--durable-evidence"], 60)
+        execute([sys.executable, str(REPO / "tools/pivan-harness/tests/fixtures/task_evidence_rpc_driver.py"), "--prepare", str(fixture), "--durable-evidence"], 60)
         execute([str(REPO / "scripts/launch_dev_smoke.sh"), "start", "--scratch", str(scratch), "--workspace", str(fixture / "workspace"), "--instance", args.instance,
-                 "--port", str(args.port), "--hmr-port", str(args.port + 1), "--bridge-port", str(args.bridge_port), "--timeout", "180", "--rpc-fixture", "task-recovery", "--source-harness"], 240)
+                 "--port", str(args.port), "--hmr-port", str(args.port + 1), "--bridge-port", str(args.bridge_port), "--timeout", "180", "--rpc-fixture", "task-evidence", "--source-harness"], 240)
         bridge("wait-for-selector", '.kanban-card button[title^="Start one AI"]', 10000)
         bridge("click-selector", '.kanban-card button[title^="Start one AI"]')
         bridge("wait-for-selector", '[aria-label="Kanban start task confirmation"]', 5000)
@@ -95,6 +95,16 @@ def main():
         bridge("capture-self", shots / "evidence-resumed.png", context)
         bridge("capture-self", shots / "evidence-resumed-worker.png", ".kanban-detail-status-grid")
         (fixture / "release-evidence-resumed").touch()
+        stage("evidence-closed")
+        delivery = json.loads((fixture / "source-delivery-complete.json").read_text())
+        assert delivery["nativeResume"] and delivery["failedCheckRetained"]
+        assert delivery["closure"] == "closed" and delivery["cleanupReplay"] == "byte-identical"
+        bridge("wait-for-text", "Complete", 10000, ".task-cockpit-surface")
+        disclosure = '.task-cockpit-surface details[aria-label="Lane explanation"]'
+        bridge("click-selector", disclosure + " summary")
+        bridge("wait-for-selector", disclosure + "[open]", 5000)
+        bridge("capture-self", shots / "resumed-source-closed.png", ".task-cockpit-surface")
+        (fixture / "release-evidence-closed").touch()
         deadline = time.monotonic() + 10
         while not (fixture / "evidence-resume-complete.json").exists() and time.monotonic() < deadline:
             time.sleep(.1)
@@ -107,8 +117,12 @@ def main():
         if Path(selection["checkout"]).resolve() != REPO or marker.get("kind") != "app" or marker.get("parentPid") != receipt["appPid"]:
             raise RuntimeError("Missing actual native-app correlated source-helper dispatch")
         (run / "evidence-source-dispatch.json").write_text(json.dumps(marker))
-        result.update(result="passed", screenshots=str(shots), workerCount=2, proof=proof,
-                      reportCapability="Helper children have no recovery channel; native Start/Resume remains real")
+        fresh = json.loads((fixture / "app-created-default.json").read_text())
+        if fresh["schemaVersion"] != 3 or fresh["localValidation"] != {"version": 2, "legacyFailure": None, "requirements": [], "observations": []} or not fresh["phaseDeclaredAt"]:
+            raise RuntimeError("Actual fresh Start did not initialize coordinated v3/journal2")
+        result.update(result="passed", screenshots=str(shots), workerCount=2, proof=proof, delivery=delivery,
+                      freshDefault="actual app Start from absent metadata: v3/journal2, no fixture adoption",
+                      reportCapability="Helper children have no notification channel; native Start/Resume remains real")
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         result.update(result="failed", error=str(error))
         if (run / "receipt.json").exists():

@@ -10,8 +10,8 @@ import sys
 
 from checklist_progress import visible_lines
 from kanban_checkpoint_policy import (
-    CHECKPOINT_PHASES, PHASE_DEFAULTS, load_runtime, status_of,
-    declare_phase, validate_declaration, validate_metadata,
+    CHECKPOINT_PHASES, load_runtime, status_of,
+    declare_phase, validate_metadata,
 )
 from task_resource_fence import admission, invalidate
 from task_scratch import task_scratch_path, task_workspace
@@ -80,40 +80,20 @@ def update(path, candidate, expected_sha256, phase=None, run_id=None, next_actio
                 raise ValueError("Missing/stale --run-id; reread canonical scheduler identity")
             if not scheduler.get("taskPath") or Path(scheduler["taskPath"]).resolve() != task:
                 raise ValueError("Scheduler taskPath differs from checkpoint task identity")
-            explicit = metadata.get("schemaVersion") == 3
-            if not explicit and scheduler.get("runState") != "running":
-                raise ValueError("Checkpoint cannot start/resume/settle a non-running worker. A compatible live worker uses task-recover after native required-check receipts resolve its recorded failure, or task-continue after explicit operator gate resolution. Missing capability cannot be backfilled. Only a disconnected worker uses native Resume. Never launch a duplicate worker.")
-            if status != "🟡 In progress" and not (explicit and condition != "working" and status == "🔴 Blocked"):
+            if metadata.get("schemaVersion") != 3:
+                raise ValueError("Historical task profiles are read-only; explicit schemaVersion 3 required, no automatic migration")
+            if status != "🟡 In progress" and not (condition != "working" and status == "🔴 Blocked"):
                 raise ValueError("Running checkpoint requires In progress; blocked/terminal status uses lifecycle routing")
             if not next_action or not next_action.strip() or not evidence or not evidence.strip():
                 raise ValueError("Checkpoint requires non-empty --next-action and --evidence")
             at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-            if explicit:
-                if condition != "working" and not (reason and reason.strip()):
-                    raise ValueError("Blocked/operator-waiting checkpoint requires a nonempty --reason")
-                previous = metadata["currentLane"]
-                declaration_evidence = evidence if condition == "working" else f"{evidence}\nWork condition reason: {reason}"
-                declare_phase(metadata, phase, condition, status, at, next_action, declaration_evidence)
-                declaration = metadata["currentLane"]
-            else:
-                if condition != "working":
-                    raise ValueError("Work conditions require schemaVersion 3; no silent migration")
-                declaration = PHASE_DEFAULTS[phase]
-                validate_declaration(metadata, declaration, status)
-                previous = (metadata["currentLane"], metadata["substate"], scheduler["runState"])
-                if previous != declaration:
-                    metadata["transitions"].append({
-                        "at": at, "phase": phase, "fromLane": metadata["currentLane"],
-                        "toLane": declaration[0], "reason": "Explicit checklist checkpoint",
-                        "evidence": evidence, "nextAction": next_action,
-                    })
-                metadata["currentLane"], metadata["substate"], _ = declaration
-                metadata["lastUpdated"] = at
-                metadata["handoffEvidence"] = evidence
-                metadata["handoffNextAction"] = next_action
+            if condition != "working" and not (reason and reason.strip()):
+                raise ValueError("Blocked/operator-waiting checkpoint requires a nonempty --reason")
+            previous = metadata["currentLane"]
+            declaration_evidence = evidence if condition == "working" else f"{evidence}\nWork condition reason: {reason}"
+            declare_phase(metadata, phase, condition, status, at, next_action, declaration_evidence)
+            declaration = metadata["currentLane"]
             # No scheduler settlement, timing, consent, gate or first-start writes.
-            if not explicit:
-                scheduler.pop("deadline", None)
             validate_metadata(metadata, status)
             rendered = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
         else:

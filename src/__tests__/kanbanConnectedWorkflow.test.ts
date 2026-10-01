@@ -40,7 +40,11 @@ const task = makeTaskSummary({
   statusText: "🟡 Not started",
   taskCreationState: "finalized",
   kanban: makeKanbanMetadata({
+    schemaVersion: 3,
+    phaseDeclaredAt: null,
+    localValidation: { version: 2, legacyFailure: null, requirements: [], observations: [] },
     currentLane: "Intake",
+    substate: "Ready",
     scheduler: null,
     successor: "epics/E0005-fixture/T0996-fixture",
   }),
@@ -257,7 +261,9 @@ describe("connected Kanban workflow baseline", () => {
         .unwrap();
       expect(persisted().hitlGates).toEqual(gates);
       expect(persisted().currentLane).toBe(lane);
-      expect(persisted().substate).toBe("Running");
+      expect(persisted().substate).toBe(before.substate);
+      expect(persisted().phaseDeclaredAt).toBe(before.phaseDeclaredAt);
+      expect(persisted().localValidation).toEqual(before.localValidation);
       expect(persisted().forbiddenActions).toEqual(before.forbiddenActions);
       expect(persisted().scheduler?.stopRequested).toBe(false);
       expect(persisted().transitions).toEqual(before.transitions);
@@ -279,7 +285,7 @@ describe("connected Kanban workflow baseline", () => {
     const saved = persisted();
     saved.scheduler!.runState = "succeeded";
     saved.currentLane = "Review/PR";
-    saved.substate = "Done evidence pending";
+    saved.substate = "Blocked";
     boundary.files.set(`${task.path}/kanban.json`, JSON.stringify(saved));
     vi.clearAllMocks();
     boundary.order.length = 0;
@@ -301,7 +307,9 @@ describe("connected Kanban workflow baseline", () => {
       expect(piRpcStartSession).toHaveBeenCalledTimes(1);
       expect(persisted().hitlGates).toEqual(saved.hitlGates);
       expect(persisted().currentLane).toBe("Review/PR");
-      expect(persisted().substate).toBe("Running");
+      expect(persisted().substate).toBe(saved.substate);
+      expect(persisted().phaseDeclaredAt).toBe(saved.phaseDeclaredAt);
+      expect(persisted().localValidation).toEqual(saved.localValidation);
       expect(persisted().scheduler?.started).toBe(saved.scheduler?.started);
       expect(persisted().scheduler?.continuationOf).toBe(saved.scheduler?.piSession);
       expect(persisted().scheduler?.piSessionName).toBe("Fixture retained name");

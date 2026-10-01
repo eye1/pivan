@@ -15,6 +15,8 @@ async function prompt(hitlGates = { qaManualSmoke: false, reviewPr: false, deplo
       path: "/ws/epics/E0005-pivan/T1071-cleanup",
     }),
     metadata: makeKanbanMetadata({
+      schemaVersion: 3,
+      localValidation: { version: 2, legacyFailure: null, requirements: [], observations: [] },
       autonomyLevel: "A3",
       allowedActions: ["read task artifacts"],
       forbiddenActions: ["deploy"],
@@ -96,23 +98,35 @@ describe("workspace dispatcher contracts", () => {
       "creates root task-scratch source aliases",
       "Use --repo <name> when the epic has multiple or ambiguous repositories",
       "PIVAN_SOURCE_REPO_<N>_WORKTREE",
-      "pivan-harness checklist update",
-      "--expected-kanban-sha256",
-      "Explicitly reaffirm unchanged phase",
-      "pivan-harness task-recover",
-      "Focused tests, editable logs and assistant assertions cannot authorize recovery",
-      "coordinated native taskRecover: 2 channel",
-      "ordinary local checks need no launch-time contract",
-      "these remain worker-reported, never native-executed proof",
-      "Treat each --requirement as immutable",
-      "rerun the original kind/repository/argv",
-      "Review/PR + Needs operator + needs-operator",
-      "local validation/check failures use task-check/task-recover instead",
-      "Final success still leaves required smoke and source/delivery gates pending",
-      "Older taskRecover: 1 channels retain captured content/recovery-contract.json",
-      "Missing capability cannot be backfilled",
+      "pivan-harness task-state checkpoint",
+      "--expected <token>",
+      "Explicitly declare/reaffirm the phase",
+      "script-owned",
+      "pivan-harness task-evidence record",
+      "worker-report, never native proof",
+      "helper-execution",
+      "legitimate Resume/session replacement alone never requires rerunning historical applicable checks",
+      "focused green cannot replace either",
+      "journal1 codecs preserve history but cannot execute checks",
+      "pivan-harness task-delivery assess",
+      "closed plus pending/unavailable acknowledgment is not a failed or reopened task",
+      "successor launch still requires original native approval",
     ])
       expect(text).toContain(phrase);
+  });
+
+  it("never prescribes retired recovery engines or a succeeded-worker close ritual", async () => {
+    const text = await prompt();
+    for (const retired of [
+      "pivan-harness task-check",
+      "pivan-harness task-recover",
+      "taskRecover:",
+      "--supersedes-legacy",
+      "--cancel-smoke",
+      "scheduler runState succeeded",
+    ]) {
+      expect(text).not.toContain(retired);
+    }
   });
 
   it.each([false, true])(
@@ -208,7 +222,7 @@ describe("workspace dispatcher contracts", () => {
       "pivan-harness task-finalize",
       "Never perform a manual deploy/release",
       "Never push directly to protected branches",
-      "do not pre-mark checklist Done/100",
+      "never pre-mark Done",
     ])
       expect(text).toContain(phrase);
   });
