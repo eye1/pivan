@@ -3,7 +3,8 @@ import { isActiveDispatcherRun } from "../domain/eligibility";
 import { localValidationSummary } from "./kanbanPhasePolicy";
 
 export type KanbanBlockerPresentationInput = {
-  context?: Pick<KanbanCard, "laneId" | "laneSource" | "metadata">;
+  context?: Pick<KanbanCard, "laneId" | "laneSource" | "metadata"> &
+    Partial<Pick<KanbanCard, "status">>;
   workflowEligibilityReasons: string[];
   dispatcherEligibilityReasons: string[];
   autonomyGates: string[];
@@ -44,6 +45,7 @@ const LANE_PURPOSE = {
 /** Explain projected facts only; never infer an actor, permission or transition from prose. */
 export function deriveKanbanLaneExplanation(card: KanbanCard) {
   const metadata = card.metadata;
+  const localChecks = metadata ? localValidationSummary(metadata, card.status === "done") : null;
   const transitions = metadata?.transitions ?? [];
   const latest = transitions[transitions.length - 1];
   const matchingTransition =
@@ -51,7 +53,7 @@ export function deriveKanbanLaneExplanation(card: KanbanCard) {
   return {
     basis: `${card.laneSource === "explicit" ? "Recorded phase" : "Fallback / canonical status projection"}: ${card.laneReason}`,
     purpose: LANE_PURPOSE[card.laneId],
-    state: `Recorded substate: ${metadata?.substate ?? "unavailable"}. Execution state: ${metadata?.scheduler?.runState ?? "unavailable"}.${metadata && localValidationSummary(metadata) ? ` ${localValidationSummary(metadata)}` : ""}`,
+    state: `Recorded substate: ${metadata?.substate ?? "unavailable"}. Execution state: ${metadata?.scheduler?.runState ?? "unavailable"}.${localChecks ? ` ${localChecks}` : ""}`,
     provenance: matchingTransition
       ? `Latest recorded transition${matchingTransition.at ? ` (${matchingTransition.at})` : ""}: ${matchingTransition.fromLane ?? "unknown lane"} → ${matchingTransition.toLane}. Reported reason: ${matchingTransition.reason ?? "unavailable"}. Actor is not recorded; this entry does not establish permission.`
       : "Transition cause and actor are unavailable for this projection. Historical transitions and handoff text are reported evidence, not proof of the current lane's cause or permission.",
@@ -138,8 +140,10 @@ function addRecordedGates(
   const metadata = context?.metadata;
   if (!metadata) return;
   const run = metadata.scheduler?.runState;
-  const localChecks = localValidationSummary(metadata);
+  const historical = context?.status === "done";
+  const localChecks = localValidationSummary(metadata, historical);
   if (localChecks) presentation.contextualReasons.push(localChecks);
+  if (historical) return; // Completed artifacts do not create current executable gates.
   if (
     ["failed", "blocked", "needs-operator", "timeout", "cancelled"].includes(run ?? "") ||
     ["Needs operator", "Blocked", "Validation failed", "CI failed"].includes(

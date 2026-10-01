@@ -1,5 +1,87 @@
 # Local validation, same-worker repair and delivery
 
+## Durable script-owned evidence — explicit schema-v3 journal2
+
+Compatible source helpers support `localValidation.version: 2` on schema-v3 tasks.
+Python owns recording, optional child execution and one read-only applicability
+assessment. This is an explicit source profile, not production default adoption or
+a migration of an already-running task. Production defaults remain journal1 until
+the coordinated delivery/close consumer rollout.
+
+An ordinary shell result can be recorded without a native recovery channel:
+
+```bash
+pivan-harness task-evidence record "$PIVAN_TASK_PATH" --repository pivan \
+  --kind final-validation --report-file "$PIVAN_TASK_SCRATCH/final-report.json"
+pivan-harness task-evidence run "$PIVAN_TASK_PATH" --repository pivan \
+  --kind smoke --timeout 600 -- python3 scripts/task-owned-smoke.py
+pivan-harness task-evidence assess "$PIVAN_TASK_PATH" --json
+```
+
+The smoke command is illustrative; select a real approved task command. The report
+contains exactly `argv` (the actual argument array), `revision` (the clean current
+source SHA), `logPath` (an absolute regular file under this task's scratch root)
+and `outcome` (`passed`, `failed`, `incomplete`). The source alias must be registered
+under `source-worktrees/<repository>` and point to a clean repository root. Reports
+cannot supply provenance, acceptance order or actor identity. They remain
+**worker-report** declarations; digesting a log does not authenticate a past
+execution. Optional `--submission <sha256>` rejects duplicate submissions;
+`--expected-sequence <number>` rejects stale journal writes.
+
+`run` records incomplete before launching its exact argv, then the real child
+outcome as **helper-execution**. Its finite timeout is at most 3600 seconds. It
+owns and terminates only that child's process group, including descendants when
+the parent exits. Stop/Pause refuses new execution and interrupts an owned check;
+recording a prior result is observational, not Resume. Task/source/current-writer
+identity is rechecked at completion; changed inputs leave incomplete evidence,
+never a false pass. Existing CLI managed-tool selection and project environment
+choices still apply. No new native execution service is required.
+
+The command catalogue is not a permanent mandatory-check list. Final validation
+and smoke are separate required purposes for each registered evidence repository;
+focused commands remain diagnostic. Writer-assigned sequence, not caller time,
+orders facts. A completed helper run supersedes only its own initial incomplete
+fact. Later failed/incomplete final or smoke observations defeat older green facts
+for that purpose. A later focused failure requires subsequent applicable final
+validation; focused green cannot erase it. A smoke-only failure does not invalidate
+independent final evidence. Changed source, aliases, logs or known validation
+inputs remain stale/unknown; unrelated repository failures are isolated.
+
+Legitimate worker/run/session replacement preserves original observation identity
+and does not invalidate evidence by itself. Current write ownership is still
+checked independently. The assessor returns versioned purpose results, stable
+reason codes, provenance, `blocked` and a summary. Assessment is read-only and its
+CLI returns a result even when blocked: consumers must inspect `blocked`, not
+interpret exit zero as publication/merge/Done permission. The app's read-only
+`task.evidence-assess` operation and frontend runtime projection use this same
+Python verdict. Missing projection displays unavailable, never inferred success.
+Canonical task writes do not persist that UI projection.
+
+An empty journal1 can activate journal2 through the supported writer. A nonempty
+journal requires explicit `--adopt-legacy`; its exact original object is retained
+as `legacyJournal`, including exceptions and failures. The transitional executable adapter
+is conservative for the in-flight slices: unresolved legacy failures are not
+cleared by unrelated new green observations. Completed historical artifacts are
+read/display compatibility only, not active migration or recovery consumers.
+T1110 owns deletion of `--adopt-legacy`, retained-journal executable eligibility,
+old session/generation policy and native check/recovery routing after integrated
+replacement proof; historical schemas, facts and provenance remain readable. Valid
+scoped final-validation exceptions remain **excepted**, never passed; smoke and
+all independent delivery/human gates remain required.
+
+Journal2 `task-check`/report calls route to scripts, not native repair admission.
+Native check/recovery explicitly refuses this profile and directs the caller to
+`task-evidence record/run`. The remaining native executor, global generation,
+immutable mandatory command and exact-session predicates below are **journal1
+transitional executable adapters**, not historical-read compatibility requirements.
+New-profile diagnostics/checkpointing are ordinary task work, not
+`task-recover`/`task-continue` mediation. T1110 owns final cross-chain deletion of
+these executable paths, associated legacy prompt routes and duplicate frontend
+policy. Completed history does not justify an indefinite support window. Current
+in-flight installed gates still bind; source merge cannot upgrade running channels.
+
+## Transitional journal1 native adapters — deletion owned by T1110
+
 Local check outcomes are not worker lifecycle outcomes. On coordinated native
 `taskRecover: 2` channels, an ordinary local failure leaves the exact worker running
 and able to record truthful checkpoints under existing repair authority. Failed,
@@ -206,8 +288,8 @@ helper; do not patch installed helpers or restart the operator app to adopt it.
 
 Unchanged schema-v1 records remain supported. Upgrade to v2 occurs only through
 native ordinary-check/reconciliation admission; no bulk migration is performed.
-Compatible v3 readers retain the same evidence restrictions; no v2-only predicate
-may bypass them. Older strict writers reject v2/v3 rather than dropping safety facts. Adopt app,
+Compatible v3 readers retain these restrictions for journal1; explicit journal2
+uses the script-owned contract above, not the legacy session/generation policy. Older strict writers reject v2/v3 rather than dropping safety facts. Adopt app,
 packaged helpers, schema and prompt/scaffold together in a separately authorized
 installation. Source merge cannot upgrade this installed app or already-running
 channels. Do not patch installed files, backfill channels or restart operator apps.

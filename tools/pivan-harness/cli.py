@@ -29,6 +29,7 @@ COMMANDS = {
     "task-start": "agent/rh-task-start.py",
     "task-continue": "agent/rh-task-continue.py",
     "task-check": "agent/rh-task-check.py",
+    "task-evidence": "agent/rh-task-evidence.py",
     "task-delivered-recover": "agent/rh-task-delivered-recover.py",
     "task-recover": "agent/rh-task-recover.py",
     "task-successor": "agent/rh-task-successor.py",

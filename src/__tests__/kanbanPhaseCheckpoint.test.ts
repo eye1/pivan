@@ -35,6 +35,129 @@ function build(
 }
 
 describe("explicit phase writer/board contract", () => {
+  it("durable projection consumes the helper result, never RPC/generation predicates", () => {
+    const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
+    metadata.schemaVersion = 3;
+    metadata.phaseDeclaredAt = null;
+    metadata.substate = "Working";
+    metadata.localValidation = {
+      version: 2,
+      legacyFailure: null,
+      requirements: [],
+      observations: [],
+    };
+    metadata.localEvidenceAssessment = {
+      version: 1,
+      blocked: false,
+      summary: "Local evidence: final passed; smoke passed (worker-report). Applicable.",
+      purposes: [],
+      reasons: [],
+    };
+    metadata.scheduler!.piSession = "replacement-rpc";
+    expect(localValidationSummary(metadata)).toBe(metadata.localEvidenceAssessment.summary);
+    const wire = parseKanbanJsonContent(JSON.stringify(metadata))!;
+    expect(wire.localEvidenceAssessment).toEqual(metadata.localEvidenceAssessment);
+    const saved = build(JSON.stringify(metadata)).kanbanContent;
+    expect(saved).not.toContain("localEvidenceAssessment");
+    const noHelper = parseKanbanJsonContent(saved)!;
+    expect(localValidationSummary(noHelper)).toContain("assessment unavailable");
+    metadata.localEvidenceAssessment.blocked = true;
+    metadata.localEvidenceAssessment.summary =
+      "Local evidence: smoke failed; independent final passed.";
+    expect(localValidationSummary(metadata)).toContain("independent final passed");
+  });
+
+  it("completed historical evidence is displayed without live-session eligibility", () => {
+    const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
+    metadata.schemaVersion = 2;
+    metadata.localValidation = {
+      version: 1,
+      legacyFailure: null,
+      requirements: [
+        { id: "final", kind: "final-validation", repository: "fixture", argv: ["true"] },
+      ],
+      observations: [
+        {
+          requestId: "a".repeat(64),
+          requirementId: "final",
+          taskPath: "/historical/task",
+          runId: "old-run",
+          rpcSessionId: "old-rpc",
+          sessionPath: "/removed/session",
+          worktree: "/removed/source",
+          revision: "b".repeat(40),
+          logPath: "/removed/log",
+          observedAt: "2026-10-01T01:00:00Z",
+          failureGeneration: 0,
+          outcome: "passed",
+          provenance: "worker-report",
+          supersedesLegacy: null,
+        },
+      ],
+    };
+    metadata.scheduler!.piSession = "not-the-original-session";
+    const before = JSON.stringify(metadata.localValidation);
+    const summary = localValidationSummary(metadata, true)!;
+    expect(summary).toContain("Historical local evidence");
+    expect(summary).toContain("passed (worker-report)");
+    expect(summary).toContain("not reassessed");
+    expect(summary).not.toContain("revalidation required");
+    expect(summary).not.toContain("Delivery blocked");
+    expect(JSON.stringify(metadata.localValidation)).toBe(before);
+    expect(localValidationSummary(metadata)).toContain("revalidation required"); // Transitional active profile only.
+    expect(
+      parseKanbanJsonContent(
+        JSON.stringify({
+          ...metadata,
+          localValidation: { ...metadata.localValidation, version: "1" },
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("journal2 codecs preserve sequence/log/provenance and reject invalid ordering", () => {
+    const metadata = parseKanbanJsonContent(build(null).kanbanContent)!;
+    metadata.schemaVersion = 3;
+    metadata.phaseDeclaredAt = null;
+    metadata.substate = "Working";
+    metadata.localValidation = {
+      version: 2,
+      legacyFailure: null,
+      requirements: [
+        { id: "final", kind: "final-validation", repository: "fixture", argv: ["true"] },
+      ],
+      observations: [
+        {
+          requestId: "a".repeat(64),
+          executionId: "a".repeat(64),
+          requirementId: "final",
+          taskPath: "/fixture/task",
+          runId: "old-run",
+          rpcSessionId: "old-rpc",
+          sessionPath: "/old-session",
+          worktree: "/fixture/repo",
+          revision: "b".repeat(40),
+          logPath: "/fixture/log",
+          logDigest: "c".repeat(64),
+          sequence: 1,
+          environment: {},
+          observedAt: "2026-10-01T01:00:00Z",
+          failureGeneration: 0,
+          outcome: "passed",
+          provenance: "helper-execution",
+          supersedesLegacy: null,
+        },
+      ],
+    };
+    const parsed = parseKanbanJsonContent(build(JSON.stringify(metadata)).kanbanContent)!;
+    expect(parsed.localValidation).toEqual(metadata.localValidation);
+    metadata.localValidation.observations[0]!.sequence = 3;
+    expect(parseKanbanJsonContent(JSON.stringify(metadata))).toBeNull();
+    metadata.localValidation.observations[0]!.sequence = 1;
+    metadata.schemaVersion = 2;
+    delete metadata.phaseDeclaredAt;
+    expect(parseKanbanJsonContent(JSON.stringify(metadata))).toBeNull();
+  });
   it.each(["running", "failed", "blocked", "needs-operator", "succeeded"] as const)(
     "v3 worker %s preserves declared QA, condition and freshness",
     (runState) => {

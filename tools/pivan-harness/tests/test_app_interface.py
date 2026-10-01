@@ -51,7 +51,7 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
     payload = {"epic": epic.name, "task": "T0001"} if operation == "summaries.regenerate" else {}
     if operation == "remote-ci.execute-delegation":
         payload = {"taskPath": str(task), "requestId": "r", "expectedHead": "a"}
-    if operation in ("task.ready-verify", "task.ready-inspect"):
+    if operation in ("task.ready-verify", "task.ready-inspect", "task.evidence-assess"):
         payload = {"taskPath": str(task)}
     if operation == "retention.sweep":
         payload = {"parentPid": str(os.getppid())}

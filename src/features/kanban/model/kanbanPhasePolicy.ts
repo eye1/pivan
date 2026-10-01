@@ -6,6 +6,18 @@ function localValidationProjection(
 ): { summary: string; blocked: boolean } | null {
   const journal = metadata.localValidation;
   if (!journal) return null;
+  if (journal.version === 2) {
+    const result = metadata.localEvidenceAssessment;
+    return result
+      ? { summary: result.summary, blocked: result.blocked }
+      : {
+          summary:
+            "Local evidence assessment unavailable; refresh through the compatible app helper. No check pass is inferred.",
+          blocked: true,
+        };
+  }
+  // Transitional journal1 executable policy: T1110 deletes it, not historical readers.
+  // Fresh durable profiles never use these predicates.
   const latest = new Map(journal.observations.map((item) => [item.requirementId, item]));
   const generation = Math.max(0, ...journal.observations.map((item) => item.failureGeneration));
   const pending: string[] = [];
@@ -69,7 +81,20 @@ function localValidationProjection(
   };
 }
 
-export function localValidationSummary(metadata: KanbanMetadata): string | null {
+export function localValidationSummary(
+  metadata: KanbanMetadata,
+  historical = false,
+): string | null {
+  const journal = metadata.localValidation;
+  if (historical && journal) {
+    const definitions = new Map(journal.requirements.map((item) => [item.id, item]));
+    const latest = new Map(journal.observations.map((item) => [item.requirementId, item]));
+    const facts = [...latest.values()].map(
+      (item) =>
+        `${definitions.get(item.requirementId)?.kind ?? item.requirementId}: ${item.outcome} (${item.provenance})`,
+    );
+    return `Historical local evidence: ${facts.join("; ") || "no observations"}. Retained artifacts/provenance only; not reassessed for current delivery or execution.`;
+  }
   return localValidationProjection(metadata)?.summary ?? null;
 }
 

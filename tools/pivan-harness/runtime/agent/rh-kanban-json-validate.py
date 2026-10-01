@@ -291,6 +291,8 @@ def validate(
         from local_validation import validate as validate_local
         try:
             validate_local(data.get("localValidation"))
+            if data["localValidation"]["version"] == 2 and data["schemaVersion"] != 3:
+                raise ValueError("Durable journal2 requires coordinated schema-v3 support")
         except ValueError as error:
             raise ValidationError(str(error)) from error
     elif "localValidation" in data:
