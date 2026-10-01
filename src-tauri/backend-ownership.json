@@ -2041,6 +2041,10 @@
       }
     },
     "src/workspace_scan.rs": {
+      "src/app_operations.rs": {
+        "owner": "outer:readiness",
+        "reason": "Implement the workspace TaskRead port using typed bounded task.evidence-assess transport for journal2 only. This operation is read-only with no execution/publication effects; Python remains the sole local applicability owner."
+      },
       "crates/pivan-application/src/workspace/metadata.rs": {
         "owner": "application:workspace",
         "reason": "Native adapter implements/delegates the workspace use-case contract; effects remain outer."

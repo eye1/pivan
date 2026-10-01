@@ -275,11 +275,10 @@ impl LocalValidation {
 #[cfg(test)]
 mod durable_tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn durable_roundtrip_retains_original_actor_and_writer_order() {
-        let value = json!({"version":2,"legacyFailure":null,
+        let value = serde_json::json!({"version":2,"legacyFailure":null,
             "requirements":[{"id":"final","kind":"final-validation","repository":"fixture","argv":["true"]}],
             "observations":[{"requestId":"a".repeat(64),"executionId":"a".repeat(64),"requirementId":"final",
                 "taskPath":"/fixture/task","runId":"original-run","rpcSessionId":"original-rpc","sessionPath":"/old-session",
