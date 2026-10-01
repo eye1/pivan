@@ -67,8 +67,8 @@ pub fn parse_historical_ledger(bytes: &[u8]) -> Result<BTreeMap<String, Historic
     if bytes.len() > 8 * 1024 * 1024 {
         return Err("Historical recovery ledger exceeds retained 8 MiB budget".into());
     }
-    let records: BTreeMap<String, HistoricalStop> =
-        serde_json::from_slice(bytes).map_err(|e| format!("Historical recovery ledger invalid: {e}"))?;
+    let records: BTreeMap<String, HistoricalStop> = serde_json::from_slice(bytes)
+        .map_err(|e| format!("Historical recovery ledger invalid: {e}"))?;
     if records.len() > 256 {
         return Err("Historical recovery ledger exceeds retained record budget".into());
     }
@@ -103,7 +103,15 @@ mod tests {
 
     #[test]
     fn all_retained_outcomes_roundtrip_without_projecting_or_reopening_tasks() {
-        for state in ["queued", "claimed", "committing", "accepted", "rejected", "uncertain", "revoked"] {
+        for state in [
+            "queued",
+            "claimed",
+            "committing",
+            "accepted",
+            "rejected",
+            "uncertain",
+            "revoked",
+        ] {
             let original = serde_json::json!({"/expired/history.jsonl":stop(state)});
             let bytes = serde_json::to_vec(&original).unwrap();
             let records = parse_historical_ledger(&bytes).unwrap();
@@ -119,7 +127,10 @@ mod tests {
         let bytes = serde_json::to_vec(&serde_json::json!({"history":value})).unwrap();
         let records = parse_historical_ledger(&bytes).unwrap();
         assert!(records["history"].evidence.is_empty());
-        assert_eq!(records["history"].authority.history, "/expired/history.jsonl");
+        assert_eq!(
+            records["history"].authority.history,
+            "/expired/history.jsonl"
+        );
     }
 
     #[test]
@@ -128,7 +139,10 @@ mod tests {
         assert!(parse_historical_ledger(&vec![b' '; 8 * 1024 * 1024 + 1]).is_err());
         let mut bad = stop("accepted");
         bad["newPermission"] = serde_json::json!(true);
-        assert!(parse_historical_ledger(&serde_json::to_vec(&serde_json::json!({"history":bad})).unwrap()).is_err());
+        assert!(parse_historical_ledger(
+            &serde_json::to_vec(&serde_json::json!({"history":bad})).unwrap()
+        )
+        .is_err());
         let too_many: BTreeMap<_, _> = (0..257).map(|i| (i.to_string(), stop("queued"))).collect();
         assert!(parse_historical_ledger(&serde_json::to_vec(&too_many).unwrap()).is_err());
     }
