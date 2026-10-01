@@ -11,6 +11,14 @@ import time
 REPO = Path(__file__).resolve().parents[1]
 
 
+def wait_for_passed_evidence(bridge, context):
+    # Watcher projection may show the final report before the subsequent smoke
+    # observation. The generic summary prefix is not a readiness boundary.
+    bridge("wait-for-text", "smoke: passed (helper-execution)", 10000, context)
+    bridge("assert-text", "final-validation: passed (worker-report)", context)
+    bridge("assert-text", "smoke: passed (helper-execution)", context)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scratch", type=Path, required=True)
@@ -67,9 +75,7 @@ def main():
         bridge("dispatch", json.dumps({"type": "uiPrefs/cockpitRailPanelSet", "payload": "details"}))
         context = '[aria-label="Conditional and other-action restrictions"]'
         shots = run / "tmp/screenshots"
-        bridge("wait-for-text", "Local evidence:", 10000, context)
-        bridge("assert-text", "final-validation: passed (worker-report)", context)
-        bridge("assert-text", "smoke: passed (helper-execution)", context)
+        wait_for_passed_evidence(bridge, context)
         bridge("capture-self", shots / "evidence-passed.png", context)
         (fixture / "release-evidence-passed").touch()
         stage("evidence-failed")
@@ -88,8 +94,7 @@ def main():
         bridge("click-selector", '[aria-label="Resume task run"]')
         stage("evidence-resumed")
         bridge("dispatch", json.dumps({"type": "uiPrefs/cockpitRailPanelSet", "payload": "details"}))
-        bridge("wait-for-text", "smoke: passed (helper-execution)", 10000, context)
-        bridge("assert-text", "final-validation: passed (worker-report)", context)
+        wait_for_passed_evidence(bridge, context)
         bridge("wait-for-text", "Connected", 10000, ".kanban-detail-status-grid")
         bridge("assert-text", "Connected", ".kanban-detail-status-grid")
         bridge("capture-self", shots / "evidence-resumed.png", context)
