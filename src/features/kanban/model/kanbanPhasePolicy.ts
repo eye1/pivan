@@ -99,7 +99,7 @@ export function localValidationSummary(
 }
 
 /** Phase intent is explicit metadata; progress and narrative are never inputs. */
-export function isRunningPhase(metadata: KanbanMetadata): boolean {
+function isRunningPhase(metadata: KanbanMetadata): boolean {
   const { currentLane: lane, substate } = metadata;
   if (metadata.schemaVersion === 3) return false; // No phase/worker tuple in v3.
   return (

@@ -415,9 +415,6 @@
         "src/task_resource_fence.rs",
         "src/task_resource_fence/session.rs",
         "src/task_start/continuation.rs",
-        "src/task_start/recovery.rs",
-        "src/task_start/recovery/execution.rs",
-        "src/task_start/recovery/ordinary.rs",
         "src/task_start/evidence.rs",
         "src/task_start.rs",
         "src/task_start_ops.rs",
@@ -434,7 +431,6 @@
         "src/task_created/ready_tests.rs",
         "src/task_resource_fence/session_tests.rs",
         "src/task_start/continuation_tests.rs",
-        "src/task_start/recovery/tests.rs",
         "src/task_start_tests.rs",
         "src/task_successor_tests.rs"
       ]
@@ -457,8 +453,6 @@
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
       "paths": [
         "crates/pivan-application/src/task_authority/continuation.rs",
-        "crates/pivan-application/src/task_authority/recovery.rs",
-        "crates/pivan-application/src/task_authority/local_validation.rs",
         "crates/pivan-application/src/task_authority/mod.rs",
         "crates/pivan-application/src/task_authority/publication.rs",
         "crates/pivan-application/src/task_authority/ready.rs",
@@ -877,25 +871,13 @@
     "crates/pivan-domain/src/task/local_validation.rs": {
       "crates/pivan-domain/src/task_authority/recovery.rs": {
         "owner": "domain:task_authority",
-        "reason": "Use identical immutable check definitions in retained evidence and native requests."
+        "reason": "Read identical immutable check definitions in historical journals and retained request artifacts; no executable recovery authority."
       }
     },
     "crates/pivan-domain/src/task_authority/recovery.rs": {
       "crates/pivan-domain/src/task/local_validation.rs": {
         "owner": "domain:task",
         "reason": "Worker reports use the persisted outcome vocabulary without execution authority."
-      }
-    },
-    "crates/pivan-application/src/task_authority/local_validation.rs": {
-      "crates/pivan-domain/src/task/local_validation.rs": {
-        "owner": "domain:task",
-        "reason": "Validate local evidence independently of same-worker repair admission."
-      }
-    },
-    "crates/pivan-application/src/task_authority/recovery.rs": {
-      "crates/pivan-domain/src/task_authority/recovery.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Pure required-check contract and recovery request values; native provenance and execution remain outer."
       }
     },
     "crates/pivan-application/src/task_authority/continuation.rs": {
@@ -1626,68 +1608,6 @@
       "src/harness_runtime.rs": {
         "owner": "outer:readiness",
         "reason": "Installed runtime identity for bounded helper/channel preparation."
-      }
-    },
-    "src/task_start/recovery.rs": {
-      "crates/pivan-application/src/task_authority/local_validation.rs": {
-        "owner": "application:task_authority",
-        "reason": "Delegate ordinary repair admission behind exact live ownership."
-      },
-      "crates/pivan-domain/src/task/local_validation.rs": {
-        "owner": "domain:task",
-        "reason": "Retain the native-owned journal and reject external evidence mutation."
-      },
-      "crates/pivan-application/src/task_authority/recovery.rs": {
-        "owner": "application:task_authority",
-        "reason": "Delegate captured-contract, remaining-gate and preserved-state recovery policy; native owns actual receipts and persistence."
-      },
-      "crates/pivan-domain/src/task_authority/recovery.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Strict required-check, receipt and recovery request values."
-      },
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Shared bounded request identity validation."
-      }
-    },
-    "src/task_start/recovery/ordinary.rs": {
-      "crates/pivan-domain/src/task_authority/recovery.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Use the immutable check purpose when binding legacy supersession."
-      },
-      "crates/pivan-application/src/task_authority/local_validation.rs": {
-        "owner": "application:task_authority",
-        "reason": "Apply pure reconciliation policy behind native ownership and writer fencing."
-      },
-      "crates/pivan-domain/src/task/local_validation.rs": {
-        "owner": "domain:task",
-        "reason": "Persist provenance-labeled observations without creating execution authority."
-      }
-    },
-    "src/task_start/recovery/execution.rs": {
-      "crates/pivan-domain/src/task/local_validation.rs": {
-        "owner": "domain:task",
-        "reason": "Distinguish worker reports from actually executed child status."
-      },
-      "crates/pivan-domain/src/task_authority/recovery.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Execute the immutable required-check argv captured by task authority, not caller-supplied success assertions."
-      },
-      "src/exec_env.rs": {
-        "owner": "outer:readiness",
-        "reason": "Use the established native executable PATH for task-authorized check children without inheriting Pi channel authority."
-      },
-      "src/harness_runtime.rs": {
-        "owner": "outer:readiness",
-        "reason": "Use the installed managed Python identity as the native final-check child boundary; missing runtime remains an explicit repair failure."
-      },
-      "src/managed_git_tools.rs": {
-        "owner": "outer:readiness",
-        "reason": "Prepend validated Git/gh adapters for task-authorized check children without changing Node/npm selection."
-      },
-      "src/managed_python.rs": {
-        "owner": "outer:readiness",
-        "reason": "Materialize a scoped python3 adapter for native check children so managed Python selection survives local validation isolation."
       }
     },
     "src/task_start/continuation.rs": {

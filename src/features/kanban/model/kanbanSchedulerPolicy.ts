@@ -7,10 +7,6 @@ export function normalizeSingleLine(value: string | null | undefined): string {
   return (value ?? "").replace(/\s+/g, " ").trim();
 }
 
-export function normalizeLabel(value: string): string {
-  return value.trim().toLowerCase();
-}
-
 export function normalizeKanbanStartHitlGates(
   gates: Partial<KanbanStartHitlGates> | null | undefined,
 ): KanbanStartHitlGates {

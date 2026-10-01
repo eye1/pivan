@@ -63,7 +63,7 @@ pub(crate) fn read_metadata(path: &Path) -> Result<Value, String> {
 pub(crate) fn supported_kanban_schema(metadata: &Value) -> bool {
     matches!(
         metadata.get("schemaVersion").and_then(Value::as_u64),
-        Some(1 | 2 | 3)
+        Some(1..=3)
     )
 }
 pub(crate) fn lifecycle_completed(task: &Path, metadata: &Value) -> Result<bool, String> {
