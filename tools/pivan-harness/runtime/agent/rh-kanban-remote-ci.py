@@ -1054,29 +1054,11 @@ def validate_delegation_authority(metadata: dict[str, Any]) -> None:
     autonomous = level == "A3" or any(alias in level for alias in ("PR-PREP", "PR PREP", "END-TO-END"))
     if metadata.get("modeType") != "Dispatcher-managed" or not autonomous:
         raise RuntimeError("delegated merge refused: current run does not authorize autonomous merge")
-    if any(bool(value) for value in (metadata.get("hitlGates") or {}).values()):
-        raise RuntimeError("delegated merge refused: a human gate is selected")
-    scheduler = metadata.get("scheduler") or {}
     if metadata.get("schemaVersion") != 3:
         raise RuntimeError("delegated merge refused: historical execution profile is read-only")
-    if scheduler.get("stopRequested") or scheduler.get("pauseRequested"):
-        raise RuntimeError("delegated merge refused: current run is stopped or gated")
-    stop_conditions = metadata.get("stopConditions") or []
-    if any(re.search(r"merge.*approval|approval.*merge|manual.merge|human.merge", str(item), re.I) for item in stop_conditions):
-        raise RuntimeError("delegated merge refused: current stop condition requires human merge approval")
-    # Historical generic boilerplate is not a task exception (same interpretation
-    # as buildTaskSpecificKanbanPolicy); a custom prohibition still wins.
-    legacy_boilerplate = ("merge/deploy/release actions", "deploy; protected branch changes; bypass failed guardrails")
-    prohibitions = [item for item in metadata.get("forbiddenActions") or []
-                    if not str(item).strip().lower().startswith(legacy_boilerplate)]
-    if any(re.search(r"merge|github|remote.mutation", str(item), re.I) for item in prohibitions):
-        raise RuntimeError("delegated merge refused: current policy prohibits merge")
-    for guard in metadata.get("guardrails") or []:
-        if not isinstance(guard, dict):
-            raise RuntimeError("delegated merge refused: malformed guardrail")
-        status = guard.get("status") or ("passed" if guard.get("checked") else "not-started")
-        if status not in {"passed", "not-required", "skipped"}:
-            raise RuntimeError("delegated merge refused: unresolved guardrail")
+    # This is runner-role admission only. Shared merge assessment below owns
+    # Stop/Pause, selected approvals, restrictions and guardrails. No prose
+    # detector or legacy boilerplate exception can supply action permission.
 
 
 def validate_delegation_evidence(path: Path, metadata: dict[str, Any], request: dict[str, Any], pr: dict[str, Any]) -> None:

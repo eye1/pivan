@@ -116,18 +116,19 @@ def test_operator_exception_must_cite_related_failed_final_observation():
         validate(journal)
 
 
-def test_failed_local_observation_survives_checkpoint_and_stale_write_refusal(task):
-    # Compatibility checkpoint must retain facts; it grants no delivery action.
+def test_historical_failed_observation_survives_refused_checkpoint(task):
+    # Historical facts remain readable, but no old checkpoint engine executes.
     path = task / 'kanban.json'
     data = json.loads(path.read_text())
     data.update(schemaVersion=2, localValidation=metadata()['localValidation'])
+    data.pop('phaseDeclaredAt', None)
     data['localValidation']['observations'][0]['outcome'] = 'failed'
     path.write_text(json.dumps(data))
-    checkpoint(task)
-    actual = json.loads(path.read_text())
-    assert actual['scheduler']['runState'] == 'running'
-    assert actual['localValidation'] == data['localValidation']
+    validate(data['localValidation'])
     before = bytes_pair(task)
+    with pytest.raises(ValueError, match='Historical task profiles are read-only'):
+        checkpoint(task)
+    assert bytes_pair(task) == before
     with pytest.raises(ValueError, match='expected-kanban'):
         checkpoint(task, expected_kanban_sha256='stale')
     assert bytes_pair(task) == before
@@ -138,6 +139,7 @@ def test_historical_terminal_never_runs_recovery_or_close(task):
     path = task / 'kanban.json'
     data = json.loads(path.read_text())
     data.update(schemaVersion=2, localValidation=metadata()['localValidation'])
+    data.pop('phaseDeclaredAt', None)
     for state in ('running', 'failed', 'succeeded'):
         data['scheduler']['runState'] = state
         path.write_text(json.dumps(data))

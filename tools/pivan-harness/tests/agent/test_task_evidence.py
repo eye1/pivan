@@ -10,7 +10,7 @@ import pytest
 
 RUNTIME = Path(__file__).resolve().parents[2] / "runtime/agent"
 sys.path.insert(0, str(RUNTIME))
-from test_checklist_checkpoint import task
+from test_checklist_checkpoint import task, checkpoint, bytes_pair
 
 CLI = RUNTIME.parents[1] / "cli.py"
 
@@ -76,6 +76,26 @@ def test_public_run_survives_session_replacement_and_smoke_failure(fixture):
     assert projection["purposes"][0]["status"] == "passed"
     assert projection["purposes"][1]["status"] == "failed"
     assert json.loads((folder / "kanban.json").read_text())["localValidation"]["observations"][:len(history)] == history
+
+
+def test_failed_durable_observation_survives_factual_checkpoint_and_stale_refusal(fixture, monkeypatch):
+    monkeypatch.delenv('PI_SESSION_FILE', raising=False)
+    monkeypatch.delenv('PIVAN_TASK_PATH', raising=False)
+    assert run(fixture, 'focused', 'raise SystemExit(1)').returncode == 1
+    folder, _, _ = fixture
+    path = folder / 'kanban.json'
+    data = json.loads(path.read_text())
+    data['scheduler']['runState'] = 'failed'
+    path.write_text(json.dumps(data))
+    checkpoint(folder)
+    actual = json.loads(path.read_text())
+    assert actual['scheduler']['runState'] == 'failed'
+    assert actual['localValidation'] == data['localValidation']
+    assert assess(fixture)['blocked']
+    before = bytes_pair(folder)
+    with pytest.raises(ValueError, match='expected-kanban'):
+        checkpoint(folder, expected_kanban_sha256='stale')
+    assert bytes_pair(folder) == before
 
 
 def test_focused_failure_requires_later_final_but_success_is_not_required(fixture):

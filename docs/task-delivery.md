@@ -46,6 +46,11 @@ requires exact task/provider/workflow/request/check coverage and newer attempt/r
 proof; cross-branch coverage additionally binds this PR and merge. A scoped
 hosted-CI close exception cannot waive local failures, merge gates or another
 repository. Physical worker activity is owned by native settlement, not close.
+The remote runner retains role/profile admission and exact checked provider
+transport only; shared merge assessment owns action restrictions and guardrails.
+It no longer interprets approval prose or exempts forbidden-action boilerplate.
+Outer app-interface tests exercise real current source/evidence/squash inputs,
+not a historical profile made eligible by a narrative success marker.
 
 ## Ownership and retirement inventory
 
