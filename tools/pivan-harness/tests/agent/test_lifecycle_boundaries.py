@@ -201,10 +201,9 @@ def test_enrolled_merged_pr_public_dry_run_preserves_bytes(fixture, registered):
     result = public(folder, "task-finalize", str(folder), "--close-authorized", "--dry-run", "--pr-json", str(path))
     assert result.returncode == 0 and "Closure: dry-run" in result.stdout, result.stdout + result.stderr
     assert before == {str(p): p.read_bytes() for p in folder.parents[2].rglob("*") if p.is_file() and ".git" not in p.parts and not p.is_symlink()}
-    if not registered:
-        result = public(folder, "kanban-remote-ci", "register-pr-json", "--task", str(folder), "--pr-json", str(path), "--kind", "base")
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert metadata(folder)["remoteCi"]["activeRequests"], "Control must really enroll CI"
+    result = public(folder, "task-finalize", str(folder), "--close-authorized", "--pr-json", str(path))
+    assert result.returncode == 0 and "Closure: closed" in result.stdout, result.stdout + result.stderr
+    assert metadata(folder)["remoteCi"]["activeRequests"], "Real close must enroll CI normally"
 
 
 @pytest.mark.parametrize("boundary", ["prepare", "checklist", "metadata", "verify", "dependents", "index", "receipt-incomplete", "operation-completed", "receipt-closed"])

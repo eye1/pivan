@@ -286,14 +286,19 @@ def finish_source_delivery(root,task,source,cli):
     # Real enrolled workflow facts would register CI during ordinary finalization;
     # dry-run must leave task/summary/lock bytes untouched.
     first['statusCheckRollup'][0]['workflowName']='CI'
-    proof.write_text(json.dumps([first,second]))
+    dry_proof=scratch/'enrolled-dry-run-provider-pr.json'
+    dry_proof.write_text(json.dumps([first,second]))
+    # Only this read-only scenario enrolls workflow identity. Ordinary fixture
+    # close uses the separately retained provider proof without a workflow, so
+    # the live app cannot start real GitHub observation against fictional repos.
+    # Public CLI regression tests separately prove real close registration.
     # Flush the checkpoint's derived summaries before taking the dry-run
     # baseline. App diagnostic logs are independent concurrent observations,
     # not task/CI/summary/lock/notification state owned by this command.
     cli('sync-progress','E9999-fixture','T0999')
     before={str(p):p.read_bytes() for p in task.parents[2].rglob('*') if p.is_file() and not {'.git','.pivan','.pivan-state-log','tmp'}.intersection(p.relative_to(task.parents[2]).parts)}
     (root/'dry-run-baseline.json').write_text(json.dumps({p:hashlib.sha256(content).hexdigest() for p,content in before.items()}))
-    assert 'Closure: dry-run' in cli('task-finalize',str(task),'--close-authorized','--dry-run','--pr-json',str(proof)).stdout
+    assert 'Closure: dry-run' in cli('task-finalize',str(task),'--close-authorized','--dry-run','--pr-json',str(dry_proof)).stdout
     changed=[p for p,content in before.items() if Path(p).read_bytes()!=content]
     assert not changed, f'Dry-run changed canonical files: {changed}'
     closed=cli('task-finalize',str(task),'--close-authorized','--pr-json',str(proof))
