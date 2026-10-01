@@ -266,6 +266,36 @@ def finish_source_delivery(root,task,source,cli):
     data['repositories'][0]['pullRequests']=[{'number':7,'url':url,'state':'MERGED','ci':'success','taskLink':str(task)}]
     (task/'kanban.json').write_text(json.dumps(data))
     declare(task,cli,complete=True)
+    # A second recorded task PR cannot disappear by supplying only PR7 proof.
+    data=json.loads((task/'kanban.json').read_text())
+    second_url='https://github.com/fixture/fixture/pull/8'
+    data['repositories'][0]['pullRequests'].append({'number':8,'url':second_url,'state':'OPEN','ci':'pending','taskLink':str(task)})
+    (task/'kanban.json').write_text(json.dumps(data))
+    checklist_before=(task/'checklist.md').read_bytes()
+    pending=cli('kanban-terminal-state',str(task),'--pr-json',str(proof))
+    assert 'RESULT: safe-to-continue' in pending.stdout and second_url in pending.stdout
+    refused=cli('task-finalize',str(task),'--close-authorized','--pr-json',str(proof),required=False)
+    assert refused.returncode != 0 and 'missing-pr-proof' in refused.stdout
+    assert (task/'checklist.md').read_bytes()==checklist_before and not (task/'close-operation.json').exists()
+    first=json.loads(proof.read_text())
+    second={**first,'number':8,'url':second_url}
+    data=json.loads((task/'kanban.json').read_text())
+    data['repositories'][0]['pullRequests'][1].update(state='MERGED',ci='success')
+    (task/'kanban.json').write_text(json.dumps(data))
+    proof.write_text(json.dumps([first,second]))
+    # Real enrolled workflow facts would register CI during ordinary finalization;
+    # dry-run must leave task/summary/lock bytes untouched.
+    first['statusCheckRollup'][0]['workflowName']='CI'
+    proof.write_text(json.dumps([first,second]))
+    # Flush the checkpoint's derived summaries before taking the dry-run
+    # baseline. App diagnostic logs are independent concurrent observations,
+    # not task/CI/summary/lock/notification state owned by this command.
+    cli('sync-progress','E9999-fixture','T0999')
+    before={str(p):p.read_bytes() for p in task.parents[2].rglob('*') if p.is_file() and not {'.git','.pivan','.pivan-state-log','tmp'}.intersection(p.relative_to(task.parents[2]).parts)}
+    (root/'dry-run-baseline.json').write_text(json.dumps({p:hashlib.sha256(content).hexdigest() for p,content in before.items()}))
+    assert 'Closure: dry-run' in cli('task-finalize',str(task),'--close-authorized','--dry-run','--pr-json',str(proof)).stdout
+    changed=[p for p,content in before.items() if Path(p).read_bytes()!=content]
+    assert not changed, f'Dry-run changed canonical files: {changed}'
     closed=cli('task-finalize',str(task),'--close-authorized','--pr-json',str(proof))
     assert 'Closure: closed' in closed.stdout
     assert failure in json.loads((task/'kanban.json').read_text())['localValidation']['observations']
@@ -278,7 +308,8 @@ def finish_source_delivery(root,task,source,cli):
     assert before=={name:(task/name).read_bytes() for name in before}
     (root/'source-delivery-complete.json').write_text(json.dumps({'nativeResume':True,'failedCheckRetained':True,
         'repairRevision':head,'squashMerge':merge,'provider':'fixture transport only','closure':'closed',
-        'notification':'channel intentionally unavailable to helpers; not a launch grant','cleanupReplay':'byte-identical'}))
+        'notification':'channel intentionally unavailable to helpers; not a launch grant','cleanupReplay':'byte-identical',
+        'omittedPrRefused':True,'completePrSet':[7,8],'enrolledDryRun':'byte-identical'}))
 
 
 if __name__=='__main__':

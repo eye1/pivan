@@ -25,6 +25,7 @@ def bind_delivery_pr_items(repositories: list[dict], items: list[dict]) -> dict[
     if not items:
         raise ValueError("PR JSON must contain recorded PR proof")
     bound = {}
+    seen = set()
     for item in items:
         number, url = item.get("number"), item.get("url")
         match = PR_URL.fullmatch(url) if isinstance(url, str) else None
@@ -55,9 +56,21 @@ def bind_delivery_pr_items(repositories: list[dict], items: list[dict]) -> dict[
         if len(matches) != 1:
             raise ValueError("PR proof must match exactly one recorded repository/PR identity")
         repository = matches[0]
+        if url in seen:
+            raise ValueError("Duplicate PR proof: " + url)
+        seen.add(url)
         for key, field in (("headRefName", "featureBranch"), ("baseRefName", "baseBranch")):
             branch = repository.get(field)
             if not branch or item[key] != branch.removeprefix("origin/"):
                 raise ValueError(f"PR proof {key} does not match recorded {field}")
         bound.setdefault(repository["name"], []).append(item)
     return bound
+
+
+def missing_delivery_pr_items(repositories: list[dict], bound: dict[str, list[dict]]):
+    """Recorded PRs have no exclusion/supersession field: omission is not scope."""
+    for repository in repositories:
+        supplied = {item["url"] for item in bound.get(repository["name"], [])}
+        for recorded in repository.get("pullRequests", []):
+            if recorded.get("url") not in supplied:
+                yield repository["name"], recorded

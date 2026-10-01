@@ -28,9 +28,13 @@ refuses stale writes.
 `run` records incomplete before launching exact argv, then the actual outcome as
 **helper-execution**. A finite timeout is at most 3600 seconds. Only its owned
 child group is terminated, including descendants after parent exit. Stop/Pause
-refuses new checks and interrupts owned checks. Recording prior facts is
-observational, not Resume. Source/task/current-writer identity is checked again
-at completion; changed inputs leave incomplete evidence, never false success.
+refuses new checks and interrupts owned checks. Initial evidence is bound to the
+prepared source/task/actor. Final admission rechecks that binding and current
+writer/revocation under the same task-directory lease as child spawn; the lease
+is released while the command runs. Final observation rechecks revocation even
+when the child exits before the first poll. Recording prior facts is observational,
+not Resume. Source/task/current-writer identity is checked again at completion;
+changed inputs leave incomplete evidence, never false success.
 Standalone script work may have `scheduler: null`; no native actor is invented.
 Managed-tool selection and repository validation policy still apply.
 

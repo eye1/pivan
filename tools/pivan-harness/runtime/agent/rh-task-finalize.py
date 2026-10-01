@@ -329,6 +329,17 @@ def verify_lock_owner(ctx: FinalizeContext, result: FinalizeResult, current_owne
     return True
 
 
+def close_effects():
+    from types import SimpleNamespace
+    return SimpleNamespace(
+        task_ref=task_ref, dependent_checklists=dependent_checklists,
+        verify_checklist=verify_checklist, verify_lock_owner=verify_lock_owner,
+        remove_completed_blockers=remove_completed_blockers,
+        verify_checklist_path=verify_checklist_path, sync_task_progress=sync_task_progress,
+        run_index_row_sync=run_index_row_sync, remove_lock=remove_lock,
+    )
+
+
 def finalize_structured(ctx, *, close_authorized, pr_json, dry_run, current_owner):
     from pr_metadata import load_pr_items
     import task_close
@@ -344,31 +355,24 @@ def finalize_structured(ctx, *, close_authorized, pr_json, dry_run, current_owne
         result.blockers.append("foreign current task writer binding")
         return result
     if task_close.completed(ctx.task_dir):
-        result.outcome, result.closure = "finalized", "closed"
-        result.next_action = "Already durably closed; no source inspection, close effects or notification replay."
-        return result
+        owner = current_owner or resolve_current_owner(ctx, result)
+        return task_close.close(ctx, close_effects(), result, owner=owner,
+                                pr_items=[], dry_run=dry_run)
     if not verify_lock_owner(ctx, result, current_owner):
         result.outcome = "blocked"
         return result
     owner = current_owner or resolve_current_owner(ctx, result)
     if not verify_checklist(ctx, result):
         return result
-    if not (ctx.task_dir / task_close.OPERATION).exists() and not register_base_remote_ci(ctx, pr_json, result):
+    if not dry_run and not (ctx.task_dir / task_close.OPERATION).exists() and not register_base_remote_ci(ctx, pr_json, result):
         return result
     channels = []
-    try:
-        channels = task_completion.capture(ctx.task_dir)
-    except (OSError, ValueError, KeyError, TypeError):
-        result.acknowledgment = "unavailable"
-    from types import SimpleNamespace
-    effects = SimpleNamespace(
-        task_ref=task_ref, dependent_checklists=dependent_checklists,
-        verify_checklist=verify_checklist, verify_lock_owner=verify_lock_owner,
-        remove_completed_blockers=remove_completed_blockers,
-        verify_checklist_path=verify_checklist_path, sync_task_progress=sync_task_progress,
-        run_index_row_sync=run_index_row_sync, remove_lock=remove_lock,
-    )
-    result = task_close.close(ctx, effects, result, owner=owner,
+    if not dry_run:
+        try:
+            channels = task_completion.capture(ctx.task_dir)
+        except (OSError, ValueError, KeyError, TypeError):
+            result.acknowledgment = "unavailable"
+    result = task_close.close(ctx, close_effects(), result, owner=owner,
                               pr_items=load_pr_items(pr_json), dry_run=dry_run)
     if result.closure != "closed":
         return result

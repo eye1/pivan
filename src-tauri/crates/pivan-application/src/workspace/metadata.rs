@@ -69,7 +69,16 @@ pub fn read_task_kanban_metadata(
         .as_ref()
         .is_some_and(|v| v.version == 2)
     {
-        metadata.local_evidence_assessment = reader.local_evidence_assessment(task_path);
+        // Canonical terminal history is retained evidence, not live eligibility.
+        // A cosmetic Done/Complete lane must not suppress active failures.
+        let (status, _, _) = read_task_status(reader, &task_path.join("checklist.md"));
+        let historical = is_successful_done_status(status.as_deref())
+            || status
+                .as_deref()
+                .is_some_and(|value| value.trim_start().starts_with('❌'));
+        if !historical {
+            metadata.local_evidence_assessment = reader.local_evidence_assessment(task_path);
+        }
     }
     if !metadata
         .repositories
