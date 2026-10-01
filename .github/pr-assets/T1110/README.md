@@ -1,6 +1,6 @@
 # T1110 — inspected source-app smoke
 
-Captured and visually inspected against clean, synchronized source commit `87b1d36d9788a2fb4c6a6e245add9c8fafd62f5b`. This directory adds review evidence only; no executable source changes follow that smoke in this evidence commit. Final local CI on the complete PR head is reported separately in the PR.
+Captured and visually inspected against clean, synchronized source commit `86e6b1260935cda3f58793840d952b62fe76c6c3`. This directory adds review evidence only; no executable source changes follow that smoke in this evidence commit. Final local CI on the complete PR head is reported separately in the PR.
 
 ## Fresh task, real Resume, durable close
 
