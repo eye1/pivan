@@ -52,6 +52,7 @@ class FinalizeResult:
     outcome: str
     closure: str = "not-closed"
     acknowledgment: str = "not-applicable"
+    cleanup: str = "not-attempted"
     terminal_result: str | None = None
     hosted_ci_override_used: bool = False
     changed: list[str] = field(default_factory=list)
@@ -377,6 +378,10 @@ def finalize_structured(ctx, *, close_authorized, pr_json, dry_run, current_owne
     if result.closure != "closed":
         return result
     result.terminal_result = "close-eligible"
+    if result.cleanup != "complete":
+        if channels:
+            result.acknowledgment = "pending"
+        return result
     if channels:
         try:
             task_completion.record_tail(ctx.task_dir, channels)
@@ -424,6 +429,7 @@ def retry_acknowledgment(ctx: FinalizeContext) -> FinalizeResult:
 def print_summary(result: FinalizeResult) -> None:
     print(f"RESULT: {result.outcome}")
     print(f"Closure: {result.closure}")
+    print(f"Cleanup: {result.cleanup}")
     print(f"Acknowledgment: {result.acknowledgment}")
     if result.terminal_result:
         print(f"Terminal verifier: {result.terminal_result}")
@@ -443,6 +449,7 @@ def exit_code(outcome: str) -> int:
     return {
         "finalized": 0,
         "closed-ack-pending": 4,
+        "closed-cleanup-pending": 5,
         "safe-to-continue": 2,
         "needs-operator": 2,
         "blocked": 3,

@@ -23,8 +23,11 @@ export const selectWorkspaceAutoSyncEnabled = (s: RootState) =>
 
 export function selectNewSessionEpicId(s: RootState, workspace: WorkspaceSummary | null): string {
   if (!workspace) return "";
-  const epicId = s.uiPrefs.newSessionEpicByWorkspace[workspace.root];
-  return epicId && workspace.epics.some((epic) => epic.id === epicId) ? epicId : "";
+  const preference = s.uiPrefs.newSessionEpic;
+  return preference?.workspaceRoot === workspace.root &&
+    workspace.epics.some((epic) => epic.id === preference.epicId)
+    ? preference.epicId
+    : "";
 }
 
 export const selectToolBoundaryGuardEnabled = (s: RootState) => s.uiPrefs.toolBoundaryGuardEnabled;
