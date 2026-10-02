@@ -106,6 +106,7 @@ class EntrypointTests(unittest.TestCase):
         self.env.update(PATH=str(bin_dir) + os.pathsep + self.env["PATH"], FIXTURE_ROOT=str(self.root),
                         PIVAN_TASK_PATH=str(self.task), PIVAN_TASK_SCRATCH=str(self.scratch),
                         PIVAN_HARNESS_PYTHON=sys.executable, PYTHONDONTWRITEBYTECODE="1",
+                        PIVAN_HARNESS_WORKERS="1",  # Controlled pytest.py is deliberately not a plugin runtime.
                         GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
                         GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="fixture@example.invalid",
                         GIT_COMMITTER_NAME="Fixture", GIT_COMMITTER_EMAIL="fixture@example.invalid")

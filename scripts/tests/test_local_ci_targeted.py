@@ -205,7 +205,7 @@ if name == "python3" and args[:2] == ["-m", "pytest"] and args[2:] != ["--versio
                 + f'def test_later():\n    time.sleep(0.2)\n    Path({str(sentinel)!r}).touch()\n')
             started = time.monotonic()
             result = subprocess.run(['/bin/bash', 'scripts/local-full-ci.sh', *(['--diagnostic-all'] if diagnostic else [])],
-                                    cwd=self.repo, env=dict(self.env, PROFILE='harness'), capture_output=True, text=True, timeout=20)
+                                    cwd=self.repo, env=dict(self.env, PROFILE='harness', PIVAN_HARNESS_WORKERS='1'), capture_output=True, text=True, timeout=20)
             durations[diagnostic] = time.monotonic() - started
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertEqual(sentinel.exists(), diagnostic)
@@ -214,7 +214,7 @@ if name == "python3" and args[:2] == ["-m", "pytest"] and args[2:] != ["--versio
         print('Comparable portable failure durations: ' + json.dumps(durations))
         (self.root / 'test_latency.py').write_text(f'from pathlib import Path\ndef test_green():\n    Path({str(sentinel)!r}).touch()\n')
         result = subprocess.run(['/bin/bash', 'scripts/local-full-ci.sh'], cwd=self.repo,
-                                env=dict(self.env, PROFILE='harness'), capture_output=True, text=True, timeout=20)
+                                env=dict(self.env, PROFILE='harness', PIVAN_HARNESS_WORKERS='1'), capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 37, result.stdout + result.stderr)
         self.assertTrue(sentinel.exists())
 

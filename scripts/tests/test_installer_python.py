@@ -259,7 +259,7 @@ esac
         failing = self.root / "test_fail.py"
         failing.write_text("def test_fail(): assert False\n")
         for file, expected in ((passing, 0), (failing, 1)):
-            result = subprocess.run([str(self.entry), "-I", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", str(file)],
+            result = subprocess.run([str(self.entry), "-I", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-n", "2", "--max-worker-restart=0", str(file)],
                                     env=self.env, text=True, capture_output=True)
             self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         generation = next(self.runtime.glob("environments/env.*"))

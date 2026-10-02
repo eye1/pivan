@@ -158,7 +158,7 @@ jobs:
         run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
 
       - name: Portable harness tests
-        run: python3 -m pytest tools/pivan-harness/tests -q
+        run: python3 -m pytest tools/pivan-harness/tests -q -n 2 --dist=load --max-worker-restart=0 --durations=30
 
       - name: Rust coverage
         env:

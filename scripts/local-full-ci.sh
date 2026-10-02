@@ -230,6 +230,23 @@ PY
   fi
 }
 
+require_harness_workers() {
+  harness_workers="${PIVAN_HARNESS_WORKERS:-2}"
+  case "$harness_workers" in
+    1|2|3|4) ;;
+    *) echo "PIVAN_HARNESS_WORKERS must be an integer from 1 to 4 (default 2)." >&2; return 2 ;;
+  esac
+  harness_worker_args=()
+  if [ "$harness_workers" -gt 1 ]; then
+    if ! python3 -c 'import xdist, execnet'; then
+      echo "Parallel harness checks require pinned pytest-xdist/execnet; repair the managed runtime or install scripts/pivan-python-requirements.txt in a checkout-local venv. Use PIVAN_HARNESS_WORKERS=1 for explicit serial execution." >&2
+      return 1
+    fi
+    harness_worker_args=(-n "$harness_workers" --dist=load --max-worker-restart=0)
+  fi
+  printf 'Portable harness scheduling: workers=%s (no worker retries)\n' "$harness_workers"
+}
+
 run_isolated_pivan_root_tests() {
   (
     clear_pivan_session_context
@@ -454,7 +471,8 @@ PY
   local maxfail=1
   if [ "$diagnostic_all" = true ]; then maxfail=0; fi
   run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q \
-    -o "faulthandler_timeout=$stack_seconds" --maxfail="$maxfail"
+    -o "faulthandler_timeout=$stack_seconds" --maxfail="$maxfail" \
+    --durations=30 "${harness_worker_args[@]}"
 
   step "Native Web Inspector CLI contracts"
   run_isolated_pivan_root_tests python3 -m unittest scripts.tests.test_web_inspector_cli
@@ -608,6 +626,7 @@ case "$profile:$TIER" in
     step "Portable harness prerequisites"
     require_command python3
     require_python_module pytest
+    require_harness_workers
     ;;
 esac
 
