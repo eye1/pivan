@@ -123,6 +123,24 @@ def test_automatic_retention_still_refuses_unrelated_incomplete_records(resource
     assert path.exists() and scratch.exists() and git(primary, 'show-ref') == refs
 
 
+def test_automatic_retention_keeps_historical_same_repository_null_claim(resources):
+    root, task, scratch, primary, path, metadata = resources
+    other = root / 'epics/E0001-history/T0108-unified-task-run-contract'
+    other.mkdir(parents=True)
+    (other / 'checklist.md').write_text('## Status: ✅ Done\n')
+    historical = json.loads(json.dumps(metadata))
+    historical['repositories'][0]['featureBranch'] = None
+    (other / 'kanban.json').write_text(json.dumps(historical))
+    git(root, 'add', '.')
+    git(root, 'commit', '-m', 'historical same-repository null')
+    refs = git(primary, 'show-ref')
+    retention.sweep(root, apply=True, now=NOW)
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
+    assert result['counts']['deleted'] == 0, result
+    assert any('incomplete' in item['reason'] for item in result['items']), result
+    assert path.exists() and scratch.exists() and git(primary, 'show-ref') == refs
+
+
 def test_ownership_refuses_other_workspace_and_task(resources, tmp_path):
     root, task, _, _, path, _ = resources
     other_root = tmp_path / "other-workspace"
