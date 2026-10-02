@@ -2,6 +2,7 @@
 mod chain;
 pub(crate) use chain::{approve_chain, chain_snapshot, complete_session};
 
+use crate::task_resource_fence::lifecycle;
 use pivan_application::task_authority::successor;
 use pivan_domain::task_authority::successor::{Binding, Edge, Ledger, Run};
 use serde::Serialize;
@@ -71,7 +72,7 @@ pub(crate) fn lifecycle_completed(task: &Path, metadata: &Value) -> Result<bool,
         return Ok(false); // Historical worker outcomes are not a new close/launch grant.
     }
     let receipt: Value = serde_json::from_slice(&record_bytes(
-        &task.join("closure.json"),
+        &lifecycle::directory(task)?.join("closure.json"),
         REQUEST_LIMIT,
         "durable task closure",
     )?)

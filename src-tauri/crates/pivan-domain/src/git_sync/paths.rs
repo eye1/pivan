@@ -6,6 +6,7 @@ pub fn is_operational_state_path(rel: &str) -> bool {
         || is_epic_state_path(rel)
         || is_task_lock_path(rel)
         || is_root_task_state_path(rel)
+        || is_lifecycle_record_path(rel)
 }
 
 fn is_epic_state_path(rel: &str) -> bool {
@@ -40,6 +41,24 @@ fn is_root_task_state_path(rel: &str) -> bool {
                 | "friction.md"
                 | "tech-spec.md"
         )
+}
+
+/// Only these exact legacy/canonical paths; never recursively enroll state/.
+pub fn is_lifecycle_record_path(rel: &str) -> bool {
+    let parts: Vec<&str> = rel.split('/').collect();
+    parts.len() >= 4
+        && parts[0] == "epics"
+        && parts[1].starts_with('E')
+        && parts[2].starts_with('T')
+        && ((parts.len() == 4 && lifecycle_name(parts[3]))
+            || (parts.len() == 5 && parts[3] == "state" && lifecycle_name(parts[4])))
+}
+
+fn lifecycle_name(name: &str) -> bool {
+    matches!(
+        name,
+        "delivery-facts.json" | "close-operation.json" | "closure.json"
+    )
 }
 
 pub fn epic_index_conflict_slug(rel: &str) -> Option<String> {
@@ -79,7 +98,10 @@ pub fn local_ahead_path(rel: &str) -> LocalAheadPath {
         LocalAheadPath::Operational
     } else if epic_status_path_slug(rel).is_some() {
         LocalAheadPath::NeedsStatusOnlyDiff
-    } else if is_task_lock_path(rel) || is_root_task_state_path(rel) {
+    } else if is_task_lock_path(rel)
+        || is_root_task_state_path(rel)
+        || is_lifecycle_record_path(rel)
+    {
         LocalAheadPath::Operational
     } else {
         LocalAheadPath::Unsafe
@@ -89,6 +111,43 @@ pub fn local_ahead_path(rel: &str) -> LocalAheadPath {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lifecycle_paths_are_exact_and_legacy_compatible() {
+        for name in [
+            "delivery-facts.json",
+            "close-operation.json",
+            "closure.json",
+        ] {
+            for prefix in [
+                "epics/E0005-pivan/T1125-task",
+                "epics/E0005-pivan/T1125-task/state",
+            ] {
+                let path = format!("{prefix}/{name}");
+                assert!(is_operational_state_path(&path));
+                assert_eq!(local_ahead_path(&path), LocalAheadPath::Operational);
+            }
+            for prefix in [
+                "epics/E0005-pivan/T1125-task/content",
+                "epics/E0005-pivan/T1125-task/state/nested",
+                "epics/E0005-pivan",
+                "repos/pivan",
+            ] {
+                let path = format!("{prefix}/{name}");
+                assert!(!is_operational_state_path(&path));
+                assert_eq!(local_ahead_path(&path), LocalAheadPath::Unsafe);
+            }
+        }
+        for name in [
+            "unknown.json",
+            ".lifecycle-migration.json",
+            "closure.json.bak",
+        ] {
+            assert!(!is_operational_state_path(&format!(
+                "epics/E0005-pivan/T1125-task/state/{name}"
+            )));
+        }
+    }
 
     #[test]
     fn operational_and_local_ahead_allowlists_remain_distinct() {
