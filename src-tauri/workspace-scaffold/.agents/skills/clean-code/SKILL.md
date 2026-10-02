@@ -68,7 +68,7 @@ Separate concerns by cohesive responsibility and reason to change, not by arbitr
 
 - Test important success and failure behavior at the cheapest suitable level: pure/unit, contract, integration, end-to-end, or operational smoke.
 - Assert observable outcomes rather than private implementation details unless the implementation is itself the contract.
-- Keep tests deterministic, readable, isolated at the right boundary, and useful during failure diagnosis. Fix or quarantine flakiness rather than normalizing retries.
+- Keep tests deterministic, readable, isolated at the right boundary, and useful during failure diagnosis. Repair flakiness deterministically while preserving assertions and coverage; never skip/quarantine tests, weaken expectations or retry until green.
 - TDD can be useful when it clarifies design or risk, but it is optional—not a universal prerequisite for a correct change.
 - Use repository-supported formatting, linting, type, test, build, dependency, and security automation. Do not invent thresholds or bypass failed guardrails.
 

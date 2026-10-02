@@ -23,20 +23,19 @@ Read first — prompt-specific task-execution prereads:
 
 1. AGENTS.md
 2. {{taskStatePath}}/checklist.md
-3. {{taskStatePath}}/plan.md
-4. {{taskStatePath}}/trace.md
+3. {{taskStatePath}}/tech-spec.md when applicable; first verify whether the packet declares a spec or an exemption. Never guess existence or omit an explicitly required artifact.
+4. Latest relevant {{taskStatePath}}/trace.md delta
 5. {{taskStatePath}}/kanban.json
 6. .agents/skills/rh-task/SKILL.md
 7. .agents/skills/rh-task/task-state.md
 
-These canonical task files are the task truth. Kanban is only operational state and must stay aligned with reality. For repository docs, follow the active epic repos.md and repository entry router: read compact core plus behavior-triggered sections and verified source/test owners. Use bounded read-tool ranges for named headings; anchors do not automatically limit reads. Expand cross-cutting/uncertain scope conservatively. Preserve baseline skills, safety triggers and explicit existing task reads; investigate code/doc disagreements rather than dropping policy. Read helper refs such as .agents/skills/rh-task/task-lifecycle.md, .agents/skills/rh-gh-git/SKILL.md, or other skills only when that lifecycle, git/PR, close, or specialized subflow is invoked.
+Checklist + applicable tech-spec are the primary execution packet; open plan.md in that task folder for referenced rationale/constraints. Spec-absent legacy/exempt tasks use checklist/plan/trace. Explicit existing packet prerequisites remain binding. These canonical task files are task truth; Kanban is operational state and must align with reality. For repository docs, follow the active epic repos.md and repository entry router: read compact core plus behavior-triggered sections and verified source/test owners. Use bounded read-tool ranges for named headings; anchors do not automatically limit reads. Expand cross-cutting/uncertain scope conservatively. Preserve baseline skills, safety triggers and explicit existing task reads; investigate code/doc disagreements rather than dropping policy. Read helper refs such as .agents/skills/rh-task/task-lifecycle.md, .agents/skills/rh-gh-git/SKILL.md, or other skills only when that lifecycle, git/PR, close, or specialized subflow is invoked.
 
 If this run will code or refactor, explicitly read .agents/skills/clean-code/SKILL.md with the read tool before the first implementation edit. A genuinely docs-only, research-only, or bounded mechanical run does not require this read unless its scope grows into coding/refactoring.
 
 Run-contract execution notes:
 {{executionNotesBlock}}
 
-- Source shell context note: after source setup, one-repo tasks may use quoted `$PIVAN_SOURCE_WORKTREE`; when default source variables are unset, choose explicitly from indexed `PIVAN_SOURCE_REPO_<N>_WORKTREE` variables and state the repo per command.
 - Visual-smoke evidence is incomplete until the agent inspects/reads the captured screenshot/PNG and records a concise visual analysis in task state and the PR/terminal handoff: what visible UI state the screenshot shows, which changed behavior or adjacent surface it verifies, and why it passes or fails. A screenshot path, local file, or PR asset link alone is incomplete evidence; non-visual/docs-only tasks may record `Screenshot: not applicable — <reason>` plus stronger textual evidence, and capture failures still require helper diagnostics plus an explicit accepted fallback/blocker.
 
 When opening or updating the task PR, include this backlink section so GitHub → task navigation is reliable:
