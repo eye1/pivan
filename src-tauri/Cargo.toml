@@ -5,7 +5,7 @@ resolver = "2"
 
 [package]
 name = "pivan"
-version = "0.1.53"
+version = "0.1.54"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2021"
