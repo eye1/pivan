@@ -376,13 +376,16 @@ def test_agent_docs_pin_single_publish_handoff_order_and_exception():
     workflow = AGENT_WORKFLOW_DOC.read_text()
 
     assert "[single-publish handoff](agent-task-workflow.md#single-publish-pr-handoff)" in overview
-    assert "one complete feature-branch CI run plus one complete post-merge `main` CI run" in workflow
-    assert "## Single-publish PR handoff" in workflow
-    assert "Fetch and merge current `origin/main` before publication." in workflow
-    assert "Run final applicable smoke against the synchronized branch." in workflow
-    assert "run `scripts/pr_smoke_assets.sh` before the first branch push" in workflow
-    assert "Confirm no reviewed deliverable remains uncommitted, push the feature branch once, and then open/update the PR." in workflow
-    assert "Every real post-push content change requires another feature CI run" in workflow
+    for rule in (
+        "one complete feature and one complete post-merge `main` CI run",
+        "## Single-publish PR handoff",
+        "Fetch and merge current `origin/main`.",
+        "Run final applicable smoke on synchronized source.",
+        "Promote inspected visual assets with `scripts/pr_smoke_assets.sh` before push",
+        "confirm none remains uncommitted, push the feature branch once and open/update its task-linked PR",
+        "Post-push content changes require another feature CI run",
+    ):
+        assert rule in workflow
 
 
 def test_nightly_macos_validation_contract():

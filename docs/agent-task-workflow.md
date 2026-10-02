@@ -278,7 +278,7 @@ its running task; its installed-profile gates remain binding.
 
 ## Single-publish PR handoff
 
-Target one feature and one post-merge `main` CI run on the normal successful path, not an exactly-one-run promise. Before publication:
+Target one complete feature and one complete post-merge `main` CI run normally; no exactly-one-run promise. Before publication:
 
 1. Finish focused iteration and disposable smoke rehearsal; diagnose early failures. Stabilize implementation and smoke drivers and commit as needed for a clean sync.
 2. Fetch and merge current `origin/main`.
