@@ -27,7 +27,6 @@ export type KanbanSessionOperations = {
   readCurrentModel(sessionId: string): Promise<Model | null>;
   setModel(sessionId: string, model: Model): Promise<void>;
   setSessionName(sessionId: string, name: string): Promise<void>;
-  resumeSession(sessionId: string, path: string): Promise<void>;
   readSessionName(sessionId: string): Promise<string | null>;
 };
 type PreferenceResult = { applied: boolean; warning: string | null };

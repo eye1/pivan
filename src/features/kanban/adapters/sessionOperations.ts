@@ -37,13 +37,6 @@ export const kanbanSessionOperations: KanbanSessionOperations = {
       ["set_session_name"],
     );
   },
-  resumeSession(sessionId, sessionPath) {
-    return piRpcSendRawAndWaitForResponse(
-      sessionId,
-      JSON.stringify({ type: "resume_session", sessionPath }),
-      ["resume_session", "switch_session"],
-    );
-  },
   async readSessionName(sessionId) {
     const response = await piRpcSendRawAndWaitForResponsePayload(
       sessionId,
