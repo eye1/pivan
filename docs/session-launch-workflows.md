@@ -149,4 +149,6 @@ Remaining exact outer edges are attributed to successor responsibilities:
 The inventory uses T1003 for retained outer composition edges and T0993 for provider
 presentation edges; inward code has no legacy exceptions. Transport services remain
 in place for current external consumers. No backend/harness implementation changed.
-See [feature boundaries](frontend-feature-boundaries.md) and [session event workflows](session-event-workflows.md).
+See [feature boundaries](frontend-feature-boundaries.md), [session event workflows](session-event-workflows.md),
+and [UI lifetime/native ownership](session-lifecycle-diagnostics.md) for pre-spawn
+Resume admission, best-effort background policy and bounded reset diagnostics.

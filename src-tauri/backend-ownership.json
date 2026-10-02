@@ -171,6 +171,7 @@
       "role": "OS/FFI/framework/storage mechanisms; diagnostic classification/cleanup sequencing are inward.",
       "paths": [
         "src/dev_process_ops.rs",
+        "src/lifecycle_diagnostics.rs",
         "src/memory_footprint.rs",
         "src/memory_ops.rs",
         "src/memory_reclaim_ops.rs",
@@ -231,6 +232,7 @@
       "role": "Child/pipe/lock/channel/session identity and event adapters; Pi owns provider execution.",
       "paths": [
         "src/pi_live/commands.rs",
+        "src/pi_live/ownership.rs",
         "src/pi_live/notification.rs",
         "src/pi_live/events.rs",
         "src/pi_live/wire.rs",
@@ -1100,6 +1102,10 @@
       }
     },
     "src/lib.rs": {
+      "src/lifecycle_diagnostics.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Wire bounded native app/page/renderer lifecycle diagnostics and preserve existing framework crash fallback."
+      },
       "src/ci_monitor_ops.rs": {
         "owner": "outer:ci-maintenance",
         "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
@@ -1294,6 +1300,10 @@
       }
     },
     "src/pi_rpc_ops.rs": {
+      "src/lifecycle_diagnostics.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Record bounded redacted admission/spawn/reap facts; diagnostic adapter has no worker authority."
+      },
       "src/task_retention_ops.rs": {
         "owner": "outer:ci-maintenance",
         "reason": "Request reevaluation after session resource lease drops; surviving processes and other participants remain protected."

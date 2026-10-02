@@ -19,6 +19,15 @@ impl SessionIdState {
         numeric_id
     }
 
+    /// Roll back only this attempted registration, never an incumbent with the same UUID.
+    pub(crate) fn remove_rpc_registration(&self, numeric_id: u32, uuid: &str) {
+        if let Ok(mut sessions) = self.rpc_sessions.lock() {
+            if sessions.get(&numeric_id).is_some_and(|value| value == uuid) {
+                sessions.remove(&numeric_id);
+            }
+        }
+    }
+
     /// Remove an RPC session by its UUID.
     pub(crate) fn remove_rpc_session(&self, uuid: &str) {
         if let Ok(mut sessions) = self.rpc_sessions.lock() {
