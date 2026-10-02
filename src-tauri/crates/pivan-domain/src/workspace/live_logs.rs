@@ -15,17 +15,36 @@ pub struct LiveLogSnapshot {
 }
 impl LiveLogSnapshot {
     pub fn state(status: &str, path: &str) -> Self {
-        Self { status: status.into(), path: path.into(), text: String::new(), omitted: false,
-            size: 0, offset: 0, version: String::new() }
+        Self {
+            status: status.into(),
+            path: path.into(),
+            text: String::new(),
+            omitted: false,
+            size: 0,
+            offset: 0,
+            version: String::new(),
+        }
     }
 }
 
 /// No traversal or caller-selected root. Physical access is independently enforced by the adapter.
 pub fn log_relative_path(root: &Path, expected: &str, requested: &str) -> Option<PathBuf> {
-    if root != Path::new(expected) { return None; }
+    if root != Path::new(expected) {
+        return None;
+    }
     let requested = Path::new(requested);
-    if !requested.is_absolute() || requested.components().any(|c| matches!(c, Component::ParentDir)) { return None; }
+    if !requested.is_absolute()
+        || requested
+            .components()
+            .any(|c| matches!(c, Component::ParentDir))
+    {
+        return None;
+    }
     let relative = requested.strip_prefix(root).ok()?;
-    if relative.components().next()? != Component::Normal("tmp".as_ref()) || relative.extension()? != "log" { return None; }
+    if relative.components().next()? != Component::Normal("tmp".as_ref())
+        || relative.extension()? != "log"
+    {
+        return None;
+    }
     Some(relative.components().collect())
 }
