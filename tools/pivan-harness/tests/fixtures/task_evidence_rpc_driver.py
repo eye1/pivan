@@ -25,7 +25,10 @@ def append(path, value):
 
 
 def git(repo, *args):
-    return subprocess.run(['git', '-C', str(repo), *args], check=True, capture_output=True, text=True, timeout=15)
+    try:
+        return subprocess.run(['git', '-C', str(repo), *args], check=True, capture_output=True, text=True, timeout=15)
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError(f'Fixture git {args[0]} failed ({error.returncode}): {error.stderr.strip()}') from error
 
 
 def prepare(root, *, explicit_phase=False):
