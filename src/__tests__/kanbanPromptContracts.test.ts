@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { renderWorkspaceSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
@@ -41,7 +42,11 @@ describe("workspace dispatcher contracts", () => {
       "Task-specific forbidden actions: deploy.",
       "AGENTS.md",
       "/checklist.md",
-      "/plan.md",
+      "open plan.md in that task folder for referenced rationale/constraints",
+      "/tech-spec.md when applicable",
+      "Spec-absent legacy/exempt tasks use checklist/plan/trace",
+      "Explicit existing packet prerequisites remain binding",
+      "Latest relevant",
       "/trace.md",
       "/kanban.json",
       ".agents/skills/rh-task/SKILL.md",
@@ -78,11 +83,10 @@ describe("workspace dispatcher contracts", () => {
       "Local-full-required cases still run the required affected-domain/full profile on that synchronized head",
       "Avoid pre-sync final runs",
       "outer tool deadline (3600 seconds for Pivan full CI)",
-      "3 corrective attempts or 3600 seconds are advisory reassessment checkpoints",
-      "Explicit hard limits and legacy saved budgets remain binding",
-      "unchanged fingerprint/condition is no progress and stops",
+      "read the repository's synchronized validation routing matrix",
+      "read its isolated focused-check/recovery section",
+      "rh-task → Bounded local validation recovery",
       "Never skip/quarantine tests, weaken assertions",
-      "VITEST_MAX_WORKERS=2, same tests/assertions",
       "Failed local validation blocks delivery, not authorized bounded diagnosis/repair",
       "pending/unavailable hosted checks remain pending async hygiene",
       "known hosted/local failures block delivery",
@@ -120,6 +124,58 @@ describe("workspace dispatcher contracts", () => {
     ])
       expect(text).toContain(phrase);
   });
+
+  it("retains routed recovery obligations at their authoritative owners", async () => {
+    const text = await prompt();
+    const skill = readFileSync(
+      "src-tauri/workspace-scaffold/.agents/skills/rh-task/SKILL.md",
+      "utf8",
+    );
+    const runbook = readFileSync("docs/agent-task-workflow.md", "utf8");
+    expect(text).toContain("rh-task → Bounded local validation recovery");
+    for (const requirement of [
+      "3 corrective attempts or 3600 seconds are advisory reassessment checkpoints",
+      "Explicit hard limits",
+      "legacy saved budgets remain binding",
+      "unchanged fingerprint/condition",
+      "no progress",
+      "Never skip/quarantine tests, weaken assertions",
+      "Failed local validation blocks delivery",
+    ])
+      expect(skill).toContain(requirement);
+    for (const requirement of [
+      "VITEST_MAX_WORKERS=2 npm run ci:local-full",
+      "read-only record checker",
+      "failed/incomplete final-validation observation",
+      "tool-selection proof",
+      "excepted/waived",
+      "never passed",
+    ])
+      expect(runbook).toContain(requirement);
+  });
+
+  it.each([1, 2, 3] as const)(
+    "routes historical schema/journal profile %s without execution directives",
+    async (schemaVersion) => {
+      const text = await renderWorkspaceSingleCardDispatcherPrompt({
+        task: makeTaskSummary(),
+        metadata: makeKanbanMetadata({
+          schemaVersion,
+          localValidation:
+            schemaVersion === 1
+              ? undefined
+              : { version: 1, legacyFailure: null, requirements: [], observations: [] },
+        }),
+        runId: "historical-fixture",
+      });
+      expect(text).toContain("Historical schema/journal artifacts are read-only");
+      expect(text).toContain("its installed profile and saved gates remain binding");
+      expect(text).not.toContain("pivan-harness checklist update");
+      expect(text).not.toContain("pivan-harness task-state checkpoint");
+      expect(text).not.toContain("pivan-harness task-evidence record");
+      expect(text).not.toContain("task-finalize --close-authorized assesses");
+    },
+  );
 
   it("never prescribes retired recovery engines or a succeeded-worker close ritual", async () => {
     const text = await prompt();
@@ -189,7 +245,8 @@ describe("workspace dispatcher contracts", () => {
       "Do not delete, remove, or rewrite the recorded source worktree/alias before terminal verifier/finalizer succeeds",
       "if a gate remains, preserve the source evidence or record a concrete keep reason",
       "After finalizer success, clean up the source worktree/branch through approved helpers",
-      "applies only to recorded source repositories/local evidence, not docs-only/no-source tasks",
+      "applies only to recorded source repositories/local evidence, not genuinely no-source tasks",
+      "repository docs changes with recorded evidence still retain it",
       "including whether any recorded source worktree/alias was preserved through terminal verifier/finalizer before cleanup or kept with a reason",
       "keep the recorded source worktree and task-scratch source alias inspectable through terminal verifier/finalizer",
       "After finalizer success, clean it up through approved helpers",

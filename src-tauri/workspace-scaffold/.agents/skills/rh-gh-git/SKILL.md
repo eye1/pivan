@@ -114,20 +114,9 @@ Use comments for additive evidence and `gh pr edit --body-file` when updating a 
 
 ## Polling CI runs
 
-Keep CI polling output compact: prefer `gh run list`/`gh pr checks` status summaries, avoid default `gh run watch` log floods, and fetch only bounded failed-job excerpts (`gh run view <run-id> --log-failed` or redirected full logs) when diagnosis requires detail.
+Use bounded one-shot `gh run list` / `gh pr checks` observations for publication, merge safety, failed-check triage or terminal evidence. Save full logs in task scratch and show bounded excerpts. Tool flags must come from the available tool schema; do not assume background execution support.
 
-**Never** use `sleep N && command` — the harness blocks chained sleep and the agent retries.
-
-**Correct pattern — poll until done:**
-
-```bash
-until gh run list --branch <branch> --limit 1 --json status --jq '.[0].status' | grep -q "completed"; do
-  sleep 30
-done
-gh run list --branch <branch> --limit 1 --json conclusion --jq '.[0].conclusion'
-```
-
-**Fire-and-forget (don't need to wait):** use `run_in_background: true` on the Bash tool call. The harness notifies when complete — no polling needed.
+Registered task-linked hosted CI is asynchronous hygiene after required local validation/smoke unless saved policy explicitly gates on hosted CI. Never sleep/watch/poll solely to wait in the ordinary path. A checked merge refused solely for pending required checks routes to runner-owned merge pending, not bypass, operator waiting or false green. Known failures, unregistered coverage and review/conflict/protection/human gates still stop. Explicit hosted-CI gates retain their own supported observation/wait contract; they are not permission to weaken checks.
 
 ---
 
