@@ -10,7 +10,7 @@ import pytest
 
 from test_task_retention import retention, workspace, NOW, git
 from test_task_retention_worktrees import resources
-import task_retention_worktrees as worktrees
+import task_retention_scheduled_worktrees as worktrees
 
 REAL_LIVE_USE = retention.live_use
 REAL_PARTICIPANT = retention.participant_conflict
