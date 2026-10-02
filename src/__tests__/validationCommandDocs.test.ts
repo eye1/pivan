@@ -38,6 +38,18 @@ function collectTextFiles(path: string): string[] {
 }
 
 describe("validation command documentation", () => {
+  it("routes reviewed targeted final execution without shrinking the full profile", () => {
+    const guide = readFileSync("docs/targeted-local-ci.md", "utf8");
+    const runner = readFileSync("scripts/local-full-ci.sh", "utf8");
+    expect(guide).toContain("--targeted-final --sync-from");
+    expect(guide).toContain("saved-base-to-current-head integration delta");
+    expect(guide).toMatch(/independent\s+`smoke`/i);
+    expect(guide).toContain("empty or partial registration");
+    expect(guide).toContain("No tests were removed");
+    expect(runner).toContain("local maxfail=1");
+    expect(runner).toContain("--diagnostic-all");
+    expect(runner).toContain('if [ "$diagnostic_all" = true ]; then maxfail=0; fi');
+  });
   it("local-full-ci.sh includes change-aware non-coverage local profiles", () => {
     const script = readFileSync("scripts/local-full-ci.sh", "utf8");
     const workflow = readFileSync(".github/workflows/nightly-macos-validation.yaml", "utf8");

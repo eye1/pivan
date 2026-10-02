@@ -286,6 +286,17 @@ def assess_checks(metadata, task, repository, pr, action, deny, refs, local_purp
         deny("ci-history-failed", "Applicable remote CI failure remains", "task-worker", repository["name"])
     if not exception and any(r.get("state") == "failed" for r in remote.get("activeRequests", []) if task_source_matches(r)):
         deny("ci-request-failed", "Current applicable remote request records failure", "task-worker", repository["name"])
+    targeted = next((p for p in local_purposes if p["repository"] == repository["name"] and p.get("validationRoute") == "targeted-final"), None)
+    if targeted:
+        required = set(targeted["hostedChecks"])
+        requests = [r for r in remote.get("activeRequests", []) if task_source_matches(r)
+                    and r.get("state") in ("pending", "unavailable", "merge-pending", "success")]
+        registered = any(required.issubset(set(r.get("requiredChecks") or [])
+                         | {c["name"] for c in (r.get("lastObservation") or {}).get("checks", [])}) for r in requests)
+        completed = any(not failed(h) and required.issubset({c["name"] for c in h.get("checks", [])
+                        if c.get("conclusion", "").upper() == "SUCCESS"}) for h in history if task_source_matches(h))
+        if not registered and not completed:
+            deny("targeted-coverage-missing", "Targeted final requires exact task/source-linked full hosted domain ownership, even when provider checks are unavailable", "ci-runner", repository["name"])
     if state.checks_pending:
         requests = [r for r in remote.get("activeRequests", []) if task_source_matches(r)
                     and r.get("state") in ("pending", "unavailable", "merge-pending", "success")]
