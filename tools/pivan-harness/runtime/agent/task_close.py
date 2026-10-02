@@ -39,7 +39,7 @@ def completed(task):
         return None
     operation = read_record(task, OPERATION)
     if operation.get("state") != "completed" or operation.get("id") != receipt.get("operationId"):
-        return None
+        raise ValueError("Closed receipt operation mismatch; cannot replay unverified closure")
     if digest((task / "checklist.md").read_text()) != operation["checklistDigest"]:
         raise ValueError("Closed task checklist changed; cannot replay close over newer edits")
     metadata, _ = read_task_metadata(task)
@@ -102,19 +102,31 @@ def resume_file(path, original_digest, target_digest, target):
 def finish_committed_tail(ctx, effects, result, owner, *, dry_run=False):
     """Only an owned retained unlock may follow committed truth; never reassess."""
     task = ctx.task_dir
-    if ctx.lock_path.exists():
-        operation = read_record(task, OPERATION)
-        if operation["owner"] != owner or not effects.verify_lock_owner(ctx, result, owner):
-            raise ValueError("Committed close lock belongs to another task writer")
-        if operation.get("lockDigest") != digest(ctx.lock_path.read_text()):
-            raise ValueError("Committed close lock changed; cannot remove a newer lock")
-        _, text = read_task_metadata(task, current_writer=True)
-        if digest(text) != operation["metadataDigest"]:
-            raise ValueError("Committed close metadata changed; cannot finish over newer edits")
-        if not dry_run:
-            effects.remove_lock(ctx, result)
-    result.outcome = "finalized"
+    # Establish task-bound committed truth before translating only tail errors.
+    # Done prose, a raw receipt or conflicting canonical state is insufficient.
+    if not completed(task):
+        raise ValueError("Committed close proof unavailable")
     result.closure = "dry-run" if dry_run else "closed"
+    try:
+        if ctx.lock_path.exists():
+            operation = read_record(task, OPERATION)
+            if operation["owner"] != owner or not effects.verify_lock_owner(ctx, result, owner):
+                raise ValueError("Committed close lock belongs to another task writer")
+            if operation.get("lockDigest") != digest(ctx.lock_path.read_text()):
+                raise ValueError("Committed close lock changed; cannot remove a newer lock")
+            _, text = read_task_metadata(task, current_writer=True)
+            if digest(text) != operation["metadataDigest"]:
+                raise ValueError("Committed close metadata changed; cannot finish over newer edits")
+            if not dry_run:
+                effects.remove_lock(ctx, result)
+    except (OSError, ValueError) as error:
+        result.outcome = "closed-cleanup-pending"
+        result.cleanup = "refused" if isinstance(error, ValueError) else "pending"
+        result.blockers.append(f"Committed close cleanup {result.cleanup}: {error}")
+        result.next_action = "Task durably closed; lock cleanup unfinished. Retain evidence; retry only the unchanged owned tail after resolving cleanup. Do not reopen, replay notification or relaunch."
+        return result
+    result.outcome = "finalized"
+    result.cleanup = "not-attempted" if dry_run else "complete"
     result.next_action = "Committed close inspected; no effects applied." if dry_run else "Durably closed; retained unlock finished, no close or notification replay."
     return result
 
@@ -194,9 +206,9 @@ def close(ctx, effects, result, *, owner, pr_items, dry_run=False):
         # Both records and canonical effects are durable before releasing the
         # operational lock. If unlink fails, committed replay finishes only it.
         atomic_text(task / RECEIPT, encoded(receipt))
-        finish_committed_tail(ctx, effects, result, owner)
-        result.outcome, result.closure = "finalized", "closed"
-        result.next_action = "Durable close complete; native notification/acceptance remains independent."
+        result = finish_committed_tail(ctx, effects, result, owner)
+        if result.cleanup == "complete":
+            result.next_action = "Durable close complete; native notification/acceptance remains independent."
         return result
 
 

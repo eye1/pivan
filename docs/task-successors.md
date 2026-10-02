@@ -102,8 +102,14 @@ An ordinary retained history above 16 KiB remains intact. True exhaustion needs
 reviewed recovery, never truncation or removal of safety checks.
 
 The canonical finalizer prints independent `Closure:` and `Acknowledgment:`
-facts alongside `RESULT:`. Successful closure includes final verification,
-dependent unblock/sync, predecessor progress sync and lock removal. An
+facts alongside `RESULT:` and `Cleanup:`. Durable closure commits final
+verification, dependent unblock/sync and predecessor progress sync before lock
+removal. Verified post-commit lock errors report `RESULT: closed-cleanup-pending`
+(exit **5**), `Closure: closed`, and `Cleanup: pending` (I/O error) or `refused`
+(ownership/newer-state gate). Notification is not attempted on that path; a captured
+channel reports `Acknowledgment: pending`, not published or accepted. Only the
+unchanged owned cleanup tail may retry; it never replays notification or launch.
+Ordinary successful cleanup reports `Cleanup: complete`. An
 acknowledgment publication error after those stages still returns
 `RESULT: finalized` (exit **0**), `Closure: closed`, with independently reported
 `Acknowledgment: pending` or `unavailable`. A valid original channel may report

@@ -82,8 +82,13 @@ def test_crash_after_each_effect_retries_without_repeat_transition_or_launch(tmp
             crash()
             return value
         monkeypatch.setattr(mod, name, tail)
-    with pytest.raises(OSError, match='process-loss boundary'):
-        finish(task)
+    if stage == 'lock-release':
+        result = finish(task)
+        assert result.outcome == 'closed-cleanup-pending'
+        assert result.closure == 'closed' and result.cleanup == 'pending'
+    else:
+        with pytest.raises(OSError, match='process-loss boundary'):
+            finish(task)
     assert tripped
     assert not (task / 'completion.json').exists() and not (task / 'start-completion.json').exists()
     if stage not in ('lock-release', 'operation-completed', 'receipt-closed'):
