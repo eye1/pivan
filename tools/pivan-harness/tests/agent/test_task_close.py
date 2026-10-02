@@ -115,7 +115,7 @@ def test_foreign_scheduler_identity_is_not_close_authority(close_task):
     path.write_text(json.dumps(metadata))
     with pytest.raises(ValueError, match="task identity"):
         finalize(close_task)
-    assert not (close_task / task_close.OPERATION).exists()
+    assert not (close_task / "state" / task_close.OPERATION).exists()
     assert "## Status: 🟡 In progress" in (close_task / "checklist.md").read_text()
 
 
@@ -128,7 +128,7 @@ def test_notes_and_fenced_status_blocker_examples_do_not_change_real_verdict(clo
 def test_missing_authority_and_foreign_lock_cannot_start_close(close_task):
     ctx = finalizer.resolve_context(close_task)
     assert finalizer.finalize(ctx, close_authorized=False, current_owner="tester").outcome == "needs-operator"
-    assert not (close_task / task_close.OPERATION).exists()
+    assert not (close_task / "state" / task_close.OPERATION).exists()
     (close_task / ".lock").write_text('{"owner":"foreign"}')
     assert finalize(close_task).outcome == "blocked"
-    assert not (close_task / task_close.OPERATION).exists()
+    assert not (close_task / "state" / task_close.OPERATION).exists()

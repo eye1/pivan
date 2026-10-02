@@ -150,7 +150,7 @@ def test_omitted_recorded_pr_refuses_all_close_callers(fixture, ci):
     result = finalizer.finalize(finalizer.resolve_context(folder), close_authorized=True, pr_json=path, current_owner="Fixture")
     assert result.closure != "closed"
     assert (folder / "checklist.md").read_bytes() == before
-    assert not (folder / task_close.OPERATION).exists()
+    assert not (folder / "state" / task_close.OPERATION).exists()
 
 
 @pytest.mark.parametrize("summary", ["OPEN", "CLOSED", "MERGED", None])
