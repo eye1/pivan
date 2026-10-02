@@ -136,10 +136,15 @@ export function buildCockpitOptimizationSessionPrompt(
   ];
 
   const longestLines = [
-    `- Count: ${longestToolCalls.eligibleDurationCount} timed calls; ${longestToolCalls.rows.length} shown; ${longestToolCalls.belowThresholdDurationCount} below the 5s display threshold.`,
+    `- Count: ${longestToolCalls.eligibleDurationCount} trustworthy Total calls; ${longestToolCalls.rows.length} ranked shown; ${longestToolCalls.belowThresholdDurationCount} below the 5s Total display threshold; ${longestToolCalls.unavailableDurationCount} Total unavailable (excluded from ranking).`,
+    "- Basis: Preparation excludes earlier AI thinking; Execution is frontend-observed start-to-result elapsed, not CPU time; Total = Preparation + Execution. Historical/missing observations are Unavailable.",
     ...longestToolCalls.rows.map(
       (row, index) =>
-        `- ${index + 1}. ${row.name} (${row.kind}, ${row.status}) — ${row.durationLabel}; target ${compactPath(row.filePath ?? row.inputSummary, input.workspaceRoot)}; result preview: ${compactText(row.preview)}`,
+        `- ${index + 1}. ${row.name} (${row.kind}, ${row.status}) — Total ${row.durationLabel}; Preparation ${row.preparationLabel}; Execution ${row.executionLabel}; target ${compactPath(row.filePath ?? row.inputSummary, input.workspaceRoot)}; result preview: ${compactText(row.preview)}`,
+    ),
+    ...longestToolCalls.unavailableRows.map(
+      (row) =>
+        `- Unranked ${row.name} (${row.kind}, ${row.status}) — Total Unavailable; Preparation ${row.preparationLabel}; Execution ${row.executionLabel}; target ${compactPath(row.filePath ?? row.inputSummary, input.workspaceRoot)}`,
     ),
   ];
 

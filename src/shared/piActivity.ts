@@ -1,4 +1,5 @@
 import type { PiRpcDiffPayload } from "../types/piRpcDiff";
+import type { ToolTimingObservation } from "./toolTiming";
 
 export interface ReadResultSizeMetadata {
   lines: number;
@@ -46,6 +47,7 @@ export type PiRpcHydratableActivityEntry =
       input: unknown;
       ts: number;
       startedAt?: number;
+      timing?: ToolTimingObservation;
       hydrateRef?: PiRpcActivityHydrateRef;
     }
   | {
@@ -61,7 +63,9 @@ export type PiRpcHydratableActivityEntry =
       resultMeta?: string;
       exactResultBytes?: number;
       readSize?: ReadResultSizeMetadata;
+      /** Legacy combined pending duration; not phase evidence. */
       durationMs?: number;
+      timing?: ToolTimingObservation;
       hydrateRef?: PiRpcActivityHydrateRef;
     };
 
@@ -86,6 +90,7 @@ export type PiRpcActivityEntry =
       partialArgs: string;
       ts: number;
       startedAt?: number;
+      timing?: ToolTimingObservation;
     }
   | {
       type: "tool-output-streaming";
@@ -121,4 +126,5 @@ export type PiRpcActivityEntry =
       exactResultBytes?: number;
       readSize?: ReadResultSizeMetadata;
       durationMs?: number;
+      timing?: ToolTimingObservation;
     };

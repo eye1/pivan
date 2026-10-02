@@ -1384,7 +1384,14 @@ describe("TaskCockpitPane — with data", () => {
         content: "ok",
         isError: false,
         durationMs: 4999,
-        ts: 100,
+        timing: {
+          basis: "frontend-observed-v1",
+          toolUseId: "short",
+          argumentStartedAt: 1,
+          executionStartedAt: 2,
+          resultAt: 5000,
+        },
+        ts: 5000,
       },
       // Below-threshold tool result (1 byte)
       {
@@ -1413,7 +1420,7 @@ describe("TaskCockpitPane — with data", () => {
     // Longest tool calls: below-threshold hint
     const longestWidget = document.querySelector(".task-cockpit-longest-tools-widget");
     expect(longestWidget?.textContent).toContain(
-      "Tool calls completed, but none lasted 5s or longer.",
+      "Tool calls completed, but none had Total of 5s or longer.",
     );
 
     // Largest tool results: below-threshold hint
@@ -1456,7 +1463,14 @@ describe("TaskCockpitPane — with data", () => {
         content: "short",
         isError: false,
         durationMs: 4999,
-        ts: 100,
+        timing: {
+          basis: "frontend-observed-v1",
+          toolUseId: "short-tool",
+          argumentStartedAt: 1,
+          executionStartedAt: 2,
+          resultAt: 5000,
+        },
+        ts: 5000,
       },
       {
         type: "tool-result",
@@ -1465,7 +1479,14 @@ describe("TaskCockpitPane — with data", () => {
         content: "x".repeat(4096),
         isError: false,
         durationMs: 5000,
-        ts: 200,
+        timing: {
+          basis: "frontend-observed-v1",
+          toolUseId: "slow-tool",
+          argumentStartedAt: 1,
+          executionStartedAt: 2,
+          resultAt: 5001,
+        },
+        ts: 5001,
       },
       {
         type: "tool-result",
@@ -1502,8 +1523,18 @@ describe("TaskCockpitPane — with data", () => {
     const longestTotals = screen.getByLabelText("Longest lasting tool call totals").textContent;
     expect(longestTotals).toContain("1 of 2 timed shown");
     expect(
-      document.querySelectorAll(".task-cockpit-longest-tools-widget .task-cockpit-tool-call"),
+      document.querySelectorAll(
+        '.task-cockpit-longest-tools-widget .task-cockpit-tool-call[data-total-available="true"]',
+      ),
     ).toHaveLength(1);
+    expect(
+      document.querySelectorAll(
+        '.task-cockpit-longest-tools-widget .task-cockpit-tool-call[data-total-available="false"]',
+      ),
+    ).toHaveLength(3);
+    expect(document.querySelector(".task-cockpit-longest-tools-widget")?.textContent).toContain(
+      "3 Total unavailable",
+    );
 
     const largestToolTotals = screen.getByLabelText("Largest tool result totals").textContent;
     expect(largestToolTotals).toContain("1 of 3 exact shown");
@@ -1572,6 +1603,13 @@ describe("TaskCockpitPane — with data", () => {
                 },
                 resultMeta: "10 lines · 100 chars · 2 KB",
                 durationMs: 6_000,
+                timing: {
+                  basis: "frontend-observed-v1",
+                  toolUseId: "tool-read",
+                  argumentStartedAt: 1000,
+                  executionStartedAt: 2000,
+                  resultAt: 7000,
+                },
                 ts: 7_000,
               },
               {
@@ -1589,7 +1627,14 @@ describe("TaskCockpitPane — with data", () => {
                 content: "x".repeat(3000),
                 isError: false,
                 durationMs: 5_500,
-                ts: 5003,
+                timing: {
+                  basis: "frontend-observed-v1",
+                  toolUseId: "tool-edit",
+                  argumentStartedAt: 1002,
+                  executionStartedAt: 2000,
+                  resultAt: 6502,
+                },
+                ts: 6502,
               },
               {
                 type: "tool-use",
@@ -1612,6 +1657,13 @@ describe("TaskCockpitPane — with data", () => {
                 content: "y".repeat(4096),
                 isError: false,
                 durationMs: 7_500,
+                timing: {
+                  basis: "frontend-observed-v1",
+                  toolUseId: "tool-bash",
+                  argumentStartedAt: 506,
+                  executionStartedAt: 1005,
+                  resultAt: 8006,
+                },
                 ts: 8006,
               },
             ],
@@ -1625,7 +1677,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Longest lasting tool calls")).toBeTruthy();
     const longestToolWidget = document.querySelector(".task-cockpit-longest-tools-widget");
     expect(longestToolWidget?.textContent).toContain(
-      "Session-wide top 10 completed Pi RPC tool calls lasting 5s or longer",
+      "Session-wide top 10 completed Pi RPC tool calls with Total of 5s or longer",
     );
     expect(longestToolWidget?.textContent).toContain("read");
     expect(longestToolWidget?.textContent).toContain("bash");

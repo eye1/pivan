@@ -975,6 +975,54 @@ button.task-inline-link {
   white-space: nowrap;
 }
 
+.task-cockpit-longest-tools-widget .task-cockpit-tool-call-headline,
+.task-cockpit-longest-tools-widget .task-cockpit-tool-call-summary,
+.task-cockpit-longest-tools-widget .task-cockpit-duration-badge {
+  grid-row: 1;
+}
+
+.task-cockpit-longest-tools-widget .task-cockpit-tool-call-status {
+  grid-row: 1;
+  grid-column: 4;
+}
+
+.task-cockpit-longest-tools-widget .task-cockpit-tool-call-result-preview {
+  grid-row: 3;
+}
+
+.task-cockpit-tool-phase-values {
+  grid-row: 2;
+  grid-column: 2 / 5;
+  color: var(--text-soft);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-cockpit-timing-heading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.status-details-surface.task-cockpit-timing-details {
+  left: 0;
+  right: auto;
+  width: 400px;
+  max-width: calc(100vw - 280px);
+}
+
+.task-cockpit-timing-info {
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  cursor: help;
+}
+
+.task-cockpit-timing-unavailable-count {
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
 .task-cockpit-duration-badge {
   border-color: rgba(139, 216, 189, 0.42);
   background: rgba(64, 169, 132, 0.12);
