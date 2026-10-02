@@ -243,8 +243,8 @@ def test_close_atomic_crash_windows_retain_lock_and_replay(close_task, monkeypat
 def test_committed_tail_never_removes_foreign_or_newer_state(close_task, monkeypatch, change):
     with monkeypatch.context() as injection:
         injection.setattr(finalizer, "remove_lock", lambda *a: (_ for _ in ()).throw(OSError("unlock")))
-        with pytest.raises(OSError, match="unlock"):
-            finalize(close_task)
+        result = finalize(close_task)
+        assert result.closure == "closed" and result.cleanup == "pending"
     if change.endswith("lock"):
         (close_task / ".lock").write_text(json.dumps({"owner": "foreign" if change == "foreign-lock" else "tester", "started": "newer"}))
     elif change == "metadata":
@@ -255,8 +255,12 @@ def test_committed_tail_never_removes_foreign_or_newer_state(close_task, monkeyp
         path = close_task / "checklist.md"
         path.write_text(path.read_text() + "\nNewer decision\n")
     before = {p.name: p.read_bytes() for p in close_task.iterdir() if p.is_file()}
-    with pytest.raises(ValueError):
-        finalize(close_task)
+    if change == "checklist":
+        with pytest.raises(ValueError):
+            finalize(close_task)
+    else:
+        result = finalize(close_task)
+        assert result.closure == "closed" and result.cleanup == "refused"
     assert before == {p.name: p.read_bytes() for p in close_task.iterdir() if p.is_file()}
 
 
@@ -280,8 +284,8 @@ def test_committed_close_retry_finishes_unlock_without_source_or_notification(cl
         def fail_unlock(*args):
             raise OSError("unlock failure")
         injection.setattr(finalizer, "remove_lock", fail_unlock)
-        with pytest.raises(OSError, match="unlock failure"):
-            finalize(close_task)
+        result = finalize(close_task)
+        assert result.closure == "closed" and result.cleanup == "pending"
     assert task_close.completed(close_task), "Closure must commit before unlock"
     (close_task / "delivery-facts.json").unlink()
     def forbidden(*args, **kwargs):

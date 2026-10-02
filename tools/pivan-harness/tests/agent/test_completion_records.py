@@ -239,8 +239,10 @@ def test_lock_release_failure_never_records_tail(fixture, monkeypatch):
     def fail(*args):
         raise OSError("injected lock release failure")
     monkeypatch.setattr(finalizer, "remove_lock", fail)
-    with pytest.raises(OSError):
-        close(task)
+    result = close(task)
+    assert result.outcome == "closed-cleanup-pending"
+    assert result.closure == "closed" and result.cleanup == "pending"
+    assert result.acknowledgment == "pending"
     assert (task / ".lock").exists()
     assert not (channel / "start-close-tail.json").exists()
     assert not (channel / "start-completion.json").exists()

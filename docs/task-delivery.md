@@ -37,7 +37,14 @@ an actually in-flight task.
   releases the task lock. The closed receipt is the commit point. An interrupted
   unlock retries only the retained exact-owner/lock-digest/metadata-bound tail,
   without source assessment or notification replay. A replaced lock or newer
-  canonical edit refuses cleanup. Older records without a lock digest remain
+  canonical edit refuses cleanup. Public output separates `Closure: closed`
+  from `Cleanup: pending|refused`: `RESULT: closed-cleanup-pending` (exit 5)
+  means verified closure committed but lock cleanup did not finish, not an open
+  lifecycle or successful notification. Resolve cleanup and retry only the unchanged
+  owned tail; do not reopen, replay notification or launch. Ordinary completed
+  cleanup prints `Cleanup: complete`; dry-run/unattempted cleanup is `not-attempted`.
+  Invalid/mismatched proof or changed checklist/lifecycle cannot claim closed.
+  Older records without a lock digest remain
   readable but cannot authorize removal of a retained lock.
 - `task-finalize --dry-run` performs no registration, summary, lock or notification
   effects, including enrolled merged-PR input and committed-tail inspection. Missing
