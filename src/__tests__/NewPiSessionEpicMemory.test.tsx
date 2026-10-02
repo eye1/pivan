@@ -242,7 +242,7 @@ describe("New AI Session epic memory", () => {
     switchMode("Epic assistant");
     expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
     expect(store.getState().selection.epicId).toBeNull();
-    expect(store.getState().selection.taskId).toBeNull();
+    expect(store.getState().selection.taskPath).toBeNull();
   });
 
   it("projects missing epics to blank and blocks stale payloads as membership changes", () => {
@@ -303,8 +303,7 @@ describe("New AI Session epic memory", () => {
 
   it("persists only the last choice immediately; invalid writes are ignored", () => {
     const store = createTestStore();
-    const localWrite = vi.spyOn(localStorage, "setItem");
-    const sessionWrite = vi.spyOn(sessionStorage, "setItem");
+    const write = vi.spyOn(Storage.prototype, "setItem");
     store.dispatch(newSessionEpicChosen({ workspaceRoot: workspaceA.root, epicId: "E0001" }));
     store.dispatch(newSessionEpicChosen({ workspaceRoot: "", epicId: "E0002" }));
     store.dispatch(newSessionEpicChosen({ workspaceRoot: workspaceA.root, epicId: "" }));
@@ -312,14 +311,14 @@ describe("New AI Session epic memory", () => {
     expect(store.getState().uiPrefs.newSessionEpic).toEqual(preference);
     const freshStore = createTestStore();
     expect(freshStore.getState().uiPrefs.newSessionEpic).toEqual(preference);
-    expect(localWrite).toHaveBeenCalledWith("pivan.new-session-epic", JSON.stringify(preference));
+    expect(write).toHaveBeenCalledWith("pivan.new-session-epic", JSON.stringify(preference));
+    expect(localStorage.getItem("pivan.new-session-epic")).toBe(JSON.stringify(preference));
     store.dispatch(newSessionEpicChosen({ workspaceRoot: workspaceB.root, epicId: "E0002" }));
     expect(createTestStore().getState().uiPrefs.newSessionEpic).toEqual({
       workspaceRoot: workspaceB.root,
       epicId: "E0002",
     });
-    expect(sessionWrite).not.toHaveBeenCalled();
-    localWrite.mockRestore();
-    sessionWrite.mockRestore();
+    expect(sessionStorage.getItem("pivan.new-session-epic")).toBeNull();
+    write.mockRestore();
   });
 });
