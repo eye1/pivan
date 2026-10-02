@@ -240,7 +240,7 @@ Escape dispatches a synthetic bubbling, cancelable `keydown` with `key`/`code` `
 
 ### Command result semantics
 
-Bridge commands are sent as JSON to `POST /command`. Full bridge mode emits the command to the frontend, waits for the frontend handler, and returns a structured result:
+Bridge commands are sent as JSON to `POST /command`. Full bridge mode emits the command to the frontend, waits for the frontend handler, and returns a structured result. The frontend listener stays subscribed for its mounted lifetime; commands read current committed state without unsubscribe/re-subscribe gaps during RPC or watcher updates:
 
 ```json
 {

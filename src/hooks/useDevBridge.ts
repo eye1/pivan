@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { captureSelfScreenshot } from "../lib/captureSelfScreenshot";
@@ -353,11 +353,11 @@ export function useDevBridge() {
   const diffRecordIds = useAppSelector((state) => state.diffRecords.order);
   const diffSessionIndex = useAppSelector((state) => state.diffRecords.bySessionId);
 
-  useEffect(() => {
-    let cancelled = false;
-    let unlisten: (() => void) | null = null;
-
-    const handleCommand = async (command: DevBridgeCommand): Promise<DevBridgeResult | null> => {
+  // Keep the native subscription continuous while commands observe committed
+  // current state. Re-subscribing on every RPC/watcher update can drop a command
+  // between unsubscribe and the asynchronous native listen registration.
+  const handleCommand = useEffectEvent(
+    async (command: DevBridgeCommand): Promise<DevBridgeResult | null> => {
       switch (command.type) {
         case "dispatch": {
           if (!command.action?.type) {
@@ -709,8 +709,12 @@ export function useDevBridge() {
         default:
           return fail("unknown command", { command });
       }
-    };
+    },
+  );
 
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
     void onDevBridgeCommand((command) => {
       if (cancelled) return;
       void handleCommand(command)
@@ -733,17 +737,5 @@ export function useDevBridge() {
       cancelled = true;
       unlisten?.();
     };
-  }, [
-    activeTabId,
-    cockpitSessionRecords,
-    cockpitVisible,
-    diffRecordIds,
-    diffSessionIndex,
-    dispatch,
-    harnessSessionActivity,
-    openTabs,
-    piRpcSessions,
-    registeredCockpitSessionIds,
-    selectedDiffPath,
-  ]);
+  }, []);
 }

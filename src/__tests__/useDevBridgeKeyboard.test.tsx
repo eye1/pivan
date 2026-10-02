@@ -1,12 +1,14 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DevBridgeCommand } from "../services/devBridgeEvents";
+import { onDevBridgeCommand, type DevBridgeCommand } from "../services/devBridgeEvents";
+import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
 import { useDevBridge } from "../hooks/useDevBridge";
 
 const bridge = vi.hoisted(() => ({
   handler: null as ((command: DevBridgeCommand) => void) | null,
   report: vi.fn(),
   dispatch: vi.fn(),
+  visible: false,
 }));
 vi.mock("../services/devBridgeEvents", () => ({
   onDevBridgeCommand: vi.fn(async (handler) => {
@@ -17,7 +19,8 @@ vi.mock("../services/devBridgeEvents", () => ({
 }));
 vi.mock("../store/hooks", () => ({
   useAppDispatch: () => bridge.dispatch,
-  useAppSelector: () => undefined,
+  useAppSelector: (selector: unknown) =>
+    selector === selectCockpitVisible ? bridge.visible : undefined,
 }));
 
 async function command(payload: Record<string, unknown>) {
@@ -31,6 +34,8 @@ async function command(payload: Record<string, unknown>) {
 }
 
 beforeEach(async () => {
+  bridge.visible = false;
+  bridge.dispatch.mockClear();
   vi.spyOn(console, "warn").mockImplementation(() => {});
   document.body.innerHTML =
     '<button class="target">First</button><button class="target">Second</button><button disabled>Disabled</button><div id="plain"></div><svg></svg>';
@@ -41,6 +46,29 @@ afterEach(() => {
   cleanup();
   document.body.innerHTML = "";
   vi.restoreAllMocks();
+});
+
+describe("bridge subscription lifetime", () => {
+  it("keeps one subscription across state changes while commands use current state", async () => {
+    cleanup();
+    vi.mocked(onDevBridgeCommand).mockClear();
+    const hook = renderHook(() => useDevBridge());
+    await act(async () => {});
+    const originalHandler = bridge.handler;
+    const subscription = await vi.mocked(onDevBridgeCommand).mock.results[0].value;
+    await command({ type: "open-cockpit" });
+    expect(bridge.dispatch).toHaveBeenCalledTimes(1);
+    bridge.visible = true;
+    hook.rerender();
+    await act(async () => {});
+    expect(onDevBridgeCommand).toHaveBeenCalledTimes(1);
+    expect(subscription).not.toHaveBeenCalled();
+    expect(bridge.handler).toBe(originalHandler);
+    await command({ type: "open-cockpit" });
+    expect(bridge.dispatch).toHaveBeenCalledTimes(1);
+    hook.unmount();
+    expect(subscription).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("scoped text failure diagnostics", () => {
