@@ -276,9 +276,10 @@ ciMonitor/ciMonitorSnapshotReceived
 
 Current `extraReducers` are intentionally minimal:
 
-| Slice          | Listens to             | Why                                                                                                     |
-| -------------- | ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| `uiPrefsSlice` | `selection/taskOpened` | UX reaction: keep the Sidebar on the Tasks view when a task is opened. The user can switch views again. |
+| Slice          | Listens to                                                | Why                                                                                                                                                                                |
+| -------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uiPrefsSlice` | `selection/taskOpened`                                    | UX reaction: keep the Sidebar on the Tasks view when a task is opened. The user can switch views again.                                                                            |
+| `uiPrefsSlice` | `workspace/workspaceLoaded`, `workspace/summaryRefreshed` | Clear the single persisted New AI Session epic default on a root mismatch, including while intake is closed. Same-root hydration/refresh preserves it; no navigation is activated. |
 
 Do not add `extraReducers` to coordinate UI flows. Prefer selectors for invariants and explicit thunks only for IO transactions.
 
@@ -353,7 +354,7 @@ Pi's persisted display name (`get_state.sessionName`) is the naming source of tr
 
 ## localStorage persistence
 
-Persisted Redux state is intentionally limited to preference-like `uiPrefs` values such as sidebar width, hidden sidebar, hide-done, default Pi model, and default thinking level. Active task/epic/session selection and cockpit visibility are not persisted; startup should not resurrect phantom context.
+Persisted Redux state is intentionally limited to preference-like `uiPrefs` values such as sidebar width, hidden sidebar, hide-done, default Pi model, and default thinking level. New AI Session also remembers one last explicitly chosen existing epic as an intake default, validated against the current workspace root and catalog. It survives same-workspace restarts but is durably cleared by a different authoritative workspace root; returning to the original workspace does not restore its old choice. New epic and intake drafts remain local. Active task/epic/session selection and cockpit visibility are not persisted; startup should not resurrect phantom context.
 
 The current persistence helper lives in `uiPrefsSlice.ts` (`loadPref`/`persistPref`). Inline localStorage writes in reducers are an intentional, synchronous preference shortcut; do not generalize them to domain/session facts.
 
