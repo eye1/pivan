@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createTestStore } from "./factories/store";
+import { makeWorkspaceSummary, makeEpicSummary } from "./test-utils";
 import {
   defaultKanbanDeployReleaseGateSet,
   defaultKanbanQaSmokeGateSet,
   defaultKanbanReviewPrGateSet,
   defaultPiModelSet,
   defaultPiThinkingLevelSet,
+  newSessionEpicChosen,
 } from "../store/slices/uiPrefsSlice";
 import {
   selectDefaultKanbanDeployReleaseGate,
@@ -15,7 +17,27 @@ import {
   selectDefaultPiModelLabel,
   selectDefaultPiThinkingLevel,
   selectDefaultPiThinkingLevelLabel,
+  selectNewSessionEpicId,
 } from "../store/selectors/uiPrefsSelectors";
+
+describe("uiPrefsSelectors — New AI Session epic default", () => {
+  it("requires matching root and current membership without mutating the saved default", () => {
+    const store = createTestStore();
+    store.dispatch(newSessionEpicChosen({ workspaceRoot: "/a", epicId: "E0001" }));
+    const workspace = makeWorkspaceSummary({
+      root: "/a",
+      epics: [makeEpicSummary({ id: "E0001" })],
+    });
+    expect(selectNewSessionEpicId(store.getState(), workspace)).toBe("E0001");
+    expect(selectNewSessionEpicId(store.getState(), null)).toBe("");
+    expect(selectNewSessionEpicId(store.getState(), { ...workspace, root: "/b" })).toBe("");
+    expect(selectNewSessionEpicId(store.getState(), { ...workspace, epics: [] })).toBe("");
+    expect(store.getState().uiPrefs.newSessionEpic).toEqual({
+      workspaceRoot: "/a",
+      epicId: "E0001",
+    });
+  });
+});
 
 describe("uiPrefsSelectors — default Pi model", () => {
   it("returns the Pi default label when no GUI-local default is set", () => {
