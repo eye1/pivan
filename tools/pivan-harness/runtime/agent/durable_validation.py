@@ -51,6 +51,27 @@ def validate(journal):
         legacy_validate(journal["legacyJournal"])
 
 
+def targeted_basis(root, argv):
+    """Qualify only the supported reviewed runner, never caller-supplied test argv.
+
+    The action owner separately proves current-base/merged containment. Read-only
+    selection includes the saved pre-sync base, so integration cannot hide impact.
+    Reports remain declarations; this is applicability, not check authentication.
+    """
+    import json
+    import re
+    import sys
+    if (len(argv) != 5 or argv[:4] != ["/bin/bash", "scripts/local-full-ci.sh", "--targeted-final", "--sync-from"]
+            or not re.fullmatch(r"[0-9a-f]{40}", argv[4])):
+        raise ValueError("Unsupported targeted-final argv; arbitrary focused commands cannot qualify")
+    command = [sys.executable, str(root / "scripts/local_ci_targeted.py"), "--plan", "--sync-from", argv[4]]
+    result = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=30, check=True)
+    basis = json.loads(result.stdout)
+    if basis["route"] != "targeted-final" or not basis["commands"] or not basis["hostedChecks"]:
+        raise ValueError("Targeted-final selection no longer qualifies: " + "; ".join(basis["fallbackReasons"]))
+    return basis
+
+
 def assess(metadata, task, *, inspect_source=True, scope="publication", pr_metadata=None):
     from local_validation import validate as validate_journal, delivery_reasons, _accepted_exception, _merged_pr_proves_delivery
     from task_evidence import source, safe_log, sha, git, known_environment
@@ -119,6 +140,18 @@ def assess(metadata, task, *, inspect_source=True, scope="publication", pr_metad
                             raise ValueError("Recorded log digest changed")
                     except (OSError, ValueError) as exc:
                         status, code, detail = "unknown", "log-unavailable", str(exc)
+                if status == "passed" and kind == "final-validation" and "--targeted-final" in definitions[observation["requirementId"]]["argv"]:
+                    try:
+                        if not inspect_source or root is None:
+                            raise ValueError("Targeted applicability requires current source inspection")
+                        basis = targeted_basis(root, definitions[observation["requirementId"]]["argv"])
+                        if basis["revision"] != observation["revision"]:
+                            raise ValueError("Targeted selection is not on the observed source revision")
+                        from task_evidence import execution_revoked
+                        if execution_revoked(metadata) or any((metadata.get("hitlGates") or {}).values()) or metadata.get("forbiddenActions") or metadata.get("stopConditions") or metadata.get("guardrails"):
+                            raise ValueError("Saved gates/restrictions prohibit the targeted route")
+                    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                        status, code, detail = "unknown", "targeted-ineligible", str(error)
                 if status == "passed" and kind == "final-validation":
                     later_diagnostic = any(o["sequence"] > observation["sequence"] and o["revision"] == observation["revision"]
                                            and definitions[o["requirementId"]]["kind"] == "focused" and o["outcome"] != "passed" for o in records)
@@ -134,6 +167,8 @@ def assess(metadata, task, *, inspect_source=True, scope="publication", pr_metad
                       "observationId": observation["requestId"] if observation else None,
                       "revision": observation["revision"] if observation else None,
                       "provenance": observation["provenance"] if observation else None}
+            if observation and kind == "final-validation" and status == "passed" and "--targeted-final" in definitions[observation["requirementId"]]["argv"]:
+                result.update(validationRoute="targeted-final", hostedChecks=basis["hostedChecks"])
             results.append(result)
             if status not in ("passed", "excepted"):
                 reasons.append({"code": code, "message": f"{repo}/{kind}: {detail}"})
