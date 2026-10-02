@@ -60,6 +60,16 @@ def assess(fixture):
     return json.loads(result.stdout)
 
 
+def test_disposable_smoke_git_failure_retains_original_diagnostic(monkeypatch, tmp_path):
+    import runpy
+    driver = runpy.run_path(str(Path(__file__).resolve().parents[1] / "fixtures/task_evidence_rpc_driver.py"))
+    def failed(*args, **kwargs):
+        raise subprocess.CalledProcessError(128, args[0], stderr="fatal: fixture diagnostic\n")
+    monkeypatch.setattr(subprocess, "run", failed)
+    with pytest.raises(RuntimeError, match=r"Fixture git commit failed \(128\): fatal: fixture diagnostic"):
+        driver["git"](tmp_path, "commit", "-am", "fixture")
+
+
 def test_public_run_survives_session_replacement_and_smoke_failure(fixture):
     assert run(fixture, "final-validation").returncode == 0
     assert run(fixture, "smoke").returncode == 0
