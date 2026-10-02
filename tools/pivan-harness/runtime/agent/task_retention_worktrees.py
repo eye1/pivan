@@ -230,16 +230,90 @@ def merged_proof(primary, worktree, branch, base, metadata):
     return head
 
 
+def exclusive_owner(root, task, path):
+    """Validate receipt authority, not merely its JSON or task-name field."""
+    receipt = owner(path)
+    if (receipt.get("exclusive") is not True or receipt.get("workspace") != str(root)
+            or receipt.get("task") != str(task.relative_to(root))
+            or receipt.get("workspaceIdentity") != path_identity(root)
+            or receipt.get("taskIdentity") != path_identity(task)):
+        raise ValueError("legacy, shared or conflicting worktree ownership; preserve")
+    return receipt
+
+
+def historical_null_reference(root, task, other, resource, repo, index):
+    """Supplement explicit historical nulls with independent settled nonownership.
+
+    Exclusive allocation plus a verified owning association and committed,
+    unprotected historical nonowner establish nonownership. Neither missing data
+    nor terminal status alone does. Concrete references/aliases still veto in the
+    full catalog scan; legacy and automatic callers never acquire this proof.
+    """
+    import task_retention as retention
+    from task_retention_policy import terminal_generation
+
+    path = resource["path"]
+    field, name, branch = manual_components(root, other, repo, index)
+    if (name != path.parent.name or branch is not None
+            or "featureBranch" not in repo or repo["featureBranch"] is not None):
+        return None
+    no_symlink_components(path, canonical_root())
+    receipt_path = registration(path) / NAME
+    try:
+        receipt_path.lstat()
+    except FileNotFoundError:
+        return None
+    exclusive_owner(root, task, path)
+    owning_state = retention.read_task(root, task)
+    if (terminal_generation(*owning_state) is None
+            or retention.protected(task, owning_state[1])):
+        raise ValueError("Owning task is not settled; preserve worktree")
+    owning_resources = associated(root, task, owning_state[1], task_scratch_path(task, root),
+                                  manual_target=path, allow_branch_drift=True)
+    if [item for item in owning_resources if item["path"] == path] != [resource]:
+        raise ValueError("Worktree lacks a unique verified owning association; Recheck")
+    try:
+        state = retention.read_task(root, other)
+        if (state[1] is None or state[1].get("schemaVersion") != 1
+                or terminal_generation(*state) is None):
+            raise ValueError("historical terminal nonownership is unavailable")
+        reason = retention.protected(other, state[1])
+        if reason:
+            raise ValueError(reason)
+        # Bind the exact record we classified to the independently read state.
+        if state[1]["repositories"][index] != repo:
+            raise ValueError("historical repository record changed during proof")
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+        raise metadata_refusal(root, other, field + ".featureBranch",
+                               "historical nonownership proof unavailable: " + str(exc)[:250]) from exc
+    return state
+
+
 def shared_reference(root, task, resource, tasks, *, manual=False):
+    observations = []
     for other in tasks:
         if other == task:
             continue
         metadata_path = other / "kanban.json"
         if not manual:
             no_symlink_components(metadata_path, root)
+        historical = []
+        records = []
         if manual:
-            for index, repo in enumerate(read_references(root, other)):
-                if manual_reference(root, other, repo, index, resource["path"]):
+            records = read_references(root, other)
+            for index, repo in enumerate(records):
+                # Run the cheap classifier first, including physical-path checks.
+                # Only an explicit same-repository historical null can obtain the
+                # independent supplemental proof; all other uncertainty refuses.
+                try:
+                    relevant = manual_reference(root, other, repo, index, resource["path"])
+                except ValueError:
+                    state = historical_null_reference(root, task, other, resource, repo, index)
+                    if state is None:
+                        raise
+                    historical.append([index, state])
+                    relevant = False
+                if relevant:
                     raise metadata_refusal(root, other, f"repositories[{index}]",
                                            "worktree is referenced by another task")
         elif metadata_path.exists():
@@ -257,13 +331,22 @@ def shared_reference(root, task, resource, tasks, *, manual=False):
         scratch = task_scratch_path(other, root)
         named = scratch / "source-worktrees"
         no_symlink_components(named, root)
+        if historical and os.path.lexists(named) and not named.is_dir():
+            raise metadata_refusal(root, other, "source alias", "historical alias catalog is not a directory")
         aliases = list(named.iterdir()) if named.is_dir() else []
         aliases.append(scratch / "source-worktree")
+        if historical and any(os.path.lexists(alias) and not alias.is_symlink() for alias in aliases):
+            raise metadata_refusal(root, other, "source alias", "historical alias ownership is uncertain")
         if any(alias.is_symlink() and alias.resolve() == resource["path"] for alias in aliases):
             if manual:
                 raise metadata_refusal(root, other, "source alias",
                                        "worktree has another task's source alias")
             raise ValueError("worktree has another task's source alias; reconcile conflicting task references")
+        if manual:
+            observations.append([str(other.relative_to(root)), records, historical,
+                                 [[str(alias.relative_to(root)), os.readlink(alias), str(alias.resolve())]
+                                  for alias in aliases if alias.is_symlink()]])
+    return observations
 
 
 def legacy_candidate(root, path, tasks):
@@ -318,16 +401,11 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False)
     no_symlink_components(path, canonical_root())
     if path_identity(path)[0] != path_identity(canonical_root())[0]:
         raise ValueError("worktree mount/device boundary")
-    shared_reference(root, task, resource, tasks, manual=manual)
+    references = shared_reference(root, task, resource, tasks, manual=manual)
     if path == primary or not path.is_dir():
         raise ValueError("primary or missing worktree is protected")
     if manual_legacy is None:
-        receipt = owner(path)
-        if (receipt.get("exclusive") is not True or receipt.get("workspace") != str(root)
-                or receipt.get("task") != str(task.relative_to(root))
-                or receipt.get("workspaceIdentity") != path_identity(root)
-                or receipt.get("taskIdentity") != path_identity(task)):
-            raise ValueError("legacy, shared or conflicting worktree ownership; preserve")
+        exclusive_owner(root, task, path)
     else:
         # An explicit proof is not a bypass: re-resolve authoritative association
         # and absence on every check. Automatic callers never supply this proof.
@@ -346,8 +424,11 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False)
     if git(path, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"):
         raise ValueError("dirty or untracked worktree content")
     head = merged_proof(primary, path, resource["branch"], resource["base"], resource["metadata"])
-    return {"identity": path_identity(path), "parent": path_identity(path.parent),
-            "registration": path_identity(admin), "head": head}
+    proof = {"identity": path_identity(path), "parent": path_identity(path.parent),
+             "registration": path_identity(admin), "head": head}
+    if manual:
+        proof["references"] = references
+    return proof
 
 
 def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_legacy=None, manual=False):

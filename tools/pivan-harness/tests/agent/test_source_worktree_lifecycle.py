@@ -34,6 +34,201 @@ def remove(resources, token):
     return lifecycle.execute(root, str(path), expected=token)
 
 
+def historical_null_task(resources, *, after=False):
+    root, task, _, _, _, metadata = resources
+    parent = task.parent if after else root / 'epics/E0001-history'
+    other = parent / 'T0108-unified-task-run-contract'
+    other.mkdir(parents=True)
+    (other / 'checklist.md').write_text('## Status: ✅ Done\n')
+    historical = json.loads(json.dumps(metadata))
+    historical['schemaVersion'] = 1
+    historical['handoffEvidence'] = (
+        't108-unified-task-run-contract; e0007-t108-unified-task-run-contract; '
+        'association was not uniquely derivable')
+    historical['repositories'] = [
+        {'name': 'km-repo-tasks', 'baseBranch': None, 'featureBranch': None,
+         'deployTarget': None, 'pullRequests': []},
+        {'name': 'demo', 'baseBranch': None, 'featureBranch': None,
+         'deployTarget': None, 'pullRequests': []},
+    ]
+    (other / 'kanban.json').write_text(json.dumps(historical))
+    git(root, 'add', '.')
+    git(root, 'commit', '-m', 'historical null branches with ambiguous preserved text')
+    return other, historical
+
+
+@pytest.mark.parametrize('after', [False, True, 'multiple'])
+def test_historical_null_reference_receipt_only_removal(resources, after):
+    root, _, scratch, primary, path, _ = resources
+    historical_null_task(resources, after=after)
+    if after == 'multiple':
+        historical_null_task(resources, after=False)
+    receipt_exists = (ownership.registration(path) / ownership.NAME).exists()
+    documents = {p: p.read_bytes() for p in root.glob('epics/*/*/*') if p.is_file()}
+    refs = git(primary, 'show-ref')
+    remote = git(primary, 'ls-remote', '--refs', 'origin')
+    evidence = (scratch / 'evidence.log').read_bytes()
+    result = inspect(resources)
+    if not receipt_exists:
+        assert result['state'] == 'refused', result
+        assert 'repositories[1].featureBranch' in result['reason']
+        assert path.exists()
+        return
+    assert result['state'] == 'eligible', result
+    assert remove(resources, result['token'])['state'] == 'removed'
+    assert str(path) not in git(primary, 'worktree', 'list', '--porcelain')
+    assert git(primary, 'show-ref') == refs
+    assert git(primary, 'ls-remote', '--refs', 'origin') == remote
+    assert all(p.read_bytes() == content for p, content in documents.items())
+    assert (scratch / 'evidence.log').read_bytes() == evidence
+
+
+@pytest.mark.parametrize('condition', [
+    'active', 'unknown-status', 'lane-conflict', 'malformed', 'dirty-state',
+    'lock', 'session', 'scheduler', 'remote-ci', 'missing-name', 'missing-branch',
+    'invalid-branch', 'concrete-claim', 'relative-alias', 'exact-alias',
+    'nonexclusive', 'wrong-workspace', 'wrong-task-inode', 'redirected-receipt',
+    'malformed-receipt', 'changed-registration', 'modern-schema', 'alias-file', 'alias-parent-file',
+])
+def test_historical_null_never_overrides_uncertain_or_positive_evidence(resources, condition):
+    root, task, scratch, primary, path, _ = resources
+    other, data = historical_null_task(resources)
+    document = other / 'kanban.json'
+    if condition == 'active':
+        (other / 'checklist.md').write_text('## Status: 🟡 In progress\n')
+        data['currentLane'] = 'Coding'
+    elif condition == 'unknown-status':
+        (other / 'checklist.md').write_text('## Status: unknown\n')
+    elif condition == 'lane-conflict':
+        data['currentLane'] = 'Coding'
+    elif condition == 'modern-schema':
+        data['schemaVersion'] = 2
+        data['localValidation'] = {'version': 1, 'requirements': [], 'observations': []}
+    elif condition in ('alias-file', 'alias-parent-file'):
+        other_scratch = root / 'tmp/E0001/T0108'
+        other_scratch.mkdir(parents=True)
+        name = 'source-worktree' if condition == 'alias-file' else 'source-worktrees'
+        (other_scratch / name).write_text('uncertain historical alias evidence')
+    elif condition == 'lock':
+        (other / '.lock').write_text('{}')
+    elif condition == 'session':
+        data['ownerSession'] = 'unresolved'
+    elif condition == 'scheduler':
+        data['scheduler'] = {'runState': 'running'}
+    elif condition == 'remote-ci':
+        data['remoteCi'] = {'activeRequests': [{}]}
+    elif condition == 'missing-name':
+        data['repositories'][1]['name'] = None
+    elif condition == 'missing-branch':
+        del data['repositories'][1]['featureBranch']
+    elif condition == 'invalid-branch':
+        data['repositories'][1]['featureBranch'] = 42
+    elif condition == 'concrete-claim':
+        data['repositories'].append({'name': 'DEMO.git', 'featureBranch': 'T0001-FEATURE',
+                                     'baseBranch': None, 'deployTarget': None, 'pullRequests': []})
+    elif condition in ('relative-alias', 'exact-alias'):
+        other_scratch = root / 'tmp/E0001/T0108'
+        other_scratch.mkdir(parents=True)
+        target = path
+        if condition == 'relative-alias':
+            import os
+            target = Path(os.path.relpath(path, other_scratch))
+        (other_scratch / 'source-worktree').symlink_to(target)
+    elif condition in ('nonexclusive', 'wrong-workspace', 'wrong-task-inode', 'redirected-receipt',
+                       'malformed-receipt', 'changed-registration'):
+        receipt_path = ownership.registration(path) / ownership.NAME
+        if not receipt_path.exists():
+            ownership.bind(path, root, task, created=True)
+        receipt = json.loads(receipt_path.read_text())
+        if condition == 'nonexclusive':
+            receipt['exclusive'] = False
+        elif condition == 'wrong-workspace':
+            receipt['workspace'] = str(root / 'different')
+        elif condition == 'wrong-task-inode':
+            receipt['taskIdentity'] = [0, 0]
+        elif condition == 'changed-registration':
+            receipt['registration'] = [0, 0]
+        elif condition == 'malformed-receipt':
+            receipt_path.write_text('{')
+        else:
+            redirected = receipt_path.with_name('redirected.json')
+            receipt_path.rename(redirected)
+            receipt_path.symlink_to(redirected)
+        if condition not in ('redirected-receipt', 'malformed-receipt'):
+            receipt_path.write_text(json.dumps(receipt))
+    document.write_text('{' if condition == 'malformed' else json.dumps(data))
+    if condition != 'dirty-state':
+        git(root, 'add', '.')
+        git(root, 'commit', '--allow-empty', '-m', 'historical contradictory proof')
+    else:
+        document.write_text(json.dumps({**data, 'handoffEvidence': 'uncommitted historical change'}))
+    refs = git(primary, 'show-ref')
+    result = inspect(resources)
+    assert result['state'] == 'refused', result
+    assert not result['token'] and path.exists() and scratch.exists()
+    assert git(primary, 'show-ref') == refs
+    if condition != 'malformed-receipt':
+        assert any(word in result['reason'] for word in ('Recheck', 'ownership', 'receipt', 'owned'))
+    else:
+        assert 'Expecting property name' in result['reason']
+
+
+@pytest.mark.parametrize('mutation', ['historical-edit', 'reopen', 'new-historical', 'alias', 'receipt'])
+@pytest.mark.parametrize('moment', ['after-inspect', 'final-proof', 'final-live-use'])
+def test_historical_supplement_cannot_survive_mutation(resources, monkeypatch, mutation, moment):
+    root, task, scratch, primary, path, _ = resources
+    if not (ownership.registration(path) / ownership.NAME).exists():
+        ownership.bind(path, root, task, created=True)
+    other, data = historical_null_task(resources)
+    token = inspect(resources)['token']
+    assert token
+    refs = git(primary, 'show-ref')
+    def change():
+        if mutation == 'historical-edit':
+            data['handoffEvidence'] = 'new committed historical observation'
+            (other / 'kanban.json').write_text(json.dumps(data))
+            git(root, 'add', '.')
+            git(root, 'commit', '-m', 'changed history')
+        elif mutation == 'reopen':
+            (other / 'checklist.md').write_text('## Status: 🟡 In progress\n')
+        elif mutation == 'new-historical':
+            historical_null_task(resources, after=True)
+        elif mutation == 'alias':
+            other_scratch = root / 'tmp/E0001/T0108'
+            other_scratch.mkdir(parents=True)
+            (other_scratch / 'source-worktree').symlink_to(path)
+        else:
+            receipt_path = ownership.registration(path) / ownership.NAME
+            receipt = json.loads(receipt_path.read_text())
+            receipt['exclusive'] = False
+            receipt_path.write_text(json.dumps(receipt))
+    if moment == 'after-inspect':
+        change()
+    elif moment == 'final-proof':
+        original = lifecycle.worktrees.merged_proof
+        calls = 0
+        def proof(*args):
+            nonlocal calls
+            value = original(*args)
+            calls += 1
+            if calls == 2:
+                change()
+            return value
+        monkeypatch.setattr(lifecycle.worktrees, 'merged_proof', proof)
+    else:
+        calls = 0
+        def use(*args):
+            nonlocal calls
+            calls += 1
+            if calls == 3:
+                change()
+            return None
+        monkeypatch.setattr(lifecycle, 'target_use', use)
+    result = remove(resources, token)
+    assert result['state'] in ('refused', 'failed'), result
+    assert path.exists() and scratch.exists() and git(primary, 'show-ref') == refs
+
+
 @pytest.mark.parametrize('other_id', ['before', 'after'])
 def test_unrelated_incomplete_catalog_does_not_veto_manual_removal(resources, other_id):
     root, task, scratch, primary, path, _ = resources
