@@ -473,6 +473,9 @@ describe("guided task creation prompt", () => {
             expect(prompt).toContain("Clarify ambiguous dependency-only requests before creation");
             expect(prompt).toContain("read docs/task-successors.md");
             expect(prompt).toContain("terminal successor omitted (not null)");
+            expect(prompt).toContain("supported full-record writer");
+            expect(prompt).toContain("fresh schema3/journal2, historical records readable only");
+            expect(prompt).not.toContain("full schema-v1 Kanban records");
             expect(prompt).toContain("Missing or partial declarations fail verification");
             expect(prompt).toContain(
               "must not invoke task-start, approve-chain or successor registration",

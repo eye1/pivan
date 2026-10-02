@@ -14,8 +14,9 @@ upgrade installed channels, approve successors or restart the app.
   Intake/Ready and terminal display remain lifecycle projections.
 - `phaseDeclaredAt` is required in v3 (timezone timestamp, or explicit null before
   the first declaration). It is declaration freshness, not a worker heartbeat.
-- Native owns actual worker identity, connection, Start/Resume/Stop, check execution
-  and consent. Scheduler outcome is not phase authority. A failed check, unavailable
+- Scripts own evidence recording, optional child check execution and local applicability
+  under the [evidence contract](task-recovery.md#durable-script-owned-evidence--explicit-schema-v3-journal2).
+  Native owns actual worker identity, connection, Start/Resume/Stop and consent. Scheduler outcome is not phase authority. A failed check, unavailable
   CI, disconnected worker or review wait cannot infer another phase.
 - Canonical checklist Done/Cancelled remains terminal display authority. Declaring
   QA proves no pass; declaring Review/PR proves no PR; declaring Working clears no

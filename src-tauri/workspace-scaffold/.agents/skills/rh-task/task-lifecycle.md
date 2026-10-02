@@ -37,13 +37,13 @@ Operator-driven task creation uses the remote-visible stub helper. E0001 auto-ge
 
 ### Requested executable chains
 
-During multi-ticket intake, distinguish dependency ordering, executable declarations and execution consent; clarify ambiguous dependency-only requests. Explicit chain requests need no extra approval merely to declare links. Before metadata mutation, resolve the Pivan source repository through the active epic repo catalog and read `docs/task-successors.md` → **Guided creation recipe**; unavailable documentation/validation is a blocker, not permission to guess.
+Distinguish dependencies, executable declarations and consent; clarify ambiguous dependency-only requests. Explicit chain requests authorize declarations, not execution. Before metadata mutation, resolve source through the epic catalog and read `docs/task-successors.md` → **Guided creation recipe**, including **Bounded task-needed fixes in new chain contracts**. Missing documentation/validation blocks the action.
 
-For future chain members, follow that recipe's **Bounded task-needed fixes in new chain contracts** guidance regardless of autostart opt-in. Put authority once in each applicable member's plan (or clearly linked shared contract), with a pointer from its technical execution packet: small, localized, reviewable repairs directly necessary for that member's implementation or reliable validation may include pre-existing bugs and test flakiness when intended behavior is clear. Preserve goal, acceptance, safety boundaries, specific operator exclusions and saved gates; clarify conflicts during planning. Make eligible corrective repairs an explicit exception to refactor behavior preservation, not a blanket approval stop for every discovered bugfix. Require traceable diagnosis/necessity, bounded impact, regression coverage and passing relevant validation; record material technical-contract changes before phase completion/handoff. Unrelated cleanup, another member's work, ambiguous behavior, public/API redesign, material expansion and test suppression are outside this authority. Once execution is authorized, eligible repairs need no fresh HITL turn solely because they were unplanned. This creation-only rule does not retrofit existing tickets, broaden standalone authority, grant start/merge/deploy/release permission or bypass protections/failed guardrails.
+That owner defines prospective, member-local repair authority (including pre-existing bugs and test flakiness), diagnosis/bounded impact/regression coverage, saved gates and no extra HITL turn for eligible repairs after execution authorization. Do not retrofit existing tickets, broaden standalone authority, suppress tests or bypass protection/failed guardrails.
 
-Finish publication and contracts for all intended members, then follow that recipe for full-record successor edits, agreeing canonical predecessor blockers, terminal omission and exact schema/order/count/root-discovery verification. Preserve unrelated metadata and saved gates; do not silently truncate unexpected existing edges. Prose order or blockers alone cannot pass executable-chain verification. Complete all creator-owned verification/sweeps before any separately authorized opt-in handoff; declaration-only creation must not approve, register or start tasks.
+Publish every contract; preserve complete canonical metadata/gates, agreeing predecessor blockers, terminal omission and exact schema/order/count/root-discovery checks. Do not truncate unexpected edges; prose/blockers alone cannot verify a chain. Finish all members' creator sweeps before a separately authorized opt-in handoff. Declaration-only creation never approves, registers or starts.
 
-Report **Links declared**, **Chain validated**, **Approval granted** and **Execution started** separately, with actual evidence and installed-runtime/UI limitations. Manual Start remains the approval point unless independently authorized through the supported opt-in contract.
+Report **Links declared**, **Chain validated**, **Approval granted** and **Execution started** separately with evidence/capability limits. Manual Start owns approval absent independent supported opt-in consent.
 
 ## Start a new iteration
 
@@ -54,8 +54,8 @@ Report **Links declared**, **Chain validated**, **Approval granted** and **Execu
 5. Do not create a version folder; update root `plan.md`/`trace.md`/`checklist.md` or create a new task when scope changed materially.
 6. Ask the user what the new iteration covers.
 7. Write `plan.md` before touching code.
-8. Update the checklist nav block to link the new version.
-9. Leave trace empty until real execution begins.
+8. Update navigation to the current root artifacts; never create versioned task-state folders.
+9. Preserve prior trace history and append new execution deltas.
 10. Update checklist if scope now covers new repos/files/deliverables.
 11. Sync generated progress with `pivan-harness sync-progress <epic-slug> <task-id>`.
 
@@ -92,7 +92,7 @@ Refuse to close if any fail:
 3. **Release-note decision recorded for repo-changing tasks** — for each affected repo, check for `RELEASE_NOTES.md`, `CHANGELOG.md`, `.changeset/`, or repo-specific docs. Add/update the required entry or record why no note is required.
 4. **Task-scoped dev-server processes stopped or justified** — if localhost dev servers/smoke apps were launched, stop them before close or run `pivan-harness dev-process-audit --commands` and record cleanup/keep evidence. Never use broad `pkill -f node`, `pkill -f npm`, or repo-name patterns.
 5. **No open PRs unless merge is allowed and performed first** — do not use close to decide merge eligibility. Evaluate run contract, HITL gates, and repo safe-auto-merge policy first.
-6. **Task-scoped source worktree cleaned or justified** — run `pivan-harness worktree-audit --commands` and confirm the task worktree under the app-owned canonical root is removed through the Git worktree flow or has a recorded keep reason. Do not use `rm -rf`; legacy-root entries are migration-only compatibility and must be handled explicitly.
+6. **Source evidence retained through close** — keep every recorded source worktree, task-scratch `source-worktrees/<repo>` alias and required log inspectable until terminal verifier/finalizer consumes delivery evidence. This includes docs changes with recorded source evidence; genuinely no-source work has no nonexistent worktree requirement. If close is gated, retain evidence with the concrete keep reason. Only after successful finalization remove task worktrees/branches through approved Git helpers and record cleanup truth. Do not use `rm -rf`; legacy roots require explicit reviewed handling.
 7. **No foreign lock** — if `.lock` exists and owner differs from `git config user.name`, stop unless the operator explicitly force-claims/releases.
 
 For contracted Kanban autoclose, any failed precondition is not a close. Set `kanban.json` to the matching `needs-operator`, `failed`, or `blocked` state with exact evidence.
@@ -100,17 +100,18 @@ For contracted Kanban autoclose, any failed precondition is not a close. Set `ka
 ## Close ceremony
 
 1. Run the final task-state sweep. The final sweep must explicitly harvest what the just-finished task taught the harness/process, not only overt corrections or retries. Step 0 creates any harness/epic proposals automatically.
-2. Confirm checklist truth: all phase work complete or explicitly item-cancelled (pending descendants still block), evidence/human gates satisfied, and terminal state authorized. Leave both Kanban and non-Kanban checklists `🟡 In progress`; the finalizer owns the authorized Done status transition, never stored percentage metadata. Kanban autoclose may use `Done evidence pending` plus `close-eligible` before finalization.
+2. Confirm all phase work complete or explicitly item-cancelled (pending descendants still block), delivery/evidence/human gates satisfied and close authorized. Leave the checklist `🟡 In progress`; the finalizer owns Done. Current compatible execution requires schema3/journal2 and structured delivery; missing/non-Kanban/historical metadata is not implicitly invented or adopted. Older actually in-flight workers retain installed-profile restrictions. No succeeded-worker or Done-evidence ritual grants closure.
 3. Run:
 
    ```bash
    pivan-harness task-finalize <task-path> --close-authorized [--pr-json <workspace>/tmp/<epic-id>/<task-id>/pr-<number>.json]
    ```
 
-   Keep PR metadata JSON under workspace-root `tmp/<epic-id>/<task-id>/` (or workspace `tmp/`) because it is scratch input for finalization, not durable root task state. For Kanban tasks it lets the verifier distinguish a merged PR from stale `PR open` evidence. The terminal verifier is not used for non-Kanban tasks, even if optional PR JSON is retained as close evidence.
+   Keep exact repository-bound provider PR JSON in task scratch; all recorded PRs need proof, not a selected subset. Before close use the structured action assessment in `rh-task` → **Current execution contract**. Do not fabricate metadata or channels for non-Kanban/historical tasks; resolve unsupported capability as a real limitation.
 
-   The helper verifies the checklist and lock owner, runs terminal verifier when applicable, marks final Done/Kanban state only on an authorized close-eligible path, syncs generated progress, and removes `.lock` only after successful sync.
+   The finalizer owns assessment, idempotent dependency/index sync, durable closure and lock release. Native acknowledgment and independently approved successor acceptance remain separate. `Closure: closed` with pending/unavailable acknowledgment is still closed; repeated close reads the receipt without replaying effects. Retain source worktrees/aliases and log evidence until this succeeds, then perform safe cleanup.
 
 4. Route helper results:
-   - `RESULT: finalized` — print close confirmation.
+   - `RESULT: finalized` — report durable closure, cleanup and acknowledgment separately.
+   - Where supported, `RESULT: closed-cleanup-pending` with verified `Closure: closed` is closed but cleanup pending/refused, not a reopened task or notification success. Preserve evidence; resolve only the unchanged owned cleanup tail under its reported gates. Read the source delivery **Public contract** before retry; source support does not upgrade installed finalizers.
    - `RESULT: needs-operator`, `blocked`, `failed`, or `safe-to-continue` — do not manually delete the lock or mark Done; follow the printed blocker/next action and update Kanban accordingly.

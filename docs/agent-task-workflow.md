@@ -278,20 +278,19 @@ its running task; its installed-profile gates remain binding.
 
 ## Single-publish PR handoff
 
-Target one complete feature-branch CI run plus one complete post-merge `main` CI run on the normal successful path. Before first publication:
+Target one complete feature and one complete post-merge `main` CI run normally; no exactly-one-run promise. Before publication:
 
-1. Complete focused iteration and relevant disposable smoke rehearsal while source or smoke-driver repairs are still likely. Diagnose an early smoke failure before paying for a supposedly final full pass. Stabilize implementation and smoke drivers, including any local source commits needed to get a clean branch for synchronization.
-2. Fetch and merge current `origin/main` before publication.
-3. Run required post-sync validation using the [synchronized validation routing matrix](#synchronized-validation-routing-matrix): targeted local commands plus task-linked hosted CI for eligible narrow changes, or the final `npm run ci:local-full` change-aware profile when the matrix requires local full. Avoid pre-sync final runs and repeating successful validation on unchanged content. Failed/interrupted runs use the bounded [diagnosis and recovery policy](#isolated-focused-checks-and-failure-recovery); content changes require fresh final-head evidence.
-4. Run final applicable smoke against the synchronized branch. Early rehearsal never replaces this gate. A final smoke failure still blocks delivery. If its repair changes source, repeat the required final validation and final smoke on the repaired synchronized source.
-5. For visual smoke, run `scripts/pr_smoke_assets.sh` before the first branch push and review the generated durable links. PR screenshot assets are retention-limited review evidence; remove tracked `.github/pr-assets` files older than 30 days with `python3 scripts/pr_smoke_assets_retention.py --days 30` (dry-run) and `--execute` only when the task explicitly includes cleanup.
-6. Commit all reviewed source, docs, release-note, and smoke-asset deliverables locally.
-7. Confirm no reviewed deliverable remains uncommitted, push the feature branch once, and then open/update the PR.
-8. Treat the selected local validation route plus required smoke/release-note evidence as the default LLM gate. Let hosted feature CI run as task-linked asynchronous hygiene unless the routing matrix, structured task/epic policy or explicit run contract opts into hosted-CI gating; if an ordinary protected merge is temporarily refused for pending required checks, transition to runner-owned merge pending instead of waiting in Pi.
+1. Finish focused iteration and disposable smoke rehearsal; diagnose early failures. Stabilize implementation and smoke drivers and commit as needed for a clean sync.
+2. Fetch and merge current `origin/main`.
+3. Run required post-sync validation: targeted local commands plus task-linked hosted CI for eligible narrow changes, otherwise required local full. Read the [routing matrix](#synchronized-validation-routing-matrix) for eligibility, exclusions and final evidence; failed/interrupted checks use [bounded recovery](#isolated-focused-checks-and-failure-recovery).
+4. Run final applicable smoke on synchronized source. Early rehearsal never replaces this gate. A final smoke failure still blocks delivery; source repairs repeat the required final validation and final smoke.
+5. Promote inspected visual assets with `scripts/pr_smoke_assets.sh` before push; [Visual changes](#visual-changes) owns durable links and 30-day retention. Retention cleanup requires explicit task scope, never automatic deletion.
+6. Commit every reviewed deliverable, confirm none remains uncommitted, push the feature branch once and open/update its task-linked PR.
+7. Follow the routing matrix's local-default/async-hosted policy, saved gates and pending-only protection routing; never wait in Pi or bypass refusal.
 
-Successful unchanged-input evidence need not be needlessly repeated, but unchanged HEAD alone is insufficient: dirty/untracked content, environment, validation inputs and saved native requirements matter. Real source/integration changes and failed/interrupted checks require applicable fresh evidence. Missing native receipts or explicit rerun requirements cannot be replaced by prose. This ordering guidance introduces no result cache and does not promise exactly one full run when integration or review changes inputs.
+Avoid pre-sync final runs and repeating successful unchanged-input checks, but unchanged HEAD alone is insufficient: dirty/untracked content, environment, validation inputs and saved native requirements matter. Integration or failed/interrupted checks need applicable fresh evidence. Missing native receipts or explicit rerun requirements cannot be replaced by prose; no result cache is introduced.
 
-Every real post-push content change requires another feature CI run. Bounded exceptions include source-first follow-up repositories, review-dependent smoke that genuinely requires an open PR, conflict-resolution commits, review changes, or fixes that were impossible to validate before publication; record the reason and never suppress CI for changed content.
+Post-push content changes require another feature CI run. Source-first follow-up repos, genuinely PR-dependent smoke, conflict/review repairs and fixes impossible before publication are bounded ordering exceptions: record why, never suppress changed-content CI.
 
 ## Dev app and smoke evidence
 
@@ -329,7 +328,7 @@ Use the current repo-local dev/prod flow; exercise changed behavior and adjacent
 scripts/pr_smoke_assets.sh --task T0123 --label "Scenario label" --screenshot "$SCREENSHOT"
 ```
 
-Commit the generated `.github/pr-assets/<task-id>/` files and include the printed durable GitHub links in the PR body/comment. These tracked assets are retained for current review rather than permanent archival; `scripts/pr_smoke_assets_retention.py` lists/removes tracked assets older than 30 days by each file's last Git commit date.
+Commit the generated `.github/pr-assets/<task-id>/` files and include the printed durable GitHub links in the PR body/comment. These tracked assets are retained for current review rather than permanent archival. `python3 scripts/pr_smoke_assets_retention.py --days 30` lists tracked assets older than 30 days by last Git commit date; add `--execute` only when the task explicitly includes cleanup.
 
 ### Non-visual or docs-only changes
 
@@ -374,7 +373,9 @@ The PR body should include:
 - release-note fragment or not-required rationale;
 - CI/check state and unresolved gates.
 
-Do not bypass protected branch rules, failed checks/guardrails, deployment/release gates, conflict resolution, or ambiguous scope decisions without operator approval. For eligible tasks that already have canonical `kanban.json`, PR handoff/finalization must register task-linked feature/base remote-CI requests by passing `--task` or by including the canonical PR backlink body. Registered pending remote CI remains asynchronous after local validation/smoke; local CI/build is the default LLM gate unless structured task/epic policy explicitly opts into hosted-CI gating. Pending or unavailable hosted checks alone are app/runner-owned async hygiene rather than a Pi/operator wait gate. Known failures, selected HITL gates, review/conflict/protection refusals that are not merely pending required checks, unregistered pending evidence, and all other gates remain blocking. For source-changing Kanban tasks with recorded local evidence, keep the recorded source worktree and `tmp/<epic-id>/<task-id>/source-worktrees/<repo>` alias present until `pivan-harness kanban-terminal-state` and `pivan-harness task-finalize` have consumed the local delivery evidence. Before claiming close readiness, task state must include branch/base/worktree, commit SHA(s), PR URL/number, validation, smoke evidence, release-note decision, CI/check state, merge state, registered remote hygiene state when applicable, source-worktree/alias retention through verifier/finalizer when applicable, and cleanup status.
+Preserve protection/failed-check/deploy/release/conflict/scope and human gates; the [routing matrix](#synchronized-validation-routing-matrix) owns local-default/async-hosted and pending-only refusal handling. Eligible canonical Kanban tasks register feature/base remote CI through `--task` or canonical PR backlinks; unregistered pending evidence blocks delivery, never false green.
+
+Before publication/merge/close read [structured delivery](task-delivery.md#public-contract): all recorded PRs need exact provider proof and applicable source/local/smoke/release facts. [Cleanup pointers](#cleanup-pointers) owns retention through verifier/finalizer, then safe cleanup. Task state records branch/base/worktree/SHAs, PR URL/number/check/merge truth, validation, inspected smoke, release decision, registered remote hygiene and retention/cleanup status. Narrative or a worker outcome cannot replace these facts.
 
 ## Optional chains and session starts
 
@@ -402,4 +403,4 @@ pivan-harness worktree-audit --migration-plan
 
 Cleanup preserves registered git worktrees and any child containing `.git`.
 
-For source-changing Kanban tasks with recorded source/local-validation evidence, cleanup is intentionally after terminal verification/finalization: preserve the recorded source worktree and task-scratch source alias until the terminal verifier and finalizer succeed, then remove the source worktree/branch through approved helpers. If close is gated or refused, leave the recorded source evidence inspectable or record the concrete keep reason in task state. This sequencing applies only to recorded source repositories/local evidence; docs-only or no-source tasks do not retain nonexistent worktrees.
+For source-changing Kanban tasks with recorded source/local-validation evidence, cleanup is intentionally after terminal verification/finalization: preserve the recorded source worktree and task-scratch source alias until the terminal verifier and finalizer succeed, then remove the source worktree/branch through approved helpers. If close is gated or refused, leave the recorded source evidence inspectable or record the concrete keep reason in task state. This sequencing applies only to recorded source repositories/local evidence, including repository docs changes. Genuinely no-source tasks do not retain nonexistent worktrees.

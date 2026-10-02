@@ -23,20 +23,19 @@ Read first — prompt-specific task-execution prereads:
 
 1. AGENTS.md
 2. {{taskStatePath}}/checklist.md
-3. {{taskStatePath}}/plan.md
-4. {{taskStatePath}}/trace.md
+3. {{taskStatePath}}/tech-spec.md when applicable; first verify whether the packet declares a spec or an exemption. Never guess existence or omit an explicitly required artifact.
+4. Latest relevant {{taskStatePath}}/trace.md delta
 5. {{taskStatePath}}/kanban.json
 6. .agents/skills/rh-task/SKILL.md
 7. .agents/skills/rh-task/task-state.md
 
-These canonical task files are the task truth. Kanban is only operational state and must stay aligned with reality. For repository docs, follow the active epic repos.md and repository entry router: read compact core plus behavior-triggered sections and verified source/test owners. Use bounded read-tool ranges for named headings; anchors do not automatically limit reads. Expand cross-cutting/uncertain scope conservatively. Preserve baseline skills, safety triggers and explicit existing task reads; investigate code/doc disagreements rather than dropping policy. Read helper refs such as .agents/skills/rh-task/task-lifecycle.md, .agents/skills/rh-gh-git/SKILL.md, or other skills only when that lifecycle, git/PR, close, or specialized subflow is invoked.
+Checklist + applicable tech-spec are the primary execution packet; open plan.md in that task folder for referenced rationale/constraints. Spec-absent legacy/exempt tasks use checklist/plan/trace. Explicit existing packet prerequisites remain binding. These canonical task files are task truth; Kanban is operational state and must align with reality. For repository docs, follow the active epic repos.md and repository entry router: read compact core plus behavior-triggered sections and verified source/test owners. Use bounded read-tool ranges for named headings; anchors do not automatically limit reads. Expand cross-cutting/uncertain scope conservatively. Preserve baseline skills, safety triggers and explicit existing task reads; investigate code/doc disagreements rather than dropping policy. Read helper refs such as .agents/skills/rh-task/task-lifecycle.md, .agents/skills/rh-gh-git/SKILL.md, or other skills only when that lifecycle, git/PR, close, or specialized subflow is invoked.
 
 If this run will code or refactor, explicitly read .agents/skills/clean-code/SKILL.md with the read tool before the first implementation edit. A genuinely docs-only, research-only, or bounded mechanical run does not require this read unless its scope grows into coding/refactoring.
 
 Run-contract execution notes:
 {{executionNotesBlock}}
 
-- Source shell context note: after source setup, one-repo tasks may use quoted `$PIVAN_SOURCE_WORKTREE`; when default source variables are unset, choose explicitly from indexed `PIVAN_SOURCE_REPO_<N>_WORKTREE` variables and state the repo per command.
 - Visual-smoke evidence is incomplete until the agent inspects/reads the captured screenshot/PNG and records a concise visual analysis in task state and the PR/terminal handoff: what visible UI state the screenshot shows, which changed behavior or adjacent surface it verifies, and why it passes or fails. A screenshot path, local file, or PR asset link alone is incomplete evidence; non-visual/docs-only tasks may record `Screenshot: not applicable — <reason>` plus stronger textual evidence, and capture failures still require helper diagnostics plus an explicit accepted fallback/blocker.
 
 When opening or updating the task PR, include this backlink section so GitHub → task navigation is reliable:
@@ -56,8 +55,8 @@ Terminalization:
 - Do not leave terminal states in Implementation and do not start another worker/session.
 - If a PR is open, first evaluate selected HITL gates and task/epic/repo safe-auto-merge policy; perform any allowed ordinary checked PR merge before terminal verifier close routing. An ordinary checked PR merge is not a protected-branch bypass/direct push.
 - For source-changing tasks with recorded source/local-validation evidence, keep the recorded source worktree and task-scratch source alias inspectable through terminal verifier/finalizer; do not delete it before close verification consumes it. After finalizer success, clean it up through approved helpers, or if a gate remains, record the concrete keep reason.
-- Record source checks with `task-evidence run` or truthful `task-evidence record`; record revision-bound release-note and inspected visual/nonvisual decisions with `task-delivery record`. No-source work requires an explicit scope/evidence rationale. Narrative, phase labels and worker outcomes cannot supply passing facts or approval.
-- Before publication, merge or close, use the structured `task-delivery assess` action with exact repository-bound PR JSON when applicable. The terminal verifier is read-only routing of the same close assessment:
+- For current compatible schema3/journal2 only, record source checks with `task-evidence run` or truthful `task-evidence record`; record revision-bound release-note and inspected visual/nonvisual decisions with `task-delivery record`. No-source work requires an explicit scope/evidence rationale. Narrative, phase labels and worker outcomes cannot supply passing facts or approval.
+- For current compatible schema3/journal2, before publication, merge or close use the structured `task-delivery assess` action with exact repository-bound PR JSON when applicable. The terminal verifier is read-only routing of the same close assessment:
   {{terminalVerifierCommand}}
 - RESULT close-eligible: run the normal authorized close ceremony when no explicit human gate remains. No prior succeeded worker, Done-evidence declaration or available native channel is required. `pivan-harness task-finalize` owns durable checklist Done/100 and Kanban Done/Complete; native notification and independently approved successor acceptance remain separate outcomes.
 - RESULT needs-operator, failed, or blocked: retain the structured failure/gate and record the exact next action. Checkpoint declarations preserve phase/condition and physical worker facts; never rewrite a failed check as passed or change phase solely to simulate continuation.
