@@ -997,13 +997,15 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         resumeKanbanSchedulerDispatcher({ task: task() }),
       ).unwrap();
 
-      expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledWith(
+      expect(piRpcStartSession).toHaveBeenCalledWith(
         "kanban-task-workflow-1-resume-2",
-        JSON.stringify({
-          type: "resume_session",
-          sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
-        }),
-        ["resume_session", "switch_session"],
+        undefined,
+        expect.objectContaining({ sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl" }),
+      );
+      expect(piRpcSendRawAndWaitForResponse).not.toHaveBeenCalledWith(
+        expect.any(String),
+        expect.stringContaining("resume_session"),
+        expect.anything(),
       );
       expect(piRpcSendInput).not.toHaveBeenCalled();
 
@@ -1096,27 +1098,28 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       },
     );
 
-    it("switches to the preserved session before sending only the minimal resume work input", async () => {
+    it("admits the exact preserved session before sending only the minimal resume work input", async () => {
       const store = createTestStore();
 
       await (store.dispatch as AppDispatch)(
         resumeKanbanSchedulerDispatcher({ task: task() }),
       ).unwrap();
 
-      expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledWith(
+      expect(piRpcStartSession).toHaveBeenCalledWith(
         "kanban-task-workflow-1-resume-2",
-        JSON.stringify({
-          type: "resume_session",
-          sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
-        }),
-        ["resume_session", "switch_session"],
+        undefined,
+        expect.objectContaining({ sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl" }),
+      );
+      expect(piRpcSendRawAndWaitForResponse).not.toHaveBeenCalledWith(
+        expect.any(String),
+        expect.stringContaining("resume_session"),
+        expect.anything(),
       );
       expect(piRpcSendInput).toHaveBeenCalledTimes(1);
       const [sessionId, message] = vi.mocked(piRpcSendInput).mock.calls[0];
       expect(sessionId).toBe("kanban-task-workflow-1-resume-2");
       expect(message).toBe("resume work");
-      const switchReadyCallOrder = vi.mocked(piRpcSendRawAndWaitForResponse).mock
-        .invocationCallOrder;
+      const switchReadyCallOrder = vi.mocked(piRpcStartSession).mock.invocationCallOrder;
       const inputCallOrder = vi.mocked(piRpcSendInput).mock.invocationCallOrder;
       expect(switchReadyCallOrder[0]).toBeLessThan(inputCallOrder[0]);
 
@@ -1129,24 +1132,25 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       ).toBe(true);
     });
 
-    it("waits for the preserved session switch readiness response before sending resume work", async () => {
+    it("waits for exact-file native startup readiness before sending resume work", async () => {
       const store = createTestStore();
       let markSwitchReady: () => void = () => {
-        throw new Error("switch readiness resolver was not initialized");
+        throw new Error("startup readiness resolver was not initialized");
       };
-      vi.mocked(piRpcSendRawAndWaitForResponse).mockImplementationOnce(
+      vi.mocked(piRpcStartSession).mockImplementationOnce(
         () =>
-          new Promise<void>((resolve) => {
-            markSwitchReady = resolve;
+          new Promise<number>((resolve) => {
+            markSwitchReady = () => resolve(12);
           }),
       );
 
       const dispatched = (store.dispatch as AppDispatch)(
         resumeKanbanSchedulerDispatcher({ task: task() }),
       ).unwrap();
-      await vi.waitFor(() => expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(piRpcStartSession).toHaveBeenCalledTimes(1));
 
       expect(piRpcSendInput).not.toHaveBeenCalled();
+      expect(piRpcLoadSessionActivity).not.toHaveBeenCalled();
       markSwitchReady();
       await dispatched;
 
