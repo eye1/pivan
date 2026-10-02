@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 from scripts.local_full_ci_applicability import FAST_STAGES, FINAL_STAGES
+from scripts.tests.controlled_tools import install_python_tool
 
 
 BASH_32 = subprocess.check_output(
@@ -136,8 +137,7 @@ class TestLocalCiToolchain(unittest.TestCase):
         for folder, names in ((self.bin, ("python3", "cargo", "rustup", "npm", "npx")),
                               (self.selected, ("cargo", "rustc", "rustdoc"))):
             for name in names:
-                self.executable(folder / name, '#!/bin/bash\nexec "$PROBE_PYTHON" "$0.py" "${0##*/}" "$@"\n')
-                (folder / (name + ".py")).write_text(DRIVER)
+                install_python_tool(folder / name, DRIVER, python_env="PROBE_PYTHON", shell="/bin/bash")
 
     def executable(self, path, content):
         path.write_text(content)
