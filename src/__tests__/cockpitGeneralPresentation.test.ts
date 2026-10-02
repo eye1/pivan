@@ -13,6 +13,13 @@ const result = (extra: Partial<Result> = {}): Result => ({
   content: "output",
   exactResultBytes: 4096,
   durationMs: 6000,
+  timing: {
+    basis: "frontend-observed-v1",
+    toolUseId: "call:/1",
+    argumentStartedAt: 3000,
+    executionStartedAt: 4000,
+    resultAt: 9000,
+  },
   isError: false,
   ts: 9000,
   ...extra,
@@ -24,6 +31,14 @@ const compact = (extra: Partial<Compact> = {}): Compact => ({
   title: "Result: retained",
   exactResultBytes: 4096,
   durationMs: 6000,
+  toolUseId: "call:/1",
+  timing: {
+    basis: "frontend-observed-v1",
+    toolUseId: "call:/1",
+    argumentStartedAt: 3000,
+    executionStartedAt: 4000,
+    resultAt: 9000,
+  },
   ts: 9000,
   ...extra,
 });
@@ -55,10 +70,16 @@ function expectRows(log: PiRpcActivityEntry[], size: object, duration = size) {
         id: `${prefix}tool-duration:${key}:9000`,
         durationMs: 6000,
         durationLabel: "6.0 s",
+        preparationMs: 1000,
+        preparationLabel: "1.0 s",
+        executionMs: 5000,
+        executionLabel: "5.0 s",
       },
     ],
     eligibleDurationCount: 1,
     belowThresholdDurationCount: 0,
+    unavailableRows: [],
+    unavailableDurationCount: 0,
   });
 }
 

@@ -101,6 +101,13 @@ describe("deriveLongestLastingToolCalls", () => {
         content: "",
         isError: false,
         readSize: { lines: 1, chars: 1, bytes: 1, label: "1 line" },
+        timing: {
+          basis: "frontend-observed-v1",
+          toolUseId: "read-slow",
+          argumentStartedAt: 500,
+          executionStartedAt: 1_000,
+          resultAt: 7_500,
+        },
         ts: 7_500,
       },
       {
@@ -116,6 +123,13 @@ describe("deriveLongestLastingToolCalls", () => {
         toolName: "bash",
         content: "failed",
         isError: true,
+        timing: {
+          basis: "frontend-observed-v1",
+          toolUseId: "failed-mid",
+          argumentStartedAt: 4_000,
+          executionStartedAt: 4_000,
+          resultAt: 10_200,
+        },
         ts: 10_200,
       },
       {
@@ -125,6 +139,13 @@ describe("deriveLongestLastingToolCalls", () => {
         content: "ok",
         isError: false,
         durationMs: 5_250,
+        timing: {
+          basis: "frontend-observed-v1",
+          toolUseId: "retained-fast",
+          argumentStartedAt: 1_750,
+          executionStartedAt: 2_000,
+          resultAt: 7_000,
+        },
         ts: 7_000,
       },
     ];
@@ -146,7 +167,7 @@ describe("deriveLongestLastingToolCalls", () => {
     );
   });
 
-  it("excludes missing and invalid durations silently and caps displayed rows at ten", () => {
+  it("excludes missing and invalid Total observations from ranking and caps ranked rows at ten", () => {
     const log: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
       type: "tool-result" as const,
       toolUseId: `tool-${index}`,
@@ -154,7 +175,14 @@ describe("deriveLongestLastingToolCalls", () => {
       content: "ok",
       isError: false,
       durationMs: 5_000 + index,
-      ts: index,
+      timing: {
+        basis: "frontend-observed-v1",
+        toolUseId: `tool-${index}`,
+        argumentStartedAt: 5_000,
+        executionStartedAt: 6_000,
+        resultAt: 10_000 + index,
+      },
+      ts: 10_000 + index,
     }));
     log.push(
       {
@@ -196,7 +224,14 @@ describe("deriveLongestLastingToolCalls", () => {
         content: "slow",
         isError: false,
         durationMs: 5000,
-        ts: 2,
+        timing: {
+          basis: "frontend-observed-v1",
+          toolUseId: "slow",
+          argumentStartedAt: 1,
+          executionStartedAt: 1,
+          resultAt: 5001,
+        },
+        ts: 5001,
       },
       { type: "tool-use", id: "fast", name: "read", input: { path: "/ws/fast.txt" }, ts: 3 },
       {
@@ -207,6 +242,13 @@ describe("deriveLongestLastingToolCalls", () => {
         content: "",
         isError: false,
         readSize: { lines: 1, chars: 1, bytes: 1, label: "1 line" },
+        timing: {
+          basis: "frontend-observed-v1",
+          toolUseId: "fast",
+          argumentStartedAt: 3,
+          executionStartedAt: 3,
+          resultAt: 4,
+        },
         ts: 4,
       },
       { type: "tool-use", id: "borderline", name: "write", input: {}, ts: 5 },
@@ -217,7 +259,14 @@ describe("deriveLongestLastingToolCalls", () => {
         content: "ok",
         isError: false,
         durationMs: 4999,
-        ts: 6,
+        timing: {
+          basis: "frontend-observed-v1",
+          toolUseId: "borderline",
+          argumentStartedAt: 5,
+          executionStartedAt: 5,
+          resultAt: 5004,
+        },
+        ts: 5004,
       },
     ];
 
@@ -258,7 +307,14 @@ describe("deriveLongestLastingToolCalls", () => {
       content: "slow output",
       isError: false,
       durationMs: 12_345,
-      ts: 2,
+      timing: {
+        basis: "frontend-observed-v1",
+        toolUseId: "old-slow",
+        argumentStartedAt: 1,
+        executionStartedAt: 2,
+        resultAt: 12_346,
+      },
+      ts: 12_346,
     };
     const filler: PiRpcActivityEntry[] = Array.from({ length: 220 }, (_, index) => ({
       type: "text" as const,
@@ -281,15 +337,22 @@ describe("deriveLongestLastingToolCalls", () => {
     expect(result.rows[0].inputSummary).not.toBe("shell command");
   });
 
-  it("keeps compacted tool-result duration metadata available for duration ranking", () => {
-    const olderLongest = {
-      type: "tool-result" as const,
+  it("keeps compacted tool-result observation metadata available for Total ranking", () => {
+    const olderLongest: PiRpcActivityEntry = {
+      type: "tool-result",
       toolUseId: "old-slow",
       toolName: "bash",
       content: "slow output",
       isError: false,
       durationMs: 12_345,
-      ts: 1,
+      timing: {
+        basis: "frontend-observed-v1",
+        toolUseId: "old-slow",
+        argumentStartedAt: 1,
+        executionStartedAt: 2,
+        resultAt: 12_346,
+      },
+      ts: 12_346,
     };
     const filler: PiRpcActivityEntry[] = Array.from({ length: 220 }, (_, index) => ({
       type: "text" as const,

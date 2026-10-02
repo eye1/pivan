@@ -351,6 +351,7 @@ export const piRpcSlice = createSlice({
           partialArgs: previewInput,
           ts: startedAt,
           startedAt,
+          timing: { basis: "frontend-observed-v1", toolUseId: id, argumentStartedAt: startedAt },
         });
       }
     },
@@ -430,14 +431,24 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid]) return;
       // Ignore tool events arriving after abort
       if (!state.sessions[sid].isRunning) return;
-      // Remove all streaming entries — full tool-use replaces them. Preserve the
-      // matching call's first pending timestamp across that representation change.
+      // Replace only this call's stream; other parallel calls keep their observations.
+      // The live pending start remains separate from execution timing.
       const slog = state.sessions[sid].activityLog;
       let startedAt: number | undefined;
+      let argumentStartedAt: number | undefined;
       for (let i = slog.length - 1; i >= 0; i--) {
         const entry = slog[i];
-        if (entry.type === "tool-call-streaming") {
-          if (entry.id === id) startedAt = entry.startedAt ?? entry.ts;
+        if (entry.type === "tool-call-streaming" && entry.id === id) {
+          startedAt = entry.startedAt ?? entry.ts;
+          argumentStartedAt = entry.timing?.argumentStartedAt;
+          slog.splice(i, 1);
+        } else if (
+          entry.type === "compact" &&
+          entry.originalType === "tool-call-streaming" &&
+          entry.toolUseId === id
+        ) {
+          argumentStartedAt = entry.timing?.argumentStartedAt;
+          startedAt = argumentStartedAt;
           slog.splice(i, 1);
         }
       }
@@ -449,6 +460,12 @@ export const piRpcSlice = createSlice({
         input,
         ts,
         startedAt: startedAt ?? ts,
+        timing: {
+          basis: "frontend-observed-v1",
+          toolUseId: id,
+          argumentStartedAt,
+          executionStartedAt: ts,
+        },
       });
     },
 
@@ -487,6 +504,23 @@ export const piRpcSlice = createSlice({
         (entry): entry is Extract<PiRpcActivityEntry, { type: "tool-use" }> =>
           entry.type === "tool-use" && entry.id === toolUseId,
       );
+      const timingStarts = session.activityLog.filter(
+        (entry) =>
+          (entry.type === "tool-use" && entry.id === toolUseId) ||
+          (entry.type === "compact" &&
+            entry.originalType === "tool-use" &&
+            entry.toolUseId === toolUseId),
+      );
+      const alreadyCompleted = session.activityLog.some(
+        (entry) =>
+          (entry.type === "tool-result" && entry.toolUseId === toolUseId) ||
+          (entry.type === "compact" &&
+            entry.originalType === "tool-result" &&
+            entry.toolUseId === toolUseId),
+      );
+      const observedStart = timingStarts.length === 1 && !alreadyCompleted ? timingStarts[0] : null;
+      const startTiming =
+        observedStart && "timing" in observedStart ? observedStart.timing : undefined;
       const resolvedToolName = toolName ?? matchingToolUse?.name;
       const resolvedFilePath = filePath ?? toolInputPath(matchingToolUse?.input);
       const omitReadContent = resolvedToolName === "read" && Boolean(resolvedFilePath) && !isError;
@@ -512,6 +546,14 @@ export const piRpcSlice = createSlice({
         ...(exactResultBytes !== null ? { exactResultBytes } : {}),
         ...(readSize ? { resultMeta: readSize.label, readSize } : {}),
         ...(durationMs !== null ? { durationMs } : {}),
+        timing: {
+          ...(startTiming?.basis === "frontend-observed-v1" && startTiming.toolUseId === toolUseId
+            ? startTiming
+            : {}),
+          basis: "frontend-observed-v1",
+          toolUseId,
+          resultAt: completionTs,
+        },
       });
     },
 

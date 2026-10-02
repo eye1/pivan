@@ -6,6 +6,7 @@ import {
 } from "../../../shared/aiSessionContext";
 import { isReadEquivalentTool } from "../../../shared/pi";
 import { toolKeyFromCompact } from "../../../shared/piToolIdentity";
+import { deriveToolTiming } from "../../../shared/toolTiming";
 
 export function sortContextLoadsByReadSize(
   loads: Readonly<AiSessionContext["contextLoads"]>,
@@ -54,16 +55,27 @@ export interface LargestToolResultsModel {
   belowThresholdExactResultCount: number;
 }
 
-interface LongestToolCallDurationRow extends ToolResultPresentation {
+interface ToolCallTimingRow extends ToolResultPresentation {
   id: string;
-  durationMs: number;
+  /** Trustworthy Total, never an unqualified legacy duration. */
+  durationMs: number | null;
   durationLabel: string;
+  preparationMs: number | null;
+  preparationLabel: string;
+  executionMs: number | null;
+  executionLabel: string;
+}
+
+interface LongestToolCallDurationRow extends ToolCallTimingRow {
+  durationMs: number;
 }
 
 export interface LongestToolCallDurationsModel {
   rows: LongestToolCallDurationRow[];
+  unavailableRows: ToolCallTimingRow[];
   eligibleDurationCount: number;
   belowThresholdDurationCount: number;
+  unavailableDurationCount: number;
 }
 
 export interface LargestFileReadRow {
@@ -92,7 +104,6 @@ interface ToolUseSnapshot {
   input: unknown;
   path: string | null;
   ts: number;
-  startedAt?: number;
   inputSummary?: string;
   inputDetail?: string;
 }
@@ -113,12 +124,6 @@ function formatBytes(bytes: number): string {
 
 function validExactBytes(bytes?: number | null): number | null {
   return typeof bytes === "number" && Number.isFinite(bytes) && bytes >= 0 ? bytes : null;
-}
-
-function validDurationMs(durationMs?: number | null): number | null {
-  return typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs >= 0
-    ? durationMs
-    : null;
 }
 
 function formatDuration(durationMs: number): string {
@@ -326,8 +331,6 @@ function* correlateToolResults(activityLog: PiRpcActivityEntry[]): Generator<Cor
         input: entry.input,
         path: toolInputPath(entry.input),
         ts: entry.ts,
-        // Duration policy uses startedAt; size policies retain the event timestamp.
-        startedAt: entry.startedAt,
       });
     } else if (entry.type === "compact" && entry.originalType === "tool-use") {
       recordCompactToolUse(toolUses, entry);
@@ -457,40 +460,35 @@ function rowFromToolResult(
   };
 }
 
-function rowFromDurationResult(
-  entry: Extract<PiRpcActivityEntry, { type: "tool-result" }>,
+function rowFromTimingResult(
+  entry: Extract<PiRpcActivityEntry, { type: "tool-result" | "compact" }>,
   toolUse: ToolUseSnapshot | null,
-): LongestToolCallDurationRow | null {
-  const retainedDurationMs = validDurationMs(entry.durationMs);
-  const startTs = validDurationMs(toolUse?.startedAt ?? toolUse?.ts);
-  const computedDurationMs =
-    retainedDurationMs === null && startTs !== null && entry.ts >= startTs
-      ? entry.ts - startTs
+): ToolCallTimingRow {
+  const hydrated =
+    entry.type === "compact" && entry.hydratedEntry?.type === "tool-result"
+      ? entry.hydratedEntry
       : null;
-  const durationMs = retainedDurationMs ?? validDurationMs(computedDurationMs);
-  if (durationMs === null) return null;
-  const name = entry.toolName ?? toolUse?.name ?? "tool";
+  const toolUseId = entry.toolUseId ?? hydrated?.toolUseId ?? "";
+  // Retained frontend facts win over raw-history hydration; foreign hydration never supplies timing.
+  const timing = entry.timing ?? (hydrated?.toolUseId === toolUseId ? hydrated?.timing : undefined);
+  const { preparationMs, executionMs, totalMs } = deriveToolTiming(timing, toolUseId, entry.ts);
+  const name =
+    entry.type === "tool-result"
+      ? (entry.toolName ?? toolUse?.name ?? "tool")
+      : (hydrated?.toolName ?? toolUse?.name ?? compactToolName(entry));
+  const label = (ms: number | null) => (ms === null ? "Unavailable" : formatDuration(ms));
   return {
     ...toolResultPresentation(entry, toolUse, name),
-    id: `tool-duration:${entry.toolUseId}:${entry.ts}`,
-    durationMs,
-    durationLabel: formatDuration(durationMs),
-  };
-}
-
-function rowFromCompactDurationResult(
-  entry: Extract<PiRpcActivityEntry, { type: "compact" }>,
-  toolUse: ToolUseSnapshot | null,
-): LongestToolCallDurationRow | null {
-  const hydrated = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
-  const durationMs = validDurationMs(entry.durationMs) ?? validDurationMs(hydrated?.durationMs);
-  if (durationMs === null) return null;
-  const name = hydrated?.toolName ?? toolUse?.name ?? compactToolName(entry);
-  return {
-    ...toolResultPresentation(entry, toolUse, name),
-    id: `compact-tool-duration:${entry.id}:${entry.ts}`,
-    durationMs,
-    durationLabel: formatDuration(durationMs),
+    id:
+      entry.type === "compact"
+        ? `compact-tool-duration:${entry.id}:${entry.ts}`
+        : `tool-duration:${entry.toolUseId}:${entry.ts}`,
+    durationMs: totalMs,
+    durationLabel: label(totalMs),
+    preparationMs,
+    preparationLabel: label(preparationMs),
+    executionMs,
+    executionLabel: label(executionMs),
   };
 }
 
@@ -550,18 +548,12 @@ export function deriveLongestLastingToolCalls(
   limit = 10,
 ): LongestToolCallDurationsModel {
   const rows: LongestToolCallDurationRow[] = [];
+  const unavailableRows: ToolCallTimingRow[] = [];
 
   for (const { entry, toolUse } of correlateToolResults(activityLog)) {
-    if (entry.type === "tool-result") {
-      const row = rowFromDurationResult(entry, toolUse);
-      if (row) rows.push(row);
-      continue;
-    }
-
-    if (entry.type === "compact") {
-      const row = rowFromCompactDurationResult(entry, toolUse);
-      if (row) rows.push(row);
-    }
+    const row = rowFromTimingResult(entry, toolUse);
+    if (row.durationMs === null) unavailableRows.push(row);
+    else rows.push({ ...row, durationMs: row.durationMs });
   }
 
   rows.sort(
@@ -575,6 +567,8 @@ export function deriveLongestLastingToolCalls(
     rows: thresholdQualifying.slice(0, limit),
     eligibleDurationCount: rows.length,
     belowThresholdDurationCount: rows.length - thresholdQualifying.length,
+    unavailableRows: unavailableRows.reverse().slice(0, limit),
+    unavailableDurationCount: unavailableRows.length,
   };
 }
 
