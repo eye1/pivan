@@ -77,6 +77,31 @@ single pin; hooks do not mirror it. User commands retain their existing UI inten
 transport/error behavior, including compact hydration's existing no-reference no-op.
 Session dock mounting remains stable across Cockpit tab switches.
 
+## Completed tool timing (T1119)
+
+General's existing longest-call widget ranks only trustworthy **Total** intervals
+(Preparation + Execution), with the same top-10 and 5s Total threshold. Execution
+is the main badge; Preparation and Total remain visible on the row. Completed calls
+with unavailable Total are counted separately, excluded from ranking, and shown in
+a bounded recent unranked list with any individually trustworthy phase preserved.
+The wrench evidence packet uses the same model and explicitly labels all bases.
+
+`shared/toolTiming.ts` derives intervals from optional `frontend-observed-v1`
+observations retained on each exact call's result. Preparation starts at the first
+observed argument-streaming event, not earlier AI thinking. Execution is the
+frontend-observed tool-use-start to result-arrival interval, **not CPU time** or
+exact subprocess instrumentation. Finite, nonnegative, matching and chronological
+facts are required. Missing streaming does not establish zero Preparation; explicit
+coincident observations can. Legacy `durationMs` alone supplies neither phases nor
+trustworthy Total, and history is never rewritten or guessed from adjacent calls.
+
+The session reducer keeps the live pending `startedAt` independently. Parallel
+calls retain their own argument streams across another call's start. Bounded facts
+survive activity compaction and remain authoritative over raw-history hydration;
+releasing hydrated bodies does not release timing evidence. Duplicate execution
+starts or reused completed identities do not supply a start to another result.
+No native timing protocol, persisted ticking counter or phase sort selector is added.
+
 ## Protected evidence boundaries
 
 - Baseline on `20da3996`: seven required suites, 149 tests, passed before edits.

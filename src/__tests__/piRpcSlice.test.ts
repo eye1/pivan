@@ -387,7 +387,7 @@ describe("piRpcSlice — toolUseStarted", () => {
     dateNow.mockRestore();
   });
 
-  it("removes all streaming entries across tool IDs", () => {
+  it("replaces only the matching stream and preserves parallel call observations", () => {
     let state = withSession({ s1: { ...emptySession(), isRunning: true } });
     state = reduce(state, toolCallUpdate({ sessionId: "s1", id: "t1", name: "bash", input: "{}" }));
     state = reduce(
@@ -398,10 +398,10 @@ describe("piRpcSlice — toolUseStarted", () => {
       state,
       toolUseStarted({ sessionId: "s1", id: "t2", name: "write", input: { path: "/f.txt" } }),
     );
-    // All streaming entries removed, only the tool-use remains
     const log = state.sessions["s1"].activityLog;
-    expect(log).toHaveLength(1);
-    expect(log[0].type).toBe("tool-use");
+    expect(log).toHaveLength(2);
+    expect(log[0]).toMatchObject({ type: "tool-call-streaming", id: "t1" });
+    expect(log[1]).toMatchObject({ type: "tool-use", id: "t2" });
   });
 
   it("ignores when session is not running (abort during streaming)", () => {

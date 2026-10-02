@@ -59,8 +59,8 @@ function models(log: PiRpcActivityEntry[]) {
   };
 }
 
-// These complete public-output snapshots were recorded before extraction. They
-// protect correlation without exposing the private walker or retaining an oracle.
+// Complete public-output snapshots protect chronological input/size correlation.
+// Legacy timing fixtures intentionally have Unavailable phases/Total (T1119).
 describe("General correlation compatibility", () => {
   const cases: { name: string; log: PiRpcActivityEntry[] }[] = [
     {
@@ -148,11 +148,13 @@ describe("General correlation compatibility", () => {
   it("does not retain correlation across invocations or retroactively mutate prior rows", () => {
     const log = [use(), result()];
     const first = models(log);
-    expect(first.durations.rows[0].durationMs).toBe(9_000);
+    expect(first.durations.rows).toEqual([]);
+    expect(first.durations.unavailableRows[0].durationLabel).toBe("Unavailable");
     expect(first.results.rows[0].input).toEqual({ command: "full command" });
     models([use({ input: { command: "replacement" } })]);
     expect(models(log)).toEqual(first);
     expect(models([result()]).durations.rows).toEqual([]);
+    expect(models([result()]).durations.unavailableDurationCount).toBe(1);
     expect(models([result()]).results.rows[0].input).toBeUndefined();
   });
 });
