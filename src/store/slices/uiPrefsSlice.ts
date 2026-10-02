@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { SidebarView } from "../../types";
+import type { SidebarView, WorkspaceSummary } from "../../types";
 import type { WorkspaceAutoSyncPreference } from "../../shared/workspaceAutoSync";
 import type { DefaultPiModel } from "../../shared/piModel";
 import type { DefaultPiThinkingLevel } from "../../shared/piThinkingLevel";
@@ -8,7 +8,6 @@ import {
   setPivanStorageItem,
   removePivanStorageItem,
 } from "../../lib/pivanStorage";
-import { workspaceLoaded, summaryRefreshed } from "../../features/workspace/state/workspaceSlice";
 import {
   decodePreference,
   decodeKanbanStayPreferences,
@@ -116,6 +115,19 @@ interface UiPrefsState {
   newSessionEpic: NewSessionEpicPreference | null;
   /** App-wide persisted preference; each creation session captures its own consent. */
   guidedCreateAutostart: boolean;
+}
+
+function clearMismatchedNewSessionEpic(
+  state: UiPrefsState,
+  action: PayloadAction<WorkspaceSummary>,
+) {
+  // Authoritative root facts, including initial hydration, own invalidation.
+  // Loading/no summary and same-root catalog refresh never delete the default.
+  const root = action.payload.root;
+  if (root && state.newSessionEpic && state.newSessionEpic.workspaceRoot !== root) {
+    state.newSessionEpic = null;
+    removePivanStorageItem(NEW_SESSION_EPIC_KEY);
+  }
 }
 
 function loadPref<T>(key: string, fallback: T): T {
@@ -353,21 +365,9 @@ export const uiPrefsSlice = createSlice({
     builder.addCase("selection/taskOpened", (state) => {
       state.sidebarView = "tasks";
     });
-    builder.addMatcher(
-      (
-        action,
-      ): action is ReturnType<typeof workspaceLoaded> | ReturnType<typeof summaryRefreshed> =>
-        workspaceLoaded.match(action) || summaryRefreshed.match(action),
-      (state, action) => {
-        // Authoritative root facts, including initial hydration, own invalidation.
-        // Loading/no summary and same-root catalog refresh never delete the default.
-        const root = action.payload.root;
-        if (root && state.newSessionEpic && state.newSessionEpic.workspaceRoot !== root) {
-          state.newSessionEpic = null;
-          removePivanStorageItem(NEW_SESSION_EPIC_KEY);
-        }
-      },
-    );
+    // React to public fact names without importing a feature into the shared preference owner.
+    builder.addCase("workspace/workspaceLoaded", clearMismatchedNewSessionEpic);
+    builder.addCase("workspace/summaryRefreshed", clearMismatchedNewSessionEpic);
   },
 });
 
