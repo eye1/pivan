@@ -140,7 +140,8 @@ describe("inert task deadline compatibility", () => {
       );
       expect(recovery).toContain("every subsequent continuation");
       expect(recovery).toContain("legacy saved budgets remain binding");
-      expect(recovery).toContain("v1 keeps hard defaults");
+      expect(recovery).toContain("older worker keeps its installed profile and saved gates");
+      expect(recovery).not.toContain("Use a compatible verified checker");
       expect(recoveryLine(prompt)).toContain("Interrupted checks are incomplete");
       expect(recovery).toContain("interruption truth");
       expect(recovery).toContain("no credible bounded next action, genuinely stuck work");
