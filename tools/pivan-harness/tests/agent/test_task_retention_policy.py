@@ -43,6 +43,31 @@ def test_unknown_history_grace_survives_restart(text):
     assert changed["state"] == "retained"
 
 
+@pytest.mark.parametrize("text,lane", [(DONE, "Done"), (CANCELLED, "Cancelled")])
+@pytest.mark.parametrize("offset,eligible", [
+    (timedelta(hours=24, microseconds=-1), False),
+    (timedelta(hours=24), True),
+    (timedelta(days=3), True),
+])
+def test_worktree_24h_boundary_is_independent_of_scratch(text, lane, offset, eligible):
+    decision, _ = policy.plan_clock(text, metadata(NOW, lane), "revision", None, NOW + offset)
+    assert decision["worktreeEligible"] is eligible
+    assert decision["worktreeEligibleAt"] == policy.iso(NOW + timedelta(hours=24))
+    assert decision["state"] == "retained"  # Scratch still uses seven days.
+
+
+@pytest.mark.parametrize("text", [DONE, CANCELLED])
+def test_worktree_historical_grace_restart_and_reclose(text):
+    first, record = policy.plan_clock(text, None, "a", None, NOW)
+    assert first["worktreeEligibleAt"] == policy.iso(NOW + timedelta(hours=24))
+    resumed, record = policy.plan_clock(text, None, "a", record, NOW + timedelta(hours=24))
+    assert resumed["worktreeEligible"]
+    _, reopened = policy.plan_clock("## Status: 🟡 In progress\n", None, "b", record, NOW + timedelta(hours=25))
+    reclosed, _ = policy.plan_clock(text, None, "c", reopened, NOW + timedelta(hours=26))
+    assert not reclosed["worktreeEligible"]
+    assert reclosed["worktreeEligibleAt"] == policy.iso(NOW + timedelta(hours=50))
+
+
 def test_nonterminal_invalidates_clock():
     _, old = policy.plan_clock(DONE, None, "a", None, NOW)
     result, record = policy.plan_clock("## Status: 🟡 In progress\n", None, "b", old, NOW)
