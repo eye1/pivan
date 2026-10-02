@@ -170,11 +170,11 @@ def test_exact_pr_source_and_safety_matrix(fixture, change, code):
 def test_facts_refuse_foreign_source_and_cannot_be_consent(fixture):
     folder, repo, _ = fixture
     qualify(fixture)
-    facts = json.loads((folder / "delivery-facts.json").read_text())
+    facts = json.loads((folder / "state" / "delivery-facts.json").read_text())
     facts.pop("version")
     facts.pop("taskIdentity")
     facts["repositories"]["fixture"]["revision"] = "a" * 40
-    before = (folder / "delivery-facts.json").read_bytes()
+    before = (folder / "state" / "delivery-facts.json").read_bytes()
     with pytest.raises(ValueError, match="revision"):
         record_facts(folder, facts)
-    assert (folder / "delivery-facts.json").read_bytes() == before
+    assert (folder / "state" / "delivery-facts.json").read_bytes() == before

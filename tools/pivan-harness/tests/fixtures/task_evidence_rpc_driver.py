@@ -276,7 +276,7 @@ def finish_source_delivery(root,task,source,cli):
     assert 'RESULT: safe-to-continue' in pending.stdout and second_url in pending.stdout
     refused=cli('task-finalize',str(task),'--close-authorized','--pr-json',str(proof),required=False)
     assert refused.returncode != 0 and 'missing-pr-proof' in refused.stdout
-    assert (task/'checklist.md').read_bytes()==checklist_before and not (task/'close-operation.json').exists()
+    assert (task/'checklist.md').read_bytes()==checklist_before and not (task/'state'/'close-operation.json').exists()
     first=json.loads(proof.read_text())
     second={**first,'number':8,'url':second_url}
     data=json.loads((task/'kanban.json').read_text())
@@ -306,8 +306,8 @@ def finish_source_delivery(root,task,source,cli):
     assert failure in json.loads((task/'kanban.json').read_text())['localValidation']['observations']
     (scratch/'source-worktrees/fixture').unlink()
     for log in scratch.glob('evidence-*.log'): log.unlink()
-    (task/'delivery-facts.json').unlink()
-    before={name:(task/name).read_bytes() for name in ('checklist.md','kanban.json','close-operation.json','closure.json')}
+    (task/'state'/'delivery-facts.json').unlink()
+    before={name:(task/name).read_bytes() for name in ('checklist.md','kanban.json','state/close-operation.json','state/closure.json')}
     assert 'Closure: closed' in cli('task-finalize',str(task),'--close-authorized').stdout
     assert 'RESULT: close-eligible' in cli('kanban-terminal-state',str(task)).stdout
     assert before=={name:(task/name).read_bytes() for name in before}

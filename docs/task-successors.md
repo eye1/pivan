@@ -119,6 +119,10 @@ No notification limitation requests another task Start or a redo of close.
 Dry-run reports `Closure: dry-run` and publishes no proof. Task-bound durable
 `closure.json` (256 KiB) and `close-operation.json` (4 MiB) are separate from the
 small channel-bound close-tail receipt and never fabricate physical worker success.
+New task record sets live under `state/`; legacy root-only sets retain their layout.
+Native completion shares the conservative layout resolver and rejects mixed or
+interrupted migration state. Original channel/inode/consent requirements are
+unchanged; see [storage and adoption](task-delivery.md#lifecycle-record-storage-and-explicit-adoption).
 
 Only the original successful tail can immutably retain `start-close-tail.json`
 or legacy `successor-close-tail.json` in its app-owned session channel. The exact

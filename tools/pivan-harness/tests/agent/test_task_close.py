@@ -38,6 +38,8 @@ def test_normal_close_needs_no_succeeded_declaration_or_notification_channel(clo
     assert result.acknowledgment == "not-applicable"
     assert not (task / ".lock").exists()
     assert task_close.completed(task)["closure"] == "closed"
+    assert all((task / "state" / name).is_file() for name in ("delivery-facts.json", "close-operation.json", "closure.json"))
+    assert not any((task / name).exists() for name in ("delivery-facts.json", "close-operation.json", "closure.json"))
     assert json.loads((task / "kanban.json").read_text())["scheduler"] == before
     assert "## Status: ✅ Done" in (task / "checklist.md").read_text()
     assert "✅ Done" in (task.parent / "INDEX.md").read_text()
@@ -55,7 +57,7 @@ def test_invalidated_channel_does_not_prevent_close_or_mint_launch(close_task, m
 
 def test_completed_close_is_read_only_after_evidence_cleanup(close_task, monkeypatch):
     assert finalize(close_task).closure == "closed"
-    (close_task / "delivery-facts.json").unlink()
+    (close_task / "state" / "delivery-facts.json").unlink()
     before = {p.name: p.read_bytes() for p in close_task.iterdir() if p.is_file()}
     def forbidden(*args, **kwargs):
         pytest.fail("Repeated close must not rerun evidence, sync, notification or effects")

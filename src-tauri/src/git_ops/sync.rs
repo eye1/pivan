@@ -157,6 +157,60 @@ impl GitMutation for NativeSync {
             &["commit".to_string(), "-m".to_string(), message.to_string()],
         )
     }
+    fn commit_snapshot(&self, root: &Path, paths: &[String], message: &str) -> Result<(), String> {
+        use crate::task_resource_fence::lifecycle;
+        use pivan_application::git_sync::execution::status_line_path;
+        use pivan_domain::git_sync::{is_lifecycle_record_path, is_operational_state_path};
+        let mut tasks = std::collections::BTreeSet::new();
+        for path in paths {
+            let parts: Vec<_> = path.split('/').collect();
+            if parts.len() >= 4
+                && parts[0] == "epics"
+                && parts[1].starts_with('E')
+                && parts[2].starts_with('T')
+            {
+                let task = root.join(parts[..3].join("/"));
+                if task.exists() {
+                    if task.canonicalize().map_err(|error| error.to_string())? != task {
+                        return Err("Redirected lifecycle task; sync refused".into());
+                    }
+                    tasks.insert(task);
+                }
+            }
+        }
+        // Keep directory leases alive through validation, staging and commit.
+        let mut leases = Vec::new();
+        for task in &tasks {
+            leases.push(lifecycle::lease(task)?);
+            lifecycle::validate_snapshot(task)?;
+        }
+        let mut selected = paths
+            .iter()
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>();
+        // A watcher can observe just the final receipt. Include exact dirty
+        // canonical companions so that no closed receipt is published alone.
+        for path in workspace_status_lines(root)?
+            .iter()
+            .filter_map(|line| status_line_path(line))
+        {
+            let parts: Vec<_> = path.split('/').collect();
+            if parts.len() >= 4
+                && tasks.contains(&root.join(parts[..3].join("/")))
+                && is_operational_state_path(&path)
+                && (is_lifecycle_record_path(&path)
+                    || matches!(parts[3], "checklist.md" | "kanban.json"))
+            {
+                selected.insert(path);
+            }
+        }
+        let selected: Vec<_> = selected.into_iter().collect();
+        git_add_paths(root, &selected)?;
+        if has_staged_changes_for_paths(root, &selected)? {
+            <Self as manual::ManualCommit>::commit_selected(self, root, &selected, message)?;
+        }
+        Ok(())
+    }
     fn head_revision(&self, root: &Path) -> Result<String, String> {
         run_git(root, ["rev-parse", "HEAD"])
     }

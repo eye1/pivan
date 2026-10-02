@@ -8,6 +8,7 @@ from pathlib import Path
 
 from task_delivery import assess, identity
 from task_state_io import atomic_text, task_writer, read_task_metadata
+from lifecycle_records import record_path
 
 OPERATION = "close-operation.json"
 RECEIPT = "closure.json"
@@ -25,14 +26,14 @@ def encoded(value):
 
 def read_record(task, name, limit=LIMIT):
     from task_completion import load
-    value = load("task-successor").read_record(task / name, limit=limit, category="task close record")
+    value = load("task-successor").read_record(record_path(task, name), limit=limit, category="task close record")
     if value.get("version") != 1 or value.get("taskIdentity") != identity(task):
         raise ValueError("Task close record identity/version mismatch")
     return value
 
 
 def completed(task):
-    if not (task / RECEIPT).exists():
+    if not record_path(task, RECEIPT).exists():
         return None
     receipt = read_record(task, RECEIPT, DELIVERY_LIMIT)
     if receipt.get("closure") != "closed":
@@ -68,7 +69,7 @@ def prepare(ctx, effects, metadata, metadata_text, checklist, assessment, owner)
         raise ValueError("Closed task metadata would exceed 1 MiB; no effects applied")
     if len(encoded(assessment).encode()) + 4096 > DELIVERY_LIMIT:
         raise ValueError("Accepted delivery summary would exceed 256 KiB; no effects applied")
-    facts = (task / "delivery-facts.json").read_text()
+    facts = record_path(task, "delivery-facts.json").read_text()
     accepted = {"assessment": assessment, "factsDigest": digest(facts), "checklistDigest": digest(checklist), "metadataDigest": digest(encoded(metadata))}
     operation_id = digest(identity(task) + encoded(accepted))
     operation = {"version": 1, "taskIdentity": identity(task), "id": operation_id, "owner": owner,
@@ -146,7 +147,7 @@ def close(ctx, effects, result, *, owner, pr_items, dry_run=False):
             result.outcome, result.closure = "blocked", "refused"
             return result
         metadata, metadata_text = read_task_metadata(task, current_writer=True)
-        operation = read_record(task, OPERATION) if (task / OPERATION).exists() else None
+        operation = read_record(task, OPERATION) if record_path(task, OPERATION).exists() else None
         resuming = operation is not None
         if operation is None:
             answer = assess(metadata, task, "close", pr_items=pr_items)
@@ -160,7 +161,7 @@ def close(ctx, effects, result, *, owner, pr_items, dry_run=False):
                 result.outcome, result.closure = "finalized", "dry-run"
                 result.next_action = "Dry run; no durable effects or notification."
                 return result
-            atomic_text(task / OPERATION, encoded(operation))
+            atomic_text(record_path(task, OPERATION, create=True), encoded(operation))
         elif dry_run:
             result.outcome, result.closure = "blocked", "incomplete"
             result.next_action = "Retained close is incomplete; inspect then retry ordinary authorized finalization."
@@ -174,7 +175,7 @@ def close(ctx, effects, result, *, owner, pr_items, dry_run=False):
                 result.blockers.extend(r["code"] + ": " + r["message"] for r in answer["reasons"])
                 result.next_action = "Interrupted close retains current delivery gates; no further effects applied."
                 return result
-        if digest((task / "delivery-facts.json").read_text()) != operation["accepted"]["factsDigest"]:
+        if digest(record_path(task, "delivery-facts.json").read_text()) != operation["accepted"]["factsDigest"]:
             raise ValueError("Accepted delivery facts changed during close")
         # Refuse conflicting edits before making any further deterministic effect.
         for path, before, after in ((ctx.checklist_path, "originalChecklistDigest", "checklistDigest"),
@@ -195,17 +196,17 @@ def close(ctx, effects, result, *, owner, pr_items, dry_run=False):
                     result.next_action = "Fix deterministic close tail; lock retained. Retry same authorized finalizer."
                     return result
                 operation["effects"].append(stage)
-                atomic_text(task / OPERATION, encoded(operation))
+                atomic_text(record_path(task, OPERATION), encoded(operation))
         receipt = {"version": 1, "taskIdentity": operation["taskIdentity"], "operationId": operation["id"],
                    "closure": "incomplete", "closedAt": operation["createdAt"],
                    "evidenceDigest": digest(encoded(operation["accepted"])), "delivery": operation["accepted"]["assessment"]}
-        atomic_text(task / RECEIPT, encoded(receipt))
+        atomic_text(record_path(task, RECEIPT), encoded(receipt))
         operation["state"] = "completed"
-        atomic_text(task / OPERATION, encoded(operation))
+        atomic_text(record_path(task, OPERATION), encoded(operation))
         receipt["closure"] = "closed"
         # Both records and canonical effects are durable before releasing the
         # operational lock. If unlink fails, committed replay finishes only it.
-        atomic_text(task / RECEIPT, encoded(receipt))
+        atomic_text(record_path(task, RECEIPT), encoded(receipt))
         result = finish_committed_tail(ctx, effects, result, owner)
         if result.cleanup == "complete":
             result.next_action = "Durable close complete; native notification/acceptance remains independent."
