@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "backgroundThrottling": "disabled",
         "devtools": false,
         "title": "Pivan",
         "width": 1440,
@@ -37,8 +38,6 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": [
-      "bundled-pi-cli"
-    ]
+    "resources": ["bundled-pi-cli"]
   }
 }

@@ -139,6 +139,7 @@ impl Fixture {
             state: state.0.clone(),
             numeric_id: 1,
             workspace_root: self.workspace.clone(),
+            ownership: None,
         };
         let lease = crate::task_resource_fence::admit(&self.workspace).unwrap();
         startup.launch(

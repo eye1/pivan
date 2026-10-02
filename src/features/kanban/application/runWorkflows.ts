@@ -462,12 +462,14 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       facts.connecting(rpcSessionId);
       launchAttempted = true;
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
+        sessionPath,
         sessionContext: buildTaskPiRpcShellContext(task),
       });
       const history = await piRpcLoadSessionActivity(sessionPath);
       const autoPromptDecision = deriveKanbanResumeAutoPromptDecision(history.entries);
       facts.history(rpcSessionId, history.entries);
-      await sessions.resumeSession(rpcSessionId, sessionPath);
+      // Native startup opened the exact file after ownership admission. Do not switch again:
+      // identity-changing RPC would invalidate the newly provisioned native Resume authority.
       let sessionName = await sessions.readSessionName(rpcSessionId);
       if (!sessionName) {
         sessionName = `Pi ${cockpitSessionId}`;
