@@ -134,7 +134,10 @@ def execute(root, requested, *, expected=None, app_pid=None, parent_stream=None)
                     raise ValueError('Worktree ownership/task changed immediately before removal; Recheck')
                 # Include new tasks/aliases that appeared during slow Git/live-use
                 # proof, also for receipt-backed ownership (not just legacy).
-                worktrees.shared_reference(root, task, resource, retention.canonical_tasks(root), manual=True)
+                references = worktrees.shared_reference(
+                    root, task, resource, retention.canonical_tasks(root), manual=True)
+                if references != proof['references']:
+                    raise ValueError('Worktree reference evidence changed immediately before removal; Recheck')
                 verify_admission(root, root_fd)
                 verify_maintenance(root, directory)
             try:
