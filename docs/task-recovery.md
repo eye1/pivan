@@ -71,8 +71,17 @@ permission merely by being readable.
 
 ## Worker, close and notification boundaries
 
-Repair/checkpointing is ordinary authorized work. A failed check does not require
-operator continuation, a new worker or cosmetic phase repair. Actual operator
+Repair/checkpointing is ordinary authorized work. The agent interprets logs and
+owns bounded repair judgment within task authority, recording concise rationale in
+normal task state. No separate retry-permission ledger or checker verdict is needed.
+An interrupted check is incomplete without invented named failure identities;
+existing script evidence retains truthful outcomes and source/task/actor binding.
+Failed/incomplete/stale or missing applicable evidence still blocks delivery, and
+focused green never replaces required final validation or independent smoke.
+Explicit task limits, Stop/Pause, human gates and owned cleanup remain binding.
+Retained old ledgers/logs need no conversion or deletion; actually in-flight older
+workers retain their installed-profile restrictions until supported adoption.
+A failed check does not require operator continuation, a new worker or cosmetic phase repair. Actual operator
 resolution uses [task-continue](task-continuation.md), with original native message
 provenance and exact live ownership; it does not clear independent selected gates.
 Only disconnected unfinished work uses ordinary Resume.

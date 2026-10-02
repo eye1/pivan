@@ -91,13 +91,12 @@ describe("validation command documentation", () => {
     expect(workflow).toContain(
       "3 corrective attempts or 3600 seconds are advisory reassessment checkpoints",
     );
-    expect(workflow).toContain("Legacy `schemaVersion: 1` retains its implicit 3/3600 hard limits");
-    expect(workflow).toContain("Remaining capacity is `null`");
+    expect(workflow).toContain("An actually in-flight older worker retains its installed profile");
     expect(workflow).toContain("do not shrink a progressing command");
     expect(workflow).not.toContain("cap the next invocation by the episode's remaining seconds");
     expect(workflow).toContain("no progress");
     expect(workflow).toContain("VITEST_MAX_WORKERS=2 npm run ci:local-full");
-    expect(workflow).toContain("read-only record checker");
+    expect(workflow).toContain("The agent owns bounded repair judgment");
     expect(workflow).toContain("Never skip/quarantine tests");
     const scaffold = readFileSync(
       "src-tauri/workspace-scaffold/.agents/skills/rh-task/SKILL.md",
@@ -114,6 +113,14 @@ describe("validation command documentation", () => {
       expect(text).not.toMatch(/at most 3 corrective attempts/i);
       expect(text).toContain("finite");
       expect(text).toContain("another member's work");
+      expect(text).toContain(
+        "There is no retry-permission ledger, failure-set elimination rule or checker verdict",
+      );
+      expect(text).not.toContain("local_validation_recovery.py");
+      expect(text).not.toContain("recovery-guard.sh");
+      expect(text).not.toContain("recovery.json");
+      expect(text).not.toContain("unchanged fingerprint/condition");
+      expect(text).not.toContain("reassessment receipts bound");
       expect(text).toContain("necessary localized source/test/fixture");
       expect(text).toContain("narrower");
       expect(text).not.toMatch(/Stop on repeated, ambiguous/);

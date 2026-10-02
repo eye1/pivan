@@ -137,7 +137,11 @@ describe("workspace dispatcher contracts", () => {
       "3 corrective attempts or 3600 seconds are advisory reassessment checkpoints",
       "Explicit hard limits",
       "legacy saved budgets remain binding",
-      "unchanged fingerprint/condition",
+      "The agent owns bounded repair judgment",
+      "There is no retry-permission ledger",
+      "interrupted run is incomplete",
+      "task-evidence",
+      "task-delivery",
       "no progress",
       "Never skip/quarantine tests, weaken assertions",
       "Failed local validation blocks delivery",
@@ -145,13 +149,22 @@ describe("workspace dispatcher contracts", () => {
       expect(skill).toContain(requirement);
     for (const requirement of [
       "VITEST_MAX_WORKERS=2 npm run ci:local-full",
-      "read-only record checker",
+      "An interrupted run is **incomplete**",
       "failed/incomplete final-validation observation",
       "tool-selection proof",
       "excepted/waived",
       "never passed",
     ])
       expect(runbook).toContain(requirement);
+    for (const owner of [text, skill, runbook]) {
+      expect(owner).not.toContain("local_validation_recovery.py");
+      expect(owner).not.toContain("recovery-guard.sh");
+      expect(owner).not.toContain("recovery.json");
+      expect(owner).not.toContain("read-only checker semantics");
+    }
+    expect(text).toContain("The agent owns bounded repair judgment");
+    expect(text).toContain("task-evidence for command outcomes");
+    expect(text).toContain("task-delivery for publication/merge/close gates");
   });
 
   it.each([1, 2, 3] as const)(
