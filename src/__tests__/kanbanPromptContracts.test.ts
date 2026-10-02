@@ -148,6 +148,29 @@ describe("workspace dispatcher contracts", () => {
       expect(runbook).toContain(requirement);
   });
 
+  it.each([1, 2, 3] as const)(
+    "routes historical schema/journal profile %s without execution directives",
+    async (schemaVersion) => {
+      const text = await renderWorkspaceSingleCardDispatcherPrompt({
+        task: makeTaskSummary(),
+        metadata: makeKanbanMetadata({
+          schemaVersion,
+          localValidation:
+            schemaVersion === 1
+              ? undefined
+              : { version: 1, legacyFailure: null, requirements: [], observations: [] },
+        }),
+        runId: "historical-fixture",
+      });
+      expect(text).toContain("Historical schema/journal artifacts are read-only");
+      expect(text).toContain("its installed profile and saved gates remain binding");
+      expect(text).not.toContain("pivan-harness checklist update");
+      expect(text).not.toContain("pivan-harness task-state checkpoint");
+      expect(text).not.toContain("pivan-harness task-evidence record");
+      expect(text).not.toContain("task-finalize --close-authorized assesses");
+    },
+  );
+
   it("never prescribes retired recovery engines or a succeeded-worker close ritual", async () => {
     const text = await prompt();
     for (const retired of [
