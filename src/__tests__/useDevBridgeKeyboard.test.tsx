@@ -1,4 +1,4 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DevBridgeCommand } from "../services/devBridgeEvents";
 import { useDevBridge } from "../hooks/useDevBridge";
@@ -25,7 +25,7 @@ async function command(payload: Record<string, unknown>) {
   await act(async () => {
     bridge.handler!({ ...payload, requestId: "keyboard-test" } as DevBridgeCommand);
   });
-  expect(bridge.report).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(bridge.report).toHaveBeenCalledTimes(1));
   expect(bridge.report.mock.calls[0][0]).toBe("keyboard-test");
   return bridge.report.mock.calls[0][1];
 }
@@ -41,6 +41,43 @@ afterEach(() => {
   cleanup();
   document.body.innerHTML = "";
   vi.restoreAllMocks();
+});
+
+describe("scoped text failure diagnostics", () => {
+  it.each(["assert-text", "wait-for-text"])(
+    "%s retains actual text without changing failure",
+    async (type) => {
+      expect(await command({ type, selector: ".target", text: "QA", timeoutMs: 0 })).toMatchObject({
+        ok: false,
+        matchCount: 2,
+        observedText: "First",
+        observedTextTruncated: false,
+      });
+    },
+  );
+
+  it("bounds text and distinguishes a missing selector without dumping the page", async () => {
+    document.querySelector(".target")!.textContent = "x".repeat(5000);
+    const result = await command({ type: "assert-text", selector: ".target", text: "QA" });
+    expect(result.ok).toBe(false);
+    expect(result.observedText).toHaveLength(4096);
+    expect(result.observedTextTruncated).toBe(true);
+    expect(await command({ type: "assert-text", selector: ".missing", text: "QA" })).toMatchObject({
+      ok: false,
+      matchCount: 0,
+      observedText: "",
+      observedTextTruncated: false,
+    });
+    expect(await command({ type: "assert-text", text: "QA" })).not.toHaveProperty("observedText");
+  });
+
+  it("keeps successful assertion output unchanged", async () => {
+    expect(await command({ type: "assert-text", selector: ".target", text: "First" })).toEqual({
+      ok: true,
+      text: "First",
+      selector: ".target",
+    });
+  });
 });
 
 describe("full bridge keyboard commands", () => {

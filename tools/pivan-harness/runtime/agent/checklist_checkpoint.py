@@ -15,7 +15,8 @@ from kanban_checkpoint_policy import (
 )
 from task_resource_fence import admission, invalidate
 from task_scratch import task_scratch_path, task_workspace
-from task_state_io import atomic_text, task_writer
+from task_state_io import atomic_text, task_writer, read_task_metadata
+from task_state_intent import apply_intent, IntentRefused
 
 
 def digest(content):
@@ -30,7 +31,7 @@ def assert_identity(content, task):
         raise ValueError("Candidate Epic differs from its canonical epic directory")
 
 
-def update(path, candidate, expected_sha256, phase=None, run_id=None, next_action=None, evidence=None, expected_kanban_sha256=None, *, expected_token=None, condition="working", reason=None):
+def update(path, candidate, expected_sha256, phase=None, run_id=None, next_action=None, evidence=None, expected_kanban_sha256=None, *, expected_token=None, condition="working", reason=None, intent=None):
     path = Path(os.path.abspath(path))
     if path.name != "checklist.md":
         raise ValueError("Checkpoint requires the canonical root checklist.md")
@@ -38,10 +39,53 @@ def update(path, candidate, expected_sha256, phase=None, run_id=None, next_actio
     workspace = task_workspace(task)
     scratch = task_scratch_path(task)
     recovery = scratch / "checkpoint-incomplete.json"
-    with admission(workspace), task_writer(task):
+    with admission(workspace), task_writer(task, allow_incomplete=intent is not None):
         identity = (task.stat().st_dev, task.stat().st_ino)
+        recovered = None
+        if intent is not None:
+            read_task_metadata(task, current_writer=True)
+            if recovery.exists():
+                from task_state_reconcile import reconcile_locked
+                recovered = reconcile_locked(task, automatic=True, intent=intent)
+            try:
+                return update_intent_locked(path, intent, recovered)
+            except (ValueError, OSError) as error:
+                raise IntentRefused(str(error), recovered) from error
         if recovery.exists():
             raise ValueError(f"Incomplete checkpoint retained at {recovery}; inspect both live files and reconcile before a new update")
+        return update_locked(path, candidate, expected_sha256, phase, run_id, next_action, evidence,
+                             expected_kanban_sha256, expected_token=expected_token,
+                             condition=condition, reason=reason)
+
+
+def update_intent_locked(path, intent, recovered):
+    task = path.parent
+    original = path.read_bytes().decode("utf-8")
+    metadata, metadata_text = read_task_metadata(task, current_writer=True)
+    validate_metadata(metadata, status_of(original))
+    candidate, changed = apply_intent(original, metadata, intent)
+    phase = intent.get("phase")
+    # The existing save owner receives a freshly built candidate and token under
+    # the same lease. No caller-controlled metadata/candidate reaches this path.
+    from task_state_snapshot import token_for
+    original_metadata = json.loads(metadata_text)
+    result = update_locked(path, candidate, None, phase,
+                           (metadata.get("scheduler") or {}).get("runId"),
+                           intent.get("next_action") or metadata.get("handoffNextAction"),
+                           intent.get("evidence"), expected_token=token_for(task, original, original_metadata),
+                           condition=intent.get("condition") or "working", reason=intent.get("reason"),
+                           intent_metadata=metadata)
+    return {"result": "applied" if changed or phase else "already-satisfied", "recovery": recovered,
+            "checkpoint": result}
+
+
+def update_locked(path, candidate, expected_sha256, phase=None, run_id=None, next_action=None, evidence=None,
+                  expected_kanban_sha256=None, *, expected_token=None, condition="working", reason=None,
+                  intent_metadata=None):
+        task = path.parent
+        workspace = task_workspace(task)
+        recovery = task_scratch_path(task) / "checkpoint-incomplete.json"
+        identity = (task.stat().st_dev, task.stat().st_ino)
         original = path.read_bytes().decode("utf-8")
         if path.is_symlink():
             raise ValueError("Refusing redirected checklist.md")
@@ -57,8 +101,11 @@ def update(path, candidate, expected_sha256, phase=None, run_id=None, next_actio
         kanban_path = task / "kanban.json"
         if kanban_path.is_symlink():
             raise ValueError("Refusing redirected kanban.json")
-        metadata_text = kanban_path.read_bytes().decode("utf-8") if kanban_path.exists() else None
-        metadata = json.loads(metadata_text) if metadata_text is not None else None
+        if intent_metadata is not None:
+            metadata, metadata_text = read_task_metadata(task, current_writer=True)
+        else:
+            metadata_text = kanban_path.read_bytes().decode("utf-8") if kanban_path.exists() else None
+            metadata = json.loads(metadata_text) if metadata_text is not None else None
         if metadata is not None:
             validate_metadata(metadata, old_status)
         if expected_token is not None:
@@ -71,7 +118,7 @@ def update(path, candidate, expected_sha256, phase=None, run_id=None, next_actio
         managed = (metadata or {}).get("modeType") == "Dispatcher-managed" and (
             bool(scheduler.get("runId")) or scheduler.get("runState") not in {None, "idle"}
         )
-        if managed or phase is not None:
+        if (managed or phase is not None) and not (intent_metadata is not None and phase is None):
             if phase not in CHECKPOINT_PHASES:
                 raise ValueError("Kanban execution update requires explicit --phase implementation|qa|review-pr|integrate, even when unchanged")
             if expected_token is None and (not expected_kanban_sha256 or digest(metadata_text) != expected_kanban_sha256):
@@ -97,9 +144,20 @@ def update(path, candidate, expected_sha256, phase=None, run_id=None, next_actio
             validate_metadata(metadata, status)
             rendered = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
         else:
-            if run_id:
+            if run_id and intent_metadata is None:
                 raise ValueError("No managed execution exists for this --run-id")
-            rendered = metadata_text
+            if intent_metadata is not None:
+                scheduler = metadata.get("scheduler") or {}
+                if scheduler.get("taskPath") and Path(scheduler["taskPath"]).resolve() != task:
+                    raise ValueError("Scheduler taskPath differs from intent task identity")
+                assert_identity(original, task)
+                validate_metadata(intent_metadata, status)
+                rendered = (json.dumps(intent_metadata, indent=2, ensure_ascii=False) + "\n"
+                            if intent_metadata != metadata else metadata_text)
+            else:
+                rendered = metadata_text
+        if original == candidate and rendered == metadata_text and phase is None:
+            return "No state changes"
         # Prevalidation above leaves both live files untouched. A durable recovery
         # record is retained on any interruption after this point, including SIGKILL.
         invalidate(workspace, task)
@@ -123,7 +181,7 @@ def update(path, candidate, expected_sha256, phase=None, run_id=None, next_actio
             recovery.unlink()
         except (OSError, ValueError) as error:
             raise ValueError(f"INCOMPLETE checkpoint: {error}; inspect/reconcile both live files using {recovery}; do not blindly retry") from error
-    return "Checkpoint complete" + (f": {phase} (explicit reaffirmation)" if managed and previous == declaration else f": {phase or 'non-Kanban bookkeeping'}")
+        return "Checkpoint complete" + (f": {phase} (explicit reaffirmation)" if phase and managed and previous == declaration else f": {phase or 'bookkeeping'}")
 
 
 def main(argv):

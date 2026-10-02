@@ -177,27 +177,42 @@ def declare(task, cli, phase='qa', condition='working', complete=False):
     return json.loads((task/'kanban.json').read_text())
 
 
+def intent_declare(task, cli, phase='qa', condition='working'):
+    cli('task-state','update',str(task),'--phase',phase,'--condition',condition,
+        '--reason','Disposable evidence fixture condition','--evidence','Actual script checks; original worker facts retained')
+    return json.loads((task/'kanban.json').read_text())
+
+
 def explicit_phase_story(root,task,source,session,cli,capture_stage):
-    before=declare(task,cli)
+    before=declare(task,cli)  # Guarded arbitrary status activation, once only.
+    item='Exercise native authority and remaining gates'
+    cli('task-state','update',str(task),'--complete',item,'--next-action','Inspect intent watcher projection')
+    after_item=json.loads((task/'kanban.json').read_text())
+    assert after_item['phaseDeclaredAt']==before['phaseDeclaredAt']
+    assert after_item['localValidation']==before['localValidation']
+    assert '- [x] '+item in (task/'checklist.md').read_text()
+    before=after_item
     capture_stage('phase-working')
     failed=cli('task-evidence','run',str(task),'--kind','final-validation','--repository','fixture','--','/bin/sh','validate.sh',required=False)
     assert failed.returncode==1
-    blocked=declare(task,cli,condition='blocked')
+    blocked=intent_declare(task,cli,condition='blocked')
     assert blocked['scheduler']==before['scheduler']
     assert blocked['currentLane']=='QA' and blocked['substate']=='Blocked'
     capture_stage('phase-blocked')
-    assert declare(task,cli,'implementation')['localValidation']==blocked['localValidation']
+    assert intent_declare(task,cli,'implementation')['localValidation']==blocked['localValidation']
     (source/'check-state').write_text('pass\n')
     git(source,'commit','-am','Repair real phase fixture')
     for kind,script in [('final-validation','validate.sh'),('smoke','smoke.sh')]:
         cli('task-evidence','run',str(task),'--kind',kind,'--repository','fixture','--','/bin/sh',script)
-    after=declare(task,cli)
-    assert declare(task,cli)['transitions']==after['transitions']
+    after=intent_declare(task,cli)
+    assert intent_declare(task,cli)['transitions']==after['transitions']
     for key in ('runId','attempt','piSession','piSessionPath','started'):
         assert before['scheduler'][key]==after['scheduler'][key]
     capture_stage('phase-return')
     (root/'phase-separation-complete.json').write_text(json.dumps({'pid':os.getpid(),'session':str(session),
-        'runId':after['scheduler']['runId'],'publicCheckpoint':True,'scriptFailedCheck':True,'phases':['QA','Coding','QA'],
+        'runId':after['scheduler']['runId'],'publicCheckpoint':True,'publicIntent':True,
+        'routineCalls':1,'routineSnapshotCalls':0,'routineCandidateFiles':0,
+        'scriptFailedCheck':True,'phases':['QA','Coding','QA'],
         'reaffirmation':'no invented transition','nativeOwnership':'preserved'}))
 
 

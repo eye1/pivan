@@ -32,6 +32,47 @@ connection. No percentage, prose keyword or assistant narration advances a card.
 Use a compatible bundled helper and canonical absolute task directory. This
 namespace reads Kanban-backed records; it never manufactures missing metadata.
 
+Routine updates use one mutation call; no caller-managed snapshot token or scratch
+candidate is needed:
+
+```bash
+pivan-harness task-state update "$PIVAN_TASK_PATH" --complete "Capture final smoke" \
+  --section "Phase 3 — Qualification"
+pivan-harness task-state update "$PIVAN_TASK_PATH" --next-action "Inspect smoke"
+pivan-harness task-state update "$PIVAN_TASK_PATH" --phase qa --condition blocked \
+  --reason "Observed failed check; repair remains authorized" --evidence "Retained failed check log"
+```
+
+`--complete` is repeatable and monotonic: exact visible canonical checkbox text,
+optionally qualified by an exact existing heading (`--section`). Missing/duplicate
+labels return bounded candidates; no fuzzy matching or ID migration. Cancelled
+items and grouping items with unfinished descendants refuse. The existing schema
+validator enforces phase summary/body consistency; generated progress still belongs
+to `sync-progress`. All requested completions are atomic as an intent, and an
+already-completed item is byte-preserving/idempotent. Fenced examples are ignored.
+
+At least one completion, next-action or phase intent is required. Omitted fields
+remain unchanged; item-only updates preserve metadata bytes and next-action-only
+updates preserve phase freshness/history. Bookkeeping needs no new evidence prose.
+Explicit phase declarations retain required `--evidence`, non-working `--reason`
+and optional `--condition` (default working; condition alone refuses). Combine
+intents when appropriate. Optional `--expect-next-action <observed-text>` and
+`--expect-phase <phase>` compare only affected fields and return current-value
+conflicts. Without these flags, a field assignment explicitly targets current state
+under the lease; completion is idempotent and cannot reopen/cancel an item. Rename,
+duplicate or cancellation conflicts always refuse. Read/checkpoint token conflicts
+remain the safeguard for arbitrary stale document edits.
+
+Intents require active schema3/journal2 and the current task/session writer binding.
+Stop/Pause never permits item completion, even with an observational non-working
+phase declaration. No intent changes task status, worker, checks, gates or consent.
+Return JSON distinguishes `applied`, `already-satisfied`, `rejected` and separate
+`recovery`; successful recovery with a refused new intent is not a successful edit.
+No-op item retries leave bytes/freshness/history untouched. Phase reaffirmation is
+an explicit declaration and retains its existing semantics.
+
+Guarded arbitrary-document edits remain supported:
+
 ```bash
 pivan-harness task-state read "$PIVAN_TASK_PATH" --json
 pivan-harness task-state checkpoint "$PIVAN_TASK_PATH" \
@@ -68,7 +109,15 @@ task, operation and cause; no rejection grants restart authority.
 The lease coordinates supported writers; two atomic file replacements are **not**
 a filesystem transaction. An interruption retains original/candidate snapshots in
 `checkpoint-incomplete.json` under task scratch. Snapshot reads and subsequent
-writes refuse while that fence exists.
+guarded broad writes refuse while that fence exists. Read-only inspection never
+reconciles or changes state. The intent mutation entry point alone can internally
+roll forward the same exact valid original/candidate pair under the same lease,
+adding schema3/journal2, current-writer/run binding, unchanged authority/evidence,
+terminal and Stop/Pause eligibility checks. It never merges snapshots or overwrites
+newer observations. Stop/Pause cannot recover productive retained changes. Explicit
+reconcile remains a reviewed compatibility path; automatic refusal is not permission
+to skip review. Broad checkpoints and other evidence/delivery writers still refuse
+an incomplete pair rather than gaining implicit recovery authority.
 
 ```bash
 pivan-harness task-state reconcile "$PIVAN_TASK_PATH"
@@ -116,10 +165,15 @@ is introduced. See [local evidence](task-recovery.md),
 `python3 scripts/smoke_task_phase_separation.py --scratch <task-scratch> --instance <fresh-name>
 --port <vite-port> --bridge-port <bridge-port>` owns a fresh disposable task with
 absent metadata and a real dev app. Only raw Pi transport is replaced. Actual app
-Start creates the v3/journal2 default; public read/checkpoint, script-owned
+Start creates the v3/journal2 default; guarded activation followed by one-call
+public intent item/next-action/phase updates (no routine snapshot/candidate), script-owned
 failed/successful checks, file watcher and Kanban/Cockpit
 projection exercise QA/Working → QA/Blocked → Coding repair → QA/reaffirmation →
 transport exit with saved QA. The controller checks exactly one worker, captures
 screenshots, requires source-harness selection plus native-app PID-correlated CLI
 dispatch, and stops only the owned launcher group. Fixture stage deadlines and
-assertions are unchanged; failures retain logs and never count as smoke success.
+assertions are unchanged; QA readiness waits for the target lane, not Working alone
+(which also describes the preceding Implementation stage). Failures retain timed
+command/stdout/stderr logs, fixture stage and saved task state, bounded status-grid
+text, app/DOM diagnostics and a best-effort failure screenshot before owned cleanup.
+Diagnostic probe failures never replace the original failure or count as smoke success.

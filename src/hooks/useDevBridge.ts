@@ -45,6 +45,17 @@ function pageText(selector?: string): string {
   return visibleText || root?.textContent || "";
 }
 
+function scopedTextDiagnostic(selector?: string) {
+  // Failure-only diagnostics: never implicitly dump the whole page/session.
+  if (!selector) return {};
+  const text = pageText(selector);
+  return {
+    matchCount: document.querySelectorAll(selector).length,
+    observedText: text.slice(0, 4096),
+    observedTextTruncated: text.length > 4096,
+  };
+}
+
 function setInputValue(target: HTMLElement, value: string): boolean {
   if (target instanceof HTMLInputElement) {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
@@ -660,7 +671,11 @@ export function useDevBridge() {
           const found = pageText(command.selector).includes(command.text);
           return found
             ? { ok: true, text: command.text, selector: command.selector ?? null }
-            : fail("text not found", { text: command.text, selector: command.selector ?? null });
+            : fail("text not found", {
+                text: command.text,
+                selector: command.selector ?? null,
+                ...scopedTextDiagnostic(command.selector),
+              });
         }
         case "wait-for-selector": {
           if (!command.selector) {
@@ -688,6 +703,7 @@ export function useDevBridge() {
             : fail("text wait timed out", {
                 text: command.text,
                 selector: command.selector ?? null,
+                ...scopedTextDiagnostic(command.selector),
               });
         }
         default:
