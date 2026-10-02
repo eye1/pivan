@@ -7,7 +7,8 @@ import hashlib
 import json
 import re
 
-RETENTION = timedelta(days=7)
+RETENTION = timedelta(days=7)  # Scratch/distributions retain their existing policy.
+WORKTREE_RETENTION = timedelta(hours=24)
 TERMINAL = {"✅ Done": "Done", "❌ Cancelled": "Cancelled"}
 
 
@@ -140,4 +141,7 @@ def plan_clock(checklist, metadata, revision, previous, now):
     eligible = epoch + RETENTION
     return {"state": "eligible" if now >= eligible else "retained",
             "reason": record["clockSource"],
-            "eligibleAt": iso(eligible), "generation": generation["generation"]}, record
+            "eligibleAt": iso(eligible),
+            "worktreeEligibleAt": iso(epoch + WORKTREE_RETENTION),
+            "worktreeEligible": now >= epoch + WORKTREE_RETENTION,
+            "generation": generation["generation"]}, record
