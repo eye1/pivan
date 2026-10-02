@@ -260,6 +260,8 @@ def inspect(root, now, ledger, app_pid=None, parent_stream=None):
     rows, records = [], {}
     tasks = list(canonical_tasks(root))
     provenance = snapshot(root, tasks)
+    import task_retention_scheduled_worktrees as scheduled_worktrees
+    owned = scheduled_worktrees.inventory(root)
     for task in tasks:
         if cancelled(app_pid, parent_stream):
             rows.append({"task": None, "state": "cancelled", "reason": "workspace sweep cancelled during inspection"})
@@ -277,6 +279,12 @@ def inspect(root, now, ledger, app_pid=None, parent_stream=None):
                 delayed = decision["state"] == "eligible"
                 row.update(state="eligible", delayedEligible=delayed,
                            stage="expiry" if delayed else "immediate-scratch")
+            if decision["state"] in ("eligible", "retained"):
+                paths = scheduled_worktrees.associated(root, task, metadata, owned)
+                row["worktreePaths"] = [str(path) for path in paths]
+                row["worktreeCount"] = len(paths)
+                if paths:
+                    record["worktreeScratchHold"] = True
             if record is not None:
                 records[key] = record
             reason = protected(task, metadata)
@@ -309,21 +317,18 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
         if reason:
             raise ValueError(reason)
         scratch = task_scratch_path(task, root)
-        import task_retention_worktrees as worktrees
-        resources = worktrees.associated(root, task, metadata, scratch)
+        import task_retention_scheduled_worktrees as worktrees
+        resources = [Path(path) for path in row.get("worktreePaths", [])]
         if len(resources) > 64:
             raise ValueError("task worktree set exceeds bounded retention scope")
-        if resources and not row["delayedEligible"]:
-            row.update(state="retained", reason="worktree age hold: preserve scratch support evidence and source aliases")
+        if resources and not decision["worktreeEligible"]:
+            row.update(state="retained", reason="24-hour worktree age hold: preserve scratch support evidence and source aliases")
             return
-        proofs = [worktrees.inspect(root, task, resource, canonical_tasks(root)) for resource in resources]
-        safety = legacy_safety()
-        scratch_proof = scratch_preflight(root, scratch, safety) if scratch.exists() else None
-        if scratch_proof is None and not resources:
-            row.update(state="retained", reason="task resources already absent")
-            return
-        paths = [scratch, *(resource["path"] for resource in resources)]
-        for resource, proof in zip(resources, proofs):
+        paths = [scratch, *resources]
+        for resource in resources:
+            if not os.path.lexists(resource):
+                continue  # A prior supported removal is idempotent.
+            proof = worktrees.inspect(root, task, resource, canonical_tasks(root))
             reason = live_use(root, task, paths, app_pid)
             if reason:
                 raise ValueError(reason)
@@ -332,15 +337,34 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
             if read_task(root, task, now) != (checklist, metadata, revision) or protected(task, metadata):
                 raise ValueError("task state changed before worktree removal")
             mutation_started = True
-            ledger["reports"] = (ledger["reports"] + [{"at": iso(now), "task": row["task"], "state": "started", "resource": str(resource["path"])[:512]}])[-REPORT_LIMIT:]
+            ledger["reports"] = (ledger["reports"] + [{"at": iso(now), "task": row["task"], "state": "started", "resource": str(resource)[:512]}])[-REPORT_LIMIT:]
             persist(fd, ledger)
             verify_admission(root, root_fd)
             verify_maintenance(root, fd)
-            worktrees.remove(root, task, resource, proof, canonical_tasks(root))
+            def worktree_guard():
+                verify_admission(root, root_fd)
+                verify_maintenance(root, fd)
+                if cancelled(app_pid, parent_stream):
+                    raise ValueError("workspace sweep cancelled before worktree removal")
+                if read_task(root, task, now) != (checklist, metadata, revision) or protected(task, metadata):
+                    raise ValueError("task state changed before worktree removal")
+                reason = live_use(root, task, paths, app_pid)
+                if reason:
+                    raise ValueError(reason)
+
+            worktrees.remove(root, task, resource, proof, canonical_tasks(root), guard=worktree_guard)
             row["removedWorktreeCount"] = row.get("removedWorktreeCount", 0) + 1
-            row["removedWorktrees"] = (row.get("removedWorktrees", []) + [str(resource["path"])[:512]])[-16:]
+            row["removedWorktrees"] = (row.get("removedWorktrees", []) + [str(resource)[:512]])[-16:]
             ledger["reports"] = (ledger["reports"] + [{"at": iso(now), **row}])[-REPORT_LIMIT:]
             persist(fd, ledger)
+        if record.get("worktreeScratchHold") and not row["delayedEligible"]:
+            row.update(state="retained", reason="worktree-associated scratch retains its seven-day support-evidence hold")
+            return
+        safety = legacy_safety()
+        scratch_proof = scratch_preflight(root, scratch, safety) if scratch.exists() else None
+        if scratch_proof is None and not row.get("removedWorktreeCount"):
+            row.update(state="retained", reason="task resources already absent")
+            return
         if scratch_proof is not None:
             reason = live_use(root, task, paths, app_pid)
             if reason:
@@ -459,7 +483,11 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
 
 def report(root, rows, now, applied, *, observation_persisted=False):
     states = ("deleted", "skipped", "failed", "cancelled", "eligible", "retained", "nonterminal")
+    deadlines = [instant(row["worktreeEligibleAt"]) for row in rows
+                 if row.get("worktreeCount") and row.get("worktreeEligibleAt")
+                 and instant(row["worktreeEligibleAt"]) > now]
     return {"schemaVersion": 1, "workspace": str(root), "at": iso(now), "applied": applied,
+            "nextWorktreeSweepAt": iso(min(deadlines)) if deadlines else None,
             "observationPersisted": observation_persisted,
             "counts": {state: sum(row["state"] == state for row in rows) for state in states},
             "items": rows[-REPORT_LIMIT:], "omitted": max(0, len(rows) - REPORT_LIMIT),

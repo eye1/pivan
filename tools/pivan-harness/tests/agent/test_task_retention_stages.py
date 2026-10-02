@@ -172,9 +172,9 @@ def test_selective_traversal_excludes_only_its_exact_own_directory_pins(workspac
 
 
 def test_retained_worktree_keeps_support_evidence_without_git_removal(workspace, monkeypatch):
-    import task_retention_worktrees as worktrees
+    import task_retention_scheduled_worktrees as worktrees
     root, _, scratch = workspace
-    monkeypatch.setattr(worktrees, "associated", lambda *_: [{"path": root / "worktree"}])
+    monkeypatch.setattr(worktrees, "associated", lambda *_: [root / "worktree"])
     monkeypatch.setattr(worktrees, "inspect", lambda *_: pytest.fail("must not age-advance worktree"))
     result = retention.sweep(root, apply=True, now=NOW)
     assert result["counts"]["retained"] == 1
