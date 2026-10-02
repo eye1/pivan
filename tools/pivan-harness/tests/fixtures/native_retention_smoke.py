@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runtime/agent"))
 import task_retention as retention
-import task_retention_worktrees as worktrees
+import task_retention_scheduled_worktrees as worktrees
 import task_worktree_owner as ownership
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
