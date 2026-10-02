@@ -219,6 +219,50 @@ fn lifecycle_sync_refuses_mixed_migration_alias_and_foreign_identity() {
 }
 
 #[test]
+fn lifecycle_sync_normalizes_selected_root_but_refuses_redirected_task() {
+    let _env = crate::test_support::env_guard();
+    let (workspace, _remote, task) = fixture();
+    closed_records(&task, false);
+    let aliases = tempfile::tempdir().unwrap();
+    let selected_root = aliases.path().join("selected-workspace");
+    symlink(workspace.path(), &selected_root).unwrap();
+    let receipt = "epics/E0001-demo/T0001-records/state/closure.json".to_string();
+    sync_operational_state_paths_to_main(
+        &selected_root,
+        &selected_root,
+        std::slice::from_ref(&receipt),
+        "selected-root normalization",
+    )
+    .unwrap();
+    assert_eq!(
+        run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+        run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap()
+    );
+    let head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
+    let retained = aliases.path().join("redirected-task");
+    fs::rename(&task, &retained).unwrap();
+    symlink(&retained, &task).unwrap();
+    fs::write(retained.join("checklist.md"), "new external content").unwrap();
+    let error = sync_operational_state_paths_to_main(
+        &selected_root,
+        &selected_root,
+        &[receipt],
+        "redirected-task refusal",
+    )
+    .unwrap_err();
+    assert!(error.contains("Redirected lifecycle task"), "{error}");
+    assert_eq!(
+        head,
+        run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap()
+    );
+    assert!(
+        run_git(workspace.path(), ["diff", "--cached", "--name-only"])
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
 fn lifecycle_directory_rejects_state_symlink_and_nested_records_do_not_select_layout() {
     let root = tempfile::tempdir().unwrap();
     let task = root.path().join("task");

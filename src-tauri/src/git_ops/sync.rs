@@ -161,6 +161,10 @@ impl GitMutation for NativeSync {
         use crate::task_resource_fence::lifecycle;
         use pivan_application::git_sync::execution::status_line_path;
         use pivan_domain::git_sync::{is_lifecycle_record_path, is_operational_state_path};
+        // Normalize the already-selected checkout (e.g. macOS /var -> /private/var),
+        // while continuing to reject redirects anywhere below that boundary.
+        let physical_root = root.canonicalize().map_err(|error| error.to_string())?;
+        let root = physical_root.as_path();
         let mut tasks = std::collections::BTreeSet::new();
         for path in paths {
             let parts: Vec<_> = path.split('/').collect();
