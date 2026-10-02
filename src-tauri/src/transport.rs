@@ -339,6 +339,18 @@ pub(crate) fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry
 }
 
 #[tauri::command]
+pub(crate) async fn read_workspace_log_tail(
+    expected_workspace: String,
+    path: String,
+) -> Result<pivan_domain::workspace::live_logs::LiveLogSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        workspace_ops::live_logs::read_live_log(expected_workspace, path)
+    })
+    .await
+    .map_err(|_| "Log read task unavailable".to_string())?
+}
+
+#[tauri::command]
 pub(crate) fn read_workspace_file(path: String) -> Result<String, String> {
     workspace_ops::read_workspace_file(path)
 }
