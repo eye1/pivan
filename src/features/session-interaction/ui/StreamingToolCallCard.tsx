@@ -3,6 +3,7 @@ import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { getToolDisplayInfo } from "../../../shared/pi";
 import { parseStreamingToolArgs } from "../../../lib/piStreamingToolArgs";
+import { LiveLogText } from "./LiveLogText";
 
 interface StreamingToolCallCardProps {
   name: string;
@@ -48,7 +49,13 @@ export function StreamingToolCallCard({
       </summary>
       <div className="pi-entry-body pi-tool-body">
         {summary.kind === "bash" ? (
-          <pre className="pi-bash-command">$ {summary.command || summary.preview}</pre>
+          <pre className="pi-bash-command">
+            ${" "}
+            <LiveLogText
+              text={summary.command || summary.preview}
+              complete={Boolean(summary.parsed)}
+            />
+          </pre>
         ) : summary.kind === "write" ? (
           summary.content ? (
             <PiCodePreview

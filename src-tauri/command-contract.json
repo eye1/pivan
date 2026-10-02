@@ -33,6 +33,7 @@
   "source_browser": ["request"],
   "source_worktree": ["request"],
   "read_workspace_file": ["path"],
+  "read_workspace_log_tail": ["expected_workspace", "path"],
   "read_workspace_prompt_template": ["id"],
   "list_epic_task_templates": ["expected_workspace_root", "epic_id"],
   "read_workspace_asset_data_url": ["path"],

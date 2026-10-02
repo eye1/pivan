@@ -1,0 +1,38 @@
+.live-log-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.live-log-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.live-log-toolbar > span:first-child {
+  flex: 1;
+}
+.live-log-path,
+.live-log-limit {
+  padding: 4px 12px;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.live-log-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.live-log-viewport pre {
+  padding: 12px;
+  margin: 0;
+  white-space: pre;
+  font-size: 12px;
+  line-height: 18px;
+  user-select: text;
+}

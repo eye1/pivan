@@ -1,4 +1,7 @@
 mod adapters;
+#[cfg(test)]
+mod live_log_tests;
+pub(crate) mod live_logs;
 use adapters::NativeWorkspace;
 use pivan_application::workspace::{files, lifecycle};
 #[cfg(test)]

@@ -17,6 +17,11 @@ import type {
 } from "../shared/onboarding";
 
 import type { MemorySnapshot, StalePiChildCleanupResult } from "../shared/diagnostics";
+import type { LiveLogSnapshot } from "../shared/liveLogs";
+
+export function readWorkspaceLogTail(expectedWorkspace: string, path: string) {
+  return invoke<LiveLogSnapshot>("read_workspace_log_tail", { expectedWorkspace, path });
+}
 export type { MemorySnapshot, StalePiChildCleanupResult } from "../shared/diagnostics";
 
 export function getMemorySnapshot() {

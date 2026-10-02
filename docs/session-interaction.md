@@ -75,6 +75,15 @@ blindly retried. See [monitoring workflows](monitoring-workflows.md#remote-failu
 for persistence, failure handling and evidence limits. The existing explicit repair
 button and ordinary Resume suppression remain unchanged.
 
+## Literal live-log navigation
+
+[Live tmp log tabs](live-tmp-logs.md) render eligible literal references across Bash
+commands and ordinary output, including pending/streaming and hydrated entries.
+Explicit activation crosses only the editor public command boundary. No path probing,
+shell evaluation, automatic navigation or transcript mutation is introduced; callers
+without app workspace context stay plain text. Existing specialized previews and
+Session output-tail identities/line anchors are unchanged.
+
 ## Ownership invariants
 
 Redux retains session facts and hydration settlement. React retains focus/scroll,
