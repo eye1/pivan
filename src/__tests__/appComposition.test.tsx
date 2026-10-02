@@ -17,6 +17,7 @@ import { makeTaskSummary, makeEpicSummary, makeKanbanMetadata } from "./factorie
 import { agentDiffTabOpened, gitDiffTabOpened } from "../features/editor/state/tabsSlice";
 import { gitSlice } from "../features/git/state/gitSlice";
 import { recheckWorkspaceDrift } from "../features/preferences/state/workspaceDriftThunks";
+import { installResizeObserverMock } from "./test-utils";
 
 // Only the native/environment boundary is replaced. App, feature UI/workflows,
 // registered reducers, selectors, providers and portals are production modules.
@@ -40,6 +41,7 @@ vi.mock("@tauri-apps/api/window", () => ({
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null) }));
 
 it("connects the actual shell, settings and lifecycle without replacing feature modules", async () => {
+  installResizeObserverMock();
   const task = makeTaskSummary({
     slug: "composition-task",
     statusText: "🟡 Not started",
