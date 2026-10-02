@@ -19,7 +19,7 @@ export function liveLogTab(workspaceRoot: string, requested: string): LiveLogTab
     isReadOnly: true,
   };
 }
-export const MAX_LOG_TAIL_LINES = 1000;
+const MAX_LOG_TAIL_LINES = 1000;
 export function retainedLogText(text: string): {
   text: string;
   omitted: boolean;

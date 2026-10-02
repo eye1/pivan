@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { LiveLogSnapshot } from "../../../shared/liveLogs";
 import { readWorkspaceLogTail } from "../../../services/workspace";
-export const LOG_REFRESH_MS = 1000;
+const LOG_REFRESH_MS = 1000;
 
 /** One bounded in-flight read, with identity scoped to this effect lifetime. */
 export function useLiveLogSnapshot(workspace: string, path: string, enabled: boolean) {
