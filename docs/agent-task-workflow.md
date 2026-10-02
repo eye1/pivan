@@ -77,6 +77,11 @@ Both tiers classify committed branch changes plus staged, unstaged, and untracke
 
 ### Synchronized validation routing matrix
 
+For the supported executable targeted-final selector, saved pre-sync impact basis,
+reviewed source/test/adjacent owners and exact public evidence argv, follow
+[Reviewed targeted local final CI](targeted-local-ci.md). Unsupported ownership
+refuses with stronger-profile guidance; arbitrary focused commands remain diagnostic.
+
 After syncing with `origin/main`, choose one route and record the decision, command evidence, changed-file basis and PR/hosted-CI state in task state and the PR body:
 
 - **Targeted local + task-linked hosted CI eligible:** ordinary narrow frontend, Rust or portable-harness source/docs changes where changed files are clear; targeted local commands exercise the touched behavior and cheap local-only checks; a task-linked PR will run the matching hosted Linux jobs; smoke and release-note obligations are handled separately; and no explicit task/epic/run-contract gate requires stronger local evidence. Record hosted CI as pending/available/failed truthfully; pending/unavailable is never green.
@@ -160,6 +165,11 @@ Use the canonical runner's focused mode for Vitest/pytest diagnosis, with an exp
 ```
 
 This reuses the routing scrub, managed Python adapter and invocation cleanup above, runs from the source checkout, preserves argument boundaries and child status, and performs no classification, dependency installation or builds. Do not copy unset lists or parse shell functions. Focused success is not final-profile evidence. An already-executed Bash startup hook cannot be undone; onward nested-shell reinjection is removed.
+
+Portable final pytest stops at the first failure with `--maxfail=1`; successful
+profiles still run the complete suite. `npm run ci:local-full -- --diagnostic-all`
+collects all failures with `--maxfail=0`, retaining the same assertions/profile and
+exit semantics. Hosted complete suite enrollment is unchanged.
 
 Portable final pytest uses child-only `-o faulthandler_timeout=120`. Set `PIVAN_LOCAL_CI_STACK_SECONDS` to a finite positive number for shorter diagnostic experiments; this explicit CLI option wins over pytest configuration and `PYTEST_ADDOPTS` diagnostic settings without modifying or evaluating caller options. A stack dump reports a slow test, not failure, cancellation or retry permission. It does not extend assertion timeouts or change pytest's exit status. Full stack logs belong in task scratch, not unbounded chat output.
 

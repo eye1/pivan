@@ -55,6 +55,9 @@ export PYTHONDONTWRITEBYTECODE=1
 UDEPS_TOOLCHAIN="${UDEPS_TOOLCHAIN:-nightly-2026-06-06}"
 TIER="final"
 focused=false
+targeted=false
+sync_from=""
+diagnostic_all=false
 tier_selected=false
 
 while [ "$#" -gt 0 ]; do
@@ -82,6 +85,19 @@ while [ "$#" -gt 0 ]; do
       TIER="$2"
       shift 2
       ;;
+    --targeted-final)
+      targeted=true
+      shift
+      ;;
+    --sync-from)
+      if [ "$#" -lt 2 ]; then echo "Missing value for --sync-from" >&2; exit 2; fi
+      sync_from="$2"
+      shift 2
+      ;;
+    --diagnostic-all)
+      diagnostic_all=true
+      shift
+      ;;
     --focused)
       shift
       if [ "$tier_selected" = true ] || [ "${1:-}" != "--" ] || [ "$#" -lt 2 ] || [ -z "${2:-}" ]; then
@@ -100,6 +116,9 @@ Runs Pivan's change-aware local CI profile for the current task delta.
   --fast   cheap iteration feedback; not final pre-PR evidence
   --final  complete affected-domain pre-PR profile (default)
   --force-fresh  execute every selected final stage; ignore reusable successes
+  --targeted-final --sync-from <saved-pre-sync-base-sha>
+           reviewed fresh targeted final checks; unsupported impact refuses with full-profile guidance
+  --diagnostic-all  complete portable pytest diagnostics rather than first-failure termination
   --focused -- command [args...]
            isolated focused feedback only; no classification, installs or final evidence
 EOF
@@ -122,6 +141,20 @@ if [ "$force_fresh" = true ] && { [ "$TIER" != "final" ] || [ "$focused" = true 
   exit 2
 fi
 
+if [ "$targeted" = true ]; then
+  if [ "$focused" = true ] || [ "$tier_selected" = true ] || [ "$force_fresh" = true ] || [ "$diagnostic_all" = true ] || [ -z "$sync_from" ]; then
+    echo "--targeted-final requires only --sync-from <saved-base-sha>; no arbitrary command/tier options" >&2
+    exit 2
+  fi
+elif [ -n "$sync_from" ]; then
+  echo "--sync-from requires --targeted-final" >&2
+  exit 2
+fi
+if [ "$diagnostic_all" = true ] && { [ "$TIER" != "final" ] || [ "$focused" = true ]; }; then
+  echo "--diagnostic-all requires a complete final profile" >&2
+  exit 2
+fi
+
 # The coordinator owns the checkout lock, bounded records and current manifest.
 # Test children never receive its routing. Unscoped contributors remain fresh.
 # Delegate before allocating invocation scratch so exec cannot leak adapters.
@@ -130,7 +163,7 @@ if [ -z "$evidence_context" ] && [ -d "$local_ci_task" ] && [ -d "$local_ci_scra
   evidence_options=()
   if [ -n "$local_ci_python" ]; then evidence_options+=(--python "$local_ci_python"); fi
   if [ "$force_fresh" = true ]; then evidence_options+=(--force-fresh); fi
-  if [ "$TIER" != "final" ] || [ "$focused" = true ]; then evidence_options+=(--iteration); fi
+  if [ "$TIER" != "final" ] || [ "$focused" = true ] || [ "$targeted" = true ]; then evidence_options+=(--iteration); fi
   exec "$evidence_python" scripts/local_ci_stage_evidence.py run \
     --task "$local_ci_task" --scratch "$local_ci_scratch" "${evidence_options[@]}" \
     -- /bin/bash scripts/local-full-ci.sh "${original_args[@]}"
@@ -418,8 +451,10 @@ PY
     echo "PIVAN_LOCAL_CI_STACK_SECONDS must be finite and positive (default 120)." >&2
     return 2
   fi
+  local maxfail=1
+  if [ "$diagnostic_all" = true ]; then maxfail=0; fi
   run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q \
-    -o "faulthandler_timeout=$stack_seconds"
+    -o "faulthandler_timeout=$stack_seconds" --maxfail="$maxfail"
 
   step "Native Web Inspector CLI contracts"
   run_isolated_pivan_root_tests python3 -m unittest scripts.tests.test_web_inspector_cli
@@ -504,7 +539,7 @@ trap 'timing_outcome=interrupted; exit 130' INT
 trap 'timing_outcome=interrupted; exit 143' TERM
 
 # BSD mktemp requires trailing Xs; no JSON suffix or caller TMPDIR workaround.
-if [ "$focused" = false ] && ! decision_file="$(mktemp "${TMPDIR:-/tmp}/pivan-local-ci-decision.XXXXXX")"; then
+if [ "$focused" = false ] && [ "$targeted" = false ] && ! decision_file="$(mktemp "${TMPDIR:-/tmp}/pivan-local-ci-decision.XXXXXX")"; then
   decision_file=""
   printf 'Unable to allocate local CI classification scratch under %s; check that the temporary directory exists and is writable.\n' "${TMPDIR:-/tmp}" >&2
   exit 1
@@ -537,6 +572,12 @@ if [ "$focused" = true ]; then
   echo "Focused local validation only; not final pre-PR evidence."
   step "Focused command"
   run_isolated_pivan_root_tests "$@"
+  exit "$?"
+fi
+
+if [ "$targeted" = true ]; then
+  step "Targeted final selection/execution"
+  run_isolated_pivan_root_tests python3 scripts/local_ci_targeted.py --task "$local_ci_task" --sync-from "$sync_from"
   exit "$?"
 fi
 

@@ -320,7 +320,7 @@ class TestLocalCiToolchain(unittest.TestCase):
             ("npm", ("test",)),
             ("npx", ("knip", "--production")),
             ("python3", ("scripts/collect_release_note_fragments.py", "--check")),
-            ("python3", ("-m", "pytest", "tools/pivan-harness/tests", "-q", "-o", "faulthandler_timeout=120")),
+            ("python3", ("-m", "pytest", "tools/pivan-harness/tests", "-q", "-o", "faulthandler_timeout=120", "--maxfail=1")),
             ("python3", ("-m", "unittest", "scripts.tests.test_web_inspector_cli")),
             ("python3", ("tools/pivan-harness/cli.py", "--version")),
             ("cargo", ("clippy", "--workspace", "--all-targets", "--", "-D", "warnings",

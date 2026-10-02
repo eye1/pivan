@@ -323,7 +323,11 @@ def run(task: Path, scratch: Path, force_fresh: bool, argv: list[str], *, final:
             invalidate(directory, name)
         path = directory / "current.json"
         publish(path, value)
-        environment = dict(os.environ, PIVAN_LOCAL_CI_EVIDENCE=str(path))
+        # Only the owned shell receives routing; it captures task identity then
+        # scrubs it before every test/selection child. The outer shell scrub must
+        # not lose the canonical task needed by targeted admission.
+        environment = dict(os.environ, PIVAN_LOCAL_CI_EVIDENCE=str(path),
+                           PIVAN_TASK_PATH=str(task), PIVAN_TASK_SCRATCH=str(scratch))
         if python:
             environment["PIVAN_HARNESS_PYTHON"] = python
         started = time.monotonic()

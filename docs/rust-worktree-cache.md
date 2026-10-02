@@ -82,8 +82,11 @@ normal compilation semantics and private outputs.
 - Replacement uses atomic `RENAME_SWAP`; the retired helper-owned generation is
   removed only after readers have finished. Ordinary build/clone failures clean
   only invocation-owned staging. Catchable producer cancellation settles the
-  owned compiler process group before cleanup. If settlement cannot be proved,
-  staging is retained and another producer refuses it. A hard kill can likewise
+  owned compiler process group before cleanup. On Darwin, a just-exited zombie
+  can transiently make a read-only group probe return EPERM between poll and reap;
+  that probe stays pending under the same finite deadline. Only an absent group
+  proves settlement, never EPERM itself; denied signals still refuse cleanup.
+  If settlement cannot be proved, staging is retained and another producer refuses it. A hard kill can likewise
   leave staging: inspect the private cache and process ownership before manual
   recovery; there is no automatic adoption or broad cleanup command.
 

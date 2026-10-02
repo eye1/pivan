@@ -310,6 +310,7 @@ def test_local_ci_applicability_regressions():
     result = subprocess.run(
         [sys.executable, "-B", "-m", "unittest",
          "scripts.tests.test_local_full_ci_applicability",
+         "scripts.tests.test_local_ci_targeted",
          "scripts.tests.test_local_ci_toolchain",
          "scripts.tests.test_local_ci_environment",
          "scripts.tests.test_local_ci_focused",

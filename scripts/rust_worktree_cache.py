@@ -277,6 +277,13 @@ def run_cargo(args, backend):
                         os.killpg(child.pid, 0)
                     except ProcessLookupError:
                         break
+                    except PermissionError:
+                        # Darwin can report EPERM for a just-exited zombie group
+                        # between poll and killpg(0). Keep uncertainty pending;
+                        # the next poll can reap the leader. Only ESRCH proves
+                        # settlement, never EPERM itself. The deadline/owned
+                        # shutdown escalation still refuses an inaccessible group.
+                        pass
                     time.sleep(0.02)
                 else:
                     continue
