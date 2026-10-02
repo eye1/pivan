@@ -366,8 +366,11 @@ export const uiPrefsSlice = createSlice({
       state.sidebarView = "tasks";
     });
     // React to public fact names without importing a feature into the shared preference owner.
-    builder.addCase("workspace/workspaceLoaded", clearMismatchedNewSessionEpic);
-    builder.addCase("workspace/summaryRefreshed", clearMismatchedNewSessionEpic);
+    builder.addMatcher(
+      (action): action is PayloadAction<WorkspaceSummary> =>
+        action.type === "workspace/workspaceLoaded" || action.type === "workspace/summaryRefreshed",
+      clearMismatchedNewSessionEpic,
+    );
   },
 });
 
