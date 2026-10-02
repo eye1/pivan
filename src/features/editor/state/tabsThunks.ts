@@ -27,6 +27,8 @@ import {
 import { selectCockpitVisible } from "../../../store/selectors/uiPrefsSelectors";
 import { selectActiveTab, selectOpenTabs } from "./tabsSelectors";
 
+import { liveLogTab } from "../domain/liveLogs";
+
 const documents = createDocumentOperations(documentIO);
 function documentState(dispatch: Dispatch<UnknownAction>, getState: () => unknown): DocumentState {
   const state = () => getState() as RootState;
@@ -61,6 +63,16 @@ function documentState(dispatch: Dispatch<UnknownAction>, getState: () => unknow
   };
 }
 const command = createAsyncThunk;
+export const openLiveLog = command<void, { workspaceRoot: string; path: string }>(
+  "tabs/openLiveLog",
+  (request, { dispatch, getState }) => {
+    if ((getState() as RootState).workspace.summary?.root !== request.workspaceRoot) return;
+    const tab = liveLogTab(request.workspaceRoot, request.path);
+    if (!tab) return;
+    if ((getState() as RootState).tabs.byId[tab.id]) dispatch(userTabActivated(tab.id));
+    else dispatch(tabOpened(tab));
+  },
+);
 export const openFileWithSystemApp = command<void, { path: string; sourceCheckout?: string }>(
   "tabs/openFileWithSystemApp",
   (request, { dispatch, getState }) =>

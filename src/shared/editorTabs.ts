@@ -45,7 +45,16 @@ export type AgentDiffTab = BaseTab & {
   agentDiffWindowStart: number;
 };
 
-export type OpenTab = ProjectFileTab | TaskArtifactTab | LiveCockpitTab | GitDiffTab | AgentDiffTab;
+/** User-opened transient read-only log identity; text never enters writable document state. */
+export type LiveLogTab = BaseTab & { kind: "live-log"; workspaceRoot: string };
+
+export type OpenTab =
+  | ProjectFileTab
+  | TaskArtifactTab
+  | LiveCockpitTab
+  | GitDiffTab
+  | AgentDiffTab
+  | LiveLogTab;
 
 type TabEditorPosition = {
   lineNumber: number;
