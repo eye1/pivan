@@ -145,6 +145,7 @@ pub fn run() {
             transport::source_browser,
             transport::source_worktree,
             transport::read_workspace_file,
+            transport::read_workspace_log_tail,
             transport::read_workspace_prompt_template,
             transport::list_epic_task_templates,
             transport::read_workspace_asset_data_url,

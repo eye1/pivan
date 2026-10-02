@@ -9,6 +9,7 @@ import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageI
 import { MessageTraceControl } from "../../../components/MessageTraceControl";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { PiToolOutput } from "./PiToolOutput";
+import { LiveLogText } from "./LiveLogText";
 import { ActivityEntry, PiTextBody } from "./PiActivityEntry";
 import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
 import type { PiMarkdownLinkHandler } from "./PiActivityEntry";
@@ -406,7 +407,11 @@ export function ActivityFeed({
                 <PiStaticDiffViewer input={tu.input} filePath={toolFilePath} />
               ) : isBashTool ? (
                 <div className="pi-bash-result">
-                  {toolDetail && <pre className="pi-bash-command">$ {toolDetail}</pre>}
+                  {toolDetail && (
+                    <pre className="pi-bash-command">
+                      $ <LiveLogText text={toolDetail} />
+                    </pre>
+                  )}
                   <div className="pi-tool-result-label">Result · {resultMeta}</div>
                   <PiToolOutput
                     key={tu.id}

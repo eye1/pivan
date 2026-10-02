@@ -198,6 +198,12 @@ not merged unknown fields. No migration or backfill behavior was added. Watcher
 replacement and maintenance cancellation stay in Tauri composition with unchanged
 ordering; source browser/watch lifecycle belongs to T0980.
 
+The additive [live tmp log read](live-tmp-logs.md) uses an async transport and a
+workspace-owned native descriptor adapter with pure domain lexical policy/DTOs.
+It holds selected-root ownership while reading at most 128 KiB, refuses symlinks
+at every component and checks the opened regular-file descriptor before reading.
+It does not reuse full-file preview permissions or add mutation/sync authority.
+
 ### Evidence and local reasoning
 
 All pre-existing native workspace/prompt/diagnostic tests remain. Added native
