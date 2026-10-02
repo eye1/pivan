@@ -112,5 +112,6 @@ For contracted Kanban autoclose, any failed precondition is not a close. Set `ka
    The finalizer owns assessment, idempotent dependency/index sync, durable closure and lock release. Native acknowledgment and independently approved successor acceptance remain separate. `Closure: closed` with pending/unavailable acknowledgment is still closed; repeated close reads the receipt without replaying effects. Retain source worktrees/aliases and log evidence until this succeeds, then perform safe cleanup.
 
 4. Route helper results:
-   - `RESULT: finalized` — print close confirmation.
+   - `RESULT: finalized` — report durable closure, cleanup and acknowledgment separately.
+   - Where supported, `RESULT: closed-cleanup-pending` with verified `Closure: closed` is closed but cleanup pending/refused, not a reopened task or notification success. Preserve evidence; resolve only the unchanged owned cleanup tail under its reported gates. Read the source delivery **Public contract** before retry; source support does not upgrade installed finalizers.
    - `RESULT: needs-operator`, `blocked`, `failed`, or `safe-to-continue` — do not manually delete the lock or mark Done; follow the printed blocker/next action and update Kanban accordingly.
