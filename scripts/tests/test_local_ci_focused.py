@@ -150,7 +150,7 @@ if name == "python3" and args[:2] == ["-m", "pytest"] and args[2:] != ["--versio
             (self.root / "test_slow.py").write_text(
                 "import time\ndef test_slow_diagnostic():\n    time.sleep(0.2)\n"
                 + ("    assert False, 'real failure'\n" if failing else ""))
-            env = dict(self.env, PROFILE="harness", PIVAN_LOCAL_CI_STACK_SECONDS="0.05",
+            env = dict(self.env, PROFILE="harness", PIVAN_HARNESS_WORKERS="1", PIVAN_LOCAL_CI_STACK_SECONDS="0.05",
                        PYTEST_ADDOPTS="-o faulthandler_timeout=0 --tb=short")
             result = subprocess.run(["/bin/bash", "scripts/local-full-ci.sh"], cwd=self.repo,
                                     env=env, capture_output=True, text=True, timeout=20)

@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
@@ -305,28 +307,39 @@ CHILD
     subprocess.run(["/bin/bash", str(probe)], check=True, env=env)
 
 
-def test_local_ci_applicability_regressions():
-    # Keep the real Git/entry-point regressions in both hosted and local CI.
+LOCAL_CI_MODULES = (
+    "test_local_full_ci_applicability", "test_local_ci_targeted",
+    "test_local_ci_toolchain", "test_local_ci_environment", "test_local_ci_focused",
+    "test_local_validation_recovery", "test_local_validation_recovery_sources",
+    "test_smoke_task_completion", "test_installer_python", "test_local_ci_scratch",
+    "test_local_ci_inputs", "test_local_ci_runtime_inputs", "test_local_ci_stage_evidence",
+    "test_local_ci_evidence_entrypoint", "test_ci_path_classifier",
+)
+
+
+@pytest.mark.parametrize("module", LOCAL_CI_MODULES, ids=LOCAL_CI_MODULES)
+def test_local_ci_applicability_regressions(module):
+    # One subprocess per module preserves unittest isolation and lets pytest's
+    # single worker owner schedule the previously opaque aggregate. No child -n.
     result = subprocess.run(
-        [sys.executable, "-B", "-m", "unittest",
-         "scripts.tests.test_local_full_ci_applicability",
-         "scripts.tests.test_local_ci_targeted",
-         "scripts.tests.test_local_ci_toolchain",
-         "scripts.tests.test_local_ci_environment",
-         "scripts.tests.test_local_ci_focused",
-         "scripts.tests.test_local_validation_recovery",
-         "scripts.tests.test_local_validation_recovery_sources",
-         "scripts.tests.test_smoke_task_completion",
-         "scripts.tests.test_installer_python",
-         "scripts.tests.test_local_ci_scratch",
-         "scripts.tests.test_local_ci_inputs",
-         "scripts.tests.test_local_ci_runtime_inputs",
-         "scripts.tests.test_local_ci_stage_evidence",
-         "scripts.tests.test_local_ci_evidence_entrypoint",
-         "scripts.tests.test_ci_path_classifier"],
+        [sys.executable, "-B", "-m", "unittest", f"scripts.tests.{module}"],
         cwd=ROOT, text=True, capture_output=True,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_local_ci_module_enrollment_is_complete_and_unique():
+    expected = {
+        "test_local_full_ci_applicability", "test_local_ci_targeted",
+        "test_local_ci_toolchain", "test_local_ci_environment", "test_local_ci_focused",
+        "test_local_validation_recovery", "test_local_validation_recovery_sources",
+        "test_smoke_task_completion", "test_installer_python", "test_local_ci_scratch",
+        "test_local_ci_inputs", "test_local_ci_runtime_inputs", "test_local_ci_stage_evidence",
+        "test_local_ci_evidence_entrypoint", "test_ci_path_classifier",
+    }
+    assert set(LOCAL_CI_MODULES) == expected
+    assert len(LOCAL_CI_MODULES) == len(expected)
+    assert all((ROOT / "scripts/tests" / f"{module}.py").is_file() for module in expected)
 
 
 def test_local_full_ci_applicability_rule():
