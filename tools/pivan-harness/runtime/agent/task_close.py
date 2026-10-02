@@ -76,6 +76,7 @@ def prepare(ctx, effects, metadata, metadata_text, checklist, assessment, owner)
                  "originalChecklistDigest": digest(checklist), "originalMetadataDigest": digest(metadata_text),
                  "checklistDigest": digest(candidate), "metadataDigest": digest(target_text),
                  "checklistTarget": candidate, "metadataTarget": target_text,
+                 "lockDigest": digest(ctx.lock_path.read_text()) if ctx.lock_path.exists() else None,
                  "effects": [], "dependents": dependent_paths(ctx, effects)}
     if len(encoded(operation).encode()) > LIMIT:
         raise ValueError("Task close operation exceeds budget; retain evidence for review")
@@ -98,6 +99,26 @@ def resume_file(path, original_digest, target_digest, target):
     atomic_text(path, target)
 
 
+def finish_committed_tail(ctx, effects, result, owner, *, dry_run=False):
+    """Only an owned retained unlock may follow committed truth; never reassess."""
+    task = ctx.task_dir
+    if ctx.lock_path.exists():
+        operation = read_record(task, OPERATION)
+        if operation["owner"] != owner or not effects.verify_lock_owner(ctx, result, owner):
+            raise ValueError("Committed close lock belongs to another task writer")
+        if operation.get("lockDigest") != digest(ctx.lock_path.read_text()):
+            raise ValueError("Committed close lock changed; cannot remove a newer lock")
+        _, text = read_task_metadata(task, current_writer=True)
+        if digest(text) != operation["metadataDigest"]:
+            raise ValueError("Committed close metadata changed; cannot finish over newer edits")
+        if not dry_run:
+            effects.remove_lock(ctx, result)
+    result.outcome = "finalized"
+    result.closure = "dry-run" if dry_run else "closed"
+    result.next_action = "Committed close inspected; no effects applied." if dry_run else "Durably closed; retained unlock finished, no close or notification replay."
+    return result
+
+
 def close(ctx, effects, result, *, owner, pr_items, dry_run=False):
     """Hold the existing inode writer through canonical effects and lock release.
 
@@ -108,11 +129,7 @@ def close(ctx, effects, result, *, owner, pr_items, dry_run=False):
     with task_writer(task):
         receipt = completed(task)
         if receipt:
-            result.outcome = "finalized"
-            result.closure = "closed"
-            result.acknowledgment = "not-applicable"
-            result.next_action = "Already durably closed; no effects or notifications repeated."
-            return result
+            return finish_committed_tail(ctx, effects, result, owner, dry_run=dry_run)
         if not effects.verify_lock_owner(ctx, result, owner):
             result.outcome, result.closure = "blocked", "refused"
             return result
@@ -171,13 +188,13 @@ def close(ctx, effects, result, *, owner, pr_items, dry_run=False):
                    "closure": "incomplete", "closedAt": operation["createdAt"],
                    "evidenceDigest": digest(encoded(operation["accepted"])), "delivery": operation["accepted"]["assessment"]}
         atomic_text(task / RECEIPT, encoded(receipt))
-        effects.remove_lock(ctx, result)
-        if "lock-release" not in operation["effects"]:
-            operation["effects"].append("lock-release")
         operation["state"] = "completed"
         atomic_text(task / OPERATION, encoded(operation))
         receipt["closure"] = "closed"
+        # Both records and canonical effects are durable before releasing the
+        # operational lock. If unlink fails, committed replay finishes only it.
         atomic_text(task / RECEIPT, encoded(receipt))
+        finish_committed_tail(ctx, effects, result, owner)
         result.outcome, result.closure = "finalized", "closed"
         result.next_action = "Durable close complete; native notification/acceptance remains independent."
         return result

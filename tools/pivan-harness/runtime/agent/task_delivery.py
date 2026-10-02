@@ -12,7 +12,7 @@ from pathlib import Path
 
 from checklist_progress import has_unchecked_phase_items
 from durable_validation import assess as assess_local
-from pr_metadata import bind_delivery_pr_items, load_pr_items
+from pr_metadata import bind_delivery_pr_items, load_pr_items, missing_delivery_pr_items
 from remote_ci_evidence import effective_history, failed
 from task_state_io import atomic_text, task_writer
 
@@ -139,6 +139,10 @@ def assess(metadata, task, action, *, pr_items=None, inspect_source=True, public
         except ValueError as error:
             deny("foreign-pr-proof", str(error))
             proof = {}
+        if action == "close":
+            for name, recorded in missing_delivery_pr_items(repositories, proof):
+                deny("missing-pr-proof", "Current provider proof required for recorded task PR "
+                     + str(recorded.get("url") or recorded.get("number")), repository=name, state="unknown")
         local = assess_local(metadata, task, inspect_source=inspect_source,
                              scope="publication" if action == "publication" else "merge-close", pr_metadata=proof)
         for reason in local["reasons"]:

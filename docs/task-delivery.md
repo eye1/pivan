@@ -22,6 +22,10 @@ an actually in-flight task.
   `--feature-branch`; another repo or no-source facts cannot authorize that target.
   Close requires exact merged containment, including squash delivery. Missing
   provider snapshots and unrelated or malformed coverage remain unknown/refused.
+  Close requires proof for every recorded task PR, not a supplied subset; duplicate
+  proof is refused. Recorded summaries are not provider evidence and omission is
+  not a historical exclusion. The current record has no superseded-PR exclusion
+  field. Publication remains PR-optional; source/CI/approval gates still apply.
 - `kanban-terminal-state` is read-only routing of that close assessment. Canonical
   PR summaries are not reconstructed into provider proof. Completed historical
   profiles report `historical-read-only`, never executable close authority.
@@ -29,14 +33,25 @@ an actually in-flight task.
   current writer lease. No succeeded-worker or Done-evidence declaration is
   needed. It persists bounded accepted inputs/targets/effect progress in
   `close-operation.json`, performs idempotent dependency/index synchronization,
-  persists `closure.json` and only then releases the task lock.
+  persists the completed operation and closed `closure.json` and only then
+  releases the task lock. The closed receipt is the commit point. An interrupted
+  unlock retries only the retained exact-owner/lock-digest/metadata-bound tail,
+  without source assessment or notification replay. A replaced lock or newer
+  canonical edit refuses cleanup. Older records without a lock digest remain
+  readable but cannot authorize removal of a retained lock.
+- `task-finalize --dry-run` performs no registration, summary, lock or notification
+  effects, including enrolled merged-PR input and committed-tail inspection. Missing
+  prospective CI registration may remain an assessment finding until ordinary close.
 - Native notification is best-effort after durable close. `published` is not
   native acceptance or successor startup. Missing/invalidated channels cannot
   reopen a durably closed task. Optional `--retry-ack` uses retained original
   channel/proof and cannot reconstruct consent or repeat close effects.
 - Completed closure survives supported source-alias/log cleanup. Repeated close
   and inspection read the committed task-bound receipt without source inspection,
-  timestamp/event replay or duplicate notification/launch. An incomplete close
+  timestamp/event replay or duplicate notification/launch. Canonical Done/Cancelled
+  scans preserve journal history without invoking the live evidence helper; source
+  aliases and logs may have expired. A cosmetic terminal lane on unfinished work
+  still uses the live assessor and unavailable remains unknown. An incomplete close
   always reassesses delivery; newer conflicting edits are never rolled back.
 
 Actual Stop/Pause, current ownership, selected human gates, failed checks, exact

@@ -104,10 +104,13 @@ def main():
         delivery = json.loads((fixture / "source-delivery-complete.json").read_text())
         assert delivery["nativeResume"] and delivery["failedCheckRetained"]
         assert delivery["closure"] == "closed" and delivery["cleanupReplay"] == "byte-identical"
+        assert delivery["omittedPrRefused"] and delivery["completePrSet"] == [7, 8]
+        assert delivery["enrolledDryRun"] == "byte-identical"
         bridge("wait-for-text", "Complete", 10000, ".task-cockpit-surface")
         disclosure = '.task-cockpit-surface details[aria-label="Lane explanation"]'
         bridge("click-selector", disclosure + " summary")
         bridge("wait-for-selector", disclosure + "[open]", 5000)
+        bridge("wait-for-text", "Historical local evidence", 10000, ".task-cockpit-surface")
         bridge("capture-self", shots / "resumed-source-closed.png", ".task-cockpit-surface")
         (fixture / "release-evidence-closed").touch()
         deadline = time.monotonic() + 10

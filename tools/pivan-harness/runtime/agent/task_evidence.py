@@ -72,6 +72,23 @@ def metadata_for_write(task):
     return metadata, status
 
 
+def execution_identity(task, metadata, root, revision):
+    scheduler = metadata.get("scheduler") or {}
+    return (root, revision, (task.stat().st_dev, task.stat().st_ino),
+            {k: scheduler.get(k) for k in ("runId", "piSession", "piSessionPath")})
+
+
+def execution_revoked(metadata):
+    scheduler = metadata.get("scheduler") or {}
+    return bool(scheduler.get("stopRequested") or scheduler.get("pauseRequested")
+                or scheduler.get("runState") == "cancelled")
+
+
+def verify_execution_binding(task, metadata, root, revision, binding):
+    if execution_identity(task, metadata, root, revision) != binding:
+        raise ValueError("Execution source/task/actor binding changed; incomplete observation retained")
+
+
 def append(task, repository, kind, argv, revision, log, outcome, *, provenance="worker-report",
            submission=None, expected_sequence=None, execution_binding=None, execution_id=None):
     from local_validation import validate
@@ -81,11 +98,11 @@ def append(task, repository, kind, argv, revision, log, outcome, *, provenance="
         if revision != current:
             raise ValueError("Report revision differs from current committed source")
         if execution_binding:
-            expected_root, expected_revision, identity, actor = execution_binding
-            current_identity = (task.stat().st_dev, task.stat().st_ino)
-            current_actor = {k: (metadata.get("scheduler") or {}).get(k) for k in ("runId", "piSession", "piSessionPath")}
-            if (expected_root, expected_revision, identity, actor) != (root, current, current_identity, current_actor):
-                raise ValueError("Execution source/task/actor binding changed; incomplete observation retained")
+            verify_execution_binding(task, metadata, root, current, execution_binding)
+            # Final observation is serialized with Stop/Pause even for fast exit.
+            # Prior worker reports remain observational and are not rewritten.
+            if execution_revoked(metadata):
+                outcome = "incomplete"
         path = safe_log(task, log)
         journal = metadata["localValidation"]
         sequence = len(journal["observations"]) + 1
@@ -118,16 +135,15 @@ def execute(task, repository, kind, argv, timeout):
     """Own one child group; interruptions never terminate the task worker."""
     with task_writer(task):
         metadata, _ = metadata_for_write(task)
-        scheduler = metadata.get("scheduler") or {}
-        if scheduler.get("stopRequested") or scheduler.get("pauseRequested"):
+        if execution_revoked(metadata):
             raise ValueError("Stop/Pause forbids new check execution; reporting remains observational")
         root, revision = source(task, metadata, repository)
-        identity = (task.stat().st_dev, task.stat().st_ino)
-        actor = {k: scheduler.get(k) for k in ("runId", "piSession", "piSessionPath")}
+        binding = execution_identity(task, metadata, root, revision)
+        actor = binding[3]
     log = task_scratch_path(task, create=True) / ("evidence-" + uuid.uuid4().hex + ".log")
     log.touch(exist_ok=False)
     initial = append(task, repository, kind, argv, revision, log, "incomplete",
-                     provenance="helper-execution")
+                     provenance="helper-execution", execution_binding=binding)
     interrupted = False
     child = None
     def cancel(_signal, _frame):
@@ -136,12 +152,25 @@ def execute(task, repository, kind, argv, timeout):
     previous = {s: signal.signal(s, cancel) for s in (signal.SIGTERM, signal.SIGINT)}
     try:
         with log.open("ab") as output:
-            child = subprocess.Popen(argv, cwd=root, stdout=output, stderr=subprocess.STDOUT,
-                                     stdin=subprocess.DEVNULL, start_new_session=True)
+            # Admission and Popen share one lease. Never release/reacquire it
+            # between the final identity/revocation check and child creation.
+            with task_writer(task):
+                metadata, _ = metadata_for_write(task)
+                current_root, current_revision = source(task, metadata, repository)
+                verify_execution_binding(task, metadata, current_root, current_revision, binding)
+                if interrupted or execution_revoked(metadata):
+                    raise ValueError("Check admission revoked; incomplete observation retained")
+                child = subprocess.Popen(argv, cwd=root, stdout=output, stderr=subprocess.STDOUT,
+                                         stdin=subprocess.DEVNULL, start_new_session=True)
             deadline = time.monotonic() + timeout
             while child.poll() is None:
-                saved = json.loads((task / "kanban.json").read_text()).get("scheduler") or {}
-                if interrupted or time.monotonic() >= deadline or saved.get("stopRequested") or saved.get("pauseRequested") or any(saved.get(key) != value for key, value in actor.items()):
+                metadata, _ = metadata_for_write(task)
+                saved = metadata.get("scheduler") or {}
+                current_identity = (task.stat().st_dev, task.stat().st_ino)
+                current_alias = (task_scratch_path(task) / "source-worktrees" / repository).resolve(strict=True)
+                if (interrupted or time.monotonic() >= deadline or execution_revoked(metadata)
+                        or current_identity != binding[2] or current_alias != root
+                        or any(saved.get(key) != value for key, value in actor.items())):
                     interrupted = True
                     break
                 time.sleep(0.1)
@@ -167,7 +196,7 @@ def execute(task, repository, kind, argv, timeout):
             signal.signal(s, handler)
     outcome = "incomplete" if interrupted else ("passed" if child.returncode == 0 else "failed")
     observed = append(task, repository, kind, argv, revision, log, outcome,
-                      provenance="helper-execution", execution_binding=(root, revision, identity, actor), execution_id=initial["executionId"])
+                      provenance="helper-execution", execution_binding=binding, execution_id=initial["executionId"])
     return observed
 
 
