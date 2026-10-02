@@ -28,8 +28,10 @@ extension, lexical tmp boundary and regular-file descriptor. Every path componen
 is opened descriptor-relative with no symlink following; even internal symlinks and
 source-worktree scratch aliases are rejected. Nonblocking opens prevent FIFO-open
 hangs before file-kind rejection. The selection mutex spans the bounded read.
-Errors do not copy log content into diagnostics. Ordinary preview's 2 MiB cap and
-workspace watcher/git-sync rules are unchanged.
+Errors do not copy log content into diagnostics. The additive command and its
+`expected_workspace`, `path` arguments are pinned in `src-tauri/command-contract.json`;
+all predecessor command names, relative registration order and arguments are unchanged.
+Ordinary preview's 2 MiB cap and workspace watcher/git-sync rules are unchanged.
 
 ## Recognition limits
 
