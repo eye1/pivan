@@ -119,6 +119,8 @@ Runs Pivan's change-aware local CI profile for the current task delta.
   --targeted-final --sync-from <saved-pre-sync-base-sha>
            reviewed fresh targeted final checks; unsupported impact refuses with full-profile guidance
   --diagnostic-all  complete portable pytest diagnostics rather than first-failure termination
+  PIVAN_PYTHON_TIER=routine|exhaustive  retained Python selection (default routine)
+  PIVAN_HARNESS_WORKERS=1..6          top-level workers (default 6; 1 is serial)
   --focused -- command [args...]
            isolated focused feedback only; no classification, installs or final evidence
 EOF
@@ -231,10 +233,15 @@ PY
 }
 
 require_harness_workers() {
-  harness_workers="${PIVAN_HARNESS_WORKERS:-2}"
+  harness_workers="${PIVAN_HARNESS_WORKERS:-6}"
+  harness_python_tier="${PIVAN_PYTHON_TIER:-routine}"
+  case "$harness_python_tier" in
+    routine|exhaustive) ;;
+    *) echo "PIVAN_PYTHON_TIER must be routine or exhaustive (default routine)." >&2; return 2 ;;
+  esac
   case "$harness_workers" in
-    1|2|3|4) ;;
-    *) echo "PIVAN_HARNESS_WORKERS must be an integer from 1 to 4 (default 2)." >&2; return 2 ;;
+    1|2|3|4|5|6) ;;
+    *) echo "PIVAN_HARNESS_WORKERS must be an integer from 1 to 6 (default 6)." >&2; return 2 ;;
   esac
   harness_worker_args=()
   if [ "$harness_workers" -gt 1 ]; then
@@ -244,7 +251,7 @@ require_harness_workers() {
     fi
     harness_worker_args=(-n "$harness_workers" --dist=load --max-worker-restart=0)
   fi
-  printf 'Portable harness scheduling: workers=%s (no worker retries)\n' "$harness_workers"
+  printf 'Portable harness scheduling: workers=%s tier=%s (no worker retries)\n' "$harness_workers" "$harness_python_tier"
 }
 
 run_isolated_pivan_root_tests() {
@@ -471,7 +478,7 @@ PY
   local maxfail=1
   if [ "$diagnostic_all" = true ]; then maxfail=0; fi
   run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q \
-    -o "faulthandler_timeout=$stack_seconds" --maxfail="$maxfail" \
+    --pivan-python-tier="$harness_python_tier" -o "faulthandler_timeout=$stack_seconds" --maxfail="$maxfail" \
     --durations=30 "${harness_worker_args[@]}"
 
   step "Native Web Inspector CLI contracts"

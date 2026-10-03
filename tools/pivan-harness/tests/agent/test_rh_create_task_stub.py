@@ -13,6 +13,7 @@ import time
 import unittest
 from unittest import mock
 from pathlib import Path
+from scripts.python_unittest_tier import qualification
 
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -680,6 +681,7 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertIn("git index-lock contention", result.stderr)
             self.assertEqual(len(list((ws / "epics/E9999-test-epic").glob("T*-new-task"))), 1)
 
+    @qualification
     def test_persistent_index_lock_preserves_lock_and_unrelated_state(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)

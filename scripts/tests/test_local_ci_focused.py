@@ -144,6 +144,7 @@ class TestPortableDiagnostics(unittest.TestCase):
         driver.write_text(fixtures.DRIVER + '''
 if name == "python3" and args[:2] == ["-m", "pytest"] and args[2:] != ["--version"]:
     args[2] = str(root / "test_slow.py")
+    args.extend(["-p", "scripts.python_pytest_tier"])
     sys.exit(subprocess.call([sys.executable, *args]) or 37)
 ''')
         for failing in (False, True):

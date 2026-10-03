@@ -16,6 +16,7 @@ import unittest
 from scripts.local_full_ci_applicability import FINAL_STAGES
 from scripts.tests.test_local_ci_toolchain import BASH_32
 from scripts.tests.controlled_tools import install_python_tool
+from scripts.python_unittest_tier import qualification
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = '''from pathlib import Path
@@ -189,6 +190,7 @@ class EntrypointTests(unittest.TestCase):
         self.run_ci("--final", "--force-fresh")
         self.assert_reused(0)
 
+    @qualification
     def test_incoming_main_selective_invalidation_not_branch_diff(self):
         self.run_ci("--final")
         self.git("checkout", "-q", "main")
@@ -210,6 +212,7 @@ class EntrypointTests(unittest.TestCase):
         self.run_ci("--final")
         self.assert_reused(0)
 
+    @qualification
     def test_artifact_record_loss_and_dependency_drift(self):
         self.run_ci("--final")
         (self.repo / "dist/index.html").unlink()
@@ -255,6 +258,7 @@ class EntrypointTests(unittest.TestCase):
         self.assertIn("inputs changed", result)
         self.assertEqual(self.manifest()["outcome"], "unsatisfied")
 
+    @qualification
     def test_full_profile_keeps_every_stage_and_platform_guard(self):
         self.put("src-tauri/src/lib.rs", "fn mixed_change() {}")
         self.run_ci("--final", expected=0 if BASH_32 else 1)

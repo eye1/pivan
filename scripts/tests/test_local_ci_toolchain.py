@@ -11,6 +11,7 @@ import unittest
 
 from scripts.local_full_ci_applicability import FAST_STAGES, FINAL_STAGES
 from scripts.tests.controlled_tools import install_python_tool
+from scripts.python_unittest_tier import qualification
 
 
 BASH_32 = subprocess.check_output(
@@ -119,6 +120,8 @@ class TestLocalCiToolchain(unittest.TestCase):
         self.executable(self.repo / "build-prod.sh", '#!/bin/bash\nexec npm fixture-app-build "$@"\n')
         source = Path(__file__).resolve().parents[2]
         shutil.copy2(source / "scripts/local-full-ci.sh", self.repo / "scripts/local-full-ci.sh")
+        for name in ("python_pytest_tier.py", "python_unittest_tier.py"):
+            shutil.copy2(source / "scripts" / name, self.repo / "scripts" / name)
         self.bin = self.root / "bin with spaces"
         self.bin.mkdir()
         self.selected = self.root / "selected toolchain"
@@ -197,6 +200,7 @@ class TestLocalCiToolchain(unittest.TestCase):
                 self.assertLess(probe, heavyweight)
                 self.assertEqual(self.env["RUSTC"], "parent compiler")
 
+    @qualification
     def test_prerequisite_failures_are_specific_and_early_for_both_final_profiles(self):
         cases = {
             "missing-toolchain": "Unavailable toolchain/component",
@@ -217,6 +221,11 @@ class TestLocalCiToolchain(unittest.TestCase):
                     self.assert_no_heavy_work()
                     if scenario != "missing-udeps":
                         self.assertNotIn("Missing cargo-udeps", output)
+
+    def test_missing_nightly_refuses_before_heavy_work(self):
+        output = self.run_ci(scenario="missing-toolchain", success=False)
+        self.assertIn("Unavailable toolchain/component", output)
+        self.assert_no_heavy_work()
 
     def test_missing_commands_and_nonexecutable_component(self):
         for command in ("rustup", "cargo"):
@@ -249,6 +258,7 @@ class TestLocalCiToolchain(unittest.TestCase):
         self.assertEqual(commands[-1]["args"][0], "ci")
         self.assertTrue(any(c["args"][:2] == ["rustc", "--offline"] for c in commands))
 
+    @qualification
     def test_unrelated_profiles_never_probe_nightly(self):
         # Harness/full fast execution can hit platform-specific Bash 3.2 checks
         # on Linux; profile independence must hold even there.
@@ -320,7 +330,7 @@ class TestLocalCiToolchain(unittest.TestCase):
             ("npm", ("test",)),
             ("npx", ("knip", "--production")),
             ("python3", ("scripts/collect_release_note_fragments.py", "--check")),
-            ("python3", ("-m", "pytest", "tools/pivan-harness/tests", "-q", "-o", "faulthandler_timeout=120", "--maxfail=1", "--durations=30", "-n", "2", "--dist=load", "--max-worker-restart=0")),
+            ("python3", ("-m", "pytest", "tools/pivan-harness/tests", "-q", "--pivan-python-tier=routine", "-o", "faulthandler_timeout=120", "--maxfail=1", "--durations=30", "-n", "6", "--dist=load", "--max-worker-restart=0")),
             ("python3", ("-m", "unittest", "scripts.tests.test_web_inspector_cli")),
             ("python3", ("tools/pivan-harness/cli.py", "--version")),
             ("cargo", ("clippy", "--workspace", "--all-targets", "--", "-D", "warnings",
@@ -335,6 +345,7 @@ class TestLocalCiToolchain(unittest.TestCase):
         ])
         self.assertIn("profile passed (full)", output)
 
+    @qualification
     def test_declared_stages_match_dispatch_and_keep_profiles_isolated(self):
         for tier, profiles in (("fast", FAST_STAGES), ("final", FINAL_STAGES)):
             for profile, expected in profiles.items():
