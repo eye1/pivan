@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { captureSelfScreenshot } from "../lib/captureSelfScreenshot";
@@ -43,6 +43,17 @@ function pageText(selector?: string): string {
   const root = selector ? document.querySelector<HTMLElement>(selector) : document.body;
   const visibleText = root?.innerText ?? "";
   return visibleText || root?.textContent || "";
+}
+
+function scopedTextDiagnostic(selector?: string) {
+  // Failure-only diagnostics: never implicitly dump the whole page/session.
+  if (!selector) return {};
+  const text = pageText(selector);
+  return {
+    matchCount: document.querySelectorAll(selector).length,
+    observedText: text.slice(0, 4096),
+    observedTextTruncated: text.length > 4096,
+  };
 }
 
 function setInputValue(target: HTMLElement, value: string): boolean {
@@ -342,11 +353,11 @@ export function useDevBridge() {
   const diffRecordIds = useAppSelector((state) => state.diffRecords.order);
   const diffSessionIndex = useAppSelector((state) => state.diffRecords.bySessionId);
 
-  useEffect(() => {
-    let cancelled = false;
-    let unlisten: (() => void) | null = null;
-
-    const handleCommand = async (command: DevBridgeCommand): Promise<DevBridgeResult | null> => {
+  // Keep the native subscription continuous while commands observe committed
+  // current state. Re-subscribing on every RPC/watcher update can drop a command
+  // between unsubscribe and the asynchronous native listen registration.
+  const handleCommand = useEffectEvent(
+    async (command: DevBridgeCommand): Promise<DevBridgeResult | null> => {
       switch (command.type) {
         case "dispatch": {
           if (!command.action?.type) {
@@ -660,7 +671,11 @@ export function useDevBridge() {
           const found = pageText(command.selector).includes(command.text);
           return found
             ? { ok: true, text: command.text, selector: command.selector ?? null }
-            : fail("text not found", { text: command.text, selector: command.selector ?? null });
+            : fail("text not found", {
+                text: command.text,
+                selector: command.selector ?? null,
+                ...scopedTextDiagnostic(command.selector),
+              });
         }
         case "wait-for-selector": {
           if (!command.selector) {
@@ -688,13 +703,18 @@ export function useDevBridge() {
             : fail("text wait timed out", {
                 text: command.text,
                 selector: command.selector ?? null,
+                ...scopedTextDiagnostic(command.selector),
               });
         }
         default:
           return fail("unknown command", { command });
       }
-    };
+    },
+  );
 
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
     void onDevBridgeCommand((command) => {
       if (cancelled) return;
       void handleCommand(command)
@@ -717,17 +737,5 @@ export function useDevBridge() {
       cancelled = true;
       unlisten?.();
     };
-  }, [
-    activeTabId,
-    cockpitSessionRecords,
-    cockpitVisible,
-    diffRecordIds,
-    diffSessionIndex,
-    dispatch,
-    harnessSessionActivity,
-    openTabs,
-    piRpcSessions,
-    registeredCockpitSessionIds,
-    selectedDiffPath,
-  ]);
+  }, []);
 }

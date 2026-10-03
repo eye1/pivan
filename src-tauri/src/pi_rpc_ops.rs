@@ -1318,7 +1318,12 @@ pub(crate) fn build_kanban_session_path(
         "kanban__{}__attempt-{}__{}__epic.md__{}",
         run_id, attempt, epic_slug, task_slug
     ));
-    let session_path = default_session_dir_for_cwd(&workspace_root)?.join(format!("{stem}.jsonl"));
+    let directory = default_session_dir_for_cwd(&workspace_root)?;
+    // Prepare only the app-generated parent before Start claims the exact transcript.
+    // Ownership admission remains fail-closed for arbitrary paths; never touch its bytes.
+    fs::create_dir_all(&directory)
+        .map_err(|error| format!("Cannot prepare Kanban session directory: {error}"))?;
+    let session_path = directory.join(format!("{stem}.jsonl"));
     Ok(session_path.to_string_lossy().to_string())
 }
 
@@ -3508,6 +3513,58 @@ mod tests {
     }
 
     #[test]
+    fn test_build_kanban_session_path_prepares_fresh_parent_before_ownership() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let workspace = dir.path().join("workspace");
+        fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
+        fs::create_dir_all(workspace.join("epics")).unwrap();
+        fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
+        fs::write(workspace.join("README.md"), "# test\n").unwrap();
+        let _root = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, dir.path());
+        assert!(!dir.path().join(".pi").exists());
+
+        let path = build_kanban_session_path("epics/E0005-demo/T1128-test", "run", 1).unwrap();
+        let path = Path::new(&path);
+        let owner = ownership::Ownership::acquire(&dir.path().join("locks"), "first").unwrap();
+        owner.transcript(path).unwrap();
+        assert!(path.parent().unwrap().is_dir());
+        assert!(!path.exists(), "preparation must not create a transcript");
+
+        fs::write(path, "retained transcript\n").unwrap();
+        let repeated = build_kanban_session_path("epics/E0005-demo/T1128-test", "run", 1).unwrap();
+        assert_eq!(Path::new(&repeated), path);
+        assert_eq!(fs::read_to_string(path).unwrap(), "retained transcript\n");
+        let contender = ownership::Ownership::acquire(&dir.path().join("locks"), "second").unwrap();
+        assert!(contender
+            .transcript(path)
+            .unwrap_err()
+            .contains("already has"));
+        drop(owner);
+        contender.transcript(path).unwrap();
+    }
+
+    #[test]
+    fn test_build_kanban_session_path_refuses_obstructed_parent() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let workspace = dir.path().join("workspace");
+        fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
+        fs::create_dir_all(workspace.join("epics")).unwrap();
+        fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
+        fs::write(workspace.join("README.md"), "# test\n").unwrap();
+        let _root = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, dir.path());
+        fs::write(dir.path().join(".pi"), "do not replace\n").unwrap();
+
+        let error = build_kanban_session_path("epics/E0005-demo/T1128-test", "run", 1).unwrap_err();
+        assert!(error.contains("Cannot prepare Kanban session directory"));
+        assert_eq!(
+            fs::read_to_string(dir.path().join(".pi")).unwrap(),
+            "do not replace\n"
+        );
+    }
+
+    #[test]
     fn test_build_kanban_session_path_rejects_non_task_paths() {
         let _env_guard = env_guard();
         let dir = tempdir().unwrap();
@@ -3519,6 +3576,7 @@ mod tests {
         let _root = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, dir.path());
 
         let err = build_kanban_session_path("notes/not-a-task", "workflow-1", 1).unwrap_err();
+        assert!(!dir.path().join(".pi").exists());
 
         assert!(
             err.contains("has no epics/ segment") || err.contains("outside workspace root"),

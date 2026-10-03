@@ -259,7 +259,7 @@ Escape dispatches a synthetic bubbling, cancelable `keydown` with `key`/`code` `
 
 ### Command result semantics
 
-Bridge commands are sent as JSON to `POST /command`. Full bridge mode emits the command to the frontend, waits for the frontend handler, and returns a structured result:
+Bridge commands are sent as JSON to `POST /command`. Full bridge mode emits the command to the frontend, waits for the frontend handler, and returns a structured result. The frontend listener stays subscribed for its mounted lifetime; commands read current committed state without unsubscribe/re-subscribe gaps during RPC or watcher updates:
 
 ```json
 {
@@ -270,7 +270,7 @@ Bridge commands are sent as JSON to `POST /command`. Full bridge mode emits the 
 }
 ```
 
-If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrapper exits non-zero. If no frontend result arrives before `responseTimeoutMs`/`timeoutMs`, it returns HTTP `504`. `capture-self` is available in production capture-only mode and writes an in-app DOM-rendered PNG without macOS Screen Recording.
+If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrapper exits non-zero. Scoped `assert-text`/`wait-for-text` failures include the selector match count and up to 4096 characters of observed text, with explicit truncation. Unscoped failures never implicitly dump page/session text; successful results are unchanged. If no frontend result arrives before `responseTimeoutMs`/`timeoutMs`, it returns HTTP `504`. `capture-self` is available in production capture-only mode and writes an in-app DOM-rendered PNG without macOS Screen Recording.
 
 ## Screenshot capture
 

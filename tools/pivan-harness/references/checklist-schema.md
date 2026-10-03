@@ -95,7 +95,27 @@ Exact `## Notes` must be last. Everything below is free-form/unparsed (including
 
 ## Explicit execution checkpoints
 
-With a compatible runtime, running Kanban agents use:
+With verified compatible schema3/journal2 runtime, prefer one-call routine intents:
+
+```bash
+pivan-harness task-state update "$PIVAN_TASK_PATH" --complete "Exact item text" \
+  --section "Phase 1 — Work"
+pivan-harness task-state update "$PIVAN_TASK_PATH" --next-action "Inspect smoke"
+pivan-harness task-state update "$PIVAN_TASK_PATH" --phase qa \
+  --condition blocked --reason "Observed failure" --evidence "Retained failed check log"
+```
+
+Completion targets exact visible checkbox text; duplicate/missing/cancelled targets
+and unfinished descendants refuse. Omitted phase/condition/evidence stay unchanged;
+bookkeeping needs no caller token, candidate or new test prose. Explicit phase still
+requires evidence; non-working declarations require a reason. Optional field
+preconditions detect relevant conflicts. Intents reuse the writer/save policy and
+only automatically recover exact-bound safe interrupted pairs; newer facts refuse.
+Read-only commands never recover. See source [task-state Public API](../../../docs/task-state.md#public-api)
+for flags, idempotency, partial outcomes and restrictions. Missing installed support
+retains the compatibility path below; no runtime patch or live migration.
+
+For guarded arbitrary-document edits, running Kanban agents use:
 
 ```bash
 # Capture from the original checklist BEFORE editing a scratch candidate.
