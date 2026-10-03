@@ -96,6 +96,25 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
   --port 15133 --bridge-port 18133 --source-harness
 ```
 
+For lifecycle storage and exact-file sync qualification, use the source-owned
+controller with a **fresh** scratch child:
+
+```bash
+python3 scripts/smoke_lifecycle_records.py --scratch "$SCRATCH/lifecycle-story" \
+  --instance t1125story --port 15125 --bridge-port 18125
+```
+
+It opts into `start --native-git-sync` only for the validated disposable workspace,
+then enables that workspace's saved preference through the real Settings controls.
+The flag sets the dev build gate explicitly; inherited native-sync environment is
+still stripped and ordinary launch stays unchanged/Off. Selected-root preference
+and native admission remain independent. The controller proves canonical and legacy
+closure consumption, real app-owned exact-file commits, unrelated index/artifact
+preservation and explicit inactive migration; the final fixture Start drives the
+ordinary Pi lifecycle flush instead of waiting through cleanup cooldowns. No operator
+workspace/settings or installed runtime are touched. Retain receipt, bridge/helper
+logs, result JSON, inspected screenshots and owned stop proof.
+
 Source mode resolves the physical checkout (including source aliases), CLI package
 and selected Python. Before creating the run or launching the app, it probes the
 exact source CLI's version and nonmutating app capabilities (10 seconds per probe,

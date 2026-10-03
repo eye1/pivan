@@ -30,7 +30,7 @@ def test_runner_uses_shared_merge_assessment_and_checked_provider_command(fixtur
     elif gate == 'failed-local':
         metadata['localValidation']['observations'][0]['outcome'] = 'failed'
     elif gate == 'missing-facts':
-        (folder/'delivery-facts.json').unlink()
+        (folder/'state'/'delivery-facts.json').unlink()
     elif gate == 'selected-human':
         metadata['hitlGates']['reviewPr'] = True
     (folder/'kanban.json').write_text(json.dumps(metadata))

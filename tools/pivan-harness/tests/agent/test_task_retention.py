@@ -38,6 +38,7 @@ def workspace(tmp_path, monkeypatch):
     scratch.mkdir(parents=True)
     (scratch / "evidence.log").write_text("intentional temporary evidence")
     (scratch / "evidence.pkg").write_text("retained installable fixture")
+    monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(tmp_path / "worktrees"))
     monkeypatch.setattr(retention, "participant_conflict", lambda *_args: None)
     monkeypatch.setattr(retention, "live_use", lambda *_args: None)
     monkeypatch.setattr(retention, "_CANCELLED", False)

@@ -92,7 +92,7 @@ def test_public_unverified_or_precommit_error_never_claims_closed(close_task, mo
         with monkeypatch.context() as injection:
             injection.setattr(finalizer, "remove_lock", fail_unlink)
             invoke(close_task, capsys)
-        path = close_task / task_close.RECEIPT
+        path = close_task / "state" / task_close.RECEIPT
         if change == "invalid-receipt":
             path.write_text("not JSON")
         elif change == "identity":
@@ -108,7 +108,7 @@ def test_public_unverified_or_precommit_error_never_claims_closed(close_task, mo
             value["currentLane"] = "QA"
             path.write_text(json.dumps(value))
         else:
-            path = close_task / task_close.OPERATION
+            path = close_task / "state" / task_close.OPERATION
             value = json.loads(path.read_text())
             value["id"] = "mismatch"
             path.write_text(json.dumps(value))

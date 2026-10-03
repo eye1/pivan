@@ -407,10 +407,14 @@ process, filesystem, runtime environment or lease implementation leaks inward.
   to abort does not replace the original error. No new rollback is implied.
 - Main operational alignment re-reads requested status after fetch/alignment.
   Manual selected commits use path-limited commit argv and preserve unrelated
-  staged entries. Native operational commits retain their historical whole-index
-  commit behavior after staging eligible paths; this refactor does not promise
-  selected-only commit semantics for that path. Dirty authored files are not
-  newly staged. Manual all commits intentionally stage all admitted repo changes.
+  staged entries. T1125 replaces historical whole-index operational commits with
+  path-limited, coherent snapshots. The native adapter holds task-directory writer
+  leases through validation/staging/commit and includes dirty exact lifecycle plus
+  checklist/Kanban companions. Incomplete, mixed, redirected or foreign-bound close
+  records refuse before staging; unrelated index entries and authored task files
+  are preserved. `task_resource_fence/lifecycle.rs` is the shared outer location
+  and snapshot owner, not a launch or delivery-policy grant. Dirty authored files
+  are not newly staged. Manual all commits intentionally stage all admitted repo changes.
 - Existing String results, warnings, no-ops and failure formatting stay exact.
   A successful warning/refusal is still not a successful mutation. Partial
   fetch/index/restore/commit effects remain observable if a later step fails.
@@ -991,6 +995,11 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
 - **Retention:** the independent `Maintenance` use case receives a clock, cancellation,
   stop, wait and sweep collaborator. First sweep is immediate, clock rollback waits
   a full interval, completion resets the clock and missed days never stack work.
+  T1127 additionally consumes the helper's earliest future worktree deadline,
+  capping the daily cadence so 24-hour disposal does not wait another day. Past
+  failed/refused deadlines retain daily retry; open/resume catches up immediately.
+  The helper separately preserves seven-day scratch retention and owns forced
+  whole-worktree disposal with exact exclusive receipt/path/registration checks.
   Wait remains capped at 60 seconds; native scheduling still uses the same thread,
   channel and atomic cancellation token. T1057 adds one lifecycle-owned atomic wake
   hint, coalescing canonical task/provenance watcher events and post-session-lease

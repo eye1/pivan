@@ -66,7 +66,7 @@ pub(crate) fn start(
         run_loop(receive, &cancelled, &pending, DAY, SystemTime::now, || {
             if crate::workspace_ops::current_workspace_root().ok().as_ref() != Some(&requested) {
                 cancelled.store(true, Ordering::Release);
-                return;
+                return None;
             }
             let result = crate::app_operations::call_cancellable(
                 &requested,
@@ -99,12 +99,19 @@ pub(crate) fn start(
                         report["counts"],
                         diagnostics
                     );
+                    report["nextWorktreeSweepAt"]
+                        .as_str()
+                        .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
+                        .map(|at| SystemTime::from(at.with_timezone(&chrono::Utc)))
                 }
-                Err(error) => eprintln!(
-                    "Task retention {}: {}",
-                    requested.display(),
-                    error.chars().take(1000).collect::<String>()
-                ),
+                Err(error) => {
+                    eprintln!(
+                        "Task retention {}: {}",
+                        requested.display(),
+                        error.chars().take(1000).collect::<String>()
+                    );
+                    None
+                }
             }
         });
     });
@@ -171,7 +178,7 @@ fn run_loop<N, F>(
     run: F,
 ) where
     N: FnMut() -> SystemTime,
-    F: FnMut(),
+    F: FnMut() -> Option<SystemTime>,
 {
     application::run(
         interval,
@@ -181,6 +188,7 @@ fn run_loop<N, F>(
             pending,
             now,
             run,
+            next_due: None,
         },
     );
 }
@@ -191,8 +199,11 @@ struct NativeMaintenance<'a, N, F> {
     pending: &'a AtomicBool,
     now: N,
     run: F,
+    next_due: Option<SystemTime>,
 }
-impl<N: FnMut() -> SystemTime, F: FnMut()> Maintenance for NativeMaintenance<'_, N, F> {
+impl<N: FnMut() -> SystemTime, F: FnMut() -> Option<SystemTime>> Maintenance
+    for NativeMaintenance<'_, N, F>
+{
     fn cancelled(&mut self) -> bool {
         self.cancelled.load(Ordering::Acquire)
     }
@@ -206,7 +217,10 @@ impl<N: FnMut() -> SystemTime, F: FnMut()> Maintenance for NativeMaintenance<'_,
         (self.now)()
     }
     fn sweep(&mut self) {
-        (self.run)();
+        self.next_due = (self.run)();
+    }
+    fn next_due(&mut self) -> Option<SystemTime> {
+        self.next_due
     }
     fn wait(&mut self, duration: Duration) -> bool {
         matches!(
@@ -246,6 +260,7 @@ mod tests {
             || {
                 runs += 1;
                 send.send(()).unwrap();
+                None
             },
         );
         assert_eq!(runs, 1);

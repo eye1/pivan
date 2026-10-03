@@ -12,6 +12,10 @@ pub trait Maintenance {
     }
     fn sample_clock(&mut self) -> SystemTime;
     fn sweep(&mut self);
+    /// Earliest future target deadline from the helper, never deletion authority.
+    fn next_due(&mut self) -> Option<SystemTime> {
+        None
+    }
     /// False on stop or channel disconnection, true on timeout.
     fn wait(&mut self, duration: Duration) -> bool;
 }
@@ -26,7 +30,8 @@ pub fn run(interval: Duration, effects: &mut impl Maintenance) {
         let now = effects.sample_clock();
         let wake = effects.wake_requested();
         let retry = retry_at.is_some_and(|at| now >= at);
-        if wake || retry || delay(last, now, interval).is_zero() {
+        let due = effects.next_due().is_some_and(|at| now >= at);
+        if wake || retry || due || delay(last, now, interval).is_zero() {
             effects.sweep();
             let completed = effects.sample_clock();
             last = Some(completed);
@@ -41,7 +46,12 @@ pub fn run(interval: Duration, effects: &mut impl Maintenance) {
         if effects.cancelled() {
             break;
         }
-        let wait = delay(last, effects.sample_clock(), interval).min(WAKE_CHECK);
+        let observed = effects.sample_clock();
+        let mut wait = delay(last, observed, interval).min(WAKE_CHECK);
+        if let Some(due) = effects.next_due() {
+            // An overdue/refused helper deadline cannot turn into a hot loop.
+            wait = wait.min(due.duration_since(observed).unwrap_or(WAKE_CHECK));
+        }
         if !effects.wait(wait) {
             break;
         }

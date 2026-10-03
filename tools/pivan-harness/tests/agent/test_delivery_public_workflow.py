@@ -96,14 +96,14 @@ def test_public_failure_repair_replacement_squash_close_and_cleanup(fixture):
     assert after['scheduler'] == before_scheduler
     assert after['localValidation']['observations'] == observations
     assert after['currentLane'] == 'Done' and after['substate'] == 'Complete'
-    receipt = json.loads((folder / 'closure.json').read_text())
+    receipt = json.loads((folder / 'state' / 'closure.json').read_text())
     assert any(ref.get('head') == revision and ref.get('merge') == {'oid': merge} for ref in receipt['delivery']['evidenceRefs'])
     # Remove only this fixture's aliases/logs, never a physical app-owned worktree.
     (scratch / 'source-worktrees/fixture').unlink()
     for log in scratch.glob('evidence-*.log'):
         log.unlink()
-    (folder / 'delivery-facts.json').unlink()
-    before = {str(p): p.read_bytes() for p in [checklist, folder / 'kanban.json', folder / 'closure.json', folder.parent / 'INDEX.md', folder.parents[2] / 'README.md']}
+    (folder / 'state' / 'delivery-facts.json').unlink()
+    before = {str(p): p.read_bytes() for p in [checklist, folder / 'kanban.json', folder / 'state' / 'closure.json', folder.parent / 'INDEX.md', folder.parents[2] / 'README.md']}
     assert 'Closure: closed' in assert_success(public(folder, 'task-finalize', str(folder), '--close-authorized')).stdout
     assert 'RESULT: close-eligible' in assert_success(public(folder, 'kanban-terminal-state', str(folder))).stdout
     assert all(Path(path).read_bytes() == data for path, data in before.items())
