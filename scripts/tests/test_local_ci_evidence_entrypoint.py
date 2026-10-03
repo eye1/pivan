@@ -15,6 +15,7 @@ import unittest
 
 from scripts.local_full_ci_applicability import FINAL_STAGES
 from scripts.tests.test_local_ci_toolchain import BASH_32
+from scripts.tests.controlled_tools import install_python_tool
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = '''from pathlib import Path
@@ -33,27 +34,31 @@ def artifact_identity(root, stage):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 '''
 DRIVER = r'''
-import json, os, pathlib, signal, subprocess, sys, time
+import json, os, sys, time
 name, *args = sys.argv[1:]
-root = pathlib.Path(os.environ['FIXTURE_ROOT'])
-repo = root / 'repo'
-with (root / 'commands.jsonl').open('a') as output:
+root = os.environ['FIXTURE_ROOT']
+def path(*parts): return os.path.join(root, *parts)
+def put(parts, text):
+    with open(path(*parts), 'w') as output: output.write(text)
+with open(path('commands.jsonl'), 'a') as output:
     output.write(json.dumps([name, args]) + '\n')
 if name == 'npm':
-    if args == ['ci', '--no-audit', '--no-fund'] and (root / 'block').exists():
-        (root / 'ready').write_text('ready')
+    if args == ['ci', '--no-audit', '--no-fund'] and os.path.exists(path('block')):
+        put(('ready',), 'ready')
         deadline = time.monotonic() + 20
-        while not (root / 'release').exists():
+        while not os.path.exists(path('release')):
             if time.monotonic() > deadline: sys.exit(80)
             time.sleep(.01)
     if args == ['run', '-s', 'build']:
-        if (root / 'failure').exists(): sys.exit(47)
-        (repo / 'dist').mkdir(exist_ok=True)
-        (repo / 'dist/index.html').write_text('fixture artifact')
-        if (root / 'mutate').exists():
-            (repo / 'src/App.tsx').write_text('mutated during command')
+        if os.path.exists(path('failure')): sys.exit(47)
+        try: os.mkdir(path('repo', 'dist'))
+        except FileExistsError:
+            if not os.path.isdir(path('repo', 'dist')): raise
+        put(('repo', 'dist', 'index.html'), 'fixture artifact')
+        if os.path.exists(path('mutate')):
+            put(('repo', 'src', 'App.tsx'), 'mutated during command')
 elif name == 'rustup':
-    print(root / 'bin' / args[-1])
+    print(path('bin', args[-1]))
 elif name in ('rustc', 'rustdoc'):
     print(name + ' 1.98.0-nightly')
 '''
@@ -94,13 +99,8 @@ class EntrypointTests(unittest.TestCase):
         self.scratch.mkdir(parents=True)
         bin_dir = self.root / "bin"
         bin_dir.mkdir()
-        driver = self.root / "driver.py"
-        driver.write_text(DRIVER)
-        import shlex
         for name in ("npm", "npx", "cargo", "rustup", "rustc", "rustdoc", "xcrun"):
-            path = bin_dir / name
-            path.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(driver))} {name} "$@"\n')
-            path.chmod(0o755)
+            install_python_tool(bin_dir / name, DRIVER, driver=self.root / "driver.py")
         self.env = {key: value for key, value in os.environ.items()
                     if not key.startswith(("PIVAN_", "RUST", "CARGO")) and key not in ("BASH_ENV", "PYTHONPATH")}
         self.env.update(PATH=str(bin_dir) + os.pathsep + self.env["PATH"], FIXTURE_ROOT=str(self.root),
@@ -289,6 +289,116 @@ class EntrypointTests(unittest.TestCase):
         (self.root / "block").unlink()
         self.run_ci("--final")
         self.assert_reused(0)
+
+
+class ControlledToolTests(unittest.TestCase):
+    """Enrolled contracts for the narrow stdlib recording-tool boundary."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="controlled 'tools ")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+
+    def invoke(self, tool, *args, env=None):
+        return subprocess.run([str(tool), *args], env=env, text=True,
+                              capture_output=True, timeout=10)
+
+    def test_arguments_name_and_exact_interpreter_survive_quoted_paths(self):
+        source = "import json, sys; print(json.dumps([sys.executable, sys.argv[1:]]))"
+        tool = install_python_tool(self.root / "tool 'with spaces", source)
+        args = ["two words", "quote'\"value", "$literal; not a command", ""]
+        result = self.invoke(tool, *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), [sys.executable, [tool.name, *args]])
+        self.assertTrue(tool.with_name(tool.name + ".py").is_file())
+
+    def test_explicit_interpreter_override_and_missing_tool_are_truthful(self):
+        import shlex
+        marker = self.root / "selection marker"
+        wrapper = self.root / "selected 'Python"
+        wrapper.write_text(f'#!/bin/sh\nprintf selected > {shlex.quote(str(marker))}\n'
+                           f'exec {shlex.quote(sys.executable)} "$@"\n')
+        wrapper.chmod(0o755)
+        tool = install_python_tool(self.root / "probe", "print('fixture')",
+                                   python_env="SELECTED_PYTHON", shell="/bin/bash")
+        result = self.invoke(tool, env={"SELECTED_PYTHON": str(wrapper)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "fixture\n")
+        self.assertEqual(marker.read_text(), "selected")
+        missing = self.invoke(tool, env={"SELECTED_PYTHON": str(self.root / "missing")})
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("missing", missing.stderr)
+
+    def test_failure_status_and_diagnostic_propagate(self):
+        tool = install_python_tool(self.root / "failed", "import sys; sys.stderr.write('controlled failure\\n'); sys.exit(47)")
+        result = self.invoke(tool)
+        self.assertEqual(result.returncode, 47)
+        self.assertEqual(result.stderr, "controlled failure\n")
+
+    def test_current_source_replaces_old_driver_without_cache(self):
+        tool = self.root / "fresh"
+        install_python_tool(tool, "print('old')")
+        self.assertEqual(self.invoke(tool).stdout, "old\n")
+        install_python_tool(tool, "print('current')")
+        self.assertEqual(self.invoke(tool).stdout, "current\n")
+        self.assertEqual(tool.with_name("fresh.py").read_text(), "print('current')")
+
+    def test_independent_roots_and_processes_keep_mutable_state_private(self):
+        source = "import os, sys; open(os.path.join(os.path.dirname(sys.argv[0]), 'state'), 'w').write(sys.argv[2])"
+        folders = [self.root / "first", self.root / "second"]
+        children = []
+        for index, folder in enumerate(folders):
+            folder.mkdir()
+            tool = install_python_tool(folder / "tool", source)
+            children.append(subprocess.Popen([str(tool), str(index)]))
+        for child in children:
+            self.assertEqual(child.wait(timeout=10), 0)
+        self.assertEqual([(folder / "state").read_text() for folder in folders], ["0", "1"])
+        (folders[0] / "state").write_text("mutated")
+        self.assertEqual((folders[1] / "state").read_text(), "1")
+        self.assertNotEqual((folders[0] / "tool.py").stat().st_ino, (folders[1] / "tool.py").stat().st_ino)
+
+    def test_stdlib_stub_ignores_unrelated_site_hooks(self):
+        hooks = self.root / "hooks"
+        hooks.mkdir()
+        (hooks / "sitecustomize.py").write_text("raise RuntimeError('unrelated site hook')")
+        tool = install_python_tool(self.root / "isolated", "import json; print(json.dumps({'fixture': True}))")
+        result = self.invoke(tool, env={"PYTHONPATH": str(hooks)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        self.assertEqual(json.loads(result.stdout), {"fixture": True})
+
+    def test_caller_cleanup_removes_only_its_owned_root(self):
+        neighbor = self.root / "retained"
+        neighbor.write_text("caller data")
+        with tempfile.TemporaryDirectory(dir=self.root) as directory:
+            tool = install_python_tool(Path(directory) / "owned", "print('owned')")
+            self.assertEqual(self.invoke(tool).stdout, "owned\n")
+        self.assertFalse(Path(directory).exists())
+        self.assertEqual(neighbor.read_text(), "caller data")
+
+    def test_evidence_driver_missing_repo_keeps_failure_and_command_log(self):
+        tool = install_python_tool(self.root / "npm", DRIVER)
+        result = self.invoke(tool, "run", "-s", "build", env={"FIXTURE_ROOT": str(self.root)})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.root / "repo").exists())
+        self.assertEqual(json.loads((self.root / "commands.jsonl").read_text()),
+                         ["npm", ["run", "-s", "build"]])
+
+    def test_toolchain_driver_retains_extension_namespace(self):
+        from scripts.tests.test_local_ci_toolchain import DRIVER as toolchain_driver
+        extension = "\n(root / 'extension').write_text(type(root).__name__)\nassert callable(subprocess.run)\n"
+        tool = install_python_tool(self.root / "python3", toolchain_driver + extension)
+        result = self.invoke(tool, env={"PROBE_ROOT": str(self.root)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "extension").read_text(), type(self.root).__name__)
+
+    def test_invalid_override_and_unwritable_layout_fail_before_launch(self):
+        with self.assertRaises(ValueError):
+            install_python_tool(self.root / "invalid", "pass", python_env="bad; expression")
+        with self.assertRaises(FileNotFoundError):
+            install_python_tool(self.root / "missing parent/tool", "pass")
+        self.assertFalse((self.root / "invalid").exists())
 
 
 if __name__ == "__main__":
