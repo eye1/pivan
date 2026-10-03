@@ -91,6 +91,17 @@ def test_push_rust_ci_declares_matrix_safe_rust_cache_contract():
     assert "actions/cache" not in text
 
 
+def test_push_rust_ci_provisions_node_before_native_pi_stories():
+    rust_job = WORKFLOW.read_text().split("  rust-checks:", 1)[1]
+    steps = rust_job.split("    steps:", 1)[1]
+    node_setup = '      - uses: actions/setup-node@v6\n        with:\n          node-version: "22"\n'
+
+    assert node_setup in steps, "Rust native Pi stories require their own external Node runtime"
+    assert steps.index("actions/checkout@v6") < steps.index(node_setup)
+    assert steps.index(node_setup) < steps.index("      - name: Run Rust check")
+    assert "cargo test --workspace" in rust_job
+
+
 def test_nightly_macos_validation_declares_os_scoped_rust_cache_contract():
     text = NIGHTLY_WORKFLOW.read_text()
     macos_job = text.split("  macos-validation:", 1)[1]
