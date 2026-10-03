@@ -316,6 +316,10 @@ def start(args) -> int:
     ports = [args.port, args.hmr_port or args.port + 1, args.bridge_port]
     check_ports(ports)
     env = child_environment(fixture, run, args.instance, ports)
+    if getattr(args, "native_git_sync", False):
+        # Explicit opt-in only within the validated disposable fixture. The
+        # app's selected-root preference must still be enabled separately.
+        env["VITE_PIVAN_DEV_NATIVE_GIT_SYNC"] = "1"
     if getattr(args, "rpc_fixture", None) == "task-evidence":
         driver = REPO / "tools/pivan-harness/tests/fixtures/task_evidence_rpc_driver.py"
         selected = fixture.parent / "bin/pi"
@@ -398,6 +402,7 @@ def main() -> int:
     for name in ("workspace", "scratch", "instance"):
         launch.add_argument("--" + name, required=True)
     launch.add_argument("--source-harness", action="store_true", help="use and probe only this checkout's source harness (no installed fallback)")
+    launch.add_argument("--native-git-sync", action="store_true", help="opt into dev native Git sync for this validated disposable workspace only; saved workspace preference remains required")
     launch.add_argument("--port", type=int, required=True)
     launch.add_argument("--hmr-port", type=int)
     launch.add_argument("--bridge-port", type=int, required=True)

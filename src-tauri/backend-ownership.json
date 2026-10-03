@@ -103,6 +103,12 @@
       ]
     },
     {
+      "capability": "git",
+      "layer": "test",
+      "role": "Real Git lifecycle snapshot inclusion, staging preservation, writer-race and unsafe-layout regressions.",
+      "paths": ["src/git_ops/lifecycle_tests.rs"]
+    },
+    {
       "capability": "git_inspection",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
@@ -404,6 +410,7 @@
         "src/task_created.rs",
         "src/task_resource_fence.rs",
         "src/task_resource_fence/session.rs",
+        "src/task_resource_fence/lifecycle.rs",
         "src/task_start/continuation.rs",
         "src/task_start/evidence.rs",
         "src/task_start.rs",
@@ -1067,6 +1074,14 @@
       }
     },
     "src/git_ops/sync.rs": {
+      "src/task_resource_fence/lifecycle.rs": {
+        "owner": "outer:task-authority",
+        "reason": "Shared record layout and task-inode writer leases bind coherent persistence snapshots; no launch consent or delivery assessment moves into Git."
+      },
+      "crates/pivan-domain/src/git_sync/paths.rs": {
+        "owner": "domain:git_sync",
+        "reason": "Exact lifecycle-path enrollment when expanding dirty canonical companions, never recursive state-folder admission."
+      },
       "crates/pivan-application/src/git_sync/execution.rs": {
         "owner": "application:git_sync",
         "reason": "Native adapter implements/delegates the git_sync use-case contract; effects remain outer."

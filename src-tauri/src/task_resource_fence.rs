@@ -5,6 +5,7 @@ use std::os::fd::{AsRawFd, FromRawFd};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
 
+pub(crate) mod lifecycle;
 mod session;
 
 pub(crate) struct AdmissionLease {

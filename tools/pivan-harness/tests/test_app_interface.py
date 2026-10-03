@@ -306,7 +306,7 @@ def test_delegation_marker_without_completion_evidence_cannot_merge(remote_fixtu
     remote, path, req, metadata, pr, _, _ = remote_fixture
     metadata['handoffEvidence'] = 'merge-pending registered; all checks and smoke passed'
     path.write_text(json.dumps(metadata))
-    (path.parent / 'delivery-facts.json').unlink()
+    (path.parent / 'state' / 'delivery-facts.json').unlink()
     with patch.object(remote, 'pr_view_for_request', return_value=pr), patch.object(remote, 'gh_command', side_effect=AssertionError('request marker is not permission')):
         with pytest.raises(RuntimeError, match='delivery-facts'):
             remote.process_merge_pending_request(path, metadata, req, [])

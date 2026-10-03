@@ -74,6 +74,59 @@ It no longer interprets approval prose or exempts forbidden-action boilerplate.
 Outer app-interface tests exercise real current source/evidence/squash inputs,
 not a historical profile made eligible by a narrative success marker.
 
+## Lifecycle record storage and explicit adoption
+
+Fresh record sets use `<task>/state/delivery-facts.json`, `close-operation.json`
+and `closure.json`. Root Markdown and `kanban.json` stay at task root. Existing
+root-only sets continue reading **and writing at root**, without silent conversion
+or loss of close/cleanup replay. Any presence in both layouts, including identical
+duplicates or a split set, refuses ordinary operations. State directories and
+records must be regular/no-alias paths; unknown siblings do not choose a layout.
+
+Operational Git sync enrolls only those three exact canonical paths and, during
+compatibility, their exact legacy-root counterparts. It never recursively enrolls
+`state/`, content reports, screenshots, unknown JSON or nested records. A native
+snapshot holds the same task-directory writer lease through validation, staging
+and path-limited commit. Dirty checklist/Kanban and lifecycle companions join a
+touched task snapshot; unrelated staged entries and authored task files remain
+untouched. Busy writers, incomplete checkpoints/migration markers and incomplete
+or conflicting close records refuse before staging. A closed receipt requires its
+completed operation, original task identity and matching canonical checklist and
+Done/Complete metadata. External/old writers do not participate in this lease.
+
+After a compatible app/helper bundle is explicitly adopted, an operator can
+identify the layout by inspecting only these exact locations and request a
+**single reviewed inactive closed task** migration:
+
+```bash
+pivan-harness task-delivery migrate /absolute/workspace/epics/E0005-example/T0123-task
+```
+
+Migration requires the full legacy set, verified completed closure, original task
+inode, unchanged canonical files, no task lock and no active worker ownership.
+It holds the writer lease, retains an identity/byte-bound interruption marker at
+`state/.lifecycle-migration.json`, copies unchanged bytes, then removes only the
+three originals and fsyncs before releasing the marker. The marker is excluded
+from operational sync; ordinary readers/sync refuse while it exists. On interruption,
+inspect the retained originals/destinations/marker and rerun this exact operation
+only if ownership and bound inputs are unchanged. Newer edits, copied identities,
+unsafe paths and ambiguous duplicates refuse for reviewed recovery; do not delete
+the marker or rewrite records to force acceptance. This is not an automatic or
+bulk migration tool and never edits unknown state/content files.
+
+Git history is backup, not portable close/start/successor authority. Restoring or
+copying records does not recreate original inode/channel/consent bindings. Ship
+readers, writers and native sync together; an older reader cannot consume a new
+state-only set. Source delivery does not install/restart the app or authorize live
+migration. Roll back the bundle before new-layout writes, or use a reviewed
+compatible forward fix; do not downgrade an in-flight record set.
+
+Qualification: `scripts/smoke_lifecycle_records.py` uses disposable source helpers,
+real native completion/legacy consumption, exact-file automatic Git sync and a
+byte-preserving migration, retaining unknown files and unrelated staged content.
+It starts only source-owned provider fixtures through visible app controls and
+cleans only its owned dev-app process group. See [disposable launch](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures).
+
 ## Ownership and retirement inventory
 
 | Boundary          | Kept replacement / historical reader                                                                               | Removed executable owner                                                                                                                                                   |

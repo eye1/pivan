@@ -150,7 +150,7 @@ def test_omitted_recorded_pr_refuses_all_close_callers(fixture, ci):
     result = finalizer.finalize(finalizer.resolve_context(folder), close_authorized=True, pr_json=path, current_owner="Fixture")
     assert result.closure != "closed"
     assert (folder / "checklist.md").read_bytes() == before
-    assert not (folder / task_close.OPERATION).exists()
+    assert not (folder / "state" / task_close.OPERATION).exists()
 
 
 @pytest.mark.parametrize("summary", ["OPEN", "CLOSED", "MERGED", None])
@@ -287,7 +287,7 @@ def test_committed_close_retry_finishes_unlock_without_source_or_notification(cl
         result = finalize(close_task)
         assert result.closure == "closed" and result.cleanup == "pending"
     assert task_close.completed(close_task), "Closure must commit before unlock"
-    (close_task / "delivery-facts.json").unlink()
+    (close_task / "state" / "delivery-facts.json").unlink()
     def forbidden(*args, **kwargs):
         pytest.fail("Committed-tail retry must not reassess, sync or notify")
     monkeypatch.setattr(task_close, "assess", forbidden)

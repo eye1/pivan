@@ -116,7 +116,7 @@ def two_repositories(fixture):
     for kind in ("final-validation", "smoke"):
         result = invoke(folder, "run", "--repository", "second", "--kind", kind, "--", sys.executable, "-c", "print('second real check')")
         assert result.returncode == 0, result.stderr
-    facts = json.loads((folder / "delivery-facts.json").read_text())["repositories"]
+    facts = json.loads((folder / "state" / "delivery-facts.json").read_text())["repositories"]
     facts["second"] = copy.deepcopy(facts["fixture"])
     record_facts(folder, {"repositories": facts, "noSource": None})
     return folder, json.loads((folder / "kanban.json").read_text()), [proof, second_proof]
