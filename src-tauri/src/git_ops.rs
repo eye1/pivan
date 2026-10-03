@@ -1206,6 +1206,10 @@ fn git_command_result(repo_root: &Path, output: std::process::Output) -> Result<
 }
 
 #[cfg(test)]
+#[path = "git_ops/lifecycle_tests.rs"]
+mod lifecycle_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use tempfile::TempDir;
@@ -3705,7 +3709,7 @@ print(json.dumps(dict(version=1, id=request['id'], operation=request['operation'
         fs::set_permissions(&script, permissions).unwrap();
     }
 
-    fn init_workspace(with_repos_dir: bool) -> TempDir {
+    pub(super) fn init_workspace(with_repos_dir: bool) -> TempDir {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir_all(dir.path().join("epics")).unwrap();
         fs::create_dir_all(dir.path().join(".agents/skills")).unwrap();
@@ -3744,7 +3748,7 @@ print(json.dumps(dict(version=1, id=request['id'], operation=request['operation'
         repo_path.to_path_buf()
     }
 
-    fn attach_bare_origin(workspace_root: &Path) -> TempDir {
+    pub(super) fn attach_bare_origin(workspace_root: &Path) -> TempDir {
         let remote = tempfile::tempdir().unwrap();
         git_ok(remote.path(), &["init", "--bare"]);
         git_ok(
@@ -3782,7 +3786,7 @@ print(json.dumps(dict(version=1, id=request['id'], operation=request['operation'
         git_ok(path, &["config", "user.name", "Pivan Tests"]);
     }
 
-    fn git_commit_all(path: &Path, message: &str) {
+    pub(super) fn git_commit_all(path: &Path, message: &str) {
         git_ok(path, &["add", "-A"]);
         git_ok(path, &["commit", "-m", message]);
     }

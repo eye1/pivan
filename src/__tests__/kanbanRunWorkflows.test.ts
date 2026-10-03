@@ -118,9 +118,6 @@ function fixture(failure?: string) {
       setModel: async () => {
         step("setModel");
       },
-      resumeSession: async () => {
-        step("resumeSession");
-      },
       readCurrentModel: async () => {
         step("readModel");
         return { provider: "fixture", id: "model" };
@@ -368,22 +365,17 @@ describe("Kanban Start/Resume application contracts", () => {
     expect(f.metadata().scheduler.runState).toBe("running");
     expect(f.events.filter((e) => e === "launch")).toHaveLength(1);
   });
-  it.each([
-    "resolvePath:1",
-    "launch:2",
-    "history:1",
-    "resumeSession:1",
-    "readName:1",
-    "activate:2",
-    "input:2",
-  ])("Resume failure %s has no retry or fabricated saved completion", async (failure) => {
-    const f = fixture(failure);
-    await f.workflow.start({ task: f.task });
-    const before = f.files.get(`${f.task.path}/kanban.json`);
-    await expect(
-      f.workflow.resume({ task: { ...f.task, kanban: f.metadata() } }),
-    ).rejects.toContain(failure);
-    expect(f.files.get(`${f.task.path}/kanban.json`)).toBe(before);
-    expect(f.events.filter((e) => e === "launch").length).toBeLessThanOrEqual(2);
-  });
+  it.each(["resolvePath:1", "launch:2", "history:1", "readName:1", "activate:2", "input:2"])(
+    "Resume failure %s has no retry or fabricated saved completion",
+    async (failure) => {
+      const f = fixture(failure);
+      await f.workflow.start({ task: f.task });
+      const before = f.files.get(`${f.task.path}/kanban.json`);
+      await expect(
+        f.workflow.resume({ task: { ...f.task, kanban: f.metadata() } }),
+      ).rejects.toContain(failure);
+      expect(f.files.get(`${f.task.path}/kanban.json`)).toBe(before);
+      expect(f.events.filter((e) => e === "launch").length).toBeLessThanOrEqual(2);
+    },
+  );
 });

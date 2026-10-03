@@ -310,7 +310,6 @@ CHILD
 LOCAL_CI_MODULES = (
     "test_local_full_ci_applicability", "test_local_ci_targeted",
     "test_local_ci_toolchain", "test_local_ci_environment", "test_local_ci_focused",
-    "test_local_validation_recovery", "test_local_validation_recovery_sources",
     "test_smoke_task_completion", "test_installer_python", "test_local_ci_scratch",
     "test_local_ci_inputs", "test_local_ci_runtime_inputs", "test_local_ci_stage_evidence",
     "test_local_ci_evidence_entrypoint", "test_ci_path_classifier",
@@ -332,7 +331,6 @@ def test_local_ci_module_enrollment_is_complete_and_unique():
     expected = {
         "test_local_full_ci_applicability", "test_local_ci_targeted",
         "test_local_ci_toolchain", "test_local_ci_environment", "test_local_ci_focused",
-        "test_local_validation_recovery", "test_local_validation_recovery_sources",
         "test_smoke_task_completion", "test_installer_python", "test_local_ci_scratch",
         "test_local_ci_inputs", "test_local_ci_runtime_inputs", "test_local_ci_stage_evidence",
         "test_local_ci_evidence_entrypoint", "test_ci_path_classifier",

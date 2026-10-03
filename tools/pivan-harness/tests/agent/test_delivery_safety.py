@@ -102,7 +102,7 @@ def test_source_changes_after_prepared_journal_cannot_apply_first_effect(fixture
     monkeypatch.setattr(task_close, "atomic_text", crash_after_prepare)
     with pytest.raises(OSError, match="Injected crash"):
         task_close.close(context, finalizer, finalizer.FinalizeResult("pending"), owner="Fixture", pr_items=[proof])
-    assert json.loads((folder / task_close.OPERATION).read_text())["effects"] == []
+    assert json.loads((folder / "state" / task_close.OPERATION).read_text())["effects"] == []
     monkeypatch.setattr(task_close, "atomic_text", original)
     (repo / "source.txt").write_text("newer unvalidated source\n")
     answer = task_close.close(context, finalizer, finalizer.FinalizeResult("pending"), owner="Fixture", pr_items=[proof])
@@ -110,4 +110,4 @@ def test_source_changes_after_prepared_journal_cannot_apply_first_effect(fixture
     assert answer.closure == "incomplete"
     assert all((folder / name).read_bytes() == content for name, content in before.items())
     assert (folder / ".lock").exists()
-    assert not (folder / task_close.RECEIPT).exists()
+    assert not (folder / "state" / task_close.RECEIPT).exists()

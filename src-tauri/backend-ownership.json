@@ -103,6 +103,12 @@
       ]
     },
     {
+      "capability": "git",
+      "layer": "test",
+      "role": "Real Git lifecycle snapshot inclusion, staging preservation, writer-race and unsafe-layout regressions.",
+      "paths": ["src/git_ops/lifecycle_tests.rs"]
+    },
+    {
       "capability": "git_inspection",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
@@ -165,6 +171,7 @@
       "role": "OS/FFI/framework/storage mechanisms; diagnostic classification/cleanup sequencing are inward.",
       "paths": [
         "src/dev_process_ops.rs",
+        "src/lifecycle_diagnostics.rs",
         "src/memory_footprint.rs",
         "src/memory_ops.rs",
         "src/memory_reclaim_ops.rs",
@@ -225,6 +232,7 @@
       "role": "Child/pipe/lock/channel/session identity and event adapters; Pi owns provider execution.",
       "paths": [
         "src/pi_live/commands.rs",
+        "src/pi_live/ownership.rs",
         "src/pi_live/notification.rs",
         "src/pi_live/events.rs",
         "src/pi_live/wire.rs",
@@ -402,6 +410,7 @@
         "src/task_created.rs",
         "src/task_resource_fence.rs",
         "src/task_resource_fence/session.rs",
+        "src/task_resource_fence/lifecycle.rs",
         "src/task_start/continuation.rs",
         "src/task_start/evidence.rs",
         "src/task_start.rs",
@@ -1065,6 +1074,14 @@
       }
     },
     "src/git_ops/sync.rs": {
+      "src/task_resource_fence/lifecycle.rs": {
+        "owner": "outer:task-authority",
+        "reason": "Shared record layout and task-inode writer leases bind coherent persistence snapshots; no launch consent or delivery assessment moves into Git."
+      },
+      "crates/pivan-domain/src/git_sync/paths.rs": {
+        "owner": "domain:git_sync",
+        "reason": "Exact lifecycle-path enrollment when expanding dirty canonical companions, never recursive state-folder admission."
+      },
       "crates/pivan-application/src/git_sync/execution.rs": {
         "owner": "application:git_sync",
         "reason": "Native adapter implements/delegates the git_sync use-case contract; effects remain outer."
@@ -1085,6 +1102,10 @@
       }
     },
     "src/lib.rs": {
+      "src/lifecycle_diagnostics.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Wire bounded native app/page/renderer lifecycle diagnostics and preserve existing framework crash fallback."
+      },
       "src/ci_monitor_ops.rs": {
         "owner": "outer:ci-maintenance",
         "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
@@ -1279,6 +1300,10 @@
       }
     },
     "src/pi_rpc_ops.rs": {
+      "src/lifecycle_diagnostics.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Record bounded redacted admission/spawn/reap facts; diagnostic adapter has no worker authority."
+      },
       "src/task_retention_ops.rs": {
         "owner": "outer:ci-maintenance",
         "reason": "Request reevaluation after session resource lease drops; surviving processes and other participants remain protected."

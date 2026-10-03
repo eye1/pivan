@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from test_checklist_checkpoint import task
+from test_checklist_checkpoint import task, checkpoint
 from test_task_evidence import fixture as evidence_fixture, run, git
 from task_delivery import assess, record_facts
 
@@ -51,6 +51,49 @@ def test_publication_ignores_scheduler_and_narrative_but_not_failed_facts(fixtur
         assert assess(value, folder, "publication") == expected
     assert run(fixture, "smoke", "raise SystemExit(1)").returncode == 1
     assert assess(metadata(folder), folder, "publication")["state"] == "blocked"
+
+
+@pytest.mark.parametrize("outcome", ["failed", "incomplete"])
+def test_bounded_repair_needs_no_ledger_but_delivery_needs_fresh_required_evidence(fixture, outcome):
+    folder, repo, scratch = fixture
+    qualify(fixture)
+    code = "from pathlib import Path; assert Path('source.txt').read_text() == 'repaired source\\n'"
+    if outcome == "failed":
+        # The same genuine failure can be observed twice; evidence owns outcomes,
+        # not a failure-set heuristic that grants or forbids further repair.
+        assert run(fixture, "final-validation", code).returncode == 1
+        assert run(fixture, "final-validation", code).returncode == 1
+    else:
+        assert run(fixture, "final-validation", "import time; time.sleep(5)", timeout=0.1).returncode == 1
+    failed_history = metadata(folder)["localValidation"]["observations"][:]
+    assert failed_history[-1]["outcome"] == outcome
+    assert "failures" not in failed_history[-1]  # No invented failure identities on interruption.
+    checkpoint(folder)
+    assert metadata(folder)["localValidation"]["observations"] == failed_history
+    assert assess(metadata(folder), folder, "publication")["state"] == "blocked"
+    assert run(fixture, "focused", "print('unrelated diagnostic green')").returncode == 0
+    assert assess(metadata(folder), folder, "publication")["state"] == "blocked"
+
+    # Repair the task-owned input, preserving the original assertion and history.
+    (repo / "source.txt").write_text("repaired source\n")
+    git(repo, "commit", "-am", "Necessary bounded fixture repair")
+    assert assess(metadata(folder), folder, "publication")["state"] != "eligible"
+    assert run(fixture, "focused", code).returncode == 0
+    assert assess(metadata(folder), folder, "publication")["state"] != "eligible"
+    assert run(fixture, "final-validation", code).returncode == 0
+    assert assess(metadata(folder), folder, "publication")["state"] != "eligible"  # Smoke still stale.
+    assert run(fixture, "smoke", code).returncode == 0
+    record_facts(folder, {"noSource": None, "repositories": {"fixture": {
+        "revision": git(repo, "rev-parse", "HEAD"),
+        "releaseNotes": {"decision": "not-required", "ref": "fixture repair", "rationale": "disposable fixture"},
+        "visualSmoke": {"decision": "not-applicable", "ref": "real assertion log", "rationale": "nonvisual fixture"},
+    }}})
+    value = metadata(folder)
+    assert value["localValidation"]["observations"][:len(failed_history)] == failed_history
+    assert not list(scratch.rglob("recovery.json"))
+    assert assess(value, folder, "publication")["state"] == "eligible"
+    # Local repair success grants neither PR proof nor lifecycle close authority.
+    assert assess(value, folder, "close")["state"] != "eligible"
 
 
 def test_close_requires_work_and_exact_repo_pr_proof(fixture):
@@ -170,11 +213,11 @@ def test_exact_pr_source_and_safety_matrix(fixture, change, code):
 def test_facts_refuse_foreign_source_and_cannot_be_consent(fixture):
     folder, repo, _ = fixture
     qualify(fixture)
-    facts = json.loads((folder / "delivery-facts.json").read_text())
+    facts = json.loads((folder / "state" / "delivery-facts.json").read_text())
     facts.pop("version")
     facts.pop("taskIdentity")
     facts["repositories"]["fixture"]["revision"] = "a" * 40
-    before = (folder / "delivery-facts.json").read_bytes()
+    before = (folder / "state" / "delivery-facts.json").read_bytes()
     with pytest.raises(ValueError, match="revision"):
         record_facts(folder, facts)
-    assert (folder / "delivery-facts.json").read_bytes() == before
+    assert (folder / "state" / "delivery-facts.json").read_bytes() == before

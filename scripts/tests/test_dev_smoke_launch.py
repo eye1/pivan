@@ -203,6 +203,20 @@ else:
         with self.assertRaises(ProcessLookupError): os.kill(receipt['appPid'], 0)
         self.assertTrue((run / 'about.json').is_file())
 
+    def test_native_git_sync_is_explicit_and_never_inherited(self):
+        self.env['VITE_PIVAN_DEV_NATIVE_GIT_SYNC'] = '1'
+        default = self.start(instance='defaultsync')
+        self.assertEqual(default.returncode, 0, default.stderr)
+        default_env = json.loads((self.scratch / 'defaultsync/child-env.json').read_text())
+        self.assertNotIn('VITE_PIVAN_DEV_NATIVE_GIT_SYNC', default_env)
+        self.env['VITE_PIVAN_DEV_NATIVE_GIT_SYNC'] = '0'
+        opted = self.start(instance='optedsync', extra=('--native-git-sync',))
+        self.assertEqual(opted.returncode, 0, opted.stderr)
+        opted_env = json.loads((self.scratch / 'optedsync/child-env.json').read_text())
+        self.assertEqual(opted_env['VITE_PIVAN_DEV_NATIVE_GIT_SYNC'], '1')
+        self.assertEqual(opted_env['PIVAN_WORKSPACE_ROOT'], str(self.fixture))
+        self.assertEqual(self.selection.read_text(), '{"workspaceRoot":"/sentinel/operator"}')
+
     def test_rpc_fixture_is_explicit_exact_source_owned_and_still_isolated(self):
         driver = self.repo / 'tools/pivan-harness/tests/fixtures/task_evidence_rpc_driver.py'
         driver.parent.mkdir(parents=True)

@@ -15,6 +15,7 @@ from durable_validation import assess as assess_local
 from pr_metadata import bind_delivery_pr_items, load_pr_items, missing_delivery_pr_items
 from remote_ci_evidence import effective_history, failed
 from task_state_io import atomic_text, task_writer
+from lifecycle_records import record_path
 
 ACTIONS = ("publication", "merge", "close")
 FACTS_NAME = "delivery-facts.json"
@@ -28,7 +29,7 @@ def identity(task):
 
 def read_facts(task):
     from task_completion import load
-    value = load("task-successor").read_record(task / FACTS_NAME, limit=LIMIT, category="delivery facts")
+    value = load("task-successor").read_record(record_path(task, FACTS_NAME), limit=LIMIT, category="delivery facts")
     return validate_facts(value, task)
 
 
@@ -61,7 +62,7 @@ def record_facts(task, supplied):
             raise ValueError("Delivery facts exceed record budget")
         # Validate completely before publication without replacing existing facts.
         validate_facts(value, task)
-        atomic_text(task / FACTS_NAME, encoded)
+        atomic_text(record_path(task, FACTS_NAME, create=True), encoded)
     return value
 
 
@@ -314,7 +315,7 @@ def result(action, reasons, refs):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("assess", "record"))
+    parser.add_argument("operation", choices=("assess", "record", "migrate"))
     parser.add_argument("task", type=Path)
     parser.add_argument("--action", choices=ACTIONS, default="close")
     parser.add_argument("--pr-json", type=Path)
@@ -327,9 +328,12 @@ def main(argv=None):
     target = (args.source_root, args.base_branch, args.feature_branch)
     if any(value is not None for value in target) and (not all(target) or args.operation != "assess" or args.action != "publication"):
         parser.error("source-root/base-branch/feature-branch are required together for publication assessment")
-    task = args.task.resolve(strict=True)
+    task = args.task.absolute() if args.operation == "migrate" else args.task.resolve(strict=True)
     try:
-        if args.operation == "record":
+        if args.operation == "migrate":
+            from lifecycle_records import migrate
+            value = migrate(task)
+        elif args.operation == "record":
             if args.facts_file is None:
                 parser.error("record requires --facts-file")
             value = record_facts(task, json.loads(args.facts_file.read_text()))
@@ -338,7 +342,7 @@ def main(argv=None):
             value = assess(read_task_metadata(task)[0], task, args.action, pr_items=load_pr_items(args.pr_json),
                            publication_target=target if all(target) else None)
         print(json.dumps(value, indent=2, ensure_ascii=False))
-        return 0 if args.operation == "record" or value["state"] == "eligible" else 1
+        return 0 if args.operation in ("record", "migrate") or value["state"] == "eligible" else 1
     except (OSError, ValueError, KeyError, TypeError) as error:
         print("Delivery assessment unavailable: " + str(error))
         return 2

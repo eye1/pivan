@@ -63,6 +63,10 @@ def execute(workspace, root, session, message):
         facts = root / (task.name[:5] + "-delivery-facts-input.json")
         facts.write_text(json.dumps({"repositories": {}, "noSource": evidence}))
         cli(workspace, root, task, "task-delivery", "record", str(task), "--facts-file", str(facts))
+        if task.name[:5] == "T0002":
+            # Seed an explicitly legacy disposable record set. This is fixture
+            # input qualification, never live/in-flight migration or adoption.
+            (task / "state" / "delivery-facts.json").rename(task / "delivery-facts.json")
     original_worker = json.loads(path.read_text())["scheduler"]
     assert original_worker["runState"] == "running"
     assert json.loads(path.read_text())["schemaVersion"] == 3
@@ -78,7 +82,7 @@ def execute(workspace, root, session, message):
     assert result.returncode == 0 and "RESULT: finalized" in result.stdout
     assert "Closure: closed" in result.stdout and "Acknowledgment: pending" in result.stdout
     assert json.loads(path.read_text())["scheduler"] == original_worker
-    assert json.loads((task / "closure.json").read_text())["closure"] == "closed"
+    assert json.loads((task / "state" / "closure.json").read_text())["closure"] == "closed"
     assert (channel / "start-close-tail.json").is_file()
     assert not (task / ".lock").exists()
     assert json.loads(path.read_text())["substate"] == "Complete"

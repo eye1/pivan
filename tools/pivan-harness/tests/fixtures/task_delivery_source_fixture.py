@@ -98,7 +98,7 @@ def cleanup(workspace, root, task):
     (scratch / 'source-worktrees/fixture').unlink()
     for log in scratch.glob('evidence-*.log'):
         log.unlink()
-    (task / 'delivery-facts.json').unlink()
+    (task / 'state' / 'delivery-facts.json').unlink()
     result = cli(workspace, root, task, 'task-finalize', str(task), '--close-authorized')
     assert 'Closure: closed' in result.stdout
     result = cli(workspace, root, task, 'kanban-terminal-state', str(task))
