@@ -87,8 +87,12 @@ evidence/approval gates. Fresh compatible creation defaults to v3/journal2 after
 integrated native continuation, successor and source-delivery qualification.
 No live migration or installed-channel upgrade is implied.
 
-Use packaged `checklist update` or `task-state checkpoint`; [schema guidance](../tools/pivan-harness/references/checklist-schema.md#explicit-execution-checkpoints)
-owns rejected/stale updates and incomplete-pair recovery. Python
+Use `task-state update` for exact item completion, next action and intended explicit
+phase/condition changes, without routine caller tokens/candidates or redundant
+phase/evidence. Omitted fields remain unchanged; safe exact-bound interrupted saves
+recover internally and real conflicts refuse. Guarded arbitrary edits retain
+`checklist update` or `task-state checkpoint`; [schema guidance](../tools/pivan-harness/references/checklist-schema.md#explicit-execution-checkpoints)
+owns rejected/stale broad updates and reviewed incomplete-pair recovery. Python
 `kanban_checkpoint_policy.py` owns declaration, not worker settlement or first-start
 timing. [Operator-gated continuation](task-continuation.md) requires original native
 consent; phase/condition and current evidence remain unchanged. [Script evidence](task-recovery.md)
