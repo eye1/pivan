@@ -235,12 +235,32 @@ def fixture_module(relative):
 @pytest.fixture
 def remote_fixture(delivery_fixture):
     """Real current source/checks/squash; only provider transport is replaced."""
+    return prepare_remote_fixture(delivery_fixture, qualified=True)
+
+
+@pytest.fixture
+def unqualified_remote_fixture(delivery_fixture):
+    """Early metadata refusals must not reach source/evidence preparation."""
+    return prepare_remote_fixture(delivery_fixture, qualified=False)
+
+
+def prepare_remote_fixture(delivery_fixture, *, qualified):
     spec = importlib.util.spec_from_file_location("remote_contract", PACKAGE / "runtime/agent/rh-kanban-remote-ci.py")
     remote = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(remote)
     folder, repo, _ = delivery_fixture
-    metadata, merged = merged_source(delivery_fixture)
-    git(repo, 'update-ref', 'refs/remotes/origin/main', git(repo, 'rev-parse', 'HEAD^'))
+    if qualified:
+        metadata, merged = merged_source(delivery_fixture)
+        git(repo, 'update-ref', 'refs/remotes/origin/main', git(repo, 'rev-parse', 'HEAD^'))
+    else:
+        # Explicit unqualified provider projection, not fabricated helper proof.
+        metadata = json.loads((folder / 'kanban.json').read_text())
+        metadata['repositories'][0]['pullRequests'] = [{'number': 7,
+            'url': 'https://github.com/fixture/fixture/pull/7', 'state': 'OPEN',
+            'ci': 'success', 'taskLink': str(folder)}]
+        merged = {'number': 7, 'url': 'https://github.com/fixture/fixture/pull/7',
+                  'headRefOid': git(repo, 'rev-parse', 'HEAD'), 'headRefName': 'feature',
+                  'baseRefName': 'main', 'statusCheckRollup': [], 'mergeCommit': None}
     metadata['repositories'][0]['pullRequests'][0]['state'] = 'OPEN'
     metadata.update(modeType='Dispatcher-managed', autonomyLevel='A3')
     path = folder / 'kanban.json'
@@ -270,8 +290,13 @@ def test_observation_never_merges_and_retains_delegation(remote_fixture):
 
 
 @pytest.mark.parametrize('change', ['head', 'draft', 'closed', 'review', 'gate', 'autonomy', 'forbidden', 'task', 'request', 'pr', 'concurrent', 'historical', 'stop', 'pause'])
-def test_stale_or_revoked_delegation_cannot_merge(remote_fixture, change):
-    remote, path, req, metadata, pr, _, _ = remote_fixture
+def test_stale_or_revoked_delegation_cannot_merge(request, change):
+    # Shared action assessment (not runner-role admission) owns these gates;
+    # retain genuine source/helper facts for them. Early identity/PR/role
+    # refusals must not need a merged source or evidence execution at all.
+    evidence_owned = change in {'request', 'gate', 'forbidden', 'stop', 'pause'}
+    selected = request.getfixturevalue('remote_fixture' if evidence_owned else 'unqualified_remote_fixture')
+    remote, path, req, metadata, pr, _, _ = selected
     if change == 'head': pr['headRefOid'] = 'f' * 40
     if change == 'draft': pr['isDraft'] = True
     if change == 'closed': pr['state'] = 'CLOSED'
@@ -287,9 +312,24 @@ def test_stale_or_revoked_delegation_cannot_merge(remote_fixture, change):
     path.write_text('{}' if change == 'concurrent' else json.dumps(metadata))
     before = path.read_bytes()
     with patch.object(remote, 'pr_view_for_request', return_value=pr), patch.object(remote, 'gh_command', side_effect=AssertionError('must not merge')):
-        with pytest.raises(RuntimeError):
-            remote.process_merge_pending_request(path, metadata, req, [])
+        if evidence_owned:
+            with pytest.raises(RuntimeError):
+                remote.process_merge_pending_request(path, metadata, req, [])
+        else:
+            # A missing prerequisite must not accidentally supply the refusal.
+            with patch.object(remote, 'validate_delegation_evidence', side_effect=AssertionError('early predicate failed to refuse')):
+                with pytest.raises(RuntimeError):
+                    remote.process_merge_pending_request(path, metadata, req, [])
     assert path.read_bytes() == before
+
+
+def test_unqualified_metadata_baseline_reaches_evidence_owner(unqualified_remote_fixture):
+    remote, path, req, metadata, pr, _, _ = unqualified_remote_fixture
+    with patch.object(remote, 'pr_view_for_request', return_value=pr), \
+         patch.object(remote, 'gh_command', side_effect=AssertionError('no fabricated merge authority')), \
+         patch.object(remote, 'validate_delegation_evidence', side_effect=RuntimeError('baseline reached evidence owner')):
+        with pytest.raises(RuntimeError, match='baseline reached evidence owner'):
+            remote.process_merge_pending_request(path, metadata, req, [])
 
 
 def test_checked_merge_is_head_bound_and_restart_reconciles(remote_fixture):
@@ -357,8 +397,8 @@ def test_observation_noop_malformed_neighbor_and_post_merge_write_recovery(remot
 
 
 @pytest.mark.parametrize('status', ['failed', 'needs-operator', 'running', 'not-started', None])
-def test_unresolved_guardrail_blocks_delegated_merge(remote_fixture, status):
-    remote, path, req, metadata, pr, _, _ = remote_fixture
+def test_unresolved_guardrail_blocks_delegated_merge(unqualified_remote_fixture, status):
+    remote, path, req, metadata, pr, _, _ = unqualified_remote_fixture
     metadata['guardrails'] = [{'label': 'required guardrail', 'status': status, 'checked': False,
                               'group': 'protection', 'evidence': None, 'reason': None, 'command': None}]
     path.write_text(json.dumps(metadata))

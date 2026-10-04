@@ -16,7 +16,33 @@ from task_state_io import task_writer
 REAL_TARGET_USE = lifecycle.target_use
 
 
-@pytest.fixture(autouse=True, params=['receipt', 'legacy'])
+# These bodies establish identical final ownership irrespective of the incoming
+# receipt: collapse only that redundant setup axis, not the condition matrices.
+RESET_OWNERSHIP_TESTS = {
+    'test_existing_receipts_never_fall_back',
+    'test_legacy_requires_unique_physical_association',
+    'test_receipt_appearance_invalidates_manual_proof',
+    'test_manual_inspection_does_not_authorize_automatic_retention',
+}
+
+
+def pytest_generate_tests(metafunc):
+    if 'same_retention' not in metafunc.fixturenames:
+        return
+    if metafunc.function.__name__ in RESET_OWNERSHIP_TESTS:
+        values = ['receipt']
+    else:
+        # Distinct legacy success and branch-drift behavior still run routinely;
+        # other historical fixture permutations remain exhaustive, not deleted.
+        legacy = 'legacy' if metafunc.function.__name__ in {
+            'test_confirmed_removal_preserves_refs_primary_task_scratch_and_aliases',
+            'test_receipt_backed_branch_drift_uses_current_verified_branch',
+        } else pytest.param('legacy', marks=pytest.mark.qualification)
+        values = ['receipt', legacy]
+    metafunc.parametrize('same_retention', values, indirect=True)
+
+
+@pytest.fixture(autouse=True)
 def same_retention(monkeypatch, resources, request):
     monkeypatch.setattr(lifecycle, "retention", retention)
     monkeypatch.setattr(lifecycle, "target_use", lambda *_: None)
@@ -57,7 +83,8 @@ def historical_null_task(resources, *, after=False):
     return other, historical
 
 
-@pytest.mark.parametrize('after', [False, True, 'multiple'])
+@pytest.mark.parametrize('after', [False, pytest.param(True, marks=pytest.mark.qualification),
+                                 pytest.param('multiple', marks=pytest.mark.qualification)])
 def test_historical_null_reference_receipt_only_removal(resources, after):
     root, _, scratch, primary, path, _ = resources
     historical_null_task(resources, after=after)
@@ -83,6 +110,7 @@ def test_historical_null_reference_receipt_only_removal(resources, after):
     assert (scratch / 'evidence.log').read_bytes() == evidence
 
 
+@pytest.mark.qualification
 @pytest.mark.parametrize('condition', [
     'active', 'unknown-status', 'lane-conflict', 'malformed', 'dirty-state',
     'lock', 'session', 'scheduler', 'remote-ci', 'missing-name', 'missing-branch',
@@ -173,6 +201,7 @@ def test_historical_null_never_overrides_uncertain_or_positive_evidence(resource
         assert 'Expecting property name' in result['reason']
 
 
+@pytest.mark.qualification
 @pytest.mark.parametrize('mutation', ['historical-edit', 'reopen', 'new-historical', 'alias', 'receipt'])
 @pytest.mark.parametrize('moment', ['after-inspect', 'final-proof', 'final-live-use'])
 def test_historical_supplement_cannot_survive_mutation(resources, monkeypatch, mutation, moment):
@@ -229,6 +258,7 @@ def test_historical_supplement_cannot_survive_mutation(resources, monkeypatch, m
     assert path.exists() and scratch.exists() and git(primary, 'show-ref') == refs
 
 
+@pytest.mark.qualification
 @pytest.mark.parametrize('other_id', ['before', 'after'])
 def test_unrelated_incomplete_catalog_does_not_veto_manual_removal(resources, other_id):
     root, task, scratch, primary, path, _ = resources
@@ -258,6 +288,7 @@ def test_unrelated_incomplete_catalog_does_not_veto_manual_removal(resources, ot
     assert (scratch / 'evidence.log').read_bytes() == evidence
 
 
+@pytest.mark.qualification
 @pytest.mark.parametrize('owning', [False, True])
 @pytest.mark.parametrize('record', [
     {'name': 'other', 'featureBranch': None},
@@ -288,6 +319,7 @@ def test_proven_unrelated_records_in_owning_and_other_tasks(resources, owning, r
     assert remove(resources, result['token'])['state'] == 'removed'
 
 
+@pytest.mark.qualification
 @pytest.mark.parametrize('owning', [False, True])
 @pytest.mark.parametrize('record,field', [
     ({'name': 'demo'}, 'featureBranch'),
@@ -328,6 +360,7 @@ def test_unknown_claims_refuse_with_document_and_field(resources, owning, record
     assert git(primary, 'show-ref') == before
 
 
+@pytest.mark.qualification
 @pytest.mark.parametrize('contents', ['{', '[]', '{"repositories": {}}'])
 def test_unreadable_catalog_is_not_assumed_unrelated(resources, contents):
     root, task, _, _, path, _ = resources
@@ -342,6 +375,7 @@ def test_unreadable_catalog_is_not_assumed_unrelated(resources, contents):
     assert 'repositories' in result['reason'] and path.exists()
 
 
+@pytest.mark.qualification
 @pytest.mark.parametrize('condition', ['claim', 'unknown', 'alias'])
 @pytest.mark.parametrize('moment', ['after-inspect', 'final-proof', 'final-live-use'])
 def test_new_catalog_claims_and_aliases_cannot_reuse_eligibility(resources, monkeypatch, condition, moment):
@@ -721,6 +755,7 @@ def test_target_task_writer_serializes_confirmed_removal(resources):
     assert remove(resources, inspect(resources)['token'])['state'] == 'removed'
 
 
+@pytest.mark.qualification
 @pytest.mark.parametrize('use', ['file', 'cwd'])
 def test_real_target_use_refuses_until_normal_release(resources, monkeypatch, use):
     import select

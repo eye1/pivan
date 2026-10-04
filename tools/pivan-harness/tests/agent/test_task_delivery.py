@@ -1,5 +1,6 @@
 """Structured action assessment on real committed source and helper-run facts."""
 import json
+import sys
 
 import pytest
 from test_checklist_checkpoint import task, checkpoint
@@ -29,9 +30,15 @@ def metadata(folder):
 
 
 def qualify(fixture):
+    # Decision consumers need genuine helper/source facts, not repeated CLI
+    # interpreter startup. Public CLI transport/lifetime contracts remain in
+    # test_task_evidence and test_delivery_public_workflow. No journal fabrication
+    # or qualified mutable fixture reuse: each call executes fresh owned children.
+    from task_evidence import execute
     folder, repo, _ = fixture
-    assert run(fixture, "final-validation").returncode == 0
-    assert run(fixture, "smoke").returncode == 0
+    for kind in ("final-validation", "smoke"):
+        observed = execute(folder, "fixture", kind, [sys.executable, "-c", "print('real check')"], 30)
+        assert observed["outcome"] == "passed" and observed["provenance"] == "helper-execution"
     record_facts(folder, {"noSource": None, "repositories": {"fixture": {
         "revision": git(repo, "rev-parse", "HEAD"),
         "releaseNotes": {"decision": "not-required", "ref": "test corpus", "rationale": "fixture-only source"},

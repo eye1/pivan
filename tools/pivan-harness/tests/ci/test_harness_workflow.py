@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 WORKFLOW = ROOT / ".github" / "workflows" / "ci.yaml"
 NIGHTLY_WORKFLOW = ROOT / ".github" / "workflows" / "nightly-macos-validation.yaml"
+PYTHON_NIGHTLY = ROOT / ".github" / "workflows" / "nightly-python-qualification.yaml"
 LOCAL_FULL_CI = ROOT / "scripts" / "local-full-ci.sh"
 LOCAL_APPLICABILITY = ROOT / "scripts" / "local_full_ci_applicability.py"
 SCAN_SCRIPT = HARNESS_ROOT / "runtime" / "ci" / "scan-open-kanban.sh"
@@ -324,17 +325,23 @@ LOCAL_CI_MODULES = (
     "test_smoke_task_completion", "test_installer_python", "test_local_ci_scratch",
     "test_local_ci_inputs", "test_local_ci_runtime_inputs", "test_local_ci_stage_evidence",
     "test_local_ci_evidence_entrypoint", "test_ci_path_classifier",
+    "test_ci_workflow_trigger", "test_kanban_session_transition",
+    "test_smoke_task_evidence", "test_smoke_task_phase_separation",
 )
 
 
 @pytest.mark.parametrize("module", LOCAL_CI_MODULES, ids=LOCAL_CI_MODULES)
-def test_local_ci_applicability_regressions(module):
+def test_local_ci_applicability_regressions(module, pytestconfig, record_property):
     # One subprocess per module preserves unittest isolation and lets pytest's
     # single worker owner schedule the previously opaque aggregate. No child -n.
     result = subprocess.run(
-        [sys.executable, "-B", "-m", "unittest", f"scripts.tests.{module}"],
+        [sys.executable, "-B", "-m", "scripts.python_unittest_tier",
+         "--tier", pytestconfig.getoption("--pivan-python-tier"), "--module", f"scripts.tests.{module}"],
         cwd=ROOT, text=True, capture_output=True,
     )
+    for line in result.stdout.splitlines():
+        if line.startswith("Python child outcome: "):
+            record_property("python_child_summary", line.removeprefix("Python child outcome: "))
     assert result.returncode == 0, result.stdout + result.stderr
 
 
@@ -345,10 +352,21 @@ def test_local_ci_module_enrollment_is_complete_and_unique():
         "test_smoke_task_completion", "test_installer_python", "test_local_ci_scratch",
         "test_local_ci_inputs", "test_local_ci_runtime_inputs", "test_local_ci_stage_evidence",
         "test_local_ci_evidence_entrypoint", "test_ci_path_classifier",
+        "test_ci_workflow_trigger", "test_kanban_session_transition",
+        "test_smoke_task_evidence", "test_smoke_task_phase_separation",
     }
     assert set(LOCAL_CI_MODULES) == expected
     assert len(LOCAL_CI_MODULES) == len(expected)
     assert all((ROOT / "scripts/tests" / f"{module}.py").is_file() for module in expected)
+
+
+def test_installer_git_contracts_are_enrolled_without_nested_workers():
+    # This pytest module is not found by legacy unittest discovery.
+    result = subprocess.run(
+        [sys.executable, "-B", "-m", "pytest", "scripts/tests/test_installer_git_tools.py",
+         "-q", "-p", "no:cacheprovider"], cwd=ROOT, text=True, capture_output=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_local_full_ci_applicability_rule():
@@ -439,6 +457,28 @@ def test_nightly_macos_validation_contract():
     assert "steps.gate.outputs.should_run" not in macos_job
     assert "id: gate" not in macos_job
     assert "gh run list" not in macos_job
+
+
+def test_python_qualification_is_independent_complete_and_six_worker():
+    text = PYTHON_NIGHTLY.read_text()
+    assert 'cron: "30 2 * * *"' in text and 'workflow_dispatch:' in text
+    assert 'os: [ubuntu-latest, macos-15]' in text
+    assert 'needs:' not in text and 'continue-on-error' not in text
+    assert 'fail-fast: false' in text
+    assert '--pivan-python-tier=exhaustive -n 6 --dist=load --max-worker-restart=0' in text
+    assert 'PIVAN_INSTALLER_SMOKE_PYTHON: ${{ steps.python.outputs.python-path }}' in text
+    for prerequisite in ('actions/setup-python@v6', 'actions/setup-node@v6',
+                         'actions-rust-lang/setup-rust-toolchain@v1', 'prepare-ci-git.sh',
+                         'pivan-python-requirements.txt'):
+        assert prerequisite in text
+    assert 'GITHUB_SHA' in text and 'os.cpu_count()' in text and 'hw.memsize' in text
+    assert 'python-results.xml' in text and 'python-qualification.log' in text
+    assert 'actions/upload-artifact@v7' in text and 'always()' in text
+    for owner in ('test_web_inspector_cli', 'test_rust_backend_guardrails', 'test_dev_smoke_launch'):
+        assert text.count(f'python3 -m unittest -v scripts.tests.{owner}') == 1
+    assert 'python3 -m pytest tools/pivan-harness/tests' not in NIGHTLY_WORKFLOW.read_text()
+    hosted = WORKFLOW.read_text().split('  harness-tooling:', 1)[1].split('  rust-checks:', 1)[0]
+    assert '--pivan-python-tier=routine -n 6 --dist=load --max-worker-restart=0' in hosted
 
 
 def test_open_kanban_scan_script_declares_manual_operational_role():

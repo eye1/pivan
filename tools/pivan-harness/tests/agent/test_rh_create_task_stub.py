@@ -16,6 +16,12 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[4]
+# Native fixture consumers import this module from src-tauri, without the repo
+# root on sys.path. Load the shared annotation by source path in both contexts.
+_tier_spec = importlib.util.spec_from_file_location("pivan_fixture_tier", ROOT / "scripts/python_unittest_tier.py")
+_tier = importlib.util.module_from_spec(_tier_spec)
+_tier_spec.loader.exec_module(_tier)
+qualification = _tier.qualification
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT_NAMES = [
     "rh-create-task-stub.py",
@@ -680,6 +686,7 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertIn("git index-lock contention", result.stderr)
             self.assertEqual(len(list((ws / "epics/E9999-test-epic").glob("T*-new-task"))), 1)
 
+    @qualification
     def test_persistent_index_lock_preserves_lock_and_unrelated_state(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)

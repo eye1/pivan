@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import signal
+import shutil
 import subprocess
 import sys
 import time
@@ -11,36 +12,54 @@ import unittest
 from scripts.tests import test_local_ci_toolchain as fixtures
 
 
+def ready_pid(path):
+    """Existence is not readiness: a newly created file can still be empty."""
+    try:
+        text = path.read_text().strip()
+    except FileNotFoundError:
+        return None
+    return int(text) if text.isdecimal() and int(text) > 0 else None
+
+
 class TestHarnessWorkers(unittest.TestCase):
     setUp = fixtures.TestLocalCiToolchain.setUp
     executable = fixtures.TestLocalCiToolchain.executable
     commands = fixtures.TestLocalCiToolchain.commands
 
     def invoke(self, workers="2", diagnostic=False, **extra):
+        env = dict(self.env, PROFILE="harness", **extra)
+        if workers is None:
+            env.pop("PIVAN_HARNESS_WORKERS", None)
+        else:
+            env["PIVAN_HARNESS_WORKERS"] = workers
         return subprocess.run(
             ["/bin/bash", "scripts/local-full-ci.sh", *(["--diagnostic-all"] if diagnostic else [])], cwd=self.repo,
-            env=dict(self.env, PROFILE="harness", PIVAN_HARNESS_WORKERS=workers, **extra),
+            env=env,
             capture_output=True, text=True, timeout=30,
         )
 
     def real_workload(self, text):
         (self.root / "test_workload.py").write_text(text)
+        source = Path(fixtures.__file__).resolve().parents[2]
+        for name in ("python_pytest_tier.py", "python_unittest_tier.py"):
+            shutil.copy2(source / "scripts" / name, self.repo / "scripts" / name)
         # Keep production argv and preflight, replace only suite selection and
         # stop after a green test fixture rather than invoke unrelated stages.
         (self.bin / "python3.py").write_text(fixtures.DRIVER + '''
 if name == "python3" and args[:2] == ["-m", "pytest"] and args[2:] != ["--version"]:
     args[2] = str(root / "test_workload.py")
+    args.extend(["-p", "scripts.python_pytest_tier"])
     sys.exit(subprocess.call([sys.executable, *args]) or 37)
 if name == "python3" and args[:2] == ["-c", "import xdist, execnet"]:
     sys.exit(subprocess.call([sys.executable, *args]))
 ''')
 
     def test_invalid_values_fail_before_heavy_work(self):
-        for workers in ("0", "-1", "5", "auto", "1.5", "02", " "):
+        for workers in ("0", "-1", "7", "auto", "1.5", "02", " "):
             with self.subTest(workers=workers):
                 result = self.invoke(workers)
                 self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-                self.assertIn("integer from 1 to 4", result.stderr)
+                self.assertIn("integer from 1 to 6", result.stderr)
                 self.assertNotIn("━━━ npm dependencies", result.stdout)
         self.assertEqual(list(self.root.glob("pivan-local-ci-*")), [])
 
@@ -72,11 +91,21 @@ def test_scenario(scenario, tmp_path):
     assert not output.exists(), 'duplicate enrollment'
     output.write_text(str(tmp_path))
 ''')
-        for workers in ("1", "2"):
+        for workers in ("1", "2", "4", "6", None):
             with self.subTest(workers=workers):
                 result = self.invoke(workers)
                 self.assertEqual(result.returncode, 37, result.stdout + result.stderr)
                 self.assertIn("6 passed", result.stdout)
+                effective = workers or "6"
+                self.assertIn(f"workers={effective} tier=routine", result.stdout)
+                command = [c['args'] for c in self.commands() if c['args'][:3] == ['-m', 'pytest', 'tools/pivan-harness/tests']][-1]
+                self.assertIn('--pivan-python-tier=routine', command)
+                if effective == '1':
+                    self.assertNotIn('-n', command)
+                else:
+                    self.assertEqual(command[command.index('-n') + 1], effective)
+                    self.assertIn('--dist=load', command)
+                    self.assertIn('--max-worker-restart=0', command)
                 outputs = list(self.root.glob("scenario-*"))
                 self.assertEqual(len(outputs), 6)
                 self.assertEqual(len({p.read_text() for p in outputs}), 6)
@@ -94,7 +123,7 @@ def test_scenario(scenario, tmp_path):
         for source, diagnostic in cases:
             with self.subTest(diagnostic=diagnostic):
                 self.real_workload(source)
-                result = self.invoke()
+                result = self.invoke("6")
                 output = result.stdout + result.stderr
                 self.assertNotIn(result.returncode, (0, 37), output)
                 self.assertIn(diagnostic, output)
@@ -136,6 +165,32 @@ def test_case(scenario):
         for owner in (self, peer):
             self.assertEqual(list(owner.root.glob("pivan-local-ci-*")), [])
 
+    def test_readiness_created_before_contents_is_not_a_pid(self):
+        ready = self.root / 'ready'
+        ready.touch()
+        self.assertIsNone(ready_pid(ready))  # Deterministic original interleaving.
+        for incomplete in ('', ' ', 'not-ready', '0', '-1'):
+            ready.write_text(incomplete)
+            self.assertIsNone(ready_pid(ready))
+        ready.write_text('12345')
+        self.assertEqual(ready_pid(ready), 12345)
+
+    def test_runner_tiers_select_real_cases_without_nested_workers(self):
+        self.real_workload('import pytest\ndef test_new(): pass\n@pytest.mark.qualification\ndef test_retained(): assert False, "qualification failure"\n')
+        routine = self.invoke(None)
+        self.assertEqual(routine.returncode, 37, routine.stdout + routine.stderr)
+        self.assertIn('1 passed', routine.stdout)
+        exhaustive = self.invoke(None, PIVAN_PYTHON_TIER='exhaustive')
+        self.assertNotIn(exhaustive.returncode, (0, 37), exhaustive.stdout + exhaustive.stderr)
+        self.assertIn('qualification failure', exhaustive.stdout)
+        self.assertIn('workers=6 tier=exhaustive', exhaustive.stdout)
+
+    def test_invalid_tier_refuses_before_heavy_work(self):
+        result = self.invoke(PIVAN_PYTHON_TIER='nightly')
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('routine or exhaustive', result.stderr)
+        self.assertNotIn('━━━ npm dependencies', result.stdout)
+
     def test_group_interruption_preserves_neighbor(self):
         self.real_workload('''import os, subprocess, sys, time
 from pathlib import Path
@@ -151,16 +206,19 @@ def test_owned_child():
         child.wait()
 ''')
         neighbor = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
-        env = dict(self.env, PROFILE="harness", PIVAN_HARNESS_WORKERS="2")
+        env = dict(self.env, PROFILE="harness", PIVAN_HARNESS_WORKERS="6")
         with (self.root / "interrupted.log").open("w") as log:
             process = subprocess.Popen(["/bin/bash", "scripts/local-full-ci.sh"], cwd=self.repo,
                                        env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
             try:
                 deadline = time.monotonic() + 15
-                while not (self.root / "ready").exists() and process.poll() is None and time.monotonic() < deadline:
+                child_pid = None
+                while process.poll() is None and time.monotonic() < deadline:
+                    child_pid = ready_pid(self.root / "ready")
+                    if child_pid is not None:
+                        break
                     time.sleep(.01)
-                self.assertTrue((self.root / "ready").exists())
-                child_pid = int((self.root / "ready").read_text())
+                self.assertIsNotNone(child_pid)
                 os.killpg(process.pid, signal.SIGTERM)
                 self.assertEqual(process.wait(timeout=10), 143)
                 self.assertIsNone(neighbor.poll())

@@ -195,6 +195,7 @@ class TestFailFastPortable(unittest.TestCase):
         driver.write_text(__import__('scripts.tests.test_local_ci_toolchain', fromlist=['DRIVER']).DRIVER + '''
 if name == "python3" and args[:2] == ["-m", "pytest"] and args[2:] != ["--version"]:
     args[2] = str(root / "test_latency.py")
+    args.extend(["-p", "scripts.python_pytest_tier"])
     sys.exit(subprocess.call([sys.executable, *args]) or 37)
 ''')
         sentinel = self.root / 'later-ran'

@@ -32,6 +32,17 @@ def squash_task(fixture):
     return folder, data, pr, proof
 
 
+@pytest.fixture
+def parser_task(fixture):
+    """Malformed transport fails before source/evidence qualification."""
+    folder, _, scratch = fixture
+    data = json.loads((folder / 'kanban.json').read_text())
+    (folder.parent / 'INDEX.md').write_text('# Fixture index\n')
+    proof = scratch / 'transition-pr-proof.json'
+    proof.write_text('{}')
+    return folder, data, {}, proof
+
+
 def save(task, data):
     (task / 'kanban.json').write_text(json.dumps(data))
 
@@ -79,16 +90,16 @@ def test_object_and_list_only_record_request_never_done_or_worker_success(squash
 
 
 @pytest.mark.parametrize('payload', ['{', 'null', '42', '"proof"', '[null]', '[]', '{}', '{"number":true}', '{"number":1,"url":42}'])
-def test_invalid_input_refuses_without_writes(squash_task, payload):
-    task, _, _, proof = squash_task
+def test_invalid_input_refuses_without_writes(parser_task, payload):
+    task, _, _, proof = parser_task
     proof.write_text(payload)
     before = snapshot(task)
     assert_refused(task, transition(task, '--pr-json', str(proof)), before)
 
 
 @pytest.mark.parametrize('input_kind', ['missing', 'invalid-utf8'])
-def test_unreadable_input_refuses_without_writes(squash_task, input_kind):
-    task, _, _, proof = squash_task
+def test_unreadable_input_refuses_without_writes(parser_task, input_kind):
+    task, _, _, proof = parser_task
     if input_kind == 'missing':
         proof.unlink()
     else:

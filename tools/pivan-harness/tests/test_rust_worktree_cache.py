@@ -228,6 +228,7 @@ def test_racing_target_creator_is_not_overwritten(project, monkeypatch):
     assert not list((consumer / 'src-tauri').glob('.pivan-rust-seed-*'))
 
 
+@pytest.mark.qualification
 def test_generation_replacement_is_bounded_and_peer_stays_independent(project):
     repo, consumer, _ = project
     directory, owner, identity = create_seed(project)
@@ -262,6 +263,7 @@ def test_generation_envelope_is_validated_before_consumption_or_retirement(proje
     assert not (consumer / 'src-tauri/target').exists()
 
 
+@pytest.mark.qualification
 def test_late_caller_data_is_preserved_before_generation_swap(project, monkeypatch):
     repo, _, _ = project
     directory, owner, identity = create_seed(project)
@@ -388,6 +390,7 @@ def test_toolchain_recipe_and_owner_mismatches_refuse_reuse(project):
         cache.validate_seed(directory / 'seed', {'id': 'another cache'}, identity)
 
 
+@pytest.mark.qualification
 def test_producer_interruption_settles_cargo_and_keeps_old_seed(project):
     import signal
     import time
