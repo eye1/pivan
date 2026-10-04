@@ -161,30 +161,6 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     expect(document.querySelector(".kanban-detail-actions:empty")).toBeNull();
   });
 
-  it("shows proposed-ticket approval copy and approval action without normal Start", () => {
-    const task = makeTaskSummary({
-      statusText: "🔵 Proposed",
-      taskCreationState: "creating",
-      kanban: null,
-    });
-    const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
-    const onProposedTaskApproval = vi.fn();
-    renderWithProviders(
-      <KanbanTaskDetailContent
-        card={card}
-        mode={mode}
-        onOpenArtifact={vi.fn()}
-        onProposedTaskApproval={onProposedTaskApproval}
-      />,
-    );
-
-    expect(screen.getByText(/Review the proposal approval gate/)).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Start task" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Resume task run" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Review proposal" }));
-    expect(onProposedTaskApproval).toHaveBeenCalledWith(task);
-  });
-
   it("preserves Resume invocation, saving visibility and error feedback", () => {
     const card = detailCard(
       makeKanbanMetadata({

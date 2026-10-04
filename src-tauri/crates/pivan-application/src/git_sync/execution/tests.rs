@@ -230,13 +230,6 @@ impl GitMutation for Script {
             _ => panic!("wrong reply for commit_index"),
         }
     }
-    fn commit_snapshot(&self, root: &Path, paths: &[String], message: &str) -> Result<(), String> {
-        self.git_add_paths(root, paths)?;
-        if self.has_staged_changes(root)? {
-            self.commit_index(root, message)?;
-        }
-        Ok(())
-    }
     fn head_revision(&self, _root: &Path) -> Result<String, String> {
         match self.next("head_revision")? {
             Reply::Text(value) => Ok(value),
@@ -448,9 +441,9 @@ fn git_only_consumers_do_not_require_summary_or_path_roles() {
         ok("epic_status_dirty_diff_is_status_only", Reply::Bool(true)),
         ok("epic_status_commit_diff_is_status_only", Reply::Bool(true)),
         ok("unpushed_commit_count", Reply::Count(0)),
-        ok("sync_commit_message", text("sync")),
         ok("git_add_paths", Reply::Unit),
         ok("has_staged_changes", Reply::Bool(true)),
+        ok("sync_commit_message", text("sync")),
         ok("commit_index", Reply::Unit),
     ]);
     exercise(&script);

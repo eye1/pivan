@@ -479,7 +479,7 @@ describe("KanbanBoardPane", () => {
 
   it.each([
     ["✅ Done", "Done", false],
-    ["🟡 In progress", "Done", true], // Unsupported terminal metadata cannot hide unfinished work.
+    ["🟡 In progress", "Done", false],
     ["✅ Done", "Coding", false],
     ["🟡 In progress", "Coding", true],
   ] as const)(
@@ -862,7 +862,6 @@ describe("KanbanBoardPane", () => {
         makeTaskSummary({
           id: "T0002",
           slug: "recent-done",
-          statusText: "✅ Done",
           createdDate: null,
           createdBy: "Other Agent",
           kanban: kanbanMetadata({
@@ -1370,47 +1369,6 @@ describe("KanbanBoardPane", () => {
     expect(onStartWorkflow).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("Kanban start workflow form")).toBeNull();
     expect(screen.queryByLabelText("Kanban start task confirmation")).toBeNull();
-  });
-
-  it("routes proposed cards to approval action without opening normal Start", () => {
-    const proposedTask = makeTaskSummary({
-      id: "T0178",
-      slug: "repo-path-source-alias-support",
-      path: "/ws/epics/E0001-harness-improvements/T0178-repo-path-source-alias-support",
-      statusText: "🔵 Proposed",
-      taskCreationState: "creating",
-      kanban: null,
-    });
-    const workspace = makePivanWorkspaceWithTasks([proposedTask]);
-    const onProposedTaskApproval = vi.fn();
-
-    renderWithProviders(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-        onStartDispatcher={onStartDispatcher}
-        onProposedTaskApproval={onProposedTaskApproval}
-      />,
-    );
-
-    const card = screen.getByText("repo-path-source-alias-support").closest("article")!;
-    expect(within(card).getByText(/Next: Review the proposal approval gate/)).toBeDefined();
-    expect(within(card).queryByRole("button", { name: "Start task" })).toBeNull();
-    const cardReviewButton = within(card).getByRole("button", { name: "Review proposal" });
-    fireEvent.click(cardReviewButton);
-    expect(screen.queryByLabelText("Kanban start task confirmation")).toBeNull();
-    expect(onProposedTaskApproval).toHaveBeenCalledWith(proposedTask);
-    expect(onStartDispatcher).not.toHaveBeenCalled();
-
-    fireEvent.click(within(card).getByRole("button", { name: "Details" }));
-    const detail = screen.getByLabelText("Kanban task detail");
-    fireEvent.click(within(detail).getByRole("button", { name: "Review proposal" }));
-
-    expect(onProposedTaskApproval).toHaveBeenCalledTimes(2);
-    expect(onProposedTaskApproval).toHaveBeenLastCalledWith(proposedTask);
-    expect(onStartDispatcher).not.toHaveBeenCalled();
   });
 
   it("protects the connected eligibility → confirmation → cancel story and rejected cards without state mutation", async () => {
@@ -2121,14 +2079,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByLabelText("Repository PR and CI evidence").textContent).toContain(
       " · review open · CI green",
     );
-    expect(
-      within(within(detail).getByLabelText("Current blockers and gates")).getByText(
-        /needs operator review/,
-      ),
-    ).toBeDefined();
-    expect(within(detail).getByLabelText("Raw policy diagnostics")).toHaveTextContent(
-      /needs operator review/,
-    );
+    expect(within(detail).getByText(/needs operator review/)).toBeDefined();
     expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
   });
 
@@ -2209,12 +2160,8 @@ describe("KanbanBoardPane", () => {
 
     expect(within(detail).getByText("🔴 Blocked")).toBeDefined();
     expect(within(detail).getAllByText("blocked").length).toBeGreaterThan(0);
-    const blockers = within(detail).getByLabelText("Current blockers and gates");
-    expect(within(blockers).getByText(/Task lifecycle status is not dispatchable/)).toBeDefined();
-    expect(within(blockers).getByText(/needs operator review/)).toBeDefined();
-    expect(within(detail).getByLabelText("Raw policy diagnostics")).toHaveTextContent(
-      /Task lifecycle status is not dispatchable/,
-    );
+    expect(within(detail).getByText(/Task lifecycle status is not dispatchable/)).toBeDefined();
+    expect(within(detail).getByText(/needs operator review/)).toBeDefined();
     expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
 
     fireEvent.click(within(detail).getByRole("button", { name: "Resume task run" }));
@@ -2417,9 +2364,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByLabelText("Current blockers and gates")).toBeNull();
     expect(within(detail).queryByText("Workflow run workflow-1 is already active.")).toBeNull();
     expect(
-      within(detail).getByText(
-        "No current-action blocker identified by this presentation. Conditional restrictions and raw diagnostics may still apply; this is not Start, Resume, merge or close permission.",
-      ),
+      within(detail).getByText("No explicit blocker or operator gate is recorded."),
     ).toBeDefined();
     expect(within(detail).queryByRole("button", { name: "Record success" })).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Record failure" })).toBeNull();
@@ -2511,12 +2456,9 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText("ahead 1")).toBeNull();
     expect(within(detail).queryByText(/Read-only: push, merge, deploy/)).toBeNull();
     const blockers = within(detail).getByLabelText("Current blockers and gates");
-    expect(within(blockers).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(blockers).getAllByRole("listitem")).toHaveLength(1);
     expect(blockers.textContent).toContain(
       "Review/PR lane requires A3 end-to-end autonomy or guided operator control.",
-    );
-    expect(blockers.textContent).toContain(
-      "Recorded execution hold: execution state unavailable (substate: Needs operator)",
     );
     expect(blockers.textContent).not.toContain("Dirty working tree");
     expect(blockers.textContent).not.toContain("Recorded feature branch");

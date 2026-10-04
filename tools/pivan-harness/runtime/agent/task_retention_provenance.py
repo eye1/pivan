@@ -5,8 +5,6 @@ import os
 import re
 import subprocess
 
-from task_retention_policy import semantic_transition
-
 
 def git(root, *args, optional=False):
     result = subprocess.run(["git", "-C", str(root), *args], capture_output=True,
@@ -88,19 +86,8 @@ def terminal_transition(root, task, checklist, metadata, provenance):
         except ValueError:
             return None
 
-    def history_at(revision):
-        value = metadata_at(revision)
-        if value is None:
-            return None
-        history = value.get("transitions", [])
-        if not isinstance(history, list) or any(not isinstance(item, dict) for item in history):
-            return None
-        return [semantic_transition(item) for item in history]
-
-    target = semantic_transition(transitions[-1])
-    closed = history_at(boundary)
-    if not closed or closed[-1] != target:
+    closed = metadata_at(boundary)
+    if not closed or (closed.get("transitions") or [None])[-1] != transitions[-1]:
         return False
-    before = history_at(boundary + "^")
-    # Missing/malformed prior metadata cannot prove introduction.
-    return before is not None and target not in before
+    before = metadata_at(boundary + "^")
+    return not before or transitions[-1] not in (before.get("transitions") or [])

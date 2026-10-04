@@ -23,7 +23,6 @@ import type { GitRepoStatus } from "../shared/git";
 import type { KanbanMetadata } from "../shared/kanban";
 import {
   turnIdle,
-  activityLoaded,
   type PiRpcActivityEntry,
 } from "../features/session-interaction/state/piRpcSlice";
 import { fileEditing } from "../store/slices/harnessSlice";
@@ -1044,13 +1043,9 @@ describe("TaskCockpitPane — with data", () => {
     expect(detail.textContent).not.toContain("Deploy target");
     expect(detail.textContent).not.toContain("Target confidence");
     const blockers = within(detail).getByLabelText("Current blockers and gates");
-    expect(within(blockers).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(blockers).getAllByRole("listitem")).toHaveLength(1);
     expect(blockers.textContent).toContain(
       "Workflow run workflow-20260620-0900 needs operator review.",
-    );
-    expect(blockers.textContent).toContain("Recorded execution hold: needs-operator");
-    expect(within(detail).getByLabelText("Lane explanation").textContent).toContain(
-      "Execution state: needs-operator",
     );
     expect(blockers.textContent).not.toContain("Recorded feature branch differs");
     const workspaceContext = within(detail).getByLabelText("Workspace context indicators");
@@ -1384,14 +1379,7 @@ describe("TaskCockpitPane — with data", () => {
         content: "ok",
         isError: false,
         durationMs: 4999,
-        timing: {
-          basis: "frontend-observed-v1",
-          toolUseId: "short",
-          argumentStartedAt: 1,
-          executionStartedAt: 2,
-          resultAt: 5000,
-        },
-        ts: 5000,
+        ts: 100,
       },
       // Below-threshold tool result (1 byte)
       {
@@ -1420,7 +1408,7 @@ describe("TaskCockpitPane — with data", () => {
     // Longest tool calls: below-threshold hint
     const longestWidget = document.querySelector(".task-cockpit-longest-tools-widget");
     expect(longestWidget?.textContent).toContain(
-      "Tool calls completed, but none had Total of 5s or longer.",
+      "Tool calls completed, but none lasted 5s or longer.",
     );
 
     // Largest tool results: below-threshold hint
@@ -1463,14 +1451,7 @@ describe("TaskCockpitPane — with data", () => {
         content: "short",
         isError: false,
         durationMs: 4999,
-        timing: {
-          basis: "frontend-observed-v1",
-          toolUseId: "short-tool",
-          argumentStartedAt: 1,
-          executionStartedAt: 2,
-          resultAt: 5000,
-        },
-        ts: 5000,
+        ts: 100,
       },
       {
         type: "tool-result",
@@ -1479,14 +1460,7 @@ describe("TaskCockpitPane — with data", () => {
         content: "x".repeat(4096),
         isError: false,
         durationMs: 5000,
-        timing: {
-          basis: "frontend-observed-v1",
-          toolUseId: "slow-tool",
-          argumentStartedAt: 1,
-          executionStartedAt: 2,
-          resultAt: 5001,
-        },
-        ts: 5001,
+        ts: 200,
       },
       {
         type: "tool-result",
@@ -1523,18 +1497,8 @@ describe("TaskCockpitPane — with data", () => {
     const longestTotals = screen.getByLabelText("Longest lasting tool call totals").textContent;
     expect(longestTotals).toContain("1 of 2 timed shown");
     expect(
-      document.querySelectorAll(
-        '.task-cockpit-longest-tools-widget .task-cockpit-tool-call[data-total-available="true"]',
-      ),
+      document.querySelectorAll(".task-cockpit-longest-tools-widget .task-cockpit-tool-call"),
     ).toHaveLength(1);
-    expect(
-      document.querySelectorAll(
-        '.task-cockpit-longest-tools-widget .task-cockpit-tool-call[data-total-available="false"]',
-      ),
-    ).toHaveLength(3);
-    expect(document.querySelector(".task-cockpit-longest-tools-widget")?.textContent).toContain(
-      "3 Total unavailable",
-    );
 
     const largestToolTotals = screen.getByLabelText("Largest tool result totals").textContent;
     expect(largestToolTotals).toContain("1 of 3 exact shown");
@@ -1603,13 +1567,6 @@ describe("TaskCockpitPane — with data", () => {
                 },
                 resultMeta: "10 lines · 100 chars · 2 KB",
                 durationMs: 6_000,
-                timing: {
-                  basis: "frontend-observed-v1",
-                  toolUseId: "tool-read",
-                  argumentStartedAt: 1000,
-                  executionStartedAt: 2000,
-                  resultAt: 7000,
-                },
                 ts: 7_000,
               },
               {
@@ -1627,14 +1584,7 @@ describe("TaskCockpitPane — with data", () => {
                 content: "x".repeat(3000),
                 isError: false,
                 durationMs: 5_500,
-                timing: {
-                  basis: "frontend-observed-v1",
-                  toolUseId: "tool-edit",
-                  argumentStartedAt: 1002,
-                  executionStartedAt: 2000,
-                  resultAt: 6502,
-                },
-                ts: 6502,
+                ts: 5003,
               },
               {
                 type: "tool-use",
@@ -1657,13 +1607,6 @@ describe("TaskCockpitPane — with data", () => {
                 content: "y".repeat(4096),
                 isError: false,
                 durationMs: 7_500,
-                timing: {
-                  basis: "frontend-observed-v1",
-                  toolUseId: "tool-bash",
-                  argumentStartedAt: 506,
-                  executionStartedAt: 1005,
-                  resultAt: 8006,
-                },
                 ts: 8006,
               },
             ],
@@ -1677,7 +1620,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Longest lasting tool calls")).toBeTruthy();
     const longestToolWidget = document.querySelector(".task-cockpit-longest-tools-widget");
     expect(longestToolWidget?.textContent).toContain(
-      "Session-wide top 10 completed Pi RPC tool calls with Total of 5s or longer",
+      "Session-wide top 10 completed Pi RPC tool calls lasting 5s or longer",
     );
     expect(longestToolWidget?.textContent).toContain("read");
     expect(longestToolWidget?.textContent).toContain("bash");
@@ -1951,82 +1894,6 @@ describe("TaskCockpitPane — with data", () => {
           path: "/ws/repohub-gui/src/App.tsx",
           kind: "project-file",
         }),
-      ]),
-    );
-  });
-
-  it("ranks Context files read by aggregate bytes and reorders after a later read", async () => {
-    const skillPath = "/ws/.agents/skills/aggregate/SKILL.md";
-    const commandPath = "/ws/.agents/commands/single.md";
-    const planPath = "/ws/epics/E0005-pivan/T1052-sort/plan.md";
-    const read = (id: string, path: string, bytes: number, ts: number): PiRpcActivityEntry => ({
-      type: "tool-result",
-      toolUseId: id,
-      toolName: "read",
-      filePath: path,
-      content: "",
-      isError: false,
-      readSize: { lines: 1, chars: bytes, bytes, label: `${bytes} B` },
-      ts,
-    });
-    const activity: PiRpcActivityEntry[] = [
-      read("skill-1", skillPath, 700, 1),
-      read("skill-2", skillPath, 700, 2),
-      read("command-1", commandPath, 1200, 3),
-      read("plan-1", planPath, 100, 4),
-      {
-        type: "compact",
-        id: "tool-result:command-1:3",
-        originalType: "tool-result",
-        title: "Result: read",
-        toolUseId: "command-1",
-        toolName: "read",
-        filePath: commandPath,
-        readSize: { lines: 1, chars: 1200, bytes: 1200, label: "1200 B" },
-        isError: false,
-        ts: 3,
-      },
-    ];
-    const { store } = renderCockpitWithAiActivity(activity, {
-      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
-    const rows = () =>
-      Array.from(document.querySelectorAll(".task-cockpit-skills-widget .task-cockpit-skill-row"));
-    const names = () =>
-      rows().map((row) => row.querySelector(".cockpit-read-file-name")?.textContent);
-    expect(names()).toEqual(["aggregate", "single", "plan.md"]);
-    expect(rows()[0].textContent).toContain("2 reads");
-    expect(rows()[0].textContent).toContain("1.4 KB");
-    expect(rows()[1].textContent).toContain("1 read");
-    expect(screen.getByLabelText("Context files read totals").textContent).toContain(
-      "3 itemsTotal 2.6 KB",
-    );
-    const adjacent = document.querySelector(".task-cockpit-largest-files-widget")?.textContent;
-
-    act(() =>
-      store.dispatch(
-        activityLoaded({
-          sessionId: "rpc-1",
-          entries: [...activity, read("command-2", commandPath, 400, 5)],
-        }),
-      ),
-    );
-    expect(names()).toEqual(["single", "aggregate", "plan.md"]);
-    expect(rows()[0].textContent).toContain("2 reads");
-    expect(rows()[0].textContent).toContain("1.6 KB");
-    expect(screen.getByLabelText("Context files read totals").textContent).toContain(
-      "3 itemsTotal 3.0 KB",
-    );
-    expect(document.querySelector(".task-cockpit-largest-files-widget")?.textContent).toBe(
-      adjacent,
-    );
-    expect(screen.getByText("Failed tool calls")).toBeTruthy();
-    fireEvent.click(within(rows()[0] as HTMLElement).getByRole("button", { name: "Open single" }));
-    await waitFor(() => expect(readWorkspaceFileMock).toHaveBeenCalledWith(commandPath));
-    expect(Object.values(store.getState().tabs.byId)).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ path: commandPath, kind: "project-file" }),
       ]),
     );
   });

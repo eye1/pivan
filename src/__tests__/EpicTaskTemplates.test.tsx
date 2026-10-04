@@ -36,13 +36,13 @@ function type(name = "Full release of Pivan") {
   fireEvent.click(screen.getByLabelText("Task type"));
   fireEvent.click(screen.getByRole("option", { name: new RegExp(name) }));
 }
-function setup(idea = "Plan release, do not execute") {
+function setup() {
   const onStart = vi.fn();
   const view = renderWithProviders(
     <NewPiSessionModeDialog workspace={workspace} onStart={onStart} onCancel={() => undefined} />,
   );
   fireEvent.change(screen.getByLabelText("Rough idea"), {
-    target: { value: idea },
+    target: { value: "Plan release, do not execute" },
   });
   return { ...view, onStart };
 }
@@ -55,75 +55,6 @@ beforeEach(() => {
 });
 
 describe("epic-local task picker", () => {
-  it.each(["", " \n "])("launches blank custom input %j with optional guidance", async (idea) => {
-    const { onStart } = setup(idea);
-    epic();
-    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
-    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
-    type();
-    expect(screen.getByLabelText("Rough idea (optional)")).toHaveValue(idea);
-    expect(screen.getByLabelText("Rough idea (optional)")).toHaveAttribute(
-      "placeholder",
-      "Add details, or leave blank to start from the template…",
-    );
-    expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
-    expect(onStart).toHaveBeenCalledWith(
-      expect.objectContaining({
-        guidedCreateTaskIntake: expect.objectContaining({
-          idea,
-          category: template.id,
-          epicTemplate: template,
-          autostartImplementation: false,
-        }),
-      }),
-    );
-  });
-
-  it("restores every built-in input requirement without deleting extra text", async () => {
-    setup("");
-    epic();
-    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
-    for (const category of [
-      "General task",
-      "friction scan",
-      "increase test coverage",
-      "improve code abstraction/refactoring",
-      "improve documentation",
-    ]) {
-      type();
-      expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
-      type(category);
-      expect(screen.getByLabelText("Rough idea")).toHaveValue("");
-      expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
-    }
-    fireEvent.change(screen.getByLabelText("Rough idea"), {
-      target: { value: "Keep these details" },
-    });
-    type();
-    expect(screen.getByLabelText("Rough idea (optional)")).toHaveValue("Keep these details");
-    type("General task");
-    expect(screen.getByLabelText("Rough idea")).toHaveValue("Keep these details");
-    expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
-  });
-
-  it.each(["E0006 — empty", "New epic — clarify with AI"])(
-    "invalidates blank template context when target becomes %s",
-    async (target) => {
-      const { onStart } = setup("");
-      epic();
-      await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
-      type();
-      epic(target);
-      expect(screen.getByLabelText("Rough idea")).toHaveValue("");
-      expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
-      expect(screen.getByLabelText("Task type")).toHaveValue(
-        "Unavailable epic template — choose a task type",
-      );
-      expect(onStart).not.toHaveBeenCalled();
-    },
-  );
-
   it("adds the pilot after unchanged built-ins and launches its exact snapshot without consent", async () => {
     const { onStart } = setup();
     epic();
@@ -276,7 +207,7 @@ describe("epic-local task picker", () => {
   });
 
   it("does not reuse a selection or late result for the same epic in another workspace", async () => {
-    const view = setup("");
+    const view = setup();
     epic();
     await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
     type();

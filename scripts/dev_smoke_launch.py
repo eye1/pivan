@@ -6,13 +6,11 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
 import shutil
 import signal
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 
 REPO = Path(__file__).resolve().parent.parent
@@ -118,70 +116,6 @@ def child_environment(fixture: Path, run: Path, instance: str, ports: list[int])
         "PYTHONDONTWRITEBYTECODE": "1",
     })
     return env
-
-
-def source_harness_probe(env: dict[str, str]) -> dict:
-    """Check this checkout, not a same-version helper found through PATH."""
-    checkout = REPO.resolve(strict=True)
-    package = checkout / "tools/pivan-harness"
-    for name in ("cli.py", "managed_tools.py", "runtime_context.py", "app_interface.py", "runtime"):
-        path = (package / name).resolve()
-        valid_kind = path.is_dir() if name == "runtime" else path.is_file()
-        if not inside(path, checkout) or not valid_kind:
-            raise ValueError(f"source harness package invalid: {package / name}; repair this checkout, no fallback")
-    cli = (package / "cli.py").resolve(strict=True)
-    python = Path(sys.executable).resolve(strict=True)
-
-    def probe(args: list[str], request: str = "") -> str:
-        # Bound accepted output in memory; child output never enters diagnostics.
-        with tempfile.TemporaryFile() as output:
-            try:
-                result = subprocess.run([str(python), "-E", "-s", "-B", str(cli), *args],
-                                        input=request.encode(), stdout=output, stderr=output,
-                                        env=env, cwd=checkout, timeout=10)
-            except (OSError, subprocess.TimeoutExpired) as error:
-                raise ValueError(f"source harness probe unavailable/timed out: {cli}; repair source/Python, no fallback") from error
-            output.seek(0)
-            raw = output.read(16385)
-        if result.returncode or len(raw) > 16384:
-            raise ValueError(f"source harness probe failed (exit {result.returncode}, output limit 16384): {cli}; no fallback")
-        return raw.decode("utf-8")
-
-    version = probe(["--version"]).strip()
-    if not re.fullmatch(r"pivan-harness [0-9][A-Za-z0-9.+-]{0,80}", version):
-        raise ValueError(f"source harness returned invalid version: {cli}; no fallback")
-    request = {"version": 1, "id": "disposable-source-probe", "operation": "capabilities", "workspace": None, "payload": {}}
-    response = json.loads(probe(["app"], json.dumps(request)))
-    if (not isinstance(response, dict) or response.get("ok") is not True
-            or response.get("version") != 1 or response.get("id") != request["id"]
-            or response.get("operation") != "capabilities" or response.get("effects") != []
-            or not isinstance(response.get("result"), dict)
-            or not isinstance(response["result"].get("operations"), list)
-            or "source-worktree.inspect" not in response["result"].get("operations", [])):
-        raise ValueError(f"source harness app capabilities invalid: {cli}; no fallback")
-    return {"mode": "source", "checkout": str(checkout), "cli": str(cli), "python": str(python),
-            "probe": {"status": "passed", "version": version, "appCapabilities": True}}
-
-
-def install_source_harness(run: Path, selection: dict, env: dict[str, str]) -> None:
-    adapter = run / "bin/pivan-harness"
-    dispatch = run / "bin/source-harness.py"
-    marker = run / "harness-invocation.json"
-    selection.update(adapter=str(adapter), invocationMarker=str(marker))
-    # Fixed-size last-dispatch evidence, not an argv/payload audit. exec preserves
-    # stdin, output, signals and exit status, including the native parent stream.
-    dispatch.write_text(
-        "import json, os, pathlib, sys\n"
-        f"python = {selection['python']!r}\ncli = {selection['cli']!r}\nmarker = pathlib.Path({str(marker)!r})\n"
-        "record = dict(cli=cli, python=python, pid=os.getpid(), parentPid=os.getppid(), "
-        "kind='app' if sys.argv[1:2] == ['app'] else 'cli', event='dispatch')\n"
-        "pending = marker.with_suffix('.' + str(os.getpid()) + '.pending')\n"
-        "pending.write_text(json.dumps(record) + '\\n', encoding='utf-8')\n"
-        "pending.replace(marker)\n"
-        "os.execv(python, [python, '-E', '-s', '-B', cli, *sys.argv[1:]])\n", encoding="utf-8")
-    adapter.write_text(f"#!/bin/sh\nexec {shlex.quote(selection['python'])} -I -B {shlex.quote(str(dispatch))} \"$@\"\n", encoding="utf-8")
-    adapter.chmod(0o700)
-    env["PIVAN_APP_OPERATIONS_CLI"] = str(adapter)
 
 
 def group_members() -> list[int]:
@@ -316,47 +250,15 @@ def start(args) -> int:
     ports = [args.port, args.hmr_port or args.port + 1, args.bridge_port]
     check_ports(ports)
     env = child_environment(fixture, run, args.instance, ports)
-    if getattr(args, "native_git_sync", False):
-        # Explicit opt-in only within the validated disposable fixture. The
-        # app's selected-root preference must still be enabled separately.
-        env["VITE_PIVAN_DEV_NATIVE_GIT_SYNC"] = "1"
-    if getattr(args, "rpc_fixture", None) == "task-evidence":
-        driver = REPO / "tools/pivan-harness/tests/fixtures/task_evidence_rpc_driver.py"
-        selected = fixture.parent / "bin/pi"
-        if selected.resolve(strict=True) != driver.resolve(strict=True):
-            raise ValueError("RPC fixture must select the exact source-owned script evidence driver")
-        if not (fixture / "AGENTS.md").read_text().startswith("# Disposable script-evidence smoke"):
-            raise ValueError("RPC fixture workspace marker missing")
-        env["PATH"] = str(selected.parent) + os.pathsep + env["PATH"]
-        env["PIVAN_PI_RPC_SOURCE"] = "system"
-        env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(REPO / "tools/pivan-harness/runtime")
-    if getattr(args, "rpc_fixture", None) == "task-completion":
-        driver = REPO / "tools/pivan-harness/tests/fixtures/task_successor_rpc_driver.py"
-        root = fixture.parent.parent
-        selected = root / "bin/pi"
-        if (selected.resolve(strict=True) != driver.resolve(strict=True)
-                or not (root / "completion-smoke").is_file()
-                or not (fixture / "AGENTS.md").read_text().startswith("# Disposable task-created smoke")
-                or not args.source_harness):
-            raise ValueError("Completion smoke requires the exact source driver, disposable marker and source harness")
-        env["PATH"] = str(selected.parent) + os.pathsep + env["PATH"]
-        env["PIVAN_PI_RPC_SOURCE"] = "system"
-        env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(REPO / "tools/pivan-harness/runtime")
-    harness = source_harness_probe(env) if args.source_harness else None
     run.mkdir(mode=0o700)
     for name in ("home", "tmp", "bin", "repositories", "worktrees"):
         (run / name).mkdir()
     (run / "bin/python3").symlink_to(sys.executable)
     env["PATH"] = str(run / "bin") + os.pathsep + env["PATH"]
-    if harness is not None:
-        install_source_harness(run, harness, env)
     selection = run / "home/Library/Application Support/com.pivan.app/workspace.json"
     selection.parent.mkdir(parents=True)
     selection.write_text(json.dumps({"workspaceRoot": str(fixture)}) + "\n", encoding="utf-8")
     receipt = {"schema": SCHEMA, "status": "starting", "workspace": str(fixture), "runDir": str(run), "home": env["HOME"], "instance": args.instance, "ports": ports, "launchLog": str(run / "launch.log")}
-    if harness is not None:
-        receipt["harness"] = harness
-        print(f"Source harness probe passed: {harness['cli']} (Python {harness['python']}); native invocation not yet proven", flush=True)
     write_receipt(run, receipt)
     with (run / "supervisor.log").open("w") as log:
         supervisor = subprocess.Popen([sys.executable, "-I", "-B", str(Path(__file__).resolve()), "_supervise", str(run), str(args.timeout)], env=env, cwd=REPO, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -401,13 +303,10 @@ def main() -> int:
     launch = commands.add_parser("start", help="launch and return only after matching app readiness")
     for name in ("workspace", "scratch", "instance"):
         launch.add_argument("--" + name, required=True)
-    launch.add_argument("--source-harness", action="store_true", help="use and probe only this checkout's source harness (no installed fallback)")
-    launch.add_argument("--native-git-sync", action="store_true", help="opt into dev native Git sync for this validated disposable workspace only; saved workspace preference remains required")
     launch.add_argument("--port", type=int, required=True)
     launch.add_argument("--hmr-port", type=int)
     launch.add_argument("--bridge-port", type=int, required=True)
     launch.add_argument("--timeout", type=float, default=180, help="readiness seconds (default 180)")
-    launch.add_argument("--rpc-fixture", choices=("task-evidence", "task-completion"), help="explicit source-owned provider-free native lifecycle fixture; never inherited")
     shutdown = commands.add_parser("stop", help="request owned cleanup; retain all evidence")
     shutdown.add_argument("--run-dir", required=True)
     args = parser.parse_args()

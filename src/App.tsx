@@ -32,9 +32,6 @@ import { useTaskRetention } from "./app/hooks/useTaskRetention";
 import { useTaskSuccessors } from "./features/kanban/events/useTaskSuccessors";
 import { useStartupGateState } from "./features/onboarding/hooks/useStartupGateState";
 
-import { useWorkspaceDriftCheck } from "./features/preferences/hooks/useWorkspaceDriftCheck";
-import { WorkspaceDriftBanner } from "./features/preferences/ui/WorkspaceDriftBanner";
-
 function App() {
   const dispatch = useAppDispatch();
   const workspaceError = useAppSelector(selectWorkspaceError);
@@ -71,7 +68,6 @@ function App() {
   useCiFailureMonitor();
   useRemoteCiMonitor();
   useTaskRetention();
-  useWorkspaceDriftCheck();
   useTaskSuccessors();
 
   const startWindowDrag = (event: MouseEvent<HTMLDivElement>) => {
@@ -102,7 +98,6 @@ function App() {
             </button>
           </div>
         ) : null}
-        <WorkspaceDriftBanner />
         {notifications.map((n) => (
           <NotificationBanner key={n.id} notification={n} />
         ))}

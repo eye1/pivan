@@ -1,8 +1,11 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+// @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
+// @ts-expect-error process is a nodejs global
 const devPort = Number(process.env.PIVAN_DEV_PORT ?? 1420);
+// @ts-expect-error process is a nodejs global
 const hmrPort = Number(process.env.PIVAN_DEV_HMR_PORT ?? devPort + 1);
 
 // https://vite.dev/config/

@@ -1,8 +1,6 @@
 import {
-  isProposedTask,
   isTaskCreationFinalized,
   taskCreationNotFinalizedReason,
-  taskProposalNotApprovedReason,
 } from "../../../shared/taskCreation";
 
 /** Explanatory policy only. Native admission/launch remains authoritative. */
@@ -56,11 +54,7 @@ export function evaluateDispatcherEligibility(
   const autonomyMatch = /A(\d)/i.exec(metadata?.autonomyLevel ?? "");
   const autonomy = autonomyMatch ? Number(autonomyMatch[1]) : 0;
 
-  if (isProposedTask(task)) {
-    reasons.push(taskProposalNotApprovedReason());
-  } else if (!isTaskCreationFinalized(task)) {
-    reasons.push(taskCreationNotFinalizedReason());
-  }
+  if (!isTaskCreationFinalized(task)) reasons.push(taskCreationNotFinalizedReason());
   if (UNSAFE_STATUS_MARKERS.some((marker) => status.includes(marker))) {
     reasons.push(`Task lifecycle status is not dispatchable: ${status || "unknown"}.`);
   }

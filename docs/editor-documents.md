@@ -49,13 +49,6 @@ No directory-wide dependency exclusion was introduced. A13–A17 rules continue 
 paths, including shared renderer UI/logic; inward/private/type-import rejection fixtures
 exercise the real ESLint configuration.
 
-## Live log boundary
-
-[Live tmp log tabs](live-tmp-logs.md) use the public `openLiveLog` intent command and
-workspace-qualified `live-log` identity. They never enter ordinary document IO,
-Monaco, autosave, recents or whole-file watcher refresh. Snapshot/follow lifetime is
-local to the active pane; closing or changing workspace rejects late reads.
-
 ## Compatibility and concurrency
 
 Catalog-known project paths acquire an explicit source checkout; ordinary watcher/Pi

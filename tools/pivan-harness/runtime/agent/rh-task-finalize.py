@@ -11,12 +11,14 @@ sync helper, then removes the task lock only after a successful authorized close
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 
 from checklist_progress import has_unchecked_phase_items
@@ -50,9 +52,6 @@ class FinalizeContext:
 @dataclass
 class FinalizeResult:
     outcome: str
-    closure: str = "not-closed"
-    acknowledgment: str = "not-applicable"
-    cleanup: str = "not-attempted"
     terminal_result: str | None = None
     hosted_ci_override_used: bool = False
     changed: list[str] = field(default_factory=list)
@@ -151,12 +150,179 @@ def checklist_has_unchecked_phase_items(path: Path) -> bool:
     return has_unchecked_phase_items(path.read_text())
 
 
-def replace_task_state(path: Path, original: str, candidate: str) -> None:
-    from task_state_io import compare_replace
-    try:
-        compare_replace(path, original, candidate)
-    except (ValueError, OSError) as error:
-        raise FinalizeError(str(error)) from error
+def set_checklist_done(path: Path) -> bool:
+    text = path.read_text()
+    new_text, status_count = re.subn(r"^## Status:\s+.+$", f"## Status: {DONE_STATUS}", text, count=1, flags=re.MULTILINE)
+    if status_count == 0:
+        new_text, status_count = re.subn(r"^\*\*Status:\*\*\s+.+$", f"**Status:** {DONE_STATUS}", text, count=1, flags=re.MULTILINE)
+    if status_count == 0:
+        raise FinalizeError(f"missing Status line in {path}")
+
+    if new_text != text:
+        path.write_text(new_text)
+        return True
+    return False
+
+
+def markdown_section_bounds(lines: list[str], section: str) -> tuple[int, int] | None:
+    section_start = None
+    section_end = len(lines)
+    for index, line in enumerate(lines):
+        if line.strip().lower() == f"## {section}".lower():
+            section_start = index
+            break
+    if section_start is None:
+        return None
+    for index in range(section_start + 1, len(lines)):
+        if lines[index].startswith("## "):
+            section_end = index
+            break
+    return section_start, section_end
+
+
+def get_markdown_field(lines: list[str], section: str, label: str) -> str | None:
+    bounds = markdown_section_bounds(lines, section)
+    if bounds is None:
+        return None
+    start, end = bounds
+    prefix = f"**{label}:**"
+    for line in lines[start + 1 : end]:
+        if line.startswith(prefix):
+            return " ".join(line[len(prefix) :].split())
+    return None
+
+
+def set_markdown_field(lines: list[str], section: str, label: str, value: str) -> None:
+    bounds = markdown_section_bounds(lines, section)
+    if bounds is None:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.extend([f"## {section}", ""])
+        section_start = len(lines) - 2
+        section_end = len(lines)
+    else:
+        section_start, section_end = bounds
+
+    prefix = f"**{label}:**"
+    rendered = f"{prefix} {' '.join(value.split())}"
+    for index in range(section_start + 1, section_end):
+        if lines[index].startswith(prefix):
+            lines[index] = rendered
+            return
+    insert_at = section_end
+    while insert_at > section_start + 1 and lines[insert_at - 1].strip() == "":
+        insert_at -= 1
+    lines.insert(insert_at, rendered)
+
+
+def append_transition(lines: list[str], message: str) -> None:
+    section_start = None
+    section_end = len(lines)
+    for index, line in enumerate(lines):
+        if line.strip().lower() == "## transitions":
+            section_start = index
+            break
+    if section_start is None:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.extend(["## Transitions", ""])
+        section_start = len(lines) - 2
+        section_end = len(lines)
+    else:
+        for index in range(section_start + 1, len(lines)):
+            if lines[index].startswith("## "):
+                section_end = index
+                break
+    insert_at = section_end
+    while insert_at > section_start + 1 and lines[insert_at - 1].strip() == "":
+        insert_at -= 1
+    lines.insert(insert_at, f"- {message}")
+
+
+def append_evidence_note(existing: str | None, note: str) -> str:
+    existing = " ".join((existing or "").split())
+    if not existing or existing == "pending":
+        return note
+    if note in existing:
+        return existing
+    return f"{existing}; {note}"
+
+
+def set_kanban_done(path: Path, *, hosted_ci_override_used: bool = False) -> bool:
+    text = path.read_text()
+    metadata = json.loads(text) if text.strip() else {}
+    if not isinstance(metadata, dict):
+        raise FinalizeError(f"invalid kanban.json object at {path}")
+    if metadata.get("schemaVersion") != 1:
+        raise FinalizeError(f"kanban.json must use schemaVersion 1 before finalization: {path}")
+    scheduler = metadata.get("scheduler")
+    if not isinstance(scheduler, dict):
+        raise FinalizeError(f"kanban.json scheduler must be an object before finalization: {path}")
+    transitions = metadata.get("transitions")
+    if not isinstance(transitions, list):
+        raise FinalizeError(f"kanban.json transitions must be an array before finalization: {path}")
+
+    note = "deterministic finalization tail completed by pivan-harness task-finalize"
+    if hosted_ci_override_used:
+        note = append_evidence_note(note, "operator-approved hosted-CI override accepted by terminal verifier")
+    transition_reason = "finalize helper — task closed"
+    # Idempotency belongs to the current lifecycle, not every historical close.
+    # Merely appending old recovery evidence must not look like a new reopening.
+    def event_instant(item):
+        try:
+            at = datetime.fromisoformat(item["at"].replace("Z", "+00:00"))
+            return at if at.tzinfo is not None else None
+        except (KeyError, TypeError, AttributeError, ValueError):
+            return None
+
+    closes = [
+        (event_instant(item), index) for index, item in enumerate(transitions) if isinstance(item, dict)
+        and item.get("reason") == transition_reason and item.get("toLane") == "Done"
+    ]
+    latest_close, close_index = max(
+        ((at, index) for at, index in closes if at is not None), default=(None, -1)
+    )
+    already_recorded = metadata.get("currentLane") == "Done" and latest_close is not None
+    for index, item in enumerate(transitions):
+        if isinstance(item, dict) and item.get("toLane") not in (None, "Done"):
+            at = event_instant(item)
+            if latest_close is None or (at is None and index > close_index) or (at is not None and at > latest_close):
+                already_recorded = False
+    if not already_recorded:
+        now = (
+            datetime.now(timezone.utc)
+            .replace(microsecond=0)
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
+        from_lane = metadata.get("currentLane")
+        transitions.append(
+            {
+                "at": now,
+                "fromLane": from_lane if isinstance(from_lane, str) else None,
+                "toLane": "Done",
+                "reason": transition_reason,
+            }
+        )
+        metadata["lastUpdated"] = now
+        scheduler["lastHeartbeat"] = now
+    metadata["currentLane"] = "Done"
+    metadata["substate"] = "Complete"
+    metadata["handoffNextAction"] = "Task closed; no further action."
+    metadata["handoffEvidence"] = append_evidence_note(metadata.get("handoffEvidence"), note)
+    scheduler.pop("deadline", None)
+    scheduler["runState"] = "succeeded"
+    scheduler["lastOutcome"] = append_evidence_note(scheduler.get("lastOutcome"), "task finalized and closed by pivan-harness task-finalize")
+    new_text = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
+    if new_text != text:
+        path.write_text(new_text)
+        return True
+    return False
+
+
+def parse_terminal_result(output: str) -> str | None:
+    match = re.search(r"^RESULT:\s*(\S+)", output, flags=re.MULTILINE)
+    return match.group(1) if match else None
 
 
 def verify_checklist_path(ctx: FinalizeContext, result: FinalizeResult, checklist_path: Path) -> bool:
@@ -217,6 +383,29 @@ def register_base_remote_ci(ctx: FinalizeContext, pr_json: Path | None, result: 
     return True
 
 
+def run_terminal_verifier(ctx: FinalizeContext, pr_json: Path | None, result: FinalizeResult) -> str | None:
+    # The terminal verifier is a Kanban-state consistency check. Non-Kanban
+    # finalization must not invoke it merely because optional PR metadata was
+    # supplied: there is no kanban.json to reconcile in that path.
+    if ctx.kanban_path is None:
+        return None
+    args = [sys.executable, runtime_script("agent/rh-kanban-terminal-state.py"), "--soft-exit", str(ctx.version_dir)]
+    if pr_json is not None:
+        args.extend(["--pr-json", str(pr_json)])
+    command = run_command(ctx, args)
+    result.commands.append(command)
+    terminal = parse_terminal_result(f"{command.stdout}\n{command.stderr}")
+    result.terminal_result = terminal
+    terminal_output = f"{command.stdout}\n{command.stderr}"
+    if "operator-approved hosted-CI override" in terminal_output or "hosted-CI override" in terminal_output:
+        result.hosted_ci_override_used = True
+    if command.returncode != 0 or not terminal:
+        detail = (command.stderr or command.stdout).strip() or "terminal verifier failed without RESULT"
+        result.blockers.append(detail)
+        return "failed"
+    return terminal
+
+
 def dependent_checklists(ctx: FinalizeContext) -> list[Path]:
     epics_dir = ctx.workspace / "epics"
     if not epics_dir.is_dir():
@@ -239,15 +428,13 @@ def remove_completed_blockers(checklist_path: Path, completed_ref: str) -> Depen
     next_lines: list[str] = []
     removed_count = 0
     remaining_blocker_count = 0
-    from checklist_progress import canonical_blocker_lines
-    declared = dict(canonical_blocker_lines(text))
-    for index, line in enumerate(lines):
-        content = declared.get(index)
-        match = BLOCKED_BY_LINE_RE.match(content) if content else None
+    for line in lines:
+        content = line.rstrip("\r\n")
+        match = BLOCKED_BY_LINE_RE.match(content)
         if match and f"{match.group(1)}/{match.group(2)}" == completed_ref:
             removed_count += 1
             continue
-        if content:
+        if match:
             remaining_blocker_count += 1
         next_lines.append(line)
 
@@ -266,7 +453,7 @@ def remove_completed_blockers(checklist_path: Path, completed_ref: str) -> Depen
 
     next_text = "".join(next_lines)
     if next_text != text:
-        replace_task_state(checklist_path, text, next_text)
+        checklist_path.write_text(next_text)
 
     return DependentUnblock(
         checklist_path=checklist_path,
@@ -276,6 +463,28 @@ def remove_completed_blockers(checklist_path: Path, completed_ref: str) -> Depen
         remaining_blocker_count=remaining_blocker_count,
         status_changed=status_changed,
     )
+
+
+def unblock_dependents(ctx: FinalizeContext, result: FinalizeResult) -> bool:
+    completed_ref = task_ref(ctx.epic_slug, ctx.task_id)
+    for checklist_path in dependent_checklists(ctx):
+        update = remove_completed_blockers(checklist_path, completed_ref)
+        if update is None:
+            continue
+        dependent_ref = task_ref(update.epic_slug, update.task_id)
+        if not verify_checklist_path(ctx, result, update.checklist_path):
+            result.blockers.append(f"dependent checklist verification failed after unblocking {dependent_ref}")
+            return False
+        if not sync_task_progress(ctx, result, update.epic_slug, update.task_id):
+            result.blockers.append(f"dependent progress sync failed after unblocking {dependent_ref}")
+            return False
+        status_note = "; status -> 🟡 Not started" if update.status_changed else ""
+        result.changed.append(
+            f"unblocked {dependent_ref} from {completed_ref} "
+            f"(removed {update.removed_count} blocker line(s); "
+            f"{update.remaining_blocker_count} canonical blocker line(s) remain{status_note})"
+        )
+    return True
 
 
 def sync_task_progress(ctx: FinalizeContext, result: FinalizeResult, epic_slug: str, task_id: str) -> bool:
@@ -330,68 +539,6 @@ def verify_lock_owner(ctx: FinalizeContext, result: FinalizeResult, current_owne
     return True
 
 
-def close_effects():
-    from types import SimpleNamespace
-    return SimpleNamespace(
-        task_ref=task_ref, dependent_checklists=dependent_checklists,
-        verify_checklist=verify_checklist, verify_lock_owner=verify_lock_owner,
-        remove_completed_blockers=remove_completed_blockers,
-        verify_checklist_path=verify_checklist_path, sync_task_progress=sync_task_progress,
-        run_index_row_sync=run_index_row_sync, remove_lock=remove_lock,
-    )
-
-
-def finalize_structured(ctx, *, close_authorized, pr_json, dry_run, current_owner):
-    from pr_metadata import load_pr_items
-    import task_close
-    import task_completion
-    result = FinalizeResult(outcome="failed")
-    if not close_authorized:
-        result.outcome = "needs-operator"
-        result.blockers.append("close authorization flag was not provided")
-        return result
-    binding = os.environ.get("PIVAN_TASK_PATH")
-    if binding and Path(binding).resolve() != ctx.task_dir:
-        result.outcome = "blocked"
-        result.blockers.append("foreign current task writer binding")
-        return result
-    if task_close.completed(ctx.task_dir):
-        owner = current_owner or resolve_current_owner(ctx, result)
-        return task_close.close(ctx, close_effects(), result, owner=owner,
-                                pr_items=[], dry_run=dry_run)
-    if not verify_lock_owner(ctx, result, current_owner):
-        result.outcome = "blocked"
-        return result
-    owner = current_owner or resolve_current_owner(ctx, result)
-    if not verify_checklist(ctx, result):
-        return result
-    if not dry_run and not (ctx.task_dir / task_close.OPERATION).exists() and not register_base_remote_ci(ctx, pr_json, result):
-        return result
-    channels = []
-    if not dry_run:
-        try:
-            channels = task_completion.capture(ctx.task_dir)
-        except (OSError, ValueError, KeyError, TypeError):
-            result.acknowledgment = "unavailable"
-    result = task_close.close(ctx, close_effects(), result, owner=owner,
-                              pr_items=load_pr_items(pr_json), dry_run=dry_run)
-    if result.closure != "closed":
-        return result
-    result.terminal_result = "close-eligible"
-    if result.cleanup != "complete":
-        if channels:
-            result.acknowledgment = "pending"
-        return result
-    if channels:
-        try:
-            task_completion.record_tail(ctx.task_dir, channels)
-            result.acknowledgment = task_completion.acknowledge(ctx.task_dir, channels)
-        except (OSError, ValueError, KeyError, TypeError):
-            result.acknowledgment = "pending"
-            result.next_action = "Task durably closed; notification pending. Native acceptance/successor launch unconfirmed; do not reopen or relaunch."
-    return result
-
-
 def finalize(
     ctx: FinalizeContext,
     *,
@@ -400,37 +547,101 @@ def finalize(
     dry_run: bool = False,
     current_owner: str | None = None,
 ) -> FinalizeResult:
-    if ctx.kanban_path is None:
-        return FinalizeResult(outcome="blocked", blockers=["Structured delivery metadata required; no implicit legacy close profile."])
-    from task_state_io import read_task_metadata
-    metadata, _ = read_task_metadata(ctx.task_dir)
-    if metadata.get("schemaVersion") != 3:
-        return FinalizeResult(outcome="blocked", blockers=["Historical artifacts are read-only; use the installed profile for an actually in-flight worker, never migrate it inline."])
-    return finalize_structured(ctx, close_authorized=close_authorized, pr_json=pr_json,
-                               dry_run=dry_run, current_owner=current_owner)
+    result = FinalizeResult(outcome="failed")
 
-
-def retry_acknowledgment(ctx: FinalizeContext) -> FinalizeResult:
-    import task_completion
-    result = FinalizeResult(outcome="blocked", closure="unverified", acknowledgment="refused")
-    try:
-        result.acknowledgment = task_completion.retry(ctx.task_dir)
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        detail = str(error) if type(error) is ValueError else "original channel/proof unavailable or incompatible; private details redacted"
-        result.blockers.append(f"Acknowledgment-only recovery refused: {detail}.")
-        result.next_action = "Inspect retained native authority/proof; do not restart, re-finalize, copy channels or reconstruct missing evidence."
+    if not ctx.checklist_path.is_file():
+        result.blockers.append(f"missing checklist.md at {ctx.checklist_path}")
+        result.next_action = "Create or restore the active checklist before finalization."
         return result
+
+    if not verify_checklist(ctx, result):
+        result.next_action = "Fix checklist schema/status, then rerun finalization."
+        return result
+
+    if not register_base_remote_ci(ctx, pr_json, result):
+        result.outcome = "failed"
+        result.next_action = "Fix PR merge metadata or remote-CI registration before finalization."
+        return result
+
+    terminal = run_terminal_verifier(ctx, pr_json, result)
+
+    if terminal in {"needs-operator", "blocked", "failed", "safe-to-continue"}:
+        result.outcome = terminal
+        result.blockers.append(f"terminal verifier returned {terminal}")
+        result.next_action = "Resolve the terminal verifier finding before closing."
+        return result
+
+    if not close_authorized:
+        result.outcome = "needs-operator"
+        result.blockers.append("close authorization flag was not provided")
+        result.next_action = "Run only after final task-state sweep, evidence review, and required close authorization; pass --close-authorized."
+        return result
+
+    if not verify_lock_owner(ctx, result, current_owner):
+        result.outcome = "blocked"
+        result.next_action = "Resolve or explicitly force-claim the task lock before finalization."
+        return result
+
+    if terminal is not None and terminal != "close-eligible":
+        result.outcome = terminal or "failed"
+        result.blockers.append(f"terminal verifier returned {terminal or 'no result'}")
+        result.next_action = "Resolve verifier output before finalization."
+        return result
+
+    if checklist_has_unchecked_phase_items(ctx.checklist_path):
+        result.outcome = "needs-operator"
+        result.blockers.append("checklist still contains unchecked phase items")
+        result.next_action = "Mark completed phase items or record the real blocker before finalization."
+        return result
+
+    if dry_run:
+        result.outcome = "finalized"
+        result.next_action = "Dry run only; rerun without --dry-run to write finalization changes."
+        return result
+
+    if set_checklist_done(ctx.checklist_path):
+        result.changed.append(f"updated {ctx.checklist_path.relative_to(ctx.workspace)}")
+
+    if ctx.kanban_path is not None and set_kanban_done(ctx.kanban_path, hosted_ci_override_used=result.hosted_ci_override_used):
+        result.changed.append(f"updated {ctx.kanban_path.relative_to(ctx.workspace)}")
+        if result.hosted_ci_override_used:
+            result.changed.append("recorded operator-approved hosted-CI override in kanban evidence")
+
+    if not verify_checklist(ctx, result):
+        result.outcome = "failed"
+        result.next_action = "Fix checklist after final status update, then rerun finalization."
+        return result
+
+    if not unblock_dependents(ctx, result):
+        result.outcome = "failed"
+        result.next_action = "Fix dependent task unblock verification/sync failure; lock was left in place."
+        return result
+
+    if not run_index_row_sync(ctx, result):
+        result.outcome = "failed"
+        result.next_action = "Fix INDEX.md row sync failure; lock was left in place."
+        return result
+
+    remove_lock(ctx, result)
+    for variable, helper in (("PIVAN_TASK_SUCCESSOR_CHANNEL", "task-successor"), ("PIVAN_TASK_START_CHANNEL", "task-start")):
+        if not os.environ.get(variable):
+            continue
+        spec = importlib.util.spec_from_file_location(helper.replace("-", "_"), Path(__file__).with_name(f"rh-{helper}.py"))
+        successor = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(successor)
+        try:
+            successor.complete(ctx.task_dir)
+        except (OSError, ValueError, KeyError, TypeError):
+            result.blockers.append("Task close tail completed, but successor completion acknowledgment failed; no automatic launch authorized.")
+            result.next_action = "Inspect retained successor registration and closed predecessor evidence; coordinate manual recovery without restarting the predecessor."
+            return result
     result.outcome = "finalized"
-    result.closure = "closed"
-    result.next_action = "Acknowledgment published idempotently; native settlement/acceptance remains required. No task close effects repeated."
+    result.next_action = "Finalization complete."
     return result
 
 
 def print_summary(result: FinalizeResult) -> None:
     print(f"RESULT: {result.outcome}")
-    print(f"Closure: {result.closure}")
-    print(f"Cleanup: {result.cleanup}")
-    print(f"Acknowledgment: {result.acknowledgment}")
     if result.terminal_result:
         print(f"Terminal verifier: {result.terminal_result}")
     if result.changed:
@@ -448,8 +659,6 @@ def print_summary(result: FinalizeResult) -> None:
 def exit_code(outcome: str) -> int:
     return {
         "finalized": 0,
-        "closed-ack-pending": 4,
-        "closed-cleanup-pending": 5,
         "safe-to-continue": 2,
         "needs-operator": 2,
         "blocked": 3,
@@ -467,19 +676,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="confirm that final task-state sweep, evidence checks, and all human gates have already been satisfied",
     )
     parser.add_argument("--dry-run", action="store_true", help="evaluate without writing final checklist/Kanban/sync/lock changes")
-    parser.add_argument("--retry-ack", action="store_true", help="publish only the missing acknowledgment using retained original channel and successful close-tail proof")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    if args.retry_ack and (args.close_authorized or args.dry_run or args.pr_json):
-        parser.error("--retry-ack cannot be combined with close, dry-run or PR inputs")
+    args = build_parser().parse_args(argv)
     try:
         ctx = resolve_context(args.path)
         pr_json = args.pr_json.resolve() if args.pr_json else None
-        result = retry_acknowledgment(ctx) if args.retry_ack else finalize(ctx, close_authorized=args.close_authorized, pr_json=pr_json, dry_run=args.dry_run)
+        result = finalize(ctx, close_authorized=args.close_authorized, pr_json=pr_json, dry_run=args.dry_run)
     except Exception as exc:
         result = FinalizeResult(outcome="failed", blockers=[str(exc)], next_action="Fix the reported finalization error, then rerun.")
     print_summary(result)

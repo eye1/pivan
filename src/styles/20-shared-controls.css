@@ -257,28 +257,6 @@
   min-height: 0;
 }
 
-.guided-task-images ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 0;
-  list-style: none;
-}
-
-.guided-task-images li {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 140px;
-  overflow-wrap: anywhere;
-}
-
-.guided-task-images img {
-  width: 140px;
-  height: 90px;
-  object-fit: contain;
-}
-
 .new-pi-session-mode-dialog .guided-create-task-fieldset {
   padding: 5px 10px;
 }

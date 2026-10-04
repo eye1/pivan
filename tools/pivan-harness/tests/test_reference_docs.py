@@ -46,18 +46,7 @@ def test_offline_docs_without_workspace_or_external_tools(installed, tmp_path, s
     assert before == sorted(path.relative_to(installed).as_posix() for path in installed.rglob("*"))
     schema = json.loads((package / "references/kanban.schema.json").read_text())
     assert schema["$id"].endswith("tools/pivan-harness/references/kanban.schema.json")
-    assert schema["properties"]["schemaVersion"] == {"enum": [1, 2, 3]}
-    assert schema["allOf"] == [{
-        "if": {"properties": {"schemaVersion": {"enum": [2, 3]}}},
-        "then": {"required": ["localValidation"]},
-        "else": {"not": {"required": ["localValidation"]}},
-    }, {
-        "if": {"properties": {"schemaVersion": {"const": 3}}},
-        "then": {"required": ["phaseDeclaredAt"], "properties": {"substate": {
-            "enum": ["Ready", "Working", "Blocked", "Needs operator", "Complete"]}}},
-        "else": {"not": {"required": ["phaseDeclaredAt"]}, "properties": {
-            "localValidation": {"properties": {"version": {"const": 1}}}}},
-    }]
+    assert schema["properties"]["schemaVersion"] == {"const": 1}
 
 
 @pytest.mark.parametrize("name", ["unknown", "../cli.py", "/etc/passwd", "references/checklist-schema.md", "..\\cli.py"])
@@ -117,15 +106,6 @@ def test_validators_work_without_workspace_reference_copies(installed, tmp_path)
     valid_kanban = run(installed, tmp_path, "--workspace", str(workspace), "kanban-json-validate", str(workspace))
     assert valid_kanban.returncode == 0, valid_kanban.stdout + valid_kanban.stderr
     assert "files: 1" in valid_kanban.stdout
-    record.update(schemaVersion=2, localValidation={
-        "version": 1, "legacyFailure": None, "requirements": [], "observations": [],
-    })
-    (task / "kanban.json").write_text(json.dumps(record))
-    v2 = run(installed, tmp_path, "--workspace", str(workspace), "kanban-json-validate", str(task))
-    assert v2.returncode == 0, v2.stdout + v2.stderr
-    record.pop("localValidation")
-    (task / "kanban.json").write_text(json.dumps(record))
-    assert run(installed, tmp_path, "--workspace", str(workspace), "kanban-json-validate", str(task)).returncode != 0
     checklist.write_text("malformed checklist\n")
     assert run(installed, tmp_path, "--workspace", str(workspace), "checklist", "verify", str(checklist)).returncode != 0
     (task / "kanban.json").write_text('{"schemaVersion": 999}')

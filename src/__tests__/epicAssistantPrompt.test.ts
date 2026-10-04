@@ -1,12 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildWorkspaceEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
-import { makeWorkspacePromptTemplate } from "./factories/promptTemplate";
-
-vi.mock("../services/promptTemplates", () => ({
-  readWorkspacePromptTemplate: vi.fn(async (id) => makeWorkspacePromptTemplate(id)),
-}));
+import { buildEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
 
 const epic = {
   id: "E0007",
@@ -16,12 +11,12 @@ const epic = {
 };
 
 function prompt() {
-  return buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot: "/ws" });
+  return buildEpicAssistantPrompt({ epic, workspaceRoot: "/ws" });
 }
 
-describe("buildWorkspaceEpicAssistantPrompt", () => {
-  it("frames epic assistant sessions as advisory/operational first while preserving selected epic context", async () => {
-    const text = await prompt();
+describe("buildEpicAssistantPrompt", () => {
+  it("frames epic assistant sessions as advisory/operational first while preserving selected epic context", () => {
+    const text = prompt();
 
     expect(text).toContain("long-lived Pivan epic assistant focused on E0007 — repohub-gui");
     expect(text).toContain("advisory and operational companion");
@@ -33,8 +28,8 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     expect(text).toContain("Epic notes: /ws/epics/E0007-repohub-gui/notes.md");
   });
 
-  it("orders task-creation decisions around proceeding first for bounded operational/read-only work", async () => {
-    const text = await prompt();
+  it("orders task-creation decisions around proceeding first for bounded operational/read-only work", () => {
+    const text = prompt();
 
     const proceedIndex = text.indexOf("Proceed without creating or activating a task");
     const noInferenceIndex = text.indexOf(
@@ -57,18 +52,33 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     expect(text).toContain("Do not infer permission to create a task from urgency");
   });
 
-  it("renders explicit fallback values for unavailable workspace and epic status", async () => {
-    const text = await buildWorkspaceEpicAssistantPrompt({
-      epic: { ...epic, statusText: "" },
-      workspaceRoot: null,
-    });
-    expect(text).toContain("Workspace root: not loaded");
-    expect(text).toContain("Epic status: unknown");
-    expect(text).not.toContain("{{");
+  it("includes representative proceed, ask-before-task, and explicit task examples", () => {
+    const text = prompt();
+
+    for (const example of [
+      "Check production logs for errors",
+      "Analyze why this happened without making changes",
+      "Review the current epic status",
+      "Investigate and summarize the findings in the conversation",
+    ]) {
+      expect(text).toContain(example);
+    }
+
+    for (const example of [
+      "Fix this issue",
+      "Implement the recommendation",
+      "Update source/config/docs",
+      "Produce a persistent report",
+    ]) {
+      expect(text).toContain(example);
+    }
+
+    expect(text).toContain("Create a task to fix this issue");
+    expect(text).toContain("an operator request naming an existing task");
   });
 
-  it("requires clickable Markdown review links in handoffs", async () => {
-    const text = await prompt();
+  it("requires clickable Markdown review links in handoffs", () => {
+    const text = prompt();
 
     expect(text).toContain("Review and handoff links:");
     expect(text).toContain("created/updated/reviewable files or artifacts");
@@ -79,8 +89,8 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     expect(text).toContain("Do not rely only on inline-code file paths as the review affordance");
   });
 
-  it("distinguishes workspace-only task-required changes from app/source PR work", async () => {
-    const text = await prompt();
+  it("distinguishes workspace-only task-required changes from app/source PR work", () => {
+    const text = prompt();
 
     expect(text).toContain("Keep visible process copy concise and action-oriented");
     expect(text).toContain("Workspace-vs-source PR boundary:");
@@ -90,8 +100,8 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     expect(text).toContain("for those workspace-only changes");
   });
 
-  it("preserves app/source repository PR and validation policy", async () => {
-    const text = await prompt();
+  it("preserves app/source repository PR and validation policy", () => {
+    const text = prompt();
 
     expect(text).toContain("For Pivan app/source repository changes");
     expect(text).toContain("including source, repo docs, config, workflows, scaffold templates");
@@ -101,8 +111,8 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     );
   });
 
-  it("keeps durable-work and safety gates explicit despite the operational fast path", async () => {
-    const text = await prompt();
+  it("keeps durable-work and safety gates explicit despite the operational fast path", () => {
+    const text = prompt();
 
     expect(text).toContain("Do not bypass ticket boundaries");
     expect(text).toContain("source-repo worktree, branch, PR, validation, smoke, release-note");
@@ -113,8 +123,8 @@ describe("buildWorkspaceEpicAssistantPrompt", () => {
     expect(text).toContain("read that task's active checklist, plan, and trace");
   });
 
-  it("preserves scaffold epic-assistant policy through workspace rendering", async () => {
-    const text = await prompt();
+  it("keeps fallback and scaffold epic-assistant prompt semantics aligned", () => {
+    const text = prompt();
     const scaffold = readFileSync(
       join(process.cwd(), "src-tauri/workspace-scaffold/.agents/prompts/epic-assistant.md"),
       "utf8",

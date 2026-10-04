@@ -142,10 +142,8 @@ def test_version_probe_ignores_import_hooks_but_child_keeps_them(tmp_path):
     assert [json.loads(line) for line in log.read_text().splitlines()] == [["-c"]]
 
 
-@pytest.mark.parametrize("workflow", ["ci.yaml", "nightly-python-qualification.yaml"])
+@pytest.mark.parametrize("workflow", ["ci.yaml", "nightly-macos-validation.yaml"])
 def test_hosted_harness_uses_managed_python_and_test_dependency_pins(workflow):
-    # Follow the extracted owner: pinned dependencies must be checked where
-    # the portable suite actually runs, not the independent Tauri build job.
     content = (ROOT / ".github/workflows" / workflow).read_text()
     assert 'uses: actions/setup-python@v6\n        with:\n          python-version: "3.12"' in content
     assert "install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt" in content

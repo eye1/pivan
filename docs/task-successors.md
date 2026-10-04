@@ -10,7 +10,7 @@ Each task may declare one successor in canonical `kanban.json`:
 { "successor": "epics/E0005-product/T0124-next-task" }
 ```
 
-This is a field added to a complete canonical record, never a replacement record. Fresh compatible creation uses schema3/journal2 from `emptyKanbanMetadata` / the supported record writer; validate the full record with the packaged [Kanban schema](../tools/pivan-harness/references/kanban-json-schema.md). Historical schemas remain readable, not current execution authority. Omit it at chain end; null, absolute paths, malformed references, missing tasks and cycles are rejected. Normal frontend/native/helper writes preserve it.
+This is a field added to the full schema-v1 record, not a replacement for that record. Omit it at chain end; null, absolute paths, malformed references, missing tasks and cycles are rejected. Normal frontend/native/helper writes preserve it.
 
 Manual **Start** previews the whole reachable chain. Choose **Approve this chain and start**, **Start this task only**, or Cancel. Task-only revokes pending continuation from the initial task without killing an already-started successor. Approval binds the displayed links and directory identities; changed snapshots require renewed approval. Blocked downstream tasks may be approved in advance, but only actually eligible tasks can launch.
 
@@ -24,7 +24,7 @@ Dependency ordering, executable declarations and execution consent are separate 
 
 1. Resolve this document from the Pivan source repository in the active epic's repo catalog before metadata mutation. If documentation or canonical validation is unavailable, stop with that limitation rather than inventing a command or claiming completion.
 2. Finish and publish every intended ticket contract first, including the [bounded task-needed fix clause](#bounded-task-needed-fixes-in-new-chain-contracts) for applicable new members. Retain the exact ordered list of full workspace-relative task paths, including its expected member count. Cross-epic links within the same workspace are supported; duplicates are not.
-3. Read and preflight every complete canonical `kanban.json` and intended edge before writing any link. Use canonical record writers/parsers to add only `successor` pointing to the next intended member. Omit it on the terminal member (including a one-member chain); `null` is invalid. The field example above is never a replacement record. Preserve all other valid metadata, including gates, scheduler, repositories, costs and existing correct declarations. Stop rather than silently removing an unexpected live edge or changing approval-bearing metadata outside the request.
+3. Read and preflight every full schema-v1 `kanban.json` and intended edge before writing any link. Use canonical record writers/parsers to add only `successor` pointing to the next intended member. Omit it on the terminal member (including a one-member chain); `null` is invalid. The field example above is never a replacement record. Preserve all other valid metadata, including gates, scheduler, repositories, costs and existing correct declarations. Stop rather than silently removing an unexpected live edge or changing approval-bearing metadata outside the request.
 4. Each downstream checklist must have the agreeing task-level `Blocked by: E000N/TNNNN — <reason>` directly under its status, using its predecessor's epic/task IDs. Preserve unrelated legitimate blockers. Blockers express dependencies; they do not substitute for successor metadata.
 5. Before reporting completion, validate every **complete record** through the canonical Kanban schema (`pivan-harness kanban-json-validate <task>/kanban.json`) as well as ordinary checklist verification. Compare declarations and read-only root traversal against the exact intended order and count: every target exists inside the same workspace; no duplicate member, cycle/self-link, malformed/absolute/escaping path, missing edge, wrong order, unexpected tail or predecessor mismatch is allowed. A root with no successor discovers only itself, even if thirteen checklists describe a sequence. Partial records and partial chains fail completion verification.
 6. The existing source helper `tools/pivan-harness/runtime/agent/rh-task-start.py::snapshot(task, workspace)` provides read-only root traversal; it is not a public validation CLI and does not validate full records or checklist predecessors. Pair it with the schema and predecessor checks above, not with a call to its start/approval entry point. Source/fixture discovery proves metadata reachability, not the installed Start UI. If a compatible read-only inspection is unavailable, report verification as incomplete. Never approve, register, claim or launch merely to validate a declaration.
@@ -68,10 +68,6 @@ A specific native message ID may replace `latest`. The request binds that messag
 
 The target starts through the ordinary dispatcher in a separate background session, retaining its saved gates and app-default model/thinking. The caller may continue; navigation stays unchanged. Starting an existing ticket does not require a creator publication receipt and does not implicitly approve new chain links.
 
-For continuation of the **same live worker** after explicit gate resolution, use
-[task-continue](task-continuation.md), not task-start or a duplicate Resume. This
-distinct native request preserves remaining gates and grants no chain authority.
-
 ## Running links and revocation
 
 For an explicitly requested link change, update the named predecessor's `successor` declaration through ordinary canonical metadata editing, then approve its exact current reachable snapshot:
@@ -85,92 +81,9 @@ Compatible running predecessors, including those started without an edge, need n
 
 ## Automatic completion
 
-No per-task `task-successor` registration item is needed. Fresh compatible schema3/journal2 runs receive a native session-bound channel. Ordinary finalization first commits durable closure, dependency/summary effects and lock release, then independently attempts notification. Missing channels do not block close. Native settlement consumes actual published completion and registers an independently approved current link. Bare Done text, historical succeeded outcomes or an incomplete close cannot trigger launch; a durable receipt alone is not consent.
+No per-task `task-successor` registration item is needed. Fresh compatible task runs receive a native session-bound channel. The successful canonical finalizer tail acknowledges completion only after dependent unblock/verification, dependent and predecessor progress sync, and predecessor lock removal. Authoritative Pi settlement then registers the approved current link automatically. Bare Done text, filesystem edits or an incomplete finalizer tail cannot trigger this path.
 
 Native reconciliation rechecks declaration/revision, task directory identities, completion/run/release, target readiness and normal dispatcher eligibility. Manual, planner, coding and successor starts share `.pivan/kanban-start-claims` and deterministic session identities. Final RPC commitment is serialized with revocation; startup submission is never reported as confirmed success.
-
-## Completion records and acknowledgment-only recovery
-
-Completion/start/snapshot readers share explicit byte budgets: **16 KiB** for
-small contexts and bindings, **256 KiB** for requests/snapshots/outcomes, and
-**1 MiB** for task metadata and the retained successor ledger. Close-tail receipts
-are bounded to **32 KiB** (one small binding plus its versioned envelope). Reads
-use no-follow/nonregular-file checks and at most budget + one sentinel byte;
-post-stat growth is rejected before parsing. Writers reject encoded overflow
-before publication. These are resource limits, not history-pruning instructions.
-An ordinary retained history above 16 KiB remains intact. True exhaustion needs
-reviewed recovery, never truncation or removal of safety checks.
-
-The canonical finalizer prints independent `Closure:` and `Acknowledgment:`
-facts alongside `RESULT:` and `Cleanup:`. Durable closure commits final
-verification, dependent unblock/sync and predecessor progress sync before lock
-removal. Verified post-commit lock errors report `RESULT: closed-cleanup-pending`
-(exit **5**), `Closure: closed`, and `Cleanup: pending` (I/O error) or `refused`
-(ownership/newer-state gate). Notification is not attempted on that path; a captured
-channel reports `Acknowledgment: pending`, not published or accepted. Only the
-unchanged owned cleanup tail may retry; it never replays notification or launch.
-Ordinary successful cleanup reports `Cleanup: complete`. An
-acknowledgment publication error after those stages still returns
-`RESULT: finalized` (exit **0**), `Closure: closed`, with independently reported
-`Acknowledgment: pending` or `unavailable`. A valid original channel may report
-`published`; ordinary unbound completion is `not-applicable`. Historical
-`closed-ack-pending` outcomes remain interpretable, not the new close requirement.
-No notification limitation requests another task Start or a redo of close.
-Dry-run reports `Closure: dry-run` and publishes no proof. Task-bound durable
-`closure.json` (256 KiB) and `close-operation.json` (4 MiB) are separate from the
-small channel-bound close-tail receipt and never fabricate physical worker success.
-New task record sets live under `state/`; legacy root-only sets retain their layout.
-Native completion shares the conservative layout resolver and rejects mixed or
-interrupted migration state. Original channel/inode/consent requirements are
-unchanged; see [storage and adoption](task-delivery.md#lifecycle-record-storage-and-explicit-adoption).
-
-Only the original successful tail can immutably retain `start-close-tail.json`
-or legacy `successor-close-tail.json` in its app-owned session channel. The exact
-schema-v1 shape is `{schemaVersion: 1, taskIdentity: "device:inode", binding: <original context>}`.
-It is original helper-tail evidence within the existing native channel trust
-boundary, **not** a signed, portable or independently authorizing capability.
-No fields are added to Kanban, and the original completion binding is unchanged.
-
-On the same still-valid original channel, the supported retry is:
-
-```bash
-pivan-harness task-finalize /absolute/original/task --retry-ack
-```
-
-This command is incompatible with `--close-authorized`, `--dry-run` or `--pr-json`.
-It checks retained proof, exact context/directory identity and current closed
-run/session/release evidence, then immutably publishes only the missing
-acknowledgment. Duplicate publication is byte-preserving; conflicts, missing
-proof/channel, changed identity/run/session, Stop/Pause and retained native
-invalidation refuse (exit 3), without task writes, re-locking, unblock/sync,
-source delivery or worker launch. A lost proof write cannot be repaired from
-Done text or by rerunning finalization. Missing historical proof stays missing.
-
-`Acknowledgment: published` is **not native acceptance**. The original live
-native channel still rechecks invalidation, identity, closed metadata and
-settlement; successor consent/revision and at-most-once registration/launch
-remain independently enforced. A stale process environment or a publication
-left after native authority is lost cannot restore that authority. Native
-invalidation markers aid diagnostics; in-memory refusal remains authoritative
-if marker persistence fails. Native settlement may consume a publication only
-once, even after helper retry. Uncertain successor launch must never be replayed.
-
-Ship app and packaged helpers together. Existing `taskStart: 1` and
-`taskSuccessor: 1` completion bindings remain compatible; the additive receipt
-and `--retry-ack` interface require the new helper, and consistent native limits
-and no-edge identity checks require the new app. Source merge does not install
-these changes or retrofit old sessions. In particular, a completed historical
-task without retained original tail proof cannot be recovered by manufacturing
-receipts, copying channels, restarting or reopening it. Schema1/2 completion codecs
-remain historical; new native acceptance requires matching v3 durable closure
-alongside the original native context. Metadata versions are not protocol versions.
-
-The disposable `task_completion_fixture.py` plus
-`scripts/smoke_task_completion.py` exercises actual helpers, native settlement
-and the ordinary Start/dispatcher path with only raw provider transport
-substituted. Evidence includes retained large metadata, post-close publication
-failure, valid idempotent retry, one successor consumption and protected refusal;
-no operator task/channel is a fixture.
 
 ## Local state and Git
 

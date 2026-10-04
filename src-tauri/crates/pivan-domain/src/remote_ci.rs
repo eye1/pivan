@@ -66,30 +66,15 @@ pub fn is_exact_concurrent_kanban_overwrite_error(message: &str) -> bool {
     let Some(marker_index) = message.find(CONCURRENT_KANBAN_OVERWRITE_MARKER) else {
         return false;
     };
-    let detail = message[marker_index + CONCURRENT_KANBAN_OVERWRITE_MARKER.len()..]
+    let path = message[marker_index + CONCURRENT_KANBAN_OVERWRITE_MARKER.len()..]
+        .trim()
         .lines()
         .next()
         .unwrap_or("")
         .trim();
 
-    // The writer wraps safety refusals with the same marker. Only the exact
-    // stale-byte reason, naming the same path, is safe to retry quietly.
-    if let Some((path, reason)) = detail.split_once(": Task state changed since read: ") {
-        return is_kanban_path(path)
-            && reason.strip_suffix("; reread before retrying") == Some(path);
-    }
-
-    // Retain legacy bare paths, not enriched unknown refusals that happen to
-    // end in another Kanban path (for example redirected-state errors).
-    is_kanban_path(detail) && !detail.contains("kanban.json:")
+    !path.is_empty() && (path == "kanban.json" || path.ends_with("/kanban.json"))
 }
-
-fn is_kanban_path(path: &str) -> bool {
-    path == "kanban.json" || path.ends_with("/kanban.json")
-}
-
-#[cfg(test)]
-mod tests;
 
 pub fn snapshot_from_raw(
     request: RemoteCiMonitorStartRequest,

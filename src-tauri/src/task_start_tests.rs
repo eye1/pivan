@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod contract {
     use super::super::*;
-    use std::{os::unix::fs::PermissionsExt, time::SystemTime};
+    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn authority_retention_and_invalidation_do_not_block_ordinary_chat() {
@@ -52,7 +52,7 @@ mod contract {
             let verifier = workspace.join(".test-bin/pivan-harness");
             fs::write(&verifier, "#!/usr/bin/env python3\nimport json,sys,pathlib\nr=json.load(sys.stdin)\nif pathlib.Path(r['workspace'],'blocked').exists(): sys.exit(1)\nprint(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,result={'digest':'a'*64},effects=[],error=None)))\n").unwrap();
             fs::set_permissions(verifier, fs::Permissions::from_mode(0o755)).unwrap();
-            write(&a.join("kanban.json"), &json!({"schemaVersion":1,"scheduler":{"runId":"run-1","piSession":"rpc-1","piSessionPath":"/session/a.jsonl","runState":"preflight"}})).unwrap();
+            write(&a.join("kanban.json"), &json!({"scheduler":{"runId":"run-1","piSession":"rpc-1","piSessionPath":"/session/a.jsonl","runState":"preflight"}})).unwrap();
             let channel = Channel::provision(
                 &workspace.join("channels"),
                 &workspace,
@@ -111,26 +111,11 @@ mod contract {
             write(&predecessor.join("kanban.json"), &value).unwrap();
         }
         fn done(&self) {
-            self.done_with_schema(json!(3));
-        }
-        fn done_with_schema(&self, schema_version: Value) {
             let mut value = read(&self.a.join("kanban.json")).unwrap();
-            value["schemaVersion"] = schema_version.clone();
             value["currentLane"] = json!("Done");
             value["substate"] = json!("Complete");
-            value["scheduler"]["runState"] = json!("running");
+            value["scheduler"]["runState"] = json!("succeeded");
             write(&self.a.join("kanban.json"), &value).unwrap();
-            if schema_version == 3 {
-                // Boundary fixture substitutes script close, not native consent.
-                // Public helper -> actual app composition is qualified separately.
-                write(
-                    &self.a.join("closure.json"),
-                    &json!({"version":1,
-                    "taskIdentity":crate::task_successor::directory_identity(&self.a).unwrap(),
-                    "operationId":"a".repeat(64),"closure":"closed"}),
-                )
-                .unwrap();
-            }
             write(
                 &self.channel.directory.join("start-completion.json"),
                 &self.channel.context,
@@ -142,149 +127,6 @@ mod contract {
                 .operation(&self.workspace(), operation, Some(id), None)
                 .unwrap()
         }
-    }
-
-    fn stale_completed_channel(root: &Path, name: &str) -> PathBuf {
-        let directory = root.join(name);
-        fs::create_dir(&directory).unwrap();
-        let id = "b".repeat(64);
-        crate::task_successor::write_record(
-            &directory.join("start-context.json"),
-            &Context {
-                schema_version: 1,
-                workspace_root: root.parent().unwrap().to_path_buf(),
-                rpc_session_id: format!("rpc-{name}"),
-                task_path: None,
-                run_id: None,
-                session_path: None,
-                task_continue: None,
-                task_recover: None,
-            },
-            crate::task_successor::BINDING_LIMIT,
-            "binding",
-        )
-        .unwrap();
-        write(
-            &directory.join(format!("request-{id}.json")),
-            &json!({"id":id}),
-        )
-        .unwrap();
-        write(
-            &directory.join(format!("outcome-{id}.json")),
-            &json!({"status":"rejected","requestId":id}),
-        )
-        .unwrap();
-        mark_stale(&directory);
-        directory
-    }
-
-    fn stale_pending_channel(root: &Path, name: &str) -> PathBuf {
-        let directory = stale_completed_channel(root, name);
-        let id = "c".repeat(64);
-        write(
-            &directory.join(format!("continue-{id}.json")),
-            &json!({"id":id}),
-        )
-        .unwrap();
-        mark_stale(&directory);
-        directory
-    }
-
-    fn malformed_channel(root: &Path, name: &str) -> PathBuf {
-        let directory = root.join(name);
-        fs::create_dir(&directory).unwrap();
-        fs::write(directory.join("start-context.json"), b"not json").unwrap();
-        mark_stale(&directory);
-        directory
-    }
-
-    fn mark_stale(directory: &Path) {
-        for entry in fs::read_dir(directory).unwrap() {
-            let path = entry.unwrap().path();
-            fs::File::open(&path)
-                .unwrap()
-                .set_times(fs::FileTimes::new().set_modified(SystemTime::UNIX_EPOCH))
-                .unwrap();
-        }
-        fs::File::open(directory)
-            .unwrap()
-            .set_times(fs::FileTimes::new().set_modified(SystemTime::UNIX_EPOCH))
-            .unwrap();
-    }
-
-    #[test]
-    fn retained_capacity_cleans_stale_completed_channels_before_provisioning() {
-        let f = Fixture::new();
-        let root = f.workspace().join("channels");
-        for index in 0..255 {
-            stale_completed_channel(&root, &format!("session-stale-{index:03}"));
-        }
-        assert_eq!(retained_channel_count(&root).unwrap(), 256);
-        let fresh = Channel::provision(
-            &root,
-            &f.workspace(),
-            "rpc-fresh",
-            None,
-            Some("/session/fresh.jsonl"),
-            &f.workspace().join("runtime"),
-        )
-        .unwrap()
-        .unwrap();
-        assert!(fresh.directory.exists());
-        assert!(f.channel.directory.exists());
-        assert!(retained_channel_count(&root).unwrap() < 256);
-        assert!(!root.join("session-stale-000").exists());
-    }
-
-    #[test]
-    fn retained_cleanup_preserves_pending_recent_and_malformed_channels() {
-        let f = Fixture::new();
-        let root = f.workspace().join("channels");
-        for index in 0..252 {
-            stale_completed_channel(&root, &format!("session-stale-{index:03}"));
-        }
-        let pending = stale_pending_channel(&root, "session-pending");
-        let malformed = malformed_channel(&root, "session-malformed");
-        let recent = stale_completed_channel(&root, "session-recent");
-        fs::write(recent.join("recent-marker.json"), "{}").unwrap();
-        assert_eq!(retained_channel_count(&root).unwrap(), 256);
-        let fresh = Channel::provision(
-            &root,
-            &f.workspace(),
-            "rpc-fresh",
-            None,
-            Some("/session/fresh.jsonl"),
-            &f.workspace().join("runtime"),
-        )
-        .unwrap()
-        .unwrap();
-        assert!(fresh.directory.exists());
-        assert!(pending.exists());
-        assert!(malformed.exists());
-        assert!(recent.exists());
-        assert!(f.channel.directory.exists());
-    }
-
-    #[test]
-    fn retained_capacity_fails_closed_when_all_channels_are_protected() {
-        let f = Fixture::new();
-        let root = f.workspace().join("channels");
-        for index in 0..255 {
-            stale_pending_channel(&root, &format!("session-pending-{index:03}"));
-        }
-        let error = Channel::provision(
-            &root,
-            &f.workspace(),
-            "rpc-fresh",
-            None,
-            Some("/session/fresh.jsonl"),
-            &f.workspace().join("runtime"),
-        )
-        .err()
-        .unwrap();
-        assert!(error.contains("preserved protected evidence"));
-        assert!(root.join("session-pending-000").exists());
-        assert_eq!(retained_channel_count(&root).unwrap(), 256);
     }
 
     #[test]
@@ -451,123 +293,6 @@ mod contract {
             f.c.to_str().unwrap()
         );
     }
-    #[test]
-    fn historical_outcome_cannot_authorize_new_completion() {
-        for schema in [1, 2] {
-            let mut f = Fixture::new();
-            f.done_with_schema(json!(schema));
-            let path = f.a.join("kanban.json");
-            let mut metadata = read_metadata(&path).unwrap();
-            metadata["scheduler"]["runState"] = json!("succeeded");
-            write(&path, &metadata).unwrap();
-            assert!(f.channel.settle(false).is_err());
-            assert!(f.channel.completion_enabled);
-        }
-    }
-
-    #[test]
-    fn completion_without_edge_checks_identity_schema_stop_and_release() {
-        for case in [
-            "unsupported-schema",
-            "run",
-            "session",
-            "stop",
-            "pause",
-            "lock",
-            "directory",
-            "binding",
-        ] {
-            let mut f = Fixture::new();
-            f.done();
-            let path = f.a.join("kanban.json");
-            let mut metadata = read_metadata(&path).unwrap();
-            match case {
-                "unsupported-schema" => metadata["schemaVersion"] = json!(4),
-                "run" => metadata["scheduler"]["runId"] = json!("foreign"),
-                "session" => metadata["scheduler"]["piSessionPath"] = json!("foreign"),
-                "stop" => metadata["scheduler"]["stopRequested"] = json!(true),
-                "pause" => metadata["scheduler"]["pauseRequested"] = json!(true),
-                "lock" => fs::write(f.a.join(".lock"), "owned").unwrap(),
-                "directory" => {
-                    fs::rename(&f.a, f.a.with_extension("old")).unwrap();
-                    fs::create_dir(&f.a).unwrap();
-                }
-                "binding" => write(
-                    &f.channel.directory.join("start-completion.json"),
-                    &json!({}),
-                )
-                .unwrap(),
-                _ => unreachable!(),
-            }
-            write(&path, &metadata).unwrap();
-            let before = fs::read(&path).unwrap();
-            assert!(f.channel.settle(false).is_err(), "{case}");
-            assert_eq!(fs::read(&path).unwrap(), before);
-            assert!(f.channel.completion_enabled);
-            assert!(!f
-                .workspace()
-                .join(".pivan/task-successors/ledger.json")
-                .exists());
-        }
-    }
-
-    #[test]
-    fn large_completion_metadata_and_replay_preserve_single_consumption() {
-        let mut f = Fixture::new();
-        f.declare(&f.a, &f.b);
-        let snapshot =
-            crate::task_successor::chain_snapshot(&f.workspace(), f.a.to_str().unwrap()).unwrap();
-        crate::task_successor::approve_chain(&f.workspace(), &snapshot).unwrap();
-        f.done();
-        let path = f.a.join("kanban.json");
-        let mut metadata = read_metadata(&path).unwrap();
-        metadata["transitions"] = json!((0..1000).map(|i| json!({"at":"2026-09-29T12:00:00Z", "fromLane":"Coding", "toLane":"QA", "reason":format!("Retained checkpoint {i}: résumé/工程"), "evidence":"Local native checks passed; remote CI registered", "nextAction":"Inspect acknowledgment"})).collect::<Vec<_>>());
-        crate::task_successor::write_record(
-            &path,
-            &metadata,
-            crate::task_successor::METADATA_LIMIT,
-            "task metadata",
-        )
-        .unwrap();
-        assert!(fs::metadata(&path).unwrap().len() > 16384);
-        f.channel.settle(false).unwrap();
-        assert!(!f.channel.completion_enabled);
-        let ledger_path = f.workspace().join(".pivan/task-successors/ledger.json");
-        let before = fs::read(&ledger_path).unwrap();
-        assert_eq!(
-            read_metadata(&ledger_path).unwrap()["runs"]
-                .as_array()
-                .unwrap()
-                .len(),
-            1
-        );
-        f.channel.settle(false).unwrap();
-        assert_eq!(fs::read(&ledger_path).unwrap(), before);
-    }
-
-    #[test]
-    fn completion_invalidation_is_retained_but_never_restores_authority() {
-        for cancelled in [true, false] {
-            let mut f = Fixture::new();
-            f.done();
-            if cancelled {
-                f.channel.settle(true).unwrap();
-            } else {
-                f.channel.invalidate();
-            }
-            assert!(f
-                .channel
-                .directory
-                .join("completion-invalidated.json")
-                .exists());
-            f.channel.settle(false).unwrap();
-            assert!(!f
-                .workspace()
-                .join(".pivan/task-successors/ledger.json")
-                .exists());
-        }
-    }
-
     #[test]
     fn cycles_missing_foreign_and_removed_declarations_never_launch() {
         let mut f = Fixture::new();

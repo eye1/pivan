@@ -463,7 +463,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             self.assertEqual(updated["remoteCi"]["activeRequests"], [])
             self.assertEqual(len(updated["remoteCi"]["runHistory"]), 1)
 
-    def test_historical_merge_pending_is_observed_but_never_executed(self):
+    def test_observe_merge_pending_uses_ordinary_merge_and_registers_base(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             task = self.make_task(root)
@@ -513,15 +513,12 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             ):
                 result = mod.observe_kanban(task / "kanban.json")
             self.assertTrue(result["changed"])
-            self.assertEqual(result["resolved"], 0)
+            self.assertEqual(result["resolved"], 1)
             updated = json.loads((task / "kanban.json").read_text())
             active = updated["remoteCi"]["activeRequests"]
             self.assertEqual(len(active), 1)
-            self.assertEqual(active[0]["kind"], "feature")
-            self.assertEqual(active[0]["requiredSha"], "abc123")
-            self.assertEqual(active[0]["state"], "unavailable")
-            self.assertIn("historical execution profile is read-only", active[0]["lastObservation"]["error"])
-            self.assertFalse((root / "merged.marker").exists())
+            self.assertEqual(active[0]["kind"], "base")
+            self.assertEqual(active[0]["requiredSha"], "def456")
 
     def test_observe_clears_exact_success_and_preserves_history(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -553,100 +550,6 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             self.assertEqual(metadata["remoteCi"]["activeRequests"], [])
             self.assertEqual(len(metadata["remoteCi"]["runHistory"]), 1)
             self.assertEqual(metadata["remoteCi"]["runHistory"][0]["conclusion"], "success")
-
-    def test_observe_clears_base_exact_success_despite_later_cancelled_descendant(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            task = self.make_task(root)
-            request = self.make_base_request(task, required_checks=["Classify changed paths", "Lint / Format / TS Build"])
-            metadata = canonical()
-            metadata["remoteCi"] = {"activeRequests": [request], "runHistory": []}
-            (task / "kanban.json").write_text(json.dumps(metadata, indent=2) + "\n")
-            bin_dir = root / "bin"
-            bin_dir.mkdir()
-            gh = bin_dir / "gh"
-            gh.write_text(
-                "#!/usr/bin/env python3\n"
-                "import json, sys\n"
-                "args=sys.argv[1:]\n"
-                "if args[:2] == ['run','list']:\n"
-                "  print(json.dumps([\n"
-                "    {'databaseId': 100, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/100',\n"
-                "     'headSha': 'abc123', 'headBranch': 'main', 'status': 'completed',\n"
-                "     'conclusion': 'success', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:00:00Z'},\n"
-                "    {'databaseId': 101, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/101',\n"
-                "     'headSha': 'def456', 'headBranch': 'main', 'status': 'completed',\n"
-                "     'conclusion': 'cancelled', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:05:00Z'}\n"
-                "  ]))\n"
-                "elif args[:2] == ['run','view'] and args[2] == '100':\n"
-                "  print(json.dumps({'jobs':[\n"
-                "    {'name':'Classify changed paths','status':'completed','conclusion':'success','url':'https://example.test/classify'},\n"
-                "    {'name':'Lint / Format / TS Build','status':'completed','conclusion':'success','url':'https://example.test/node'}\n"
-                "  ]}))\n"
-                "elif args[:2] == ['run','view']:\n"
-                "  print(json.dumps({'jobs':[\n"
-                "    {'name':'Classify changed paths','status':'completed','conclusion':'cancelled','url':'https://example.test/classify'},\n"
-                "    {'name':'Lint / Format / TS Build','status':'completed','conclusion':'cancelled','url':'https://example.test/node'}\n"
-                "  ]}))\n"
-                "elif args[:1] == ['api'] and args[1].endswith('/compare/abc123...def456'):\n"
-                "  print(json.dumps({'status':'ahead'}))\n"
-                "else:\n"
-                "  print(json.dumps({}))\n"
-            )
-            gh.chmod(0o755)
-
-            with EnvGuard("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"):
-                result = mod.observe_kanban(task / "kanban.json")
-            self.assertTrue(result["changed"])
-            self.assertEqual(result["active"], 0)
-            self.assertEqual(result["failed"], 0)
-            self.assertEqual(result["resolved"], 1)
-            metadata = json.loads((task / "kanban.json").read_text())
-            self.assertEqual(metadata["remoteCi"]["activeRequests"], [])
-            self.assertEqual({row["runId"] for row in metadata["remoteCi"]["runHistory"]}, {100, 101})
-            self.assertEqual([row["runId"] for row in result["effectiveHistory"]], [100])
-
-    def test_observe_retains_base_failed_required_job_despite_older_exact_success(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            task = self.make_task(root)
-            request = self.make_base_request(task, required_checks=["Classify changed paths", "Lint / Format / TS Build"])
-            metadata = canonical()
-            metadata["remoteCi"] = {"activeRequests": [request], "runHistory": []}
-            (task / "kanban.json").write_text(json.dumps(metadata, indent=2) + "\n")
-            bin_dir = root / "bin"
-            bin_dir.mkdir()
-            gh = bin_dir / "gh"
-            gh.write_text(
-                "#!/usr/bin/env python3\n"
-                "import json, sys\n"
-                "args=sys.argv[1:]\n"
-                "if args[:2] == ['run','list']:\n"
-                "  print(json.dumps([\n"
-                "    {'databaseId': 100, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/100', 'headSha': 'abc123', 'headBranch': 'main', 'status': 'completed', 'conclusion': 'success', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:00:00Z'},\n"
-                "    {'databaseId': 101, 'url': 'https://github.com/example-org/repohub-gui/actions/runs/101', 'headSha': 'def456', 'headBranch': 'main', 'status': 'completed', 'conclusion': 'failure', 'workflowName': 'CI', 'createdAt': '2026-07-22T12:05:00Z'}\n"
-                "  ]))\n"
-                "elif args[:2] == ['run','view'] and args[2] == '100':\n"
-                "  print(json.dumps({'jobs':[{'name':'Classify changed paths','status':'completed','conclusion':'success','url':'https://example.test/classify'},{'name':'Lint / Format / TS Build','status':'completed','conclusion':'success','url':'https://example.test/node'}]}))\n"
-                "elif args[:2] == ['run','view']:\n"
-                "  print(json.dumps({'jobs':[{'name':'Classify changed paths','status':'completed','conclusion':'success','url':'https://example.test/classify'},{'name':'Lint / Format / TS Build','status':'completed','conclusion':'failure','url':'https://example.test/node'}]}))\n"
-                "elif args[:1] == ['api'] and args[1].endswith('/compare/abc123...def456'):\n"
-                "  print(json.dumps({'status':'ahead'}))\n"
-                "else:\n"
-                "  print(json.dumps({}))\n"
-            )
-            gh.chmod(0o755)
-
-            with EnvGuard("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"):
-                result = mod.observe_kanban(task / "kanban.json")
-            self.assertTrue(result["changed"])
-            self.assertEqual(result["active"], 1)
-            self.assertEqual(result["failed"], 1)
-            self.assertEqual(result["resolved"], 0)
-            metadata = json.loads((task / "kanban.json").read_text())
-            active = metadata["remoteCi"]["activeRequests"]
-            self.assertEqual(active[0]["state"], "failed")
-            self.assertEqual(active[0]["lastObservation"]["runId"], 101)
 
     def test_observe_clears_cancelled_exact_run_when_later_success_covers_feature_sha(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -686,15 +589,12 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             self.assertEqual(result["resolved"], 1)
             metadata = json.loads((task / "kanban.json").read_text())
             self.assertEqual(metadata["remoteCi"]["activeRequests"], [])
-            history = metadata["remoteCi"]["runHistory"]
-            self.assertEqual(len(history), 2)
-            self.assertEqual({row["runId"] for row in history}, {100, 101})
-            self.assertEqual(next(row for row in history if row["runId"] == 100)["conclusion"], "cancelled")
-            replacement = next(row for row in history if row["runId"] == 101)
-            self.assertEqual(replacement["headSha"], "def456")
-            self.assertEqual(replacement["conclusion"], "success")
+            self.assertEqual(len(metadata["remoteCi"]["runHistory"]), 1)
+            self.assertEqual(metadata["remoteCi"]["runHistory"][0]["runId"], 101)
+            self.assertEqual(metadata["remoteCi"]["runHistory"][0]["headSha"], "def456")
+            self.assertEqual(metadata["remoteCi"]["runHistory"][0]["conclusion"], "success")
 
-    def test_observe_preserves_failure_without_replacement_required_check_coverage(self):
+    def test_observe_clears_base_cancelled_exact_run_when_later_path_filtered_main_success_covers_sha(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             task = self.make_task(root)
@@ -736,15 +636,14 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             with EnvGuard("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"):
                 result = mod.observe_kanban(task / "kanban.json")
             self.assertTrue(result["changed"])
-            # T1058: source ancestry alone cannot substitute for missing required
-            # check coverage when suppressing a recorded failure.
-            self.assertEqual(result["active"], 1)
-            self.assertEqual(result["failed"], 1)
-            self.assertEqual(result["resolved"], 0)
+            self.assertEqual(result["active"], 0)
+            self.assertEqual(result["failed"], 0)
+            self.assertEqual(result["resolved"], 1)
             metadata = json.loads((task / "kanban.json").read_text())
-            self.assertEqual(metadata["remoteCi"]["activeRequests"][0]["lastObservation"]["runId"], 100)
-            self.assertEqual(len(metadata["remoteCi"]["runHistory"]), 2)
-            history = next(row for row in metadata["remoteCi"]["runHistory"] if row["runId"] == 101)
+            self.assertEqual(metadata["remoteCi"]["activeRequests"], [])
+            self.assertEqual(len(metadata["remoteCi"]["runHistory"]), 1)
+            history = metadata["remoteCi"]["runHistory"][0]
+            self.assertEqual(history["runId"], 101)
             self.assertEqual(history["headSha"], "def456")
             self.assertEqual(history["conclusion"], "success")
             self.assertEqual({check["name"] for check in history["checks"]}, {"Classify changed paths", "Lint / Format / TS Build"})
@@ -790,8 +689,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             active = metadata["remoteCi"]["activeRequests"]
             self.assertEqual(len(active), 1)
             self.assertEqual(active[0]["state"], "failed")
-            self.assertEqual(active[0]["lastObservation"]["runId"], 101)
-            self.assertEqual(active[0]["lastObservation"]["checks"][0]["conclusion"], "failure")
+            self.assertEqual(active[0]["lastObservation"]["runId"], 100)
 
     def test_observe_retains_base_request_when_covering_success_returns_pending_required_job(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -821,12 +719,11 @@ class RemoteCiRegistrationTests(unittest.TestCase):
 
             with EnvGuard("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"):
                 result = mod.observe_kanban(task / "kanban.json")
-            self.assertTrue(result["changed"])
+            self.assertFalse(result["changed"])
             self.assertEqual(result["active"], 1)
             self.assertEqual(result["resolved"], 0)
             metadata = json.loads((task / "kanban.json").read_text())
             self.assertEqual(metadata["remoteCi"]["activeRequests"][0]["state"], "pending")
-            self.assertEqual(metadata["remoteCi"]["activeRequests"][0]["lastObservation"]["checks"][0]["status"], "in_progress")
 
     def test_observe_retains_base_request_when_compare_does_not_cover_required_sha(self):
         with tempfile.TemporaryDirectory() as tmp:

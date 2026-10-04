@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { gitSlice } from "../features/git/state/gitSlice";
-type GitState = ReturnType<typeof gitSlice.reducer>;
+import type { GitState } from "../features/git/state/gitSlice";
 import type { GitRepoStatus } from "../shared/git";
 
 const { reducer, actions } = gitSlice;
@@ -334,9 +334,9 @@ describe("gitSlice — diff actions", () => {
 });
 
 describe("gitSlice — pending native git sync", () => {
-  it("gitSyncPathsMarked stores each path once across single-path batches", () => {
-    const once = reducer(undefined, actions.gitSyncPathsMarked(["/ws/README.md"]));
-    const twice = reducer(once, actions.gitSyncPathsMarked(["/ws/README.md"]));
+  it("gitSyncPathMarked stores each path once", () => {
+    const once = reducer(undefined, actions.gitSyncPathMarked("/ws/README.md"));
+    const twice = reducer(once, actions.gitSyncPathMarked("/ws/README.md"));
     expect(twice.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
   });
 

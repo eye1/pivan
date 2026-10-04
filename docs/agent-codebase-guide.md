@@ -184,7 +184,7 @@ Use these durable routes before broad searches:
 - Intake UI and per-session model/thinking overrides: `src/features/session-launch/ui/NewPiSessionModeDialog.tsx`.
 - Guided category, target, validation, friction-lookback, and session-ID policy: `src/lib/guidedTaskCreation.ts`.
 - Epic-local guidance presets: [authoring and diagnostics](epic-task-templates.md); `src/features/session-launch/hooks/useEpicTaskTemplates.ts` owns dialog-local loading, `src/features/session-launch/adapters/epicTaskTemplates.ts` the typed native boundary, `src-tauri/src/epic_task_template_ops.rs` bounded discovery, and `pivan-domain/src/workspace/task_templates.rs` literal parsing.
-- Clarification prompt contract and workspace/epic context formatting: `src/features/session-launch/prompts/guidedCreateTaskPrompt.ts` and `src/features/session-launch/prompts/guidedCreateTaskPromptBuilder.ts`. Workspace template assembly includes the common executable-chain contract unconditionally through `readyToCreateContractBlock`; only the execution handoff is opt-in. Declaration/verification details belong to [the guided chain creation recipe](task-successors.md#guided-creation-recipe), not the autostart tail.
+- Clarification prompt contract and workspace/epic context formatting: `src/features/session-launch/prompts/guidedCreateTaskPrompt.ts` and `src/features/session-launch/prompts/guidedCreateTaskPromptBuilder.ts`. The common executable-chain contract is unconditional in both builders (the workspace path reuses `readyToCreateContractBlock`); only the execution handoff is opt-in. Declaration/verification details belong to [the guided chain creation recipe](task-successors.md#guided-creation-recipe), not the autostart tail.
 - Pi RPC session startup, task-specific naming, and first prompt dispatch: `src/features/session-launch/application/`; `src/store/thunks/guidedTaskCreationThunks.ts` retains the Redux adapter.
 - Questionnaire protocol parsing, confirmation detection, and answer formatting: `src/features/session-interaction/domain/questionnaire.ts`.
 - Inline questionnaire/confirmation rendering and answer submission: `src/features/session-interaction/ui/QuestionnaireToolWidget.tsx`; transcript/backlog/recent collapse behavior is in `src/features/session-interaction/ui/ActivityFeed.tsx`.
@@ -199,7 +199,7 @@ For task assignment semantics, keep this section as source routing and link to [
 
 Pi RPC and file-watcher facts own live cockpit data. The GUI intentionally does not persist an active task across restarts: startup begins with blank task selection and the editor lands on the Kanban projection until user or live-session activity says otherwise.
 
-Persisted UI preferences are limited to preference-like values such as hidden done tasks, sidebar visibility/width, and default Pi model/thinking preferences. New AI Session remembers a single explicit existing-epic intake default across same-workspace restarts, shared by Create task and Epic assistant; changing workspace permanently clears it. This default never activates sidebar/global selection, and missing epics project to None. Do not add localStorage keys for active task, epic, session, or tab selection; that recreates stale phantom state after restart.
+Persisted UI preferences are limited to preference-like values such as hidden done tasks, sidebar visibility/width, and default Pi model/thinking preferences. Do not add localStorage keys for active task, epic, session, or tab selection; that recreates stale phantom state after restart.
 
 ## Removed runtime paths
 

@@ -14,7 +14,6 @@ Both adapters use the packaged operational implementation and managed tools.
 | `remote_ci_ops` observation                                 | `remote-ci.observe`            | GitHub reads and local evidence writes only; never merge/dispatch/finalize/cleanup. Returns exact delegation identities.                                 | Remote CI tests, observation-no-mutation contract                 |
 | `remote_ci_ops` delegated execution                         | `remote-ci.execute-delegation` | Checked PR merge only for persisted merge-pending identity and current authority; local evidence and base-CI enrollment.                                 | Identity/gates/head-match/reconciliation tests                    |
 | `git_ops::run_sync_progress`                                | `summaries.regenerate`         | Generated README/INDEX/epic status only, for explicit epic/task. Native conflict allowlist and marker checks remain upstream.                            | Native sync conflict tests; sync-progress tests                   |
-| Workspace scanner (journal2 only)                           | `task.evidence-assess`         | Read task/source/log facts; no writes, check execution or delivery permission. Returns the shared Python purpose/provenance assessment.                  | Public CLI/app parity and disposable real Resume smoke            |
 | `task_created::ready::verified_digest`                      | `task.ready-verify`            | Read finalized artifacts and return their SHA-256 digest; no publication, consent, claim or launch mutation.                                             | Shared verifier/legacy parity and guided-create claim tests       |
 | `dev_process_ops`                                           | `processes.cleanup-safe`       | Existing safe-only process termination policy; explicit mutation intent. Native disabled/missing-workspace/runtime skips and partial errors retained.    | Cleanup parser, safe-only and app contract tests                  |
 | `managed_git_tools`, `runtime_cli_tools`, `harness_runtime` | Already separated              | Managed tool selection, runtime constants and readiness are typed internal contracts, not agent command invocations.                                     | Existing managed-tool/runtime tests                               |
@@ -49,14 +48,6 @@ persist `merge-refused` observation diagnostics. Interrupted native calls report
 cancelled/timed-out with unknown effects; reconcile before retry. Malformed
 operation-specific results and unexpected effect declarations are rejected.
 
-`task.evidence-assess` accepts only `taskPath` and returns the versioned read-only
-local evidence result (`blocked`, `purposes`, `reasons`, `summary`). It uses the same
-Python assessor as PR/terminal local consumers; native/frontend do not reproduce
-journal2 eligibility. A blocked result is a completed assessment, not an envelope
-failure or a pass. Scanner output is runtime-only and canonical writes omit it.
-Unavailable projection means unavailable, never inferred green. See the
-[journal2 contract](task-recovery.md#durable-script-owned-evidence--explicit-schema-v3-journal2).
-
 `task.ready-verify` accepts only `taskPath` and returns `digest`. It shares the
 legacy task-ready verifier without publishing or authorizing a launch. The
 originating native channel still owns consent, immutable publication identity,
@@ -86,8 +77,7 @@ through the same merge implementation and safety checks.
 ## Lifecycle, delivery and rollback
 
 The native boundary owns bounded subprocess lifetime and bounded diagnostics.
-Workspace and task readiness use 10 seconds; task evidence assessment uses 30 seconds;
-local Check/summary regeneration/cleanup use 120
+Workspace and task readiness use 10 seconds; local Check/summary regeneration/cleanup use 120
 seconds; remote sweeps/delegation use 180 seconds. A timeout terminates the owned
 process group and reports an unknown effect for mutations, never success.
 Retention sweeps have a 1,800-second outer safety deadline, with shorter per-probe/Git deadlines. Ordinary retention cancellation closes the parent's request stream without signalling processes: already-started work finishes/reports, and EOF is checked before each subsequent mutation. Hard timeout still reports uncertain partial effects requiring reconciliation. Scheduling remains serial and rate-conscious. Stop/workspace replacement must

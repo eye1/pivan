@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { recentsSlice, fileOpened } from "../features/editor/state/recentsSlice";
-type RecentsState = ReturnType<typeof recentsSlice.reducer>;
+import type { RecentsState } from "../features/editor/state/recentsSlice";
 
 const { reducer } = recentsSlice;
 
@@ -60,23 +60,38 @@ describe("recentsSlice — fileOpened", () => {
   });
 });
 
-describe("recentsSlice — compatible entry shape", () => {
-  it("preserves an untouched position and resets it when that path is reopened", () => {
-    const entry: RecentsState["entries"][number] = {
-      path: "/a/first.md",
-      source: "project",
-      position: { scrollTop: 42, cursorLine: 7, cursorColumn: 3 },
-    };
-    const opened = reducer(
-      { entries: [entry] },
-      fileOpened({ path: "/b/second.md", source: "project" }),
+// ---------------------------------------------------------------------------
+// positionSaved
+// ---------------------------------------------------------------------------
+
+describe("recentsSlice — positionSaved", () => {
+  it("updates the view position for an existing recent file", () => {
+    const opened = reducer(undefined, fileOpened({ path: "/a/first.md", source: "project" }));
+    const state = reducer(
+      opened,
+      recentsSlice.actions.positionSaved({
+        path: "/a/first.md",
+        position: { scrollTop: 42, cursorLine: 7, cursorColumn: 3 },
+      }),
     );
-    expect(opened.entries[1]).toEqual(entry);
-    const reopened = reducer(opened, fileOpened({ path: entry.path, source: "task-artifact" }));
-    expect(reopened.entries).toEqual([
-      { path: entry.path, source: "task-artifact", position: null },
-      { path: "/b/second.md", source: "project", position: null },
-    ]);
+
+    expect(state.entries[0]).toMatchObject({
+      path: "/a/first.md",
+      position: { scrollTop: 42, cursorLine: 7, cursorColumn: 3 },
+    });
+  });
+
+  it("does not change entries when saving a position for a missing path", () => {
+    const opened = reducer(undefined, fileOpened({ path: "/a/first.md", source: "project" }));
+    const state = reducer(
+      opened,
+      recentsSlice.actions.positionSaved({
+        path: "/missing.md",
+        position: { scrollTop: 1, cursorLine: 2, cursorColumn: 3 },
+      }),
+    );
+
+    expect(state).toEqual(opened);
   });
 });
 

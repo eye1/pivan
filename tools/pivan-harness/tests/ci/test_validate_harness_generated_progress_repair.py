@@ -1,7 +1,5 @@
-import importlib.util
 import json
 import os
-import sys
 import shutil
 import subprocess
 from pathlib import Path
@@ -11,10 +9,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
-SPEC = importlib.util.spec_from_file_location("generated_progress_lock_policy", HARNESS_ROOT / "runtime/agent/rh-kanban-json-validate.py")
-lock_policy = importlib.util.module_from_spec(SPEC)
-sys.modules[SPEC.name] = lock_policy
-SPEC.loader.exec_module(lock_policy)
 LEFT = chr(0x2190)
 RIGHT = chr(0x2192)
 DASH = chr(0x2014)
@@ -156,9 +150,6 @@ def write_workspace(ws: Path) -> None:
         "rh-validate-harness.py",
         "rh-checklist.py",
         "rh-kanban-json-validate.py",
-        "rh-kanban-terminal-state.py",
-        "remote_ci_evidence.py",
-        "operator_overrides.py",
     ]:
         shutil.copy2(HARNESS_ROOT / "runtime" / "agent" / name, ws / "scripts" / "agent" / name)
 
@@ -226,140 +217,91 @@ def test_clean_validation_is_noop(tmp_path):
     assert run(["git", "diff", "--quiet"], cwd=ws).returncode == 0
 
 
-@pytest.mark.parametrize("noise_policy", [False, True])
-@pytest.mark.parametrize("case", ["Intake", "Done", "malformed"])
-def test_scoped_validation_demotes_out_of_scope_task_lock(tmp_path, noise_policy, case):
+def test_scoped_validation_demotes_out_of_scope_task_lock(tmp_path):
     ws = prepare_workspace(tmp_path)
     selected = ws / "epics" / "E9999-test-epic" / "T0001-one"
     stale = ws / "epics" / "E9998-other-epic" / "T0001-other"
     write_kanban(selected)
-    write_kanban(stale, lane="Review/PR" if case == "malformed" else case, run_state="failed")
-    if case == "Done":
-        write_checklist(stale.parent, stale.name, stale.parent.name, "✅ Done", bar(100))
-        write_index(stale.parent, [f"| T0001 | [other](T0001-other/checklist.md) | {bar(100)} | ✅ Done |"])
-    stale.joinpath(".lock").write_text("{bad json}" if case == "malformed" else '{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
-    before = {p.name: p.read_bytes() for p in stale.iterdir()}
-    args = ["bash", "scripts/ci/validate-harness.sh", "--scope", "E9999-test-epic"]
-    if noise_policy:
-        args.append("--local-check-noise-policy")
-    result = run(args, cwd=ws)
+    write_kanban(stale, run_state="failed")
+    stale.joinpath(".lock").write_text('{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
+
+    result = run(["bash", "scripts/ci/validate-harness.sh", "--scope", "E9999-test-epic"], cwd=ws)
 
     assert result.returncode == 0, result.stderr
     assert "out-of-scope task lock ignored: E9998/T0001" in result.stdout
     assert "scoped validation is not blocked" in result.stdout
     assert "failures: 0" in result.stdout
-    assert {p.name: p.read_bytes() for p in stale.iterdir()} == before
 
 
 @pytest.mark.parametrize("noise_policy", [False, True])
 @pytest.mark.parametrize("scoped", [False, True])
-@pytest.mark.parametrize("lane", ["Coding", "QA", "Review/PR", "Integrate"])
 @pytest.mark.parametrize("status,run_state,substate", [
-    ("🟡 In progress", None, "Running"),
-    ("🟡 In progress", "null-scheduler", "Running"),
-    ("🟡 In progress", "idle", "Running"),
-    ("🟡 In progress", "queued", "Running"),
-    ("🟡 In progress", "preflight", "Running"),
-    ("🟡 In progress", "starting", "Running"),
-    ("🟡 In progress", "pausing", "Running"),
-    ("🟡 In progress", "stopping", "Running"),
-    ("🟡 In progress", "handoff-writing", "Running"),
-    ("🟡 In progress", "succeeded", "Running"),
-    ("🟡 In progress", "failed", "CI failed"),
-    ("🟡 In progress", "failed", "Done evidence pending"),
-    ("🔴 Blocked", "blocked", "Blocked"),
-    ("🔴 Blocked", "timeout", "Timed out"),
-    ("❌ Cancelled", "cancelled", "Cancelled"),
-    ("🔴 Blocked", "failed", "CI failed"),
     ("🟡 In progress", "running", "Running"),
     ("🟡 In progress", "needs-operator", "Needs operator"),
     ("🟡 In progress", "needs-operator", "PR open"),
     ("🔴 Blocked", "needs-operator", "Needs operator"),
     ("🔴 Blocked", "needs-operator", "PR open"),
 ])
-def test_validation_accepts_normal_locks_without_task_mutation(tmp_path, noise_policy, scoped, lane, status, run_state, substate):
-    # All original policy inputs, without copying runtime or launching Git/Bash.
-    ws = tmp_path / "ws"
+def test_validation_accepts_normal_locks_without_task_mutation(tmp_path, noise_policy, scoped, status, run_state, substate):
+    ws = prepare_workspace(tmp_path)
     stale = ws / "epics" / "E9998-other-epic" / "T0001-other"
-    progress = bar(0 if status == "❌ Cancelled" else 10)
-    write_checklist(stale.parent, stale.name, stale.parent.name, status, progress)
-    write_kanban(stale, lane=lane, run_state=run_state, substate=substate)
-    if run_state == "null-scheduler":
-        value = json.loads(stale.joinpath("kanban.json").read_text())
-        value["scheduler"] = None
-        stale.joinpath("kanban.json").write_text(json.dumps(value) + "\n")
+    write_checklist(stale.parent, stale.name, stale.parent.name, status, bar(10))
+    write_index(
+        stale.parent,
+        [f"| T0001 | [other](T0001-other/checklist.md) | {bar(10)} | {status} |"],
+    )
+    write_kanban(stale, lane="Review/PR", run_state=run_state, substate=substate)
     stale.joinpath(".lock").write_text('{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
     before = {p.name: p.read_bytes() for p in stale.iterdir()}
-    result = lock_policy.run(stale / "kanban.json", local_check_noise_policy=noise_policy,
-                             scope_roots=[stale.parent] if scoped else None)
-    assert len(result.warnings) == 1
-    assert "active-task-lock-warning" in result.warnings[0]
-    assert "no lock action required" in result.warnings[0]
+    args = ["bash", "scripts/ci/validate-harness.sh"]
+    if noise_policy:
+        args.append("--local-check-noise-policy")
+    if scoped:
+        args.extend(["--scope", "E9998-other-epic"])
+
+    result = run(args, cwd=ws)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "active-task-lock-warning" in result.stdout
+    assert "no lock action required" in result.stdout
+    assert "failures: 0" in result.stdout
     assert {p.name: p.read_bytes() for p in stale.iterdir()} == before
 
 
 @pytest.mark.parametrize("noise_policy", [False, True])
 @pytest.mark.parametrize("scoped", [False, True])
-@pytest.mark.parametrize("status,lane,run_state,substate,malformed,diagnostic", [
-    ("🟡 Not started", "Intake", "idle", "Ready", False, "lane=Intake"),
-    ("🟡 In progress", "Intake", "running", "Running", False, "lane=Intake"),
-    ("🔴 Blocked", "Intake", "failed", "CI failed", False, "lane=Intake"),
-    ("✅ Done", "Done", "succeeded", "Complete", False, "lane=Done"),
-    ("🟡 In progress", "Done", "succeeded", "Done evidence pending", False, "lane=Done"),
-    ("🟡 In progress", "Review/PR", "running", "Running", True, "malformed task lock"),
-    ("🔴 Blocked", "Review/PR", "needs-operator", "Needs operator", True, "malformed task lock"),
-    ("🟡 In progress", "Unknown", "failed", "CI failed", False, "currentLane"),
-    ("🔴 Blocked", "Review/PR", "unknown", "CI failed", False, "scheduler.runState"),
-    ("🟡 In progress", "Review/PR", "failed", 123, False, "substate"),
+@pytest.mark.parametrize("status,run_state,malformed", [
+    ("🟡 In progress", "failed", False),
+    ("🟡 In progress", "running", True),
+    ("🔴 Blocked", "failed", False),
+    ("🔴 Blocked", "running", False),
+    ("🔴 Blocked", "needs-operator", True),
 ])
-def test_validation_preserves_rejected_lock_guards(tmp_path, noise_policy, scoped, status, lane, run_state, substate, malformed, diagnostic):
-    ws = tmp_path / "ws"
-    task = ws / "epics/E9999-test-epic/T0001-one"
-    progress = bar(100 if status == "✅ Done" else 10)
-    write_checklist(task.parent, task.name, task.parent.name, status, progress)
-    write_kanban(task, lane=lane, run_state=run_state, substate=substate)
-    task.joinpath(".lock").write_text("{bad json}" if malformed else '{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
-    before = {p.name: p.read_bytes() for p in task.iterdir()}
-    with pytest.raises(lock_policy.ValidationError, match=diagnostic):
-        lock_policy.run(task / "kanban.json", local_check_noise_policy=noise_policy,
-                        scope_roots=[task.parent] if scoped else None)
-    assert {p.name: p.read_bytes() for p in task.iterdir()} == before
-
-
-@pytest.mark.parametrize("noise_policy", [False, True])
-@pytest.mark.parametrize("scoped", [False, True])
-@pytest.mark.parametrize("lane", ["Coding", "QA", "Review/PR", "Integrate"])
-def test_shell_forwards_lock_policy_without_task_mutation(tmp_path, noise_policy, scoped, lane):
+def test_validation_preserves_rejected_lock_guards(tmp_path, noise_policy, scoped, status, run_state, malformed):
     ws = prepare_workspace(tmp_path)
-    # prepare_workspace intentionally leaves the outside epic stale for repair
-    # tests; this no-op shell contract needs both selected summaries consistent.
-    write_index(ws / "epics/E9998-other-epic",
-                [f"| T0001 | [other](T0001-other/checklist.md) | {bar(10)} | {YELLOW} In progress |"])
     task = ws / "epics/E9999-test-epic/T0001-one"
-    write_kanban(task, lane=lane, run_state="failed", substate="CI failed")
-    (task / ".lock").write_text('{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
+    write_checklist(task.parent, task.name, task.parent.name, status, bar(10))
+    write_index(
+        task.parent,
+        [f"| T0001 | [one](T0001-one/checklist.md) | {bar(10)} | {status} |"],
+    )
+    write_index(
+        ws / "epics/E9998-other-epic",
+        [f"| T0001 | [other](T0001-other/checklist.md) | {bar(10)} | {YELLOW} In progress |"],
+    )
+    write_kanban(task, lane="Review/PR", run_state=run_state, substate="Needs operator")
+    task.joinpath(".lock").write_text("{bad json}" if malformed else '{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
     before = {p.name: p.read_bytes() for p in task.iterdir()}
     args = ["bash", "scripts/ci/validate-harness.sh"]
     if noise_policy:
         args.append("--local-check-noise-policy")
     if scoped:
         args.extend(["--scope", "E9999-test-epic"])
+
     result = run(args, cwd=ws)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "active-task-lock-warning" in result.stdout and "failures: 0" in result.stdout
-    assert {p.name: p.read_bytes() for p in task.iterdir()} == before
 
-
-@pytest.mark.parametrize("case", ["lane", "malformed", "schema"])
-def test_shell_preserves_policy_failure_and_task_bytes(tmp_path, case):
-    ws = prepare_workspace(tmp_path)
-    task = ws / "epics/E9999-test-epic/T0001-one"
-    write_kanban(task, lane="Intake" if case == "lane" else "Coding",
-                 run_state="unknown" if case == "schema" else "running")
-    (task / ".lock").write_text('{' if case == "malformed" else '{"owner":"tester","started":"time"}')
-    before = {p.name: p.read_bytes() for p in task.iterdir()}
-    result = run(["bash", "scripts/ci/validate-harness.sh", "--scope", "E9999-test-epic"], cwd=ws)
     assert result.returncode == 1, result.stdout + result.stderr
+    assert ("malformed task lock" if malformed else "unsafe active task lock") in result.stdout
     assert {p.name: p.read_bytes() for p in task.iterdir()} == before
 
 

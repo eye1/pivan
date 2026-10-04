@@ -12,7 +12,7 @@ import {
   runHarnessGitCleanup,
 } from "../features/git/commands";
 
-const { gitSyncPathsMarked } = gitSlice.actions;
+const { gitSyncPathMarked } = gitSlice.actions;
 
 const {
   mockListAllGitChanges,
@@ -107,7 +107,7 @@ describe("gitThunks", () => {
     }
     function readyStore() {
       const store = createStore();
-      store.dispatch(gitSyncPathsMarked(["/ws/README.md"]));
+      store.dispatch(gitSyncPathMarked("/ws/README.md"));
       mockListAllGitChanges.mockResolvedValue([]);
       return store;
     }
@@ -170,7 +170,7 @@ describe("gitThunks", () => {
         expect(store.getState().git.pendingGitSyncPaths).toEqual(
           source === "pi-turn-done" ? [] : ["/ws/README.md"],
         );
-        store.dispatch(gitSyncPathsMarked(["/ws/README.md"]));
+        store.dispatch(gitSyncPathMarked("/ws/README.md"));
         backend(source).mockRejectedValue(new Error(DIRTY_REBASE_ERROR));
         await run(store, source);
         expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
@@ -232,9 +232,9 @@ describe("gitThunks", () => {
         backend(source).mockResolvedValue("Workspace already up to date.");
         await run(store, source);
         backend(other).mockResolvedValue("Workspace already up to date.");
-        store.dispatch(gitSyncPathsMarked(["/ws/README.md"]));
+        store.dispatch(gitSyncPathMarked("/ws/README.md"));
         await run(store, other);
-        store.dispatch(gitSyncPathsMarked(["/ws/README.md"]));
+        store.dispatch(gitSyncPathMarked("/ws/README.md"));
         backend(source).mockRejectedValue(new Error(INDEX_LOCK_ERROR));
         backend(other).mockRejectedValue(new Error(INDEX_LOCK_ERROR));
         await run(store, source);
@@ -244,7 +244,7 @@ describe("gitThunks", () => {
         expect(store.getState().git.currentGitSyncDiagnostic?.source).toBe(source);
         backend(source).mockResolvedValue("Workspace already up to date.");
         await run(store, source);
-        store.dispatch(gitSyncPathsMarked(["/ws/README.md"]));
+        store.dispatch(gitSyncPathMarked("/ws/README.md"));
         await run(store, other);
         expect(store.getState().git.currentGitSyncDiagnostic?.source).toBe(other);
       },
@@ -348,7 +348,7 @@ describe("gitThunks", () => {
     finish(statuses);
     await scanning;
     expect(mockListAllGitChanges).toHaveBeenCalledTimes(3);
-    store.dispatch(gitSyncPathsMarked(["/ws/README.md"]));
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
     mockSyncWorkspaceOnPiTurnDone.mockRejectedValue(new Error(INDEX_LOCK_ERROR));
     await store.dispatch(flushPendingGitSync({ sessionId: "connected" }));
     await store.dispatch(flushPendingGitSync({ sessionId: "connected" }));
@@ -657,7 +657,7 @@ describe("gitThunks", () => {
 
   it("flushPendingGitSync skips native sync when no paths are eligible", async () => {
     const store = createStore();
-    store.dispatch(gitSyncPathsMarked(["/ws/repohub-gui/src/App.tsx"]));
+    store.dispatch(gitSyncPathMarked("/ws/repohub-gui/src/App.tsx"));
 
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
 
@@ -668,7 +668,7 @@ describe("gitThunks", () => {
   it("flushPendingGitSync is disabled by default in dev builds", async () => {
     vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
     const store = createStore();
-    store.dispatch(gitSyncPathsMarked(["/ws/README.md"]));
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
 
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
 
@@ -681,9 +681,9 @@ describe("gitThunks", () => {
     mockSyncWorkspaceOnPiTurnDone.mockResolvedValue("Pushed 1 workspace commit(s).");
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
-    store.dispatch(gitSyncPathsMarked(["/ws/README.md"]));
-    store.dispatch(gitSyncPathsMarked(["/ws/repohub-gui/src/App.tsx"]));
-    store.dispatch(gitSyncPathsMarked(["/ws/repos/km-payment/src/index.ts"]));
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
+    store.dispatch(gitSyncPathMarked("/ws/repohub-gui/src/App.tsx"));
+    store.dispatch(gitSyncPathMarked("/ws/repos/km-payment/src/index.ts"));
 
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
 
@@ -699,7 +699,7 @@ describe("gitThunks", () => {
     mockSyncWorkspaceOnPiTurnDone.mockRejectedValue(new Error("push failed"));
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
-    store.dispatch(gitSyncPathsMarked(["/ws/README.md"]));
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
 
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
 
@@ -717,7 +717,7 @@ describe("gitThunks", () => {
     mockSyncWorkspaceOnPiTurnDone.mockRejectedValue(new Error(DIRTY_REBASE_ERROR));
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
-    store.dispatch(gitSyncPathsMarked(["/ws/README.md"]));
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
 
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
 
@@ -730,7 +730,7 @@ describe("gitThunks", () => {
     mockSyncWorkspaceOnPiTurnDone.mockRejectedValue(new Error(INDEX_LOCK_ERROR));
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
-    store.dispatch(gitSyncPathsMarked(["/ws/README.md"]));
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
 
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
@@ -748,7 +748,7 @@ describe("gitThunks", () => {
     mockSyncWorkspaceOnPiTurnDone.mockRejectedValue(new Error(DIRTY_REBASE_ERROR));
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
-    store.dispatch(gitSyncPathsMarked(["/ws/README.md"]));
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
 
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
@@ -776,7 +776,7 @@ describe("gitThunks", () => {
       .mockRejectedValueOnce(new Error(DIRTY_REBASE_ERROR));
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
-    store.dispatch(gitSyncPathsMarked(["/ws/README.md"]));
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
 
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
@@ -789,7 +789,7 @@ describe("gitThunks", () => {
     expect(store.getState().uiPrefs.notifications).toEqual([]);
     expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
 
-    store.dispatch(gitSyncPathsMarked(["/ws/trace.md"]));
+    store.dispatch(gitSyncPathMarked("/ws/trace.md"));
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
     expect(store.getState().uiPrefs.notifications).toEqual([]);
     expect(store.getState().git.currentGitSyncDiagnostic).toBeNull();
@@ -802,7 +802,7 @@ describe("gitThunks", () => {
       .mockRejectedValueOnce(new Error("push failed"));
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
-    store.dispatch(gitSyncPathsMarked(["/ws/README.md"]));
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
 
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
     await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));

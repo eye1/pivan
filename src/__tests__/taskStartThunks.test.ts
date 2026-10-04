@@ -63,68 +63,16 @@ it("launches a named target independently with its saved gates and no navigation
     before.harness.liveCockpitSessionId,
   );
 });
-it.each(["applied", "checking", "evidence-recorded", "rejected", "already-consumed", "uncertain"])(
+it.each(["applied", "rejected", "already-consumed", "uncertain"])(
   "does not start an %s request",
   async (status) => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
-    const before = store.getState();
-    vi.mocked(taskStartOperation).mockResolvedValue({ status, taskPath: task.path });
+    vi.mocked(taskStartOperation).mockResolvedValue({ status });
     await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
     expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
-    expect(taskStartOperation).toHaveBeenCalledExactlyOnceWith(
-      { sessionId: "caller", requestId: "request-1" },
-      "claim",
-    );
-    expect(store.getState().selection).toEqual(before.selection);
-    expect(store.getState().tabs).toEqual(before.tabs);
-    expect(store.getState().harness).toEqual(before.harness);
-    expect(store.getState().sessions).toEqual(before.sessions);
   },
 );
-it.each(["check", "recover"])(
-  "refuses historical %s transport without a native claim",
-  async (kind) => {
-    const store = createTestStore();
-    store.dispatch(workspaceLoaded(workspace));
-    const before = store.getState();
-    // Deliberately exercise an older bundle's wire record, not a supported producer.
-    vi.mocked(pendingTaskStarts).mockResolvedValue([
-      { id: "historical", workspaceRoot: "/ws", rpcSessionId: "caller", kind } as never,
-    ]);
-    await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
-    expect(taskStartOperation).not.toHaveBeenCalled();
-    expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
-    expect(store.getState().harness).toEqual(before.harness);
-    expect(store.getState().uiPrefs.notifications[0].message).toContain("read-only");
-  },
-);
-it("preserves same-worker continuation without launching or navigating", async () => {
-  const store = createTestStore();
-  store.dispatch(workspaceLoaded(workspace));
-  const before = store.getState();
-  vi.mocked(pendingTaskStarts).mockResolvedValue([
-    { id: "continue-1", workspaceRoot: "/ws", rpcSessionId: "caller", kind: "continue" },
-  ]);
-  vi.mocked(taskStartOperation).mockResolvedValue({ status: "applied", taskPath: task.path });
-  await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
-  expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
-  expect(store.getState().harness).toEqual(before.harness);
-  expect(store.getState().selection).toEqual(before.selection);
-});
-it("preserves rejected native provenance details without prescribing a repair ritual", async () => {
-  const store = createTestStore();
-  store.dispatch(workspaceLoaded(workspace));
-  vi.mocked(taskStartOperation).mockResolvedValue({
-    status: "rejected",
-    message: "Task start channel expired",
-  });
-  await store.dispatch(reconcileTaskStarts({ workspaceRoot: "/ws" })).unwrap();
-  expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
-  expect(store.getState().uiPrefs.notifications[0].message).toBe(
-    "Task start rejected. Task start channel expired",
-  );
-});
 it("never claims foreign workspace requests", async () => {
   const store = createTestStore();
   store.dispatch(workspaceLoaded(workspace));

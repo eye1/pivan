@@ -5,40 +5,11 @@ import re
 import stat
 
 from task_resource_fence import state_directory
-from pathlib import Path
-from task_scratch import path_identity, task_workspace
+from task_scratch import path_identity
 
 
-def file_use(probe, paths, *, own_pins=()):
-    """Observe target file/cwd use, independent of global participant policy.
-
-    A manual caller may pin the task directory; selective retention may pin its
-    traversal directories. Ignore only its own numeric descriptors for those
-    exact directories, never cwd, children or another process's descriptors.
-    Callers without explicit pins (including retention preflight) ignore nothing.
-    """
-    prefixes = [str(path) for path in paths]
-    pins = {str(path) for path in own_pins}
-    files = probe(["lsof", "-nP", "-F", "fn" if pins else "n"]).splitlines()
-    if f"p{os.getpid()}" not in files:
-        raise ValueError("incomplete open-file ownership probe")
-    pid, descriptor = None, ""
-    for line in files:
-        if line.startswith("p"):
-            pid, descriptor = line[1:], ""
-        elif line.startswith("f"):
-            descriptor = line[1:]
-        elif line.startswith("n/"):
-            path = line[1:]
-            if pid == str(os.getpid()) and descriptor.isdigit() and path in pins:
-                continue
-            if any(path == prefix or path.startswith(prefix + "/") for prefix in prefixes):
-                return "live process file/cwd use"
-    return None
-
-
-def processes(probe, app_pid, compatible_groups=()):
-    groups, records, conflict = {}, {}, None
+def processes(probe, app_pid):
+    groups, records, conflict = set(), {}, None
     for line in probe(["ps", "-axo", "pid=,ppid=,pgid=,command="]).splitlines():
         if not line.strip():
             continue
@@ -46,8 +17,8 @@ def processes(probe, app_pid, compatible_groups=()):
         if len(fields) != 4 or not all(value.isdigit() for value in fields[:3]):
             raise ValueError("unrecognized process ownership probe")
         pid, parent, group, text = fields
-        groups.setdefault(int(group), []).append(int(pid))
-        records[int(pid)] = (int(parent), int(group), text)
+        groups.add(int(group))
+        records[int(pid)] = (int(parent), text)
     if os.getpid() not in records:
         raise ValueError("incomplete process ownership probe")
     ancestors, cursor = set(), os.getpid()
@@ -56,8 +27,8 @@ def processes(probe, app_pid, compatible_groups=()):
             break
         ancestors.add(cursor)
         cursor = records[cursor][0]
-    for pid, (_, group, text) in records.items():
-        if pid in (os.getpid(), app_pid) or group in compatible_groups:
+    for pid, (_, text) in records.items():
+        if pid in (os.getpid(), app_pid):
             continue
         executable = text.split(" --", 1)[0]
         if (re.search(r"(?:^|/)Pivan(?:\s|$)", executable)
@@ -82,63 +53,24 @@ def receipts(root, directory):
             if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
                 raise ValueError("unsafe Pi participant receipt")
             data = json.load(stream)
-        if (not isinstance(data, dict) or data.get("schemaVersion") not in (1, 2)
+        if (not isinstance(data, dict) or data.get("schemaVersion") != 1
                 or data.get("workspaceIdentity") != identity
                 or type(data.get("processGroup")) is not int or data["processGroup"] <= 1):
             raise ValueError("unproven Pi participant ownership")
-        if data["schemaVersion"] == 2:
-            if (type(data.get("idle")) is not bool
-                    or not isinstance(data.get("leaderStart"), str) or not data["leaderStart"].strip()
-                    or not isinstance(data.get("tasks"), list) or not 1 <= len(data["tasks"]) <= 64):
-                raise ValueError("unproven scoped Pi participant ownership")
-        result.append((name, data))
+        result.append((name, data["processGroup"]))
     return result
 
 
-def unrelated(root, data, task, probe):
-    """Only the native scoped-idle protocol proves a compatible exclusion.
-
-    The caller still needs exclusive workspace admission through the effect.
-    No association/cwd-only fallback, legacy upgrade or orphan inference exists.
-    """
-    if task is None or data["schemaVersion"] != 2 or not data["idle"]:
-        return False
-    try:
-        for binding in data["tasks"]:
-            relative = binding["path"]
-            if not isinstance(relative, str) or Path(relative).is_absolute() or ".." in Path(relative).parts:
-                return False
-            bound = Path(root) / relative
-            task_workspace(bound, root)
-            if path_identity(bound)[:2] != binding["identity"] or bound == task:
-                return False
-        # Missing leaders (including orphan-only groups) cannot disprove PID
-        # recycling. Keep every such group, even when its old binding differs.
-        return probe(["ps", "-p", str(data["processGroup"]), "-o", "lstart="]).strip() == data["leaderStart"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
-
-
-def conflict(root, probe, app_pid, *, task=None):
-    groups, _ = processes(probe, app_pid)
-    records = []
-    try:
-        with state_directory(root) as directory:
-            records = receipts(root, directory)
-    except FileNotFoundError:
-        pass
-    proofs = [(data, unrelated(root, data, task, probe)) for _, data in records]
-    compatible = {data["processGroup"] for data, proven in proofs if proven
-                  and groups.get(data["processGroup"]) == [data["processGroup"]]}
-    # Extra members may be unobserved provider/tool helpers. No cwd-only proof
-    # can scope those. Duplicate receipts must never win by authority union.
-    compatible -= {data["processGroup"] for data, proven in proofs if not proven}
-    groups, unknown = processes(probe, app_pid, compatible)
-    compatible &= {group for group, members in groups.items() if members == [group]}
+def conflict(root, probe, app_pid):
+    groups, unknown = processes(probe, app_pid)
     if unknown:
         return unknown
-    if any(data["processGroup"] in groups and data["processGroup"] not in compatible for _, data in records):
-        return "owned Pi process group still running, including possible orphan helpers or unscoped activity"
+    try:
+        with state_directory(root) as directory:
+            if any(group in groups for _, group in receipts(root, directory)):
+                return "owned Pi process group still running, including possible orphan helpers"
+    except FileNotFoundError:
+        pass
     return None
 
 
@@ -148,6 +80,6 @@ def retire_quiescent(root, directory, probe, app_pid):
     if not records:
         return
     groups, _ = processes(probe, app_pid)
-    for name, data in records:
-        if data["processGroup"] not in groups:
+    for name, group in records:
+        if group not in groups:
             os.unlink(name, dir_fd=directory)

@@ -131,10 +131,6 @@ vi.mock("../store/thunks/harnessThunks", () => ({
 
 function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return makeKanbanMetadata({
-    schemaVersion: 3,
-    phaseDeclaredAt: null,
-    localValidation: { version: 2, legacyFailure: null, requirements: [], observations: [] },
-    substate: "Working",
     ownerSession: "gui-kanban-one-click",
     lastUpdated: "2026-06-08T19:52:00Z",
     lanePersona: "Implementer",
@@ -277,7 +273,6 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(writeWorkspaceFile).toHaveBeenCalledWith(
       expect.stringContaining("kanban.json"),
       expect.stringContaining("cockpit:12"),
-      latestKanbanCreateContent(), // Compare the exact startup snapshot before linking the session.
     );
   });
 
@@ -400,6 +395,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         piRpcSessionContextByCockpitId: {},
       },
     });
+    store.dispatch({ type: "sessions/sessionCreated", payload: 8 });
     store.dispatch({
       type: "sessions/taskRemembered",
       payload: {
@@ -442,6 +438,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         piRpcSessionContextByCockpitId: {},
       },
     });
+    store.dispatch({ type: "sessions/sessionCreated", payload: 8 });
     store.dispatch({
       type: "sessions/taskRemembered",
       payload: { sessionId: 8, taskPath },
@@ -491,6 +488,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         piRpcSessionContextByCockpitId: {},
       },
     });
+    store.dispatch({ type: "sessions/sessionCreated", payload: 8 });
     store.dispatch({
       type: "sessions/taskRemembered",
       payload: { sessionId: 8, taskPath },
@@ -601,8 +599,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       },
     );
     const [, prompt] = vi.mocked(piRpcSendInput).mock.calls[0];
-    expect(prompt).not.toMatch(/^Deadline:|task-run deadline/im);
-    expect(prompt).toContain("outer tool deadline (3600 seconds for Pivan full CI)");
+    expect(prompt).not.toMatch(/deadline/i);
     expect(prompt).toContain("Selected HITL gates for this run");
     expect(prompt).toContain("QA manual smoke gate: run required validation");
     expect(prompt).toContain(
@@ -997,15 +994,13 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         resumeKanbanSchedulerDispatcher({ task: task() }),
       ).unwrap();
 
-      expect(piRpcStartSession).toHaveBeenCalledWith(
+      expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledWith(
         "kanban-task-workflow-1-resume-2",
-        undefined,
-        expect.objectContaining({ sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl" }),
-      );
-      expect(piRpcSendRawAndWaitForResponse).not.toHaveBeenCalledWith(
-        expect.any(String),
-        expect.stringContaining("resume_session"),
-        expect.anything(),
+        JSON.stringify({
+          type: "resume_session",
+          sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
+        }),
+        ["resume_session", "switch_session"],
       );
       expect(piRpcSendInput).not.toHaveBeenCalled();
 
@@ -1098,28 +1093,27 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       },
     );
 
-    it("admits the exact preserved session before sending only the minimal resume work input", async () => {
+    it("switches to the preserved session before sending only the minimal resume work input", async () => {
       const store = createTestStore();
 
       await (store.dispatch as AppDispatch)(
         resumeKanbanSchedulerDispatcher({ task: task() }),
       ).unwrap();
 
-      expect(piRpcStartSession).toHaveBeenCalledWith(
+      expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledWith(
         "kanban-task-workflow-1-resume-2",
-        undefined,
-        expect.objectContaining({ sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl" }),
-      );
-      expect(piRpcSendRawAndWaitForResponse).not.toHaveBeenCalledWith(
-        expect.any(String),
-        expect.stringContaining("resume_session"),
-        expect.anything(),
+        JSON.stringify({
+          type: "resume_session",
+          sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
+        }),
+        ["resume_session", "switch_session"],
       );
       expect(piRpcSendInput).toHaveBeenCalledTimes(1);
       const [sessionId, message] = vi.mocked(piRpcSendInput).mock.calls[0];
       expect(sessionId).toBe("kanban-task-workflow-1-resume-2");
       expect(message).toBe("resume work");
-      const switchReadyCallOrder = vi.mocked(piRpcStartSession).mock.invocationCallOrder;
+      const switchReadyCallOrder = vi.mocked(piRpcSendRawAndWaitForResponse).mock
+        .invocationCallOrder;
       const inputCallOrder = vi.mocked(piRpcSendInput).mock.invocationCallOrder;
       expect(switchReadyCallOrder[0]).toBeLessThan(inputCallOrder[0]);
 
@@ -1132,25 +1126,24 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       ).toBe(true);
     });
 
-    it("waits for exact-file native startup readiness before sending resume work", async () => {
+    it("waits for the preserved session switch readiness response before sending resume work", async () => {
       const store = createTestStore();
       let markSwitchReady: () => void = () => {
-        throw new Error("startup readiness resolver was not initialized");
+        throw new Error("switch readiness resolver was not initialized");
       };
-      vi.mocked(piRpcStartSession).mockImplementationOnce(
+      vi.mocked(piRpcSendRawAndWaitForResponse).mockImplementationOnce(
         () =>
-          new Promise<number>((resolve) => {
-            markSwitchReady = () => resolve(12);
+          new Promise<void>((resolve) => {
+            markSwitchReady = resolve;
           }),
       );
 
       const dispatched = (store.dispatch as AppDispatch)(
         resumeKanbanSchedulerDispatcher({ task: task() }),
       ).unwrap();
-      await vi.waitFor(() => expect(piRpcStartSession).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledTimes(1));
 
       expect(piRpcSendInput).not.toHaveBeenCalled();
-      expect(piRpcLoadSessionActivity).not.toHaveBeenCalled();
       markSwitchReady();
       await dispatched;
 

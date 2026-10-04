@@ -71,22 +71,6 @@ async function reachConnected(effects: string[]) {
 }
 
 describe("ordinary launch lifetime", () => {
-  it("stops selected Resume at native ownership refusal without history, prompt or incumbent cleanup", async () => {
-    const refusal = new Error("Resume refused: this session already has a live Pivan worker");
-    const { ports, effects } = ordinary({
-      start: async () => {
-        throw refusal;
-      },
-      failed: (error, context) => {
-        expect(error).toBe(refusal);
-        effects.push(context);
-      },
-    });
-    const lifetime = createLaunchLifetime();
-    await launchOrdinarySession({ ...request, resume: "selected" }, lifetime, ports);
-    expect(effects).toEqual(["start AI session"]);
-    expect(lifetime.isCurrent()).toBe(false);
-  });
   it("keeps name/preferences, prompt facts, connection and prompt transport ordering", async () => {
     const { ports, effects } = ordinary();
     await launchOrdinarySession(request, createLaunchLifetime(), ports);

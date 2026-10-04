@@ -44,61 +44,34 @@ describe("kanbanBoard derivation", () => {
     expect(formatKanbanLane("Coding")).toBe("Implementation");
   });
 
-  it.each([0, 24, 25, 44, 45, 69, 70, 84, 85, 94, 95, 99, 99.6, 100])(
-    "never infers phase or completion from active progress %s",
-    (progress) => {
-      expect(laneForProgress(progress)).toBe("coding");
-    },
-  );
-
-  it("rejects an explicit terminal claim for an unfinished checklist with diagnostics", () => {
-    const [card] = deriveKanbanCards([
-      makeEpicSummary({
-        tasks: [
-          makeTaskSummary({
-            statusText: "🟡 In progress",
-            progressPercent: 100,
-            kanban: testKanbanMetadata({ currentLane: "Done", substate: "Complete" }),
-          }),
-        ],
-      }),
-    ]);
-    expect(card?.laneId).toBe("coding");
-    expect(card?.laneSource).toBe("derived");
-    expect(card?.laneReason).toContain("Terminal Kanban claim conflicts");
-    expect(card?.tooltip).toContain("explicit checklist checkpoint");
+  it.each([
+    [0, "coding"],
+    [24, "coding"],
+    [25, "coding"],
+    [44, "coding"],
+    [45, "coding"],
+    [69, "coding"],
+    [70, "qa"],
+    [84, "qa"],
+    [85, "review-pr"],
+    [94, "review-pr"],
+    [95, "integrate"],
+    [99, "integrate"],
+  ] as const)("maps active progress %s to %s", (progress, laneId) => {
+    expect(laneForProgress(progress)).toBe(laneId);
   });
 
-  it("maps not-started tasks to Intake without inferring phase", () => {
+  it("maps not-started tasks to Intake before progress bands", () => {
     expect(
       laneForTask({ statusText: "🟡 Not started", progressPercent: 0, progressText: "0%" }),
     ).toBe("intake");
   });
 
-  it("shows durable proposed task-creation stubs in Intake for normal Kanban view", () => {
-    const cards = deriveKanbanCards([
-      makeEpicSummary({
-        tasks: [
-          makeTaskSummary({
-            id: "T0178",
-            slug: "repo-path-source-alias-support",
-            statusText: "🔵 Proposed",
-            progressPercent: 0,
-            taskCreationState: "creating",
-          }),
-        ],
-      }),
-    ]);
-
-    expect(cards.map((card) => [card.task.id, card.laneId])).toEqual([["T0178", "intake"]]);
-    expect(cards[0]?.laneReason).toContain("not-started task status");
-    expect(cards[0]?.nextAction).toContain("Review the proposal approval gate");
-    expect(cards[0]?.nextAction).not.toBe("Activate the task when ready to execute.");
-    expect(cards[0]?.showNextAction).toBe(true);
-    expect(cards[0]?.tooltip).toContain("Target layer + Cost estimate");
+  it("keeps reserved proposed task statuses in Intake for normal Kanban view", () => {
+    expect(laneForTask({ statusText: "🔵 Proposed", progressPercent: 0 })).toBe("intake");
   });
 
-  it("omits transient non-proposed task-creation stubs from normal Kanban cards", () => {
+  it("omits unfinalized task-creation stubs from normal Kanban cards", () => {
     const cards = deriveKanbanCards([
       {
         id: "E0007",
@@ -107,19 +80,12 @@ describe("kanbanBoard derivation", () => {
         statusText: "🟡 In progress",
         tasks: [
           makeTaskSummary({ id: "T0001", slug: "creating-stub", taskCreationState: "creating" }),
-          makeTaskSummary({
-            id: "T0002",
-            slug: "durable-proposal",
-            statusText: "Proposed — needs approval",
-            taskCreationState: "creating",
-          }),
-          makeTaskSummary({ id: "T0003", slug: "ready-task", taskCreationState: "finalized" }),
+          makeTaskSummary({ id: "T0002", slug: "ready-task", taskCreationState: "finalized" }),
         ],
       },
     ]);
 
-    expect(cards.map((card) => card.task.id)).toEqual(["T0002", "T0003"]);
-    expect(cards[0]?.laneId).toBe("intake");
+    expect(cards.map((card) => card.task.id)).toEqual(["T0002"]);
   });
 
   it("maps done and cancelled tasks to Done", () => {
@@ -127,7 +93,7 @@ describe("kanbanBoard derivation", () => {
     expect(laneForTask({ statusText: "❌ Cancelled" })).toBe("done");
   });
 
-  it("prefers explicit kanban metadata independently of progress", () => {
+  it("prefers explicit kanban metadata over progress-derived lanes", () => {
     const [card] = deriveKanbanCards([
       {
         id: "E0007",
@@ -137,7 +103,7 @@ describe("kanbanBoard derivation", () => {
         tasks: [
           makeTaskSummary({
             progressPercent: 20,
-            kanban: testKanbanMetadata({ currentLane: "Review/PR", substate: "PR open" }),
+            kanban: testKanbanMetadata({ currentLane: "Review/PR" }),
           }),
         ],
       },
@@ -162,7 +128,7 @@ describe("kanbanBoard derivation", () => {
           makeTaskSummary({
             statusText: "🟡 Not started",
             progressPercent: 0,
-            kanban: testKanbanMetadata({ currentLane: "Intake", substate: "Ready" }),
+            kanban: testKanbanMetadata({ currentLane: "Intake" }),
           }),
         ],
       },
@@ -266,7 +232,7 @@ describe("kanbanBoard derivation", () => {
     const [card] = deriveKanbanCards(workspace.epics);
     expect(card?.epicId).toBe("E0007");
     expect(card?.epicTag).toBe("E0007");
-    expect(card?.laneId).toBe("coding");
+    expect(card?.laneId).toBe("qa");
     expect(card?.overlays.locked).toBe(true);
     expect(card?.overlays.running).toBe(true);
     expect(card?.overlays.blocked).toBe(true);
@@ -643,19 +609,9 @@ describe("kanbanBoard derivation", () => {
         statusText: "🟡 In progress",
         tasks: [
           makeTaskSummary({ id: "T0001", progressPercent: 50, createdDate: "2026-07-14" }),
-          makeTaskSummary({
-            id: "T0002",
-            progressPercent: 70,
-            createdDate: "2026-07-13",
-            kanban: testKanbanMetadata(),
-          }),
+          makeTaskSummary({ id: "T0002", progressPercent: 70, createdDate: "2026-07-13" }),
           makeTaskSummary({ id: "T0003", progressPercent: 50, createdDate: "2026-07-16" }),
-          makeTaskSummary({
-            id: "T0004",
-            progressPercent: 70,
-            createdDate: "2026-07-15",
-            kanban: testKanbanMetadata(),
-          }),
+          makeTaskSummary({ id: "T0004", progressPercent: 70, createdDate: "2026-07-15" }),
         ],
       },
     ]);

@@ -201,20 +201,26 @@ def protected(task, metadata):
     return None
 
 
-def participant_conflict(app_pid, root, task=None):
+def participant_conflict(app_pid, root):
     from task_retention_processes import conflict
-    return conflict(root, command, app_pid, task=task)
+    return conflict(root, command, app_pid)
 
 
-def live_use(root, task, resources, app_pid=None, own_pins=()):
-    conflict = participant_conflict(app_pid, root, task)
+def live_use(root, task, resources, app_pid=None):
+    conflict = participant_conflict(app_pid, root)
     if conflict:
         return conflict
-    from task_retention_processes import file_use
-    return file_use(command, [task, *resources], own_pins=own_pins)
+    prefixes = [str(task), *(str(path) for path in resources)]
+    files = command(["lsof", "-nP", "-F", "n"]).splitlines()
+    if f"p{os.getpid()}" not in files:
+        raise ValueError("incomplete open-file ownership probe")
+    for line in files:
+        if line.startswith("n/") and any(line[1:] == prefix or line[1:].startswith(prefix + "/") for prefix in prefixes):
+            return "live process file/cwd use"
+    return None
 
 
-def remove_scratch(root, scratch, expected, ancestors, safety, *, selective=False, guard=lambda _pins=(): None):
+def remove_scratch(root, scratch, expected, ancestors, safety):
     descriptors = []
     try:
         fd = os.open(root, DIRECTORY_FLAGS)
@@ -229,11 +235,7 @@ def remove_scratch(root, scratch, expected, ancestors, safety, *, selective=Fals
         current = os.stat(scratch.name, dir_fd=fd, follow_symlinks=False)
         if [current.st_dev, current.st_ino] != expected[:2]:
             raise ValueError("scratch identity changed before deletion")
-        guard()
-        from task_retention_scratch import remove_at
-        return remove_at(fd, scratch.name, current.st_dev,
-                         lambda relatives: guard(tuple(scratch / relative for relative in relatives)),
-                         retain_distributions=selective)
+        safety.remove_tree_at(fd, scratch.name, current.st_dev)
     finally:
         for fd in reversed(descriptors):
             os.close(fd)
@@ -260,8 +262,6 @@ def inspect(root, now, ledger, app_pid=None, parent_stream=None):
     rows, records = [], {}
     tasks = list(canonical_tasks(root))
     provenance = snapshot(root, tasks)
-    import task_retention_scheduled_worktrees as scheduled_worktrees
-    owned = scheduled_worktrees.inventory(root)
     for task in tasks:
         if cancelled(app_pid, parent_stream):
             rows.append({"task": None, "state": "cancelled", "reason": "workspace sweep cancelled during inspection"})
@@ -275,16 +275,6 @@ def inspect(root, now, ledger, app_pid=None, parent_stream=None):
                 raise ValueError("future resource admission timestamp or clock rollback")
             decision, record = plan_clock(checklist, metadata, revision, previous, now)
             row.update(decision)
-            if decision["state"] in ("eligible", "retained"):
-                delayed = decision["state"] == "eligible"
-                row.update(state="eligible", delayedEligible=delayed,
-                           stage="expiry" if delayed else "immediate-scratch")
-            if decision["state"] in ("eligible", "retained"):
-                paths = scheduled_worktrees.associated(root, task, metadata, owned)
-                row["worktreePaths"] = [str(path) for path in paths]
-                row["worktreeCount"] = len(paths)
-                if paths:
-                    record["worktreeScratchHold"] = True
             if record is not None:
                 records[key] = record
             reason = protected(task, metadata)
@@ -309,26 +299,24 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
     try:
         checklist, metadata, revision = read_task(root, task, now)
         decision, _ = plan_clock(checklist, metadata, revision, record, now)
-        if (decision.get("generation") != row.get("generation")
-                or decision["state"] not in ("eligible", "retained")
-                or (decision["state"] == "eligible") != row.get("delayedEligible")):
+        if decision.get("generation") != row.get("generation") or decision["state"] != "eligible":
             raise ValueError("terminal generation changed before deletion")
         reason = protected(task, metadata)
         if reason:
             raise ValueError(reason)
         scratch = task_scratch_path(task, root)
-        import task_retention_scheduled_worktrees as worktrees
-        resources = [Path(path) for path in row.get("worktreePaths", [])]
+        import task_retention_worktrees as worktrees
+        resources = worktrees.associated(root, task, metadata, scratch)
         if len(resources) > 64:
             raise ValueError("task worktree set exceeds bounded retention scope")
-        if resources and not decision["worktreeEligible"]:
-            row.update(state="retained", reason="24-hour worktree age hold: preserve scratch support evidence and source aliases")
+        proofs = [worktrees.inspect(root, task, resource, canonical_tasks(root)) for resource in resources]
+        safety = legacy_safety()
+        scratch_proof = scratch_preflight(root, scratch, safety) if scratch.exists() else None
+        if scratch_proof is None and not resources:
+            row.update(state="retained", reason="task resources already absent")
             return
-        paths = [scratch, *resources]
-        for resource in resources:
-            if not os.path.lexists(resource):
-                continue  # A prior supported removal is idempotent.
-            proof = worktrees.inspect(root, task, resource, canonical_tasks(root))
+        paths = [scratch, *(resource["path"] for resource in resources)]
+        for resource, proof in zip(resources, proofs):
             reason = live_use(root, task, paths, app_pid)
             if reason:
                 raise ValueError(reason)
@@ -337,34 +325,15 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
             if read_task(root, task, now) != (checklist, metadata, revision) or protected(task, metadata):
                 raise ValueError("task state changed before worktree removal")
             mutation_started = True
-            ledger["reports"] = (ledger["reports"] + [{"at": iso(now), "task": row["task"], "state": "started", "resource": str(resource)[:512]}])[-REPORT_LIMIT:]
+            ledger["reports"] = (ledger["reports"] + [{"at": iso(now), "task": row["task"], "state": "started", "resource": str(resource["path"])[:512]}])[-REPORT_LIMIT:]
             persist(fd, ledger)
             verify_admission(root, root_fd)
             verify_maintenance(root, fd)
-            def worktree_guard():
-                verify_admission(root, root_fd)
-                verify_maintenance(root, fd)
-                if cancelled(app_pid, parent_stream):
-                    raise ValueError("workspace sweep cancelled before worktree removal")
-                if read_task(root, task, now) != (checklist, metadata, revision) or protected(task, metadata):
-                    raise ValueError("task state changed before worktree removal")
-                reason = live_use(root, task, paths, app_pid)
-                if reason:
-                    raise ValueError(reason)
-
-            worktrees.remove(root, task, resource, proof, canonical_tasks(root), guard=worktree_guard)
+            worktrees.remove(root, task, resource, proof, canonical_tasks(root))
             row["removedWorktreeCount"] = row.get("removedWorktreeCount", 0) + 1
-            row["removedWorktrees"] = (row.get("removedWorktrees", []) + [str(resource)[:512]])[-16:]
+            row["removedWorktrees"] = (row.get("removedWorktrees", []) + [str(resource["path"])[:512]])[-16:]
             ledger["reports"] = (ledger["reports"] + [{"at": iso(now), **row}])[-REPORT_LIMIT:]
             persist(fd, ledger)
-        if record.get("worktreeScratchHold") and not row["delayedEligible"]:
-            row.update(state="retained", reason="worktree-associated scratch retains its seven-day support-evidence hold")
-            return
-        safety = legacy_safety()
-        scratch_proof = scratch_preflight(root, scratch, safety) if scratch.exists() else None
-        if scratch_proof is None and not row.get("removedWorktreeCount"):
-            row.update(state="retained", reason="task resources already absent")
-            return
         if scratch_proof is not None:
             reason = live_use(root, task, paths, app_pid)
             if reason:
@@ -373,44 +342,13 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
                 raise ValueError("workspace sweep cancelled before scratch deletion")
             if read_task(root, task, now) != (checklist, metadata, revision) or protected(task, metadata):
                 raise ValueError("task state changed before scratch deletion")
-            def guard(own_pins=()):
-                verify_admission(root, root_fd)
-                verify_maintenance(root, fd)
-                no_symlink_components(scratch, root)
-                if [path_identity(path) for path in (root, root / "tmp", scratch.parent)] != scratch_proof[1]:
-                    raise ValueError("scratch ancestors changed during deletion")
-                if cancelled(app_pid, parent_stream):
-                    raise ValueError("workspace sweep cancelled during scratch deletion")
-                if read_task(root, task, now) != (checklist, metadata, revision) or protected(task, metadata):
-                    raise ValueError("task state changed during scratch deletion")
-                reason = live_use(root, task, paths, app_pid, own_pins)
-                if reason:
-                    raise ValueError(reason)
-                if command(["git", "-C", str(root), "ls-files", "--", str(scratch.relative_to(root))]).strip():
-                    raise ValueError("new tracked scratch content is protected")
-
-            # Classify before journaling a destructive attempt so malformed
-            # provenance is a safety skip, not a claimed deletion failure.
-            if not row["delayedEligible"]:
-                from task_retention_scratch import declared_outputs, select as select_scratch
-                check_fd = os.open(scratch, DIRECTORY_FLAGS)
-                try:
-                    declared, _ = declared_outputs(check_fd)
-                    select_scratch(check_fd, scratch_proof[0][0], declared)
-                finally:
-                    os.close(check_fd)
             mutation_started = True
             ledger["reports"] = (ledger["reports"] + [{"at": iso(now), "task": row["task"], "state": "started", "resource": str(scratch)[:512]}])[-REPORT_LIMIT:]
             persist(fd, ledger)
-            row.update(remove_scratch(root, scratch, *scratch_proof, safety,
-                                      selective=not row["delayedEligible"], guard=guard))
-        if row.get("cleanupDeferred"):
-            row.update(state="retained", reason="scratch cleanup slice complete; remaining entries deferred to a later sweep")
-        elif row.get("retainedDistributionEntries"):
-            row.update(state="retained", reason="ordinary scratch cleaned; distributions retained until eligibleAt")
-        else:
-            row.update(state="deleted", reason="expired quiescent task resources removed" if row["delayedEligible"]
-                       else "ordinary terminal-task scratch removed immediately")
+            verify_admission(root, root_fd)
+            verify_maintenance(root, fd)
+            remove_scratch(root, scratch, *scratch_proof, safety)
+        row.update(state="deleted", reason="expired quiescent task resources removed")
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         row.update(state="failed" if mutation_started else "skipped", reason=str(exc)[:500])
     ledger["reports"] = (ledger["reports"] + [{"at": iso(now), **row}])[-REPORT_LIMIT:]
@@ -427,8 +365,9 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                 rows, _ = inspect(root, now, read_ledger(root))
                 return report(root, rows, now, False)
         with maintenance(root) as fd:
-            # Observation is not deletion authority. Persist it even while a
-            # session/legacy participant prevents destructive admission.
+            conflict = participant_conflict(app_pid, root)
+            if conflict:
+                return report(root, [{"task": None, "state": "skipped", "reason": conflict}], now, True)
             # Single-flight remains held, but planning does not exclude Pi/writers.
             with admission(root):
                 ledger = read_ledger(root)
@@ -440,14 +379,11 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
             ledger["tasks"].update(records)
             if len(ledger["tasks"]) > 100000:
                 raise ValueError("retention ledger exceeds safety bound; preserve resources")
-            with admission(root):
+            with admission(root, exclusive=True):
                 verify_maintenance(root, fd)
+                from task_retention_processes import retire_quiescent
+                retire_quiescent(root, fd, command, app_pid)
                 persist(fd, ledger)
-            for row in rows:
-                if row["state"] == "eligible":
-                    conflict = participant_conflict(app_pid, root, root / row["task"])
-                    if conflict:
-                        row.update(state="skipped", reason=conflict)
             for row in rows:
                 if cancelled(app_pid, parent_stream):
                     row.update(state="cancelled", reason="workspace sweep cancelled before next mutation")
@@ -457,20 +393,13 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                 try:
                     with admission(root, exclusive=True) as root_fd:
                         verify_maintenance(root, fd)
-                        from task_retention_processes import retire_quiescent
-                        retire_quiescent(root, fd, command, app_pid)
                         apply_candidate(root, root_fd, fd, ledger, row, records.get(row["task"]),
                                         now, app_pid, parent_stream)
                 except AdmissionBusy as exc:
                     row.update(state="skipped", reason=str(exc))
-                if row.get("cleanupDeferred"):
-                    # End this invocation, not just this candidate. Immediate
-                    # reacquisition across slices/tasks can starve interactive
-                    # admission just as surely as one unbounded deletion.
-                    break
-            result = report(root, rows, now, True, observation_persisted=True)
+            result = report(root, rows, now, True)
             try:
-                with admission(root):
+                with admission(root, exclusive=True):
                     verify_maintenance(root, fd)
                     ledger["lastSweep"] = result
                     persist(fd, ledger)
@@ -481,14 +410,9 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
         return report(root, [{"task": None, "state": "skipped", "reason": str(exc)}], now, apply)
 
 
-def report(root, rows, now, applied, *, observation_persisted=False):
+def report(root, rows, now, applied):
     states = ("deleted", "skipped", "failed", "cancelled", "eligible", "retained", "nonterminal")
-    deadlines = [instant(row["worktreeEligibleAt"]) for row in rows
-                 if row.get("worktreeCount") and row.get("worktreeEligibleAt")
-                 and instant(row["worktreeEligibleAt"]) > now]
     return {"schemaVersion": 1, "workspace": str(root), "at": iso(now), "applied": applied,
-            "nextWorktreeSweepAt": iso(min(deadlines)) if deadlines else None,
-            "observationPersisted": observation_persisted,
             "counts": {state: sum(row["state"] == state for row in rows) for state in states},
             "items": rows[-REPORT_LIMIT:], "omitted": max(0, len(rows) - REPORT_LIMIT),
-            "eligibility": "stage-only; apply always repeats ownership and live-use checks"}
+            "eligibility": "age-only; apply always repeats ownership and live-use checks"}

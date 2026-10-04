@@ -24,7 +24,7 @@ impl StartEvidence for NativeStart<'_> {
         crate::task_successor::revoke(self.workspace, target).map(|_| ())
     }
     fn task_metadata(&self, target: &str) -> Result<Value, String> {
-        super::read_metadata(&Path::new(target).join("kanban.json"))
+        super::read(&Path::new(target).join("kanban.json"))
     }
     fn verify_ready(&self, target: &str) -> Result<(), String> {
         crate::app_operations::call(

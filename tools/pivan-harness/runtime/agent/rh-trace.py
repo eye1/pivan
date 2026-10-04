@@ -150,8 +150,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"pivan-harness trace: {exc}", file=sys.stderr)
         return 1
 
-    first_line = entry.splitlines()[0]
-    heading = first_line[4:] if first_line.startswith("### ") else first_line
+    heading = entry.splitlines()[0].removeprefix("### ")
     print(f"appended trace entry: {args.trace_path} ({heading})")
     return 0
 

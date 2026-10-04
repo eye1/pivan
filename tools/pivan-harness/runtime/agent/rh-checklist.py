@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """
-rh-checklist.py — read-only verification and explicit execution checkpoints.
+rh-checklist.py verify — strict format enforcer for checklist.md.
 
-Running Kanban agents use checklist update with a scratch candidate and phase.
-Non-Kanban/direct edits remain inspectable with the non-mutating command:
+LLMs freely edit checklist.md. After every edit, run:
     pivan-harness checklist verify <path>
 
 Exit 0 = valid. Exit 1 = violation(s) printed to stderr.
@@ -320,9 +319,6 @@ def _verify_content(content: str, path: Path) -> list[str]:
 
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] == "update":
-        from checklist_checkpoint import main as update_main
-        sys.exit(update_main(sys.argv[2:]))
     if len(sys.argv) != 3 or sys.argv[1] != "verify":
         print("Usage: pivan-harness checklist verify <path>", file=sys.stderr)
         sys.exit(1)

@@ -21,19 +21,7 @@ const taskStartGuidance = [
 ].join("\n");
 
 const localValidationGuidance =
-  "- Before expensive local validation, use focused iteration and relevant disposable smoke rehearsal to expose source or smoke-driver repairs early; never rehearse against the live operator workspace. Diagnose an early smoke failure under existing recovery rules before starting a supposedly final pass. Stabilize source and smoke drivers, save the exact pre-sync origin/main SHA, fetch and merge current origin/main, then choose the synchronized validation route. For Pivan's supported reviewed selector use python3 scripts/local_ci_targeted.py --plan --sync-from <saved-base-sha>, then the exact /bin/bash scripts/local-full-ci.sh --targeted-final --sync-from <saved-base-sha> final-validation argv only when eligible; follow docs/targeted-local-ci.md. Unknown owners/refused selections require the stronger final profile; arbitrary focused argv never qualifies this route. Eligible ordinary narrow source/docs changes may use targeted local commands plus a task-linked hosted CI PR as the heavy parallel guardrail when changed files are clear, targeted commands cover the touched behavior, smoke/release-note duties are separate, and no macOS-only, release/signing/package/build/workflow/dependency/local-CI-runner/toolchain, mixed/unknown, missing hosted-CI registration, failed-check, selected HITL, or explicit task/epic gate applies. Local-full-required cases still run the required affected-domain/full profile on that synchronized head; use a sufficiently long outer tool deadline (3600 seconds for Pivan full CI), never a 120-second caller limit or test-timeout padding. Run final applicable smoke on the synchronized delivered source before publication; rehearsal never replaces that gate. A final smoke failure still blocks delivery; source repairs require fresh applicable validation and smoke. Integration changes, changed validation inputs, failed/interrupted checks and saved native requirements still require applicable fresh evidence. Avoid pre-sync final runs and repeating successful validation on unchanged content. Unchanged HEAD alone is insufficient: account for dirty/untracked content, environment and validation requirements; never substitute prose for missing native receipts or explicit rerun requirements. No result cache or exactly-one-run promise is introduced. Targeted local success is not a false green for hosted CI or local-full-required exclusions: pending/unavailable hosted checks remain pending async hygiene, known hosted/local failures block delivery, and absent task-linked hosted coverage is a blocker for the targeted route. Before validation, read the repository's synchronized validation routing matrix; after failure/interruption retain argv/repo/head/profile and original logs, then read its isolated focused-check/recovery section and rh-task → Bounded local validation recovery before any corrective attempt. The agent owns bounded repair judgment from actual logs and records concise rationale in normal task state: a credible finite next step, bounded impact and correct coverage, never a retry-permission ledger, failure-set elimination rule or checker verdict. Those owners retain advisory reassessment, explicit/legacy hard limits, truthful failed/incomplete history, no-progress escalation, finite deadlines and supported resource controls. Use existing task-evidence for command outcomes and task-delivery for publication/merge/close gates; neither grants native launch authority. Never skip/quarantine tests, weaken assertions, change expected output merely to pass or pad test timeouts. Failed local validation blocks delivery, not authorized bounded diagnosis/repair. Interrupted checks are incomplete. Deterministic source-unrelated environment exceptions need explicit operator approval and structured failed-final/focused/tool-selection evidence; report excepted/waived, never passed. Saved gates and narrower task restrictions remain binding. Missing required references or compatibility blocks the dependent action; never invent authority or patch installed runtime.";
-
-const explicitPhaseGuidance =
-  "- Task-state updates: read rh-task → Current execution contract and docs/task-state.md before writing; use only a verified compatible bundle. For routine completion, next-action or intended phase changes use pivan-harness task-state update <task-path> --complete <exact-item-text> [--section <exact-heading>] or --next-action <text> or --phase <phase> [--condition <condition>]. Routine bookkeeping needs no caller token/candidate, evidence or redundant phase. Explicitly declare/reaffirm the phase only when intended; phase declarations require --evidence and non-working conditions require --reason. Exact targets/field preconditions refuse ambiguity or real conflicts; safe exact-bound interrupted saves recover internally, never overwrite newer facts. Guarded arbitrary edits retain pivan-harness task-state read and pivan-harness task-state checkpoint with --expected <token> and a task-scratch candidate; reread/rebuild on conflicts. Updates change no worker identity/outcome, evidence, gates or launch authority. Stop/Pause permits observational non-working declarations only, never item completion. Missing update capability retains installed-compatible checkpoint guidance; no live migration, installed-runtime patch or duplicate worker.";
-
-const historicalProfileGuidance =
-  "- Historical schema/journal artifacts are read-only in this bundle, not a second executable workflow. Do not migrate or patch an actually in-flight older worker: its installed profile and saved gates remain binding. Fresh work requires the coordinated schema-v3 journal2 bundle. Missing compatibility is a limitation, never permission to invent evidence, consent or a duplicate worker. See docs/task-delivery.md.";
-
-const durableEvidenceGuidance =
-  "- Coordinated schema-v3 journal2 evidence is script-owned: read rh-task → Current execution contract and docs/task-recovery.md#durable-script-owned-evidence--explicit-schema-v3-journal2 before recording. Use pivan-harness task-evidence record with exact argv/revision/logPath/outcome (worker-report, never native proof), or task-evidence run for helper-execution. Final-validation and smoke are distinct per repository; focused green cannot replace either. Source/input changes and failures require fresh applicable evidence; legitimate Resume/session replacement alone never requires rerunning historical applicable checks. Retained journal1 codecs preserve history but cannot execute checks or authorize delivery. Recording grants no launch/merge/close consent.";
-
-const sourceWorktreeRetentionGuidance =
-  "- For source-changing tasks with recorded source/local-validation evidence, keep the recorded source worktree and the task-scratch `source-worktrees/<repo>` alias present until `pivan-harness kanban-terminal-state` and `pivan-harness task-finalize` have consumed local delivery evidence. Do not delete, remove, or rewrite the recorded source worktree/alias before terminal verifier/finalizer succeeds; if a gate remains, preserve the source evidence or record a concrete keep reason. After finalizer success, clean up the source worktree/branch through approved helpers and record cleanup truth. This retention rule applies only to recorded source repositories/local evidence, not genuinely no-source tasks; repository docs changes with recorded evidence still retain it.";
+  "- For final local CI, finish implementation/focused iteration, fetch and merge current origin/main, then run the required final profile on that synchronized head. Avoid pre-sync final runs and repeating successful validation on unchanged content. After failure/interruption, retain command/head and original logs; diagnose with bounded output and the repo-supported isolated focused path. Without overriding explicit gates, one same-content retry is allowed only for an evidence-backed transient timing/infrastructure condition; record diagnosis, retry count and result. Repair deterministic assertion/build/config failures; stop for repeated, ambiguous or safety-sensitive failures. Focused success and stack dumps never waive a complete required final-profile pass on the final head.";
 
 function buildPivanTaskBacklinkBlock(task: TaskSummary) {
   const checklistPath = `${task.path}/checklist.md`;
@@ -63,30 +51,23 @@ function buildDispatcherPromptContext({
     'scripts/pr_smoke_assets.sh --task <TNNNN> --label "<scenario>" --screenshot <path>';
   const terminalVerifierCommand =
     "pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <file>]";
-  const currentProfile = metadata?.schemaVersion === 3 && metadata.localValidation?.version === 2;
   const executionNotesBlock = [
     taskStartGuidance,
     "- Execute the next unfinished checklist/plan work directly; do not ask the operator unless a real blocker/gate occurs.",
-    "- Treat planning and analysis as implicit prerequisites of ticket creation, not separate Kanban lanes. Understand the execution packet's scope before editing; read plan.md for referenced rationale/constraints or spec-absent legacy/exempt tasks. Explicit existing packet prerequisites remain binding.",
+    "- Treat planning and analysis as implicit prerequisites of ticket creation, not separate Kanban lanes; still read plan.md and understand the task scope before editing.",
     "- Keep validation, CI, and log output bounded: for chatty commands, save full output under workspace-root tmp/<epic-id>/<task-id>/ and print only the command result, artifact path, and bounded excerpt.",
     localValidationGuidance,
-    "- Do not run sleep/watch/repeated GitHub polling loops solely to wait for hosted remote CI completion after local validation/smoke is recorded, PR state is known, and registered task-linked remote CI is or will be handled by Pivan asynchronous hygiene. Forbidden examples include loops that repeatedly run `gh pr view`, `gh pr checks`, or query `statusCheckRollup` with `sleep` solely to wait for hosted checks.",
-    "- Local CI/build is the default Pivan task-flow gate; hosted CI is asynchronous runner input unless structured task/epic policy explicitly opts into hosted-CI gating. Pending or unavailable hosted checks alone are app/runner-owned async hygiene; attempt any allowed ordinary checked merge, but if GitHub branch protection refuses the merge solely because required hosted checks are pending, transition to runner-merge-pending with concrete protection evidence and do not spin a Pi wait loop or claim success from pending/unavailable checks.",
-    "- Use bounded one-shot GitHub metadata checks only when needed for PR creation/update, merge-safety evaluation, failed-check triage, or terminal verifier/finalizer evidence; known failed required checks/guardrails, open/unmerged PRs after allowed merge attempts/refusals, selected HITL gates, review/conflict/protection gates, failed local validation/smoke at delivery, missing credentials/network, deploy/release gates, unclear scope, and unregistered pending evidence remain stops. Authorized bounded local diagnosis/repair above may continue before delivery.",
+    "- Do not run sleep/watch/repeated GitHub polling loops solely to wait for hosted remote CI completion after local validation/smoke is recorded, PR state is known, and registered task-linked remote CI is or will be handled by Pivan asynchronous hygiene.",
+    "- Local CI/build is the default Pivan task-flow gate; hosted CI is asynchronous runner input unless structured task/epic policy explicitly opts into hosted-CI gating. Pending or unavailable hosted checks alone are app/runner-owned async hygiene; attempt any allowed ordinary checked merge, but if GitHub branch protection refuses the merge, transition to runner-merge-pending with concrete protection evidence and do not spin a Pi wait loop.",
+    "- Use bounded one-shot GitHub metadata checks only when needed for PR creation/update, merge-safety evaluation, failed-check triage, or terminal verifier/finalizer evidence; known failed required checks, open/unmerged PRs after allowed merge attempts/refusals, selected HITL gates, protection/review/conflict gates, failed local validation/smoke, missing credentials/network, and unregistered pending evidence remain stops.",
     "- Preserve hard task/epic policy gates even when this run contract allows end-to-end execution.",
     "- Pi RPC Bash tool calls receive reusable Pivan shell context. Prefer quoted expansions such as `${PIVAN_TASK_PATH}`, `${PIVAN_EPIC_PATH}`, `${PIVAN_REPOSITORIES_ROOT}`, and `${PIVAN_WORKTREE_ROOT}` when they are set; do not repeatedly re-declare task_path/repo/worktree shell-local variables. After source setup, one-repo tasks may use `${PIVAN_SOURCE_WORKTREE}` plus `${PIVAN_SOURCE_REPO}`; when default source variables are unset, choose explicitly from indexed `${PIVAN_SOURCE_REPO_<N>_*}` variables and state the repo per command. Unknown task/repo facts are intentionally unset rather than guessed.",
     `- For source changes, prefer one-command source setup before source edits: ${sourceSetupCommand}. It resolves the active epic source repo, delegates Git worktree lifecycle to task-worktree, records repository metadata, creates root task-scratch source aliases, and prints the next git -C command. Use --repo <name> when the epic has multiple or ambiguous repositories; later Bash calls should prefer $PIVAN_SOURCE_WORKTREE when set or indexed PIVAN_SOURCE_REPO_<N>_WORKTREE variables for multi-repo tasks.`,
     `- For Pivan PR creation, prefer the shared harness helper after committing reviewed source changes: ${prHelperCommand}.`,
     `- When automatic visual smoke captured screenshots, run the PR asset helper from the source worktree before terminalization: ${smokeAssetHelperCommand}.`,
     "- After each meaningful change or discovery, update trace.md/checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled.",
-    currentProfile ? explicitPhaseGuidance : historicalProfileGuidance,
-    currentProfile ? durableEvidenceGuidance : historicalProfileGuidance,
-    "- Publication, merge and close use one structured action assessment: pivan-harness task-delivery assess <task-path> --action publication|merge|close [--pr-json <scratch-file>]. Record release-note and inspected visual/nonvisual decisions with task-delivery record --facts-file, bound to exact source revision. Declarations are not check authentication or consent. Physical worker outcomes and narrative cannot replace applicable source/local/CI/PR facts.",
-    sourceWorktreeRetentionGuidance,
-    `- For lifecycle stops/settlement after terminal verification, use:\n${transitionCommand}`,
-    currentProfile
-      ? "- When work and delivery gates are satisfied, task-finalize --close-authorized assesses and persists durable Done/Complete directly; never pre-mark Done, declare a succeeded worker or manufacture a close-ready tuple. Native notification/acceptance is separate: closed plus pending/unavailable acknowledgment is not a failed or reopened task. Repeated close reads the receipt without repeating effects; successor launch still requires original native approval and at-most-once settlement. task-continue is only explicit same-worker operator resolution, never required merely because a local check failed."
-      : historicalProfileGuidance,
+    `- For phase/lane moves, prefer:\n${transitionCommand}`,
+    "- The close-ready pre-final Kanban shape is Review/PR + Done evidence pending with scheduler runState succeeded; do not pre-mark checklist Done/100 or Kanban Done/Complete because pivan-harness task-finalize owns those terminal mutations.",
   ].join("\n");
   return {
     taskId: task.id,
@@ -122,4 +103,108 @@ export async function renderWorkspaceSingleCardDispatcherPrompt(input: {
   const values = buildDispatcherPromptContext(input);
   const keys = Object.keys(values);
   return renderWorkspacePromptTemplate({ ...template, content }, keys, keys, values);
+}
+
+export function renderSingleCardDispatcherPrompt({
+  task,
+  metadata,
+  runId,
+  hitlGates = DEFAULT_HITL_GATES,
+}: {
+  task: TaskSummary;
+  metadata: KanbanMetadata | null | undefined;
+  runId: string;
+  hitlGates?: Partial<KanbanStartHitlGates> | null;
+}) {
+  const policySummary = formatPolicyExceptions(metadata);
+  const selectedHitlGates = normalizeKanbanStartHitlGates(hitlGates);
+  const hitlGateSummary = formatHitlGateSummary(selectedHitlGates);
+  const taskStatePath = task.path;
+  const transitionCommand =
+    'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan}/scripts/kanban_session_transition.py" <task-path> --phase implementation|qa|review-pr|runner-merge-pending|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
+  const sourceSetupCommand = `pivan-harness task-source-setup ${task.path}`;
+  const prHelperCommand = `pivan-harness task-pr --repo <source-worktree> --task ${task.path} --title "<task title>" --body-file <pr-body.md>`;
+  const smokeAssetHelperCommand =
+    'scripts/pr_smoke_assets.sh --task <TNNNN> --label "<scenario>" --screenshot <path>';
+  const terminalVerifierCommand =
+    "pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <file>]";
+
+  return `You are the single Pivan Kanban task-run session for ${task.id} ${task.slug}. Follow AGENTS.md and the canonical Pivan task workflow. Do not invent a separate Kanban workflow, phase plan, or handoff theater; execute the existing checklist/plan end-to-end in this one visible Pi RPC session when policy allows, and stop only for real blockers/gates.
+
+Task: ${task.id} ${task.slug}
+Task path: ${task.path}
+Task-state path: ${taskStatePath}
+Run ID: ${runId}
+Lane: ${formatKanbanLane(metadata?.currentLane)}
+Session model: one Pi RPC session for this task
+
+Policy summary:
+${policySummary}
+
+Run contract:
+- Launch style: Kanban dispatcher-managed one-session run. Execution semantics still come from this run contract plus task/epic/repo policy, not from a separate Kanban workflow.
+- Required fields: autonomy level, selected HITL gates, forbidden actions, evidence requirements, terminalization rules.
+- No selected HITL gates means execute end-to-end when policy allows and stop only for real blockers/gates, including an ordinary checked PR merge and its configured push-triggered CI/CD when safe-auto-merge and task/repo conditions are satisfied.
+
+HITL gate selection:
+${hitlGateSummary}
+
+Read first — prompt-specific task-execution prereads:
+1. AGENTS.md
+2. ${taskStatePath}/checklist.md
+3. ${taskStatePath}/plan.md
+4. ${taskStatePath}/trace.md
+5. ${taskStatePath}/kanban.json
+6. .agents/skills/rh-task/SKILL.md
+7. .agents/skills/rh-task/task-state.md
+
+These canonical task files are the task truth. Kanban is only operational state and must stay aligned with reality. For repository docs, follow the active epic repos.md and repository entry router: read compact core plus behavior-triggered sections and verified source/test owners. Use bounded read-tool ranges for named headings; anchors do not automatically limit reads. Expand cross-cutting/uncertain scope conservatively. Preserve baseline skills, safety triggers and explicit existing task reads; investigate code/doc disagreements rather than dropping policy. Read helper refs such as .agents/skills/rh-task/task-lifecycle.md, .agents/skills/rh-gh-git/SKILL.md, or other skills only when that lifecycle, git/PR, close, or specialized subflow is invoked.
+
+If this run will code or refactor, explicitly read .agents/skills/clean-code/SKILL.md with the read tool before the first implementation edit. A genuinely docs-only, research-only, or bounded mechanical run does not require this read unless its scope grows into coding/refactoring.
+
+Run-contract execution notes:
+${taskStartGuidance}
+- Execute the next unfinished checklist/plan work directly; do not ask the operator unless a real blocker/gate occurs.
+- Treat planning and analysis as implicit prerequisites of ticket creation, not separate Kanban lanes; still read plan.md and understand the task scope before editing.
+- Keep validation, CI, and log output bounded: for chatty commands such as \`npm run ci:local-full\`, GitHub Actions log/check metadata, \`gh run view --log-failed\`, broad logs, and broad searches, save the full output under workspace-root \`tmp/<epic-id>/<task-id>/\`, then print only the command result, artifact path, and a bounded excerpt (normally no more than about 80 lines and 220 columns unless a full dump is intentionally required and justified).
+${localValidationGuidance}
+- Do not run \`sleep\`, \`gh pr checks --watch\`, repeated \`gh pr view ... statusCheckRollup\`, or similar wait/poll loops solely to wait for hosted remote CI completion after local validation/smoke is recorded, PR state is known, and registered task-linked remote CI is or will be handled by Pivan asynchronous hygiene.
+- Local CI/build is the default Pivan task-flow gate; hosted CI is asynchronous runner input unless structured task/epic policy explicitly opts into hosted-CI gating. Pending or unavailable hosted checks alone are app/runner-owned async hygiene; attempt any allowed ordinary checked merge, but if GitHub branch protection refuses the merge, transition to runner-merge-pending with concrete protection evidence and do not spin a Pi wait loop.
+- Use bounded one-shot GitHub metadata checks only when needed for PR creation/update, merge-safety evaluation, failed-check triage, or terminal verifier/finalizer evidence; save failed-run logs to artifacts with bounded excerpts when diagnosis is needed.
+- Selected HITL gates are authoritative: Review/PR approval stops before merge; deploy/release approval stops before a deployment-triggering merge or deploy/release action. With neither applicable gate selected, do not invent an operator approval stop for an ordinary checked merge and its configured push-triggered CI/CD.
+- Preserve hard task/epic policy gates even when this run contract allows end-to-end execution; for example, E0006 proposed/unapproved harness-improvement tasks cannot execute until approved. Explicit no-deploy policy, manual production operations, fleet rollout/reprovision, known failed required checks, open/unmerged PRs, selected HITL gates, protection/review/conflict gates, failed local validation/smoke, unregistered pending evidence, unsafe branch state, missing credentials/network, direct push, and bypass requests still stop truthfully.
+- Pi RPC Bash tool calls receive reusable Pivan shell context. Prefer quoted expansions such as \`\${PIVAN_TASK_PATH}\`, \`\${PIVAN_EPIC_PATH}\`, \`\${PIVAN_REPOSITORIES_ROOT}\`, and \`\${PIVAN_WORKTREE_ROOT}\` when they are set; do not repeatedly re-declare task_path/repo/worktree shell-local variables. After source setup, one-repo tasks may use \`\${PIVAN_SOURCE_WORKTREE}\` plus \`\${PIVAN_SOURCE_REPO}\`; when default source variables are unset, choose explicitly from indexed \`\${PIVAN_SOURCE_REPO_<N>_*}\` variables and state the repo per command. Unknown task/repo facts are intentionally unset rather than guessed.
+- For source changes, follow the active task/epic branch, PR, validation, smoke, and release-note policy. Prefer one-command source setup before source edits: ${sourceSetupCommand}. It resolves the active epic source repo, delegates Git worktree lifecycle to task-worktree, records repository metadata, creates root task-scratch source aliases, and prints the next git -C command. Use --repo <name> when the epic has multiple or ambiguous repositories; later Bash calls should prefer \`$PIVAN_SOURCE_WORKTREE\` when set or indexed \`PIVAN_SOURCE_REPO_<N>_WORKTREE\` variables for multi-repo tasks.
+- For workspace-repo (\`pivan-workspace\`) source changes, create/use the app-owned canonical worktree with \`pivan-harness task-worktree --repo pivan-workspace --branch <branch> --base origin/main\` before source edits. Keep the primary workspace checkout on \`main\`; do not run \`git checkout -b\` or \`git switch -c\` there. If the primary contains only classified operational/task-state dirt, the explicit \`--allow-dirty-primary\` option may be used; unexplained dirt or an off-main primary remains a stop.
+- For Pivan PR creation, prefer the shared harness helper after committing reviewed source changes: ${prHelperCommand}. It must create/update without gh pr create --json, then query metadata with gh pr view --json.
+- For E0007 GUI source changes, include the required dev-app smoke. When the changed behavior has a visual surface, record a valid screenshot path; repeated screenshot failures are not completion evidence unless there is an explicit operator-approved blocker/fallback with helper diagnostics.
+- Visual-smoke evidence is incomplete until the agent inspects/reads the captured screenshot/PNG and records a concise visual analysis in task state and the PR/terminal handoff: what visible UI state the screenshot shows, which changed behavior or adjacent surface it verifies, and why it passes or fails. A screenshot path, local file, or PR asset link alone is incomplete evidence; non-visual/docs-only tasks may record 'Screenshot: not applicable — <reason>' plus stronger textual evidence, and capture failures still require helper diagnostics plus an explicit accepted fallback/blocker.
+- When automatic visual smoke captured screenshots, run the PR asset helper from the source worktree before terminalization: ${smokeAssetHelperCommand}. Commit the generated .github/pr-assets/<task-id>/ files and include the printed durable GitHub file-link Markdown in the PR body/comment. The primary screenshot evidence contract is an authenticated github.com/.../blob/main/.github/pr-assets/... link that survives feature-branch cleanup in this private repo; public/raw inline image rendering is not required. Do not use generic local-only/no-upload-target fallback text when a source branch exists and the helper can run; fallback requires helper diagnostics, unavailable PR/source-branch context, no captured screenshot, non-visual scope, explicit operator-approved fallback, or a verified technical limitation plus artifact paths.
+- After each meaningful change or discovery, update trace.md/checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled.
+- Keep kanban.json current with run state, lane/substate, linked session, next action, evidence, PR metadata, and blockers. Use only canonical schema-v1 repository records: \`name\`, \`baseBranch\`, \`featureBranch\`, \`deployTarget\`, and \`pullRequests[]\` with \`number\`, \`url\`, \`state\`, string/null \`ci\`, and \`taskLink\`. Put worktree paths, filesystem paths, base/head refs or SHAs, rich CI/check objects, helper logs, and screenshots in trace/checklist/PR evidence rather than ad-hoc \`kanban.json\` fields; active local Check may warn on bounded in-flight metadata, but terminal validation remains strict. For phase/lane moves, prefer:
+${transitionCommand}
+- The close-ready pre-final Kanban shape is Review/PR + Done evidence pending with scheduler runState succeeded; do not pre-mark checklist Done/100 or Kanban Done/Complete because pivan-harness task-finalize owns those terminal mutations.
+- After opening/updating a task PR, promptly transition to Review/PR and populate PR metadata; Review/PR lane movement is not itself a human gate. Use \`needs-operator\` only when a selected HITL gate, terminal verifier result, failure, or policy block requires operator intervention; do not leave an open PR in Implementation except transiently within the same tool batch.
+- Use QA when validation/smoke is the durable current state, a selected QA/manual-smoke gate exists, or validation/smoke fails and needs visible routing. Do not add artificial QA churn for instantaneous local validation with no durable wait, gate, or failure.
+- When opening or updating the task PR, include this backlink section so GitHub → task navigation is reliable:
+
+${buildPivanTaskBacklinkBlock(task)}
+
+Final operator-facing response:
+- End the session with a \`Terminal handoff\` section; this is the operator's fast task-close summary, not a replacement for canonical task-state updates.
+- The first content line under \`Terminal handoff\` must be \`PR: <url>\` when a PR exists. Do not bury the PR URL inside prose, bullets, validation text, or GitHub metadata when a PR exists.
+- If no PR applies, the first content line must be \`PR: N/A — <reason>\` with a concrete reason such as \`docs/audit-only task\`, \`local-only investigation\`, or \`blocked before source changes\`.
+- Include these fields in the terminal handoff: final task status/final state; repo/branch/base; commit SHA(s); validation commands/results; GitHub CI/check state; smoke evidence and screenshot/asset links or N/A rationale; release-note decision/fragment; terminal verifier result; PR merge state; worktree/branch cleanup state; final task/Kanban state; and the exact next action/gate.
+- Use truthful gated outcomes: PR open, Review/PR approval required, CI failed, validation/smoke failed, blocked, no-PR task, or merged/close-eligible as applicable. Do not claim Done while any preserved terminalization gate remains.
+
+Terminalization:
+- If this packet explicitly names an operator-authorized successor, register its final checklist step with pivan-harness task-successor <absolute-successor-path> before canonical finalization. Registered is not started: the app launches only after verified finalization and worker settlement. Do not infer successors from blockers, use creator-only task-ready, expose private channel context, or launch a worker yourself. Missing capability/consent requires truthful coordinated-upgrade/manual-recovery evidence; chain end has no successor.
+- Do not leave terminal states in Implementation and do not start another worker/session.
+- If a PR is open, first evaluate selected HITL gates and task/epic/repo safe-auto-merge policy; perform any allowed ordinary checked PR merge before terminal verifier close routing. An ordinary checked PR merge is not a protected-branch bypass/direct push.
+- Before any terminal Kanban state (Done, Done evidence pending, needs-operator, failed, or blocked), run the workspace terminal verifier and route by its printed RESULT:
+${terminalVerifierCommand}
+- RESULT close-eligible: run the normal close ceremony when no explicit human gate remains; if a human gate remains, set needs-operator with the exact gate. The close-ready pre-final Kanban shape is Review/PR + Done evidence pending; pivan-harness task-finalize owns checklist Done/100 and Kanban Done/Complete.
+- RESULT needs-operator, failed, or blocked: set kanban.json to the exact gate with evidence and next action.
+- RESULT safe-to-continue: continue unfinished LLM-owned work, or leave a non-terminal runner-owned Review/PR state such as Runner merge pending when all LLM-owned evidence is complete and deterministic runtime owns the remaining ordinary checked merge/finalization tail.
+- Never perform a manual deploy/release, fleet rollout/reprovision, or other production mutation outside explicit task scope. Never push directly to protected branches, bypass branch protection, or bypass failed checks/guardrails unless explicitly approved. An allowed ordinary checked PR merge and its repository-configured push-triggered CI/CD are not manual production operations or a protected-branch bypass.`;
 }

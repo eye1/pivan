@@ -27,6 +27,7 @@ export type KanbanSessionOperations = {
   readCurrentModel(sessionId: string): Promise<Model | null>;
   setModel(sessionId: string, model: Model): Promise<void>;
   setSessionName(sessionId: string, name: string): Promise<void>;
+  resumeSession(sessionId: string, path: string): Promise<void>;
   readSessionName(sessionId: string): Promise<string | null>;
 };
 type PreferenceResult = { applied: boolean; warning: string | null };
@@ -42,7 +43,7 @@ type PromptIdentity = { taskId: string; runId: string };
 export type KanbanRunCapabilities = {
   files: {
     read(path: string): Promise<string>;
-    write(path: string, content: string, expectedContent?: string): Promise<unknown>;
+    write(path: string, content: string): Promise<unknown>;
     create(parent: string, name: string, content: string): Promise<unknown>;
     scan(): Promise<{ epics: { tasks: KanbanTask[] }[] } | null>;
   };

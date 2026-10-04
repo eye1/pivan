@@ -1,4 +1,4 @@
-import type { ClipboardEventHandler, ReactNode, RefObject } from "react";
+import type { RefObject } from "react";
 import { isEpicTaskTemplateId } from "../domain/epicTaskTemplates";
 import type { GuidedCreateTaskTemplateId } from "../../../lib/guidedTaskCreation";
 import { GUIDED_CREATE_TASK_FRICTION_LOOKBACKS } from "../../../lib/guidedTaskCreation";
@@ -169,10 +169,7 @@ export function NewPiSessionCreateTaskFields({
   targetMode,
   createTaskEpicId,
   createTaskIdea,
-  roughIdeaOptional,
   createTaskIdeaRef,
-  onCreateTaskPaste,
-  imageDraft,
   starting,
   onCreateTaskCategoryChange,
   onFrictionLookbackSessionsChange,
@@ -189,10 +186,7 @@ export function NewPiSessionCreateTaskFields({
   targetMode: "existing" | "new";
   createTaskEpicId: string;
   createTaskIdea: string;
-  roughIdeaOptional: boolean;
   createTaskIdeaRef: RefObject<HTMLTextAreaElement | null>;
-  onCreateTaskPaste?: ClipboardEventHandler<HTMLTextAreaElement>;
-  imageDraft?: ReactNode;
   starting: boolean;
   onCreateTaskCategoryChange: (category: GuidedCreateTaskTemplateId) => void;
   onFrictionLookbackSessionsChange: (sessions: number) => void;
@@ -282,7 +276,7 @@ export function NewPiSessionCreateTaskFields({
 
       <div className="guided-create-task-rough-idea-field">
         <label className="modal-label" htmlFor="guided-task-idea">
-          Rough idea{roughIdeaOptional ? " (optional)" : ""}
+          Rough idea
         </label>
         <textarea
           id="guided-task-idea"
@@ -290,16 +284,10 @@ export function NewPiSessionCreateTaskFields({
           className="modal-textarea guided-create-task-idea"
           value={createTaskIdea}
           onChange={(event) => onCreateTaskIdeaChange(event.target.value)}
-          onPaste={onCreateTaskPaste}
-          placeholder={
-            roughIdeaOptional
-              ? "Add details, or leave blank to start from the template…"
-              : "Describe the task in your own words…"
-          }
+          placeholder="Describe the task in your own words…"
           rows={5}
           disabled={starting}
         />
-        {imageDraft}
       </div>
 
       {targetMode === "new" ? (

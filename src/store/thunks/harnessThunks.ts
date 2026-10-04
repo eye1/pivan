@@ -474,13 +474,10 @@ function artifactReadCapabilities(
 ): ArtifactReadCapabilities {
   return {
     session: (sessionId) => {
-      const state = getState() as RootState;
-      const session = state.sessions.byId[sessionId];
+      const session = (getState() as RootState).sessions.byId[sessionId];
       if (!session) return null;
       return {
         taskPath: session.taskPath,
-        rpcSessionId: state.harness.piRpcSessionIdByCockpitId[sessionId] ?? null,
-        registered: state.harness.piRpcSessionIds.includes(sessionId),
         artifacts: {
           checklistPath: session.cockpitChecklistPath,
           checklistContent: session.cockpitChecklistContent,

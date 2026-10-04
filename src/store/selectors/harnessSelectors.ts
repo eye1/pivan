@@ -6,22 +6,11 @@ import { editSourceFromDiffRecordSource } from "../../shared/diffRecords";
 export const selectLiveCockpitSessionId = (s: RootState) => s.harness.liveCockpitSessionId;
 
 export const selectActivePiRpcCockpitSessionIds = createSelector(
-  [
-    (s: RootState) => s.harness.piRpcSessionIds,
-    (s: RootState) => s.harness.sessionStatuses,
-    (s: RootState) => s.harness.piRpcSessionIdByCockpitId,
-    (s: RootState) => s.piRpc.sessions,
-  ],
-  (piRpcSessionIds, sessionStatuses, rpcByCockpit, sessions): number[] =>
-    piRpcSessionIds.filter((sessionId) => {
-      const rpc = rpcByCockpit[sessionId];
-      const transport = rpc ? sessions[rpc] : undefined;
-      // Activity is not liveness: a connected worker may have no tool events,
-      // or a failed check. Conversely old activity cannot revive a disconnect.
-      return transport
-        ? transport.isConnected || transport.status === "connecting"
-        : Object.prototype.hasOwnProperty.call(sessionStatuses, sessionId);
-    }),
+  [(s: RootState) => s.harness.piRpcSessionIds, (s: RootState) => s.harness.sessionStatuses],
+  (piRpcSessionIds, sessionStatuses): number[] =>
+    piRpcSessionIds.filter((sessionId) =>
+      Object.prototype.hasOwnProperty.call(sessionStatuses, sessionId),
+    ),
 );
 
 export const selectLivePiRpcSessionId = (s: RootState): string | null => {

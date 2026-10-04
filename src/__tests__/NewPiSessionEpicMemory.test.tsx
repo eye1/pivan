@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
 import { newSessionEpicChosen } from "../store/slices/uiPrefsSlice";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
-import { workspaceLoaded, summaryRefreshed } from "../features/workspace/state/workspaceSlice";
 import type { WorkspaceSummary } from "../types";
 import { createTestStore } from "./factories/store";
 import {
@@ -201,48 +200,20 @@ describe("New AI Session epic memory", () => {
     expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
   });
 
-  it.each([false, true])(
-    "permanently resets A → B → A while closed (B choice: %s)",
-    (chooseInB) => {
-      const { rerender, dialog, store } = setup();
-      act(() => store.dispatch(workspaceLoaded(workspaceA)));
-      chooseEpic("E0001 — first");
-      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-      act(() => store.dispatch(workspaceLoaded(workspaceB)));
-      expect(store.getState().uiPrefs.newSessionEpic).toBeNull();
-      expect(localStorage.getItem("pivan.new-session-epic")).toBeNull();
-      rerender(dialog(workspaceB));
-      expect(screen.getByLabelText("Epic")).toHaveValue("None");
-      switchMode("Epic assistant");
-      expect(screen.getByRole("button", { name: "Start epic assistant" })).toBeDisabled();
-      if (chooseInB) chooseEpic("E0002 — second");
-      rerender(<></>);
-      act(() => store.dispatch(workspaceLoaded(workspaceA)));
-      rerender(dialog(workspaceA));
-      expect(screen.getByLabelText("Epic")).toHaveValue("None");
-      expect(createTestStore().getState().uiPrefs.newSessionEpic).toBeNull();
-    },
-  );
-
-  it("restores both modes in a fresh store without activating global selection", () => {
-    const { unmount } = setup();
+  it("isolates colliding epic IDs by workspace root across A → B → A", () => {
+    const { rerender, dialog, store } = setup();
+    chooseEpic("E0001 — first");
+    rerender(dialog(workspaceB));
+    expect(screen.getByLabelText("Epic")).toHaveValue("None");
     switchMode("Epic assistant");
+    expect(screen.getByRole("button", { name: "Start epic assistant" })).toBeDisabled();
     chooseEpic("E0002 — second");
-    unmount();
-    const store = createTestStore();
-    // Startup has no summary yet; hydration and same-root refresh preserve the record.
-    expect(store.getState().workspace.summary).toBeNull();
-    store.dispatch(workspaceLoaded(workspaceA));
-    store.dispatch(summaryRefreshed({ ...workspaceA, epics: [...workspaceA.epics] }));
-    renderWithProviders(
-      <NewPiSessionModeDialog workspace={workspaceA} onStart={vi.fn()} onCancel={vi.fn()} />,
-      { store },
-    );
-    expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
-    switchMode("Epic assistant");
-    expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
-    expect(store.getState().selection.epicId).toBeNull();
-    expect(store.getState().selection.taskPath).toBeNull();
+    rerender(dialog(workspaceA));
+    expect(screen.getByLabelText("Epic")).toHaveValue("E0001 — first");
+    expect(store.getState().uiPrefs.newSessionEpicByWorkspace).toEqual({
+      "/workspace-a": "E0001",
+      "/workspace-b": "E0002",
+    });
   });
 
   it("projects missing epics to blank and blocks stale payloads as membership changes", () => {
@@ -275,10 +246,7 @@ describe("New AI Session epic memory", () => {
     switchMode("Create task");
     expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
     chooseEpic("New epic — clarify with AI");
-    expect(store.getState().uiPrefs.newSessionEpic).toEqual({
-      workspaceRoot: workspaceA.root,
-      epicId: "E0002",
-    });
+    expect(store.getState().uiPrefs.newSessionEpicByWorkspace[workspaceA.root]).toBe("E0002");
     rerender(<></>);
     rerender(dialog());
     expect(screen.getByLabelText("Epic")).toHaveValue("E0002 — second");
@@ -301,24 +269,19 @@ describe("New AI Session epic memory", () => {
     );
   });
 
-  it("persists only the last choice immediately; invalid writes are ignored", () => {
+  it("never persists memory and a fresh runtime/store starts empty; invalid writes are ignored", () => {
     const store = createTestStore();
-    const write = vi.spyOn(Storage.prototype, "setItem");
+    const localWrite = vi.spyOn(localStorage, "setItem");
+    const sessionWrite = vi.spyOn(sessionStorage, "setItem");
     store.dispatch(newSessionEpicChosen({ workspaceRoot: workspaceA.root, epicId: "E0001" }));
     store.dispatch(newSessionEpicChosen({ workspaceRoot: "", epicId: "E0002" }));
     store.dispatch(newSessionEpicChosen({ workspaceRoot: workspaceA.root, epicId: "" }));
-    const preference = { workspaceRoot: workspaceA.root, epicId: "E0001" };
-    expect(store.getState().uiPrefs.newSessionEpic).toEqual(preference);
+    expect(store.getState().uiPrefs.newSessionEpicByWorkspace).toEqual({ "/workspace-a": "E0001" });
     const freshStore = createTestStore();
-    expect(freshStore.getState().uiPrefs.newSessionEpic).toEqual(preference);
-    expect(write).toHaveBeenCalledWith("pivan.new-session-epic", JSON.stringify(preference));
-    expect(localStorage.getItem("pivan.new-session-epic")).toBe(JSON.stringify(preference));
-    store.dispatch(newSessionEpicChosen({ workspaceRoot: workspaceB.root, epicId: "E0002" }));
-    expect(createTestStore().getState().uiPrefs.newSessionEpic).toEqual({
-      workspaceRoot: workspaceB.root,
-      epicId: "E0002",
-    });
-    expect(sessionStorage.getItem("pivan.new-session-epic")).toBeNull();
-    write.mockRestore();
+    expect(freshStore.getState().uiPrefs.newSessionEpicByWorkspace).toEqual({});
+    expect(localWrite).not.toHaveBeenCalled();
+    expect(sessionWrite).not.toHaveBeenCalled();
+    localWrite.mockRestore();
+    sessionWrite.mockRestore();
   });
 });

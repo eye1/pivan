@@ -35,14 +35,9 @@ const artifacts = (path = "/task"): CockpitArtifacts => ({
   techSpecContent: "old spec",
 });
 function fixture() {
-  const sessions: Record<number, NonNullable<ReturnType<ArtifactReadCapabilities["session"]>>> = {
-    1: { taskPath: "/task", rpcSessionId: "rpc-1", registered: true, artifacts: artifacts() },
-    2: {
-      taskPath: "/foreign",
-      rpcSessionId: "rpc-2",
-      registered: true,
-      artifacts: artifacts("/foreign"),
-    },
+  const sessions: Record<number, { taskPath: string | null; artifacts: CockpitArtifacts }> = {
+    1: { taskPath: "/task", artifacts: artifacts() },
+    2: { taskPath: "/foreign", artifacts: artifacts("/foreign") },
   };
   const readFile = vi.fn<ArtifactReadCapabilities["readFile"]>(async (path) => `read:${path}`);
   const publish = vi.fn<ArtifactReadCapabilities["publish"]>((id, next) => {
@@ -131,48 +126,13 @@ describe("framework-independent Cockpit artifact reads", () => {
         operation === "load"
           ? f.reads.load(1, f.ports)
           : f.reads.refresh(1, ["/task/checklist.md"], f.ports);
-      f.sessions[1] = { ...f.sessions[1], taskPath: "/new", artifacts: artifacts("/new") };
+      f.sessions[1] = { taskPath: "/new", artifacts: artifacts("/new") };
       pending.resolve("obsolete");
       await read;
       expect(f.publish).not.toHaveBeenCalled();
       expect(f.sessions[1].artifacts.checklistContent).toBe("old checklist");
     },
   );
-  it.each(["load", "refresh"] as const)(
-    "rejects %s after RPC remapping or unregistration",
-    async (operation) => {
-      for (const change of [{ rpcSessionId: "replacement" }, { registered: false }]) {
-        const f = fixture();
-        const pending = deferred<string>();
-        f.readFile.mockReturnValue(pending.promise);
-        const read =
-          operation === "load"
-            ? f.reads.load(1, f.ports)
-            : f.reads.refresh(1, ["/task/checklist.md"], f.ports);
-        f.sessions[1] = { ...f.sessions[1], ...change };
-        pending.resolve("obsolete");
-        await read;
-        expect(f.publish).not.toHaveBeenCalled();
-      }
-    },
-  );
-  it("a newer load supersedes refresh and late failed refresh retains current cache", async () => {
-    const f = fixture();
-    const pending = deferred<string>();
-    f.readFile.mockReturnValue(pending.promise);
-    const older = f.reads.refresh(1, ["/task/checklist.md"], f.ports);
-    f.readFile.mockResolvedValue("new load");
-    await f.reads.load(1, f.ports);
-    pending.resolve("obsolete");
-    await older;
-    expect(f.sessions[1].artifacts.checklistContent).toBe("new load");
-    f.readFile.mockImplementation(async () => {
-      f.sessions[1].artifacts.checklistContent = "current cache";
-      throw new Error("unreadable");
-    });
-    await f.reads.refresh(1, ["/task/checklist.md"], f.ports);
-    expect(f.sessions[1].artifacts.checklistContent).toBe("current cache");
-  });
   it("does no IO for an absent task/session or unrelated touched paths", async () => {
     const f = fixture();
     await f.reads.load(99, f.ports);
@@ -183,49 +143,15 @@ describe("framework-independent Cockpit artifact reads", () => {
     expect(f.readFile).not.toHaveBeenCalled();
     expect(f.publish).not.toHaveBeenCalled();
   });
-  it.each(["load", "refresh"] as const)(
-    "does not let an older %s overwrite a newer checklist refresh or discard adjacent reads",
-    async (operation) => {
-      const f = fixture();
-      const pending = deferred<string>();
-      f.readFile.mockReturnValue(pending.promise);
-      const older =
-        operation === "load"
-          ? f.reads.load(1, f.ports)
-          : f.reads.refresh(1, ["/task/checklist.md", "/task/trace.md"], f.ports);
-      f.readFile.mockResolvedValue("new checklist");
-      await f.reads.refresh(1, ["/task/checklist.md"], f.ports);
-      pending.resolve("older read");
-      await older;
-      expect(f.sessions[1].artifacts.checklistContent).toBe("new checklist");
-      expect(f.sessions[1].artifacts.traceContent).toBe("older read");
-    },
-  );
-  it.each(["checklist", "plan"] as const)(
-    "preserves disjoint refreshes with %s finishing last",
-    async (last) => {
-      const f = fixture();
-      const first = last === "checklist" ? "plan" : "checklist";
-      const pending = deferred<string>();
-      f.readFile.mockReturnValue(pending.promise);
-      const older = f.reads.refresh(1, [`/task/${last}.md`], f.ports);
-      f.readFile.mockResolvedValue(`new ${first}`);
-      await f.reads.refresh(1, [`/task/${first}.md`], f.ports);
-      pending.resolve(`new ${last}`);
-      await older;
-      expect(f.sessions[1].artifacts.checklistContent).toBe("new checklist");
-      expect(f.sessions[1].artifacts.planContent).toBe("new plan");
-    },
-  );
-  it("does not discard a pending matching read for an unrelated notification", async () => {
+  it("retains the existing refresh generation invalidation even for a later unrelated notification", async () => {
     const f = fixture();
     const pending = deferred<string>();
     f.readFile.mockReturnValue(pending.promise);
     const older = f.reads.refresh(1, ["/task/checklist.md"], f.ports);
     await f.reads.refresh(1, ["/unrelated"], f.ports);
-    pending.resolve("fresh matching read");
+    pending.resolve("obsolete");
     await older;
-    expect(f.sessions[1].artifacts.checklistContent).toBe("fresh matching read");
+    expect(f.publish).not.toHaveBeenCalled();
   });
 });
 

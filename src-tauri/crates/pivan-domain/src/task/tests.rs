@@ -83,38 +83,6 @@ fn tolerant_text_rules_preserve_first_match_and_marker_precedence() {
 }
 
 #[test]
-fn explicit_phase_schema_round_trips_nullable_freshness_and_retained_journal() {
-    let mut value = serde_json::to_value(KanbanMetadata {
-        schema_version: 3,
-        phase_declared_at: Some(None),
-        local_validation: Some(Default::default()),
-        current_lane: Some("QA".into()),
-        substate: Some("Blocked".into()),
-        ..Default::default()
-    })
-    .unwrap();
-    let parsed = parse_kanban_metadata(&value.to_string());
-    assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
-    let round_trip = serde_json::to_value(parsed).unwrap();
-    assert_eq!(round_trip, value);
-    assert!(round_trip.get("phaseDeclaredAt").is_some());
-    value.as_object_mut().unwrap().remove("phaseDeclaredAt");
-    assert!(!parse_kanban_metadata(&value.to_string())
-        .warnings
-        .is_empty());
-    value["phaseDeclaredAt"] = serde_json::json!("2026-09-30T10:00:00Z");
-    value["schemaVersion"] = serde_json::json!(2);
-    assert!(!parse_kanban_metadata(&value.to_string())
-        .warnings
-        .is_empty());
-    value["schemaVersion"] = serde_json::json!(3);
-    value.as_object_mut().unwrap().remove("localValidation");
-    assert!(!parse_kanban_metadata(&value.to_string())
-        .warnings
-        .is_empty());
-}
-
-#[test]
 fn kanban_serialization_fallback_and_completion_remain_tolerant() {
     let mut value = serde_json::to_value(KanbanMetadata {
         schema_version: 1,

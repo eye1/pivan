@@ -46,7 +46,6 @@ pivan-harness checklist verify epics/E0007-task/T0001-task/checklist.md
 pivan-harness trace append epics/E0007-task/T0001-task/trace.md --bullet "Recorded validation."
 pivan-harness create-epic ai-training --title "AI Training" --kind initiative --goal-file /tmp/goal.md --why-file /tmp/why.md --scope-file /tmp/scope.md --json
 pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0001-task
-pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0001-task --repo pivan-workspace --repo-path /absolute/primary/workspace
 pivan-harness task-worktree --repo km-payment --branch task/T0001-change
 pivan-harness worktree-audit --migration-plan
 pivan-harness validate-harness --scope E0007-task
@@ -57,8 +56,6 @@ pivan-harness run agent/rh-checklist.py verify epics/E0007-task/T0001-task/check
 The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, and `PIVAN_HARNESS_PYTHON` for bundled helpers so nested Python helpers reuse the selected interpreter instead of falling back to ambient `python3`.
 
 `checklist verify` accepts an explicit readable UTF-8 checklist **file**, not a task directory. Directory errors suggest `<task>/checklist.md` without selecting or reading it automatically. Missing, non-regular, unreadable, and invalid UTF-8 inputs exit nonzero with corrective diagnostics; verification never writes files and schema violations retain their existing exit status.
-
-`checklist update <checklist-file> --content-file <scratch-candidate> --expected-sha256 <original-checklist-digest> --expected-kanban-sha256 <original-kanban-digest> --run-id <run-id> --phase qa --next-action "..." --evidence "..."` is the separate coupled execution checkpoint. A running Kanban update requires an explicit active phase even when unchanged. It prevalidates candidates, rejects stale snapshots and unauthorized terminal/Stop/Pause writes, preserves unrelated metadata and never finalizes Done. Non-Kanban/creation bookkeeping omits execution flags without creating a scheduler. The [canonical checkpoint contract](../tools/pivan-harness/references/checklist-schema.md#explicit-execution-checkpoints) owns presets, exit behavior, cooperative writer limits and incomplete-write recovery. Upgrade the app/runtime before adopting its scaffold instructions; no live mass migration is required.
 
 Successful verification preserves `✅ valid` and reports canonical derived progress:
 
@@ -77,37 +74,6 @@ without changing the raw fraction. Legacy Progress metadata is ignored, never re
 or repaired. Authors maintain status/work items, not percentages or milestone weights.
 Even 100% does not authorize task close. The command never updates task state. Invalid
 or unreadable inputs emit failure diagnostics without the success summary.
-
-## Durable task evidence
-
-The explicit schema-v3 journal2 profile exposes `task-evidence record`, `run` and
-`assess`. Ordinary reports need no native recovery channel and remain
-worker-report declarations; optional owned child execution records stronger
-helper-execution facts. Final-validation and smoke are separate per repository,
-focused checks are diagnostic, and legitimate session replacement preserves
-historical provenance. Source/input changes and relevant failures still block
-local delivery. The CLI result is not launch/merge/close permission.
-
-See the complete [journal2 command, report and compatibility contract](task-recovery.md#durable-script-owned-evidence--explicit-schema-v3-journal2).
-Fresh compatible tasks default to v3/journal2. Historical journals remain readable,
-not executable native checks; source delivery does not migrate live tasks or upgrade
-installed helpers.
-
-## Source Kanban declaration proof input
-
-The source wrapper `python3 scripts/kanban_session_transition.py <task> --phase
-done --pr-json <scratch-pr.json> --next-action "..." --evidence "..."` accepts an
-optional PR object/list for the shared v3 delivery assessment. It binds exact
-repository/PR identity, branches, source head and merge proof before and after repo
-upserts. The request cannot set worker success, phase Done or evidence-pending;
-ordinary finalization owns durable close. `runner-merge-pending` similarly assesses
-actual merge gates before registering runner ownership. Historical profiles and raw
-worker tuples refuse without mutation. See [shared delivery](task-delivery.md).
-Source delivery is not installed helper adoption or permission to patch/restart the app.
-
-## Task source aliases
-
-`task-source-setup <task>` creates the task-owned `tmp/<epic>/<task>/source-worktree` and `source-worktrees/<repo>` aliases consumed by `task-evidence` and shared delivery assessment. Catalog repositories continue to use `--repo <name>` or the single repo in `repos.md`. Workspace-repository tasks whose primary checkout is intentionally outside the catalog can pass `--repo-path <absolute-primary-checkout>`; pair it with `--repo <name>` when the path basename is not the desired `task-evidence --repository <name>` identifier. `--allow-dirty-primary` only forwards the existing task-worktree exception after the primary checkout dirt has been classified as explained and unrelated.
 
 ## Task PR selection and remote-CI outcomes
 
@@ -322,20 +288,6 @@ Use repeated `--bullet` values for simple single-line text. For Markdown contain
 
 The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, or body-file lines fail without mutation. Workspace agent guidance must adopt this command only after a normal Pivan release containing it is published and installed.
 
-## Completion acknowledgment recovery
-
-`task-finalize <task> --retry-ack` retries only immutable completion publication
-using the retained original session channel and successful close-tail receipt.
-It performs no checklist/Kanban/sync/lock or delivery effects. Missing proof or
-invalidated/changed authority is a refusal, never permission to reconstruct a
-receipt or restart the task.
-
-The normal finalizer distinguishes `Closure: closed` from `Acknowledgment:
-published` or `pending`. `RESULT: closed-ack-pending` exits 4 after successful
-closure; it is not failed validation. Published still requires native acceptance
-and settlement. See [the completion contract](task-successors.md#completion-records-and-acknowledgment-only-recovery)
-for exact budgets, receipt schema, retry refusals and app/runtime adoption limits.
-
 ## Terminal failure evidence
 
 `kanban-terminal-state` recognizes complete local assertions such as `No failed checks`,
@@ -343,20 +295,6 @@ for exact budgets, receipt schema, retry refusals and app/runtime adoption limit
 as non-failures. Recognition is case-insensitive and bounded by punctuation, newlines, or
 conjunctions; unsupported qualifications remain conservative. Only the benign failure word
 is excluded, not neighboring assertions or other evidence fields.
-
-The bounded absence assertions also include `no observed failure`, `without known failure`,
-`hosted checks pending without known failure`, and `No known failed hosted checks`.
-They do not turn pending checks into successful checks or supply positive validation/smoke proof.
-The two recorded compound prohibitions `No manual release/deploy, protected-branch or
-failed-check bypasses` and `no manual release/install, protected push or guardrail bypass`
-are recognized as complete assertions (including their internal comma). Only their failure/push/bypass
-words are masked. Simple complete `no`, `without`, or `not a` protected-branch/admin bypass
-assertions and `No direct push to main` remain non-bypasses; the finite delivery assertion
-`Ordinary PR merge completed without protected-branch bypass` is also supported.
-Negation never skips an entire line: a neighboring affirmative bypass/direct push or a failed
-validation remains blocking, including scheduler stop reasons. Questioned, double-negated,
-qualified or unknown list forms remain conservative; no general natural-language interpretation
-or historical-failure forgiveness is implied.
 
 The recorded passing list `Final smoke passed: isolated Tauri normal/narrow/wrapped/error`
 also supplies positive smoke evidence without treating its `error` scenario label as an

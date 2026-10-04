@@ -176,11 +176,6 @@ no duplicate DTOs. The scan capability above is reused by lifecycle selection.
   spans each mutation; invalidation precedes stale-content comparison immediately
   before write. Limits, root-delete refusal, exclusive creation and errors retain
   their existing order. Canonical paths are observations, not reusable permits.
-  Checklist/Kanban mutations additionally retain a task-directory inode writer
-  lease through stale comparison and write, shared with packaged checkpoint and
-  metadata writers. An incomplete checkpoint recovery record blocks supported
-  writes. Retention admission remains shared; neither lease makes a two-file
-  checkpoint atomic or intercepts older/external editors.
 - `SearchCatalog` retains native entry ordering, lazy metadata and PathBuf values
   until display. Application owns depth-first traversal, exclusions, trimmed query,
   1–500 result cap and final sorting. Root read errors fail; child errors log and
@@ -197,12 +192,6 @@ fields; successful selection has always replaced that file with workspaceRoot,
 not merged unknown fields. No migration or backfill behavior was added. Watcher
 replacement and maintenance cancellation stay in Tauri composition with unchanged
 ordering; source browser/watch lifecycle belongs to T0980.
-
-The additive [live tmp log read](live-tmp-logs.md) uses an async transport and a
-workspace-owned native descriptor adapter with pure domain lexical policy/DTOs.
-It holds selected-root ownership while reading at most 128 KiB, refuses symlinks
-at every component and checks the opened regular-file descriptor before reading.
-It does not reuse full-file preview permissions or add mutation/sync authority.
 
 ### Evidence and local reasoning
 
@@ -407,14 +396,10 @@ process, filesystem, runtime environment or lease implementation leaks inward.
   to abort does not replace the original error. No new rollback is implied.
 - Main operational alignment re-reads requested status after fetch/alignment.
   Manual selected commits use path-limited commit argv and preserve unrelated
-  staged entries. T1125 replaces historical whole-index operational commits with
-  path-limited, coherent snapshots. The native adapter holds task-directory writer
-  leases through validation/staging/commit and includes dirty exact lifecycle plus
-  checklist/Kanban companions. Incomplete, mixed, redirected or foreign-bound close
-  records refuse before staging; unrelated index entries and authored task files
-  are preserved. `task_resource_fence/lifecycle.rs` is the shared outer location
-  and snapshot owner, not a launch or delivery-policy grant. Dirty authored files
-  are not newly staged. Manual all commits intentionally stage all admitted repo changes.
+  staged entries. Native operational commits retain their historical whole-index
+  commit behavior after staging eligible paths; this refactor does not promise
+  selected-only commit semantics for that path. Dirty authored files are not
+  newly staged. Manual all commits intentionally stage all admitted repo changes.
 - Existing String results, warnings, no-ops and failure formatting stay exact.
   A successful warning/refusal is still not a successful mutation. Partial
   fetch/index/restore/commit effects remain observable if a later step fails.
@@ -532,12 +517,6 @@ remains opaque to the use case; only source/path report identity enters policy.
   version and failed RPC return before later probes. Catalog entries never prove
   credentials; zero models, missing default and auth refusal retain their distinct
   reports. No provider refresh, credential read or installer capability is exposed.
-- T1051's `transport::check_workspace_template_drift` exposes only the existing
-  native scaffold drift projection through `prerequisite_ops::run_workspace_template_check`.
-  The requested root must be an accessible absolute directory; no global selected-root
-  fallback, prerequisite/Pi/auth probe, setup or write is performed. Missing/changed
-  required files remain warning-only; extras remain informational. It shares the
-  wizard's classifier, not its broader probe lifetime.
 - `PrerequisiteProbes` composes the existing bounded native checks in the same
   order (SSH/auth before Git), while report order remains Git/access/SSH/keychain/
   gh/runtime/system Pi/Python/Node/npm/template/validation. Either SSH or gh auth
@@ -730,7 +709,7 @@ filesystem, thread or lock type enters the application contracts.
   byte thresholds and authoritative final arguments. Event delivery remains
   best-effort; failed delivery cannot acquire task authority or change cleanup.
   The adapter has no navigation, launch or channel-settlement capability.
-- **Resources:** T1078 adds the native `task_resource_fence/session.rs` scoped-idle protocol described in [task retention](task-scratch.md#automatic-terminal-task-retention). Active/uncertain runs retain global admission; only correlated idle barriers for compatible bounded sessions can release it, with admission reacquired before dispatch and old task bindings retained on reassignment. Arbitrary tools/configuration and orphan uncertainty retain global protection. Explicit close removes the handle,
+- **Resources:** idle still retains admission. Explicit close removes the handle,
   invalidates channels/signals the child and removes numeric cockpit registration;
   Drop removes shell context and managed-Python shim. Historical process-group
   receipts remain for retention safety. `session_id_ops.rs` stays outer-only:
@@ -764,8 +743,8 @@ cleanup and EOF shell-context cleanup. The raw-driver story executes actual nati
 start/send/abort/close commands through real admission, runtime selection, child
 JSONL, application and Tauri delivery: failed preparation releases admission;
 stream/retry remains active; rejected prompt preserves correlation; recovery and
-abort each settle once; system/uncertain idle retains admission; close removes context/child and
-releases admission. T1078's additional native fence tests cover correlated scoped-idle release, stale acceptance/idle interleavings, late command refusal, custom-configuration fallback and fenced task reassignment. Authored bytes and retained transcript reads remain unchanged.
+abort each settle once; idle retains admission; close removes context/child and
+releases admission. Authored bytes and retained transcript reads remain unchanged.
 The external driver adds lifecycle/hold scenarios without contacting a provider.
 
 No temporary production forwarders were added. `handle_stdout_line` is retained
@@ -943,18 +922,6 @@ T0987 added inventory (paths relative to src-tauri/src):
 - `../crates/pivan-application/src/task_authority/mod.rs`, `../crates/pivan-application/src/task_authority/publication.rs`, `../crates/pivan-application/src/task_authority/ready.rs`.
 - `../crates/pivan-application/src/task_authority/start.rs`, `../crates/pivan-application/src/task_authority/successor.rs`, `../crates/pivan-application/src/task_authority/tests.rs`.
 
-## Hosted CI and historical recovery ownership
-
-The packaged pure `remote_ci_evidence.py` owns effective provider coverage for
-observer and shared delivery assessment. T1110 removes the schema1-only native
-`ci_recovery` grant/seal/episode writer, private automatic Resume and machine-prompt
-lane rather than retaining its label/phase-based execution. The domain module now
-owns only bounded strict historical ledger/episode/revocation codecs, with no
-admission or metadata projection. `ci_notifications` retains its independent
-informational-only path; ordinary native Start, explicit continuation and approved
-successors retain their existing safety boundaries. See [hosted CI history](hosted-ci-recovery.md)
-and the exact ownership inventory. No installed artifacts or live worker are migrated.
-
 ## CI monitoring, local history and retention (T0988)
 
 Static wiring remains the registered `lib.rs` commands → native `ci_monitor_ops`,
@@ -995,18 +962,8 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
 - **Retention:** the independent `Maintenance` use case receives a clock, cancellation,
   stop, wait and sweep collaborator. First sweep is immediate, clock rollback waits
   a full interval, completion resets the clock and missed days never stack work.
-  T1127 additionally consumes the helper's earliest future worktree deadline,
-  capping the daily cadence so 24-hour disposal does not wait another day. Past
-  failed/refused deadlines retain daily retry; open/resume catches up immediately.
-  The helper separately preserves seven-day scratch retention and owns forced
-  whole-worktree disposal with exact exclusive receipt/path/registration checks.
   Wait remains capped at 60 seconds; native scheduling still uses the same thread,
-  channel and atomic cancellation token. T1057 adds one lifecycle-owned atomic wake
-  hint, coalescing canonical task/provenance watcher events and post-session-lease
-  removal. The application cadence consumes that hint and permits one 60-second
-  follow-up for settlement/commit races; it never queues individual task deletions
-  or grants deletion authority. Exact watcher/Pi-to-maintenance edges are declared
-  in the ownership inventory; no frontend state or timer dependency is added. Selected-workspace/run identity admission and old-stop
+  channel and atomic token. Selected-workspace/run identity admission and old-stop
   rejection remain native. `RetentionSweep` retains its parent-stream cancellation,
   1,800-second deadline and external eligibility authority; no deletion policy moves
   inward. Pure `SystemTime`/`Duration` values are allowed, clock reads remain forbidden.
@@ -1157,25 +1114,6 @@ require adapter reading. No speed or stronger atomicity claim is made.
 
 ## Native Pi/task-start seam (T1020)
 
-Current [script-owned local evidence](task-recovery.md) uses journal2 under the
-inode-writer fence. Python `task_evidence` owns recording/owned execution and
-`durable_validation` local applicability; `task_delivery` owns publication/merge/close
-policy. `task_close` persists idempotent closure before independent notification.
-Domain journal/context/receipt codecs retain history, but application
-`task_authority/local_validation`/recovery and native `task_start/recovery` execution
-are removed, not compatibility adapters. Facts never supply worker identity,
-consent or Start permission. Fresh app tasks use schema3/journal2; historical profiles
-are readable but cannot execute old workflows. Source delivery does not install or
-migrate an actually in-flight worker.
-
-T1048 adds [same-worker gate continuation](task-continuation.md) to this existing
-channel/reconciliation seam. Native message-time observations and task writer
-serialization live in `task_start/continuation.rs`; strict request values and
-metadata/gate policy live in domain/application `task_authority::continuation`.
-An applied acknowledgment never enters launch orchestration. Disconnect invalidates
-cloned channel observations; task reassignment invalidates only task-bound
-continuation, preserving unrelated operator-directed start capability.
-
 Before: `task_start_ops → pi_rpc_ops::RpcGlobalState` and
 `pi_rpc_ops → task_start_ops::{StartClaim, channel}` formed a reciprocal dependency.
 After:
@@ -1279,13 +1217,6 @@ retains the ultimate target provenance, so it cannot hide that removed edge.
   automatic allowlist refresh. Cargo/compiler/core rules remain independent gates.
 
 ### Maintaining edges and regression evidence
-
-The journal2 workspace catalog implements the application `TaskRead` assessment
-port through the exact declared `workspace_scan.rs → app_operations.rs` edge.
-Only typed read-only `task.evidence-assess` is used, with no effect authority or
-local verdict engine added to native/application code. Python owns applicability;
-missing helper data is unavailable, not passed. The inventory reason and public
-app/effect parity plus real Resume smoke cover this intended adapter dependency.
 
 When adding a capability, register its files/layer/role, declare its modules and
 add only the exact intended cross-owner edges with reasons. Inspect the checker

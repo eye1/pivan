@@ -87,58 +87,6 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
   --run-dir "$SCRATCH/t0123smoke"
 ```
 
-To exercise **this launcher's source checkout** instead of installed/ambient harness
-commands, add `--source-harness` to `start`. Omit it for the unchanged default:
-
-```bash
-env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
-  --scratch "$SCRATCH" --workspace "$SCRATCH/fixture" --instance t0123source \
-  --port 15133 --bridge-port 18133 --source-harness
-```
-
-For lifecycle storage and exact-file sync qualification, use the source-owned
-controller with a **fresh** scratch child:
-
-```bash
-python3 scripts/smoke_lifecycle_records.py --scratch "$SCRATCH/lifecycle-story" \
-  --instance t1125story --port 15125 --bridge-port 18125
-```
-
-It opts into `start --native-git-sync` only for the validated disposable workspace,
-then enables that workspace's saved preference through the real Settings controls.
-The flag sets the dev build gate explicitly; inherited native-sync environment is
-still stripped and ordinary launch stays unchanged/Off. Selected-root preference
-and native admission remain independent. The controller proves canonical and legacy
-closure consumption, real app-owned exact-file commits, unrelated index/artifact
-preservation and explicit inactive migration; the final fixture Start drives the
-ordinary Pi lifecycle flush instead of waiting through cleanup cooldowns. No operator
-workspace/settings or installed runtime are touched. Retain receipt, bridge/helper
-logs, result JSON, inspected screenshots and owned stop proof.
-
-Source mode resolves the physical checkout (including source aliases), CLI package
-and selected Python. Before creating the run or launching the app, it probes the
-exact source CLI's version and nonmutating app capabilities (10 seconds per probe,
-16 KiB accepted output). Missing/broken source, unusable Python or incompatible
-capabilities fail closed: repair that checkout, never substitute an installed helper.
-Interpreter selection still belongs to `python_runtime.sh`; no Python is installed.
-A fresh run-local `pivan-harness` adapter leads child PATH and is selected by the
-existing debug-only `PIVAN_APP_OPERATIONS_CLI` seam. Parent/global/installed routing
-is untouched; argv, stdin, output and exit status pass through without shell evaluation.
-
-The additive `receipt.json.harness` object records `mode`, physical `checkout`,
-`cli`, `python`, `adapter`, `probe` and `invocationMarker`; it survives ready/failed/
-stopped writes. Its absence means default/legacy mode, not source provenance.
-The marker (`harness-invocation.json`) atomically retains only the **last dispatch**:
-CLI/Python paths, PID/parent PID, `kind` (`app` or `cli`) and `event: dispatch`.
-It contains no argument list, request body or environment and is not an invocation
-history. A probe does not create this marker. Neither readiness nor a marker alone
-proves a successful native operation: correlate an actual app response and app PID
-with an `app` dispatch's parent PID. Keep that separate smoke evidence before later
-calls replace the marker. Selection is observational, not an immutable source-tree
-attestation; source edits after launch require fresh validation/smoke. Stop retains
-the receipt/marker, and old receipts still work with `stop`. This option does not
-verify installed-app behavior or permit provider workers/operator-state mutation.
-
 The fixture must resolve strictly inside the declared existing scratch root. It must
 contain no symlinks; a symlink alias **to** a scratch/fixture root is canonicalized.
 The alphanumeric instance name selects a **fresh** scratch child, separate from the
@@ -175,31 +123,9 @@ own process group (including Vite); stored PIDs never authorize process kills. I
 retains evidence and reports incomplete cleanup/remaining PIDs rather than using a
 broad kill or force-deleting directories. If the supervisor is externally killed,
 inspect the receipt and process ownership manually; a stale receipt is not safe
-kill authority. Do not start Pi/provider workers in ordinary launch-isolation smoke.
-For provider-free script-evidence/phase/Resume qualification, prepare the exact
-source-owned `tools/pivan-harness/tests/fixtures/task_evidence_rpc_driver.py
---prepare <scratch-child> --durable-evidence` (or `--explicit-phase`) and use
-`--source-harness --rpc-fixture task-evidence`. The guarded opt-in checks that exact
-driver and disposable marker, strips credentials/routing, and never inherits an
-ambient Pi override. The old native-recovery fixture and launch mode are removed.
-
-Prefer the owning controllers `scripts/smoke_task_evidence.py` and
-`scripts/smoke_task_phase_separation.py` with fresh `--scratch`, `--instance`,
-`--port` and `--bridge-port`. Actual app Start creates v3/journal2 from absent
-metadata. Real helpers/Git execute checks and failures. The evidence story performs
-actual disconnected Resume, preserves original observations, repairs source,
-assesses publication, supplies exact provider-fixture squash proof, closes without
-a helper notification channel and checks byte-identical cleanup replay.
-`app-created-default.json`, `workers.jsonl`, `helpers.jsonl`, source-dispatch markers
-and result files separate fresh creation, worker identity, facts, close and cleanup.
-
-`task_completion_fixture.py` with `--rpc-fixture task-completion` and
-`smoke_task_completion.py` separately composes actual helper publication, native
-acceptance and exactly one independently approved successor. Provider transport is
-fixture data; helpers, Git, native authority and dispatcher are real. Neither story
-certifies live GitHub, installed-app adoption or consent for another task. Controllers
-stop only their owned app groups. Inspect PNGs and promote with `pr_smoke_assets.sh`;
-DOM capture is not native keyboard/Accessibility/TCC certification.
+kill authority. Do not start Pi/provider workers in this launch-isolation smoke.
+DOM capture proves the targeted fixture UI, not native keyboard/Accessibility/TCC
+certification. Inspect captured PNGs and promote them with `pr_smoke_assets.sh`.
 
 ### Production build
 
@@ -259,7 +185,7 @@ Escape dispatches a synthetic bubbling, cancelable `keydown` with `key`/`code` `
 
 ### Command result semantics
 
-Bridge commands are sent as JSON to `POST /command`. Full bridge mode emits the command to the frontend, waits for the frontend handler, and returns a structured result. The frontend listener stays subscribed for its mounted lifetime; commands read current committed state without unsubscribe/re-subscribe gaps during RPC or watcher updates:
+Bridge commands are sent as JSON to `POST /command`. Full bridge mode emits the command to the frontend, waits for the frontend handler, and returns a structured result:
 
 ```json
 {
@@ -270,7 +196,7 @@ Bridge commands are sent as JSON to `POST /command`. Full bridge mode emits the 
 }
 ```
 
-If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrapper exits non-zero. Scoped `assert-text`/`wait-for-text` failures include the selector match count and up to 4096 characters of observed text, with explicit truncation. Unscoped failures never implicitly dump page/session text; successful results are unchanged. If no frontend result arrives before `responseTimeoutMs`/`timeoutMs`, it returns HTTP `504`. `capture-self` is available in production capture-only mode and writes an in-app DOM-rendered PNG without macOS Screen Recording.
+If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrapper exits non-zero. If no frontend result arrives before `responseTimeoutMs`/`timeoutMs`, it returns HTTP `504`. `capture-self` is available in production capture-only mode and writes an in-app DOM-rendered PNG without macOS Screen Recording.
 
 ## Screenshot capture
 

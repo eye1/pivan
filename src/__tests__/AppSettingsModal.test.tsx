@@ -3,9 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
-import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
-import { workspaceDriftSlice } from "../features/preferences/state/workspaceDriftSlice";
-type UiPrefsState = ReturnType<typeof uiPrefsSlice.reducer>;
+import { uiPrefsSlice, type UiPrefsState } from "../store/slices/uiPrefsSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
 import { getWorkspaceAutoSync, setWorkspaceAutoSync } from "../services/git";
@@ -94,56 +92,6 @@ beforeEach(() => {
 });
 
 describe("AppSettingsModal", () => {
-  it.each(["passed", "warning", "failed", "error", "checking", "unchecked", "no-workspace"])(
-    "omits template UI for %s while adjacent preferences remain usable",
-    async (status) => {
-      const { store } = renderModal();
-      await act(async () => {
-        if (status === "no-workspace") return;
-        store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
-        store.dispatch(
-          workspaceDriftSlice.actions.lifetimeStarted({ root: "/ws", lifetime: "test" }),
-        );
-        if (status === "unchecked") return;
-        store.dispatch(
-          workspaceDriftSlice.actions.checkStarted({ lifetime: "test", requestId: "test" }),
-        );
-        if (status === "checking") return;
-        if (status === "error") {
-          store.dispatch(
-            workspaceDriftSlice.actions.checkFailed({ requestId: "test", error: "unavailable" }),
-          );
-          return;
-        }
-        store.dispatch(
-          workspaceDriftSlice.actions.checkCompleted({
-            requestId: "test",
-            checkedAt: "2026-09-30T00:00:00Z",
-            check: {
-              id: "workspace-template",
-              title: "Workspace template",
-              severity: "warning",
-              status: status as "passed" | "warning" | "failed",
-              explanation: "Template diagnostic fixture",
-              command: null,
-              outputSummary: null,
-              remediationCommand: null,
-              docsUrl: null,
-              retryable: true,
-            },
-          }),
-        );
-      });
-      expect(screen.queryByRole("region", { name: "Current workspace template" })).toBeNull();
-      expect(screen.queryByRole("heading", { name: "Workspace template" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "Recheck" })).toBeNull();
-      const gate = screen.getByRole("checkbox", { name: /Default QA manual smoke/ });
-      fireEvent.click(gate);
-      expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(true);
-      expect(screen.getByRole("checkbox", { name: "Automatic workspace Git sync" })).toBeTruthy();
-    },
-  );
-
   it("shows the saved per-workspace choice and acknowledges native save success", async () => {
     vi.mocked(getWorkspaceAutoSync).mockResolvedValue({
       workspaceRoot: "/ws",

@@ -41,22 +41,6 @@ describe("gitSync path classification", () => {
     ).toBe("harness");
   });
 
-  it("enrolls only exact canonical and legacy lifecycle paths", () => {
-    const task = `${ROOT}/epics/E0005-pivan/T1125-task`;
-    for (const name of ["delivery-facts.json", "close-operation.json", "closure.json"]) {
-      expect(classifyGitSyncPath(`${task}/state/${name}`, ROOT).className).toBe("harness");
-      expect(classifyGitSyncPath(`${task}/${name}`, ROOT).className).toBe("harness");
-      expect(classifyGitSyncPath(`${task}/state/nested/${name}`, ROOT).className).toBe("workspace");
-      expect(classifyGitSyncPath(`${task}/content/${name}`, ROOT).className).toBe("workspace");
-      expect(
-        classifyGitSyncPath(`/foreign/epics/E0005-pivan/T1125-task/state/${name}`, ROOT).className,
-      ).toBe("ignored");
-    }
-    for (const name of ["unknown.json", ".lifecycle-migration.json", "closure.json.bak"]) {
-      expect(classifyGitSyncPath(`${task}/state/${name}`, ROOT).className).toBe("workspace");
-    }
-  });
-
   it("keeps reviewed deliverables out of direct-to-main harness sync", () => {
     expect(classifyGitSyncPath(`${ROOT}/.agents/commands/rh-task.md`, ROOT).className).toBe(
       "workspace",

@@ -178,7 +178,7 @@ if args == ["scripts/collect_release_note_fragments.py", "--check"]:
         commands = self.commands()
         probes = [c for c in commands if c["args"][:2] == ["-m", "pytest"]]
         self.assertEqual([c["args"][2:] for c in probes],
-                         [["--version"], ["tools/pivan-harness/tests", "-q", "--pivan-python-tier=routine", "-o", "faulthandler_timeout=120", "--maxfail=1", "--durations=30", "-n", "6", "--dist=load", "--max-worker-restart=0"]])
+                         [["--version"], ["tools/pivan-harness/tests", "-q", "-o", "faulthandler_timeout=120"]])
         self.assertEqual(probes[0]["python"], probes[1]["python"])
         for command in commands:
             self.assertFalse(set(ROUTING_KEYS) & set(command["routing"]))

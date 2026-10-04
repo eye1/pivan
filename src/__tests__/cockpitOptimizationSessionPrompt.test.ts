@@ -123,13 +123,6 @@ describe("buildCockpitOptimizationSessionPrompt", () => {
         isError: false,
         exactResultBytes: 4096,
         durationMs: 8_000,
-        timing: {
-          basis: "frontend-observed-v1",
-          toolUseId: "bash-1",
-          argumentStartedAt: 2_000,
-          executionStartedAt: 9_750,
-          resultAt: 10_000,
-        },
         ts: 10_000,
       },
       {
@@ -147,13 +140,6 @@ describe("buildCockpitOptimizationSessionPrompt", () => {
         content: "",
         isError: false,
         readSize: { lines: 80, chars: 3072, bytes: 3072, label: "80 lines · 3072 chars · 3 KB" },
-        timing: {
-          basis: "frontend-observed-v1",
-          toolUseId: "read-1",
-          argumentStartedAt: 11_000,
-          executionStartedAt: 11_500,
-          resultAt: 12_000,
-        },
         ts: 12_000,
       },
     ];
@@ -222,10 +208,6 @@ describe("buildCockpitOptimizationSessionPrompt", () => {
       "Raw Pi session file: /Users/example/.pi/sessions/session-123.jsonl",
     );
     expect(result.prompt).toContain("### Longest tool calls");
-    expect(result.prompt).toContain("Total 8.0 s; Preparation 7.8 s; Execution 250 ms");
-    expect(result.prompt).toContain("below the 5s Total display threshold");
-    expect(result.prompt).toContain("not CPU time");
-    expect(result.prompt).toContain("0 Total unavailable (excluded from ranking)");
     expect(result.prompt).toContain("### Largest tool results");
     expect(result.prompt).toContain("### Failed tool calls");
     expect(result.prompt).toContain("### Largest files read");

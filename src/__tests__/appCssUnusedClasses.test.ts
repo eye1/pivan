@@ -57,6 +57,25 @@ function collectTsFiles(dir: string): string[] {
   return results;
 }
 
+/**
+ * Returns true if `className` appears as a word in the content.
+ * Uses a regex with start/end boundaries to avoid matching substrings.
+ *
+ * Only matches literal class names. Template literals like
+ * `prefix-${variable}` are NOT detected — classes built this way
+ * should be refactored to explicit literals so static analysis works.
+ */
+function classUsedInFiles(className: string, contents: readonly string[]): boolean {
+  const regex = new RegExp(
+    `(?:className|class|(?:["'\\\`]))[^"'\`]*\\b${escapeRegex(className)}\\b`,
+  );
+  return contents.some((content) => regex.test(content));
+}
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /** Find all compound-selector parent classes in CSS: .parentA .childB, .parentA > .childB */
 function findCompoundParents(css: string): Map<string, Set<string>> {
   // Maps parent class → set of child classes it scopes
@@ -85,14 +104,12 @@ describe("App.css dead-class detection", () => {
     const css = readCssWithImports(APP_CSS_PATH);
 
     const allClasses = extractClassNames(css);
-    // Keep file boundaries with quote sentinels so a match cannot cross files.
-    const sourceContent = collectTsFiles(SRC_DIR)
-      .map((file) => readFileSync(file, "utf-8"))
-      .join('"\n"');
+    // Keep file boundaries: joining content could create a match across two files.
+    const fileContents = collectTsFiles(SRC_DIR).map((file) => readFileSync(file, "utf-8"));
     const compoundParents = findCompoundParents(css);
-    // Preserve the previous substring-friendly heuristic while avoiding one
-    // source-wide regular-expression scan per CSS class.
-    const directlyUsed = new Set(allClasses.filter((cls) => sourceContent.includes(cls)));
+    // Every compound child is also in allClasses. Evaluate its unchanged matcher once,
+    // not again for each parent; only directly used children qualify, not transitive ones.
+    const directlyUsed = new Set(allClasses.filter((cls) => classUsedInFiles(cls, fileContents)));
     const unused = allClasses.filter((cls) => {
       if (cls.startsWith("--") || directlyUsed.has(cls)) return false;
       return ![...(compoundParents.get(cls) ?? [])].some((child) => directlyUsed.has(child));

@@ -7,7 +7,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from scripts.python_unittest_tier import qualification
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -241,7 +240,6 @@ esac
                                     text=True, capture_output=True)
             self.assertEqual(result.returncode == 0, success, result.stderr)
 
-    @qualification
     @unittest.skipUnless(os.environ.get("PIVAN_INSTALLER_SMOKE_PYTHON"), "opt-in real Python 3.12 / PyPI smoke")
     def test_native_python_pytest_install_upgrade_repair(self):
         self.env["FIXTURE_SOURCE"] = os.environ["PIVAN_INSTALLER_SMOKE_PYTHON"]
@@ -261,7 +259,7 @@ esac
         failing = self.root / "test_fail.py"
         failing.write_text("def test_fail(): assert False\n")
         for file, expected in ((passing, 0), (failing, 1)):
-            result = subprocess.run([str(self.entry), "-I", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "-n", "2", "--max-worker-restart=0", str(file)],
+            result = subprocess.run([str(self.entry), "-I", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", str(file)],
                                     env=self.env, text=True, capture_output=True)
             self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         generation = next(self.runtime.glob("environments/env.*"))

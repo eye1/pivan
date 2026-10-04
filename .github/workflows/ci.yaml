@@ -1,12 +1,10 @@
 # CI — Pivan
-# Triggered on branch pushes only; release tag pushes are intentionally excluded.
+# Triggered on push (any branch) only.
 
 name: CI
 
 on:
   push:
-    branches:
-      - "**"
 
 # Keep feature/task branches isolated from each other while still replacing stale
 # same-branch CI on repeated pushes. Main post-merge CI is never cancelled so
@@ -204,7 +202,7 @@ jobs:
       - name: Compatible Git for isolated fixtures
         run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
       - name: Portable harness tests
-        run: python3 -m pytest tools/pivan-harness/tests -q --pivan-python-tier=routine -n 6 --dist=load --max-worker-restart=0 --durations=30
+        run: python3 -m pytest tools/pivan-harness/tests -q
       - name: Native Web Inspector CLI contracts
         run: python3 -m unittest scripts.tests.test_web_inspector_cli
       - name: Shell syntax
@@ -251,9 +249,6 @@ jobs:
             command: cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: "22"
       - name: Install Linux Rust/Tauri system dependencies
         run: |
           sudo apt-get update

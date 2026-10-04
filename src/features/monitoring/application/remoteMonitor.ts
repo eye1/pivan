@@ -18,7 +18,7 @@ export type RemoteMonitorCapabilities = {
   sweepFailed: (result: { checkedAt: string; error: string }) => void;
 };
 
-/** Workspace CI work owns this lifetime; changing observations must not cancel delivery. */
+/** Active request identity owns this lifetime, independently of local Check. */
 export function observeRemoteMonitor(
   workspaceRoot: string,
   activeRequestKey: string,

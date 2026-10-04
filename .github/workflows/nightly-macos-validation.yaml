@@ -129,6 +129,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install pinned harness test dependencies
+        run: |
+          python3 -m pip --isolated --disable-pip-version-check install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt
+
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
@@ -150,8 +154,11 @@ jobs:
       - name: Frontend coverage
         run: npm run -s test:coverage
 
-      # Independent nightly-python-qualification.yaml owns retained Python
-      # on both platforms, even when this build/coverage profile fails.
+      - name: Compatible Git for isolated fixtures
+        run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
+
+      - name: Portable harness tests
+        run: python3 -m pytest tools/pivan-harness/tests -q
 
       - name: Rust coverage
         env:

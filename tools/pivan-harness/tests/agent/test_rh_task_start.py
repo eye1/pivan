@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from test_rh_kanban_json_validate import mod as validator, canonical
-from test_rh_task_finalize import mod as finalizer, make_delivery_workspace as make_workspace, add_dependent_task
+from test_rh_task_finalize import mod as finalizer, make_workspace
 
 AGENT = Path(__file__).resolve().parents[2] / "runtime/agent"
 spec = importlib.util.spec_from_file_location("task_start", AGENT / "rh-task-start.py")
@@ -29,8 +29,6 @@ def test_invalid_declaration(reference):
 
 @pytest.fixture
 def fixture(tmp_path, monkeypatch):
-    monkeypatch.delenv("PI_SESSION_FILE", raising=False)
-    monkeypatch.delenv("PIVAN_TASK_PATH", raising=False)
     root = tmp_path.resolve()
     a = make_workspace(root)
     b = a.parent / "T0002-next"
@@ -38,7 +36,7 @@ def fixture(tmp_path, monkeypatch):
     channel = root / "channel"
     channel.mkdir()
     metadata = json.loads((a / "kanban.json").read_text())
-    metadata["scheduler"].update(runId="run-1", piSession="rpc-1 cockpit:fixture", piSessionPath="/session/a.jsonl")
+    metadata["scheduler"].update(runId="run-1", piSessionPath="/session/a.jsonl")
     (a / "kanban.json").write_text(json.dumps(metadata))
     binding = {"schemaVersion": 1, "workspaceRoot": str(root), "rpcSessionId": "rpc-1", "taskPath": str(a), "runId": "run-1", "sessionPath": "/session/a.jsonl"}
     (channel / "start-context.json").write_text(json.dumps(binding))
@@ -80,51 +78,18 @@ def test_approval_snapshot_and_cycle_rejection(fixture):
 @pytest.mark.parametrize("stage", ["dry-run", "verify", "dependents", "index", "success"])
 def test_automatic_completion_only_after_entire_finalizer_tail(fixture, monkeypatch, stage):
     _, a, _, channel, binding = fixture
-    if stage == "verify":
-        monkeypatch.setattr(finalizer, "verify_checklist", lambda *args: False)
-    if stage == "dependents":
-        dependent = add_dependent_task(a.parents[2], blockers=["E9999/T0999 — predecessor"])
-        original = finalizer.verify_checklist_path
-        monkeypatch.setattr(finalizer, "verify_checklist_path", lambda ctx, result, path: False if path == dependent / "checklist.md" else original(ctx, result, path))
-    if stage == "index":
-        monkeypatch.setattr(finalizer, "run_index_row_sync", lambda *args: False)
-    result = finalizer.finalize(finalizer.resolve_context(a), close_authorized=True, dry_run=stage == "dry-run", current_owner="tester")
+    monkeypatch.setattr(finalizer, "register_base_remote_ci", lambda *args: True)
+    monkeypatch.setattr(finalizer, "run_terminal_verifier", lambda *args: "close-eligible")
+    monkeypatch.setattr(finalizer, "verify_lock_owner", lambda *args: True)
+    monkeypatch.setattr(finalizer, "verify_checklist", lambda *args: stage != "verify")
+    monkeypatch.setattr(finalizer, "unblock_dependents", lambda *args: stage != "dependents")
+    monkeypatch.setattr(finalizer, "run_index_row_sync", lambda *args: stage != "index")
+    result = finalizer.finalize(finalizer.resolve_context(a), close_authorized=True, dry_run=stage == "dry-run")
     assert (channel / "start-completion.json").exists() == (stage == "success")
     if stage == "success":
         assert result.outcome == "finalized"
         assert json.loads((channel / "start-completion.json").read_text()) == binding
     assert not list(channel.glob("request-*"))  # no per-task registration ceremony
-
-
-def complete_metadata(task, schema_version):
-    (task / ".lock").unlink()
-    metadata = json.loads((task / "kanban.json").read_text())
-    if schema_version is None:
-        metadata.pop("schemaVersion", None)
-    else:
-        metadata["schemaVersion"] = schema_version
-    metadata["currentLane"] = "Done"
-    metadata["substate"] = "Complete"
-    metadata["scheduler"]["runState"] = "succeeded"
-    (task / "kanban.json").write_text(json.dumps(metadata))
-
-
-@pytest.mark.parametrize("schema_version", [1, 2])
-def test_historical_succeeded_outcomes_cannot_supply_completion_grant(fixture, schema_version):
-    _, a, _, channel, _ = fixture
-    complete_metadata(a, schema_version)
-    with pytest.raises(ValueError, match="Incomplete finalizer release/run evidence"):
-        start.complete(a)
-    assert not (channel / "start-completion.json").exists()
-
-
-@pytest.mark.parametrize("schema_version", [None, 0, 3, True, "1"])
-def test_completion_refuses_unsupported_schema_or_missing_v3_durable_receipt(fixture, schema_version):
-    _, a, _, channel, _ = fixture
-    complete_metadata(a, schema_version)
-    with pytest.raises(ValueError, match="Incomplete finalizer release/run evidence"):
-        start.complete(a)
-    assert not (channel / "start-completion.json").exists()
 
 
 def test_generated_or_missing_operator_message_is_not_helper_consent(fixture):

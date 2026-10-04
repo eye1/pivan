@@ -6,9 +6,7 @@
 
 - `ui/WorkspaceSetupWizard.tsx` is the public wizard; existing callback props and
   panels are unchanged. `hooks/useStartupGateState.ts` is the public root-keyed
-  launch-local state used by App's wizard callbacks. Saved workspace hydration opens
-  the main app immediately without mounting the wizard; it is not a readiness gate.
-  No additional persistent selection owner exists.
+  launch gate used by App. No additional Redux or persistent selection owner exists.
 - `domain/startupReadiness.ts` is the public pure readiness projection, including
   separate model availability/provider authentication and unchanged warning-only
   behavior. `domain/workspaceActionGate.ts` owns Git/GitHub/Python action gating.
@@ -28,11 +26,8 @@
   selection and readiness reads remain thin UI lifecycle calls; no wrapper-only
   application use cases. `services/workspace.ts` and `services/piReadiness.ts` remain
   platform-owned with identical command names, payloads and native report semantics.
-- Public `diagnostics.ts` retains the timestamped in-memory historical snapshot for
-  About; it is effectful, not domain. Current selected-workspace template diagnostics
-  have a separate transient Redux lifetime in preferences (see
-  [preferences diagnostics](preferences-diagnostics.md#current-selected-workspace-template-diagnostics-t1051));
-  About omits historical template warnings so they cannot override a clean recheck. The native setup/readiness DTOs live in
+- Public `diagnostics.ts` retains the timestamped in-memory snapshot for About; it
+  is effectful, not domain. The native setup/readiness DTOs live in
   `shared/onboarding.ts` and are re-exported by the existing root type facade.
 
 Other features consume only named public entries. Preferences/About may read the

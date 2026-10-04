@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -21,7 +22,7 @@ TOP_LEVEL_FIELDS = {
     "handoffResumePrompt", "handoffEvidence", "transitions", "pushback",
     "scheduler", "warnings", "historicalExecutionEvidence",
 }
-OPTIONAL_TOP_LEVEL_FIELDS = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt", "successor", "localValidation", "operatorOverrides", "phaseDeclaredAt"}
+OPTIONAL_TOP_LEVEL_FIELDS = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt", "successor"}
 ACTIVE_REPOSITORY_EXTRA_FIELDS = {
     "path", "repoPath", "worktree", "worktreePath", "baseRef", "baseRefName",
     "baseSha", "headRef", "headRefName", "headSha", "upstream",
@@ -187,24 +188,7 @@ def validate(
                 remote_ci_observation(req["lastObservation"], f"{path}.lastObservation")
         for index, history in enumerate(item["runHistory"]):
             path = f"remoteCi.runHistory[{index}]"
-            run = exact_object(history, {"runId", "attempt", "runUrl", "repository", "workflow", "branch", "headSha", "status", "conclusion", "observedAt", "requestIds", "epicId", "taskId", "checks"} | ({"coverage"} if isinstance(history, dict) and "coverage" in history else set()), path)
-            if "coverage" in run:
-                coverage_value = run["coverage"]
-                keys = {"version", "requiredSha", "createdAt", "requiredChecks"}
-                if isinstance(coverage_value, dict) and "merge" in coverage_value:
-                    keys.add("merge")
-                coverage = exact_object(coverage_value, keys, f"{path}.coverage")
-                if type(coverage["version"]) is not int or coverage["version"] != 1:
-                    raise ValidationError(f"{path}.coverage version must be 1")
-                non_empty_string(coverage["requiredSha"], f"{path}.coverage.requiredSha")
-                nullable_timestamp(coverage["createdAt"], f"{path}.coverage.createdAt")
-                if coverage["createdAt"] is None:
-                    raise ValidationError(f"{path}.coverage.createdAt is required")
-                string_array(coverage["requiredChecks"], f"{path}.coverage.requiredChecks")
-                if "merge" in coverage:
-                    merge = exact_object(coverage["merge"], {"featureRequestId", "featureSha", "featureBranch", "mergeSha", "prUrl"}, f"{path}.coverage.merge")
-                    for key, value in merge.items():
-                        non_empty_string(value, f"{path}.coverage.merge.{key}")
+            run = exact_object(history, {"runId", "attempt", "runUrl", "repository", "workflow", "branch", "headSha", "status", "conclusion", "observedAt", "requestIds", "epicId", "taskId", "checks"}, path)
             nullable_non_negative_int(run["runId"], f"{path}.runId")
             nullable_non_negative_int(run["attempt"], f"{path}.attempt")
             for key in ("runUrl", "branch", "headSha", "status", "conclusion"):
@@ -276,32 +260,8 @@ def validate(
     if "remoteCi" in data:
         validate_remote_ci(data["remoteCi"])
 
-    if data["schemaVersion"] not in (1, 2, 3) or isinstance(data["schemaVersion"], bool):
-        raise ValidationError("schemaVersion must be 1, 2 or 3; coordinated app/runtime adoption required")
-    if data["schemaVersion"] == 3:
-        if "phaseDeclaredAt" not in data:
-            raise ValidationError("schemaVersion 3 requires phaseDeclaredAt")
-        nullable_timestamp(data["phaseDeclaredAt"], "phaseDeclaredAt")
-        if data["substate"] not in {"Ready", "Working", "Blocked", "Needs operator", "Complete"}:
-            raise ValidationError("schemaVersion 3 substate must be an independent work condition")
-    elif "phaseDeclaredAt" in data:
-        raise ValidationError("phaseDeclaredAt requires schemaVersion 3; no silent migration")
-    if data["schemaVersion"] in (2, 3):
-        from local_validation import validate as validate_local
-        try:
-            validate_local(data.get("localValidation"))
-            if data["localValidation"]["version"] == 2 and data["schemaVersion"] != 3:
-                raise ValueError("Durable journal2 requires coordinated schema-v3 support")
-        except ValueError as error:
-            raise ValidationError(str(error)) from error
-    elif "localValidation" in data:
-        raise ValidationError("localValidation requires schemaVersion 2 or 3")
-    if "operatorOverrides" in data:
-        from operator_overrides import validate_overrides
-        try:
-            validate_overrides(data)
-        except ValueError as error:
-            raise ValidationError(str(error)) from error
+    if data["schemaVersion"] != SCHEMA_VERSION:
+        raise ValidationError("schemaVersion must be 1")
     for key in (
         "modeType", "autonomyLevel", "ownerSession", "timeBudget", "lanePersona",
         "targetReturnLane", "handoffNextAction", "handoffResumePrompt", "handoffEvidence",
@@ -542,6 +502,26 @@ def ignored_scratch_paths_for(root: Path) -> list[Path]:
     return sorted(path for path in root.glob(pattern) if is_scratch_kanban_path(path))
 
 
+_terminal_state_module: Any | None = None
+
+
+def terminal_state_module() -> Any:
+    """Load the read-only terminal verifier without importing a hyphenated module by name."""
+    global _terminal_state_module
+    if _terminal_state_module is not None:
+        return _terminal_state_module
+    runtime_root = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1]))
+    module_path = runtime_root / "agent" / "rh-kanban-terminal-state.py"
+    spec = importlib.util.spec_from_file_location("rh_kanban_terminal_state_for_lock_validation", module_path)
+    if spec is None or spec.loader is None:
+        raise ValidationError(f"could not load terminal verifier at {module_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    _terminal_state_module = module
+    return module
+
+
 def task_dir_for_kanban(path: Path) -> Path | None:
     if path.name != "kanban.json":
         return None
@@ -610,7 +590,8 @@ def lock_details(lock_path: Path) -> tuple[str, str]:
     return owner.strip(), started.strip()
 
 
-RETAINED_LOCK_LANES = {"Coding", "QA", "Review/PR", "Integrate"}
+ACTIVE_LOCK_RUN_STATES = {"queued", "preflight", "starting", "running", "pausing", "stopping", "handoff-writing", "needs-operator"}
+ACTIVE_LOCK_LANES = {"Intake", "Coding", "QA", "Review/PR", "Integrate"}
 
 
 def display_lane(value: str) -> str:
@@ -621,6 +602,8 @@ def lock_lifecycle_diagnostics(
     path: Path,
     data: Any,
     *,
+    profile: str = "strict",
+    local_check_noise_policy: bool = False,
     scope_roots: list[Path] | None = None,
 ) -> list[str]:
     task_dir = task_dir_for_kanban(path)
@@ -650,31 +633,40 @@ def lock_lifecycle_diagnostics(
     scheduler = data.get("scheduler") if isinstance(data, dict) and isinstance(data.get("scheduler"), dict) else {}
     run_state = str(scheduler.get("runState") or "")
 
-    # Retention is a lane policy, not proof that an execution attempt is active.
-    # Check before terminal shortcuts: even close-eligible Intake/Done locks fail.
-    if lane not in RETAINED_LOCK_LANES:
-        raise ValidationError(
-            f"retained task lock conflicts with lane={display_lane(lane)} at {lock_path}: "
-            f"{label} owner={owner}, started={started}, status={status or 'missing'}, "
-            f"substate={substate or 'missing'}, runState={run_state or 'null'}; "
-            "next: reconcile lane and retained ownership through the task lifecycle; do not blindly remove the lock"
-        )
+    if status.startswith("✅ Done"):
+        return [
+            f"stale task lock: {label} owner={owner} started={started} status={status}; "
+            f"next: remove stale Done lock after confirming finalization: rm {rel_lock}"
+        ]
 
-    if not path.with_name("checklist.md").is_file():
-        raise ValidationError(f"missing task checklist at {path.with_name('checklist.md')}")
+    if "done evidence pending" in substate.lower():
+        verifier = terminal_state_module()
+        terminal = verifier.verify(path, path.with_name("checklist.md"))
+        if terminal.outcome == "close-eligible":
+            return [
+                f"close-eligible task lock: {label} owner={owner} started={started} "
+                f"lane={display_lane(lane)} substate={substate}; next: run terminal verifier then task-finalize --close-authorized"
+            ]
+        finding_text = "; ".join(f"{finding.severity}: {finding.message}" for finding in terminal.findings) or terminal.outcome
+        raise ValidationError(f"unsafe Done evidence pending task lock at {lock_path}: terminal verifier returned {terminal.outcome} ({finding_text})")
 
-    if status == "✅ Done" and lane != "Done" and (data.get("schemaVersion") == 3 or substate == "Done evidence pending"):
-        raise ValidationError(f"Completed checklist retains lane={display_lane(lane)} instead of Done at {path}")
-    # A historical substate label cannot execute delivery policy. This reader
-    # checks retained ownership/lifecycle consistency only; task_delivery owns
-    # action eligibility using full source/provider proof.
+    executing_or_waiting = (
+        profile == "active"
+        and status == "🟡 In progress"
+        and run_state in ACTIVE_LOCK_RUN_STATES
+    )
+    blocked_operator_wait = status == "🔴 Blocked" and run_state == "needs-operator"
+    if lane in ACTIVE_LOCK_LANES and (executing_or_waiting or blocked_operator_wait):
+        return [
+            f"active-task-lock-warning: {label} owner={owner} started={started} "
+            f"status={status} lane={display_lane(lane)} substate={substate or 'missing'} runState={run_state}; "
+            "normal retained task activity (execution or operator wait); no lock action required; terminal validation remains strict"
+        ]
 
-    return [
-        f"active-task-lock-warning: {label} owner={owner} started={started} "
-        f"status={status or 'missing'} lane={display_lane(lane)} substate={substate or 'missing'} runState={run_state or 'null'}; "
-        "retained ownership in an intermediate lane, independent of execution outcome; "
-        "no lock action required; terminal validation remains strict"
-    ]
+    raise ValidationError(
+        f"unsafe active task lock at {lock_path}: owner={owner}, started={started}, "
+        f"status={status or 'missing'}, lane={display_lane(lane)}, substate={substate or 'missing'}, runState={run_state or 'missing'}"
+    )
 
 
 def run(
@@ -696,6 +688,8 @@ def run(
         lock_lifecycle_diagnostics(
             path,
             data,
+            profile=profile,
+            local_check_noise_policy=local_check_noise_policy,
             scope_roots=scope_roots,
         )
     )

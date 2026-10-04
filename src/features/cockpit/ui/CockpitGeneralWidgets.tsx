@@ -8,13 +8,10 @@ import {
   deriveLargestExactFileReads,
   deriveLargestExactToolResults,
   deriveLongestLastingToolCalls,
-  sortContextLoadsByReadSize,
   type LargestFileReadRow,
 } from "../domain/cockpitGeneral";
 import { CockpitGeneralSessionStatusRow } from "./CockpitGeneralSessionStatusRow";
 import { workspaceRelativePath } from "../../../utils";
-import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
-import { TOOL_TIMING_BASIS } from "../../../shared/toolTiming";
 
 function largestFilesShownLabel(rowsLength: number, exactReadCount: number): string {
   return rowsLength === exactReadCount
@@ -47,12 +44,11 @@ export function CockpitGeneralWidgets({
   onInspectTool: (toolId: string) => void;
 }) {
   const longestToolCalls = deriveLongestLastingToolCalls(piRpcActivityLog, 10);
-  const timingRows = [...longestToolCalls.rows, ...longestToolCalls.unavailableRows];
   const largestFileReads = deriveLargestExactFileReads(piRpcActivityLog, 10);
   const largestToolResults = deriveLargestExactToolResults(piRpcActivityLog, 10);
   const failedToolCalls = aiSessionContext.failedToolCalls;
   const sessionElapsed = deriveSessionElapsed(piRpcActivityLog);
-  const contextLoads = sortContextLoadsByReadSize(aiSessionContext.contextLoads);
+  const contextLoads = aiSessionContext.contextLoads;
   const contextLoadTotalSize = aiSessionContext.contextLoadTotalSize;
   const longestToolCallsShownLabel = formatLongestToolCallsShownLabel(
     longestToolCalls.rows.length,
@@ -78,25 +74,11 @@ export function CockpitGeneralWidgets({
           <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-longest task-cockpit-longest-tools-widget">
             <div className="cockpit-session-widget-header">
               <div>
-                <div className="task-cockpit-timing-heading">
-                  <h3>Longest lasting tool calls</h3>
-                  <CopyableStatusTooltip
-                    tooltip={TOOL_TIMING_BASIS}
-                    surfaceClassName="task-cockpit-timing-details"
-                  >
-                    <button
-                      type="button"
-                      className="task-cockpit-timing-info"
-                      aria-label="Tool timing basis"
-                    >
-                      ⓘ
-                    </button>
-                  </CopyableStatusTooltip>
-                </div>
+                <h3>Longest lasting tool calls</h3>
                 <p>
                   {longestToolCalls.eligibleDurationCount === 0
-                    ? "Completed Pi RPC tool phases; historical or missing observations are Unavailable."
-                    : "Session-wide top 10 completed Pi RPC tool calls with Total of 5s or longer, ranked by Total (Preparation + Execution)."}
+                    ? "Completed Pi RPC tool calls appear here once reliable duration data is available."
+                    : "Session-wide top 10 completed Pi RPC tool calls lasting 5s or longer, ranked by reliable elapsed time."}
                 </p>
               </div>
               {longestToolCalls.eligibleDurationCount > 0 ? (
@@ -104,39 +86,27 @@ export function CockpitGeneralWidgets({
                   className="cockpit-session-widget-count-group"
                   aria-label="Longest lasting tool call totals"
                 >
-                  <span className="cockpit-session-widget-count">
-                    {longestToolCallsShownLabel} · Total
-                  </span>
+                  <span className="cockpit-session-widget-count">{longestToolCallsShownLabel}</span>
                 </div>
               ) : null}
             </div>
-            {longestToolCalls.unavailableDurationCount > 0 ? (
-              <p className="task-cockpit-timing-unavailable-count">
-                {longestToolCalls.unavailableDurationCount} Total unavailable · excluded from
-                ranking
-              </p>
-            ) : null}
-            {longestToolCalls.eligibleDurationCount > 0 && longestToolCalls.rows.length === 0 ? (
-              <div className="cockpit-read-files-empty">
-                Tool calls completed, but none had Total of 5s or longer.
-              </div>
-            ) : null}
-            {longestToolCalls.eligibleDurationCount === 0 &&
-            longestToolCalls.unavailableRows.length === 0 ? (
+            {longestToolCalls.eligibleDurationCount === 0 ? (
               <div className="cockpit-read-files-empty">
                 No completed tool calls with reliable durations captured for this AI session.
               </div>
-            ) : null}
-            {timingRows.length > 0 ? (
+            ) : longestToolCalls.rows.length === 0 ? (
+              <div className="cockpit-read-files-empty">
+                Tool calls completed, but none lasted 5s or longer.
+              </div>
+            ) : (
               <div
                 className="task-cockpit-tool-call-list"
                 aria-label="Longest lasting Pi RPC tool calls"
               >
-                {timingRows.map((row) => (
+                {longestToolCalls.rows.map((row) => (
                   <button
                     type="button"
                     key={row.id}
-                    data-total-available={row.durationMs !== null}
                     className="task-cockpit-tool-call task-cockpit-tool-call-summary-row"
                     title="Inspect tool call in AI Trace"
                     aria-label={`Inspect ${row.name} in AI Trace: ${row.inputSummary}`}
@@ -152,10 +122,7 @@ export function CockpitGeneralWidgets({
                         : row.inputSummary}
                     </span>
                     <span className={`task-cockpit-duration-badge${row.isError ? " error" : ""}`}>
-                      Execution {row.executionLabel}
-                    </span>
-                    <span className="task-cockpit-tool-phase-values">
-                      Preparation {row.preparationLabel} · Total {row.durationLabel}
+                      {row.durationLabel}
                     </span>
                     <span className={`task-cockpit-tool-call-status${row.isError ? " error" : ""}`}>
                       {row.status}
@@ -168,7 +135,7 @@ export function CockpitGeneralWidgets({
                   </button>
                 ))}
               </div>
-            ) : null}
+            )}
           </section>
 
           <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-tools task-cockpit-largest-results-widget">

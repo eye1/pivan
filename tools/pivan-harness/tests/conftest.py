@@ -10,8 +10,6 @@ import pytest
 
 from fixture_git import fixture_git_path
 
-pytest_plugins = ("scripts.python_pytest_tier",)
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime" / "agent"))
 
 

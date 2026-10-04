@@ -1,9 +1,9 @@
 // @ts-nocheck
 import { useState } from "react";
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
-import { installResizeObserverMock, renderWithProviders } from "./test-utils";
+import { renderWithProviders } from "./test-utils";
 import {
   PiSessionHarnessDock,
   PiSessionShellProvider,
@@ -314,11 +314,8 @@ async function waitForActivePiTextarea(): Promise<HTMLTextAreaElement> {
 }
 
 describe("PiSessionPanel", () => {
-  afterEach(() => vi.restoreAllMocks());
-
   beforeEach(() => {
     vi.clearAllMocks();
-    installResizeObserverMock();
     mockPiRpcStartSession.mockResolvedValue(7);
     mockPiRpcSendRaw.mockResolvedValue(undefined);
     mockPiRpcSendRawAndWaitForResponsePayload.mockResolvedValue({
@@ -540,54 +537,6 @@ describe("PiSessionPanel", () => {
     expect(document.querySelector(".pi-error-banner")?.textContent).toContain(
       "original startup failure",
     );
-  });
-
-  it("restores multiline layout through session and rail navigation without editing on return", async () => {
-    mockPiRpcStartSession.mockResolvedValueOnce(7).mockResolvedValueOnce(8);
-    const observers = installResizeObserverMock();
-    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return this.matches(".pi-panel") &&
-        !this.closest(".pi-session-hidden-runtime-host, .pi-session.hidden")
-        ? 240
-        : 0;
-    });
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
-    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return this instanceof HTMLTextAreaElement && this.value.includes("\n") ? 300 : 32;
-    });
-    renderPiSessionPanelWithDockToggle();
-    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
-    const textarea = await waitForActivePiTextarea();
-    const longDraft = "one\ntwo\nthree\nfour\nfive";
-    fireEvent.change(textarea, { target: { value: longDraft } });
-    expect(textarea.style.height).toBe("120px");
-    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
-    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
-    await waitFor(() => expect(getActivePiTextarea().value).toBe(""));
-    fireEvent.change(getActivePiTextarea(), { target: { value: "short" } });
-    expect(getActivePiTextarea().style.height).toBe("32px");
-    for (let i = 0; i < 2; i++) {
-      fireEvent.click(screen.getAllByRole("tab")[0]);
-      expect(getActivePiTextarea().value).toBe(longDraft);
-      expect(getActivePiTextarea().style.height).toBe("120px");
-      expect(getActivePiTextarea().style.overflowY).toBe("auto");
-      fireEvent.click(screen.getByText("General rail"));
-      await observers.triggerResize();
-      fireEvent.click(screen.getByText("Session rail"));
-      await observers.triggerResize();
-      expect(getActivePiTextarea().value).toBe(longDraft);
-      expect(getActivePiTextarea().style.height).toBe("120px");
-      fireEvent.click(screen.getAllByRole("tab")[1]);
-      expect(getActivePiTextarea().value).toBe("short");
-      expect(getActivePiTextarea().style.height).toBe("32px");
-    }
-    fireEvent.click(getActiveSendButton());
-    expect(getActivePiTextarea().value).toBe("");
-    expect(getActivePiTextarea().style.height).toBe("32px");
   });
 
   it("preserves the active session input draft when Cockpit switches away from the Session rail", async () => {

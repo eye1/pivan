@@ -1,8 +1,6 @@
 import type { KanbanTask as TaskSummary } from "../domain/runContract";
 import { isCanonicalTaskId } from "../../../lib/taskIdentity";
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
-import { localValidation } from "./localValidationJson";
-import { localEvidenceAssessment } from "./localEvidenceAssessmentJson";
 import type {
   KanbanGuardrail,
   KanbanGuardrailStatus,
@@ -50,9 +48,6 @@ const OPTIONAL_KANBAN_KEYS = [
   "remoteCi",
   "implementationStartedAt",
   "successor",
-  "localValidation",
-  "localEvidenceAssessment",
-  "phaseDeclaredAt",
 ] as const;
 
 const REPOSITORY_KEYS = ["name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"];
@@ -417,55 +412,12 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
   });
   const runHistory = item.runHistory.map((entry, index) => {
     const history = record(entry, `${path}.runHistory[${index}]`);
-    exactKeys(
-      history,
-      history.coverage === undefined
-        ? REMOTE_CI_HISTORY_KEYS
-        : [...REMOTE_CI_HISTORY_KEYS, "coverage"],
-      `${path}.runHistory[${index}]`,
-    );
-    let coverage;
-    if (history.coverage !== undefined) {
-      const receipt = record(history.coverage, `${path}.runHistory[${index}].coverage`);
-      const coverageKeys = ["version", "requiredSha", "createdAt", "requiredChecks"];
-      exactKeys(
-        receipt,
-        receipt.merge === undefined ? coverageKeys : [...coverageKeys, "merge"],
-        "coverage",
-      );
-      let merge;
-      if (receipt.merge !== undefined) {
-        const value = record(receipt.merge, "coverage.merge");
-        exactKeys(
-          value,
-          ["featureRequestId", "featureSha", "featureBranch", "mergeSha", "prUrl"],
-          "coverage.merge",
-        );
-        merge = {
-          featureRequestId: typedString(value.featureRequestId, "coverage.merge.featureRequestId"),
-          featureSha: typedString(value.featureSha, "coverage.merge.featureSha"),
-          featureBranch: typedString(value.featureBranch, "coverage.merge.featureBranch"),
-          mergeSha: typedString(value.mergeSha, "coverage.merge.mergeSha"),
-          prUrl: typedString(value.prUrl, "coverage.merge.prUrl"),
-        };
-      }
-      if (receipt.version !== 1) throw new Error("Unsupported remote CI coverage receipt.");
-      const createdAt = timestamp(receipt.createdAt, "coverage.createdAt");
-      if (!createdAt) throw new Error("Coverage requires provider creation time.");
-      coverage = {
-        version: 1 as const,
-        ...(merge ? { merge } : {}),
-        requiredSha: typedString(receipt.requiredSha, "coverage.requiredSha"),
-        createdAt,
-        requiredChecks: strings(receipt.requiredChecks, "coverage.requiredChecks"),
-      };
-    }
+    exactKeys(history, REMOTE_CI_HISTORY_KEYS, `${path}.runHistory[${index}]`);
     if (!Array.isArray(history.requestIds))
       throw new Error(`${path}.runHistory[${index}].requestIds must be an array.`);
     if (!Array.isArray(history.checks))
       throw new Error(`${path}.runHistory[${index}].checks must be an array.`);
     return {
-      ...(coverage ? { coverage } : {}),
       runId: nullableNumber(history.runId, `${path}.runHistory[${index}].runId`),
       attempt: nullableNumber(history.attempt, `${path}.runHistory[${index}].attempt`),
       runUrl: nullableString(history.runUrl, `${path}.runHistory[${index}].runUrl`),
@@ -535,30 +487,6 @@ function successorReference(value: unknown): string {
   return value;
 }
 
-function versionedEvidence(item: Record<string, unknown>): {
-  schemaVersion: KanbanMetadata["schemaVersion"];
-  validation: KanbanMetadata["localValidation"];
-} {
-  if (item.schemaVersion !== 1 && item.schemaVersion !== 2 && item.schemaVersion !== 3)
-    throw new Error("Unsupported Kanban schema; coordinated app/runtime adoption required.");
-  if (item.schemaVersion === 1 && item.localValidation !== undefined)
-    throw new Error("localValidation requires schemaVersion 2 or 3.");
-  const validation = item.schemaVersion !== 1 ? localValidation(item.localValidation) : undefined;
-  if (validation?.version === 2 && item.schemaVersion !== 3)
-    throw new Error("Durable journal2 requires schema-v3 support.");
-  if (item.schemaVersion === 3) {
-    if (!("phaseDeclaredAt" in item)) throw new Error("schemaVersion 3 requires phaseDeclaredAt.");
-    timestamp(item.phaseDeclaredAt, "kanban.json.phaseDeclaredAt");
-    if (
-      !["Ready", "Working", "Blocked", "Needs operator", "Complete"].includes(String(item.substate))
-    )
-      throw new Error("schemaVersion 3 requires an independent work condition.");
-  } else if ("phaseDeclaredAt" in item) {
-    throw new Error("phaseDeclaredAt requires schemaVersion 3; no silent migration.");
-  }
-  return { schemaVersion: item.schemaVersion, validation };
-}
-
 function validateKanbanMetadata(value: unknown): KanbanMetadata {
   const item = record(value, "kanban.json");
   const missingTopLevel = (REQUIRED_KANBAN_KEYS as readonly string[]).filter(
@@ -574,7 +502,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
       `kanban.json schema mismatch (missing: ${missingTopLevel.join(", ") || "none"}; extra: ${topLevelExtra.join(", ") || "none"}).`,
     );
   }
-  const { schemaVersion, validation } = versionedEvidence(item);
+  if (item.schemaVersion !== 1) throw new Error("kanban.json schemaVersion must be 1.");
   if (!LANES.has(item.currentLane as KanbanLane))
     throw new Error("kanban.json currentLane is invalid.");
   if (typeof item.substate !== "string" || !item.substate.trim())
@@ -659,14 +587,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
   });
 
   return {
-    schemaVersion,
-    ...(schemaVersion === 3
-      ? { phaseDeclaredAt: timestamp(item.phaseDeclaredAt, "kanban.json.phaseDeclaredAt") }
-      : {}),
-    ...(validation === undefined ? {} : { localValidation: validation }),
-    ...(item.localEvidenceAssessment === undefined
-      ? {}
-      : { localEvidenceAssessment: localEvidenceAssessment(item.localEvidenceAssessment) }),
+    schemaVersion: 1,
     modeType: nullableString(item.modeType, "kanban.json.modeType"),
     autonomyLevel: nullableString(item.autonomyLevel, "kanban.json.autonomyLevel"),
     ownerSession: nullableString(item.ownerSession, "kanban.json.ownerSession"),
@@ -776,9 +697,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
 
 export function emptyKanbanMetadata(): KanbanMetadata {
   return {
-    schemaVersion: 3,
-    phaseDeclaredAt: null,
-    localValidation: { version: 2, legacyFailure: null, requirements: [], observations: [] },
+    schemaVersion: 1,
     modeType: null,
     autonomyLevel: null,
     ownerSession: null,
@@ -790,7 +709,7 @@ export function emptyKanbanMetadata(): KanbanMetadata {
     lanePersona: null,
     hitlGates: null,
     currentLane: "Coding",
-    substate: "Working",
+    substate: "Ready",
     returnCount: null,
     targetReturnLane: null,
     repositories: [],
@@ -825,8 +744,7 @@ export function parseKanbanJsonContent(content: string | null | undefined): Kanb
 }
 
 export function stringifyKanbanMetadata(metadata: KanbanMetadata): string {
-  const { localEvidenceAssessment: _projection, ...canonical } = validateKanbanMetadata(metadata);
-  return `${JSON.stringify(canonical, null, 2)}\n`;
+  return `${JSON.stringify(validateKanbanMetadata(metadata), null, 2)}\n`;
 }
 
 export function kanbanMetadataFromTask(
@@ -837,7 +755,7 @@ export function kanbanMetadataFromTask(
     const parsed = parseKanbanJsonContent(existingContent);
     if (!parsed)
       throw new Error(
-        "kanban.json has unsupported or invalid schema/evidence; run pivan-harness kanban-json-validate before updating it.",
+        "kanban.json is not valid schemaVersion 1; run pivan-harness kanban-json-validate before updating it.",
       );
     return parsed;
   }

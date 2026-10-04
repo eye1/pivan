@@ -51,10 +51,7 @@ function isOperationalStateSyncPath(relativePath: string): boolean {
     /^epics\/E[^/]+\/notes\.md$/.test(relativePath) ||
     /^epics\/E[^/]+\/T[^/]+\/\.lock$/.test(relativePath) ||
     /^epics\/E[^/]+\/T[^/]+\/(checklist|plan|trace|friction|tech-spec)\.md$/.test(relativePath) ||
-    /^epics\/E[^/]+\/T[^/]+\/kanban\.json$/.test(relativePath) ||
-    /^epics\/E[^/]+\/T[^/]+\/(state\/)?(delivery-facts|close-operation|closure)\.json$/.test(
-      relativePath,
-    )
+    /^epics\/E[^/]+\/T[^/]+\/kanban\.json$/.test(relativePath)
   );
 }
 

@@ -134,7 +134,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     if (existingKanbanContent === null) {
       await createWorkspaceFile(task.path, "kanban.json", kanbanContent);
     } else {
-      await writeWorkspaceFile(kanbanPath, kanbanContent, existingKanbanContent);
+      await writeWorkspaceFile(kanbanPath, kanbanContent);
     }
     await writeWorkspaceFile(tracePath, traceContent);
     if (verifyFinalization) {
@@ -262,11 +262,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const linkedStartup = JSON.parse(starting.kanbanContent) as KanbanMetadata;
       if (!linkedStartup.scheduler) throw new Error("Startup scheduler record is missing.");
       linkedStartup.scheduler.piSession = `${rpcSessionId} cockpit:${cockpitSessionId}`;
-      await writeWorkspaceFile(
-        kanbanPath,
-        `${JSON.stringify(linkedStartup, null, 2)}\n`,
-        starting.kanbanContent,
-      );
+      await writeWorkspaceFile(kanbanPath, `${JSON.stringify(linkedStartup, null, 2)}\n`);
       await facts.refreshWorkspace();
       await sessions.setSessionName(rpcSessionId, sessionName);
       const overrideWarnings: string[] = [];
@@ -420,11 +416,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     }
   }
   async function resume({ task }: { task: TaskSummary }) {
-    let claimToken: string | undefined;
-    let launchAttempted = false;
     try {
-      // Manual Resume and native hosted recovery share one exclusive task claim.
-      claimToken = await kanbanStartClaim(task.path);
       const scheduler = task.kanban?.scheduler;
       if (!scheduler?.runId || !scheduler.piSession) {
         throw new Error("Task has no recorded Kanban scheduler session to resume.");
@@ -460,16 +452,13 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const resumeInput = "resume work";
 
       facts.connecting(rpcSessionId);
-      launchAttempted = true;
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
-        sessionPath,
         sessionContext: buildTaskPiRpcShellContext(task),
       });
       const history = await piRpcLoadSessionActivity(sessionPath);
       const autoPromptDecision = deriveKanbanResumeAutoPromptDecision(history.entries);
       facts.history(rpcSessionId, history.entries);
-      // Native startup opened the exact file after ownership admission. Do not switch again:
-      // identity-changing RPC would invalidate the newly provisioned native Resume authority.
+      await sessions.resumeSession(rpcSessionId, sessionPath);
       let sessionName = await sessions.readSessionName(rpcSessionId);
       if (!sessionName) {
         sessionName = `Pi ${cockpitSessionId}`;
@@ -485,7 +474,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       }
 
       const built = buildKanbanSchedulerFiles({
-        intent: "resume",
         task,
         existingKanbanContent,
         existingTraceContent,
@@ -500,9 +488,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           piSessionName: sessionName,
           piSessionPath: sessionPath,
           continuationOf: previousPiSession,
-          // This acknowledged native Resume (not generic bookkeeping) clears requests.
-          pauseRequested: false,
-          stopRequested: false,
           // Resume is not a new Start confirmation: preserve the saved human gates.
           hitlGates:
             parseKanbanJsonContent(existingKanbanContent)?.hitlGates ?? task.kanban?.hitlGates,
@@ -536,16 +521,11 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         traceContent: built.traceContent,
       });
       await facts.refreshWorkspace();
-      await kanbanStartClaim(task.path, claimToken);
-      claimToken = undefined;
       facts.error(null);
     } catch (error) {
       const message = formatError(error, "resume Kanban task run");
       facts.error(message);
       throw message;
-    } finally {
-      // An uncertain spawn/switch retains exclusion, not an automatic second worker.
-      if (claimToken && !launchAttempted) await kanbanStartClaim(task.path, claimToken);
     }
   }
   return { start, resume };

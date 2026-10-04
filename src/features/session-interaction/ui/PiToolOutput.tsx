@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { LiveLogText } from "./LiveLogText";
 import { useSessionOutputFollow } from "../hooks/useSessionOutputFollow";
 import { isReadEquivalentTool } from "../../../shared/pi";
 import { sessionToolOutputPreview } from "../domain/sessionToolOutputPreview";
@@ -22,13 +21,7 @@ export function PiToolOutput({
   return eligible ? (
     <SessionToolOutput content={content} />
   ) : (
-    <pre className="pi-entry-pre">
-      {toolName === "write" || toolName === "edit" || isReadEquivalentTool(toolName) ? (
-        content
-      ) : (
-        <LiveLogText text={content} />
-      )}
-    </pre>
+    <pre className="pi-entry-pre">{content}</pre>
   );
 }
 
@@ -40,6 +33,7 @@ function SessionToolOutput({ content }: { content: string }) {
   );
   // Keep the original terminators when no trimming was needed. Each span includes
   // its separator so selection/copy and pre.textContent remain ordinary output text.
+  const lines = useMemo(() => preview.match(/[^\n]*\n|[^\n]+$/g) ?? [], [preview]);
   return (
     <>
       <div
@@ -51,7 +45,11 @@ function SessionToolOutput({ content }: { content: string }) {
         aria-label="Tool output"
       >
         <pre className="pi-entry-pre" ref={contentRef}>
-          <LiveLogText text={preview} lineOffset={omittedLineCount} />
+          {lines.map((line, index) => (
+            <span key={omittedLineCount + index} data-output-line={omittedLineCount + index}>
+              {line}
+            </span>
+          ))}
         </pre>
       </div>
       {omittedLineCount > 0 && (

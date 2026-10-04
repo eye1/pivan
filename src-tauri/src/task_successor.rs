@@ -2,7 +2,6 @@
 mod chain;
 pub(crate) use chain::{approve_chain, chain_snapshot, complete_session};
 
-use crate::task_resource_fence::lifecycle;
 use pivan_application::task_authority::successor;
 use pivan_domain::task_authority::successor::{Binding, Edge, Ledger, Run};
 use serde::Serialize;
@@ -15,22 +14,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-// Byte budgets shared by completion/start/successor paths; Python parity is tested.
-pub(crate) const BINDING_LIMIT: u64 = 16 * 1024;
-pub(crate) const REQUEST_LIMIT: u64 = 256 * 1024;
-pub(crate) const METADATA_LIMIT: u64 = 1024 * 1024;
-
 fn bytes(path: &Path) -> Result<Vec<u8>, String> {
-    record_bytes(path, METADATA_LIMIT, "task metadata/ledger")
-}
-
-pub(crate) fn record_bytes(path: &Path, limit: u64, category: &str) -> Result<Vec<u8>, String> {
     let mut options = fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        options.custom_flags(libc::O_NOFOLLOW);
     }
     let file = options
         .open(path)
@@ -38,58 +28,23 @@ pub(crate) fn record_bytes(path: &Path, limit: u64, category: &str) -> Result<Ve
     let meta = file
         .metadata()
         .map_err(|_| "Successor record unavailable")?;
-    if !meta.is_file() {
-        return Err(format!("Invalid {category} record type"));
+    if !meta.is_file() || meta.len() > 1024 * 1024 {
+        return Err("Invalid successor record size/type".into());
     }
-    if meta.len() > limit {
-        return Err(format!("{category} record exceeds {limit} bytes"));
-    }
-    bounded_bytes(file, limit, category)
-}
-
-fn bounded_bytes(reader: impl Read, limit: u64, category: &str) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
-    reader
-        .take(limit + 1)
+    file.take(1024 * 1024 + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| "Successor record unreadable")?;
-    if bytes.len() as u64 > limit {
-        return Err(format!("{category} record exceeds {limit} bytes"));
-    }
     Ok(bytes)
 }
-pub(crate) fn read_metadata(path: &Path) -> Result<Value, String> {
-    read(path)
-}
-pub(crate) fn supported_kanban_schema(metadata: &Value) -> bool {
-    matches!(
-        metadata.get("schemaVersion").and_then(Value::as_u64),
-        Some(1..=3)
-    )
-}
-pub(crate) fn lifecycle_completed(task: &Path, metadata: &Value) -> Result<bool, String> {
-    if metadata["schemaVersion"] != 3 {
-        return Ok(false); // Historical worker outcomes are not a new close/launch grant.
-    }
-    let receipt: Value = serde_json::from_slice(&record_bytes(
-        &lifecycle::directory(task)?.join("closure.json"),
-        REQUEST_LIMIT,
-        "durable task closure",
-    )?)
-    .map_err(|_| "Invalid durable closure record")?;
-    Ok(receipt["version"] == 1
-        && receipt["closure"] == "closed"
-        && receipt["taskIdentity"] == directory_identity(task)?
-        && receipt["operationId"]
-            .as_str()
-            .is_some_and(|id| id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit())))
-}
-
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
     serde_json::from_slice(&bytes(path)?).map_err(|_| "Invalid successor record schema".into())
 }
 fn read_binding(path: &Path) -> Result<Binding, String> {
-    let raw = record_bytes(path, BINDING_LIMIT, "binding")?;
+    let raw = bytes(path)?;
+    if raw.len() > 16384 {
+        return Err("Oversized successor binding".into());
+    }
     serde_json::from_slice(&raw).map_err(|_| "Invalid successor binding schema".into())
 }
 pub(crate) fn directory_identity(path: &Path) -> Result<String, String> {
@@ -109,23 +64,10 @@ pub(crate) fn directory_identity(path: &Path) -> Result<String, String> {
     }
 }
 fn write(path: &Path, value: &impl Serialize) -> Result<(), String> {
-    write_record(path, value, METADATA_LIMIT, "task metadata/ledger")
-}
-pub(crate) fn write_record(
-    path: &Path,
-    value: &impl Serialize,
-    limit: u64,
-    category: &str,
-) -> Result<(), String> {
-    use std::io::Write;
-    let payload = serde_json::to_vec(value).map_err(|_| "Invalid record serialization")?;
-    if payload.len() as u64 > limit {
-        return Err(format!("{category} record exceeds {limit} bytes"));
-    }
     let mut file =
         tempfile::NamedTempFile::new_in(path.parent().ok_or("Missing successor parent")?)
             .map_err(|e| e.to_string())?;
-    file.write_all(&payload).map_err(|e| e.to_string())?;
+    serde_json::to_writer(&mut file, value).map_err(|e| e.to_string())?;
     file.as_file().sync_all().map_err(|e| e.to_string())?;
     file.persist(path).map_err(|e| e.to_string())?;
     fs::File::open(path.parent().ok_or("Missing parent")?)
@@ -233,10 +175,9 @@ fn completed(binding: &Binding) -> Result<(), String> {
     }
     let metadata: Value = read(&predecessor.join("kanban.json"))?;
     let scheduler = &metadata["scheduler"];
-    if !supported_kanban_schema(&metadata)
-        || scheduler["runId"] != binding.run_id
+    if scheduler["runId"] != binding.run_id
         || scheduler["piSessionPath"] != binding.session_path
-        || !lifecycle_completed(&predecessor, &metadata)?
+        || scheduler["runState"] != "succeeded"
         || !scheduler["pauseRequested"].is_null()
         || !scheduler["stopRequested"].is_null()
         || predecessor.join(".lock").exists()
@@ -412,18 +353,8 @@ pub(crate) fn provision(
             rpc_session_id: rpc.into(),
             session_path: session.into(),
         };
-        write_record(
-            &channel.join("context.json"),
-            &binding,
-            BINDING_LIMIT,
-            "binding",
-        )?;
-        write_record(
-            &channel.join("request.json"),
-            &binding,
-            BINDING_LIMIT,
-            "binding",
-        )?;
+        write(&channel.join("context.json"), &binding)?;
+        write(&channel.join("request.json"), &binding)?;
         ledger.runs.push(Run {
             binding,
             channel: channel.to_string_lossy().into_owned(),
@@ -455,12 +386,6 @@ pub(crate) fn settle(channel: &Path, rpc: Option<&str>, cancelled: bool) -> Resu
             "awaiting-registration" | "registered" | "eligible" | "claimed"
         ) {
             if cancelled {
-                let _ = write_record(
-                    &channel.join("completion-invalidated.json"),
-                    &json!({"schemaVersion":1}),
-                    BINDING_LIMIT,
-                    "binding",
-                );
                 run.status = "rejected".into();
                 run.message = "Predecessor stopped, failed or switched sessions. Inspect evidence and recover manually; no automatic retry.".into();
             } else if channel.join("completion.json").exists() {

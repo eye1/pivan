@@ -79,12 +79,8 @@ describe("General tool targets match AI Trace", () => {
       .toolCalls.map((row) => row.id)
       .sort();
     expect(browserIds).toEqual(ids.map((id) => `tool:${id}`).sort());
-    const timing = deriveLongestLastingToolCalls(log);
-    // Legacy durations remain inspectable but are never ranked or relabeled as execution.
-    expect(timing.eligibleDurationCount).toBe(0);
-    expect(timing.unavailableDurationCount).toBe(ids.length);
     for (const rows of [
-      [...timing.rows, ...timing.unavailableRows],
+      deriveLongestLastingToolCalls(log).rows,
       deriveLargestExactToolResults(log).rows,
       deriveAiSessionContext(log).failedToolCalls,
     ]) {

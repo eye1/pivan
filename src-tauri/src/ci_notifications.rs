@@ -20,7 +20,7 @@ fn store() -> Result<Store, String> {
     Store::open(&pi_rpc_ops::pivan_app_support_root().join("remote-ci-notifications"))
 }
 
-pub(crate) fn read_json(path: &Path) -> Result<Value, String> {
+fn read_json(path: &Path) -> Result<Value, String> {
     let mut bytes = Vec::new();
     fs::File::open(path)
         .map_err(|e| e.to_string())?
@@ -42,7 +42,7 @@ fn canonical_task(workspace: &Path, task: &Path) -> Result<PathBuf, String> {
 }
 
 /// Full-byte digest plus header and exact initial task linkage, no name/time search.
-pub(crate) fn history_evidence(
+fn history_evidence(
     workspace: &Path,
     task: &str,
     run: &str,
@@ -124,7 +124,7 @@ pub(crate) fn history_evidence(
     Ok((format!("{:x}", Sha256::digest(&bytes)), id.to_owned()))
 }
 
-pub(crate) fn snapshot(state: &RpcGlobalState, rpc: &str) -> Result<Value, String> {
+fn snapshot(state: &RpcGlobalState, rpc: &str) -> Result<Value, String> {
     let result = notification::request(state, rpc, serde_json::json!({"type":"get_state"}))?;
     if result.get("success").and_then(Value::as_bool) != Some(true) {
         return Err("Session state rejected".into());
@@ -201,7 +201,7 @@ pub(crate) fn mark_ready<R: Runtime>(app: &AppHandle<R>, rpc: &str) -> Result<()
     Ok(())
 }
 
-pub(crate) fn provider_detail(candidate: &Candidate) -> Result<Value, String> {
+fn provider_detail(candidate: &Candidate) -> Result<Value, String> {
     let resolution = crate::exec_env::resolve_executable("gh");
     let executable = resolution
         .path()
@@ -250,7 +250,7 @@ pub(crate) fn provider_detail(candidate: &Candidate) -> Result<Value, String> {
     serde_json::from_slice(&bytes).map_err(|e| e.to_string())
 }
 
-pub(crate) fn active(workspace: &Path, cancelled: &AtomicBool) -> bool {
+fn active(workspace: &Path, cancelled: &AtomicBool) -> bool {
     !cancelled.load(Ordering::Acquire)
         && crate::workspace_ops::current_workspace_root()
             .ok()

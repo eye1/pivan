@@ -1,15 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PiRpcResponsePayload } from "../types/piRpc";
 import { kanbanSessionOperations as sessions } from "../features/kanban/adapters/sessionOperations";
-import { piRpcSendRawAndWaitForResponse } from "../services/piRpc";
-
-// Kanban now resumes at exact-file native startup. Preserve generic RPC alias coverage
-// for existing ordinary-session consumers without a redundant Kanban switch capability.
-const resumeExistingRpc = (id: string, sessionPath: string) =>
-  piRpcSendRawAndWaitForResponse(id, JSON.stringify({ type: "resume_session", sessionPath }), [
-    "resume_session",
-    "switch_session",
-  ]);
 
 const { invoke, listen } = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -75,7 +66,7 @@ describe("Kanban session wire compatibility", () => {
     sent({ type: "get_state" });
   });
   it.each(["resume_session", "switch_session"])("accepts Resume alias %s", async (command) => {
-    const result = resumeExistingRpc("sid", "/saved path/session.jsonl");
+    const result = sessions.resumeSession("sid", "/saved path/session.jsonl");
     await respond(command, {});
     await expect(result).resolves.toBeUndefined();
     sent({ type: "resume_session", sessionPath: "/saved path/session.jsonl" });
@@ -106,7 +97,7 @@ describe("Kanban session wire compatibility", () => {
     ["get_state", 10_000, () => sessions.readSessionName("sid")],
     ["set_model", 10_000, () => sessions.setModel("sid", { provider: "p", id: "m" })],
     ["set_session_name", 10_000, () => sessions.setSessionName("sid", "name")],
-    ["resume_session/switch_session", 10_000, () => resumeExistingRpc("sid", "/saved")],
+    ["resume_session/switch_session", 10_000, () => sessions.resumeSession("sid", "/saved")],
   ] as const;
   it.each(operations)(
     "retains %s timeout %d and listener cleanup",
@@ -137,7 +128,7 @@ describe("Kanban session wire compatibility", () => {
   it.each([
     ["set_model", () => sessions.setModel("sid", { provider: "p", id: "m" })],
     ["set_session_name", () => sessions.setSessionName("sid", "name")],
-    ["switch_session", () => resumeExistingRpc("sid", "/saved")],
+    ["switch_session", () => sessions.resumeSession("sid", "/saved")],
   ] as const)("retains failed acknowledgement for %s", async (command, run) => {
     const result = run();
     const rejected = expect(result).rejects.toThrow(`Pi RPC rejected ${command}: denied`);

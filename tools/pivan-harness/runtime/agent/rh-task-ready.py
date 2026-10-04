@@ -84,7 +84,7 @@ def verify(task, workspace):
     if kanban.exists():
         if kanban.is_symlink() or not kanban.is_file() or kanban.stat().st_size > 1024 * 1024:
             raise ValueError("unsafe Kanban metadata")
-        load("task-successor").read_metadata(kanban)  # Eligibility is reread under the shared launch claim.
+        json.loads(kanban.read_text())  # Current eligibility is reread under the shared launch claim.
         # Planning-cost attribution may legitimately write Kanban metadata after publication;
         # the readiness digest binds creator-owned artifacts, not that independent projection.
     digest = hashlib.sha256()
@@ -98,14 +98,13 @@ def handoff(task):
     if not channel_value:
         raise ValueError("no originating app channel; use manual Kanban Start")
     channel = Path(channel_value)
-    records = load("task-successor")
-    context = records.read_record(channel / "context.json")
-    capability = records.read_record(channel / "ready-capability.json")
+    context = json.loads((channel / "context.json").read_text())
+    capability = json.loads((channel / "ready-capability.json").read_text())
     if capability != {"taskReady": 1, "enabled": True}:
         raise ValueError("autostart not authorized or incompatible app/runtime; use manual Kanban Start")
     workspace = Path(context["workspaceRoot"])
     relative = task.resolve().relative_to(workspace).as_posix()
-    receipts = [records.read_record(p) for p in channel.glob("receipt-*.json")]
+    receipts = [json.loads(p.read_text()) for p in channel.glob("receipt-*.json")]
     matches = [r for r in receipts if r["taskPath"] == relative and r["origin"] == context["origin"]]
     if len(matches) != 1:
         raise ValueError("ticket has no unique publication from this creation session")
@@ -123,11 +122,21 @@ def handoff(task):
             digest = verify(task, workspace)
             payload = {"schemaVersion": 1, "publicationId": event, "taskPath": relative, "digest": digest,
                        "chainSnapshot": load("task-start").snapshot(task, workspace)}
-            records.publish(request, payload, limit=records.REQUEST_LIMIT, category="ready request")
+            temporary = channel / f".ready-{os.getpid()}.tmp"
+            with temporary.open("w") as stream:
+                json.dump(payload, stream)
+                stream.flush()
+                os.fsync(stream.fileno())
+            try:
+                os.link(temporary, request)  # Immutable, atomic, no overwrite on concurrent requests.
+            except FileExistsError:
+                pass
+            finally:
+                temporary.unlink(missing_ok=True)
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
         if result.exists():
-            outcome = records.read_record(result, limit=records.REQUEST_LIMIT, category="ready outcome")
+            outcome = json.loads(result.read_text())
             if outcome.get("status") != "claimed":
                 return outcome
         time.sleep(0.1)

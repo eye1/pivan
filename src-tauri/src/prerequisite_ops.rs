@@ -448,20 +448,6 @@ fn join_bounded_paths(paths: &[String]) -> String {
     output
 }
 
-/// Check exactly the requested root, without readiness, auth, setup or selection effects.
-pub(crate) fn run_workspace_template_check(
-    workspace_path: &str,
-) -> Result<PrerequisiteCheckResult, String> {
-    let root = Path::new(workspace_path);
-    if !root.is_absolute() || !root.is_dir() {
-        return Err(
-            "Workspace template check requires an accessible absolute workspace directory"
-                .to_string(),
-        );
-    }
-    Ok(check_workspace_template_drift(Some(root)))
-}
-
 fn check_workspace_template_drift(workspace_path: Option<&Path>) -> PrerequisiteCheckResult {
     let Some(workspace_path) = workspace_path else {
         return check_result(

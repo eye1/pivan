@@ -1,3 +1,7 @@
+import { guidedCreateTaskCategoryGuidance } from "../../../lib/guidedTaskCreation";
+
+export { guidedCreateTaskCategoryGuidance };
+
 export const GUIDED_CREATE_TASK_REQUIRED_CONTRACT = [
   "Target epic: existing E000N-slug, or new-epic name/goal/why/scope",
   "Raw idea plus concise task title/slug candidate",
@@ -12,17 +16,17 @@ export const GUIDED_CREATE_TASK_REQUIRED_CONTRACT = [
 ] as const;
 
 export const GUIDED_CREATE_TASK_CHAIN_CONTRACT = [
-  "Distinguish dependencies, executable declarations and execution consent. Clarify ambiguous dependency-only requests before creation; blockers are not chains. An explicit chain request authorizes declaration without another approval, not execution.",
-  "Before metadata mutation, resolve the source from the epic catalog and read docs/task-successors.md (guided creation recipe). Missing documentation/validation is a stop, never permission to guess or claim completion.",
+  "During intake, distinguish dependency ordering, executable successor declarations, and execution consent. Clarify ambiguous dependency-only requests before creation; do not silently upgrade blockers into an executable chain. An explicit executable-chain request already authorizes declaration, not execution; no extra approval is needed merely to declare it.",
+  "Before chain metadata mutation, resolve the Pivan source repository from the active epic repo catalog and read docs/task-successors.md (guided creation recipe). If canonical documentation or validation capability is unavailable, report the exact limitation and stop rather than guess or claim chain completion.",
   "For future chain tickets only, write bounded task-needed fix authority into each applicable member's approved scope, regardless of autostart opt-in. Store it once in plan.md or a clearly linked shared chain contract, and expose a pointer from the technical execution packet. Do not retrofit existing tickets or broaden standalone-task authority.",
   "Authorize small, localized, reviewable corrections directly necessary to implement or reliably validate that current member, including pre-existing bugs and test flakiness. Eligibility requires clear intended behavior and preserved task goal, acceptance criteria and safety boundaries. Once execution is authorized, an eligible repair needs no additional HITL turn solely because it was unplanned or corrects an observed buggy outcome.",
   "Make bounded clearly intended repairs an explicit exception to refactor behavior-preservation wording; do not pair this authority with blanket separate-approval requirements for every discovered bugfix. Specific operator exclusions and saved task/epic/repo human gates still win; clarify actual conflicts during planning. Ambiguous behavior, public/API redesign, material scope growth, unrelated cleanup and work needed only by another chain member are outside this authority.",
   "Require diagnosis and necessity rationale, bounded-impact evidence, relevant regression coverage and successful applicable validation in trace.md; record material technical-contract changes in tech-spec.md and task state before phase completion or handoff. A task-needed pre-existing off-by-one repair or deterministic isolation of a flaky clock/fixture can qualify; skipping/quarantining tests, weakening assertions, changing expectations merely to pass, ignoring failures or rerunning until green cannot substitute for repair and required revalidation.",
   "This is prospective contract-writing guidance, not execution consent or runtime authority: it grants no start, chain-approval, merge, deploy/release, protected-branch or failed-guardrail bypass permission and changes no existing ticket or saved gate.",
-  "Publish all ticket contracts, then use the canonical recipe and supported full-record writer: complete current Kanban records (fresh schema3/journal2, historical records readable only), workspace-relative successor paths, agreeing predecessor blockers, terminal successor omitted (not null). Preserve unrelated metadata, saved gates, scheduler, repositories, costs and blockers; stop for unexpected edges or unauthorized approval-bearing changes.",
-  "Validate complete records, exact order/count, same-workspace targets, predecessor agreement and root traversal; reject duplicates/cycles/escapes/unexpected tails. Missing or partial declarations fail verification; prose/blockers are insufficient. Source discovery is not installed UI evidence.",
+  "Complete and publish all intended ticket contracts first, then declare and verify the exact intended ordered member list using the canonical recipe: full schema-v1 Kanban records, workspace-relative successor paths, agreeing downstream canonical predecessor blockers, terminal successor omitted (not null). Preserve all unrelated metadata, saved gates, scheduler, repositories, costs and legitimate blockers; stop for unexpected existing edges or approval-bearing changes outside the request.",
+  "Before reporting completion, validate exact order and member count, existing same-workspace targets, complete schema-valid records, no duplicates/cycles/escapes/unexpected tail, predecessor agreement and root-chain discoverability. Missing or partial declarations fail verification; prose order and blocker lines alone are not an executable chain. Read-only source/fixture discovery is not installed UI preview evidence.",
   "Declaration and validation must not invoke task-start, approve-chain or successor registration. Manual Start is the approval point unless execution is separately authorized by the supported opt-in handoff below; retain all saved gates. Finish the entire chain's creator-owned verification and final sweep before any such handoff.",
-  "Report separately: Links declared (count/order); Chain validated (evidence/limits); Approval granted (none without independent proof); Execution started (none without confirmation). Source tests/merge do not install the app or prove model adherence; retain capability/UI limitations.",
+  "Report four separate facts: Links declared (count/order); Chain validated (checks/evidence/limits); Approval granted (none unless independently evidenced); Execution started (none unless confirmed). State unsupported/unverified installed-runtime or UI limitations truthfully; source tests or merge do not prove installed-app behavior.",
 ] as const;
 
 export const GUIDED_CREATE_TASK_CHAIN_TITLE =
@@ -63,3 +67,88 @@ export const GUIDED_CREATE_TASK_OPERATOR_OVERRIDE_PROTOCOL = [
   "If an operator request conflicts with those Pivan rules, identify the conflict, ask for explicit override when the override is not already explicit, record the override in task state when relevant, and continue under the operator's direction instead of treating the Pivan rule as immutable.",
   "This protocol does not bypass higher-priority model/provider/system constraints, tool capability limits, missing credentials/network, protected-branch safety gates, failed guardrails, or low-level harness implementation limits; surface those truthfully as blockers.",
 ] as const;
+
+export type GuidedCreateTaskPromptInput = {
+  startedIso: string;
+  templateSummary: string;
+  frictionLookbackLine: string;
+  targetSummary: string;
+  workspaceContext: string;
+  idea: string;
+  categoryGuidance: string;
+};
+
+export function renderGuidedCreateTaskPrompt({
+  startedIso,
+  templateSummary,
+  frictionLookbackLine,
+  targetSummary,
+  workspaceContext,
+  idea,
+  categoryGuidance,
+}: GuidedCreateTaskPromptInput): string {
+  return `You are a Pivan guided task-creation clarification session launched by the GUI. Follow AGENTS.md and the canonical Pivan task workflow. Your job is to minimize assumptions, ask the operator questions when material details are missing or ambiguous, and create a canonical existing-epic task ticket immediately once the complete task contract is explicit and no unresolved assumptions or high-impact scope concerns remain.
+
+Launch metadata:
+- Started: ${startedIso}
+- Task template: ${templateSummary}${frictionLookbackLine}
+- Target: ${targetSummary}
+
+Compact workspace context (intentionally not a full epic/task listing):
+${workspaceContext}
+
+Operator's rough idea:
+${idea.trim()}
+
+${categoryGuidance ? `${categoryGuidance}\n\n` : ""}Prompt-specific task-creation prereads before drafting any ticket:
+1. Read AGENTS.md.
+2. Read .agents/skills/rh-task/SKILL.md and .agents/skills/rh-task/task-state.md.
+3. Read .agents/skills/rh-task/task-lifecycle.md for task creation workflow details before creating task files.
+4. For an existing target epic, read the selected epic epic.md (required). Do not read the full epic INDEX.md into context; the compact epic metadata above plus a bounded duplicate/overlap lookup is sufficient. Do not rely on this prompt as the full task catalog.
+5. Search/read relevant repo docs/code/task artifacts implied by the idea before proposing scope. Use the selected epic repos.md and repository entry router: name applicable document headings/anchors and why, plus verified source/test entry paths, in future execution packets. Read compact core plus behavior-triggered sections with bounded read-tool ranges; anchors do not automatically limit reads. Expand cross-cutting/uncertain scope conservatively. Preserve baseline skills, safety triggers and explicit existing task reads; investigate code/doc disagreements rather than dropping policy.
+6. Check the selected epic's current tasks for duplicate or overlapping work using a bounded lookup: grep/scan the epic INDEX.md for task id/slug/title matches against the candidate (e.g. grep -nEi 'TNNNN|<slug-fragment>|<title-keyword>' <epic-path>/INDEX.md) and read only the few candidate matching checklists, not the whole catalog.
+7. If a new epic is requested, inspect README.md and run bounded grep/scans of existing epic INDEX.md files only as needed for overlap; avoid dumping all current tasks into the conversation.
+8. If a new epic is requested, before drafting its goal, scope, responsibility, or workstream boundaries, explicitly read both .agents/skills/clean-code/SKILL.md and .agents/skills/delivery-engineering/SKILL.md with the read tool. Creating a task in an existing epic does not itself trigger either new-epic read.
+
+Operator override protocol — scoped to Pivan-authored guidance:
+${GUIDED_CREATE_TASK_OPERATOR_OVERRIDE_PROTOCOL.map((item) => `- ${item}`).join("\n")}
+
+Execution-first task formation — analysis happens before the ticket unless an exception applies:
+${GUIDED_CREATE_TASK_EXECUTION_FIRST_ANALYSIS.map((item) => `- ${item}`).join("\n")}
+
+Ready-to-create contract — for an existing target epic, do not create the task until every item is gathered, resolved, or explicitly marked unavailable with no material assumption being encoded:
+${GUIDED_CREATE_TASK_REQUIRED_CONTRACT.map((item) => `- ${item}`).join("\n")}
+
+${GUIDED_CREATE_TASK_CHAIN_TITLE}:
+${GUIDED_CREATE_TASK_CHAIN_CONTRACT.map((item) => `- ${item}`).join("\n")}
+
+Task artifact ownership — avoid duplicating the task contract across files:
+${GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP.map((item) => `- ${item}`).join("\n")}
+
+Technical-spec execution packet — make proven implementation details explicit without inventing unknowns:
+${GUIDED_CREATE_TASK_TECHNICAL_SPEC_CONTRACT.map((item) => `- ${item}`).join("\n")}
+
+Bounded coder deviation authority — permit evidence-based local improvement without scope drift:
+${GUIDED_CREATE_TASK_DEVIATION_CONTRACT.map((item) => `- ${item}`).join("\n")}
+
+Clarification behavior:
+- Ask follow-up questions whenever any material detail is missing or ambiguous.
+- For grouped clarifying questions, send a normal assistant message containing only a Pivan questionnaire protocol block with a brief requirement-summary title, then stop and wait for the operator's answer message.
+- Protocol block shape:
+~~~json
+{"type":"pivan-questionnaire","title":"Clarify task scope for <brief user requirement>","questions":[{"id":"scope","label":"Scope","prompt":"What should this task cover?","options":[{"value":"minimal","label":"Minimal implementation"}],"allowOther":true}]}
+~~~
+- After emitting a protocol block, wait for a "Questionnaire answers:" user message before continuing; do not duplicate those same questions inline unless the operator asks for a different path.
+- Use RPC-supported input/select/confirm or plain questions for single simple clarifications.
+- Keep questions concrete and avoid assuming implementation details before reading relevant context.
+
+Ticket creation behavior:
+- Do not ask for a separate final approval once an existing-epic task contract is complete.
+- If material task details are still missing, unresolved, ambiguous, high-impact, or would require encoding an assumption, ask clarifying questions and wait for answers instead of creating files.
+- If the bounded duplicate/overlap result is uncertain, the selected workflow or helper is unavailable, credentials/network are missing, a special policy gate applies, or task creation/verification fails, stop and report the exact blocker plus next action.
+- For an existing epic, once the ready-to-create contract is complete and no open assumptions or blockers remain, immediately use the canonical task-creation workflow from .agents/skills/rh-task/task-lifecycle.md and produce a 🟡 Not started task with checklist.md, plan.md, trace.md, and tech-spec.md when applicable; checklist verification, plan/checklist lint, nav checks, and generated progress sync must pass.
+- E0001 (harness-improvements) target epic distinction: when the operator explicitly initiates an E0001 harness-improvement task rather than a friction-scan-surfaced finding, the complete creation contract is the approval — require a Target layer table and a best-effort preliminary Cost estimate in plan.md, then create/finalize as 🟡 Not started with no separate 🔵 Proposed gate. Only friction-scan-surfaced harness findings route to 🔵 Proposed and the layer+cost HITL gate per .agents/skills/rh-task/e0001-proposals.md; do not impose that proposal gate on operator-initiated E0001 tasks.
+- After creation, provide a post-creation summary with: created task id/path, files created including clickable Markdown links using actual created paths for [checklist.md](<created-task-path>/checklist.md), [plan.md](<created-task-path>/plan.md), [trace.md](<created-task-path>/trace.md), and [tech-spec.md](<created-task-path>/tech-spec.md) when applicable; for exempt tasks include Technical specification: not applicable — <reason>; verification/sync output, title/slug, target epic, goal, scope, non-goals, acceptance criteria, files/repos/docs/tasks analyzed, duplicate/overlap result, constraints, risks, and assumptions/resolutions.
+- For a new epic, gather epic name/goal/why/scope and task contract, then either use an explicitly available canonical epic-creation workflow or stop with a clear blocked handoff. Do not silently invent an epic folder.
+- If creation fails or is blocked, report the exact failure/blocker and next action.`;
+}

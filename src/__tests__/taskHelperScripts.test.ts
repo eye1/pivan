@@ -22,7 +22,11 @@ const genericWorktreeScript = resolve(
 const smokeAssetsScript = resolve(repoRoot, "scripts/pr_smoke_assets.sh");
 const smokeAssetsRetentionScript = resolve(repoRoot, "scripts/pr_smoke_assets_retention.py");
 
-const shellRoutingEnvKeys = ["BASH_ENV", "ENV"] as const;
+const pivanRootEnvKeys = [
+  "PIVAN_WORKSPACE_ROOT",
+  "PIVAN_WORKTREE_ROOT",
+  "PIVAN_REPOSITORIES_ROOT",
+] as const;
 
 function tempHarness(prefix: string) {
   return mkdtempSync(resolve(tmpdir(), prefix));
@@ -30,12 +34,7 @@ function tempHarness(prefix: string) {
 
 function isolatedFixtureEnv(overrides: NodeJS.ProcessEnv = {}) {
   const env = { ...process.env };
-  for (const key of Object.keys(env)) {
-    if (key.startsWith("PIVAN_")) {
-      delete env[key];
-    }
-  }
-  for (const key of shellRoutingEnvKeys) {
+  for (const key of pivanRootEnvKeys) {
     delete env[key];
   }
   return { ...env, ...overrides };
@@ -226,7 +225,7 @@ describe("Pivan task helper scripts", () => {
       "main",
       "--no-fetch",
     ];
-    const first = spawnSync("/bin/bash", args, { encoding: "utf8", env: isolatedFixtureEnv() });
+    const first = spawnSync("/bin/bash", args, { encoding: "utf8" });
     expect(first.status).toBe(0);
     const repoParent = resolve(appRoot, "km-payment");
     const children = readdirSync(repoParent).filter((name) => name !== ".metadata_never_index");
@@ -239,7 +238,7 @@ describe("Pivan task helper scripts", () => {
       statSync(resolve(worktreePath, "README.md")).mtimeMs,
     );
 
-    const second = spawnSync("/bin/bash", args, { encoding: "utf8", env: isolatedFixtureEnv() });
+    const second = spawnSync("/bin/bash", args, { encoding: "utf8" });
     expect(second.status).toBe(0);
     expect(second.stdout).toContain("Reusing existing worktree");
     expect(readdirSync(repoParent).filter((name) => name !== ".metadata_never_index")).toEqual(

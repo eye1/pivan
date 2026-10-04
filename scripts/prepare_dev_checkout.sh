@@ -6,12 +6,11 @@ ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$ROOT_DIR"
 
 CHECK_ONLY=0
-RUST_SEED_CACHE=""
 
 usage() {
   cat <<'USAGE'
 Usage:
-  scripts/prepare_dev_checkout.sh [--check] [--rust-seed-cache ABSOLUTE_PATH]
+  scripts/prepare_dev_checkout.sh [--check]
 
 Prepare the current Pivan checkout for local validation and dev-app smoke.
 
@@ -21,14 +20,12 @@ Default behavior:
   - checks dev-smoke helper scripts and prints the standard smoke command sequence
 
 Options:
-  --check   preflight only; do not run npm ci or seed a Rust target
-  --rust-seed-cache PATH   explicitly clone a compatible seed into an absent private target
+  --check   preflight only; do not run npm ci when dependencies are missing
   -h, --help
 
-Run this from the Pivan checkout that will run validation or dev smoke. Ordinary preparation
-only mutates ignored node_modules. Explicit --rust-seed-cache may also create src-tauri/target;
-it never builds a seed, overwrites a target, or silently copies unsupported clone data.
-This script does not create, register, move, or remove Git worktrees.
+Run this from the Pivan checkout that will run validation or dev smoke. The script only mutates
+this checkout's ignored node_modules directory; it does not create, register, move, or remove
+Git worktrees.
 
 Python: PIVAN_HARNESS_PYTHON selects an absolute executable path to managed Python 3.12.x.
 Without it, python3 in PATH must be Python 3.9 or newer (source contributor mode).
@@ -41,11 +38,6 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --check)
       CHECK_ONLY=1
-      ;;
-    --rust-seed-cache)
-      if [ $# -lt 2 ] || [ -z "$2" ]; then usage >&2; exit 2; fi
-      RUST_SEED_CACHE="$2"
-      shift
       ;;
     -h|--help)
       usage
@@ -110,20 +102,6 @@ fi
 [ -f package-lock.json ] || fail "package-lock.json not found; npm ci cannot be validated"
 [ -f src-tauri/Cargo.toml ] || fail "src-tauri/Cargo.toml not found; Rust backend cannot be validated"
 
-if [ -n "$RUST_SEED_CACHE" ]; then
-  SEED_OPERATION=seed
-  if [ "$CHECK_ONLY" -eq 1 ]; then SEED_OPERATION=check; fi
-  if "$PYTHON" -B "$ROOT_DIR/scripts/rust_worktree_cache.py" "$SEED_OPERATION" \
-      --checkout "$ROOT_DIR" --cache-root "$RUST_SEED_CACHE"; then
-    :
-  else
-    SEED_STATUS=$?
-    # An explicit unsupported/missing/incompatible cache is a safe cold miss.
-    # Malformed input, integrity failures and existing targets are not success.
-    if [ "$SEED_STATUS" -ne 3 ]; then exit "$SEED_STATUS"; fi
-  fi
-fi
-
 info "Checking Node/npm tooling"
 need_command node
 need_command npm
@@ -175,11 +153,7 @@ fi
 if ! cargo clippy --version >/dev/null 2>&1; then
   fail "cargo clippy is required for CI-equivalent Rust guardrails"
 fi
-if [ "$CHECK_ONLY" -eq 1 ]; then
-  cargo metadata --locked --manifest-path src-tauri/Cargo.toml --format-version=1 --no-deps >/dev/null
-else
-  cargo metadata --manifest-path src-tauri/Cargo.toml --format-version=1 --no-deps >/dev/null
-fi
+cargo metadata --manifest-path src-tauri/Cargo.toml --format-version=1 --no-deps >/dev/null
 
 info "Checking dev-smoke helpers"
 for script in launch-dev.sh scripts/dev_bridge.sh scripts/smoke_pi_bridge.sh scripts/capture_app_window.sh; do

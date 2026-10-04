@@ -119,9 +119,8 @@ This avoids feedback loops where a programmatic `treeRef.open()` fires `onToggle
 [Onboarding workflows](onboarding-workflows.md) retains local form/review/readiness
 values in the React controller. A per-mount application workflow owns only review
 validity generations and disposal, never shadow form values. It returns native
-selection/setup facts before success callbacks. Saved workspace hydration opens the
-main app immediately without mounting the wizard; Continue anyway remains wizard-local
-launch state. Workspace Redux integration remains unchanged; no persistence added.
+selection/setup facts before success callbacks. App's root-keyed startup/Continue
+anyway gate and workspace Redux integration remain unchanged; no persistence added.
 
 ## App composition boundary
 
@@ -132,17 +131,6 @@ Runtime module cycles and private cross-feature imports are checked without lega
 exemptions. Shared preference/diagnostic projections no longer depend on feature policy.
 
 ## Preference and diagnostic boundary
-
-T1051 adds the transient preferences-owned `workspaceDrift` slice as the single
-current selected-root diagnostic home. The app-mounted `useWorkspaceDriftCheck`
-starts checks on root hydration/change, not dialog open or summary refresh. Lifetime
-and request IDs reject late completions; selectors immediately hide wrong-root facts.
-Recheck coalesces while busy and clears old results rather than labeling them fresh.
-Banner and About share selectors/commands; Settings has no template consumer.
-About's compact healthy display does not truncate the full Copy diagnostics projection.
-Native reads reuse the existing
-scaffold classification without Pi/readiness probes, mutation or persistence. About
-filters only historical template warnings and copies the current root/status/result.
 
 T1030's automatic workspace sync preference is a native-persisted value with one
 `uiPrefs.workspaceAutoSync` projection (selected root, acknowledged snapshot,
@@ -182,8 +170,8 @@ activation and activity/inspection projections. Redux adapters in
 `features/cockpit/state/` consume existing shared session/harness/diff owners; no
 additional slice or persisted selection is introduced. App composition supplies
 read/fact capabilities, never root state to inward workflows. Late activation rejects
-an unregistered or remapped origin before assignment; artifact load/refresh publication uses shared per-artifact tokens and current-snapshot
-merging (T1053). Explicit/user-versus-external intent remains unchanged.
+an unregistered or remapped origin before assignment; artifact generation semantics
+and explicit/user-versus-external intent remain unchanged.
 
 ## Workspace browsing boundary
 
@@ -276,10 +264,9 @@ ciMonitor/ciMonitorSnapshotReceived
 
 Current `extraReducers` are intentionally minimal:
 
-| Slice          | Listens to                                                | Why                                                                                                                                                                                |
-| -------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `uiPrefsSlice` | `selection/taskOpened`                                    | UX reaction: keep the Sidebar on the Tasks view when a task is opened. The user can switch views again.                                                                            |
-| `uiPrefsSlice` | `workspace/workspaceLoaded`, `workspace/summaryRefreshed` | Clear the single persisted New AI Session epic default on a root mismatch, including while intake is closed. Same-root hydration/refresh preserves it; no navigation is activated. |
+| Slice          | Listens to             | Why                                                                                                     |
+| -------------- | ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| `uiPrefsSlice` | `selection/taskOpened` | UX reaction: keep the Sidebar on the Tasks view when a task is opened. The user can switch views again. |
 
 Do not add `extraReducers` to coordinate UI flows. Prefer selectors for invariants and explicit thunks only for IO transactions.
 
@@ -323,16 +310,16 @@ Rust emits `file-changed`, `directory-changed`, and `git-metadata-changed` event
 
 Current frontend routes include:
 
-| Event/match                                                                                                           | Data action                                                                                 |
-| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Workspace file change eligible for native Pi git sync                                                                 | mark pending git sync path and schedule harness cleanup                                     |
-| `.git` metadata while diff surface is live                                                                            | debounced `loadAllGitStatus({ background: true })` and selected diff reload                 |
-| Open clean tab's file changed                                                                                         | refresh tab content from disk                                                               |
-| Task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`, optional `tech-spec.md`, `kanban.json`) changed | refresh workspace summary / loaded live or path-matched registered cockpit artifact content |
-| Selected-workspace file changed while diff surface is live                                                            | debounced git status and selected diff reload                                               |
-| External canonical repository/worktree `.git` metadata changed while diff surface is live                             | debounced git status and selected diff reload                                               |
-| Directory changed under expanded project tree                                                                         | reload the affected directory                                                               |
-| `.lock` changed for live registered Pi RPC session                                                                    | remember/activate the task for that live session unless explicit Kanban context conflicts   |
+| Event/match                                                                                                           | Data action                                                                                    |
+| --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Workspace file change eligible for native Pi git sync                                                                 | mark pending git sync path and schedule harness cleanup                                        |
+| `.git` metadata while diff surface is live                                                                            | debounced `loadAllGitStatus({ background: true })` and selected diff reload                    |
+| Open clean tab's file changed                                                                                         | refresh tab content from disk                                                                  |
+| Task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`, optional `tech-spec.md`, `kanban.json`) changed | refresh workspace summary / loaded live or path-matched guided Create cockpit artifact content |
+| Selected-workspace file changed while diff surface is live                                                            | debounced git status and selected diff reload                                                  |
+| External canonical repository/worktree `.git` metadata changed while diff surface is live                             | debounced git status and selected diff reload                                                  |
+| Directory changed under expanded project tree                                                                         | reload the affected directory                                                                  |
+| `.lock` changed for live registered Pi RPC session                                                                    | remember/activate the task for that live session unless explicit Kanban context conflicts      |
 
 A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent. Canonical repository/worktree source-file churn is intentionally not a watcher route; those roots are kept fresh through non-recursive listing observation, narrow `.git` metadata events, and explicit Git/Diff refresh paths.
 
@@ -354,7 +341,7 @@ Pi's persisted display name (`get_state.sessionName`) is the naming source of tr
 
 ## localStorage persistence
 
-Persisted Redux state is intentionally limited to preference-like `uiPrefs` values such as sidebar width, hidden sidebar, hide-done, default Pi model, and default thinking level. New AI Session also remembers one last explicitly chosen existing epic as an intake default, validated against the current workspace root and catalog. It survives same-workspace restarts but is durably cleared by a different authoritative workspace root; returning to the original workspace does not restore its old choice. New epic and intake drafts remain local. Active task/epic/session selection and cockpit visibility are not persisted; startup should not resurrect phantom context.
+Persisted Redux state is intentionally limited to preference-like `uiPrefs` values such as sidebar width, hidden sidebar, hide-done, default Pi model, and default thinking level. Active task/epic/session selection and cockpit visibility are not persisted; startup should not resurrect phantom context.
 
 The current persistence helper lives in `uiPrefsSlice.ts` (`loadPref`/`persistPref`). Inline localStorage writes in reducers are an intentional, synchronous preference shortcut; do not generalize them to domain/session facts.
 
