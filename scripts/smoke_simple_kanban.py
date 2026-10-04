@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Disposable real-app Start → explicit QA → close/Resume → normal fixture finalization.
+
+Only Pi/provider transport is substituted. This does not certify live GitHub,
+installed runtime adoption or production task closure. No operator workspace is used.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import runpy
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scratch", type=Path, required=True)
+    parser.add_argument("--instance", required=True)
+    parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--bridge-port", type=int, required=True)
+    args = parser.parse_args()
+    root = args.scratch.resolve()
+    assert not root.exists(), "Use a fresh task-scratch child"
+    sys.path.insert(0, str(REPO / "tools/pivan-harness/tests/fixtures"))
+    from task_created_rpc_driver import prepare
+    from task_ready_fixture import finalize
+    from simple_kanban_rpc_driver import MARKER
+    prepare(root)
+    workspace = root / "scenario/ws"
+    (workspace / "AGENTS.md").write_text(MARKER)
+    for prompt in (REPO / "src-tauri/workspace-scaffold/.agents/prompts").glob("*.md"):
+        shutil.copyfile(prompt, workspace / ".agents/prompts" / prompt.name)
+    task = finalize(workspace / "epics/E9999-test-epic/T0001-simple-flow")
+    newer = finalize(workspace / "epics/E9999-test-epic/T0002-current-record")
+    for fixture_task in (task, newer):
+        checklist = fixture_task / "checklist.md"
+        checklist.write_text(checklist.read_text().replace("**Task creation state:**", f"**Created at:** {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}\n**Task creation state:**") + "\n## Phases\n\n### Phase 1 — Isolated smoke\n\n- [ ] Verify the isolated fixture.\n\n")
+    # ready_fixture appends rows with blank separators; normalize this generated
+    # two-task table before the native index mirror sees it (not a product repair).
+    index = task.parent / "INDEX.md"
+    index.write_text(index.read_text().replace("\n\n| T", "\n| T"))
+    # Representative opaque current fields must survive even though this runtime cannot execute them.
+    advanced = runpy.run_path(str(REPO / "scripts/tests/test_kanban_session_transition.py"))["canonical_kanban"]()
+    advanced.update(schemaVersion=3, phaseDeclaredAt=None,
+                    localValidation={"version": 2, "legacyFailure": None, "requirements": [], "observations": []},
+                    hitlGates={"qaManualSmoke": True, "reviewPr": True, "deployRelease": True},
+                    currentLane="QA", substate="Blocked", retainedFutureField={"keep": True})
+    advanced["scheduler"].pop("deadline", None)
+    advanced["scheduler"]["taskPath"] = str(newer)
+    (newer / "kanban.json").write_text(json.dumps(advanced, indent=2) + "\n")
+    original = (newer / "kanban.json").read_bytes()
+    for command in (["git", "add", "."], ["git", "commit", "-m", "Prepare isolated rollback smoke"]):
+        subprocess.run(command, cwd=workspace, capture_output=True, check=True)
+    env = {**os.environ, "PIVAN_DEV_BRIDGE_PORT": str(args.bridge_port)}
+    env.pop("BASH_ENV", None)
+    env.pop("ENV", None)
+    run = root / args.instance
+    screenshots = root / "screenshots"
+
+    def bridge(*command):
+        result = subprocess.run([str(REPO / "scripts/dev_bridge.sh"), *command], env=env, capture_output=True, text=True, timeout=45)
+        with (root / "bridge.jsonl").open("a") as log:
+            log.write(json.dumps({"command": command, "code": result.returncode, "stdout": result.stdout, "stderr": result.stderr}) + "\n")
+        if result.returncode:
+            raise RuntimeError(f"Bridge {command[0]} failed; see {root / 'bridge.jsonl'}")
+        value = json.loads(result.stdout)
+        if not value.get("ok", True):
+            raise RuntimeError(f"Bridge {command[0]} refused: {value}")
+        return value.get("result", value)
+
+    def wait(predicate, label, timeout=45):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if (root / "errors.jsonl").exists():
+                raise RuntimeError("Fixture worker failed; see errors.jsonl")
+            if predicate(): return
+            time.sleep(.1)
+        raise RuntimeError(f"Timed out: {label}")
+
+    def state():
+        return json.loads((task / "kanban.json").read_text())
+
+    try:
+        command = [str(REPO / "scripts/launch_dev_smoke.sh"), "start", "--scratch", str(root), "--workspace", str(workspace), "--instance", args.instance, "--port", str(args.port), "--bridge-port", str(args.bridge_port), "--source-harness", "--rpc-fixture", "simple-kanban", "--timeout", "300"]
+        with (root / "launch-command.log").open("w") as log:
+            subprocess.run(command, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=340)
+        about = bridge("get-about-info")["about"]
+        assert Path(about["workspaceRoot"]).resolve() == workspace
+        assert about["buildMode"] == "development"
+        bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
+        bridge("wait-for-selector", '.kanban-card-main[title*="T0001"]', "10000")
+        bridge("click-selector", '.kanban-card:has(.kanban-card-main[title*="T0001"]) .kanban-card-actions button:last-child')
+        bridge("wait-for-selector", '.kanban-start-dialog button[type="submit"]:not(:disabled)', "10000")
+        bridge("click-selector", '.kanban-start-dialog button[type="submit"]')
+        wait(lambda: (root / "first-start").exists(), "source worker declared QA")
+        assert state()["schemaVersion"] == 1 and state()["currentLane"] == "QA"
+        bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
+        bridge("wait-for-selector", '.kanban-lane[aria-label="QA lane"] .kanban-card-main[title*="T0001"]', "10000")
+        bridge("capture-self", str(screenshots / "01-explicit-qa.png"))
+        first = state()
+        rpc = first["scheduler"]["piSession"].split()[0]
+        bridge("raw", json.dumps({"type": "close-pi-session", "sessionId": rpc}))
+        bridge("click-selector", '.kanban-card-main[title*="T0001"]')
+        resume_selector = '.kanban-detail-section:has(.kanban-next-action-callout) .kanban-detail-actions'
+        bridge("wait-for-selector", resume_selector + ' button', "10000")
+        bridge("assert-text", "Resume task run", resume_selector)
+        bridge("click-selector", resume_selector + ' button')
+        wait(lambda: (root / "resumed").exists(), "exact-file Resume reaffirmed QA")
+        assert state()["currentLane"] == "QA"
+        assert state()["hitlGates"] == first["hitlGates"]
+        assert state()["scheduler"]["piSessionPath"] == first["scheduler"]["piSessionPath"]
+        bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
+        bridge("capture-self", str(screenshots / "02-resumed-qa.png"))
+        assert (newer / "kanban.json").read_bytes() == original
+        (root / "finish").touch()
+        wait(lambda: (root / "finished").exists(), "canonical source fixture finalizer", timeout=90)
+        assert "## Status: ✅ Done" in (task / "checklist.md").read_text()
+        assert state()["currentLane"] == "Done" and state()["substate"] == "Complete"
+        assert (newer / "kanban.json").read_bytes() == original
+        bridge("click-selector", '.kanban-card-main[title*="T0001"]')
+        bridge("wait-for-text", "Done", "10000", ".kanban-detail-status-grid")
+        bridge("capture-self", str(screenshots / "03-fixture-complete-current-record-retained.png"))
+        provenance = json.loads((run / "harness-invocation.json").read_text())
+        assert provenance["kind"] == "app" and provenance["parentPid"] == about["pid"]
+        assert Path(provenance["cli"]).resolve() == REPO / "tools/pivan-harness/cli.py"
+        workers = [json.loads(line) for line in (root / "workers.jsonl").read_text().splitlines()]
+        assert len(workers) == 2 and workers[0]["session"] == workers[1]["session"]
+        (root / "result.json").write_text(json.dumps({"result": "passed", "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")], "currentRecordBytesPreserved": True}, indent=2) + "\n")
+        print(f"PASS: isolated Start, QA, exact-file Resume, source finalizer; inspect {screenshots}")
+    except Exception:
+        for diagnostic in (("get-state",), ("capture-self", str(screenshots / "failure.png"))):
+            try:
+                bridge(*diagnostic)
+            except Exception:
+                pass  # Preserve the original failure; supervisor cleanup still runs.
+        raise
+    finally:
+        if (run / "receipt.json").exists():
+            with (root / "stop-command.log").open("w") as log:
+                subprocess.run([str(REPO / "scripts/launch_dev_smoke.sh"), "stop", "--run-dir", str(run)], env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=30)
+
+
+if __name__ == "__main__":
+    main()

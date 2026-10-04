@@ -62,7 +62,7 @@ vi.mock("../services/piRpc", () => ({
     mockUpdateShellContext(sessionId, context),
 }));
 
-import { taskCreationDeliveryRecorded, sessionCleared } from "../store/slices/sessionsSlice";
+import { taskCreationDeliveryRecorded } from "../store/slices/sessionsSlice";
 import { taskCreatedSnapshot, type TaskCreatedReceipt } from "../services/taskCreated";
 import receiptFixture from "../../tools/pivan-harness/tests/fixtures/task-created-v1.json";
 import { rememberAutomaticSessionName } from "../features/session-launch/adapters/sessionNaming";
@@ -290,7 +290,7 @@ function createHarnessStore() {
 }
 
 function setupLivePiRpcSession(store: ReturnType<typeof createHarnessStore>, sessionId: number) {
-  store.dispatch(sessionCleared(sessionId));
+  store.dispatch({ type: "sessions/sessionCreated", payload: sessionId });
   store.dispatch({
     type: "harness/piRpcSessionRegistered",
     payload: { cockpitSessionId: sessionId, rpcSessionId: `rpc-${sessionId}` },
@@ -423,7 +423,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
 
   it("clears stale task content instead of assigning .lock changes to guided Create task sessions", async () => {
     const store = createHarnessStore();
-    store.dispatch(sessionCleared(1));
+    store.dispatch({ type: "sessions/sessionCreated", payload: 1 });
     store.dispatch({
       type: "harness/piRpcSessionRegistered",
       payload: {
@@ -467,7 +467,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
   it("associates captured guided stub shell evidence only with its originating guided session", async () => {
     const store = createHarnessStore();
     setupLivePiRpcSession(store, 1);
-    store.dispatch(sessionCleared(2));
+    store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
     store.dispatch({
       type: "harness/piRpcSessionRegistered",
       payload: {
@@ -512,7 +512,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
 
   it("persists guided Create planning cost after validated stub evidence resolves the exact created task", async () => {
     const store = createHarnessStore();
-    store.dispatch(sessionCleared(2));
+    store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
     store.dispatch({
       type: "harness/piRpcSessionRegistered",
       payload: {
@@ -600,7 +600,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     mockReadFile.mockImplementation((path: string) =>
       Promise.resolve(`# T0615 ${path.split("/").pop()}`),
     );
-    store.dispatch(sessionCleared(3));
+    store.dispatch({ type: "sessions/sessionCreated", payload: 3 });
     store.dispatch({
       type: "harness/piRpcSessionRegistered",
       payload: {
@@ -663,7 +663,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     store.dispatch(workspaceLoaded(guidedWorkspace));
     mockScan.mockResolvedValue(guidedWorkspace);
     setupLivePiRpcSession(store, 1);
-    store.dispatch(sessionCleared(2));
+    store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
     store.dispatch({
       type: "harness/piRpcSessionRegistered",
       payload: {
@@ -744,7 +744,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
 
   it("ignores failed or unrelated task-shaped evidence for a guided session", async () => {
     const store = createHarnessStore();
-    store.dispatch(sessionCleared(2));
+    store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
     store.dispatch({
       type: "harness/piRpcSessionRegistered",
       payload: {
@@ -772,7 +772,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
 
   it("does not let watcher-only heuristic activation overwrite explicit Kanban session context", async () => {
     const store = createHarnessStore();
-    store.dispatch(sessionCleared(1));
+    store.dispatch({ type: "sessions/sessionCreated", payload: 1 });
     store.dispatch({
       type: "harness/piRpcSessionRegistered",
       payload: {
@@ -799,7 +799,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
 
   it("lets explicit same-session task switch evidence replace a Kanban launch assignment", async () => {
     const store = createHarnessStore();
-    store.dispatch(sessionCleared(1));
+    store.dispatch({ type: "sessions/sessionCreated", payload: 1 });
     store.dispatch({
       type: "harness/piRpcSessionRegistered",
       payload: {
@@ -831,7 +831,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
 
   it("does not activate a task for a plain embedded Pi session", async () => {
     const store = createHarnessStore();
-    store.dispatch(sessionCleared(1));
+    store.dispatch({ type: "sessions/sessionCreated", payload: 1 });
     store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
 
     await store.dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: TASK_PATH }));
@@ -844,7 +844,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
   it("can associate a specific registered Pi RPC cockpit session without changing live UI intent", async () => {
     const store = createHarnessStore();
     setupLivePiRpcSession(store, 1);
-    store.dispatch(sessionCleared(2));
+    store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
     store.dispatch({ type: "harness/piRpcSessionRegistered", payload: 2 });
 
     await store.dispatch(
@@ -862,7 +862,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
   it("does not guess the selected session for ambiguous .lock activation when multiple Pi RPC sessions exist", async () => {
     const store = createHarnessStore();
     setupLivePiRpcSession(store, 1);
-    store.dispatch(sessionCleared(2));
+    store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
     store.dispatch({ type: "harness/piRpcSessionRegistered", payload: 2 });
     store.dispatch({
       type: "sessions/taskRemembered",

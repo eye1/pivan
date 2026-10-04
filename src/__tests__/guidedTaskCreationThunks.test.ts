@@ -20,8 +20,6 @@ import type { AppDispatch, RootState } from "../store/store";
 import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 
 const piRpcStartSessionMock = vi.hoisted(() => vi.fn());
-const prepareImagesMock = vi.hoisted(() => vi.fn());
-const closeSessionMock = vi.hoisted(() => vi.fn());
 const piRpcSendRawMock = vi.hoisted(() => vi.fn());
 const piRpcSendRawAndWaitForResponseMock = vi.hoisted(() => vi.fn());
 const piRpcSendInputMock = vi.hoisted(() => vi.fn());
@@ -47,8 +45,6 @@ vi.mock("../services/piRpc", () => ({
     levels: ["off", "low", "medium", "high", "xhigh"],
   })),
   piRpcStartSession: piRpcStartSessionMock,
-  piRpcPrepareGuidedImages: prepareImagesMock,
-  piRpcCloseSession: closeSessionMock,
   piRpcSendRaw: piRpcSendRawMock,
   piRpcSendRawAndWaitForResponse: piRpcSendRawAndWaitForResponseMock,
   piRpcSendInput: piRpcSendInputMock,
@@ -81,7 +77,6 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-06-15T23:00:00.000Z"));
   vi.clearAllMocks();
   piRpcStartSessionMock.mockResolvedValue(42);
-  closeSessionMock.mockResolvedValue(undefined);
   piRpcSendRawMock.mockResolvedValue(undefined);
   piRpcSendRawAndWaitForResponseMock.mockImplementation(async (sessionId: string, json: string) => {
     await piRpcSendRawMock(sessionId, json);
@@ -98,71 +93,6 @@ afterEach(() => {
 });
 
 describe("startGuidedCreateTaskSession", () => {
-  const image = {
-    id: "original",
-    name: "screen.png",
-    mimeType: "image/png",
-    byteSize: 3,
-    tempPath: "/temp/composer.png",
-  };
-  const staged = { ...image, id: "session-copy", tempPath: "/temp/session-copy.png" };
-
-  it("sends only session-owned refs with matching prompt facts and image-only context", async () => {
-    prepareImagesMock.mockResolvedValueOnce([staged]);
-    const store = createTestStore();
-    store.dispatch(workspaceLoaded(workspace));
-    const result = await store
-      .dispatch(
-        startGuidedCreateTaskSession({
-          intake: { ...intake, idea: "", images: [image], autostartImplementation: true },
-        }),
-      )
-      .unwrap();
-    expect(prepareImagesMock).toHaveBeenCalledWith(result.rpcSessionId, [image]);
-    expect(piRpcSendInputMock).toHaveBeenCalledWith(result.rpcSessionId, result.prompt, [
-      { tempPath: staged.tempPath, mimeType: staged.mimeType },
-    ]);
-    expect(result.prompt).toContain("No written idea");
-    expect(result.prompt).toContain(staged.tempPath);
-    expect(result.prompt).not.toContain(image.tempPath);
-    expect(result.prompt).toContain("BLOCK creation readiness");
-    expect(configureTaskAutostart).toHaveBeenCalledWith(result.rpcSessionId, true);
-    expect(closeSessionMock).not.toHaveBeenCalled();
-  });
-
-  it("closes newly owned session after staging failure without sending or configuring consent", async () => {
-    prepareImagesMock.mockRejectedValueOnce(new Error("private image bytes"));
-    const store = createTestStore();
-    store.dispatch(workspaceLoaded(workspace));
-    const result = await store.dispatch(
-      startGuidedCreateTaskSession({
-        intake: { ...intake, images: [image], autostartImplementation: true },
-      }),
-    );
-    expect(result.type).toContain("rejected");
-    expect(JSON.stringify(result.payload)).not.toContain("private image bytes");
-    expect(closeSessionMock).toHaveBeenCalledOnce();
-    expect(piRpcSendInputMock).not.toHaveBeenCalled();
-    expect(configureTaskAutostart).not.toHaveBeenCalled();
-  });
-
-  it("preserves uncertain send session and returns a non-retryable launch identity", async () => {
-    prepareImagesMock.mockResolvedValueOnce([staged]);
-    piRpcSendInputMock.mockRejectedValueOnce(new Error("transport unavailable"));
-    const store = createTestStore();
-    store.dispatch(workspaceLoaded(workspace));
-    const result = await store.dispatch(
-      startGuidedCreateTaskSession({ intake: { ...intake, images: [image] } }),
-    );
-    expect(result.payload).toMatchObject({
-      startedSessionId: "guided-create-task-20260615-230000Z",
-    });
-    expect(closeSessionMock).not.toHaveBeenCalled();
-    expect(piRpcStartSessionMock).toHaveBeenCalledOnce();
-    expect(store.getState().harness.piRpcSessionIdByCockpitId[42]).toBe(
-      "guided-create-task-20260615-230000Z",
-    );
-  });
   it("dispatches the pilot snapshot and custom session label without authorizing autostart", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));

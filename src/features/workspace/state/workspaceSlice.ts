@@ -20,7 +20,8 @@ function areDirectoryEntriesEqual(a: FileTreeEntry[] | undefined, b: FileTreeEnt
   });
 }
 
-interface WorkspaceState {
+/** @public */
+export interface WorkspaceState {
   summary: WsSummary | null;
   /** App-session presentation assignments; never persisted or reset on summary replacement. */
   epicColourAssignments: EpicColourAssignments;

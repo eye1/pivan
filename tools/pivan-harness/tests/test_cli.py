@@ -130,16 +130,6 @@ def test_trace_help_is_discoverable_from_source_dispatcher(tmp_path: Path):
     assert "pivan-harness trace" in result.stdout
 
 
-def test_command_help_does_not_require_workspace(tmp_path: Path):
-    env = os.environ.copy()
-    env.pop("PIVAN_WORKSPACE_ROOT", None)
-
-    result = run("task-source-setup", "--help", cwd=tmp_path, env=env)
-
-    assert result.returncode == 0, result.stderr
-    assert "--repo-path" in result.stdout
-
-
 def test_create_epic_help_is_discoverable_from_source_dispatcher(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
 

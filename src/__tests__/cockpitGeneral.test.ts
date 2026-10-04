@@ -3,84 +3,9 @@ import {
   deriveLargestExactFileReads,
   deriveLargestExactToolResults,
   deriveLongestLastingToolCalls,
-  sortContextLoadsByReadSize,
 } from "../features/cockpit/domain/cockpitGeneral";
 import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
-import { deriveAiSessionContext } from "../shared/aiSessionContext";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
-
-describe("sortContextLoadsByReadSize", () => {
-  const read = (path: string, bytes: number | null, ts: number): PiRpcActivityEntry => ({
-    type: "tool-result",
-    toolUseId: `read-${ts}`,
-    toolName: "read",
-    filePath: path,
-    content: "",
-    isError: false,
-    ...(bytes === null ? {} : { readSize: { lines: 1, chars: bytes, bytes, label: `${bytes} B` } }),
-    ts,
-  });
-
-  it("preserves all categories, ties, zero, partial and unavailable sizes without mutation or a cap", () => {
-    const skill = "/ws/.agents/skills/repeated/SKILL.md";
-    const command = "/ws/.agents/commands/single.md";
-    const context = deriveAiSessionContext([
-      read(skill, 700, 1),
-      read(skill, 700, 2),
-      read(command, 1200, 3),
-      ...Array.from({ length: 10 }, (_, index) =>
-        read(`/ws/epics/E0005-pivan/T${2000 + index}-fixture/plan.md`, 100, index + 4),
-      ),
-      read("/ws/AGENTS.md", 0, 14),
-      read("/ws/.agents/commands/unknown.md", null, 15),
-      read(command, null, 16),
-      read("/ws/.agents/skills/unknown/SKILL.md", null, 17),
-    ]);
-    const original = structuredClone(context);
-    context.contextLoads.forEach((row) => {
-      Object.freeze(row.size);
-      Object.freeze(row);
-    });
-    Object.freeze(context.contextLoads);
-    const sorted = sortContextLoadsByReadSize(context.contextLoads);
-
-    expect(sorted).toHaveLength(15);
-    expect(sorted.slice(0, 2).map((row) => [row.path, row.size.bytes])).toEqual([
-      [skill, 1400],
-      [command, 1200],
-    ]);
-    expect(sorted[1].size.label).toBe("1.2 KB · 1 size unavailable");
-    expect(sorted.slice(2, 12)).toEqual(
-      original.contextLoads.filter((row) => row.kind === "pivan file"),
-    );
-    expect(sorted.slice(12).map((row) => row.size.label)).toEqual([
-      "0 B",
-      "size unavailable",
-      "size unavailable",
-    ]);
-    expect(sorted.slice(-2)).toEqual(
-      original.contextLoads.filter((row) => row.size.availableReads === 0),
-    );
-    expect(new Set(sorted)).toEqual(new Set(context.contextLoads));
-    expect(context).toEqual(original);
-  });
-
-  it("sorts numeric bytes rather than equal rounded labels and handles empty/single input", () => {
-    expect(sortContextLoadsByReadSize([])).toEqual([]);
-    const context = deriveAiSessionContext([
-      read("/ws/.agents/commands/larger.md", 1401, 1),
-      read("/ws/.agents/commands/smaller.md", 1400, 2),
-    ]);
-    expect(context.contextLoads.map((row) => row.size.label)).toEqual(["1.4 KB", "1.4 KB"]);
-    expect(sortContextLoadsByReadSize(context.contextLoads).map((row) => row.name)).toEqual([
-      "larger",
-      "smaller",
-    ]);
-    const single = context.contextLoads.slice(0, 1);
-    expect(sortContextLoadsByReadSize(single)).toEqual(single);
-    expect(sortContextLoadsByReadSize(single)).not.toBe(single);
-  });
-});
 
 describe("deriveLongestLastingToolCalls", () => {
   it("ranks completed successful, failed, and read-equivalent calls by reliable duration", () => {
@@ -101,13 +26,6 @@ describe("deriveLongestLastingToolCalls", () => {
         content: "",
         isError: false,
         readSize: { lines: 1, chars: 1, bytes: 1, label: "1 line" },
-        timing: {
-          basis: "frontend-observed-v1",
-          toolUseId: "read-slow",
-          argumentStartedAt: 500,
-          executionStartedAt: 1_000,
-          resultAt: 7_500,
-        },
         ts: 7_500,
       },
       {
@@ -123,13 +41,6 @@ describe("deriveLongestLastingToolCalls", () => {
         toolName: "bash",
         content: "failed",
         isError: true,
-        timing: {
-          basis: "frontend-observed-v1",
-          toolUseId: "failed-mid",
-          argumentStartedAt: 4_000,
-          executionStartedAt: 4_000,
-          resultAt: 10_200,
-        },
         ts: 10_200,
       },
       {
@@ -139,13 +50,6 @@ describe("deriveLongestLastingToolCalls", () => {
         content: "ok",
         isError: false,
         durationMs: 5_250,
-        timing: {
-          basis: "frontend-observed-v1",
-          toolUseId: "retained-fast",
-          argumentStartedAt: 1_750,
-          executionStartedAt: 2_000,
-          resultAt: 7_000,
-        },
         ts: 7_000,
       },
     ];
@@ -167,7 +71,7 @@ describe("deriveLongestLastingToolCalls", () => {
     );
   });
 
-  it("excludes missing and invalid Total observations from ranking and caps ranked rows at ten", () => {
+  it("excludes missing and invalid durations silently and caps displayed rows at ten", () => {
     const log: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
       type: "tool-result" as const,
       toolUseId: `tool-${index}`,
@@ -175,14 +79,7 @@ describe("deriveLongestLastingToolCalls", () => {
       content: "ok",
       isError: false,
       durationMs: 5_000 + index,
-      timing: {
-        basis: "frontend-observed-v1",
-        toolUseId: `tool-${index}`,
-        argumentStartedAt: 5_000,
-        executionStartedAt: 6_000,
-        resultAt: 10_000 + index,
-      },
-      ts: 10_000 + index,
+      ts: index,
     }));
     log.push(
       {
@@ -224,14 +121,7 @@ describe("deriveLongestLastingToolCalls", () => {
         content: "slow",
         isError: false,
         durationMs: 5000,
-        timing: {
-          basis: "frontend-observed-v1",
-          toolUseId: "slow",
-          argumentStartedAt: 1,
-          executionStartedAt: 1,
-          resultAt: 5001,
-        },
-        ts: 5001,
+        ts: 2,
       },
       { type: "tool-use", id: "fast", name: "read", input: { path: "/ws/fast.txt" }, ts: 3 },
       {
@@ -242,13 +132,6 @@ describe("deriveLongestLastingToolCalls", () => {
         content: "",
         isError: false,
         readSize: { lines: 1, chars: 1, bytes: 1, label: "1 line" },
-        timing: {
-          basis: "frontend-observed-v1",
-          toolUseId: "fast",
-          argumentStartedAt: 3,
-          executionStartedAt: 3,
-          resultAt: 4,
-        },
         ts: 4,
       },
       { type: "tool-use", id: "borderline", name: "write", input: {}, ts: 5 },
@@ -259,14 +142,7 @@ describe("deriveLongestLastingToolCalls", () => {
         content: "ok",
         isError: false,
         durationMs: 4999,
-        timing: {
-          basis: "frontend-observed-v1",
-          toolUseId: "borderline",
-          argumentStartedAt: 5,
-          executionStartedAt: 5,
-          resultAt: 5004,
-        },
-        ts: 5004,
+        ts: 6,
       },
     ];
 
@@ -307,14 +183,7 @@ describe("deriveLongestLastingToolCalls", () => {
       content: "slow output",
       isError: false,
       durationMs: 12_345,
-      timing: {
-        basis: "frontend-observed-v1",
-        toolUseId: "old-slow",
-        argumentStartedAt: 1,
-        executionStartedAt: 2,
-        resultAt: 12_346,
-      },
-      ts: 12_346,
+      ts: 2,
     };
     const filler: PiRpcActivityEntry[] = Array.from({ length: 220 }, (_, index) => ({
       type: "text" as const,
@@ -337,22 +206,15 @@ describe("deriveLongestLastingToolCalls", () => {
     expect(result.rows[0].inputSummary).not.toBe("shell command");
   });
 
-  it("keeps compacted tool-result observation metadata available for Total ranking", () => {
-    const olderLongest: PiRpcActivityEntry = {
-      type: "tool-result",
+  it("keeps compacted tool-result duration metadata available for duration ranking", () => {
+    const olderLongest = {
+      type: "tool-result" as const,
       toolUseId: "old-slow",
       toolName: "bash",
       content: "slow output",
       isError: false,
       durationMs: 12_345,
-      timing: {
-        basis: "frontend-observed-v1",
-        toolUseId: "old-slow",
-        argumentStartedAt: 1,
-        executionStartedAt: 2,
-        resultAt: 12_346,
-      },
-      ts: 12_346,
+      ts: 1,
     };
     const filler: PiRpcActivityEntry[] = Array.from({ length: 220 }, (_, index) => ({
       type: "text" as const,

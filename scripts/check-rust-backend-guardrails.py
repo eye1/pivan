@@ -26,22 +26,6 @@ PURE_PACKAGES = {"serde", "serde_core", "serde_derive", "serde_json", "chrono",
                  "proc-macro2", "quote", "syn", "unicode-ident"}
 
 
-def remove_prefix(text: str, prefix: str) -> str:
-    return text[len(prefix):] if text.startswith(prefix) else text
-
-
-def remove_suffix(text: str, suffix: str) -> str:
-    return text[:-len(suffix)] if suffix and text.endswith(suffix) else text
-
-
-def path_is_relative_to(path: Path, parent: Path) -> bool:
-    try:
-        path.relative_to(parent)
-        return True
-    except ValueError:
-        return False
-
-
 def selected_core_packages(manifest: Path) -> dict[str, set[tuple[str, str]]]:
     """Resolve the actual per-core build closure, not outer feature unification.
 
@@ -57,7 +41,7 @@ def selected_core_packages(manifest: Path) -> dict[str, set[tuple[str, str]]]:
              "--prefix", "none", "--format", "{p}"], text=True,
             stderr=subprocess.PIPE,
         )
-        selected[name] = {(parts[0], remove_prefix(parts[1], "v"))
+        selected[name] = {(parts[0], parts[1].removeprefix("v"))
                           for line in output.splitlines() if len(parts := line.split()) >= 2}
     return selected
 
@@ -127,7 +111,7 @@ def rust_tokens(text: str) -> list[str]:
             continue
         word = re.match(r'(?:r#)?[^\W\d]\w*|::', text[i:])
         if word:
-            tokens.append(remove_prefix(word[0], 'r#'))
+            tokens.append(word[0].removeprefix('r#'))
             i += word.end()
         else:
             if text[i] == '"':
@@ -266,7 +250,7 @@ class CapabilityGraph:
         rel = str(path.relative_to(self.root))
         ancestors = [self.root / p for p in path.relative_to(self.root).parents]
         if (any(p.is_symlink() for p in (path, *ancestors))
-                or not path_is_relative_to(path.resolve(), self.root.resolve())):
+                or not path.resolve().is_relative_to(self.root.resolve())):
             self.errors.append(f'{rel}: module source escapes root or is symlinked')
             return
         if module in self.modules:
@@ -487,7 +471,7 @@ class CapabilityGraph:
 def native_ops_edges(path: Path) -> set[str]:
     """Explicit/grouped/aliased/qualified references all contain the owner token."""
     text = source_code("\n".join(line for _, line in production_lines(path)))
-    own = remove_suffix(path.relative_to(TAURI_SRC).parts[0], ".rs")
+    own = path.relative_to(TAURI_SRC).parts[0].removesuffix(".rs")
     return set(re.findall(r'\b\w+_ops\b', text)) - {own}
 
 
@@ -656,7 +640,7 @@ def check_core_sources(core: Path = CORE) -> list[str]:
             if entry.is_symlink():
                 violations.append(f"{entry}: core source symlinks are forbidden")
         for path in sorted((core / name).rglob("*.rs")):
-            if not path_is_relative_to(path.resolve(), (core / name).resolve()):
+            if not path.resolve().is_relative_to((core / name).resolve()):
                 violations.append(f"{path}: source escapes core crate")
                 continue
             text = source_code(path.read_text())

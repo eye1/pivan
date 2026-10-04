@@ -151,6 +151,11 @@ export const tabsSlice = createSlice({
       }
     },
 
+    /** Global markdown mode changed (applies to new tabs). */
+    globalMarkdownModeChanged(state, action: PayloadAction<MarkdownMode>) {
+      state.globalMarkdownMode = action.payload;
+    },
+
     /** Open a git diff tab. */
     gitDiffTabOpened(state, action: PayloadAction<{ path: string }>) {
       const { path } = action.payload;

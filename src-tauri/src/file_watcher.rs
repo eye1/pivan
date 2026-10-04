@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 use crate::workspace_ops::{pivan_repositories_root, pivan_worktrees_root};
 
@@ -68,14 +68,6 @@ impl FileWatcher {
             pivan_worktrees_root(),
         );
         Self::start_with_sink(scope, move |name, payload| {
-            if let Some(state) = app_handle.try_state::<crate::task_retention_ops::SchedulerState>()
-            {
-                crate::task_retention_ops::observe_path(
-                    &state,
-                    &workspace_root,
-                    Path::new(&payload.path),
-                );
-            }
             app_handle.emit(name, payload).map_err(|e| e.to_string())
         })
     }

@@ -1,5 +1,4 @@
-import type { OpenTab, AgentDiffTab, LiveCockpitTab } from "../../shared/editorTabs";
-type GitDiffTab = Extract<OpenTab, { kind: "git-diff" }>;
+import type { OpenTab, AgentDiffTab, GitDiffTab, LiveCockpitTab } from "../../shared/editorTabs";
 
 /**
  * Project file tab factory. Editable workspace file from the project browser.

@@ -72,6 +72,12 @@ export const sessionsSlice = createSlice({
       state.taskCreationByRpcId ??= {};
       state.taskCreationByRpcId[action.payload.rpcSessionId] = action.payload.delivery;
     },
+    sessionCreated(state, action: PayloadAction<number>) {
+      if (!state.byId[action.payload]) {
+        state.byId[action.payload] = createEmptySession();
+      }
+    },
+
     taskRemembered(state, action: PayloadAction<{ sessionId: number; taskPath: string | null }>) {
       const session = ensureSession(state, action.payload.sessionId);
       session.taskPath = action.payload.taskPath;

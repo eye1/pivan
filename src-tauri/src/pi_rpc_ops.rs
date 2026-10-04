@@ -42,23 +42,14 @@ pub(crate) struct PiRpcSessionHandle {
     pub(crate) shell_context_path: Option<PathBuf>,
     pub(crate) task_created_channel: Option<Arc<Mutex<crate::task_created::Channel>>>,
     pub(crate) resource_lease: Option<crate::task_resource_fence::AdmissionLease>,
-    pub(crate) resource_unscoped: bool,
     pub(crate) successor_channel: Option<PathBuf>,
     pub(crate) start_channel: Option<SharedStartChannel>,
     pub(crate) task_path: Option<String>,
     pub(crate) notification: notification::NotificationRpc,
-    pub(crate) guided_images: Option<crate::pi_attachments::GuidedImages>,
 }
 
 impl Drop for PiRpcSessionHandle {
     fn drop(&mut self) {
-        // Live channels cannot outlive their worker. A previously sealed native
-        // CI-only receipt may survive disconnect; explicit termination revokes it.
-        if let Some(channel) = &self.start_channel {
-            if let Ok(mut channel) = channel.lock() {
-                channel.invalidate_disconnected();
-            }
-        }
         if let Some(path) = &self.shell_context_path {
             let _ = fs::remove_file(path);
             crate::managed_python::cleanup(path);
@@ -89,11 +80,6 @@ impl PiRpcSessionHandle {
             "message": message
         });
         if !images.is_empty() {
-            if let Some(lease) = &self.resource_lease {
-                lease.retain_unrestricted()?;
-            } else {
-                self.resource_unscoped = true;
-            }
             payload["images"] = serde_json::Value::Array(prompt_images_from_temp_files(images)?);
         }
         self.send_raw(&serde_json::to_string(&payload).map_err(|e| e.to_string())?)
@@ -127,14 +113,7 @@ impl PiRpcSessionHandle {
     }
 
     fn write_stdin(&mut self, json: &str) -> Result<(), String> {
-        let admitted = if let Some(lease) = &self.resource_lease {
-            lease.session_command(json)?
-        } else {
-            self.resource_unscoped = true;
-            json.to_owned()
-        };
-        writeln!(self.stdin, "{admitted}")
-            .map_err(|e| format!("Failed to write to pi stdin: {e}"))?;
+        writeln!(self.stdin, "{json}").map_err(|e| format!("Failed to write to pi stdin: {e}"))?;
         self.stdin
             .flush()
             .map_err(|e| format!("Failed to flush pi stdin: {e}"))?;
@@ -148,11 +127,6 @@ impl PiRpcSessionHandle {
             "value": value
         });
         self.notification.command(&payload);
-        if let Some(lease) = &self.resource_lease {
-            lease.retain_unrestricted()?;
-        } else {
-            self.resource_unscoped = true;
-        }
         writeln!(
             self.stdin,
             "{}",
@@ -310,23 +284,16 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         &pivan_app_support_root().join("pi-worker-ownership"),
         session_id,
     )?;
-    let admitted = (|| {
-        if let Some(path) = session_file_path {
-            ownership.transcript(Path::new(path))?;
+    if let Some(path) = session_file_path {
+        ownership.transcript(Path::new(path))?;
+    }
+    if !notification_only {
+        if let Some(task) = shell_context
+            .as_ref()
+            .and_then(|context| context.task_path.as_deref())
+        {
+            ownership.task(Path::new(task))?;
         }
-        if !notification_only {
-            if let Some(task) = shell_context
-                .as_ref()
-                .and_then(|context| context.task_path.as_deref())
-            {
-                ownership.task(Path::new(task))?;
-            }
-        }
-        Ok::<(), String>(())
-    })();
-    if let Err(error) = admitted {
-        crate::lifecycle_diagnostics::record("worker_admission_refused", Some(session_id), None);
-        return Err(error);
     }
     if successor_request_id.is_some() || task_start_claim.is_some() {
         let task = shell_context
@@ -387,7 +354,6 @@ struct NativeStartup<'a, R: Runtime> {
 
 struct PreparedSession {
     command: Command,
-    retention_scoped: bool,
     shell_context_path: PathBuf,
     task_created_channel: Option<crate::task_created::Channel>,
     successor_channel: Option<PathBuf>,
@@ -463,28 +429,19 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         let start_channel = if self.startup.notification_only {
             None
         } else {
-            let task = shell_context.as_ref().and_then(|c| c.task_path.as_deref());
-            let resume_owner_available = task.is_some_and(|task| {
-                self.state.lock().is_ok_and(|sessions| {
-                    sessions
-                        .values()
-                        .all(|handle| handle.task_path.as_deref() != Some(task))
-                })
-            });
-            crate::task_start::Channel::provision_with_resume(
+            crate::task_start::Channel::provision(
                 &pivan_app_support_root().join("task-start-channels"),
                 &workspace_root,
                 session_id,
                 shell_context.as_ref().and_then(|c| c.task_path.as_deref()),
                 session_file_path,
                 &harness_runtime_root,
-                resume_owner_available,
             )?
         };
         let retained_session_path = task_created_channel
             .as_ref()
             .map(|c| c.session_path.to_string_lossy().into_owned());
-        // Always know a new session's identity before spawn, including older/fixture runtimes.
+        // Know the transcript before spawn, including older/fixture runtimes.
         let fallback_path = if retained_session_path.is_none() && session_file_path.is_none() {
             let directory = default_session_dir_for_cwd(&workspace_root)?;
             fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
@@ -532,21 +489,6 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             shell_context,
         )?;
 
-        // Scope only an explicit app-owned transcript, never an implicit
-        // project sessionDir override or a redirected file in cleanup resources.
-        let retention_scoped = pi_command.source == "bundled"
-            && std::env::var_os("PIVAN_BUNDLED_PI_CLI_DIR").is_none()
-            // Custom model configuration can execute credential/header commands
-            // outside tool events. It cannot claim this bounded runtime contract.
-            && !pi_agent_dir()?.join("models.json").try_exists().unwrap_or(true)
-            && retained_session_path.as_deref().or(session_file_path).is_some_and(|path| {
-                let path = Path::new(path);
-                let Ok(parent) = path.parent().unwrap_or(Path::new("")).canonicalize() else { return false; };
-                let Ok(owned) = default_session_dir_for_cwd(&workspace_root).and_then(|p| p.canonicalize().map_err(|e| e.to_string())) else { return false; };
-                parent == owned && !path.is_symlink()
-                    && !owned.starts_with(workspace_root.canonicalize().unwrap_or(workspace_root.clone()))
-                    && !owned.starts_with(worktree_root.canonicalize().unwrap_or(worktree_root.clone()))
-            });
         let mut full_args = pi_command.args_prefix.clone();
         full_args.extend(command_args);
 
@@ -598,7 +540,6 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         }
         Ok(PreparedSession {
             command,
-            retention_scoped,
             shell_context_path,
             task_created_channel,
             successor_channel,
@@ -623,24 +564,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         let session_id = self.session_id;
         let mut spawn = || {
             let mut child = prepared.command.spawn().map_err(format_pi_spawn_error)?;
-            let recorded = resource_lease
-                .record_process_group(child.id())
-                .and_then(|()| {
-                    // Unknown transcript locations keep their lifetime lease.
-                    if prepared.retention_scoped {
-                        resource_lease.configure_session(
-                            workspace_root,
-                            shell_context
-                                .as_ref()
-                                .and_then(|c| c.task_path.as_deref())
-                                .map(Path::new),
-                            child.id(),
-                            &pi_agent_dir()?.join("models.json"),
-                        )?;
-                    }
-                    Ok(())
-                });
-            if let Err(error) = recorded {
+            if let Err(error) = resource_lease.record_process_group(child.id()) {
                 stop_child(&mut child);
                 return Err(error);
             }
@@ -675,7 +599,6 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             spawn()?
         };
 
-        crate::lifecycle_diagnostics::record("worker_spawned", Some(session_id), Some(child.id()));
         Ok(child)
     }
 
@@ -710,14 +633,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             .map_err(|e| e.to_string())?
             .get_mut(self.session_id)
         {
-            if handle.resource_unscoped {
-                resource_lease.retain_unrestricted()?;
-            }
-            let probe = resource_lease.session_probe();
             handle.resource_lease = Some(resource_lease);
-            if let Some(probe) = probe {
-                handle.write_stdin(&probe)?;
-            }
             handle.task_created_channel =
                 task_created_channel.map(|channel| Arc::new(Mutex::new(channel)));
             handle.successor_channel = successor_channel;
@@ -787,7 +703,7 @@ fn pivan_repositories_root() -> PathBuf {
         .unwrap_or_else(|| pivan_app_support_root().join("repositories"))
 }
 
-pub(crate) fn pivan_worktree_root() -> PathBuf {
+fn pivan_worktree_root() -> PathBuf {
     std::env::var_os("PIVAN_WORKTREE_ROOT")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
@@ -830,7 +746,7 @@ pub(crate) fn update_pi_rpc_shell_context(
     context: Option<PiRpcShellContextInput>,
     state: &Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
 ) -> Result<(), String> {
-    let (path, creator_channel) = {
+    let (path, owner, creator_channel) = {
         let sessions = state
             .lock()
             .map_err(|error| format!("Lock error: {error}"))?;
@@ -840,19 +756,36 @@ pub(crate) fn update_pi_rpc_shell_context(
                 .shell_context_path
                 .clone()
                 .ok_or("Session has no shell context")?,
+            handle.ownership.clone(),
             handle.task_created_channel.clone(),
         )
     };
-    // Observe creator status without nesting a channel lock under the registry lock.
     let planner = creator_channel.as_ref().is_some_and(|channel| {
         channel
             .lock()
             .is_ok_and(|channel| channel.is_live_planner())
     });
+    if !planner {
+        if let (Some(owner), Some(task)) = (
+            owner,
+            context
+                .as_ref()
+                .and_then(|context| context.task_path.as_deref()),
+        ) {
+            owner.task(Path::new(task))?;
+        }
+    }
 
     let workspace_root = current_workspace_root()?;
     let repositories_root = pivan_repositories_root();
     let worktree_root = pivan_worktree_root();
+    write_pi_rpc_shell_context_file(
+        &path,
+        &workspace_root,
+        &repositories_root,
+        &worktree_root,
+        &context,
+    )?;
     let new_task = context
         .as_ref()
         .and_then(|context| context.task_path.clone());
@@ -863,46 +796,12 @@ pub(crate) fn update_pi_rpc_shell_context(
         let handle = sessions
             .get_mut(session_id)
             .ok_or("Session disappeared during context update")?;
-        if handle.task_path != new_task {
-            if !planner {
-                if let (Some(owner), Some(task)) = (&handle.ownership, &new_task) {
-                    owner.task(Path::new(task))?;
-                }
-            }
-            if let Some(lease) = &handle.resource_lease {
-                lease.session_task(&workspace_root, new_task.as_deref().map(Path::new))?;
-            } else {
-                return Err(
-                    "Session resource admission not installed; retry context update".into(),
-                );
-            }
-        }
-        write_pi_rpc_shell_context_file(
-            &path,
-            &workspace_root,
-            &repositories_root,
-            &worktree_root,
-            &context,
-        )?;
         let invalidate = if handle.task_path != new_task {
-            if let Some(channel) = &handle.start_channel {
-                channel
-                    .lock()
-                    .map_err(|e| e.to_string())?
-                    .invalidate_continuation();
-            }
             handle.successor_channel.clone()
         } else {
             None
         };
         handle.task_path = new_task;
-        if let Some(probe) = handle
-            .resource_lease
-            .as_ref()
-            .and_then(|lease| lease.session_probe())
-        {
-            handle.write_stdin(&probe)?;
-        }
         invalidate
     };
     if let Some(channel) = invalidate {
@@ -1319,8 +1218,7 @@ pub(crate) fn build_kanban_session_path(
         run_id, attempt, epic_slug, task_slug
     ));
     let directory = default_session_dir_for_cwd(&workspace_root)?;
-    // Prepare only the app-generated parent before Start claims the exact transcript.
-    // Ownership admission remains fail-closed for arbitrary paths; never touch its bytes.
+    // Prepare only the generated parent; ownership admission never edits transcript bytes.
     fs::create_dir_all(&directory)
         .map_err(|error| format!("Cannot prepare Kanban session directory: {error}"))?;
     let session_path = directory.join(format!("{stem}.jsonl"));
@@ -1509,12 +1407,9 @@ impl<R: Runtime> pi_live::ProcessInstallation for NativeInstallation<R> {
         });
 
         std::thread::spawn(move || {
-            // Explicit close removes the UI/handle first; admission remains held until kill/wait.
+            // Registry/UI removal does not release admission before actual kill/wait.
             let _ownership = ownership;
-            let pid = child.id();
-            let sid = emitter.sid.clone();
             run_stdout_event_loop(&mut child, BufReader::new(stdout), emitter, state_clone);
-            crate::lifecycle_diagnostics::record("worker_reaped", Some(&sid), Some(pid));
         });
 
         if let Some(prompt) = session_prompt {
@@ -1545,12 +1440,10 @@ fn register_session_handle(
             shell_context_path,
             task_created_channel: None,
             resource_lease: None,
-            resource_unscoped: false,
             successor_channel: None,
             start_channel: None,
             task_path: None,
             notification: Default::default(),
-            guided_images: None,
         },
     );
     Ok(())
@@ -1630,25 +1523,6 @@ impl<R: Runtime, B: BufRead> LiveStream for NativeLiveStream<'_, R, B> {
                                 }
                             }
                             handle.notification.observe(&value);
-                            if let Some(lease) = &handle.resource_lease {
-                                if let Some(probe) = lease.session_observe(&value)? {
-                                    handle.write_stdin(&probe)?;
-                                }
-                            } else if matches!(
-                                value.get("type").and_then(JsonValue::as_str),
-                                Some("agent_start" | "tool_execution_start")
-                            ) {
-                                handle.resource_unscoped = true;
-                            }
-                        }
-                    }
-                } else if !self.line.trim().is_empty() {
-                    if let Ok(mut sessions) = self.state.lock() {
-                        if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
-                            handle.resource_unscoped = true;
-                            if let Some(lease) = &handle.resource_lease {
-                                lease.retain_unrestricted()?;
-                            }
                         }
                     }
                 }
@@ -1728,16 +1602,6 @@ impl<R: Runtime, B: BufRead> LiveStream for NativeLiveStream<'_, R, B> {
 
     fn remove_session(&mut self) {
         remove_session_handle(&self.state, &self.emitter.sid);
-        // The session's shared resource lease has now dropped. This is only a
-        // wake hint: surviving children/other sessions still block the helper.
-        if let (Some(state), Ok(root)) = (
-            self.emitter
-                .app
-                .try_state::<crate::task_retention_ops::SchedulerState>(),
-            current_workspace_root(),
-        ) {
-            crate::task_retention_ops::request(&state, &root);
-        }
     }
     fn stop_process(&mut self) {
         stop_child(self.child);
@@ -1902,16 +1766,14 @@ mod tests {
             let mut handle = PiRpcSessionHandle {
                 stdin,
                 child_pid: child.id(),
-                ownership: None,
                 shell_context_path: None,
                 task_created_channel: None,
                 resource_lease: None,
-                resource_unscoped: false,
                 successor_channel: None,
                 start_channel: None,
                 task_path: None,
                 notification: Default::default(),
-                guided_images: None,
+                ownership: None,
             };
             f(&mut handle)
         };
@@ -3312,16 +3174,14 @@ mod tests {
             let mut handle = PiRpcSessionHandle {
                 stdin,
                 child_pid: child.id(),
-                ownership: None,
                 shell_context_path: None,
                 task_created_channel: None,
                 resource_lease: None,
-                resource_unscoped: false,
                 successor_channel: None,
                 start_channel: None,
                 task_path: None,
                 notification: Default::default(),
-                guided_images: None,
+                ownership: None,
             };
             assert!(handle
                 .send_raw("not json")
@@ -3513,7 +3373,7 @@ mod tests {
     }
 
     #[test]
-    fn test_build_kanban_session_path_prepares_fresh_parent_before_ownership() {
+    fn generated_session_parent_is_ready_for_ownership_without_changing_transcript() {
         let _env_guard = env_guard();
         let dir = tempdir().unwrap();
         let workspace = dir.path().join("workspace");
@@ -3522,46 +3382,20 @@ mod tests {
         fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
         fs::write(workspace.join("README.md"), "# test\n").unwrap();
         let _root = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, dir.path());
-        assert!(!dir.path().join(".pi").exists());
-
-        let path = build_kanban_session_path("epics/E0005-demo/T1128-test", "run", 1).unwrap();
+        let path = build_kanban_session_path("epics/E0005-demo/T1131-test", "run", 1).unwrap();
         let path = Path::new(&path);
         let owner = ownership::Ownership::acquire(&dir.path().join("locks"), "first").unwrap();
         owner.transcript(path).unwrap();
         assert!(path.parent().unwrap().is_dir());
-        assert!(!path.exists(), "preparation must not create a transcript");
-
+        assert!(!path.exists());
         fs::write(path, "retained transcript\n").unwrap();
-        let repeated = build_kanban_session_path("epics/E0005-demo/T1128-test", "run", 1).unwrap();
+        let repeated = build_kanban_session_path("epics/E0005-demo/T1131-test", "run", 1).unwrap();
         assert_eq!(Path::new(&repeated), path);
         assert_eq!(fs::read_to_string(path).unwrap(), "retained transcript\n");
         let contender = ownership::Ownership::acquire(&dir.path().join("locks"), "second").unwrap();
-        assert!(contender
-            .transcript(path)
-            .unwrap_err()
-            .contains("already has"));
+        assert!(contender.transcript(path).is_err());
         drop(owner);
         contender.transcript(path).unwrap();
-    }
-
-    #[test]
-    fn test_build_kanban_session_path_refuses_obstructed_parent() {
-        let _env_guard = env_guard();
-        let dir = tempdir().unwrap();
-        let workspace = dir.path().join("workspace");
-        fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
-        fs::create_dir_all(workspace.join("epics")).unwrap();
-        fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
-        fs::write(workspace.join("README.md"), "# test\n").unwrap();
-        let _root = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, dir.path());
-        fs::write(dir.path().join(".pi"), "do not replace\n").unwrap();
-
-        let error = build_kanban_session_path("epics/E0005-demo/T1128-test", "run", 1).unwrap_err();
-        assert!(error.contains("Cannot prepare Kanban session directory"));
-        assert_eq!(
-            fs::read_to_string(dir.path().join(".pi")).unwrap(),
-            "do not replace\n"
-        );
     }
 
     #[test]
@@ -3576,7 +3410,6 @@ mod tests {
         let _root = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, dir.path());
 
         let err = build_kanban_session_path("notes/not-a-task", "workflow-1", 1).unwrap_err();
-        assert!(!dir.path().join(".pi").exists());
 
         assert!(
             err.contains("has no epics/ segment") || err.contains("outside workspace root"),

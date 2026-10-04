@@ -131,10 +131,6 @@ vi.mock("../store/thunks/harnessThunks", () => ({
 
 function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return makeKanbanMetadata({
-    schemaVersion: 3,
-    phaseDeclaredAt: null,
-    localValidation: { version: 2, legacyFailure: null, requirements: [], observations: [] },
-    substate: "Working",
     ownerSession: "gui-kanban-one-click",
     lastUpdated: "2026-06-08T19:52:00Z",
     lanePersona: "Implementer",
@@ -277,7 +273,6 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(writeWorkspaceFile).toHaveBeenCalledWith(
       expect.stringContaining("kanban.json"),
       expect.stringContaining("cockpit:12"),
-      latestKanbanCreateContent(), // Compare the exact startup snapshot before linking the session.
     );
   });
 
@@ -400,6 +395,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         piRpcSessionContextByCockpitId: {},
       },
     });
+    store.dispatch({ type: "sessions/sessionCreated", payload: 8 });
     store.dispatch({
       type: "sessions/taskRemembered",
       payload: {
@@ -442,6 +438,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         piRpcSessionContextByCockpitId: {},
       },
     });
+    store.dispatch({ type: "sessions/sessionCreated", payload: 8 });
     store.dispatch({
       type: "sessions/taskRemembered",
       payload: { sessionId: 8, taskPath },
@@ -491,6 +488,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         piRpcSessionContextByCockpitId: {},
       },
     });
+    store.dispatch({ type: "sessions/sessionCreated", payload: 8 });
     store.dispatch({
       type: "sessions/taskRemembered",
       payload: { sessionId: 8, taskPath },
@@ -601,8 +599,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       },
     );
     const [, prompt] = vi.mocked(piRpcSendInput).mock.calls[0];
-    expect(prompt).not.toMatch(/^Deadline:|task-run deadline/im);
-    expect(prompt).toContain("outer tool deadline (3600 seconds for Pivan full CI)");
+    expect(prompt).not.toMatch(/deadline/i);
     expect(prompt).toContain("Selected HITL gates for this run");
     expect(prompt).toContain("QA manual smoke gate: run required validation");
     expect(prompt).toContain(
@@ -915,6 +912,10 @@ describe("kanbanThunks — scheduler dispatchers", () => {
 
   describe("Resume from a freshly scanned recorded task", () => {
     beforeEach(() => {
+      // Resume requires the recorded metadata on disk, not only a stale scan projection.
+      vi.mocked(readWorkspaceFile).mockImplementation(async (path) =>
+        path.endsWith("kanban.json") ? JSON.stringify(metadata()) : "# Trace\n",
+      );
       vi.mocked(scanCurrentWorkspace).mockResolvedValue(
         makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task()] })] }),
       );

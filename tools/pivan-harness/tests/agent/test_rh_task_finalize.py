@@ -1,111 +1,871 @@
-"""Historical fixture readers and new-profile finalizer contract.
-
-The old executable/prose close corpus is retired. Structured close, provider,
-crash/retry and public integration controls live in the delivery/close suites.
-"""
 from __future__ import annotations
+
 import importlib.util
 import json
-from pathlib import Path
 import shutil
 import sys
+import tempfile
+import unittest
+from pathlib import Path
 
-import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
-HARNESS_ROOT = ROOT / 'tools/pivan-harness'
-spec = importlib.util.spec_from_file_location('rh_task_finalize', HARNESS_ROOT / 'runtime/agent/rh-task-finalize.py')
+HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
+spec = importlib.util.spec_from_file_location(
+    "rh_task_finalize", HARNESS_ROOT / "runtime" / "agent" / "rh-task-finalize.py"
+)
 mod = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = mod
 spec.loader.exec_module(mod)
 
+validate_spec = importlib.util.spec_from_file_location(
+    "rh_kanban_json_validate", HARNESS_ROOT / "runtime" / "agent" / "rh-kanban-json-validate.py"
+)
+validate_mod = importlib.util.module_from_spec(validate_spec)
+sys.modules[validate_spec.name] = validate_mod
+validate_spec.loader.exec_module(validate_mod)
 
-def copy_script(workspace, name):
-    scripts = workspace / 'scripts/agent'
+
+CHECKLIST = """# Task T0999 — Fixture
+
+## Status: {status}
+**Epic:** E9999-fixture
+**Progress:** {progress}
+
+## 👉 What's left
+
+- Close the task.
+
+## Goal
+
+Fixture task.
+
+## Phases
+
+### Phase 1 — Fixture
+- [{phase_box}] Fixture work complete.
+
+## Notes
+
+Fixture notes.
+"""
+
+DEPENDENT_CHECKLIST = """# Task {task_id} — Dependent
+
+## Status: {status}
+{blockers}**Epic:** {epic_slug}
+**Progress:** {progress}
+
+## 👉 What's left
+
+- Resume when blockers clear.
+
+## Goal
+
+Dependent task.
+
+## Phases
+
+### Phase 1 — Dependent
+- [ ] Dependent work.
+
+## Notes
+
+{notes}
+"""
+
+
+def copy_script(workspace: Path, name: str) -> None:
+    scripts = workspace / "scripts" / "agent"
     scripts.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(HARNESS_ROOT / 'runtime/agent' / name, scripts / name)
+    shutil.copy2(HARNESS_ROOT / "runtime" / "agent" / name, scripts / name)
 
 
-def make_workspace(root, *, kanban=True, status='🟡 In progress', progress='90%', phase_box='x',
-                   lane='Review/PR', substate='Done evidence pending', run_state='succeeded',
-                   evidence='Retained historical fixture', last_outcome='Retained worker outcome',
-                   malformed_index=False, repositories=None, remote_ci=None, transitions=None):
-    """Historical data constructor; it intentionally supplies no new close grant."""
-    root = root.resolve()
-    (root / 'AGENTS.md').write_text('# fixture\n')
-    (root / 'README.md').write_text('# Fixture\n\n## Initiatives\n\n| Epic | Progress | Status | Tasks |\n|---|---|---|---|\n| [E9999-fixture](epics/E9999-fixture/INDEX.md) | □□□□□□□□□□ 0% | 🟡 In progress | 1 active |\n')
-    epic = root / 'epics/E9999-fixture'
-    task = epic / 'T0999-fixture'
-    task.mkdir(parents=True)
-    (epic / 'epic.md').write_text('# Epic — Fixture\n\n**Status:** 🟡 In progress\n')
-    (epic / 'INDEX.md').write_text('# Broken index\n' if malformed_index else '# Epic — Task Index\n\n| # | Slug | Progress | Status |\n|---|---|---|---|\n| T0999 | [fixture](T0999-fixture/checklist.md) | □□□□□□□□□□ 0% | 🟡 In progress |\n')
-    (task / 'checklist.md').write_text(f'# Task T0999 — Fixture\n\n## Status: {status}\n**Epic:** E9999-fixture\n**Progress:** {progress}\n\n## 👉 What\'s left\n\n- Close the task.\n\n## Goal\n\nFixture task.\n\n## Phases\n\n### Phase 1 — Fixture\n- [{phase_box}] Fixture work complete.\n\n## Notes\n\nFixture notes.\n')
+def make_workspace(
+    root: Path,
+    *,
+    kanban: bool = True,
+    status: str = "🟡 In progress",
+    progress: str = "█████████░  90%",
+    phase_box: str = "x",
+    lane: str = "Review/PR",
+    substate: str = "Done evidence pending",
+    run_state: str = "succeeded",
+    evidence: str = "PR #12 merged to main; final canonical smoke passed.",
+    last_outcome: str = "All lifecycle evidence recorded.",
+    malformed_index: bool = False,
+    repositories=None,
+    remote_ci=None,
+    transitions=None,
+) -> Path:
+    (root / "AGENTS.md").write_text("# fixture\n")
+    (root / "README.md").write_text(
+        "# Fixture\n\n"
+        "## Initiatives\n\n"
+        "| Epic | Progress | Status | Tasks |\n"
+        "|---|---|---|---|\n"
+        "| [E9999-fixture](epics/E9999-fixture/INDEX.md) | □□□□□□□□□□   0% | 🟡 In progress | 1 active |\n"
+    )
+    epic = root / "epics" / "E9999-fixture"
+    task = epic / "T0999-fixture"
+    v1 = task
+    v1.mkdir(parents=True)
+    (epic / "epic.md").write_text("# Epic — Fixture\n\n**Status:** 🟡 In progress\n")
+    if malformed_index:
+        (epic / "INDEX.md").write_text("# Broken index\n")
+    else:
+        (epic / "INDEX.md").write_text(
+            "# Epic — Task Index\n\n"
+            "| # | Slug | Progress | Status |\n"
+            "|---|---|---|---|\n"
+            "| T0999 | [fixture](T0999-fixture/checklist.md) | ■■■■■■■■■□  90% | 🟡 In progress |\n"
+        )
+    (v1 / "checklist.md").write_text(
+        CHECKLIST.format(status=status, progress=progress, phase_box=phase_box)
+    )
     if kanban:
-        metadata = {'schemaVersion': 1, 'modeType': 'Dispatcher-managed', 'autonomyLevel': 'A3',
-            'ownerSession': None, 'lastUpdated': '2026-06-19T12:00:00Z', 'allowedActions': [],
-            'forbiddenActions': [], 'timeBudget': None, 'stopConditions': [], 'lanePersona': None,
-            'hitlGates': {'qaManualSmoke': False, 'reviewPr': False}, 'currentLane': lane,
-            'substate': substate, 'returnCount': 0, 'targetReturnLane': None,
-            'repositories': repositories or [], 'guardrails': [], 'handoffNextAction': 'Close task.',
-            'handoffResumePrompt': None, 'handoffEvidence': evidence, 'transitions': transitions or [],
-            'pushback': None, 'scheduler': {'runState': run_state, 'runId': 'run-1', 'attempt': 1,
-                'controller': 'fixture', 'taskPath': str(task), 'version': None, 'piSession': None,
-                'piSessionName': None, 'piSessionPath': None, 'continuationOf': None, 'executionModel': None,
-                'sessionCostUsd': None, 'started': '2026-06-19T11:00:00Z', 'lastHeartbeat': '2026-06-19T12:00:00Z',
-                'pauseRequested': None, 'stopRequested': None, 'stopReason': None, 'lastOutcome': last_outcome},
-            'warnings': [], 'historicalExecutionEvidence': []}
-        if remote_ci is not None:
-            metadata['remoteCi'] = remote_ci
-        (task / 'kanban.json').write_text(json.dumps(metadata, indent=2) + '\n')
-    (task / '.lock').write_text(json.dumps({'owner': 'tester', 'started': '2026-06-19T12:00:00Z'}))
-    for name in ('rh-checklist.py', 'rh-kanban-terminal-state.py', 'rh-sync-progress.py'):
-        copy_script(root, name)
-    return task
+        (v1 / "kanban.json").write_text(
+            json.dumps(
+                {
+                    "schemaVersion": 1,
+                    "modeType": "Dispatcher-managed",
+                    "autonomyLevel": "A3",
+                    "ownerSession": None,
+                    "lastUpdated": "2026-06-19T12:00:00Z",
+                    "allowedActions": [],
+                    "forbiddenActions": [],
+                    "timeBudget": None,
+                    "stopConditions": [],
+                    "lanePersona": None,
+                    "hitlGates": {"qaManualSmoke": False, "reviewPr": False},
+                    "currentLane": lane,
+                    "substate": substate,
+                    "returnCount": 0,
+                    "targetReturnLane": None,
+                    "repositories": repositories or [],
+                    "guardrails": [],
+                    "handoffNextAction": "Close task.",
+                    "handoffResumePrompt": None,
+                    "handoffEvidence": evidence,
+                    "transitions": transitions or [],
+                    "pushback": None,
+                    "scheduler": {
+                        "runState": run_state,
+                        "runId": "run-1",
+                        "attempt": 1,
+                        "controller": "fixture",
+                        "taskPath": str(task),
+                        "version": None,
+                        "piSession": None,
+                        "piSessionName": None,
+                        "piSessionPath": None,
+                        "continuationOf": None,
+                        "executionModel": None,
+                        "sessionCostUsd": None,
+                        "started": "2026-06-19T11:00:00Z",
+                        "deadline": None,
+                        "lastHeartbeat": "2026-06-19T12:00:00Z",
+                        "pauseRequested": None,
+                        "stopRequested": None,
+                        "stopReason": None,
+                        "lastOutcome": last_outcome,
+                    },
+                    "warnings": [],
+                    "historicalExecutionEvidence": [],
+                    **({"remoteCi": remote_ci} if remote_ci is not None else {}),
+                },
+                indent=2,
+            )
+            + "\n"
+        )
+    (task / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-06-19T12:00:00Z"}))
+    for script in ["rh-checklist.py", "rh-kanban-terminal-state.py", "rh-sync-progress.py"]:
+        copy_script(root, script)
+    return v1
 
 
-def make_delivery_workspace(root, *, scheduler=True, **kwargs):
-    """Explicit v3 no-source fixture; facts are data, never native consent."""
-    kwargs.setdefault('lane', 'QA')
-    kwargs.setdefault('substate', 'Working')
-    kwargs.setdefault('run_state', 'running')
-    task = make_workspace(root, kanban=True, **kwargs)
-    path = task / 'kanban.json'
-    value = json.loads(path.read_text())
-    value.update(schemaVersion=3, phaseDeclaredAt=None,
-                 localValidation={'version': 2, 'legacyFailure': None, 'requirements': [], 'observations': []})
-    if not scheduler:
-        value['scheduler'] = None
-    path.write_text(json.dumps(value))
-    from task_delivery import identity
-    (task / 'delivery-facts.json').write_text(json.dumps({'version': 1, 'taskIdentity': identity(task),
-        'repositories': {}, 'noSource': 'Disposable textual fixture; no repository, release fragment or visual surface. Actual checklist/progress helpers are the textual evidence; native authority is separately tested.'}))
-    return task
-
-
-def add_dependent_task(root, *, epic_slug='E9998-dependent', task_dir_name='T0123-dependent',
-                       status='🔴 Blocked', progress='0%', blockers=None, notes='Dependent notes.', malformed_index=False):
-    epic = root / 'epics' / epic_slug
+def add_dependent_task(
+    root: Path,
+    *,
+    epic_slug: str = "E9998-dependent",
+    task_dir_name: str = "T0123-dependent",
+    status: str = "🔴 Blocked",
+    progress: str = "□□□□□□□□□□   0%",
+    blockers: list[str] | None = None,
+    notes: str = "Dependent notes.",
+    malformed_index: bool = False,
+) -> Path:
+    epic = root / "epics" / epic_slug
     task = epic / task_dir_name
     task.mkdir(parents=True)
-    if not (epic / 'epic.md').exists():
-        (epic / 'epic.md').write_text('# Epic — Dependent\n\n**Status:** 🟡 In progress\n')
-    if malformed_index or not (epic / 'INDEX.md').exists():
-        (epic / 'INDEX.md').write_text('# Broken dependent index\n' if malformed_index else f'# Epic — Task Index\n\n| # | Slug | Progress | Status |\n|---|---|---|---|\n| {task_dir_name[:5]} | [dependent]({task_dir_name}/checklist.md) | {progress} | {status} |\n')
-    blocked = ''.join('Blocked by: ' + blocker + '\n' for blocker in blockers or [])
-    (task / 'checklist.md').write_text(f'# Task {task_dir_name[:5]} — Dependent\n\n## Status: {status}\n{blocked}**Epic:** {epic_slug}\n**Progress:** {progress}\n\n## 👉 What\'s left\n\n- Resume when blockers clear.\n\n## Goal\n\nDependent task.\n\n## Phases\n\n### Phase 1 — Dependent\n- [ ] Dependent work.\n\n## Notes\n\n{notes}\n')
+    if not (epic / "epic.md").is_file():
+        (epic / "epic.md").write_text("# Epic — Dependent\n\n**Status:** 🟡 In progress\n")
+    if malformed_index:
+        (epic / "INDEX.md").write_text("# Broken dependent index\n")
+    elif not (epic / "INDEX.md").is_file():
+        (epic / "INDEX.md").write_text(
+            "# Epic — Task Index\n\n"
+            "| # | Slug | Progress | Status |\n"
+            "|---|---|---|---|\n"
+            f"| {task_dir_name.split('-', 1)[0]} | [dependent]({task_dir_name}/checklist.md) | {progress} | {status} |\n"
+        )
+    rendered_blockers = "".join(f"Blocked by: {blocker}\n" for blocker in blockers or [])
+    (task / "checklist.md").write_text(
+        DEPENDENT_CHECKLIST.format(
+            task_id=task_dir_name.split("-", 1)[0],
+            status=status,
+            blockers=rendered_blockers,
+            epic_slug=epic_slug,
+            progress=progress,
+            notes=notes,
+        )
+    )
     return task
 
 
-@pytest.mark.parametrize('kanban', [False, True])
-def test_historical_or_metadata_free_tasks_cannot_execute_new_close(tmp_path, kanban):
-    task = make_workspace(tmp_path, kanban=kanban)
-    before = {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
-    answer = mod.finalize(mod.resolve_context(task), close_authorized=True, current_owner='tester')
-    assert answer.outcome == 'blocked' and answer.closure == 'not-closed'
-    assert {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()} == before
+class TestTaskFinalize(unittest.TestCase):
+    def finalize_workspace(self, **kwargs):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, **kwargs)
+        ctx = mod.resolve_context(v1)
+        return tmp, root, v1, mod.finalize(ctx, close_authorized=True, current_owner="tester")
+
+    def test_close_eligible_finalization_marks_done_syncs_and_removes_lock(self):
+        tmp, root, v1, result = self.finalize_workspace()
+        try:
+            self.assertEqual(result.outcome, "finalized")
+            self.assertFalse((v1 / ".lock").exists())
+            checklist = (v1 / "checklist.md").read_text()
+            kanban = json.loads((v1 / "kanban.json").read_text())
+            self.assertIn("## Status: ✅ Done", checklist)
+            self.assertIn("**Progress:** █████████░  90%", checklist)  # legacy bytes unchanged
+            self.assertEqual(kanban["currentLane"], "Done")
+            self.assertEqual(kanban["scheduler"]["runState"], "succeeded")
+            self.assertIn("PR #12 merged", kanban["handoffEvidence"])
+            validate_mod.validate(kanban)
+            self.assertEqual(
+                set(kanban["transitions"][-1]),
+                {"at", "fromLane", "toLane", "reason"},
+            )
+            self.assertEqual(kanban["transitions"][-1]["toLane"], "Done")
+            self.assertIn("| T0999 |", (root / "epics" / "E9999-fixture" / "INDEX.md").read_text())
+            self.assertIn("✅ Done", (root / "epics" / "E9999-fixture" / "INDEX.md").read_text())
+        finally:
+            tmp.cleanup()
+
+    def test_bounded_evidence_finalization_still_requires_authority_and_gates(self):
+        evidence = ("PR #12 merged; local CI/build validation passed; No failed checks; "
+                    "offline failure smoke passed; healthy/failure smoke passed; Release notes: fragment added.")
+        for authorized, suffix, phase_box, expected in [
+            (True, "", "x", "finalized"),
+            (False, "", "x", "needs-operator"),
+            (True, "; final smoke failed", "x", "failed"),
+            (True, "", " ", "needs-operator"),
+        ]:
+            with self.subTest(authorized=authorized, suffix=suffix, phase_box=phase_box), tempfile.TemporaryDirectory() as tmp:
+                task = make_workspace(Path(tmp), evidence=evidence + suffix, phase_box=phase_box)
+                result = mod.finalize(mod.resolve_context(task), close_authorized=authorized, current_owner="tester")
+                self.assertEqual(result.outcome, expected)
+                self.assertEqual((task / ".lock").exists(), expected != "finalized")
+                self.assertEqual("## Status: ✅ Done" in (task / "checklist.md").read_text(), expected == "finalized")
+                if expected == "finalized":
+                    self.assertEqual(result.terminal_result, "close-eligible")
+                    kanban = json.loads((task / "kanban.json").read_text())
+                    self.assertEqual(kanban["currentLane"], "Done")
+                    validate_mod.validate(kanban)
+
+    def test_compound_negation_finalization_preserves_close_gates(self):
+        evidence = (
+            "PR #12 merged; local CI/build validation passed; Release notes: fragment added. "
+            "Final smoke passed; no observed failure; No known failed hosted checks. "
+            "No manual release/deploy, protected-branch or failed-check bypasses. "
+            "no manual release/install, protected push or guardrail bypass."
+        )
+        for authorized, suffix, phase_box, expected in [
+            (True, "", "x", "finalized"),
+            (False, "", "x", "needs-operator"),
+            (True, " Final smoke failed.", "x", "failed"),
+            (True, " CI failed.", "x", "failed"),
+            (True, " Admin bypass was used.", "x", "failed"),
+            (True, "", " ", "needs-operator"),
+        ]:
+            with self.subTest(authorized=authorized, suffix=suffix, phase_box=phase_box), tempfile.TemporaryDirectory() as tmp:
+                task = make_workspace(Path(tmp), evidence=evidence + suffix, phase_box=phase_box)
+                result = mod.finalize(mod.resolve_context(task), close_authorized=authorized, current_owner="tester")
+                self.assertEqual(result.outcome, expected)
+                self.assertEqual((task / ".lock").exists(), expected != "finalized")
+                self.assertEqual("## Status: ✅ Done" in (task / "checklist.md").read_text(), expected == "finalized")
+                if expected == "finalized":
+                    self.assertEqual(result.terminal_result, "close-eligible")
+                    validate_mod.validate(json.loads((task / "kanban.json").read_text()))
+
+    def test_scenario_list_finalization_preserves_close_gates(self):
+        evidence = (
+            "PR #12 merged; local CI/build validation passed; Release notes: fragment added. "
+            "Final smoke passed: isolated Tauri normal/narrow/wrapped/error and adjacent About; "
+            "five screenshots inspected and committed."
+        )
+        for authorized, suffix, phase_box, expected in [
+            (True, "", "x", "finalized"),
+            (False, "", "x", "needs-operator"),
+            (True, " Final smoke failed.", "x", "failed"),
+            (True, " CI failed.", "x", "failed"),
+            (True, "", " ", "needs-operator"),
+        ]:
+            with self.subTest(authorized=authorized, suffix=suffix, phase_box=phase_box), tempfile.TemporaryDirectory() as tmp:
+                task = make_workspace(Path(tmp), evidence=evidence + suffix, phase_box=phase_box)
+                result = mod.finalize(mod.resolve_context(task), close_authorized=authorized, current_owner="tester")
+                self.assertEqual(result.outcome, expected)
+                self.assertEqual((task / ".lock").exists(), expected != "finalized")
+                self.assertEqual("## Status: ✅ Done" in (task / "checklist.md").read_text(), expected == "finalized")
+                if expected == "finalized":
+                    self.assertEqual(result.terminal_result, "close-eligible")
+                    kanban = json.loads((task / "kanban.json").read_text())
+                    self.assertEqual(kanban["currentLane"], "Done")
+                    validate_mod.validate(kanban)
+
+    def test_finalization_accepts_stale_pending_pr_metadata_with_successful_history(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        remote_ci = {
+            "activeRequests": [],
+            "runHistory": [{
+                "runId": 31367651782,
+                "repository": {"owner": "example-org", "name": "repohub-gui"},
+                "branch": "feature",
+                "status": "completed",
+                "conclusion": "success",
+                "requestIds": ["E9999-T0999-example-org-repohub-gui-feature-abc123"],
+                "epicId": "E9999",
+                "taskId": "T0999",
+            }],
+        }
+        v1 = make_workspace(
+            root,
+            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added.",
+            last_outcome="Local ci:local-full passed; release-note decision recorded; remote CI active request completed successfully.",
+            repositories=[{
+                "name": "repohub-gui",
+                "baseBranch": "main",
+                "featureBranch": "feature",
+                "deployTarget": None,
+                "pullRequests": [{
+                    "number": 12,
+                    "url": "https://github.com/example-org/repohub-gui/pull/12",
+                    "state": "merged",
+                    "ci": "feature CI succeeded",
+                    "taskLink": "present",
+                }],
+            }],
+            remote_ci=remote_ci,
+        )
+        pr_json = v1 / "tmp" / "pr-12-stale.json"
+        pr_json.parent.mkdir()
+        pr_json.write_text(json.dumps({
+            "number": 12,
+            "state": "MERGED",
+            "url": "https://github.com/example-org/repohub-gui/pull/12",
+            "headRefName": "feature",
+            "mergedAt": "2026-08-10T07:53:51Z",
+            "mergeCommit": {"oid": "merge-sha"},
+            "statusCheckRollup": [
+                {"name": "Frontend Tests (Vitest 1/2)", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/101"},
+                {"name": "Frontend Tests (Vitest 2/2)", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/102"},
+            ],
+        }) + "\n")
+        original_register = mod.register_base_remote_ci
+        mod.register_base_remote_ci = lambda ctx, pr_json, result: True
+        try:
+            ctx = mod.resolve_context(v1)
+            result = mod.finalize(ctx, close_authorized=True, pr_json=pr_json, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            self.assertEqual(result.terminal_result, "close-eligible")
+            self.assertFalse((v1 / ".lock").exists())
+        finally:
+            mod.register_base_remote_ci = original_register
+            tmp.cleanup()
+
+    def test_finalization_records_operator_approved_hosted_ci_override(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(
+            root,
+            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added. Operator explicitly approved ignoring hosted GitHub Validate CI failure.",
+            last_outcome="Ordinary PR merge completed without protected-branch bypass; operator-approved hosted-CI override recorded.",
+        )
+        pr_json = v1 / "tmp" / "pr-12-failed-hosted.json"
+        pr_json.parent.mkdir()
+        pr_json.write_text(json.dumps({
+            "number": 12,
+            "state": "MERGED",
+            "url": "https://github.com/example-org/repohub-gui/pull/12",
+            "headRefName": "feature",
+            "mergedAt": "2026-08-10T07:53:51Z",
+            "mergeCommit": {"oid": "merge-sha"},
+            "statusCheckRollup": [
+                {"name": "Validate", "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/101"},
+            ],
+        }) + "\n")
+        original_register = mod.register_base_remote_ci
+        mod.register_base_remote_ci = lambda ctx, pr_json, result: True
+        try:
+            ctx = mod.resolve_context(v1)
+            result = mod.finalize(ctx, close_authorized=True, pr_json=pr_json, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            self.assertEqual(result.terminal_result, "close-eligible")
+            self.assertTrue(result.hosted_ci_override_used)
+            kanban = json.loads((v1 / "kanban.json").read_text())
+            self.assertIn("operator-approved hosted-CI override", kanban["handoffEvidence"])
+            self.assertTrue(any("hosted-CI override" in item for item in result.changed))
+        finally:
+            mod.register_base_remote_ci = original_register
+            tmp.cleanup()
+
+    def assert_pending_pr_finalizes(self, *, task_link, ci, transitions=None):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(
+            root,
+            evidence="PR #12 merged; local CI/build validation passed; final canonical smoke passed; Release notes: fragment release-notes/unreleased/T0999.md added.",
+            last_outcome="Local ci:local-full passed; release-note decision recorded; hosted checks pending in app-owned remote CI.",
+            repositories=[{
+                "name": "repohub-gui",
+                "baseBranch": "main",
+                "featureBranch": "feature",
+                "deployTarget": None,
+                "pullRequests": [{
+                    "number": 12,
+                    "url": "https://github.com/example-org/repohub-gui/pull/12",
+                    "state": "merged",
+                    "ci": ci,
+                    "taskLink": task_link,
+                }],
+            }],
+            remote_ci={"activeRequests": [], "runHistory": []},
+            transitions=transitions,
+        )
+        pr_json = v1 / "tmp" / "pr-12-pending.json"
+        pr_json.parent.mkdir()
+        pr_json.write_text(json.dumps({
+            "number": 12,
+            "state": "MERGED",
+            "url": "https://github.com/example-org/repohub-gui/pull/12",
+            "headRefName": "feature",
+            "mergedAt": "2026-08-10T07:53:51Z",
+            "mergeCommit": {"oid": "merge-sha"},
+            "statusCheckRollup": [
+                {"name": "Rust Clippy", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/101"},
+                {"name": "Rust Build", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/31367651782/job/102"},
+            ],
+        }) + "\n")
+        original_register = mod.register_base_remote_ci
+        mod.register_base_remote_ci = lambda ctx, pr_json, result: True
+        try:
+            ctx = mod.resolve_context(v1)
+            result = mod.finalize(ctx, close_authorized=True, pr_json=pr_json, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            self.assertEqual(result.terminal_result, "close-eligible")
+            self.assertFalse((v1 / ".lock").exists())
+        finally:
+            mod.register_base_remote_ci = original_register
+            tmp.cleanup()
+
+    def test_finalization_accepts_repository_pr_body_backlink_pending_pr_metadata(self):
+        self.assert_pending_pr_finalizes(
+            task_link="included in PR body",
+            ci="feature hosted CI pending as registered async hygiene",
+        )
+
+    def test_finalization_accepts_transition_registered_pending_pr_metadata(self):
+        self.assert_pending_pr_finalizes(
+            task_link="present",
+            ci="feature hosted CI pending as registered async hygiene",
+            transitions=[{
+                "at": "2026-08-11T13:39:07+02:00",
+                "fromLane": "Coding",
+                "toLane": "Review/PR",
+                "reason": "PR #12 opened for branch feature; task-pr registered feature remote CI request E9999-T0999-example-org-repohub-gui-feature-abc123.",
+            }],
+        )
+
+    def test_finalization_accepts_task_linked_async_hygiene_pending_pr_metadata(self):
+        self.assert_pending_pr_finalizes(
+            task_link="present",
+            ci="local CI green; hosted remote CI async hygiene (Rust Build pending at last one-shot check)",
+            transitions=[{
+                "at": "2026-08-19T13:06:16+02:00",
+                "fromLane": "Coding",
+                "toLane": "Review/PR",
+                "reason": "PR #12 opened with task backlink, local CI/smoke/release-note evidence, head abc123; hosted feature CI currently in progress and registered for task-linked async hygiene.",
+            }],
+        )
+
+    def test_close_finalization_repairs_stale_index_row_idempotently(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root)
+        index_path = root / "epics" / "E9999-fixture" / "INDEX.md"
+        index_path.write_text(index_path.read_text().replace("■■■■■■■■■□  90% | 🟡 In progress", "□□□□□□□□□□   0% | 🟡 Not started"))
+        try:
+            ctx = mod.resolve_context(v1)
+            result = mod.finalize(ctx, close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            self.assertIn("synced INDEX.md row", result.changed)
+            first = index_path.read_text()
+            first_kanban = (v1 / "kanban.json").read_text()
+            self.assertIn("■■■■■■■■■■ 100% | ✅ Done", first)
+
+            second = mod.finalize(ctx, close_authorized=True, current_owner="tester")
+            self.assertEqual(second.outcome, "finalized")
+            self.assertEqual(index_path.read_text(), first)
+            self.assertEqual((v1 / "kanban.json").read_text(), first_kanban)
+            validate_mod.validate(json.loads(first_kanban))
+        finally:
+            tmp.cleanup()
+
+    def test_needs_operator_result_does_not_remove_lock_or_mark_done(self):
+        tmp, root, v1, result = self.finalize_workspace(
+            lane="Review/PR",
+            substate="PR open",
+            run_state="needs-operator",
+            evidence="PR #12 is open.",
+            last_outcome="PR #12 is open.",
+        )
+        try:
+            self.assertEqual(result.outcome, "needs-operator")
+            self.assertTrue((v1 / ".lock").exists())
+            self.assertIn("## Status: 🟡 In progress", (v1 / "checklist.md").read_text())
+        finally:
+            tmp.cleanup()
+
+    def test_failed_terminal_result_does_not_remove_lock_or_mark_done(self):
+        tmp, root, v1, result = self.finalize_workspace(
+            lane="Coding",
+            substate="Complete",
+            run_state="succeeded",
+            evidence="PR #12 merged.",
+            last_outcome="Task complete.",
+            phase_box="x",
+        )
+        try:
+            self.assertEqual(result.outcome, "failed")
+            self.assertTrue((v1 / ".lock").exists())
+            self.assertIn("## Status: 🟡 In progress", (v1 / "checklist.md").read_text())
+        finally:
+            tmp.cleanup()
+
+    def test_missing_checklist_fails_without_removing_lock(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root)
+        (v1 / "checklist.md").unlink()
+        try:
+            ctx = mod.resolve_context(v1)
+            result = mod.finalize(ctx, close_authorized=True)
+            self.assertEqual(result.outcome, "failed")
+            self.assertIn("missing checklist", result.blockers[0])
+            self.assertTrue((v1 / ".lock").exists())
+        finally:
+            tmp.cleanup()
+
+    def test_missing_status_fails_checklist_verify_without_removing_lock(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root)
+        (v1 / "checklist.md").write_text("# Task T0999 — Fixture\n")
+        try:
+            ctx = mod.resolve_context(v1)
+            result = mod.finalize(ctx, close_authorized=True)
+            self.assertEqual(result.outcome, "failed")
+            self.assertTrue(any("Status" in blocker for blocker in result.blockers))
+            self.assertTrue((v1 / ".lock").exists())
+        finally:
+            tmp.cleanup()
+
+    def test_metadata_free_cancelled_work_can_finalize_without_progress_writeback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            task = make_workspace(root, kanban=False, phase_box="-")
+            path = task / "checklist.md"
+            text = path.read_text()
+            text = "\n".join(line for line in text.splitlines() if not line.startswith("**Progress:**")) + "\n"
+            path.write_text(text)
+            result = mod.finalize(mod.resolve_context(task), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            self.assertNotIn("**Progress:**", path.read_text())
+            self.assertIn("## Status: ✅ Done", path.read_text())
+            self.assertIn("100%", (task.parent / "INDEX.md").read_text())
+
+    def test_rounded_hundred_still_blocks_real_pending_work(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = make_workspace(Path(tmp), kanban=False)
+            path = task / "checklist.md"
+            text = path.read_text().replace("- [x] Fixture work complete.", "\n".join(["- [x] Complete"] * 199 + ["- [ ] Pending"]))
+            path.write_text(text)
+            result = mod.finalize(mod.resolve_context(task), close_authorized=True, current_owner="tester")
+            self.assertNotEqual(result.outcome, "finalized")
+            self.assertIn("unchecked phase items", " ".join(result.blockers))
+            self.assertEqual(path.read_text(), text)
+            self.assertTrue((task / ".lock").exists())
+
+    def test_non_kanban_in_progress_is_marked_done_then_synced_and_unlocked(self):
+        tmp, root, v1, result = self.finalize_workspace(kanban=False)
+        try:
+            self.assertEqual(result.outcome, "finalized")
+            self.assertFalse((v1 / ".lock").exists())
+            checklist = (v1 / "checklist.md").read_text()
+            self.assertIn("## Status: ✅ Done", checklist)
+            self.assertIn("**Progress:** █████████░  90%", checklist)  # legacy bytes unchanged
+            self.assertIn("✅ Done", (root / "epics" / "E9999-fixture" / "INDEX.md").read_text())
+        finally:
+            tmp.cleanup()
+
+    def test_non_kanban_already_done_remains_compatible(self):
+        tmp, root, v1, result = self.finalize_workspace(
+            kanban=False,
+            status="✅ Done",
+            progress="██████████ 100%",
+        )
+        try:
+            self.assertEqual(result.outcome, "finalized")
+            self.assertFalse((v1 / ".lock").exists())
+        finally:
+            tmp.cleanup()
+
+    def test_non_kanban_finalization_ignores_optional_pr_json_for_kanban_verifier(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(
+            root,
+            kanban=False,
+            status="✅ Done",
+            progress="██████████ 100%",
+        )
+        pr_json = root / "pr-12.json"
+        pr_json.write_text(json.dumps({"number": 12, "state": "CLOSED", "merged": True}))
+        try:
+            result = mod.finalize(
+                mod.resolve_context(v1),
+                close_authorized=True,
+                pr_json=pr_json,
+                current_owner="tester",
+            )
+            self.assertEqual(result.outcome, "finalized")
+            self.assertIsNone(result.terminal_result)
+            self.assertFalse((v1 / ".lock").exists())
+        finally:
+            tmp.cleanup()
+
+    def test_sync_failure_leaves_lock_in_place(self):
+        tmp, root, v1, result = self.finalize_workspace(malformed_index=True)
+        try:
+            self.assertEqual(result.outcome, "failed")
+            self.assertTrue((v1 / ".lock").exists())
+            self.assertTrue(any("Canonical INDEX" in blocker for blocker in result.blockers))
+        finally:
+            tmp.cleanup()
+
+    def test_safe_rerun_when_already_finalized_and_lock_absent(self):
+        tmp, root, v1, result = self.finalize_workspace()
+        try:
+            self.assertEqual(result.outcome, "finalized")
+            ctx = mod.resolve_context(v1)
+            second = mod.finalize(ctx, close_authorized=True, current_owner="tester")
+            self.assertEqual(second.outcome, "finalized")
+            self.assertIn("lock already absent", second.changed)
+            self.assertFalse((v1 / ".lock").exists())
+        finally:
+            tmp.cleanup()
+
+    def test_foreign_lock_blocks_finalization_without_state_changes(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=False)
+        try:
+            result = mod.finalize(
+                mod.resolve_context(v1),
+                close_authorized=True,
+                current_owner="another-owner",
+            )
+            self.assertEqual(result.outcome, "blocked")
+            self.assertTrue((v1 / ".lock").exists())
+            self.assertIn("## Status: 🟡 In progress", (v1 / "checklist.md").read_text())
+            self.assertIn("owned by tester", "\n".join(result.blockers))
+        finally:
+            tmp.cleanup()
+
+    def test_close_authorization_flag_required(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root)
+        try:
+            ctx = mod.resolve_context(v1)
+            result = mod.finalize(ctx, close_authorized=False)
+            self.assertEqual(result.outcome, "needs-operator")
+            self.assertTrue((v1 / ".lock").exists())
+        finally:
+            tmp.cleanup()
+
+    def test_unchecked_phase_items_block_finalization(self):
+        tmp, root, v1, result = self.finalize_workspace(phase_box=" ")
+        try:
+            self.assertEqual(result.outcome, "needs-operator")
+            self.assertIn("unchecked phase", "\n".join(result.blockers))
+            self.assertTrue((v1 / ".lock").exists())
+        finally:
+            tmp.cleanup()
+
+    def test_finalization_unblocks_cross_epic_dependent_and_marks_not_started(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=False)
+        dependent = add_dependent_task(root, blockers=["E9999/T0999 — Waiting for fixture close"])
+        try:
+            result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            self.assertFalse((v1 / ".lock").exists())
+            content = (dependent / "checklist.md").read_text()
+            self.assertIn("## Status: 🟡 Not started", content)
+            self.assertNotIn("Blocked by: E9999/T0999", content)
+            self.assertIn("unblocked E9998/T0123 from E9999/T0999", "\n".join(result.changed))
+            index = (root / "epics" / "E9998-dependent" / "INDEX.md").read_text()
+            self.assertIn("| T0123 |", index)
+            self.assertIn("🟡 Not started", index)
+        finally:
+            tmp.cleanup()
+
+    def test_kanban_finalization_unblocks_dependents_after_close_eligibility(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=True)
+        dependent = add_dependent_task(root, blockers=["E9999/T0999 — Waiting for Kanban close"])
+        try:
+            result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            self.assertEqual(result.terminal_result, "close-eligible")
+            self.assertFalse((v1 / ".lock").exists())
+            self.assertIn("## Status: 🟡 Not started", (dependent / "checklist.md").read_text())
+        finally:
+            tmp.cleanup()
+
+    def test_dependent_with_multiple_blockers_keeps_remaining_blocker_visible(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=False)
+        dependent = add_dependent_task(
+            root,
+            blockers=["E9999/T0999 — First blocker", "E0001/T0001 — Other blocker"],
+        )
+        try:
+            result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            content = (dependent / "checklist.md").read_text()
+            self.assertIn("## Status: 🔴 Blocked", content)
+            self.assertNotIn("Blocked by: E9999/T0999", content)
+            self.assertIn("Blocked by: E0001/T0001 — Other blocker", content)
+            index = (root / "epics" / "E9998-dependent" / "INDEX.md").read_text()
+            self.assertIn("🔴 Blocked — ⛔ E0001/T0001", index)
+        finally:
+            tmp.cleanup()
+
+    def test_dependent_unblock_preserves_nonmatching_and_noncanonical_text(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=False)
+        dependent = add_dependent_task(
+            root,
+            blockers=["E0001/T0001 — Other blocker"],
+            notes="Prose mentions Blocked by: E9999/T0999 — not canonical because it is not a whole line.",
+        )
+        checklist_path = dependent / "checklist.md"
+        checklist_path.write_text(
+            checklist_path.read_text().replace(
+                "Blocked by: E0001/T0001 — Other blocker\n",
+                "Blocked by: E9999/T0999 — Matching blocker\n"
+                "Blocked by: E0001/T0001 — Other blocker\n"
+                "- Blocked by: E9999/T0999 — list prose should stay\n",
+            )
+        )
+        try:
+            result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            content = checklist_path.read_text()
+            self.assertNotIn("Blocked by: E9999/T0999 — Matching blocker", content)
+            self.assertIn("Blocked by: E0001/T0001 — Other blocker", content)
+            self.assertIn("- Blocked by: E9999/T0999 — list prose should stay", content)
+            self.assertIn("Prose mentions Blocked by: E9999/T0999", content)
+        finally:
+            tmp.cleanup()
+
+    def test_dependent_terminal_status_does_not_change_when_unblocked(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=False)
+        dependent = add_dependent_task(
+            root,
+            status="✅ Done",
+            progress="■■■■■■■■■■ 100%",
+            blockers=["E9999/T0999 — Stale blocker"],
+        )
+        try:
+            result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "finalized")
+            content = (dependent / "checklist.md").read_text()
+            self.assertIn("## Status: ✅ Done", content)
+            self.assertNotIn("Blocked by: E9999/T0999", content)
+        finally:
+            tmp.cleanup()
+
+    def test_dependent_verify_failure_leaves_completed_task_lock_in_place(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=False)
+        dependent = add_dependent_task(root, blockers=["E9999/T0999 — Waiting"])
+        (dependent / "checklist.md").write_text(
+            "# Task T0123 — Dependent\n\n"
+            "## Status: 🔴 Blocked\n"
+            "Blocked by: E9999/T0999 — Waiting\n"
+            "**Epic:** E9998-dependent\n"
+            "**Progress:** □□□□□□□□□□   0%\n"
+        )
+        try:
+            result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "failed")
+            self.assertTrue((v1 / ".lock").exists())
+            self.assertIn("dependent checklist verification failed", "\n".join(result.blockers))
+        finally:
+            tmp.cleanup()
+
+    def test_dependent_sync_failure_leaves_completed_task_lock_in_place(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=False)
+        add_dependent_task(root, blockers=["E9999/T0999 — Waiting"], malformed_index=True)
+        try:
+            result = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(result.outcome, "failed")
+            self.assertTrue((v1 / ".lock").exists())
+            self.assertIn("dependent progress sync failed", "\n".join(result.blockers))
+        finally:
+            tmp.cleanup()
+
+    def test_dependent_unblock_idempotent_on_rerun(self):
+        tmp = tempfile.TemporaryDirectory()
+        root = Path(tmp.name)
+        v1 = make_workspace(root, kanban=False)
+        dependent = add_dependent_task(root, blockers=["E9999/T0999 — Waiting"])
+        try:
+            first = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(first.outcome, "finalized")
+            dependent_content = (dependent / "checklist.md").read_text()
+            second = mod.finalize(mod.resolve_context(v1), close_authorized=True, current_owner="tester")
+            self.assertEqual(second.outcome, "finalized")
+            self.assertEqual((dependent / "checklist.md").read_text(), dependent_content)
+            self.assertFalse(any(item.startswith("unblocked E9998/T0123") for item in second.changed))
+        finally:
+            tmp.cleanup()
 
 
-def test_obsolete_finalizer_engines_are_removed():
-    for name in ('set_checklist_done', 'set_kanban_done', 'run_terminal_verifier', 'unblock_dependents',
-                 'contains_validation_failure', 'append_evidence_note'):
-        assert not hasattr(mod, name), name
+if __name__ == "__main__":
+    unittest.main()

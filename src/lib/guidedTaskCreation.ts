@@ -98,16 +98,7 @@ export const GUIDED_CREATE_TASK_CATEGORIES = [
 
 export const GUIDED_CREATE_TASK_FRICTION_LOOKBACKS = [5, 10, 20] as const;
 
-type GuidedTaskImage = {
-  id: string;
-  name: string | null;
-  mimeType: string;
-  byteSize: number;
-  tempPath: string;
-};
-
 export type GuidedCreateTaskIntake = {
-  images?: readonly GuidedTaskImage[];
   autostartImplementation?: boolean;
   idea: string;
   category: GuidedCreateTaskTemplateId;
@@ -167,25 +158,7 @@ export function validateGuidedCreateTaskIntake(
   workspace: WorkspaceSummary | null,
 ): GuidedCreateTaskValidation {
   const errors: string[] = [];
-  // Epic presets supply initial context; their snapshot and target still validate below.
-  if (!compact(intake.idea) && !intake.images?.length && !isEpicTaskTemplateId(intake.category))
-    errors.push("Describe the task idea before starting clarification.");
-  if (
-    intake.images &&
-    (intake.images.length > 8 ||
-      intake.images.some(
-        (image) =>
-          !image.id ||
-          !image.tempPath ||
-          !["image/png", "image/jpeg", "image/gif", "image/webp"].includes(
-            image.mimeType.toLowerCase(),
-          ) ||
-          image.byteSize <= 0 ||
-          image.byteSize > 50 * 1024 * 1024 ||
-          !Number.isFinite(image.byteSize),
-      ))
-  )
-    errors.push("Remove invalid screenshots before starting clarification.");
+  if (!compact(intake.idea)) errors.push("Describe the task idea before starting clarification.");
 
   const category = guidedCreateTaskCategorySpec(intake.category);
   if (isEpicTaskTemplateId(intake.category)) {

@@ -55,7 +55,7 @@ def checkout(tmp_path):
     return repo, env, selected, bin_dir, log
 
 
-def run_prepare(checkout, *, selected=True, primary=None, check=True, args=(), **overrides):
+def run_prepare(checkout, *, selected=True, primary=None, check=True, **overrides):
     repo, env, python, _, _ = checkout
     env = dict(env)
     if selected:
@@ -69,7 +69,7 @@ def run_prepare(checkout, *, selected=True, primary=None, check=True, args=(), *
 
     before = files()
     result = subprocess.run(["/bin/bash", str(repo / "scripts/prepare_dev_checkout.sh")]
-                            + (["--check"] if check else []) + list(args),
+                            + (["--check"] if check else []),
                             env=env, text=True, capture_output=True, timeout=15)
     assert files() == before, "preflight unexpectedly wrote checkout files"
     return result
@@ -89,7 +89,6 @@ def test_selected_python_beats_old_ambient_resolver(checkout):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "old ambient" not in result.stderr
     assert "Ready for validation" in result.stdout
-    assert "cargo metadata --locked" in checkout[4].read_text()
 
 
 @pytest.mark.parametrize("kind", ["missing", "nonexecutable", "broken", "relative", "empty", "unsupported"])
@@ -196,33 +195,3 @@ def test_check_only_never_installs_missing_dependencies(checkout):
     assert "npm dependencies are missing" in result.stderr
     assert "npm ci" not in log.read_text()
     assert not (repo / "node_modules").exists()
-
-
-@pytest.mark.parametrize("check", [False, True])
-@pytest.mark.parametrize("status", [0, 1, 3])
-def test_explicit_seed_opt_in_delegates_selected_python_and_preserves_exit_contract(checkout, check, status):
-    repo, _, _, _, log = checkout
-    seed_log = repo.parent / "seed invocation.json"
-    helper = repo / "scripts/rust_worktree_cache.py"
-    helper.write_text(
-        "import json, sys\nfrom pathlib import Path\n"
-        f"Path({str(seed_log)!r}).write_text(json.dumps(sys.argv[1:]))\n"
-        f"sys.exit({status})\n"
-    )
-    cache_root = repo.parent / "cache with spaces ü"
-    result = run_prepare(checkout, check=check, args=["--rust-seed-cache", str(cache_root)])
-    import json
-    assert json.loads(seed_log.read_text()) == [
-        "check" if check else "seed", "--checkout", str(repo.resolve()), "--cache-root", str(cache_root)]
-    assert result.returncode == (1 if status == 1 else 0), result.stdout + result.stderr
-    assert not cache_root.exists()
-    assert not (repo / "src-tauri/target").exists()
-    if status == 1:
-        assert not log.exists(), "unsafe seed request must stop before dependency actions"
-
-
-def test_no_seed_option_never_invokes_seed_helper(checkout):
-    repo, _, _, _, _ = checkout
-    (repo / "scripts/rust_worktree_cache.py").write_text("raise RuntimeError('unexpected seed helper')\n")
-    result = run_prepare(checkout)
-    assert result.returncode == 0, result.stdout + result.stderr

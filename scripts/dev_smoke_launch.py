@@ -316,32 +316,14 @@ def start(args) -> int:
     ports = [args.port, args.hmr_port or args.port + 1, args.bridge_port]
     check_ports(ports)
     env = child_environment(fixture, run, args.instance, ports)
-    if getattr(args, "native_git_sync", False):
-        # Explicit opt-in only within the validated disposable fixture. The
-        # app's selected-root preference must still be enabled separately.
-        env["VITE_PIVAN_DEV_NATIVE_GIT_SYNC"] = "1"
-    if getattr(args, "rpc_fixture", None) == "task-evidence":
-        driver = REPO / "tools/pivan-harness/tests/fixtures/task_evidence_rpc_driver.py"
-        selected = fixture.parent / "bin/pi"
-        if selected.resolve(strict=True) != driver.resolve(strict=True):
-            raise ValueError("RPC fixture must select the exact source-owned script evidence driver")
-        if not (fixture / "AGENTS.md").read_text().startswith("# Disposable script-evidence smoke"):
-            raise ValueError("RPC fixture workspace marker missing")
-        env["PATH"] = str(selected.parent) + os.pathsep + env["PATH"]
+    rpc_driver = None
+    if getattr(args, "rpc_fixture", None) == "simple-kanban":
+        rpc_driver = REPO / "tools/pivan-harness/tests/fixtures/simple_kanban_rpc_driver.py"
+        if (not args.source_harness or not rpc_driver.is_file()
+                or not inside(rpc_driver.resolve(), REPO.resolve())
+                or (fixture / "AGENTS.md").read_text() != "# Disposable simple Kanban rollback smoke\n"):
+            raise ValueError("simple-kanban requires its disposable fixture and --source-harness")
         env["PIVAN_PI_RPC_SOURCE"] = "system"
-        env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(REPO / "tools/pivan-harness/runtime")
-    if getattr(args, "rpc_fixture", None) == "task-completion":
-        driver = REPO / "tools/pivan-harness/tests/fixtures/task_successor_rpc_driver.py"
-        root = fixture.parent.parent
-        selected = root / "bin/pi"
-        if (selected.resolve(strict=True) != driver.resolve(strict=True)
-                or not (root / "completion-smoke").is_file()
-                or not (fixture / "AGENTS.md").read_text().startswith("# Disposable task-created smoke")
-                or not args.source_harness):
-            raise ValueError("Completion smoke requires the exact source driver, disposable marker and source harness")
-        env["PATH"] = str(selected.parent) + os.pathsep + env["PATH"]
-        env["PIVAN_PI_RPC_SOURCE"] = "system"
-        env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(REPO / "tools/pivan-harness/runtime")
     harness = source_harness_probe(env) if args.source_harness else None
     run.mkdir(mode=0o700)
     for name in ("home", "tmp", "bin", "repositories", "worktrees"):
@@ -350,6 +332,10 @@ def start(args) -> int:
     env["PATH"] = str(run / "bin") + os.pathsep + env["PATH"]
     if harness is not None:
         install_source_harness(run, harness, env)
+    if rpc_driver is not None:
+        adapter = run / "bin/pi"
+        adapter.write_text(f"#!/bin/sh\nexec {shlex.quote(str(Path(sys.executable).resolve()))} -B {shlex.quote(str(rpc_driver.resolve()))} \"$@\"\n")
+        adapter.chmod(0o700)
     selection = run / "home/Library/Application Support/com.pivan.app/workspace.json"
     selection.parent.mkdir(parents=True)
     selection.write_text(json.dumps({"workspaceRoot": str(fixture)}) + "\n", encoding="utf-8")
@@ -402,12 +388,11 @@ def main() -> int:
     for name in ("workspace", "scratch", "instance"):
         launch.add_argument("--" + name, required=True)
     launch.add_argument("--source-harness", action="store_true", help="use and probe only this checkout's source harness (no installed fallback)")
-    launch.add_argument("--native-git-sync", action="store_true", help="opt into dev native Git sync for this validated disposable workspace only; saved workspace preference remains required")
+    launch.add_argument("--rpc-fixture", choices=("simple-kanban",), help="explicit disposable provider-free rollback fixture; never inherited")
     launch.add_argument("--port", type=int, required=True)
     launch.add_argument("--hmr-port", type=int)
     launch.add_argument("--bridge-port", type=int, required=True)
     launch.add_argument("--timeout", type=float, default=180, help="readiness seconds (default 180)")
-    launch.add_argument("--rpc-fixture", choices=("task-evidence", "task-completion"), help="explicit source-owned provider-free native lifecycle fixture; never inherited")
     shutdown = commands.add_parser("stop", help="request owned cleanup; retain all evidence")
     shutdown.add_argument("--run-dir", required=True)
     args = parser.parse_args()

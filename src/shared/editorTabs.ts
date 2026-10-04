@@ -24,10 +24,12 @@ type BaseTab = {
 };
 
 /** Normal workspace file opened from the project browser. Editable. */
-type ProjectFileTab = BaseTab & { kind: "project-file" };
+/** @public OpenTab discriminant */
+export type ProjectFileTab = BaseTab & { kind: "project-file" };
 
 /** Task artifact file (checklist, plan, trace) opened from the task explorer. Read-only. */
-type TaskArtifactTab = BaseTab & { kind: "task-artifact" };
+/** @public OpenTab discriminant */
+export type TaskArtifactTab = BaseTab & { kind: "task-artifact" };
 
 /** Singleton live cockpit tab. Marker shape only — content is in sessionsSlice (T057). */
 export type LiveCockpitTab = BaseTab & {
@@ -35,7 +37,8 @@ export type LiveCockpitTab = BaseTab & {
 };
 
 /** Git HEAD vs working-tree diff tab for a specific file. */
-type GitDiffTab = BaseTab & { kind: "git-diff" };
+/** @public OpenTab discriminant */
+export type GitDiffTab = BaseTab & { kind: "git-diff" };
 
 /** Per-file agent diff tab opened from the cockpit turn timeline. */
 export type AgentDiffTab = BaseTab & {
@@ -45,16 +48,7 @@ export type AgentDiffTab = BaseTab & {
   agentDiffWindowStart: number;
 };
 
-/** User-opened transient read-only log identity; text never enters writable document state. */
-export type LiveLogTab = BaseTab & { kind: "live-log"; workspaceRoot: string };
-
-export type OpenTab =
-  | ProjectFileTab
-  | TaskArtifactTab
-  | LiveCockpitTab
-  | GitDiffTab
-  | AgentDiffTab
-  | LiveLogTab;
+export type OpenTab = ProjectFileTab | TaskArtifactTab | LiveCockpitTab | GitDiffTab | AgentDiffTab;
 
 type TabEditorPosition = {
   lineNumber: number;

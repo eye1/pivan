@@ -1,20 +1,12 @@
-# Pivan — Repository Task Runbook
+# Pivan — Agent Task Workflow
 
-Use the sections selected by [`pivan-overview.md`](pivan-overview.md#required-delivery-sections) when a task changes Pivan source, docs, scripts, workflow config, or release artifacts. This repository owns worktree → validation → smoke → PR commands and shipped product contracts, not workspace-specific development permissions. It is not an unconditional whole-file preread. CI infrastructure internals are conditional; validation completion and failure gates are not.
-
-## Policy ownership
-
-- **Shared process:** the selected workspace's `AGENTS.md`, baseline skills and active run contract own generic task state, topology and lifecycle authority. This runbook's safety reminders do not replace them.
-- **Epic development policy:** enter through the selected workspace's `epics/<epic>/epic.md` and follow its maintained policy reference. For E0005, that entry owns safe-auto-merge conditions, the approved task-owned conflict exception, routine-release authorization and maintained-workspace scope. Do not infer those permissions from a command here or apply them to other workspaces.
-- **Repository mechanics and product contracts:** this guide and its linked source guides own commands, validation/recovery interfaces, smoke tooling, publication mechanics and shipped harness behavior. They remain versioned with their implementation.
-
-Standalone contributors start with [GUI contributor setup](../SETUP.md#gui-contributor-setup), then use the technical sections here under their applicable task/repository authority. No particular workspace checkout or network lookup of epic policy is required to use these commands. Workspace agents must still read their selected epic policy; missing authority is not permission to proceed. Existing explicit task-packet reads and the stable headings below remain supported.
+Use the sections selected by [`pivan-overview.md`](pivan-overview.md#required-delivery-sections) when a task changes Pivan source, docs, scripts, workflow config, or release artifacts. It is the repo-local checklist for safe worktree → validation → smoke → PR delivery, not an unconditional whole-file preread. CI infrastructure internals are conditional; validation completion and failure gates are not.
 
 ## Routine release exception
 
-This compatibility heading routes authorized version/notes-only releases to the complete [four-step release runbook](release-notes.md#releaseversion-cut-runbook), including its asynchronous-CI/lifecycle and signing contracts. The selected epic's [development policy](#policy-ownership) owns permission to use the exception, not this pointer. Implementation changes cannot use it.
+Version/notes-only releases **must follow the [four-step release runbook](release-notes.md#releaseversion-cut-runbook)** instead of implementation CI/app smoke: exact source provenance, ordinary checked PR, production build, pinned **Codexa Pivan** app signature in an **unsigned, non-notarized PKG**, and artifact-only verification. No local-suite rerun, unsigned-app fallback, app launch/quit/restart/install or installer opening. Hosted CI is registered asynchronous hygiene; pending-only protection refusals route to runner-owned merge pending, never bypass or completion.
 
-The release runbook retains exact-main provenance, ordinary checked PR, production build, pinned **Codexa Pivan** app signing, **unsigned, non-notarized PKG** and artifact-only verification. No app launch/quit/restart/install or installer opening is authorized. Worktree/PR/protection/publication, known-failure and explicit human gates remain; task close never means closing the app.
+Implementation changes cannot use this exception. Worktree/PR/protection/publication, known-failure and explicit human gates remain. Evidence-backed lifecycle close follows the active full-release authorization and canonical finalizer without an invented extra question; task close never means closing the app. The runbook owns exact commands, pins and recovery.
 
 ## Mandatory task path
 
@@ -23,27 +15,22 @@ The release runbook retains exact-main provenance, ordinary checked PR, producti
    pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0123-task-slug
    git -C "$PIVAN_TASK_SCRATCH/source-worktree" status --short --branch
    ```
-   Use `--repo <name>` for an ambiguous catalog. Use `--repo-path <absolute-primary-checkout>` for an explicit non-catalog primary checkout such as workspace-repository work; pair it with `--repo <name>` when the path basename is not the intended `task-evidence --repository <name>` identifier, and add `--allow-dirty-primary` only after classifying primary dirt as explained and unrelated.
    The helper creates or reuses the canonical app-owned worktree through `task-worktree`, updates task/Kanban source metadata, and creates root task-scratch aliases. Later Pi RPC Bash calls receive `PIVAN_SOURCE_WORKTREE` for one-repo tasks; multi-repo tasks receive indexed `PIVAN_SOURCE_REPO_<N>_WORKTREE` variables and no ambiguous default.
 2. **Confirm CI scope** from [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml). Mirror relevant jobs locally where practical; do not claim full CI parity unless you ran equivalent checks.
-3. **Implement only reviewed repo deliverables** on the task branch. During focused iteration, rehearse relevant smoke in a disposable fixture to expose source or smoke-driver repairs before the expensive final pass; never use the live operator workspace. Follow [smoke tooling](#dev-app-and-smoke-evidence) or the [nonvisual evidence route](#non-visual-or-docs-only-changes). Diagnose early failures under existing recovery rules, then stabilize source and smoke drivers. Rehearsal is diagnostic, not final evidence. Keep the primary checkout under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan` on `main`.
-4. **Validate for the changed files after syncing with current `origin/main`**, including `git diff --check`, the synchronized route from the validation matrix below (targeted local plus task-linked hosted CI when eligible, otherwise the final change-aware local-full profile), and release-note fragment validation when fragments change. Do not spend final local validation before synchronization unless branch content must intentionally change again afterward.
+3. **Implement only reviewed repo deliverables** on the task branch. Keep the primary checkout under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan` on `main`.
+4. **Validate for the changed files after syncing with current `origin/main`**, including `git diff --check`, the final change-aware local profile, and release-note fragment validation when fragments change. Do not spend a final local run before synchronization unless branch content must intentionally change again afterward.
 5. **Run final smoke evidence before the first planned branch publication.** Visual changes need a targeted screenshot path and pre-PR asset promotion when applicable; docs-only/non-visual changes need `Screenshot: not applicable — <reason>` plus alternate evidence.
 6. **Commit, push once on the normal successful path, and open/update the PR** with the task backlink, summary, validation, smoke evidence, release-note decision, CI/check state, and remaining gates.
 
 ## Scaffold-owned workspace files
 
-The repository owns `src-tauri/workspace-scaffold/**`, the embedded manifest and startup/About drift implementation. The selected epic's [development policy](#policy-ownership) owns which workspace is maintained and the source-first/workspace-second approval sequence; this runbook does not authorize multi-workspace synchronization.
+Tasks that touch `src-tauri/workspace-scaffold/**`, the embedded scaffold manifest, or startup/About scaffold-drift behavior use a source-first sequence. The selected maintained workspace for this flow is the configured Pivan workspace; do not generalize the task into multi-workspace synchronization.
 
-From the GUI task worktree, audit before edits and rerun after authorized source/workspace alignment:
-
-```bash
-python3 scripts/check_workspace_scaffold_drift.py --workspace-root "$PIVAN_WORKSPACE_ROOT" --scaffold-root src-tauri/workspace-scaffold
-```
-
-Record required drift as zero or explicitly classified; workspace-only extras and seeded fixture variance remain informational. Fix and review the source baseline before workspace alignment, never the reverse. If alignment is needed, use a separate workspace worktree/branch/commit/PR linked to the source PR with its alignment rationale.
-
-For delivery, installer-managed runtime/scripts, launcher/packaged behavior or embedded scaffold changes need a released installer/reinstall for normal operators. Local source verification uses `install-prod.sh`/`launch-prod.sh` only with explicit install/restart authority. Docs-only or workspace-only policy changes require no install action; these commands grant no lifecycle authority.
+1. **Audit first from the GUI task worktree.** Run `python3 scripts/check_workspace_scaffold_drift.py --workspace-root "$PIVAN_WORKSPACE_ROOT" --scaffold-root src-tauri/workspace-scaffold` before editing, and record whether required drift is zero or classified.
+2. **Fix the `pivan` source baseline first.** Update scaffold/runtime source, docs, tests, and release-note fragments on the GUI task branch and PR. Do not patch the selected workspace as the source of truth before the GUI scaffold/source change is reviewed.
+3. **Update the selected workspace second only when needed.** If the audited change requires the configured Pivan workspace to align with the new scaffold or policy, use a separate workspace task worktree, branch, commit, and PR. The workspace PR body must point back to the GUI source PR and say why workspace alignment is required.
+4. **Rerun drift after source/workspace changes.** Record the final drift-script output. Required drift must be zero or explicitly classified; workspace-only extras and seeded fixture variance remain informational.
+5. **Handoff install/rebuild guidance explicitly.** A released unified installer/reinstall is required when normal operators need installer-managed runtime/scripts, launcher behavior, packaged harness behavior, or a new embedded scaffold baseline. For local verification of source/app scaffold changes without a release, use the repo-local `install-prod.sh`/`launch-prod.sh` rebuild/relaunch flow. Docs-only or workspace-only policy changes require no install action.
 
 ## Worktree guardrails
 
@@ -51,7 +38,7 @@ The [mandatory setup](#mandatory-task-path) resolves catalog/`--repo` source, de
 
 `task-worktree` creates/verifies app-owned `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main`, using canonical catalog clones under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`. It refuses unsafe primaries, normalizes segments collision-safely, creates `.metadata_never_index` at root/repo parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/path. `scripts/task_worktree.sh` is the GUI compatibility wrapper. Legacy-root scans are bounded migration/cleanup only.
 
-Git worktree lifecycle belongs exclusively to Pivan's generic helper. The repository-owned `scripts/prepare_dev_checkout.sh` performs a separate Pivan development-preparation step: it installs checkout-local ignored dependencies when needed, checks Node/npm/Rust and smoke helpers, and prints isolated dev-smoke commands; `--check` is a non-mutating preflight. For new absent Rust targets only, explicit `--rust-seed-cache /absolute/private/cache` can clone a compatible debug-dependency seed without sharing writable files or changing debug/incremental settings. Seed production is a separate explicit command; ordinary preparation remains unchanged. See [Rust worktree seeds](rust-worktree-cache.md) for capability, compatibility, bounded lifecycle, cold fallback and measured storage evidence.
+Git worktree lifecycle belongs exclusively to Pivan's generic helper. The repository-owned `scripts/prepare_dev_checkout.sh` performs a separate Pivan development-preparation step: it installs checkout-local ignored dependencies when needed, checks Node/npm/Rust and smoke helpers, and prints isolated dev-smoke commands; `--check` is a non-mutating preflight.
 
 Preparation, dev launch, bridge JSON, capture and smoke Python calls share one explicit interpreter selector. Pivan sessions default only `python3` to managed Python; normal project activation/absolute interpreters remain available, but owned helpers ignore project PATH precedence. Missing or unusable managed Python fails with installer repair guidance, never ambient fallback; non-Python Continue anyway remains available. See [session Python defaults](pivan-harness-cli.md#session-python-defaults-and-project-overrides) for precedence and upgrade delivery.
 
@@ -65,38 +52,17 @@ CI is the source of truth for routine remote guardrails. It classifies changed p
 
 Caches: `actions/setup-node` npm cache keys on `package-lock.json`; never cache `node_modules`. The adopted Rust setup action caches `src-tauri` including target artifacts, with routine matrix-specific and separate nightly macOS keys—no cross-OS/matrix reuse.
 
-Local validation has two change-aware tiers plus a routing helper. From the repo root:
+Local validation has two change-aware tiers. From the repo root:
 
 ```bash
 npm run ci:local-fast                  # cheap iteration feedback; not final pre-PR evidence
-npm run ci:local-full                  # final affected-domain/full profile when the matrix requires it
+npm run ci:local-full                  # final affected-domain profile after syncing origin/main
 npm run ci:local-full:applicability    # diff origin/main...HEAD plus local changes and print the decision
 ```
 
 Both tiers classify committed branch changes plus staged, unstaged, and untracked files against `origin/main`. Docs, release-note fragments, and committed PR smoke assets are exempt/neutral. Frontend-only, Rust-only, and portable-harness-only changes run only the relevant domain profile; docs plus one heavyweight domain stays narrow. Mixed heavyweight domains and dependency/workflow/build/config/unowned-script/asset/unknown changes fail closed to the complete non-coverage profile. Normal local tiers do not run frontend or Rust coverage; nightly macOS validation owns both coverage suites.
 
-### Synchronized validation routing matrix
-
-For the supported executable targeted-final selector, saved pre-sync impact basis,
-reviewed source/test/adjacent owners and exact public evidence argv, follow
-[Reviewed targeted local final CI](targeted-local-ci.md). Unsupported ownership
-refuses with stronger-profile guidance; arbitrary focused commands remain diagnostic.
-
-After syncing with `origin/main`, choose one route and record the decision, command evidence, changed-file basis and PR/hosted-CI state in task state and the PR body:
-
-- **Targeted local + task-linked hosted CI eligible:** ordinary narrow frontend, Rust or portable-harness source/docs changes where changed files are clear; targeted local commands exercise the touched behavior and cheap local-only checks; a task-linked PR will run the matching hosted Linux jobs; smoke and release-note obligations are handled separately; and no explicit task/epic/run-contract gate requires stronger local evidence. Record hosted CI as pending/available/failed truthfully; pending/unavailable is never green.
-- **Local full still mandatory:** workflow, dependency, package, build, release/signing, app packaging/artifact-smoke, local CI runner/classifier/toolchain, mixed heavyweight-domain, unknown/ambiguous, macOS-only, missing hosted-CI registration, missing credentials/network, failed/interrupted targeted local checks, known failed hosted checks, selected HITL gates or any explicit task/epic/run-contract exclusion. Use `npm run ci:local-full` on the synchronized head with an appropriate outer deadline.
-- **Pending hosted CI handling:** after local evidence and smoke, register/open/update the PR and capture bounded one-shot PR/check metadata. Do not wait, sleep, watch or poll solely for hosted checks. If an ordinary checked merge is refused solely because required hosted checks are pending, route to runner-owned merge pending with concrete protection evidence. Known failures, review/conflict/protection refusals other than pending-only, absent task-linked coverage and selected human gates remain blockers.
-- **Final evidence:** targeted local success does not waive local-full-required exclusions, smoke, release-note decisions, task-linked PR provenance, known hosted failures, terminal verifier/finalizer truth, or branch protection. Record skipped source, local-full-profile, hosted jobs or nightly-only jobs as not applicable, not passed.
-
 The final frontend profile runs cacheless formatting, lint, build, uninstrumented Vitest, knip and release-note validation. Rust runs format/backend guardrails, clippy, build, serial tests, udeps and fragment validation; harness runs portable pytest, Bash syntax, CLI diagnostics and fragments. Mixed/unknown changes run the complete non-coverage profile plus the production app build. Missing prerequisites or failed stages block: partial/focused evidence is not a final pass.
-
-Supported task-scoped final runs can reuse input-equivalent ESLint, TypeScript/Vite build and knip successes; every test suite still executes. Use `npm run ci:local-full -- --force-fresh` for a fresh control. See [Local CI stage evidence](local-ci-stage-evidence.md) for input boundaries, current-run reporting, storage and failure behavior. These stage records do not replace task evidence. Historical journal1 is read-only,
-not native check/recovery authority. Fresh schema3/journal2 uses the
-[script-owned evidence contract](task-recovery.md#durable-script-owned-evidence--explicit-schema-v3-journal2)
-with distinct report/helper provenance, required final/smoke purposes and independent
-source/delivery gates. Source support does not migrate this task or upgrade its
-installed profile.
 
 Docs-only changes use targeted formatting, `git diff --check`, link/anchor/source checks and fragment validation. Record exempt jobs as not applicable, not passed. Before failure/interruption recovery read [Isolated focused checks and failure recovery](#isolated-focused-checks-and-failure-recovery); before CI implementation/toolchain/isolation changes read the next section plus diagnostics and current source/tests.
 
@@ -126,7 +92,7 @@ Local validation resolves its checkout before clearing inherited Pi routing: wor
 
 Portable test fixtures replace an inherited Pivan Git adapter with a disposable Git-only PATH entry after selecting and validating its compatible backing Git once per pytest session. This avoids repeated Python startup/managed-tool probes across thousands of real fixture Git commands. Direct contributor/hosted Git, other PATH tools, per-test overrides and tests explicitly exercising production adapters remain unchanged. Selection failure fails the suite; production Git/gh selection is not cached or modified.
 
-Portable CI uses Python 3.12 and `scripts/pivan-python-requirements.txt`, matching managed local pins. Linux push runs the explicit routine Python tier with six pinned pytest-xdist workers; independent scheduled/manual Linux/macOS Python qualification runs the complete retained exhaustive tier with six (`-n 6 --dist=load --max-worker-restart=0 --durations=30`). See [Python tiers and workers](python-test-tiers.md) for exact selection, child enrollment, qualification and prerequisite reporting. Finalizer tests cover direct/source-owned Git adapters, not old installed wrappers. Source-helper version probes use isolated Python (no caller `PYTHONPATH`/startup hooks); actual children retain requested environments. Ordinary contributors remain supported; reproduce with matching minor/pins. Ubuntu versus macOS differences are intentional. Inspect job result/SHA: aggregate green with skipped harness is not Python-pass evidence.
+Portable CI uses Python 3.12 and `scripts/pivan-python-requirements.txt`, matching managed local pins. Linux push and macOS nightly both run `python3 -m pytest tools/pivan-harness/tests -q`; finalizer tests cover direct/source-owned Git adapters, not old installed wrappers. Source-helper version probes use isolated Python (no caller `PYTHONPATH`/startup hooks); actual children retain requested environments. Ordinary contributors remain supported; reproduce with matching minor/pins. Ubuntu versus macOS differences are intentional. Inspect job result/SHA: aggregate green with skipped harness is not Python-pass evidence.
 
 Harness/full **final** profiles check usable `python3 -m pytest --version` before npm installation, project checks or nightly probes, using the same selected Python as the suite. Pivan invocations use the captured installer-managed interpreter; a missing/broken selected path never silently falls back to ambient Python. Missing or broken pytest fails with interpreter context and installer-repair guidance for managed invocations, or checkout-local setup guidance for ordinary contributors; the runner never installs Python modules. Profiles that do not select pytest do not acquire this prerequisite.
 
@@ -147,17 +113,11 @@ rustup run nightly-2026-06-06 cargo install cargo-udeps --locked --version 0.1.6
 
 Use the chosen `UDEPS_TOOLCHAIN` instead of the default in those commands when overriding it. Fast and non-Rust profiles do not probe nightly/udeps. The actual dependency analysis still runs once in its normal final-stage position and any analysis failure remains fatal.
 
-Nightly macOS validation is separate from push CI. The scheduled workflow runs at 02:00 UTC with a Linux change-gate job that skips macOS allocation when `main` already matches the latest successful scheduled validation, retries commits until a scheduled run succeeds, and manual dispatch always runs. The conditional macOS job performs full unsigned Tauri build plus frontend and Rust coverage without uploading app/DMG artifacts. Independent `nightly-python-qualification.yaml` runs the complete retained Python suite on Linux/macOS at 02:30 UTC or manual dispatch, regardless of this build/coverage result; it retains exact source, runner resources and Python outcome artifacts.
+Nightly macOS validation is separate from push CI. The scheduled workflow runs at 02:00 UTC with a Linux change-gate job that skips macOS allocation when `main` already matches the latest successful scheduled validation, retries commits until a scheduled run succeeds, and manual dispatch always runs. The conditional macOS job performs full unsigned Tauri build plus frontend and Rust coverage without uploading app/DMG artifacts.
 
 ### Local runtime diagnostics
 
 Fast/final/focused runs emit additive stderr lines such as `Local CI timing: stage=Portable harness tests elapsed=212s outcome=passed status=0` and a `total elapsed=...` line. Existing stdout, headings and success semantics remain; redirect `2>&1` to retain timings with command logs. A failed preflight/stage reports its original status; caught HUP/INT/TERM reports `interrupted`, never a pass. Timings use shell-native integer wall-clock seconds (coarse resolution, susceptible to clock adjustments), without starting another interpreter per stage. Initialization and cleanup are included; argument-usage exits before setup are not profiled.
-
-Portable final checks explicitly select **routine** and default to **six** workers. `PIVAN_PYTHON_TIER=exhaustive npm run ci:local-full` requests the complete retained suite when Python is applicable; bare pytest also remains exhaustive. `PIVAN_HARNESS_WORKERS=1 npm run ci:local-full` is the explicit serial control; the supported local bound is integers1–6, never `auto`. Invalid settings and unavailable pytest-xdist/execnet fail in portable preflight before npm/builds; validation never installs packages. Source contributors provision the complete pins from `scripts/pivan-python-requirements.txt` in a checkout-local venv. A source PR does not upgrade the installed managed runtime: installer adoption is separate; until then explicitly use serial or an authorized disposable pinned interpreter. Do not add independent worker flags through pytest configuration/PYTEST_ADDOPTS; the runner owns scheduling.
-
-The enrolled script regression modules run as independently scheduled isolated subprocesses, not a duplicated direct suite. Session Git selection is per worker; mutable repos/homes/targets/logs stay fixture-owned. No unsafe serial-only test group is currently identified. Do not run installs/builds concurrently in one checkout; separate task checkouts still compete for host resources. The six-worker default is explicit, not a universal speed guarantee; retain measured same-source lower-worker controls and diagnose resource contention honestly. Worker crashes are failures without replacement/retry. First-failure parallel runs may finish already-running items and pytest-xdist may return exit2; retain that original failed status, never normalize it to success. Cancellation must target only the owned invocation group (the task-evidence helper owns this for recorded checks).
-
-Final portable logs include effective scheduling and the slowest30 setup/call/teardown entries, including individual nested modules. Those durations are worker time, not summed wall-clock savings. Use the serial/lower-worker controls and same-source fixed-worker measurements under comparable load/cache conditions; no flaky timing threshold or test-result cache is introduced. Coverage statistics remain nightly-only.
 
 For attribution, use the isolated focused runner below with `python3 -m pytest tools/pivan-harness/tests -q --durations=30`. Compare the same revision/profile, toolchain, host load and cache warmth, and retain an independent whole-run measurement such as `/usr/bin/time -p npm run ci:local-full`. Pytest durations expose setup/call/teardown cost; a nested suite appears as one call, so profile its explicit child test modules when needed. A faster focused suite does not replace the complete synchronized final profile or establish the whole-run gain by itself.
 
@@ -172,36 +132,11 @@ Use the canonical runner's focused mode for Vitest/pytest diagnosis, with an exp
 
 This reuses the routing scrub, managed Python adapter and invocation cleanup above, runs from the source checkout, preserves argument boundaries and child status, and performs no classification, dependency installation or builds. Do not copy unset lists or parse shell functions. Focused success is not final-profile evidence. An already-executed Bash startup hook cannot be undone; onward nested-shell reinjection is removed.
 
-Portable final pytest stops at the first failure with `--maxfail=1`; successful
-profiles run every selected routine case (or the complete retained exhaustive
-suite with `PIVAN_PYTHON_TIER=exhaustive`). `npm run ci:local-full -- --diagnostic-all`
-collects all failures with `--maxfail=0`, retaining the same assertions/profile and
-exit semantics. Hosted routine and independent exhaustive enrollment use the
-same source-owned tier contract.
-
 Portable final pytest uses child-only `-o faulthandler_timeout=120`. Set `PIVAN_LOCAL_CI_STACK_SECONDS` to a finite positive number for shorter diagnostic experiments; this explicit CLI option wins over pytest configuration and `PYTEST_ADDOPTS` diagnostic settings without modifying or evaluating caller options. A stack dump reports a slow test, not failure, cancellation or retry permission. It does not extend assertion timeouts or change pytest's exit status. Full stack logs belong in task scratch, not unbounded chat output.
 
-After failed/interrupted validation, retain the original command (argv), repo/head/profile and log. Diagnose with the isolated focused path before proposing another attempt. **Local failure blocks delivery, not authorized bounded diagnosis/repair.** Prior failure count alone does not prohibit a distinct diagnosed safe correction. Explicit narrower task restrictions and human/safety gates still win; this prospective guidance does not retroactively grant repair authority to restricted tickets.
+After failed/interrupted validation, retain the command, tested head and original log, then gather bounded diagnostics using the isolated focused path. If evidence supports a transient timing/infrastructure condition and no explicit gate prohibits recovery, one same-content retry is allowed without an extra approval stop. Record classification, retry count and result. Repair deterministic assertion/build/config failures rather than retrying them to green. Stop on repeated, ambiguous or safety-sensitive failures; explicit task/operator and failed-guardrail gates still apply. Failure/interruption stays failed/incomplete until the complete required final profile passes on the final synchronized head. Focused success is never a substitute, and the presence of a stack dump alone never classifies the failure.
 
-The agent owns bounded repair judgment: interpret actual logs, explain the diagnosis and necessary correction in normal trace/checklist state, and choose a credible finite next step with bounded impact and correct test coverage. There is no retry-permission ledger, failure-set elimination rule or checker verdict. **3 corrective attempts or 3600 seconds are advisory reassessment checkpoints**, not automatic stops: review original/current evidence, observable progress and necessity at either checkpoint and before every subsequent continuation. Explicit hard limits and legacy saved budgets remain binding; never silently relabel them as advisory or reset history after a new head, failure or Resume. Do not retry blindly or disguise no progress with renamed failures or unrelated green checks. Stop for exhausted explicit hard limits, no credible bounded next action, genuinely stuck work, ambiguous/unsafe causes, out-of-scope action or an explicit gate, and explain the exact next action.
-
-For progressing final profiles use an outer Bash tool deadline of **3600 seconds**, or a supported observable long-running invocation, not the observed undersized 120-second caller limit. A documented portable stage alone took 212 seconds. This is an invocation allowance, not a test/assertion timeout change or guaranteed completion duration. A killed command is incomplete. Keep a finite appropriate per-command deadline and owned-process cleanup; do not shrink a progressing command to the advisory episode checkpoint's remaining time. An advisory checkpoint never kills a progressing final profile. If an explicit hard time limit applies, the command must still fit within that remaining limit; escalate rather than extend it. When diagnostics establish contention, the locked Vitest 4.1.x supports `VITEST_MAX_WORKERS=2 npm run ci:local-full`; use a positive integer and retain the same selected tests/assertions. This environment control passes through the isolated runner and changes concurrency only; do not change global defaults or pad test timeouts.
-
-Repair deterministic assertion/build/config failures instead of retrying them unchanged. Within task authority, small necessary localized source/test/fixture corrections directly required for validation need no additional permission solely because unplanned, including a pre-existing bug with clear intended behavior. Record diagnosis, necessity, bounded impact, failing regression/control and complete revalidation. Never skip/quarantine tests, weaken assertions, change expected output merely to pass, perform unrelated cleanup or modify another member's work. Ambiguous expectations, public/API redesign, material scope growth, destructive resource cleanup, credentials/security/production decisions and selected human gates require escalation.
-
-#### Evidence and revalidation after repair or source integration
-
-Use [task-evidence](task-recovery.md#durable-script-owned-evidence--explicit-schema-v3-journal2) for actual command outcomes and source/task/actor binding, not a second diagnostic schema. An interrupted run is **incomplete**; do not copy earlier named failures into it as freshly observed results or call it passed. Preserve earlier failed/incomplete observations and logs. A supplied pass must exercise the required behavior: unrelated focused green cannot resolve missing final coverage or satisfy final validation/smoke.
-
-Required revalidation may use identical argv after source integration or a necessary repair. Inspect actual inputs and coverage rather than treating renamed HEADs, failure-name set differences or command labels as permission. The existing evidence owner rejects stale/dirty source and changed logs; [task-delivery](task-delivery.md#public-contract) retains publication/merge/close gates. Neither owner grants repair or native launch authority.
-
-The standalone recovery-record checker, mandatory ledger, guard wrapper and reassessment receipts are retired without a replacement permission engine. Retained old ledgers/logs remain history; no conversion, deletion or version reset is needed. Source-first scaffold alignment and normal app/runtime adoption are separate from this source change. An actually in-flight older worker retains its installed profile, explicit task limits and saved gates; do not patch installed runtime, retrofit its restrictions or start a replacement worker to adopt removal.
-
-Failure/interruption stays failed/incomplete until the required synchronized validation route passes on the final synchronized head; local-full-required cases still require the complete affected-domain/full profile, unless a supported [operator override record](operator-overrides.md) accepts the exact Pivan-owned local-validation environment exception. Content changes require fresh final evidence; focused success, lower coverage, stale passes, retry exhaustion and modified expectations are never substitutes. A stack dump alone never classifies the failure. Known failed hosted checks/guardrails still block merge/close; local recovery adds no hosted rerun, deploy, release or lifecycle authority. After a valid override is recorded, continue to the next delivery gate without re-asking that same question; otherwise report the invalid or impossible override reason.
-
-A narrow structured exception exists only for deterministic source-unrelated validation-environment/tooling failures after explicit operator approval to avoid another full rerun. The exception must cite the failed/incomplete final-validation observation, the same clean repository revision, focused repeat evidence covering the failed checks, tool-selection proof, approval provenance and its allowed scope (`publication` and/or `merge-close`). Helpers may then report final validation as operator-approved excepted/waived for that scope, never passed; all smoke, PR, hosted-failure, protection, deploy/release, source-cleanliness and human gates remain. After recording a valid exception, do not keep asking the same full-rerun-versus-stop question; continue to the next supported delivery step or report the exact remaining non-validation blocker.
-
-Useful targeted local commands from the repo root (select the commands that cover the touched behavior; these are evidence for the eligible targeted route, not a way to bypass a local-full-required case):
+Useful targeted local commands from the repo root:
 
 ```bash
 git diff --check
@@ -219,40 +154,20 @@ python3 scripts/collect_release_note_fragments.py --check
 
 For docs-only changes, a normal local set is formatting or targeted Prettier, `git diff --check`, Markdown link/anchor/stale-reference checks, and release-note validation when a fragment is added. Record skipped source, local-full-profile, or nightly-only jobs as not applicable, not as passed.
 
-### Local check evidence is not worker settlement
-
-Fresh compatible tasks use schema3/journal2 and the
-[task-state snapshot/checkpoint contract](task-state.md): phase/condition recording
-is independent of worker outcome and preserves existing evidence/gates. Reads
-refuse incomplete pairs; reconcile handles only exact inode-bound interrupted writes.
-Historical profiles remain readable, but the old tuple/recovery/check/close engines
-are removed; no automatic live adoption or replacement worker is required.
-
-Use [script-owned checks/reports](task-recovery.md) to bind final/focused/smoke
-observations to task, command and source. Local failure does not stop authorized
-repair or truthful checkpoints. Reports remain declarations, not authenticated
-execution. [Shared delivery assessment](task-delivery.md) composes current local,
-source, PR, CI and approval facts. Ordinary finalization closes directly without a
-succeeded/Done-evidence ritual; notification and successor authority remain separate.
-Existing repair limits, genuine guards and full final-profile requirements above
-are unchanged. Source delivery never patches/restarts an installed worker or migrates
-its running task; its installed-profile gates remain binding.
-
 ## Single-publish PR handoff
 
-Target one complete feature and one complete post-merge `main` CI run normally; no exactly-one-run promise. Before publication:
+Target one complete feature-branch CI run plus one complete post-merge `main` CI run on the normal successful path. Before first publication:
 
-1. Finish focused iteration and disposable smoke rehearsal; diagnose early failures. Stabilize implementation and smoke drivers and commit as needed for a clean sync.
-2. Fetch and merge current `origin/main`.
-3. Run required post-sync validation: targeted local commands plus task-linked hosted CI for eligible narrow changes, otherwise required local full. Read the [routing matrix](#synchronized-validation-routing-matrix) for eligibility, exclusions and final evidence; failed/interrupted checks use [bounded recovery](#isolated-focused-checks-and-failure-recovery).
-4. Run final applicable smoke on synchronized source. Early rehearsal never replaces this gate. A final smoke failure still blocks delivery; source repairs repeat the required final validation and final smoke.
-5. Promote inspected visual assets with `scripts/pr_smoke_assets.sh` before push; [Visual changes](#visual-changes) owns durable links and 30-day retention. Retention cleanup requires explicit task scope, never automatic deletion.
-6. Commit every reviewed deliverable, confirm none remains uncommitted, push the feature branch once and open/update its task-linked PR.
-7. Follow the routing matrix's local-default/async-hosted policy, saved gates and pending-only protection routing; never wait in Pi or bypass refusal.
+1. Complete implementation and any local source commits needed to get a clean branch for synchronization.
+2. Fetch and merge current `origin/main` before publication.
+3. Run required post-sync validation, including the final `npm run ci:local-full` change-aware profile on the synchronized branch. Avoid pre-sync final runs and repeating successful validation on unchanged content. Failed/interrupted runs use the bounded [diagnosis and recovery policy](#isolated-focused-checks-and-failure-recovery); content changes require fresh final-head evidence.
+4. Run final applicable smoke against the synchronized branch.
+5. For visual smoke, run `scripts/pr_smoke_assets.sh` before the first branch push and review the generated durable links. PR screenshot assets are retention-limited review evidence; remove tracked `.github/pr-assets` files older than 30 days with `python3 scripts/pr_smoke_assets_retention.py --days 30` (dry-run) and `--execute` only when the task explicitly includes cleanup.
+6. Commit all reviewed source, docs, release-note, and smoke-asset deliverables locally.
+7. Confirm no reviewed deliverable remains uncommitted, push the feature branch once, and then open/update the PR.
+8. Treat local CI/build plus required smoke/release-note evidence as the default LLM gate. Let hosted feature CI run as task-linked asynchronous hygiene unless a structured task/epic policy explicitly opts into hosted-CI gating; if an ordinary protected merge is temporarily refused for pending required checks, transition to runner-owned merge pending instead of waiting in Pi.
 
-Avoid pre-sync final runs and repeating successful unchanged-input checks, but unchanged HEAD alone is insufficient: dirty/untracked content, environment, validation inputs and saved native requirements matter. Integration or failed/interrupted checks need applicable fresh evidence. Missing native receipts or explicit rerun requirements cannot be replaced by prose; no result cache is introduced.
-
-Post-push content changes require another feature CI run. Source-first follow-up repos, genuinely PR-dependent smoke, conflict/review repairs and fixes impossible before publication are bounded ordering exceptions: record why, never suppress changed-content CI.
+Every real post-push content change requires another feature CI run. Bounded exceptions include source-first follow-up repositories, review-dependent smoke that genuinely requires an open PR, conflict-resolution commits, review changes, or fixes that were impossible to validate before publication; record the reason and never suppress CI for changed content.
 
 ## Dev app and smoke evidence
 
@@ -270,11 +185,6 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop --run-dir "$SCRATCH/t0123smoke"
 ```
 
-When testing changed source harness behavior, opt in with disposable `start
---source-harness`; see the [source selection and evidence contract](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures).
-The receipt's source probe is not native-invocation proof; retain a correlated app
-response and dispatch marker. Omission preserves installed/ambient selection.
-
 Ordinary `launch-dev.sh` remains available for normal contributor launches; its
 port/app identity does not isolate HOME, and it still requires `wait-health`.
 
@@ -290,7 +200,7 @@ Use the current repo-local dev/prod flow; exercise changed behavior and adjacent
 scripts/pr_smoke_assets.sh --task T0123 --label "Scenario label" --screenshot "$SCREENSHOT"
 ```
 
-Commit the generated `.github/pr-assets/<task-id>/` files and include the printed durable GitHub links in the PR body/comment. These tracked assets are retained for current review rather than permanent archival. `python3 scripts/pr_smoke_assets_retention.py --days 30` lists tracked assets older than 30 days by last Git commit date; add `--execute` only when the task explicitly includes cleanup.
+Commit the generated `.github/pr-assets/<task-id>/` files and include the printed durable GitHub links in the PR body/comment. These tracked assets are retained for current review rather than permanent archival; `scripts/pr_smoke_assets_retention.py` lists/removes tracked assets older than 30 days by each file's last Git commit date.
 
 ### Non-visual or docs-only changes
 
@@ -330,14 +240,12 @@ The PR body should include:
 
 - Pivan task backlink section;
 - changed-file summary and intent;
-- validation commands/results, using explicit `operator-approved final validation exception` wording when a scoped local-validation exception is used and never calling that failed final run passed;
+- validation commands/results;
 - smoke evidence and screenshot/asset links or not-applicable rationale;
 - release-note fragment or not-required rationale;
 - CI/check state and unresolved gates.
 
-Preserve protection/failed-check/deploy/release/conflict/scope and human gates; the [routing matrix](#synchronized-validation-routing-matrix) owns local-default/async-hosted and pending-only refusal handling. Eligible canonical Kanban tasks register feature/base remote CI through `--task` or canonical PR backlinks; unregistered pending evidence blocks delivery, never false green.
-
-Before publication/merge/close read [structured delivery](task-delivery.md#public-contract): all recorded PRs need exact provider proof and applicable source/local/smoke/release facts. [Cleanup pointers](#cleanup-pointers) owns retention through verifier/finalizer, then safe cleanup. Task state records branch/base/worktree/SHAs, PR URL/number/check/merge truth, validation, inspected smoke, release decision, registered remote hygiene and retention/cleanup status. Narrative or a worker outcome cannot replace these facts.
+Do not bypass protected branch rules, failed checks/guardrails, deployment/release gates, conflict resolution, or ambiguous scope decisions without operator approval. For eligible tasks that already have canonical `kanban.json`, PR handoff/finalization must register task-linked feature/base remote-CI requests by passing `--task` or by including the canonical PR backlink body. Registered pending remote CI remains asynchronous after local validation/smoke; local CI/build is the default LLM gate unless structured task/epic policy explicitly opts into hosted-CI gating. Pending or unavailable hosted checks alone are app/runner-owned async hygiene rather than a Pi/operator wait gate. Known failures, selected HITL gates, review/conflict/protection refusals that are not merely pending required checks, unregistered pending evidence, and all other gates remain blocking. Before claiming close readiness, task state must include branch/base/worktree, commit SHA(s), PR URL/number, validation, smoke evidence, release-note decision, CI/check state, merge state, registered remote hygiene state when applicable, and cleanup status.
 
 ## Optional chains and session starts
 
@@ -364,5 +272,3 @@ pivan-harness worktree-audit --migration-plan
 ```
 
 Cleanup preserves registered git worktrees and any child containing `.git`.
-
-For source-changing Kanban tasks with recorded source/local-validation evidence, cleanup is intentionally after terminal verification/finalization: preserve the recorded source worktree and task-scratch source alias until the terminal verifier and finalizer succeed, then remove the source worktree/branch through approved helpers. If close is gated or refused, leave the recorded source evidence inspectable or record the concrete keep reason in task state. This sequencing applies only to recorded source repositories/local evidence, including repository docs changes. Genuinely no-source tasks do not retain nonexistent worktrees.

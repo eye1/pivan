@@ -67,7 +67,9 @@ Omit `--note` if unnecessary. For rich Markdown/backticks/variables/pipes/quotes
 - Phase rows/body checkboxes agree; a completed phase has no unchecked body items.
 - Status/work items/blockers/outputs reflect reality. Progress is derived, never maintained metadata. Historical detail belongs below `## Notes`.
 
-For running compatible schema3/journal2 tasks, use `rh-task` → **Current execution contract** routine `task-state update` for exact item completion, next action or intended phase/condition changes. No caller token/candidate or redundant phase/evidence is needed for bookkeeping; only requested fields change. Exact safe interrupted saves recover internally; ambiguous/newer facts refuse and partial recovery outcomes remain explicit. Arbitrary document edits retain guarded snapshot/token checkpoints and digest wrappers; reread/rebuild on conflicts. Missing installed update capability retains that compatibility path; never patch runtime or enable unsupported live guidance. No update resumes/finalizes a worker or clears evidence/gates. Historical execution is read-only in this bundle; do not invent/adopt metadata. Read-only verification and direct creation/non-Kanban bookkeeping stay separate. After **every** direct non-Kanban/creation checklist edit:
+After **every** checklist or Kanban edit, declare or reaffirm `Lane/state: <lane> / <state>. Next action: <action>` in checklist Notes and trace, even when the lane did not change. Use the existing transition helper for saved Kanban lane/state; do not invent scheduler state for non-Kanban work. Declarations describe work, never grant action permission.
+
+After **every** checklist edit:
 
 ```bash
 pivan-harness checklist verify <path>
@@ -93,7 +95,7 @@ Use current PR JSON whenever available; it is scratch, never a root task artifac
 | `needs-operator`, `failed`, `blocked` | Reflect the exact gate/evidence in `kanban.json`                                                |
 | `safe-to-continue`                    | Continue unfinished work                                                                        |
 
-This verifier routes the structured `task-delivery assess --action close` result, not narrative/worker success. All recorded PRs require repository-bound provider proof; retain recorded source worktrees/aliases/logs through successful finalizer evidence consumption and durable closure. Current close requires schema3/journal2; missing/non-Kanban/historical metadata is not implicitly adopted. A merged PR with applicable local validation/smoke/release-note evidence and registered task-linked hosted checks needs no operator solely for pending CI. Failed checks, unregistered evidence, explicit hosted/HITL gates, protection refusals and open PRs remain gates. Durable closure is separate from native acknowledgment; pending/unavailable notification does not reopen Done.
+A merged PR with local validation/smoke/release-note evidence and registered task-linked hosted checks must not need an operator solely for pending hosted CI. Failed checks, unregistered pending evidence, explicit hosted/HITL gates, protection refusals and open PRs remain gates.
 
 **Narrow hosted-failure exception:** a merged PR with failed hosted CI may close only when task state records explicit operator approval to ignore/override **that hosted CI**, passed local validation/build, passed smoke (or justified N/A with stronger evidence), and release-note decision. It never waives failed local validation/smoke, open PRs, admin/protection bypasses, protected direct pushes, deploy/release gates or non-hosted guardrails.
 

@@ -13,7 +13,6 @@
     "windows": [
       {
         "label": "main",
-        "backgroundThrottling": "disabled",
         "devtools": false,
         "title": "Pivan",
         "width": 1440,

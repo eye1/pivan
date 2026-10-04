@@ -14,7 +14,6 @@ use pivan_domain::task_retention::delay;
 pub(crate) struct Scheduler {
     identity: Option<(PathBuf, String)>,
     cancelled: Arc<AtomicBool>,
-    pending: Arc<AtomicBool>,
     stop: Option<Sender<()>>,
 }
 
@@ -50,7 +49,6 @@ pub(crate) fn start(
     }
     let (send, receive) = channel();
     let cancelled = Arc::new(AtomicBool::new(false));
-    let pending = Arc::new(AtomicBool::new(false));
     {
         let mut scheduler = state.lock().map_err(|error| error.to_string())?;
         if scheduler.identity.as_ref() == Some(&(requested.clone(), run_id.clone())) {
@@ -59,14 +57,13 @@ pub(crate) fn start(
         scheduler.cancel();
         scheduler.identity = Some((requested.clone(), run_id));
         scheduler.cancelled = cancelled.clone();
-        scheduler.pending = pending.clone();
         scheduler.stop = Some(send);
     }
     std::thread::spawn(move || {
-        run_loop(receive, &cancelled, &pending, DAY, SystemTime::now, || {
+        run_loop(receive, &cancelled, DAY, SystemTime::now, || {
             if crate::workspace_ops::current_workspace_root().ok().as_ref() != Some(&requested) {
                 cancelled.store(true, Ordering::Release);
-                return None;
+                return;
             }
             let result = crate::app_operations::call_cancellable(
                 &requested,
@@ -99,56 +96,16 @@ pub(crate) fn start(
                         report["counts"],
                         diagnostics
                     );
-                    report["nextWorktreeSweepAt"]
-                        .as_str()
-                        .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
-                        .map(|at| SystemTime::from(at.with_timezone(&chrono::Utc)))
                 }
-                Err(error) => {
-                    eprintln!(
-                        "Task retention {}: {}",
-                        requested.display(),
-                        error.chars().take(1000).collect::<String>()
-                    );
-                    None
-                }
+                Err(error) => eprintln!(
+                    "Task retention {}: {}",
+                    requested.display(),
+                    error.chars().take(1000).collect::<String>()
+                ),
             }
         });
     });
     Ok(())
-}
-
-/// Event hints coalesce in the current selected-workspace lifecycle; no backlog.
-pub(crate) fn request(state: &SchedulerState, workspace: &Path) {
-    if let Ok(scheduler) = state.lock() {
-        if scheduler
-            .identity
-            .as_ref()
-            .is_some_and(|(root, _)| root == workspace)
-        {
-            scheduler.pending.store(true, Ordering::Release);
-        }
-    }
-}
-
-/// Only canonical lifecycle artifacts and committed-workspace provenance wake us.
-pub(crate) fn observe_path(state: &SchedulerState, workspace: &Path, path: &Path) {
-    let Ok(relative) = path.strip_prefix(workspace) else {
-        return;
-    };
-    let parts: Vec<_> = relative.iter().filter_map(|part| part.to_str()).collect();
-    let lifecycle = parts.len() == 4
-        && parts[0] == "epics"
-        && parts[1].starts_with('E')
-        && parts[2].starts_with('T')
-        && matches!(parts[3], "checklist.md" | "kanban.json" | ".lock");
-    let provenance = parts.first() == Some(&".git")
-        && (matches!(parts.get(1), Some(&"HEAD" | &"index" | &"packed-refs"))
-            || parts.get(1) == Some(&"refs")
-            || parts.get(1) == Some(&"logs"));
-    if lifecycle || provenance {
-        request(state, workspace);
-    }
 }
 
 pub(crate) fn cancel_current(state: &SchedulerState) -> Result<(), String> {
@@ -169,26 +126,18 @@ pub(crate) fn stop(
     Ok(())
 }
 
-fn run_loop<N, F>(
-    receive: Receiver<()>,
-    cancelled: &AtomicBool,
-    pending: &AtomicBool,
-    interval: Duration,
-    now: N,
-    run: F,
-) where
+fn run_loop<N, F>(receive: Receiver<()>, cancelled: &AtomicBool, interval: Duration, now: N, run: F)
+where
     N: FnMut() -> SystemTime,
-    F: FnMut() -> Option<SystemTime>,
+    F: FnMut(),
 {
     application::run(
         interval,
         &mut NativeMaintenance {
             receive,
             cancelled,
-            pending,
             now,
             run,
-            next_due: None,
         },
     );
 }
@@ -196,31 +145,21 @@ fn run_loop<N, F>(
 struct NativeMaintenance<'a, N, F> {
     receive: Receiver<()>,
     cancelled: &'a AtomicBool,
-    pending: &'a AtomicBool,
     now: N,
     run: F,
-    next_due: Option<SystemTime>,
 }
-impl<N: FnMut() -> SystemTime, F: FnMut() -> Option<SystemTime>> Maintenance
-    for NativeMaintenance<'_, N, F>
-{
+impl<N: FnMut() -> SystemTime, F: FnMut()> Maintenance for NativeMaintenance<'_, N, F> {
     fn cancelled(&mut self) -> bool {
         self.cancelled.load(Ordering::Acquire)
     }
     fn stop_requested(&mut self) -> bool {
         self.receive.try_recv().is_ok()
     }
-    fn wake_requested(&mut self) -> bool {
-        self.pending.swap(false, Ordering::AcqRel)
-    }
     fn sample_clock(&mut self) -> SystemTime {
         (self.now)()
     }
     fn sweep(&mut self) {
-        self.next_due = (self.run)();
-    }
-    fn next_due(&mut self) -> Option<SystemTime> {
-        self.next_due
+        (self.run)();
     }
     fn wait(&mut self, duration: Duration) -> bool {
         matches!(
@@ -254,55 +193,14 @@ mod tests {
         run_loop(
             receive,
             &cancelled,
-            &AtomicBool::new(false),
             Duration::from_millis(1),
             SystemTime::now,
             || {
                 runs += 1;
                 send.send(()).unwrap();
-                None
             },
         );
         assert_eq!(runs, 1);
-    }
-
-    #[test]
-    fn lifecycle_hints_coalesce_and_reject_other_roots_and_scratch_churn() {
-        let state = Mutex::new(Scheduler {
-            identity: Some((PathBuf::from("/selected"), "run".into())),
-            cancelled: Arc::new(AtomicBool::new(false)),
-            pending: Arc::new(AtomicBool::new(false)),
-            stop: None,
-        });
-        for path in [
-            "/other/epics/E0005-demo/T0001-test/checklist.md",
-            "/selected/tmp/E0005/T0001/log",
-            "/selected/epics/E0005-demo/T0001-test/trace.md",
-        ] {
-            observe_path(&state, Path::new("/selected"), Path::new(path));
-        }
-        assert!(!state.lock().unwrap().pending.load(Ordering::Acquire));
-        for _ in 0..100 {
-            observe_path(
-                &state,
-                Path::new("/selected"),
-                Path::new("/selected/epics/E0005-demo/T0001-test/checklist.md"),
-            );
-        }
-        let pending = state.lock().unwrap().pending.clone();
-        assert!(pending.swap(false, Ordering::AcqRel));
-        assert!(!pending.swap(false, Ordering::AcqRel));
-        observe_path(
-            &state,
-            Path::new("/selected"),
-            Path::new("/selected/.git/logs/HEAD"),
-        );
-        assert!(pending.swap(false, Ordering::AcqRel));
-        request(&state, Path::new("/old"));
-        assert!(!pending.load(Ordering::Acquire));
-        cancel_current(&state).unwrap();
-        request(&state, Path::new("/selected"));
-        assert!(!pending.load(Ordering::Acquire));
     }
 
     #[test]
@@ -310,7 +208,6 @@ mod tests {
         let state = Mutex::new(Scheduler {
             identity: Some((PathBuf::from("/new"), "new-run".into())),
             cancelled: Arc::new(AtomicBool::new(false)),
-            pending: Arc::new(AtomicBool::new(false)),
             stop: None,
         });
         stop(&state, "/old".into(), "old-run".into()).unwrap();

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Deterministic Pi 0.85.1 transport for isolated live/history error smoke.
 
-No provider calls, credentials, normalized GUI events or task mutations.
-Prepare a new scratch root with its bin/pi and HOME, then send
-quota/auth/retry.
+No provider calls, credentials, task writes or normalized GUI events. Prepare a
+new scratch root, launch with its bin/pi and HOME, then send quota/auth/retry.
 Create ROOT/release-retry to permit recovery. lifecycle additionally streams text
 and tool facts; hold waits for abort. Active prompts are rejected with correlation.
 """

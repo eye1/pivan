@@ -6,13 +6,7 @@ export type MonitorTask = {
   statusText: string | null;
   kanban?: {
     repositories: KanbanRepository[];
-    substate?: string | null;
-    scheduler?: { runId: string | null; runState: string | null } | null;
-    remoteCi?: {
-      activeRequests: KanbanRemoteCiRequest[];
-      // Presence keeps observation alive; this projection never interprets proof.
-      runHistory?: readonly unknown[];
-    } | null;
+    remoteCi?: { activeRequests: KanbanRemoteCiRequest[] } | null;
   } | null;
 };
 

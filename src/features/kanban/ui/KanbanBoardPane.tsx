@@ -59,7 +59,6 @@ export function KanbanBoardPane({
   liveCockpitSessionIds = NO_LIVE_SESSIONS,
   ciMonitorRecordsByTaskPath = {},
   onRemoteCiRepair,
-  onProposedTaskApproval,
   onFilterToolbarStateChange,
 }: {
   workspace: WorkspaceSummary | null;
@@ -71,7 +70,6 @@ export function KanbanBoardPane({
   liveCockpitSessionIds?: number[];
   ciMonitorRecordsByTaskPath?: Record<string, CiMonitorRecord>;
   onRemoteCiRepair?: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
-  onProposedTaskApproval?: (task: TaskSummary) => void;
   onFilterToolbarStateChange?: (state: KanbanFilterToolbarState | null) => void;
 }) {
   const dispatch = useAppDispatch();
@@ -509,7 +507,6 @@ export function KanbanBoardPane({
                         onStartDispatcher={
                           onStartDispatcher ? (task) => openStartDialog(task) : undefined
                         }
-                        onProposedTaskApproval={onProposedTaskApproval}
                         liveCockpitSessionIds={liveCockpitSessionIds}
                         localResumeSessionPath={localResumeSessionPathForTask(card.task.path)}
                         ciMonitorRecord={ciMonitorRecordsByTaskPath[card.task.path]}
@@ -536,7 +533,6 @@ export function KanbanBoardPane({
             localResumeSessionPath={localResumeSessionPathForTask(detailCard.task.path)}
             ciMonitorRecord={ciMonitorRecordsByTaskPath[detailCard.task.path]}
             onRemoteCiRepair={onRemoteCiRepair}
-            onProposedTaskApproval={onProposedTaskApproval}
           />
         ) : null}
         {startDialogCard && onStartDispatcher ? (

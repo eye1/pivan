@@ -424,7 +424,8 @@ describe("ProjectTreePanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove worktree" }));
     await screen.findByText("live process appeared");
     expect(store.getState().sourceBrowser.catalog).toEqual([checkout]);
-    fireEvent.click(screen.getByRole("button", { name: "Recheck" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    open();
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Remove worktree" })).not.toBeDisabled(),
     );
@@ -484,7 +485,6 @@ describe("ProjectTreePanel", () => {
       "Unsaved editor work: save or close dirty buffers before removing this worktree.",
     );
     expect(screen.getByRole("button", { name: "Remove worktree" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Recheck" }));
     expect(sourceService.inspectSourceWorktree).not.toHaveBeenCalled();
     expect(sourceService.removeSourceWorktree).not.toHaveBeenCalled();
     expect(store.getState().tabs.byId[store.getState().tabs.order[0]].isDirty).toBe(true);
@@ -516,33 +516,6 @@ describe("ProjectTreePanel", () => {
       fireEvent.keyDown(window, { key: "Escape" });
     }
     expect(store.getState().modal.deleteEntryRequest).toBeNull();
-  });
-
-  it("isolates the connected Sources wrapper from parent streaming renders", () => {
-    const store = createTestStore();
-    function Parent({ tick }: { tick: number }) {
-      return (
-        <div data-tick={tick}>
-          <SourcesTreePanel />
-        </div>
-      );
-    }
-    const { rerender } = render(
-      <Provider store={store}>
-        <Parent tick={0} />
-      </Provider>,
-    );
-    const baseline = mockTreeRenderCount.value;
-    for (let tick = 1; tick <= 20; tick++) {
-      rerender(
-        <Provider store={store}>
-          <Parent tick={tick} />
-        </Provider>,
-      );
-    }
-    expect(mockTreeRenderCount.value).toBe(baseline);
-    expect(sourceService.readSourceCatalog).not.toHaveBeenCalled();
-    expect(sourceService.readSourceDirectory).not.toHaveBeenCalled();
   });
 
   it("does not re-render the arborist tree for unrelated parent streaming updates", () => {

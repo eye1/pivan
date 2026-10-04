@@ -98,10 +98,6 @@ print(json.dumps(sys.argv[1:]))
         ready = self.root / "ready"
         sentinel = self.root / "pivan-local-ci-python.other-invocation"
         sentinel.mkdir()
-        sibling = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
-                                   start_new_session=True)
-        self.addCleanup(sibling.wait)
-        self.addCleanup(sibling.terminate)
         process = subprocess.Popen(
             ["/bin/bash", str(RUNNER), "--focused", "--", "python3", "-c",
              f"from pathlib import Path; import time; Path({str(ready)!r}).touch(); time.sleep(20)"],
@@ -117,7 +113,6 @@ print(json.dumps(sys.argv[1:]))
             self.assertRegex(stderr.decode(), r"stage=Focused command elapsed=\d+s outcome=interrupted status=143")
             self.assertRegex(stderr.decode(), r"total elapsed=\d+s outcome=interrupted status=143")
             self.assertEqual(list(self.root.glob("pivan-local-ci-*")), [sentinel])
-            self.assertIsNone(sibling.poll(), "interruption must not kill unrelated processes")
         finally:
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGKILL)
@@ -144,14 +139,13 @@ class TestPortableDiagnostics(unittest.TestCase):
         driver.write_text(fixtures.DRIVER + '''
 if name == "python3" and args[:2] == ["-m", "pytest"] and args[2:] != ["--version"]:
     args[2] = str(root / "test_slow.py")
-    args.extend(["-p", "scripts.python_pytest_tier"])
     sys.exit(subprocess.call([sys.executable, *args]) or 37)
 ''')
         for failing in (False, True):
             (self.root / "test_slow.py").write_text(
                 "import time\ndef test_slow_diagnostic():\n    time.sleep(0.2)\n"
                 + ("    assert False, 'real failure'\n" if failing else ""))
-            env = dict(self.env, PROFILE="harness", PIVAN_HARNESS_WORKERS="1", PIVAN_LOCAL_CI_STACK_SECONDS="0.05",
+            env = dict(self.env, PROFILE="harness", PIVAN_LOCAL_CI_STACK_SECONDS="0.05",
                        PYTEST_ADDOPTS="-o faulthandler_timeout=0 --tb=short")
             result = subprocess.run(["/bin/bash", "scripts/local-full-ci.sh"], cwd=self.repo,
                                     env=env, capture_output=True, text=True, timeout=20)
@@ -202,90 +196,6 @@ class TestStageTimings(unittest.TestCase):
         self.assertRegex(output, r"stage=npm dependencies elapsed=\d+s outcome=failed status=73")
         self.assertRegex(output, r"total elapsed=\d+s outcome=failed status=73")
         self.assertNotIn("━━━ Version consistency", output)
-
-
-class TestSmokeReadinessScenario(unittest.TestCase):
-    """Executable example, not an agent simulator or a new workflow executor.
-
-    The real shell dispatcher runs with existing controlled heavyweight tools;
-    the disposable smoke driver really fails, changes source, then passes.
-    Frontend final validation is portable. The full profile additionally requires
-    macOS Bash 3.2; elsewhere its refusal remains an asserted production guard.
-    """
-    executable = fixtures.TestLocalCiToolchain.executable
-    commands = fixtures.TestLocalCiToolchain.commands
-
-    def setUp(self):
-        fixtures.TestLocalCiToolchain.setUp(self)
-        # Native compiler checks are outside this controlled-tool fixture.
-        self.executable(self.bin / "uname", '#!/bin/sh\nprintf "Linux\\n"\n')
-
-    def invoke(self, *args):
-        result = subprocess.run(["/bin/bash", "scripts/local-full-ci.sh", *args],
-                                cwd=self.repo, env=self.env, text=True,
-                                capture_output=True, timeout=20)
-        self.assertEqual(list(self.root.glob("pivan-local-ci-*")), [])
-        return result
-
-    def assert_repair_order(self, profile):
-        counts = {}
-        for early in (False, True):
-            with self.subTest(early=early):
-                log = self.root / "commands.jsonl"
-                log.unlink(missing_ok=True)
-                driver = self.repo / "smoke driver.sh"
-                driver.write_text("exit 37\n")
-                self.env.update(PROFILE=profile, SCENARIO="")
-                if not early:
-                    full = self.invoke("--final")
-                    self.assertEqual(full.returncode, 0, full.stdout + full.stderr)
-                failed = self.invoke("--focused", "--", "/bin/bash", str(driver))
-                self.assertEqual(failed.returncode, 37)
-                self.assertIn("outcome=failed status=37", failed.stderr)
-                self.assertNotIn("profile passed", failed.stdout)
-                # Actual source repair invalidates any earlier final pass.
-                driver.write_text("exit 0\n")
-                final = self.invoke("--final")
-                self.assertEqual(final.returncode, 0, final.stdout + final.stderr)
-                self.assertIn(f"profile passed ({profile})", final.stdout)
-                smoke = self.invoke("--focused", "--", "/bin/bash", str(driver))
-                self.assertEqual(smoke.returncode, 0, smoke.stdout + smoke.stderr)
-                self.assertIn("not final pre-PR evidence", smoke.stdout)
-                counts[early] = sum(c["args"][:1] == ["scripts/local_full_ci_applicability.py"]
-                                    for c in self.commands())
-        self.assertEqual(counts, {False: 2, True: 1})
-
-    def test_early_repair_avoids_one_final_invocation_but_keeps_final_smoke(self):
-        # Both repair paths and their final gates run on Linux as well as macOS.
-        self.assert_repair_order("frontend")
-
-    def assert_unsupported_full_profile(self):
-        self.env.update(PROFILE="full", SCENARIO="")
-        result = self.invoke("--final")
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("stage=Bash 3.2 compatibility", result.stderr)
-        self.assertIn("outcome=failed status=1", result.stderr)
-        self.assertNotIn("profile passed", result.stdout)
-        self.assertNotIn("━━━ Rust clippy", result.stdout)
-        self.assertNotIn("━━━ Tauri app build", result.stdout)
-
-    def test_full_profile_repair_order_or_unsupported_shell_refusal(self):
-        if fixtures.BASH_32:
-            self.assert_repair_order("full")
-        else:
-            self.assert_unsupported_full_profile()
-
-    def test_portable_repair_paths_survive_an_unsupported_full_profile_shell(self):
-        # Deterministically reproduce the hosted version-probe result even on a
-        # macOS developer host. Only the disposable runner copy is changed; the
-        # actual equality guard must still reject the full profile.
-        runner = self.repo / "scripts/local-full-ci.sh"
-        script = runner.read_text()
-        probe = """/bin/bash -c 'printf %s "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"'"""
-        self.assertEqual(script.count(probe), 1)
-        runner.write_text(script.replace(probe, "printf 5.2"))
-        self.assert_repair_order("frontend")
-        self.assert_unsupported_full_profile()
 
 
 if __name__ == "__main__":

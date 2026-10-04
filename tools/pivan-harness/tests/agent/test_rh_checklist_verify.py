@@ -58,6 +58,20 @@ Test the verify script.
 """
 
 
+@pytest.mark.parametrize("has_kanban,declared,warns", [(False, False, False), (True, False, True), (True, True, False)])
+def test_lane_declaration_is_an_actionable_read_only_warning(tmp_path, has_kanban, declared, warns):
+    path = tmp_path / "checklist.md"
+    text = VALID + ("\n## Notes\nLane/state: QA / Working. Next action: Inspect smoke.\n" if declared else "")
+    path.write_text(text)
+    if has_kanban:
+        (tmp_path / "kanban.json").write_text('{"schemaVersion":3,"retained":"untouched"}\n')
+    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+    result = subprocess.run([sys.executable, str(VERIFY_SCRIPT), "verify", str(path)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert ("WARNING: Declare or reaffirm Lane/state:" in result.stderr) is warns
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
+
+
 def test_valid_checklist_passes():
     exit_code, stdout, stderr = _verify(VALID)
     assert exit_code == 0, f"stderr: {stderr}"

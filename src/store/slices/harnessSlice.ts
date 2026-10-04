@@ -22,7 +22,8 @@ interface PiRpcSessionContext {
 
 type PiRpcSessionContextInput = Omit<PiRpcSessionContext, "cockpitSessionId" | "rpcSessionId">;
 
-interface HarnessState {
+/** @public */
+export interface HarnessState {
   sessionStatuses: Record<number, AgentStatus>;
   sessionActivity: SessionActivityBySession;
   liveCockpitSessionId: number | null;

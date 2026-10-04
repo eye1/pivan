@@ -12,7 +12,6 @@ mod git_image;
 mod git_ops;
 mod harness_runtime;
 mod kanban_start;
-mod lifecycle_diagnostics;
 mod local_ci_history;
 mod managed_git_tools;
 mod managed_python;
@@ -83,11 +82,7 @@ fn start_workspace_runtime(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = lifecycle_diagnostics::configure(
-        tauri::Builder::default(),
-        pi_rpc_ops::pivan_app_support_root(),
-    );
-    if let Err(err) = builder
+    if let Err(err) = tauri::Builder::default()
         .register_uri_scheme_protocol(
             webview_origin::PIVAN_SCHEME,
             webview_origin::handle_pivan_asset,
@@ -137,7 +132,6 @@ pub fn run() {
             transport::create_workspace_scaffold,
             transport::clone_workspace,
             transport::run_prerequisite_checks,
-            transport::check_workspace_template_drift,
             transport::run_github_auth_setup_git,
             transport::run_pi_readiness_check,
             pi_auth_ops::pi_auth_list_providers,
@@ -150,7 +144,6 @@ pub fn run() {
             transport::source_browser,
             transport::source_worktree,
             transport::read_workspace_file,
-            transport::read_workspace_log_tail,
             transport::read_workspace_prompt_template,
             transport::list_epic_task_templates,
             transport::read_workspace_asset_data_url,
@@ -203,7 +196,6 @@ pub fn run() {
             transport::pi_rpc_list_sessions_snapshot,
             transport::pi_rpc_create_temp_image_attachment,
             transport::pi_rpc_delete_temp_image_attachment,
-            transport::pi_rpc_prepare_guided_images,
             transport::pi_rpc_send_input,
             transport::pi_rpc_send_answer,
             transport::pi_rpc_send_abort,
@@ -264,7 +256,6 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
 /// fallback), and dev bridge. Order is preserved exactly from the prior inline
 /// setup closure.
 fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    lifecycle_diagnostics::record("native_startup", None, None);
     #[cfg(not(debug_assertions))]
     if let Some(main_webview) = app.get_webview_window("main") {
         main_webview.navigate(tauri::Url::parse(webview_origin::PIVAN_ORIGIN)?)?;

@@ -1,9 +1,34 @@
 # Kanban frontend ownership and workflows
 
-T0995 separated execution coordination, presentation and native authority. That
-extraction changed only explicit Resume preservation of saved QA/review/deploy HITL
-gates, including stale displayed snapshots. Later versioned lifecycle/evidence
-changes are described in the T1076 section below.
+T0995 separated execution coordination, presentation and native authority, including
+preservation of saved QA/review/deploy HITL gates on explicit Resume.
+
+## T1131 restored-flow contract
+
+The tracked tree is restored from pre-T1045 commit
+`9b7dab05288c1bb819c70aba09e0dd95fd39e6f6`, with enumerated safety, declaration,
+release-history and test-tool exceptions. After checklist/Kanban bookkeeping,
+explicitly declare or reaffirm lane, state and next action using the historical
+transition helper or the existing fields. Same-run running updates preserve an
+explicit lane; checklist percentage is not phase authority. The checklist verifier
+warns when a Kanban task has no complete lane/state/next-action declaration.
+
+Fresh source tasks use schema1. Schema2/3 records are not executable by this
+restored runtime: readers show a metadata warning, strict writers and Resume refuse,
+and original bytes/unknown fields remain on disk. Ordinary file viewing/editing
+remains available, but must not downgrade metadata or bypass a refused action.
+Do not run these source helpers on a live newer-profile task, migrate records,
+replace a live worker, or treat source delivery as runtime/guidance adoption.
+Selected HITL gates, Stop/Pause, ownership, actual PR checks and destructive-action
+safeguards remain independent. Native ownership guards reject competing workers
+and Resume opens the exact saved transcript without a second session switch.
+
+The provider-free real-app regression is `python3 scripts/smoke_simple_kanban.py
+--scratch <fresh-task-scratch-child> --instance <name> --port <vite-port>
+--bridge-port <bridge-port>`. It uses only its marked disposable workspace, explicitly
+probes/selects the checkout's source harness, and stops its owned process group.
+Pi transport is synthetic; real GitHub delivery, installation and live data adoption
+are not certified by this fixture. Inspect the captured PNGs separately.
 
 ## Public routing
 
@@ -29,16 +54,16 @@ changes are described in the T1076 section below.
   These are outer modules, not falsely declared pure domain: they include Date/Intl,
   git/workspace DTO projections and workspace template IO. Former lib helpers retain
   their non-React/JSX restrictions. Prompt literals and legacy deadline handling remain.
-- `src/shared/kanban.ts`: one pure versioned v1/v2/v3 contract used by workspace, monitoring,
+- `src/shared/kanban.ts`: one pure schema-v1 contract used by workspace, monitoring,
   cockpit and Kanban. Consumers import it directly; dead root DTO re-exports are gone.
 - `src/services/taskReady.ts`, `taskStart.ts`, `taskSuccessor.ts`: typed native invoke
   mechanics remain platform-owned. Claim/verify/begin/finish payloads are unchanged.
 
 Named cross-feature public entrypoints, acyclic dependencies and exact compatibility
 edges are checked in `tooling/frontend-ownership.json`. No runtime mega-barrel is
-introduced. Prompt rendering stays within Kanban; the obsolete app compatibility
-aggregation is removed. Kanban uses public session-launch preference adapters and
-session-interaction fact actions.
+introduced. The existing prompt compatibility aggregation is app composition rather
+than a reverse session-launch → Kanban feature dependency. Kanban uses public session
+launch preference adapters and session interaction fact actions.
 
 Remaining exact outer edges are recorded per file: cockpit activation and harness
 facts (T0996), workspace refresh/service DTOs (T0997), git projections (T0999), and
@@ -48,124 +73,31 @@ Task-created/retention transport and lifetime remain in their existing locations
 this change does not rewrite receipt/recovery or retention protocols.
 
 T1019 exposes only the three Start gesture types through `domain/startIntent.ts` for
-app command composition. The mixed scheduler facade and workspace prompt builders
-are private to Kanban; obsolete synchronous builders and their alias-only module are removed. Eligibility modules
+app command composition. The mixed scheduler facade is private; its duplicate prompt
+builder alias is removed in favor of the existing template owner. Eligibility modules
 remain available within Kanban and to direct tests, not as unused foreign permissions.
 All real commands/views and native contracts remain unchanged. See [public contracts](frontend-public-contracts.md)
 for consumer rationale and repeated protocol/editor probes.
 
 ## Await and failure contract
 
-| Stage                                                                                              | Preserved outcome / authority                                                                                                                                |
-| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Native exclusion claim → fresh scan → eligibility                                                  | Refusal precedes file mutation and worker creation. UI refresh coalescing never substitutes for the transactional scan.                                      |
-| Guided/automatic verification                                                                      | Native claimed result and exact task identity remain required; automatic runs use saved gates and no overrides.                                              |
-| Optional metadata + required trace read → deterministic path + preflight template                  | Optional metadata read retains the existing missing/unreadable fallback. Other failures release only an acquired prelaunch claim.                            |
-| Metadata write → trace write → refresh → dispatcher template                                       | Partial writes remain partial; there is no invented rollback or atomicity.                                                                                   |
-| Successor begin → connecting → native launch                                                       | Revocation prevents launch. Once launch is attempted, errors are uncertain: retain the exclusion claim, never retry automatically.                           |
-| Numeric link write → refresh → name → model/thinking                                               | Link is durable before prompt acceptance; model/thinking fallback warnings remain nonfatal and precede the initial prompt.                                   |
-| Connected/registered facts → user landing → task activation → initial prompt/running facts → input | Original publication order remains. Only the outer user adapter translates landing; background reconciliation retains navigation.                            |
-| Latest metadata/trace read → running template/write → persistence assertion → refresh → release    | Startup is not reported complete without its existing persistence invariant. Release failure keeps the existing rejection behavior.                          |
-| Resume snapshot read → local path → interrupted prompt → launch/history → confirmed switch/name    | Missing local history fails before launching. Existing name is retained; legacy unnamed sessions persist Pi N.                                               |
-| Resume registration/activation → conditional minimal input → metadata/trace write                  | Assistant/question history suppresses auto-input. Otherwise exactly `resume work` follows confirmed switch. Saved gates are preserved (approved correction). |
+| Stage                                                                                              | Preserved outcome / authority                                                                                                                                 |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native exclusion claim → fresh scan → eligibility                                                  | Refusal precedes file mutation and worker creation. UI refresh coalescing never substitutes for the transactional scan.                                       |
+| Guided/automatic verification                                                                      | Native claimed result and exact task identity remain required; automatic runs use saved gates and no overrides.                                               |
+| Optional metadata + required trace read → deterministic path + preflight template                  | Optional metadata read retains the existing missing/unreadable fallback. Other failures release only an acquired prelaunch claim.                             |
+| Metadata write → trace write → refresh → dispatcher template                                       | Partial writes remain partial; there is no invented rollback or atomicity.                                                                                    |
+| Successor begin → connecting → native launch                                                       | Revocation prevents launch. Once launch is attempted, errors are uncertain: retain the exclusion claim, never retry automatically.                            |
+| Numeric link write → refresh → name → model/thinking                                               | Link is durable before prompt acceptance; model/thinking fallback warnings remain nonfatal and precede the initial prompt.                                    |
+| Connected/registered facts → user landing → task activation → initial prompt/running facts → input | Original publication order remains. Only the outer user adapter translates landing; background reconciliation retains navigation.                             |
+| Latest metadata/trace read → running template/write → persistence assertion → refresh → release    | Startup is not reported complete without its existing persistence invariant. Release failure keeps the existing rejection behavior.                           |
+| Resume strict saved-record read → local path → interrupted prompt → exact-file launch/history/name | Missing/unsupported metadata or missing local history fails before launching. Existing name is retained; legacy unnamed sessions persist Pi N.                |
+| Resume registration/activation → conditional minimal input → metadata/trace write                  | Assistant/question history suppresses auto-input. Otherwise exactly `resume work` follows exact-file launch. Saved gates are preserved (approved correction). |
 
 Fresh Start and explicit Resume are deliberately not a new transactional protocol.
 An interrupted native launch, partial filesystem write or stale cross-process edit
 still requires existing native recovery/operator evidence. Frontend fakes cannot
 prove disk atomicity, consent validity or a live provider outcome.
-
-## Explicit checklist phase checkpoints
-
-The [schema-v3 task-state contract](task-state.md) separates the explicit phase,
-work condition, declaration freshness, app connection and recorded worker outcome.
-Only first Start initializes phase; v3 Resume/settlement and CI observation preserve
-it. Generic physical facts preserve authoritative policy/gates and checkpoint
-explanations rather than replaying a stale card. Tuple/prose execution engines are
-removed; historical schemas remain readable without new execution authority.
-Checkpoints can declare blocked/backward/reaffirmed work but never clear underlying
-evidence/approval gates. Fresh compatible creation defaults to v3/journal2 after
-integrated native continuation, successor and source-delivery qualification.
-No live migration or installed-channel upgrade is implied.
-
-Use `task-state update` for exact item completion, next action and intended explicit
-phase/condition changes, without routine caller tokens/candidates or redundant
-phase/evidence. Omitted fields remain unchanged; safe exact-bound interrupted saves
-recover internally and real conflicts refuse. Guarded arbitrary edits retain
-`checklist update` or `task-state checkpoint`; [schema guidance](../tools/pivan-harness/references/checklist-schema.md#explicit-execution-checkpoints)
-owns rejected/stale broad updates and reviewed incomplete-pair recovery. Python
-`kanban_checkpoint_policy.py` owns declaration, not worker settlement or first-start
-timing. [Operator-gated continuation](task-continuation.md) requires original native
-consent; phase/condition and current evidence remain unchanged. [Script evidence](task-recovery.md)
-owns checks, and [shared delivery](task-delivery.md) owns publication/merge/close.
-Old native check/recovery and captured-contract execution adapters are removed.
-Historical projection remains readable and never treats percentages as authority.
-
-Explicit acknowledged Resume preserves the saved phase, condition, declaration
-freshness, evidence and selected gates while native ownership changes. Physical
-success/failure cannot rewrite phase or claim Done; durable close is separate from
-worker settlement and native acknowledgment. Native Start/Resume writes compare
-read content before replacement, so a newer checkpoint is a conflict, not an overwrite. Task-directory writer leases coordinate
-supported native and packaged writers, independently of retention admission;
-older/external edits are outside the guarantee. No new navigation, consent,
-worker-launch or finalization authority is added.
-
-## Local validation projection (T1076)
-
-Kanban and Cockpit share the local-evidence explanation: active repair can coexist
-with failed/incomplete checks, and final success can coexist with missing smoke.
-Worker-reported outcomes are not labeled native-executed. Recorded passes still
-need current-source and delivery verification. Generic metadata writes preserve
-the versioned journal; local check, continuation and repair refusals identify their
-operation rather than presenting a new Task start failure. No projection grants
-Start, Resume, merge or close, and genuine disconnected Resume retains saved gates.
-
-Live-session presentation uses the exact registered RPC's existing connection or
-connecting state, not whether it has emitted tool activity. Local error/idle state
-is not a disconnect. An explicit transport disconnect overrides old activity;
-legacy activity remains a fallback only when no transport observation exists.
-This prevents a repair-capable/no-activity worker from acquiring a spurious Resume
-badge. Connected tests exercise refusal before disconnect and saved-history Resume
-after actual disconnect facts, rather than treating missing activity as an exit.
-
-## Reading lanes, execution state and action restrictions
-
-Shared Kanban and Cockpit details expose **Why this lane?** beside the current
-lane. It separates the projected phase, recorded substate/execution state and
-permissions. Explicit `kanban.json` phases come from agent checkpoints or other
-supported writers; lifecycle settlement can override them. Checklist progress
-never advances a card, and not every task visits every lane.
-
-| Lane      | What the recorded phase means (not an entry gate)                                                                                                                     |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| QA        | Validation or smoke work; it is not proof that checks passed.                                                                                                         |
-| Review/PR | PR work **or** lifecycle routing for needs-operator, blocked, failed validation/CI and pending close evidence. A PR is not universally required to display this lane. |
-| Integrate | Integration work; the lane itself grants no merge, deploy or close permission.                                                                                        |
-
-Canonical terminal checklist status overrides stale operational lanes. Missing or
-contradictory metadata uses the existing conservative status projection, with its
-reason shown. A matching latest transition is labeled as reported evidence, not
-proof of an actor or permission. Missing history, stale handoff text and an
-explicit lane alone cannot establish who moved a card or why.
-
-**Action context** distinguishes a conditional prerequisite from a current
-restriction. A recorded PR-open/runner-merge-pending state without PR metadata
-needs task-linked PR evidence before PR-gate work. Other holds retain their own
-execution reason; the PR prerequisite is conditional and does not explain the
-hold's cause. Mixed repository records remain visible in PR/CI evidence.
-
-The dispatcher eligibility policy excludes Integrate from new dispatcher Start,
-including at A3. During an active run this is other-action context, not an order
-to stop the worker or start another. Autonomy policy and native admission are
-separate boundaries: A3 does not guarantee Start/Resume permission. Selected
-QA/review/deploy human gates, failed guardrails, blocked states and unknown safety
-reasons remain visible. Equivalent wording in different action/policy scopes is
-not deduplicated away. **Raw transitions and warnings** retains original policy
-messages with their sources, including contextually reworded restrictions.
-
-No current-action blocker identified is not an all-clear: conditional restrictions,
-native admission, saved gates and task/repo policy still apply. These read-only
-explanations do not change lane computation, Start/Resume controls, dispatch,
-merge/deploy/close permissions or persistence.
 
 ## Behavioral evidence
 
@@ -200,15 +132,8 @@ The Resume thunk freshly scans the task before applying this policy and rechecks
 live identity before native launch after asynchronous file lookup. This is frontend
 stale-action protection, not a new cross-process claim/transaction protocol. The
 existing exact-file continuation, retained name/history, prompt suppression and
-saved HITL gates remain authoritative. T1064 also preserves the saved execution
-stage and first run/start timing on explicit Resume, including interrupted and
-succeeded-but-unfinalized runs. Disk stage and policy win over stale card/scan
-projections; guardrails, pushback, PR/CI facts, costs and history remain intact.
-Obsolete stopped/completion substates become Running even when automatic input
-is suppressed; that label reports session lifecycle, not active model processing
-or gate resolution. No historical stage is reconstructed if settlement already
-overwrote it. Connected tests replace only external IO; disposable visual smoke
-separately verifies cold-mount availability and saved-stage presentation.
+saved HITL gates remain authoritative. Connected tests replace only external IO;
+disposable visual smoke separately verifies cold-mount availability.
 
 ## Semantic session compatibility (T1017)
 

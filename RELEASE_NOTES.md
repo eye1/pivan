@@ -21,7 +21,6 @@ Use this section for changes that have already been promoted into the published 
 
 ### Internal
 
-
 ## Published releases
 
 - [0.1.55 — 2026-10-04](release-notes/releases/0.1.55.md)

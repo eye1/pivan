@@ -7,7 +7,6 @@ import { PiReadFileReference } from "./PiReadFileReference";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { formatToolResultMeta, getToolDisplayInfo, isReadEquivalentTool } from "../../../shared/pi";
 import { PiToolOutput } from "./PiToolOutput";
-import { LiveLogText } from "./LiveLogText";
 import { StreamingToolCallCard } from "./StreamingToolCallCard";
 import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
 import { PiTextBody, type PiMarkdownLinkHandler } from "./PiMarkdown";
@@ -245,9 +244,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           </summary>
           <div className="pi-entry-body pi-tool-body">
             {entry.name === "bash" && toolDisplay.detail ? (
-              <pre className="pi-bash-command">
-                $ <LiveLogText text={toolDisplay.detail} />
-              </pre>
+              <pre className="pi-bash-command">$ {toolDisplay.detail}</pre>
             ) : (
               <pre className="pi-entry-pre">{JSON.stringify(entry.input, null, 2)}</pre>
             )}

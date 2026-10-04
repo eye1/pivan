@@ -146,8 +146,6 @@ impl Fixture {
             &lease,
             &mut PreparedSession {
                 command,
-                // /bin/cat is a transport fixture, not a compatible Pi runtime.
-                retention_scoped: false,
                 shell_context_path: self.workspace.join("unused-context"),
                 task_created_channel: None,
                 successor_channel: None,
@@ -197,7 +195,7 @@ fn native_start_commands_release_registry_before_channel_work_and_pin_wire_shape
             .unwrap();
     assert_eq!(
         pending,
-        json!([{"id":"a".repeat(64),"workspaceRoot":f.workspace,"rpcSessionId":"caller","kind":"start"}])
+        json!([{"id":"a".repeat(64),"workspaceRoot":f.workspace,"rpcSessionId":"caller"}])
     );
     f.claim();
     // The exact native channel lock spans fresh validation, persistence and spawn.
@@ -339,21 +337,6 @@ fn native_start_claim_precedes_successor_and_rechecks_fresh_consent_before_spawn
         assert_eq!(fs::read(f.target.join("checklist.md")).unwrap(), checklist);
         assert_eq!(fs::read(f.target.join("kanban.json")).unwrap(), metadata);
     }
-}
-
-#[test]
-fn disconnected_handle_invalidates_cloned_native_channel_observations() {
-    let _env = env_guard();
-    let f = Fixture::new();
-    let state = f.app.state::<RpcGlobalState>();
-    let observation = state.start_channel("caller").unwrap();
-    remove_session_handle(&state.0, "caller");
-    assert!(state.start_channel("caller").is_err());
-    assert!(observation
-        .lock()
-        .unwrap()
-        .operation(&f.workspace, "claim", Some(&"a".repeat(64)), None)
-        .is_err());
 }
 
 #[test]

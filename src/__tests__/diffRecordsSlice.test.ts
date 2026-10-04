@@ -114,31 +114,20 @@ describe("diffRecordsSlice", () => {
     expect(state.byId["pi:1:tool-1:/src/a.ts"]?.after).toBe("newer");
   });
 
-  it("evicts through every index while preserving shared paths and unrelated records", () => {
-    const kept = Array.from({ length: 1000 }, (_, index) => record({ id: `kept-${index}` }));
-    const state = reduce(
+  it("removes records from all indexes", () => {
+    let state = reduce(
       emptyState(),
       diffRecordsSlice.actions.diffRecordsUpserted([
-        record({ id: "other-session", sessionId: 2 }),
-        record({ id: "no-session", sessionId: undefined, source: "git-working-tree" }),
-        record({ id: "evicted-shared-path" }),
-        record({ id: "evicted-only-path", path: "/unique.ts" }),
-        ...kept,
+        record(),
+        record({ id: "pi:1:tool-2:/src/a.ts", toolCallId: "tool-2", createdTs: 1200 }),
       ]),
     );
-    expect(state.byId["evicted-shared-path"]).toBeUndefined();
-    expect(state.byId["evicted-only-path"]).toBeUndefined();
-    expect(state.byPath["/unique.ts"]).toBeUndefined();
-    expect(state.bySessionId[1]).toEqual(kept.map(({ id }) => id));
-    expect(state.bySessionId[2]).toEqual(["other-session"]);
-    expect(state.byPath["/src/a.ts"]).toEqual([
-      "other-session",
-      "no-session",
-      ...kept.map(({ id }) => id),
-    ]);
-    expect(state.order).toEqual(state.byPath["/src/a.ts"]);
-    expect(state.byId["other-session"]).toBeDefined();
-    expect(state.byId["no-session"]).toBeDefined();
+    state = reduce(state, diffRecordsSlice.actions.diffRecordRemoved("pi:1:tool-1:/src/a.ts"));
+
+    expect(state.byId["pi:1:tool-1:/src/a.ts"]).toBeUndefined();
+    expect(state.order).toEqual(["pi:1:tool-2:/src/a.ts"]);
+    expect(state.bySessionId[1]).toEqual(["pi:1:tool-2:/src/a.ts"]);
+    expect(state.byPath["/src/a.ts"]).toEqual(["pi:1:tool-2:/src/a.ts"]);
   });
 
   it("clears records for one session and preserves other sessions and non-session records", () => {
@@ -184,9 +173,10 @@ describe("diffRecordsSlice", () => {
     expect(state.order).toHaveLength(1000);
   }, 15000);
 
-  it("clearing an absent session leaves every record and index intact", () => {
+  it("clears all records and indexes", () => {
     const seeded = reduce(emptyState(), diffRecordUpserted(record()));
-    const state = reduce(seeded, diffRecordsSlice.actions.diffRecordsClearedForSession(99));
-    expect(state).toEqual(seeded);
+    const state = reduce(seeded, diffRecordsSlice.actions.diffRecordsCleared());
+
+    expect(state).toEqual(emptyState());
   });
 });

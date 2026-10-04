@@ -94,21 +94,6 @@ fn native_selection_cache_tracks_managed_repair_and_shared_source_replacement() 
 
 #[cfg(test)]
 #[test]
-fn missing_selected_python_fails_without_ambient_fallback() {
-    let _env = env_guard();
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().canonicalize().unwrap();
-    let _home = HomeGuard::set(&root);
-    let _selected = EnvVarGuard::set("PIVAN_HARNESS_PYTHON", root.join("missing-python"));
-    let _path = EnvVarGuard::set("PATH", "/usr/bin:/bin");
-
-    let error = select("git").unwrap_err();
-    assert!(error.contains("Selected Pivan-managed Python"), "{error}");
-    assert!(error.contains("repair Install Pivan.pkg"), "{error}");
-}
-
-#[cfg(test)]
-#[test]
 fn native_gh_child_git_and_shell_context_use_the_same_adapter_without_reordering_node() {
     let _env = env_guard();
     let temporary = tempfile::tempdir().unwrap();

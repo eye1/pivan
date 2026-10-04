@@ -1,5 +1,5 @@
 import type { KanbanTask as TaskSummary } from "../domain/runContract";
-import type { KanbanMetadata } from "../../../shared/kanban";
+import type { KanbanLane, KanbanMetadata } from "../../../shared/kanban";
 import {
   parseImplementationTimestamp,
   resolveLegacyImplementationStart,
@@ -14,10 +14,15 @@ import {
   KANBAN_SCHEDULER_RUN_STATES,
   type BuildKanbanSchedulerFilesInput,
   type BuiltKanbanSchedulerFiles,
-  type KanbanSchedulerUpdateRequest,
+  type EffectiveSchedulerRequest,
 } from "../domain/schedulerTypes";
 import type { KanbanStartHitlGates } from "../domain/startIntent";
-import { normalizeKanbanStartHitlGates, normalizeSingleLine } from "./kanbanSchedulerPolicy";
+import {
+  effectiveSchedulerRequest,
+  normalizeKanbanStartHitlGates,
+  normalizeLabel,
+  normalizeSingleLine,
+} from "./kanbanSchedulerPolicy";
 import {
   emptyIntakeKanbanMetadata,
   emptyKanbanMetadata,
@@ -129,14 +134,48 @@ export function updateKanbanPlanningSessionCostContent({
   return stringifyKanbanMetadata(metadata);
 }
 
+function succeededTerminalHandoffSignal(request: EffectiveSchedulerRequest) {
+  return [
+    request.evidence,
+    request.lastOutcome,
+    request.nextAction,
+    request.resumePrompt,
+    request.traceSummary,
+  ]
+    .map((value) => normalizeSingleLine(value))
+    .filter(Boolean)
+    .join("\n");
+}
+
+function hasPrUrlOrNoPrRationale(signal: string) {
+  return (
+    /https:\/\/github\.com\/\S+\/pull\/\d+\b/.test(signal) ||
+    /\bPR:\s*N\/A\s*[—-]\s*\S/.test(signal)
+  );
+}
+
+function assertSucceededTerminalHandoffPrEvidence(request: EffectiveSchedulerRequest) {
+  if (request.runState !== "succeeded") return;
+  const signal = succeededTerminalHandoffSignal(request);
+  if (hasPrUrlOrNoPrRationale(signal)) return;
+  throw new Error(
+    "Succeeded Kanban terminal handoff evidence must include a GitHub PR URL or `PR: N/A — <reason>`.",
+  );
+}
+
 export function assertKanbanFinalizationState(kanbanContent: string) {
   const metadata = parseKanbanJsonContent(kanbanContent);
-  if (!metadata) {
+  if (!metadata) throw new Error("Scheduler Kanban content must match schemaVersion 1.");
+  if (metadata.scheduler?.runState !== "succeeded") return;
+
+  const lane = metadata.currentLane;
+  const substate = metadata.substate;
+  const normalizedSubstate = normalizeLabel(substate ?? "");
+  if (lane !== "Review/PR" || normalizedSubstate !== "done evidence pending") {
     throw new Error(
-      "Scheduler metadata requires supported schema/evidence/freshness (versions 1, 2, 3).",
+      `Succeeded scheduler handoffs must re-read as Current lane: Review/PR and Substate: Done evidence pending until pivan-harness task-finalize owns Done/Complete; got lane=${lane ?? "missing"}, substate=${substate ?? "missing"}.`,
     );
   }
-  // Worker settlement is physical reporting, never task-delivery permission.
 }
 
 export function assertKanbanImplementationStartPersisted(content: string, expectedContent: string) {
@@ -163,7 +202,7 @@ function baseKanbanMetadata(task: TaskSummary, timestamp: string): KanbanMetadat
     autonomyLevel: "A3",
     lastUpdated: toKanbanTimestamp(timestamp),
     currentLane: "Coding",
-    substate: "Working",
+    substate: "Ready",
     returnCount: 0,
     targetReturnLane: null,
     repositories: [],
@@ -209,7 +248,7 @@ function appendTraceCheckpoint(existingTraceContent: string, timestamp: string, 
   return `${trimmed}\n\n${checkpoint}`;
 }
 
-function traceSummaryWithExecutionModel(request: KanbanSchedulerUpdateRequest) {
+function traceSummaryWithExecutionModel(request: EffectiveSchedulerRequest) {
   const summary = normalizeSingleLine(request.traceSummary);
   const executionModel = normalizeSingleLine(request.executionModel);
   if (!executionModel || /execution model:/i.test(summary)) return summary;
@@ -229,56 +268,34 @@ function applyPolicyExceptionFields(metadata: KanbanMetadata, task: TaskSummary)
   metadata.timeBudget = null;
 }
 
-function schedulerRequestFlags(metadata: KanbanMetadata, request: KanbanSchedulerUpdateRequest) {
-  const newLaunch =
-    Boolean(request.implementationStartedAt) || metadata.scheduler?.runId !== request.runId;
-  return {
-    pauseRequested:
-      request.pauseRequested ?? (newLaunch ? null : (metadata.scheduler?.pauseRequested ?? null)),
-    stopRequested:
-      request.stopRequested ?? (newLaunch ? null : (metadata.scheduler?.stopRequested ?? null)),
-  };
+function laneForRunState(runState: string): KanbanLane {
+  if (["queued", "preflight", "starting", "running", "handoff-writing"].includes(runState)) {
+    return "Coding";
+  }
+  if (runState === "succeeded") return "Review/PR";
+  if (["blocked", "needs-operator", "failed", "timeout", "cancelled"].includes(runState)) {
+    return "Review/PR";
+  }
+  return "Coding";
 }
 
-function isExplicitLaunch(
-  request: KanbanSchedulerUpdateRequest,
-  intent: BuildKanbanSchedulerFilesInput["intent"],
-) {
-  return (
-    intent !== "resume" &&
-    request.runState === "running" &&
-    Boolean(request.implementationStartedAt)
-  );
-}
-
-/** Only first explicit Start initializes phase; observations never choose a lane. */
-function applyWorkerPhaseFacts(
-  metadata: KanbanMetadata,
-  request: KanbanSchedulerUpdateRequest,
-  intent: BuildKanbanSchedulerFilesInput["intent"],
-) {
-  const initializePhase =
-    metadata.schemaVersion === 3 &&
-    isExplicitLaunch(request, intent) &&
-    metadata.phaseDeclaredAt === null;
-  if (initializePhase && request.implementationStartedAt) {
-    metadata.transitions.push({
-      at: toKanbanTimestamp(request.implementationStartedAt),
-      phase: "implementation",
-      fromLane: metadata.currentLane,
-      toLane: "Coding",
-      reason: "One-click implementation session started",
-    });
+function substateForRunState(request: EffectiveSchedulerRequest) {
+  if (request.terminalSubstate) return request.terminalSubstate;
+  if (
+    ["queued", "preflight", "starting", "running", "handoff-writing"].includes(request.runState)
+  ) {
+    return "Running";
   }
-  if (initializePhase && request.implementationStartedAt) {
-    metadata.currentLane = "Coding";
-    metadata.substate = "Working";
-    metadata.phaseDeclaredAt = toKanbanTimestamp(request.implementationStartedAt);
+  if (["blocked"].includes(request.runState)) return "Blocked";
+  if (request.runState === "failed") return "Validation failed";
+  if (["needs-operator", "timeout", "cancelled"].includes(request.runState)) {
+    return "Needs operator";
   }
+  if (request.runState === "succeeded") return "Done evidence pending";
+  return "Ready";
 }
 
 export function buildKanbanSchedulerFiles({
-  intent,
   task,
   existingKanbanContent,
   existingTraceContent,
@@ -294,9 +311,7 @@ export function buildKanbanSchedulerFiles({
   if (!normalizeSingleLine(request.resumePrompt)) throw new Error("Resume prompt is required.");
   if (!normalizeSingleLine(request.traceSummary)) throw new Error("Trace summary is required.");
 
-  const metadata = ensureKanbanMetadata(task, existingKanbanContent, timestamp);
-  // Physical outcomes are verbatim. Historical metadata is not silently upgraded.
-  const effectiveRequest = request;
+  const effectiveRequest = effectiveSchedulerRequest(request);
   if (
     effectiveRequest.implementationStartedAt !== undefined &&
     effectiveRequest.runState === "running" &&
@@ -304,18 +319,14 @@ export function buildKanbanSchedulerFiles({
   ) {
     throw new Error("Implementation-start invariant requires a valid timestamp with timezone.");
   }
-  const previousStarted = metadata.scheduler?.started;
-  const explicitLaunch = isExplicitLaunch(effectiveRequest, intent);
-  // V3 observations cannot replay stale worker policy or overwrite checkpoint
-  // explanations. Only a real explicit Start supplies launch policy.
-  if (explicitLaunch) {
-    metadata.modeType = "Dispatcher-managed";
-    metadata.autonomyLevel = "A3";
-    metadata.ownerSession = null;
-    metadata.hitlGates = normalizedHitlGates(effectiveRequest.hitlGates ?? metadata.hitlGates);
-    if (intent !== "resume") applyPolicyExceptionFields(metadata, task);
-  }
+  assertSucceededTerminalHandoffPrEvidence(effectiveRequest);
+  const metadata = ensureKanbanMetadata(task, existingKanbanContent, timestamp);
+  metadata.modeType = "Dispatcher-managed";
+  metadata.autonomyLevel = "A3";
+  metadata.ownerSession = null;
   metadata.lastUpdated = toKanbanTimestamp(timestamp);
+  metadata.hitlGates = normalizedHitlGates(effectiveRequest.hitlGates);
+  applyPolicyExceptionFields(metadata, task);
   if (effectiveRequest.implementationStartedAt && effectiveRequest.runState === "running") {
     const first =
       metadata.implementationStartedAt ??
@@ -334,7 +345,27 @@ export function buildKanbanSchedulerFiles({
     }
     metadata.implementationStartedAt = first;
   }
-  applyWorkerPhaseFacts(metadata, effectiveRequest, intent);
+  // Only the explicit launch fact establishes entry. Generic running/resume
+  // updates and default Coding metadata are not implementation-start evidence.
+  if (
+    effectiveRequest.implementationStartedAt &&
+    effectiveRequest.runState === "running" &&
+    (metadata.scheduler?.runState !== "running" ||
+      metadata.scheduler?.runId !== effectiveRequest.runId)
+  ) {
+    metadata.transitions.push({
+      at: toKanbanTimestamp(effectiveRequest.implementationStartedAt),
+      phase: "implementation",
+      fromLane: metadata.currentLane,
+      toLane: "Coding",
+      reason: "One-click implementation session started",
+    });
+  }
+  const reaffirmPhase =
+    effectiveRequest.runState === "running" &&
+    metadata.scheduler?.runId === effectiveRequest.runId &&
+    !effectiveRequest.implementationStartedAt &&
+    metadata.currentLane !== "Intake";
   metadata.scheduler = {
     ...(metadata.scheduler ?? baseKanbanMetadata(task, timestamp).scheduler!),
     runState: effectiveRequest.runState,
@@ -348,18 +379,21 @@ export function buildKanbanSchedulerFiles({
     piSessionPath: effectiveRequest.piSessionPath ?? metadata.scheduler?.piSessionPath ?? null,
     continuationOf: effectiveRequest.continuationOf ?? metadata.scheduler?.continuationOf ?? null,
     executionModel: normalizeSingleLine(effectiveRequest.executionModel) || null,
-    started: previousStarted ?? toKanbanTimestamp(timestamp),
+    started: toKanbanTimestamp(timestamp),
     lastHeartbeat: toKanbanTimestamp(effectiveRequest.lastHeartbeat ?? timestamp),
-    ...schedulerRequestFlags(metadata, effectiveRequest),
+    pauseRequested: effectiveRequest.pauseRequested || null,
+    stopRequested: effectiveRequest.stopRequested || null,
     stopReason: normalizeSingleLine(effectiveRequest.stopReason) || null,
     lastOutcome: effectiveRequest.lastOutcome ?? null,
   };
-  if (explicitLaunch) {
-    metadata.handoffNextAction = effectiveRequest.nextAction;
-    metadata.handoffResumePrompt = effectiveRequest.resumePrompt;
-    metadata.handoffEvidence =
-      effectiveRequest.evidence || `Scheduler run ${effectiveRequest.runId}`;
+  // Resume/heartbeat reaffirms the saved declaration; running is not a lane move.
+  if (!reaffirmPhase) {
+    metadata.currentLane = laneForRunState(effectiveRequest.runState);
+    metadata.substate = substateForRunState(effectiveRequest);
   }
+  metadata.handoffNextAction = effectiveRequest.nextAction;
+  metadata.handoffResumePrompt = effectiveRequest.resumePrompt;
+  metadata.handoffEvidence = effectiveRequest.evidence || `Scheduler run ${effectiveRequest.runId}`;
 
   if (["needs-operator", "failed", "timeout", "blocked"].includes(effectiveRequest.runState)) {
     const evidence = effectiveRequest.evidence || `Scheduler run ${effectiveRequest.runId}`;
@@ -371,7 +405,7 @@ export function buildKanbanSchedulerFiles({
       repro: "Review the linked Pi RPC session and trace checkpoint.",
       evidence,
       returnCriteria:
-        "Inspect the recorded worker outcome and underlying gate for this task; phase recording needs no recovery ceremony. Actual Stop/Resume and explicit operator continuation remain native operations. Never start a duplicate worker.",
+        "Operator resolves the blocker and explicitly starts another dispatcher run or transitions the card.",
     };
   }
 
@@ -386,7 +420,7 @@ export function buildKanbanSchedulerFiles({
     traceContent: appendTraceCheckpoint(
       existingTraceContent,
       timestamp,
-      traceSummaryWithExecutionModel(effectiveRequest),
+      `${traceSummaryWithExecutionModel(effectiveRequest)} Lane/state: ${metadata.currentLane} / ${metadata.substate}. Next action: ${metadata.handoffNextAction}`,
     ),
   };
 }

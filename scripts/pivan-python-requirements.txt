@@ -5,5 +5,3 @@ iniconfig==2.3.0
 packaging==25.0
 pluggy==1.6.0
 Pygments==2.19.2
-pytest-xdist==3.8.0
-execnet==2.1.2

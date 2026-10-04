@@ -28,7 +28,6 @@ import { resolveTabMarkdownMode } from "../features/editor/domain/tabView";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
 import { TabEditorPane } from "../features/editor/ui/TabEditorPane";
-import { LiveLogPane } from "../features/editor/ui/LiveLogPane";
 import { KanbanVelocityDialog } from "../features/kanban/ui/KanbanVelocityDialog";
 import { AboutDialog } from "../features/preferences/ui/AboutDialog";
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
@@ -404,16 +403,11 @@ export function EditorArea() {
             onRemoteCiRepair={(task, request) => {
               void piSessionLaunchActions.startRemoteCiRepair(task, request);
             }}
-            onProposedTaskApproval={(task) => {
-              piSessionLaunchActions.startProposedTaskApproval(task);
-            }}
             onFilterToolbarStateChange={kanban.onFilterToolbarStateChange}
           />
         ) : activeTab ? (
           <div key={activeTab.id} className="tab-panel-inner is-active">
-            {activeTab.kind === "live-log" ? (
-              <LiveLogPane tab={activeTab} />
-            ) : activeTab.kind === "agent-diff" ? (
+            {activeTab.kind === "agent-diff" ? (
               <AgentDiffViewer
                 tab={activeTab}
                 isActive

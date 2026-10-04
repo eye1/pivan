@@ -283,20 +283,9 @@ describe("fileWatcherListener pending git sync tracking", () => {
       .filter((action) => action.type === gitSyncPathsMarked.type);
     expect(pendingActions).toHaveLength(1);
     expect(pendingActions[0]).toEqual(gitSyncPathsMarked(paths));
-    // Cleanup is a separate admitted operation, coalesced by its own scheduler.
-    // The burst must not amplify either cleanup or pending-path publication.
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(1);
-    expect(
-      dispatch.mock.calls
-        .map(([action]) => action)
-        .filter((action) => action.type?.startsWith("git/")),
-    ).toEqual([
-      {
-        type: "git/runHarnessCleanup",
-        payload: { reasonPath: paths[0], request: autoSyncFixture("/ws").value },
-      },
-      gitSyncPathsMarked(paths),
-    ]);
+    expect(dispatch.mock.calls.some(([action]) => action.type === "git/gitSyncPathMarked")).toBe(
+      false,
+    );
     stop();
   });
 

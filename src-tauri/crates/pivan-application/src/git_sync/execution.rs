@@ -63,8 +63,6 @@ pub trait GitMutation {
     fn abort_rebase(&self, root: &Path) -> Result<(), String>;
     fn skip_rebase(&self, root: &Path) -> Result<(), String>;
     fn commit_index(&self, root: &Path, message: &str) -> Result<(), String>;
-    /// Native owner holds task writer leases and commits only the admitted paths.
-    fn commit_snapshot(&self, root: &Path, paths: &[String], message: &str) -> Result<(), String>;
     fn head_revision(&self, root: &Path) -> Result<String, String>;
     fn main_revision(&self, root: &Path) -> Result<String, String>;
     fn local_ahead_paths(&self, root: &Path) -> Result<String, String>;
@@ -501,8 +499,11 @@ pub fn commit_selected_workspace_paths(
         return Ok(0);
     }
 
-    let message = effects.sync_commit_message(repo_root, "pi session changes");
-    effects.commit_snapshot(repo_root, selected_paths, &message)?;
+    effects.git_add_paths(repo_root, selected_paths)?;
+    if effects.has_staged_changes(repo_root)? {
+        let message = effects.sync_commit_message(repo_root, "pi session changes");
+        effects.commit_index(repo_root, &message)?;
+    }
     Ok(selected_paths.len())
 }
 
@@ -588,8 +589,13 @@ pub fn sync_operational_state_paths_from_primary_main(
         return Ok(operational_already_matches_message(alignment_message));
     }
 
+    effects.git_add_paths(repo_root, &selected_paths)?;
+    if !effects.has_staged_changes(repo_root)? {
+        return Ok(operational_already_matches_message(alignment_message));
+    }
+
     let commit_message = effects.sync_commit_message(repo_root, reason);
-    effects.commit_snapshot(repo_root, &selected_paths, &commit_message)?;
+    effects.commit_index(repo_root, &commit_message)?;
 
     let unpushed = effects.unpushed_commit_count(repo_root)?;
     let resolution = push_with_rebase_retry(effects, repo_root)

@@ -3,45 +3,6 @@ mod contract {
     use super::super::*;
     use std::os::unix::fs::{symlink, PermissionsExt};
 
-    #[test]
-    fn record_budgets_bound_actual_reads_and_publication() {
-        let root = tempfile::tempdir().unwrap();
-        for limit in [BINDING_LIMIT, REQUEST_LIMIT, METADATA_LIMIT] {
-            let path = root.path().join("record.json");
-            for size in [limit - 1, limit, limit + 1] {
-                fs::write(&path, vec![b' '; size as usize]).unwrap();
-                assert_eq!(record_bytes(&path, limit, "test").is_ok(), size <= limit);
-                // A reader can grow after the stat check; actual reads still reject the sentinel.
-                assert_eq!(
-                    bounded_bytes(
-                        std::io::Cursor::new(vec![b' '; size as usize]),
-                        limit,
-                        "test"
-                    )
-                    .is_ok(),
-                    size <= limit
-                );
-            }
-            fs::remove_file(&path).unwrap();
-            assert!(
-                write_record(&path, &json!("é".repeat(limit as usize)), limit, "test").is_err()
-            );
-            assert!(!path.exists());
-            let small = json!({"ok":true});
-            write_record(&path, &small, limit, "test").unwrap();
-            assert_eq!(
-                serde_json::from_slice::<Value>(&record_bytes(&path, limit, "test").unwrap())
-                    .unwrap(),
-                small
-            );
-            let link = root.path().join("link");
-            symlink(&path, &link).unwrap();
-            assert!(record_bytes(&link, limit, "test").is_err());
-            fs::remove_file(link).unwrap();
-            assert!(record_bytes(root.path(), limit, "test").is_err());
-        }
-    }
-
     struct Fixture {
         _root: tempfile::TempDir,
         workspace: PathBuf,
@@ -106,22 +67,9 @@ mod contract {
             }
         }
         fn complete(&self) {
-            self.complete_with_schema(json!(3));
-        }
-        fn complete_with_schema(&self, schema_version: Value) {
             write(&self.channel.join("request.json"), &self.binding).unwrap();
             write(&self.channel.join("completion.json"), &self.binding).unwrap();
-            write(&Path::new(&self.a).join("kanban.json"), &json!({"schemaVersion":schema_version,"currentLane":"Done","substate":"Complete","scheduler":{"runId":"run-1","piSession":"rpc-1 cockpit:1","piSessionPath":"/session/first.jsonl","runState":"running"}})).unwrap();
-            if schema_version == 3 {
-                // Explicit close-record fixture, not a portable native grant.
-                write(
-                    &Path::new(&self.a).join("closure.json"),
-                    &json!({"version":1,
-                    "taskIdentity":directory_identity(Path::new(&self.a)).unwrap(),
-                    "operationId":"a".repeat(64),"closure":"closed"}),
-                )
-                .unwrap();
-            }
+            write(&Path::new(&self.a).join("kanban.json"), &json!({"currentLane":"Done","substate":"Complete","scheduler":{"runId":"run-1","piSession":"rpc-1 cockpit:1","piSessionPath":"/session/first.jsonl","runState":"succeeded"}})).unwrap();
         }
         fn release(&self) {
             self.complete();
@@ -175,20 +123,6 @@ mod contract {
         assert_eq!(f.op("claim")["status"], "already-consumed");
     }
     #[test]
-    fn historical_succeeded_predecessor_never_releases_a_new_successor() {
-        for schema in [1, 2] {
-            let f = Fixture::new();
-            f.complete_with_schema(json!(schema));
-            let path = Path::new(&f.a).join("kanban.json");
-            let mut metadata: Value = read(&path).unwrap();
-            metadata["scheduler"]["runState"] = json!("succeeded");
-            write(&path, &metadata).unwrap();
-            assert!(settle(&f.channel, Some("rpc-1"), false).is_err());
-            assert_eq!(f.op("pending"), json!([]));
-        }
-    }
-
-    #[test]
     fn revoke_and_stop_fail_closed_even_after_claim() {
         let f = Fixture::new();
         f.release();
@@ -203,7 +137,7 @@ mod contract {
     }
     #[test]
     fn partial_tail_wrong_run_and_replaced_task_are_not_completion() {
-        for case in ["lock", "run", "replacement", "pause", "unsupported-schema"] {
+        for case in ["lock", "run", "replacement", "pause"] {
             let f = Fixture::new();
             f.complete();
             match case {
@@ -215,15 +149,11 @@ mod contract {
                 _ => {
                     let path = Path::new(&f.a).join("kanban.json");
                     let mut metadata: Value = read(&path).unwrap();
-                    if case == "unsupported-schema" {
-                        metadata["schemaVersion"] = json!(4);
+                    metadata["scheduler"][if case == "run" {
+                        "runId"
                     } else {
-                        metadata["scheduler"][if case == "run" {
-                            "runId"
-                        } else {
-                            "pauseRequested"
-                        }] = json!("changed");
-                    }
+                        "pauseRequested"
+                    }] = json!("changed");
                     write(&path, &metadata).unwrap();
                 }
             }

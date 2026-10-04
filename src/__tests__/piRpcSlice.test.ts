@@ -32,8 +32,10 @@ import {
   clearError,
   sessionRemoved,
 } from "../features/session-interaction/state/piRpcSlice";
-import type { PiRpcSessionState } from "../features/session-interaction/state/piRpcSlice";
-type PiRpcState = ReturnType<typeof piRpcSlice.reducer>;
+import type {
+  PiRpcState,
+  PiRpcSessionState,
+} from "../features/session-interaction/state/piRpcSlice";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -64,7 +66,7 @@ function reduce(
   state: PiRpcState,
   action: ReturnType<(typeof piRpcSlice.actions)[keyof typeof piRpcSlice.actions]>,
 ): PiRpcState {
-  return piRpcSlice.reducer(state, action);
+  return piRpcSlice.reducer(state, action) as PiRpcState;
 }
 
 // ---------------------------------------------------------------------------
@@ -387,7 +389,7 @@ describe("piRpcSlice — toolUseStarted", () => {
     dateNow.mockRestore();
   });
 
-  it("replaces only the matching stream and preserves parallel call observations", () => {
+  it("removes all streaming entries across tool IDs", () => {
     let state = withSession({ s1: { ...emptySession(), isRunning: true } });
     state = reduce(state, toolCallUpdate({ sessionId: "s1", id: "t1", name: "bash", input: "{}" }));
     state = reduce(
@@ -398,10 +400,10 @@ describe("piRpcSlice — toolUseStarted", () => {
       state,
       toolUseStarted({ sessionId: "s1", id: "t2", name: "write", input: { path: "/f.txt" } }),
     );
+    // All streaming entries removed, only the tool-use remains
     const log = state.sessions["s1"].activityLog;
-    expect(log).toHaveLength(2);
-    expect(log[0]).toMatchObject({ type: "tool-call-streaming", id: "t1" });
-    expect(log[1]).toMatchObject({ type: "tool-use", id: "t2" });
+    expect(log).toHaveLength(1);
+    expect(log[0].type).toBe("tool-use");
   });
 
   it("ignores when session is not running (abort during streaming)", () => {

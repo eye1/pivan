@@ -28,12 +28,10 @@ export function EditorKanbanBoard({
   hideBoard,
   onFilterToolbarStateChange,
   onRemoteCiRepair,
-  onProposedTaskApproval,
 }: {
   hideBoard: () => void;
   onFilterToolbarStateChange: (state: KanbanFilterToolbarState | null) => void;
   onRemoteCiRepair: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
-  onProposedTaskApproval: (task: TaskSummary) => void;
 }) {
   const dispatch = useAppDispatch();
   const workspace = useAppSelector((state) => state.workspace.summary);
@@ -79,7 +77,6 @@ export function EditorKanbanBoard({
       liveCockpitSessionIds={liveCockpitSessionIds}
       ciMonitorRecordsByTaskPath={ciMonitorRecordsByTaskPath}
       onRemoteCiRepair={onRemoteCiRepair}
-      onProposedTaskApproval={onProposedTaskApproval}
       onFilterToolbarStateChange={onFilterToolbarStateChange}
     />
   );

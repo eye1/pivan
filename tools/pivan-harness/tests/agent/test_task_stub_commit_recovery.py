@@ -11,7 +11,6 @@ import unittest
 from unittest import mock
 
 from test_rh_create_task_stub import HARNESS_ROOT, FakeClock, git, init_repo_with_remote, load_stub_module
-from scripts.python_unittest_tier import qualification
 
 
 class TestCommitAcquisitionTrace(unittest.TestCase):
@@ -348,14 +347,7 @@ def cli_commit_fixture(root: Path, mode: str):
 
 class TestSupportedCLICommitRecovery(unittest.TestCase):
     def test_publication_receipt_and_cleanup_boundaries(self):
-        self.check_modes(("transient", "hook", "concurrent", "ambiguous"))
-
-    @qualification
-    def test_persistent_publication_exhaustion(self):
-        self.check_modes(("persistent",))
-
-    def check_modes(self, modes):
-        for mode in modes:
+        for mode in ("transient", "persistent", "hook", "concurrent", "ambiguous"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory(prefix="CLI commit spaces ") as name:
                 ws, result, evidence = cli_commit_fixture(Path(name), mode)
                 self.assertEqual((ws / "unrelated-untracked").read_text(), "preserve untracked\n")

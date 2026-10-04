@@ -1,8 +1,8 @@
 //! Git-sync policy inputs and outcomes. These are observations, not mutation permits.
 mod paths;
 pub use paths::{
-    epic_index_conflict_slug, epic_status_path_slug, is_lifecycle_record_path,
-    is_operational_state_path, local_ahead_path, LocalAheadPath,
+    epic_index_conflict_slug, epic_status_path_slug, is_operational_state_path, local_ahead_path,
+    LocalAheadPath,
 };
 
 #[derive(Clone, Debug)]

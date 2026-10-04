@@ -97,43 +97,48 @@ describe("selectionSelectors — validating (T0056 B2)", () => {
   });
 
   it("selectBrowsedTaskPath returns null when stale", () => {
-    const store = createTestStore({
-      selection: {
-        epicId: "E0001",
-        taskPath: null,
-        browsedPath: "/ws/epics/E0001-test-epic/T0999-ghost",
-      },
-    });
+    const store = createTestStore();
     store.dispatch(workspaceLoaded(WS));
-    expect(selectBrowsedTaskPath(store.getState())).toBeNull();
+    store.dispatch({
+      type: "selection/taskBrowsed",
+      payload: "/ws/epics/E0001-test-epic/T0999-ghost",
+    });
+
+    expect(selectBrowsedTaskPath(store.getState() as RootState)).toBeNull();
   });
 
   it("selectHighlightedTaskPath falls back to selected when browsed is stale", () => {
-    const store = createTestStore({
-      selection: {
-        epicId: "E0001",
-        taskPath: "/ws/epics/E0001-test-epic/T0001-test-task",
-        browsedPath: "/ws/epics/E0001-test-epic/T0999-ghost",
-      },
-    });
+    const store = createTestStore();
     store.dispatch(workspaceLoaded(WS));
-    expect(selectBrowsedTaskPath(store.getState())).toBeNull();
-    expect(selectHighlightedTaskPath(store.getState())).toBe(
+    store.dispatch({
+      type: "selection/taskOpened",
+      payload: { epicId: "E0001", taskPath: "/ws/epics/E0001-test-epic/T0001-test-task" },
+    });
+    store.dispatch({
+      type: "selection/taskBrowsed",
+      payload: "/ws/epics/E0001-test-epic/T0999-ghost",
+    });
+
+    // Browsed is stale → null; falls back to selected task path
+    expect(selectHighlightedTaskPath(store.getState() as RootState)).toBe(
       "/ws/epics/E0001-test-epic/T0001-test-task",
     );
   });
 
-  it("selectHighlightedTaskPath prefers valid browsed state over a stale selection", () => {
-    const store = createTestStore({
-      selection: {
-        epicId: "E0001",
-        taskPath: "/ws/epics/E0001-test-epic/T0999-ghost",
-        browsedPath: "/ws/epics/E0001-test-epic/T0001-test-task",
-      },
-    });
+  it("selectHighlightedTaskPath returns browsed when valid", () => {
+    const store = createTestStore();
     store.dispatch(workspaceLoaded(WS));
-    expect(selectSelectedTaskPath(store.getState())).toBeNull();
-    expect(selectHighlightedTaskPath(store.getState())).toBe(
+    store.dispatch({
+      type: "selection/taskOpened",
+      payload: { epicId: "E0001", taskPath: "/ws/epics/E0001-test-epic/T0001-test-task" },
+    });
+    // Browsing the same valid task
+    store.dispatch({
+      type: "selection/taskBrowsed",
+      payload: "/ws/epics/E0001-test-epic/T0001-test-task",
+    });
+
+    expect(selectHighlightedTaskPath(store.getState() as RootState)).toBe(
       "/ws/epics/E0001-test-epic/T0001-test-task",
     );
   });

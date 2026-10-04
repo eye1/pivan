@@ -8,9 +8,6 @@ import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
 import type { AboutInfo, RuntimeToolDiagnostic } from "../services/about";
 import { captureStartupDiagnostics } from "../features/onboarding/diagnostics";
-import { useWorkspaceDriftCheck } from "../features/preferences/hooks/useWorkspaceDriftCheck";
-import { WorkspaceDriftBanner } from "../features/preferences/ui/WorkspaceDriftBanner";
-import type { PrerequisiteCheckResult } from "../shared/onboarding";
 
 const {
   mockCleanupStalePiRpcChildren,
@@ -19,7 +16,6 @@ const {
   mockGetMemorySnapshot,
   mockOpenWorkspacePath,
   mockRestartApp,
-  mockCheckWorkspaceDrift,
 } = vi.hoisted(() => ({
   mockCleanupStalePiRpcChildren: vi.fn(),
   mockGetAboutInfo: vi.fn(),
@@ -27,7 +23,6 @@ const {
   mockGetMemorySnapshot: vi.fn(),
   mockOpenWorkspacePath: vi.fn(),
   mockRestartApp: vi.fn(),
-  mockCheckWorkspaceDrift: vi.fn(),
 }));
 
 vi.mock("../services/about", () => ({
@@ -42,7 +37,6 @@ vi.mock("../services/about", () => ({
 }));
 
 vi.mock("../services/workspace", () => ({
-  checkWorkspaceTemplateDrift: mockCheckWorkspaceDrift,
   cleanupStalePiRpcChildren: mockCleanupStalePiRpcChildren,
   getMemorySnapshot: mockGetMemorySnapshot,
   openWorkspacePathInDefaultApp: mockOpenWorkspacePath,
@@ -244,112 +238,7 @@ beforeEach(() => {
   installClipboardMock();
 });
 
-function DriftLifetime() {
-  useWorkspaceDriftCheck();
-  return <WorkspaceDriftBanner />;
-}
-
 describe("AboutDialog", () => {
-  it("keeps saved-root banner, mounted Settings/About and copied diagnostics current through recheck and failure", async () => {
-    const warning: PrerequisiteCheckResult = {
-      id: "workspace-template",
-      title: "Workspace template drift",
-      severity: "warning",
-      status: "warning",
-      explanation: "Current required files differ",
-      outputSummary: "changed: AGENTS.md",
-      command: null,
-      remediationCommand: "Review scaffold files",
-      docsUrl: null,
-      retryable: true,
-    };
-    captureStartupDiagnostics({
-      ready: true,
-      checking: false,
-      blockers: [],
-      warnings: [
-        { ...warning, source: "prerequisite", explanation: "Obsolete template warning" },
-        {
-          ...warning,
-          source: "prerequisite",
-          id: "git-ssh",
-          title: "Historical SSH warning",
-          explanation: "Historical SSH diagnostic",
-          outputSummary: null,
-        },
-      ],
-    });
-    mockCheckWorkspaceDrift
-      .mockReset()
-      .mockResolvedValueOnce(warning)
-      .mockResolvedValueOnce({
-        ...warning,
-        status: "passed",
-        explanation: "Required files match",
-        outputSummary: "extras informational",
-      })
-      .mockRejectedValueOnce(new Error("Read-only check unavailable"));
-    const store = createTestStore();
-    store.dispatch(workspaceLoaded({ root: "/saved-root", epics: [], repos: [] }));
-    const view = renderWithProviders(
-      <>
-        <DriftLifetime />
-        <AppSettingsModal onClose={() => {}} />
-        <AboutDialog onClose={() => {}} />
-      </>,
-      { store },
-    );
-    await screen.findByText("Current required files differ");
-    const settings = screen.getByRole("dialog", { name: "App Settings" });
-    expect(
-      within(settings).queryByRole("region", { name: "Current workspace template" }),
-    ).toBeNull();
-    expect(within(settings).queryByRole("button", { name: "Recheck" })).toBeNull();
-    expect(screen.getAllByRole("region", { name: "Current workspace template" })).toHaveLength(1);
-    expect(screen.getByRole("status", { name: "Workspace template warning" })).toBeTruthy();
-    expect(screen.queryByText("Obsolete template warning")).toBeNull();
-    expect(screen.getByText("Historical SSH warning")).toBeTruthy();
-    expect(mockCheckWorkspaceDrift).toHaveBeenCalledExactlyOnceWith("/saved-root");
-    fireEvent.click(screen.getByRole("button", { name: "Recheck" }));
-    await screen.findByText("Template-owned files match");
-    const template = screen.getByRole("region", { name: "Current workspace template" });
-    expect(within(template).queryByText("Required files match")).toBeNull();
-    expect(within(template).queryByText("extras informational")).toBeNull();
-    expect(within(template).queryByText("/saved-root")).toBeNull();
-    expect(within(template).getByRole("status")).toHaveTextContent("Template-owned files match");
-    expect(screen.queryByRole("status", { name: "Workspace template warning" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
-    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
-    let copied = String(vi.mocked(navigator.clipboard.writeText).mock.lastCall?.[0]);
-    expect(copied).toContain("Current workspace template: Template-owned files match");
-    expect(copied).toContain("Selected root: /saved-root");
-    expect(copied).toContain(`Checked at: ${store.getState().workspaceDrift.checkedAt}`);
-    expect(copied).toContain("Required files match");
-    expect(copied).toContain("extras informational");
-    expect(copied).toContain("Guidance: Review scaffold files");
-    expect(copied).toContain("Historical SSH diagnostic");
-    expect(copied).not.toContain("Obsolete template warning");
-    expect(copied).not.toContain("changed: AGENTS.md");
-    view.rerender(<DriftLifetime />);
-    view.rerender(
-      <>
-        <DriftLifetime />
-        <AboutDialog onClose={() => {}} />
-      </>,
-    );
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBeEnabled(),
-    );
-    expect(screen.getByText("Template-owned files match")).toBeTruthy();
-    expect(mockCheckWorkspaceDrift).toHaveBeenCalledTimes(2);
-    fireEvent.click(screen.getByRole("button", { name: "Recheck" }));
-    await waitFor(() => expect(screen.getByText("Workspace template check failed")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
-    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(2));
-    copied = String(vi.mocked(navigator.clipboard.writeText).mock.lastCall?.[0]);
-    expect(copied).toContain("Read-only check unavailable");
-    expect(copied).not.toContain("Template-owned files match");
-  });
   it("preserves the connected settings → remount → export → cancel journey", async () => {
     localStorage.clear();
     localStorage.setItem("pivan.unrelated", "keep");
@@ -441,7 +330,7 @@ describe("AboutDialog", () => {
     expect(screen.queryByText("System Pi")).toBeNull();
     expect(screen.queryByText("npm role")).toBeNull();
     expect(screen.queryByText(/npm is not required at runtime/)).toBeNull();
-    expect(screen.getAllByText("/ws").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("/ws")).toBeTruthy();
     expect(screen.getByText("/application support/repositories/pivan")).toBeTruthy();
     expect(screen.getByText("macos/aarch64 · pid 1234")).toBeTruthy();
   });
@@ -518,15 +407,15 @@ describe("AboutDialog", () => {
     expect(appCssSource).toMatch(/\.about-diagnostics \{[\s\S]*max-height: 88px;/);
   });
 
-  it("preserves unrelated historical startup warning details in diagnostics and copied summary", async () => {
+  it("shows persisted startup warning details in diagnostics and copied summary", async () => {
     captureStartupDiagnostics({
       ready: true,
       checking: false,
       blockers: [],
       warnings: [
         {
-          id: "harness-validation",
-          title: "Harness validation warning",
+          id: "workspace-template",
+          title: "Workspace template drift",
           explanation: "Template-owned harness files differ from the app scaffold.",
           source: "prerequisite",
           status: "warning",
@@ -542,7 +431,7 @@ describe("AboutDialog", () => {
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
     expect(screen.getByText("Startup warnings captured")).toBeTruthy();
-    expect(screen.getByText("Harness validation warning")).toBeTruthy();
+    expect(screen.getByText("Workspace template drift")).toBeTruthy();
     expect(screen.getByText("warning")).toBeTruthy();
     expect(screen.getAllByText(/changed: AGENTS\.md/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/ignored as informational/).length).toBeGreaterThanOrEqual(1);
@@ -557,7 +446,7 @@ describe("AboutDialog", () => {
     expect(copied).toContain("Node:");
     expect(copied).not.toContain("System Pi:");
     expect(copied).not.toContain("npm role:");
-    expect(copied).toContain("Startup warning: Harness validation warning [warning]");
+    expect(copied).toContain("Startup warning: Workspace template drift [warning]");
     expect(copied).toContain("ignored as informational");
     expect(screen.getByText("Copied diagnostics")).toBeTruthy();
   });
@@ -794,10 +683,10 @@ describe("AboutDialog", () => {
     });
     fireEvent.click(button);
     fireEvent.click(screen.getByRole("button", { name: "Restart Pivan" }));
-    expect(screen.getByText("Checking reclaim safety…")).toHaveAttribute("role", "status");
+    expect(screen.getByRole("status").textContent).toBe("Checking reclaim safety…");
     expect(button.disabled).toBe(true);
     await act(async () => resolve(MEMORY_SNAPSHOT));
-    expect(screen.getByText(/1 displayed Pi tab/)).toHaveAttribute("role", "status");
+    expect(screen.getByRole("status").textContent).toContain("1 displayed Pi tab");
     expect(button.disabled).toBe(false);
     expect(mockRestartApp).not.toHaveBeenCalled();
   });

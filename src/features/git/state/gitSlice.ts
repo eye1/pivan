@@ -7,7 +7,8 @@ import { workspaceLoaded, summaryRefreshed } from "../../workspace/state/workspa
 import type { GitSyncDiagnostic } from "../../../shared/git";
 import { workspaceAutoSyncRequested } from "../../../store/slices/uiPrefsSlice";
 
-interface GitState {
+/** @public Redux slice state — public API contract */
+export interface GitState {
   inventory: GitStatusInventory;
   workspaceRoot: string | null;
   workspaceGeneration: number;
@@ -232,6 +233,11 @@ export const gitSlice = createSlice({
     /** Set diff notice manually. */
     gitDiffNoticeSet(state, action: PayloadAction<string | null>) {
       state.diffNotice = action.payload;
+    },
+
+    /** File watcher observed a workspace path that may need native git sync. */
+    gitSyncPathMarked(state, action: PayloadAction<string>) {
+      markGitSyncPaths(state, [action.payload]);
     },
 
     /** File watcher observed multiple workspace paths that may need native git sync. */

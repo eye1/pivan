@@ -68,15 +68,6 @@ function WorktreeRemovalModal() {
         </button>
         {!removed ? (
           <button
-            className="secondary-button compact-button"
-            disabled={request.busy}
-            onClick={() => void dispatch(worktreeRemoval("inspect"))}
-          >
-            Recheck
-          </button>
-        ) : null}
-        {!removed ? (
-          <button
             className="secondary-button compact-button danger-button"
             disabled={request.busy || !!request.error || request.result?.state !== "eligible"}
             onClick={() => void dispatch(worktreeRemoval("remove"))}

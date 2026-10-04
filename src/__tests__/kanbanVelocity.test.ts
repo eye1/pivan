@@ -375,88 +375,9 @@ describe("deriveKanbanVelocity", () => {
 
     expect(model.buckets).toHaveLength(12);
     expect(model.buckets[model.buckets.length - 1]?.key).toBe("2026-01-05");
-    expect(model.period).toMatchObject({ startKey: "2025-10-20", endKey: "2026-01-11" });
     expect(model.buckets.find((bucket) => bucket.key === "2025-12-29")?.total).toBe(2);
     expect(model.buckets.find((bucket) => bucket.key === "2026-01-05")?.total).toBe(1);
     expect(model.grandTotal).toBe(3);
-  });
-
-  it("scopes current and older daily and weekly periods to full non-overlapping windows", () => {
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        makeEpicSummary({
-          id: "E0007",
-          tasks: [
-            makeTaskSummary({
-              id: "T-current-daily",
-              statusText: "✅ Done",
-              completedAt: "2026-07-21T10:00:00",
-              kanban: makeMetadata({ implementationStartedAt: "2026-07-20T10:00:00Z" }),
-            }),
-            makeTaskSummary({
-              id: "T-previous-daily",
-              statusText: "✅ Done",
-              completedAt: "2026-06-21T10:00:00",
-              kanban: makeMetadata({ implementationStartedAt: "2026-06-20T10:00:00Z" }),
-            }),
-            makeTaskSummary({
-              id: "T-previous-daily-excluded",
-              statusText: "✅ Done",
-              completedAt: "2026-06-20T10:00:00",
-              kanban: makeMetadata({ implementationStartedAt: "not-a-date" }),
-            }),
-            makeTaskSummary({
-              id: "T-two-daily-windows-back",
-              statusText: "✅ Done",
-              completedAt: "2026-05-22T10:00:00",
-              kanban: makeMetadata({ implementationStartedAt: "2026-05-21T10:00:00Z" }),
-            }),
-            makeTaskSummary({
-              id: "T-previous-weekly",
-              statusText: "✅ Done",
-              completedAt: "2026-04-28T10:00:00",
-              kanban: makeMetadata({ implementationStartedAt: "2026-04-27T10:00:00Z" }),
-            }),
-            makeTaskSummary({
-              id: "T-previous-weekly-excluded",
-              statusText: "✅ Done",
-              completedAt: "2026-04-29T10:00:00",
-              kanban: makeMetadata({ implementationStartedAt: "2026-04-29" }),
-            }),
-            makeTaskSummary({
-              id: "T-two-weekly-windows-back",
-              statusText: "✅ Done",
-              completedAt: "2026-02-03T10:00:00",
-              kanban: makeMetadata({ implementationStartedAt: "2026-02-02T10:00:00Z" }),
-            }),
-          ],
-        }),
-      ],
-    });
-
-    const dailyCurrent = deriveKanbanVelocity(workspace, "daily", new Date(2026, 6, 21, 12, 0));
-    const dailyPrevious = deriveKanbanVelocity(workspace, "daily", new Date(2026, 5, 21, 12, 0));
-    const dailyOlder = deriveKanbanVelocity(workspace, "daily", new Date(2026, 4, 22, 12, 0));
-    const weeklyCurrent = deriveKanbanVelocity(workspace, "weekly", new Date(2026, 6, 21, 12, 0));
-    const weeklyPrevious = deriveKanbanVelocity(workspace, "weekly", new Date(2026, 4, 3, 23, 59));
-    const weeklyOlder = deriveKanbanVelocity(workspace, "weekly", new Date(2026, 1, 3, 12, 0));
-
-    expect(dailyCurrent.period).toMatchObject({ startKey: "2026-06-22", endKey: "2026-07-21" });
-    expect(dailyCurrent.grandTotal).toBe(1);
-    expect(dailyPrevious.period).toMatchObject({ startKey: "2026-05-23", endKey: "2026-06-21" });
-    expect(dailyPrevious.grandTotal).toBe(2);
-    expect(dailyPrevious.executionTime).toMatchObject({ includedCount: 1, excludedCount: 1 });
-    expect(dailyOlder.period).toMatchObject({ startKey: "2026-04-23", endKey: "2026-05-22" });
-    expect(dailyOlder.grandTotal).toBe(3);
-    expect(dailyOlder.executionTime).toMatchObject({ includedCount: 2, excludedCount: 1 });
-
-    expect(weeklyCurrent.period).toMatchObject({ startKey: "2026-05-04", endKey: "2026-07-26" });
-    expect(weeklyCurrent.grandTotal).toBe(4);
-    expect(weeklyPrevious.period).toMatchObject({ startKey: "2026-02-09", endKey: "2026-05-03" });
-    expect(weeklyPrevious.grandTotal).toBe(2);
-    expect(weeklyPrevious.executionTime).toMatchObject({ includedCount: 1, excludedCount: 1 });
-    expect(weeklyOlder.period).toMatchObject({ startKey: "2025-11-17", endKey: "2026-02-08" });
-    expect(weeklyOlder.grandTotal).toBe(1);
   });
 
   it("uses calendar arithmetic around DST-adjacent days without duplicate keys", () => {

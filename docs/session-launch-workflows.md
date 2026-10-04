@@ -41,36 +41,6 @@ projection and shell-facing UI/hooks remain public for actual consumers. The
 [public contract inventory](frontend-public-contracts.md) records every retained
 consumer class; no facade or new provider lifetime is introduced.
 
-## Create task screenshots (T1061)
-
-Rough idea accepts clipboard PNG/JPEG/GIF/WebP, up to eight images and 50 MiB each,
-with text or image-only clarification. Native text paste remains enabled, including
-mixed clipboard data. Pending/error entries block Proceed until prepared or removed.
-The local draft resource owner cancels late preparation on removal, mode/workspace
-change or unmount; previews never enter Redux. The shared browser/native preparation
-adapter is `services/piImageAttachments.ts`, consumed by both Create and chat.
-
-After native startup, `pi_rpc_prepare_guided_images` makes separately validated,
-generated-name copies owned by the live session handle. Composer cleanup cannot
-remove them. The captured template is loaded once, then workspace rendering appends
-image-only context and a JSON source manifest with a mandatory retention
-contract; no custom-template placeholder or saved-consent migration is needed.
-Prompt facts and the initial RPC image payload refer to the session copies.
-Pre-send image setup failures close only the new session. An uncertain send keeps
-its existing registration and files, exposes an inspection action and disables
-another dialog launch rather than retrying blindly.
-
-Retention is creator-executed, not inferred from transport success: exclusive copies
-into each relevant ticket's own `content/`, read-back size/SHA-256 checks, relative
-packet links and trace evidence precede finalized creation/handoff. The prompt makes
-missing sources, write failures or broken links readiness blockers. This adds no
-publication/Start authority and is not a native enforcement of model compliance.
-Session close/EOF cleans only generated temp copies; durable task inputs remain.
-Temporary sources are not promised after restart, so the UI asks operators to keep
-the creator open until retention is confirmed. Native tests exercise actual staged
-bytes, rejected foreign/symlink inputs and independent fixture-creator copies after
-cleanup; provider understanding requires live vision evidence, not those tests.
-
 ## Behavior matrix
 
 | Flow                              | Preserved sequencing and outcome                                                                                                                                                                                        |
@@ -149,6 +119,4 @@ Remaining exact outer edges are attributed to successor responsibilities:
 The inventory uses T1003 for retained outer composition edges and T0993 for provider
 presentation edges; inward code has no legacy exceptions. Transport services remain
 in place for current external consumers. No backend/harness implementation changed.
-See [feature boundaries](frontend-feature-boundaries.md), [session event workflows](session-event-workflows.md),
-and [UI lifetime/native ownership](session-lifecycle-diagnostics.md) for pre-spawn
-Resume admission, best-effort background policy and bounded reset diagnostics.
+See [feature boundaries](frontend-feature-boundaries.md) and [session event workflows](session-event-workflows.md).

@@ -924,16 +924,7 @@
   border-radius: 12px;
 }
 
-.kanban-velocity-controls-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.kanban-velocity-controls,
-.kanban-velocity-period-controls {
+.kanban-velocity-controls {
   display: inline-flex;
   align-self: flex-start;
   padding: 3px;
@@ -942,8 +933,7 @@
   background: var(--bg-surface-soft);
 }
 
-.kanban-velocity-controls button,
-.kanban-velocity-period-controls button {
+.kanban-velocity-controls button {
   border: 0;
   border-radius: 999px;
   padding: 5px 14px;
@@ -957,17 +947,6 @@
   color: var(--text-heading);
   background: var(--bg-surface-2);
   box-shadow: 0 1px 4px rgb(15 23 42 / 16%);
-}
-
-.kanban-velocity-period-controls button:not(:disabled):hover,
-.kanban-velocity-period-controls button:not(:disabled):focus-visible {
-  color: var(--text-heading);
-  background: var(--bg-surface-2);
-}
-
-.kanban-velocity-period-controls button:disabled {
-  cursor: not-allowed;
-  opacity: 0.48;
 }
 
 .kanban-velocity-summary {
@@ -987,7 +966,6 @@
   color: var(--text-soft);
 }
 
-.kanban-velocity-summary-period,
 .kanban-velocity-summary-execution-time {
   color: var(--text-heading);
   font-weight: 700;

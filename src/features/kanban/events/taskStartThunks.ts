@@ -6,7 +6,7 @@ import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 import { startKanbanSchedulerDispatcher } from "../state/kanbanThunks";
 import type { RootState } from "../../../store/store";
 
-/** Native owns start/continuation. Script checks never enter this launch lane. */
+/** App-owned reconciliation; the caller stays active and navigation never changes. */
 export const reconcileTaskStarts = createAsyncThunk<void, { workspaceRoot: string }>(
   "kanban/reconcileTaskStarts",
   async ({ workspaceRoot }, { dispatch, getState }) => {
@@ -16,19 +16,6 @@ export const reconcileTaskStarts = createAsyncThunk<void, { workspaceRoot: strin
         (getState() as RootState).workspace.summary?.root !== workspaceRoot
       )
         continue;
-      if (request.kind && !["start", "continue"].includes(request.kind)) {
-        dispatch(
-          notificationPush({
-            id: `task-start-${request.id}`,
-            type: "warning",
-            message:
-              "Historical check/recovery request is read-only; no native claim or launch was attempted.",
-          }),
-        );
-        continue;
-      }
-      const operationLabel =
-        request.kind === "continue" ? "Same-worker continuation" : "Task start";
       const claim = { sessionId: request.rpcSessionId, requestId: request.id };
       let result = await taskStartOperation(claim, "claim");
       if (result.status === "already-consumed" || result.status === "applied") continue;
@@ -70,7 +57,7 @@ export const reconcileTaskStarts = createAsyncThunk<void, { workspaceRoot: strin
           notificationPush({
             id: `task-start-${request.id}`,
             type: "warning",
-            message: `${operationLabel} ${result.status}. ${result.message ?? "Inspect retained request/target session evidence; never blindly retry."}`,
+            message: `Task start ${result.status}. ${result.message ?? "Inspect retained request/target session evidence; never blindly retry."}`,
           }),
         );
     }

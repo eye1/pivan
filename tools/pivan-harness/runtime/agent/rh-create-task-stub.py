@@ -198,19 +198,12 @@ def safe_commit_acquisition_trace(text: str, result: CommandResult) -> bool:
         return False
 
 
-def git_path(args: list[str]) -> str:
-    output = run(args).stdout.strip().splitlines()
-    if not output:
-        raise CommitSafetyError("git path probe returned no path")
-    return output[-1]
-
-
 class CommitInputs:
     """Conservative snapshots; refusal preserves all evidence, never reconciles by reset."""
 
     def __init__(self, paths: list[str]):
         self.paths = paths
-        self.index = Path(git_path(["git", "rev-parse", "--path-format=absolute", "--git-path", "index"]))
+        self.index = Path(run(["git", "rev-parse", "--path-format=absolute", "--git-path", "index"]).stdout.strip())
         self.original = self.snapshot()
 
     def snapshot(self):

@@ -44,15 +44,6 @@ UI, workflow and transport contracts remain covered. This is the operator-approv
 frontend correction accompanying the behavior-preserving Rust auth extraction;
 it does not change native prompt matching or credential semantics.
 
-## Historical hosted-CI recovery sessions
-
-T1110 removes the schema1-only automatic hosted-recovery grant/Resume engine.
-Retained stop/episode/revocation artifacts are readable history, not permission
-to resume or recreate a worker. Current work uses ordinary native Start/Resume,
-genuine operator continuation and independently approved successors; current
-ownership and startup exclusion still apply. Informational notification readiness
-below grants none of those actions. See [hosted CI history](hosted-ci-recovery.md).
-
 ## Remote CI notification readiness (T1041)
 
 In the exact implementation session, `/ci-notifications-ready` explicitly asserts
@@ -74,15 +65,6 @@ or run automatic repairs. Rejected/uncertain deliveries are retained rather than
 blindly retried. See [monitoring workflows](monitoring-workflows.md#remote-failure-notifications-t1041)
 for persistence, failure handling and evidence limits. The existing explicit repair
 button and ordinary Resume suppression remain unchanged.
-
-## Literal live-log navigation
-
-[Live tmp log tabs](live-tmp-logs.md) render eligible literal references across Bash
-commands and ordinary output, including pending/streaming and hydrated entries.
-Explicit activation crosses only the editor public command boundary. No path probing,
-shell evaluation, automatic navigation or transcript mutation is introduced; callers
-without app workspace context stay plain text. Existing specialized previews and
-Session output-tail identities/line anchors are unchanged.
 
 ## Ownership invariants
 
@@ -128,9 +110,8 @@ settlement authority. This reduces the reasoning boundary, not runtime cost.
   hydrate; preserves original errors. Caller/reducer retains loading/release settlement.
 - `state/`: original session slice and selectors, moved without state/schema changes.
 - `adapters/piAuth.ts`: unchanged native names/payloads; inward types in `domain/authTypes`.
-  Clipboard/native image preparation is shared with Create task through platform-owned
-  `services/piImageAttachments.ts` (T1061), not a private feature import or pure policy.
-  Chat retains its existing send-attempt ownership and cleanup.
+  `adapters/piImageAttachments.ts` remains effectful clipboard/native preparation, not
+  mislabeled pure policy.
 - `shared/piActivity.ts`, `piRpcActivityLog.ts`, `pi.ts`, `piModel.ts`,
   `piSessionStatus.ts`, `pendingToolElapsed.ts`: actual event/launch/cockpit/interaction
   shared contracts. Pure type-only consumers no longer import the Redux slice.

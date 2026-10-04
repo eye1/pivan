@@ -198,12 +198,12 @@ describe("tabsSlice — markdown modes and content updates", () => {
     expect(state.markdownModeByPath["/code.ts"]).toBeUndefined();
   });
 
-  it("preserves the source default and cleans per-tab mode on close", () => {
+  it("updates global markdown mode and cleans per-tab mode on close", () => {
     let state = tabsSlice.reducer(
       undefined,
       tabOpened(makeTab({ id: "project:/notes.md", path: "/notes.md", isMarkdown: true })),
     );
-    expect(state.globalMarkdownMode).toBe("source");
+    state = tabsSlice.reducer(state, tabsSlice.actions.globalMarkdownModeChanged("source"));
     state = tabsSlice.reducer(
       state,
       tabMarkdownModeChanged({ tabId: "project:/notes.md", mode: "preview" }),

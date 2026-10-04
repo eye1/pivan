@@ -203,42 +203,6 @@ else:
         with self.assertRaises(ProcessLookupError): os.kill(receipt['appPid'], 0)
         self.assertTrue((run / 'about.json').is_file())
 
-    def test_native_git_sync_is_explicit_and_never_inherited(self):
-        self.env['VITE_PIVAN_DEV_NATIVE_GIT_SYNC'] = '1'
-        default = self.start(instance='defaultsync')
-        self.assertEqual(default.returncode, 0, default.stderr)
-        default_env = json.loads((self.scratch / 'defaultsync/child-env.json').read_text())
-        self.assertNotIn('VITE_PIVAN_DEV_NATIVE_GIT_SYNC', default_env)
-        self.env['VITE_PIVAN_DEV_NATIVE_GIT_SYNC'] = '0'
-        opted = self.start(instance='optedsync', extra=('--native-git-sync',))
-        self.assertEqual(opted.returncode, 0, opted.stderr)
-        opted_env = json.loads((self.scratch / 'optedsync/child-env.json').read_text())
-        self.assertEqual(opted_env['VITE_PIVAN_DEV_NATIVE_GIT_SYNC'], '1')
-        self.assertEqual(opted_env['PIVAN_WORKSPACE_ROOT'], str(self.fixture))
-        self.assertEqual(self.selection.read_text(), '{"workspaceRoot":"/sentinel/operator"}')
-
-    def test_rpc_fixture_is_explicit_exact_source_owned_and_still_isolated(self):
-        driver = self.repo / 'tools/pivan-harness/tests/fixtures/task_evidence_rpc_driver.py'
-        driver.parent.mkdir(parents=True)
-        driver.write_text('# fixture transport placeholder; fake app does not launch Pi\n')
-        selected = self.fixture.parent / 'bin/pi'
-        selected.parent.mkdir()
-        selected.symlink_to(driver)
-        (self.fixture / 'AGENTS.md').write_text('# Disposable script-evidence smoke\n')
-        result = self.start(extra=('--rpc-fixture', 'task-evidence'))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        env = json.loads((self.scratch / 'one/child-env.json').read_text())
-        self.assertEqual(env['PIVAN_PI_RPC_SOURCE'], 'system')
-        self.assertEqual(env['PIVAN_HARNESS_RUNTIME_ROOT'], str(self.repo / 'tools/pivan-harness/runtime'))
-        self.assertNotIn('OPENAI_API_KEY', env)
-        self.assertNotIn('PIVAN_TASK_PATH', env)
-        selected.unlink()
-        selected.symlink_to(self.repo / 'bin/node')
-        rejected = self.start(instance='foreign', extra=('--rpc-fixture', 'task-evidence'))
-        self.assertNotEqual(rejected.returncode, 0)
-        self.assertIn('exact source-owned', rejected.stderr)
-        self.assertFalse((self.scratch / 'foreign/receipt.json').exists())
-
     def test_two_instances_stop_independently_and_reject_reuse(self):
         self.source_package()
         first = self.start('one', extra=('--source-harness',))
@@ -453,6 +417,25 @@ else:
             cli.symlink_to(external)
             with self.assertRaisesRegex(ValueError, 'package invalid'):
                 launcher.source_harness_probe(self.env)
+
+    def test_rpc_fixture_requires_explicit_source_and_marked_workspace(self):
+        self.source_package()
+        driver = self.repo / 'tools/pivan-harness/tests/fixtures/simple_kanban_rpc_driver.py'
+        driver.parent.mkdir(parents=True)
+        driver.write_text('# fixed source fixture\n')
+        for index, (source, marked) in enumerate(((False, True), (True, False), (True, True))):
+            (self.fixture / 'AGENTS.md').write_text('# Disposable simple Kanban rollback smoke\n' if marked else '# Not authorized\n')
+            flags = ('--rpc-fixture', 'simple-kanban') + (('--source-harness',) if source else ())
+            result = self.start(instance=f'fixture{index}', extra=flags)
+            if source and marked:
+                self.assertEqual(result.returncode, 0, result.stderr)
+                env = json.loads((self.scratch / f'fixture{index}/child-env.json').read_text())
+                self.assertEqual(env['PIVAN_PI_RPC_SOURCE'], 'system')
+                self.assertTrue((self.scratch / f'fixture{index}/bin/pi').is_file())
+            else:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('requires its disposable fixture', result.stderr)
+                self.assertFalse((self.scratch / f'fixture{index}').exists())
 
     def test_actual_source_package_capabilities_probe(self):
         selection = launcher.source_harness_probe({'PATH': os.defpath})

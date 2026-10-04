@@ -80,7 +80,7 @@ const LEVEL_INFO: Record<
 };
 
 export const KANBAN_COMPACT_SAFETY_GATES =
-  "ordinary checked merge-triggered CI/CD follows selected HITL gates and task/repo policy; no manual deploy/release/production mutation or fleet rollout outside explicit task scope, protected-branch bypasses/direct pushes, failed-guardrail bypasses, or lifecycle Done without evidence; stop for unclear scope, unsafe branch state, missing credentials/network, validation/CI/smoke failures outside authorized bounded local recovery, or explicit operator gates; failed validation still blocks delivery and Done.";
+  "ordinary checked merge-triggered CI/CD follows selected HITL gates and task/repo policy; no manual deploy/release/production mutation or fleet rollout outside explicit task scope, protected-branch bypasses/direct pushes, failed-guardrail bypasses, or lifecycle Done without evidence; stop for unclear scope, unsafe branch state, missing credentials/network, validation/CI/smoke failures needing judgment, or explicit operator gates.";
 
 const ONE_CLICK_POLICY_BOILERPLATE_PREFIXES = [
   "read task files; lock/activate",

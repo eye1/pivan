@@ -5,13 +5,6 @@ It does not own native admission, Pi ingestion, Git transport or task publicatio
 The only behavior correction is operator-approved rejection of pending task
 activation after the originating session is unregistered or its RPC mapping changes.
 
-T1108 adds shared Kanban/Cockpit detail fields for explicit v3 phase, work
-condition, declaration freshness, app connection and recorded worker outcome.
-The [task-state contract](task-state.md) owns semantics; this read model never
-infers phase from progress, connection or a CI result. A disconnected worker may
-retain QA/Working, and QA/Blocked may remain connected. No new Redux authority or
-navigation side effect is introduced.
-
 ## Public contracts and ownership
 
 | Responsibility                      | Source / public consumer contract                                                                                                                                     |
@@ -49,15 +42,12 @@ failure except Tech Spec, whose failed read clears its content. Empty content is
 readable, distinct from missing content. No read operation has a file-write or
 navigation capability.
 
-Load and refresh share per-session, per-artifact publication tokens (T1053).
-A newer read supersedes older reads of the same artifact, not disjoint artifact reads.
-Accepted fields merge into the current snapshot, so an adjacent artifact cannot
-restore stale checklist content. Unrelated notifications do not invalidate matching
-pending reads. Late results check task identity and RPC mapping/registration; refresh
-also checks all captured artifact paths. Absent sessions cannot receive publication.
-Refresh failures preserve the latest cache (except Tech Spec). These are frontend
-publication checks, not native IO cancellation or a filesystem transaction. They do
-not claim ABA-proof identity across an unobserved remove/recreate with identical IDs.
+Separate per-session load/refresh generations preserve the existing contract.
+Late loads check task identity; late refreshes check all captured artifact paths.
+Absent sessions cannot receive publication. A later refresh notification advances its
+generation even if it touches no current path, as before. These are frontend
+publication checks, not cancellation of already-running native reads. This task does
+not claim a new unified load/refresh transaction or an ABA-proof session identity.
 
 Activation resolves explicit numeric provenance or the sole registered live session
 for watcher-only evidence. Conflicting watcher Kanban context is ignored; explicit
@@ -77,31 +67,6 @@ single pin; hooks do not mirror it. User commands retain their existing UI inten
 transport/error behavior, including compact hydration's existing no-reference no-op.
 Session dock mounting remains stable across Cockpit tab switches.
 
-## Completed tool timing (T1119)
-
-General's existing longest-call widget ranks only trustworthy **Total** intervals
-(Preparation + Execution), with the same top-10 and 5s Total threshold. Execution
-is the main badge; Preparation and Total remain visible on the row. Completed calls
-with unavailable Total are counted separately, excluded from ranking, and shown in
-a bounded recent unranked list with any individually trustworthy phase preserved.
-The wrench evidence packet uses the same model and explicitly labels all bases.
-
-`shared/toolTiming.ts` derives intervals from optional `frontend-observed-v1`
-observations retained on each exact call's result. Preparation starts at the first
-observed argument-streaming event, not earlier AI thinking. Execution is the
-frontend-observed tool-use-start to result-arrival interval, **not CPU time** or
-exact subprocess instrumentation. Finite, nonnegative, matching and chronological
-facts are required. Missing streaming does not establish zero Preparation; explicit
-coincident observations can. Legacy `durationMs` alone supplies neither phases nor
-trustworthy Total, and history is never rewritten or guessed from adjacent calls.
-
-The session reducer keeps the live pending `startedAt` independently. Parallel
-calls retain their own argument streams across another call's start. Bounded facts
-survive activity compaction and remain authoritative over raw-history hydration;
-releasing hydrated bodies does not release timing evidence. Duplicate execution
-starts or reused completed identities do not supply a start to another result.
-No native timing protocol, persisted ticking counter or phase sort selector is added.
-
 ## Protected evidence boundaries
 
 - Baseline on `20da3996`: seven required suites, 149 tests, passed before edits.
@@ -114,11 +79,6 @@ No native timing protocol, persisted ticking counter or phase sort selector is a
   missing Tech Spec, malformed/unstructured fallback, unchanged navigation, foreign
   AI pin and kept-mounted disclosure identity. Only file/RPC service edges and the
   native Session portal are replaced. It is not native execution/disk-write proof.
-- `CockpitWatcherProgress.test.tsx` connects native listen/read seams to real watcher
-  routing/queue, artifact thunks, summary refresh, Redux and header/badge/body rendering.
-  It covers ordinary background/revisit, same-task sessions, burst/non-atomic settle,
-  cancellation and dirty-editor/selection preservation. Native summary responses use
-  canonical parser-derived fixture facts; actual disk/watcher proof remains smoke.
 - Existing Cockpit/inspection/selector/parser/session and watcher regressions remain;
   test import/mock paths move with their owners, not expectations or discovery rules.
 - `cockpitWorkflows.test.ts` directly exercises real workflows/projections with small

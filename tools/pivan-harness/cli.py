@@ -22,14 +22,10 @@ PACKAGE_ROOT = Path(__file__).resolve().parent
 COMMANDS = {
     "calc-proposal-cost": "agent/rh-calc-proposal-cost.py",
     "checklist": "agent/rh-checklist.py",
-    "task-state": "agent/rh-task-state.py",
     "create-epic": "agent/rh-create-epic.py",
     "create-task-stub": "agent/rh-create-task-stub.py",
     "task-ready": "agent/rh-task-ready.py",
     "task-start": "agent/rh-task-start.py",
-    "task-continue": "agent/rh-task-continue.py",
-    "task-evidence": "agent/rh-task-evidence.py",
-    "task-delivery": "agent/rh-task-delivery.py",
     "task-successor": "agent/rh-task-successor.py",
     "index-audit": "agent/rh-index-audit.py",
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",
@@ -164,10 +160,6 @@ def command_argv(path: Path, args: list[str]) -> list[str]:
     return [str(path), *args]
 
 
-def is_command_help(args: list[str]) -> bool:
-    return any(value in {"-h", "--help"} for value in args)
-
-
 def python_version() -> str:
     return ".".join(str(part) for part in sys.version_info[:3])
 
@@ -242,12 +234,8 @@ def main(argv: list[str] | None = None) -> int:
         if not relative:
             raise SystemExit(f"{CLI_NAME}: unknown command: {command}\n\n{usage()}")
 
-    path = runtime_path(relative)
-    if is_command_help(args):
-        completed = subprocess.run(command_argv(path, args), check=False)
-        return completed.returncode
-
     workspace = resolve_workspace(explicit_workspace)
+    path = runtime_path(relative)
     # Task operations must not silently process a subset of an unmigrated workspace.
     # Identity-independent diagnostics remain available for incompatible workspaces.
     identity_independent = {

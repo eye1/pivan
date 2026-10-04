@@ -1,7 +1,4 @@
 mod adapters;
-#[cfg(test)]
-mod live_log_tests;
-pub(crate) mod live_logs;
 use adapters::NativeWorkspace;
 use pivan_application::workspace::{files, lifecycle};
 #[cfg(test)]
@@ -2435,17 +2432,6 @@ mod tests {
 
         let report = check_workspace_template_drift(dir.path());
 
-        let wire =
-            tauri::async_runtime::block_on(crate::transport::check_workspace_template_drift(
-                dir.path().to_string_lossy().into_owned(),
-            ))
-            .unwrap();
-        assert_eq!(wire.id, "workspace-template");
-        assert_eq!(wire.status, "passed");
-        assert!(wire
-            .output_summary
-            .unwrap()
-            .contains("ignored as informational"));
         assert!(!report.has_required_drift());
         assert!(report.missing_required_files.is_empty());
         assert!(report.changed_required_files.is_empty());
@@ -2489,24 +2475,6 @@ mod tests {
             .contains(&".agents/skills/bash-cli/SKILL.md".to_string()));
         assert_eq!(report.missing_required_files.len(), 2);
         assert_eq!(report.changed_required_files.len(), 1);
-        let wire =
-            tauri::async_runtime::block_on(crate::transport::check_workspace_template_drift(
-                dir.path().to_string_lossy().into_owned(),
-            ))
-            .unwrap();
-        let json = serde_json::to_value(&wire).unwrap();
-        assert_eq!(json["id"], "workspace-template");
-        assert_eq!(json["status"], "warning");
-        assert_eq!(json["severity"], "warning");
-        assert!(json["outputSummary"]
-            .as_str()
-            .unwrap()
-            .contains("AGENTS.md"));
-        assert!(!dir.path().join("AGENTS.md").exists());
-        assert_eq!(
-            fs::read_to_string(dir.path().join(".agents/skills/rh-task/SKILL.md")).unwrap(),
-            "old task skill"
-        );
         assert!(report
             .changed_required_files
             .contains(&".agents/skills/rh-task/SKILL.md".to_string()));

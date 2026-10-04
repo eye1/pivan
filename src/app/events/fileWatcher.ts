@@ -18,6 +18,7 @@ import {
   refreshCockpitContentForTouchedFiles,
 } from "../../store/thunks/harnessThunks";
 import { classifyGitSyncPath } from "../../features/git/domain/gitSync";
+import { isGuidedCreateTaskSessionReference } from "../../lib/piSessionTaskAssociation";
 import {
   selectWorkspaceAutoSyncEnabled,
   selectWorkspaceAutoSyncRequest,
@@ -88,7 +89,13 @@ function cockpitArtifactSessionIdsForPath(path: string, state: RootState): numbe
   }
 
   for (const sessionId of state.harness.piRpcSessionIds) {
-    if (sessionOwnsCockpitArtifactPath(path, state, sessionId)) {
+    if (
+      isGuidedCreateTaskSessionReference({
+        rpcSessionId: state.harness.piRpcSessionIdByCockpitId?.[sessionId],
+        label: state.harness.piRpcSessionLabelByCockpitId?.[sessionId],
+      }) &&
+      sessionOwnsCockpitArtifactPath(path, state, sessionId)
+    ) {
       sessionIds.add(sessionId);
     }
   }

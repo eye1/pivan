@@ -123,38 +123,7 @@ describe("inert task deadline compatibility", () => {
         metadata: parsed(null),
         runId: "new-run",
       });
-      // Task-run cutoff stays removed; a caller deadline for one CI invocation is distinct.
-      expect(prompt).not.toMatch(/^Deadline:|task-run deadline|{{|}}/im);
-      const recoveryLine = (text: string) =>
-        text.split("\n").find((line) => line.startsWith("- Before expensive local validation"));
-      // Detailed recovery is read at its owner for both current and customized
-      // templates; assertions still prove every previously inline obligation.
-      expect(recoveryLine(prompt)).toContain("rh-task → Bounded local validation recovery");
-      expect(recoveryLine(prompt)).toContain("read its isolated focused-check/recovery section");
-      const recovery = readFileSync(
-        "src-tauri/workspace-scaffold/.agents/skills/rh-task/SKILL.md",
-        "utf8",
-      );
-      expect(recovery).toContain(
-        "3 corrective attempts or 3600 seconds are advisory reassessment checkpoints",
-      );
-      expect(recovery).toContain("every subsequent continuation");
-      expect(recovery).toContain("legacy saved budgets remain binding");
-      expect(recovery).toContain("older worker keeps its installed profile and saved gates");
-      expect(recovery).not.toContain("Use a compatible verified checker");
-      expect(recoveryLine(prompt)).toContain("Interrupted checks are incomplete");
-      expect(recovery).toContain("interruption truth");
-      expect(recovery).toContain("no credible bounded next action, genuinely stuck work");
-      expect(recovery).not.toContain("at most 3 corrective attempts");
-      expect(prompt).toContain("Historical schema/journal artifacts are read-only");
-      expect(prompt).not.toContain("pivan-harness checklist update");
-      expect(prompt).not.toContain("pivan-harness task-state checkpoint");
-      expect(prompt).toContain("narrower task restrictions");
-      expect(prompt).toContain(
-        "Authorized bounded local diagnosis/repair above may continue before delivery",
-      );
-      expect(prompt).toContain("Never skip/quarantine tests, weaken assertions");
-      expect(prompt).not.toContain("stop for repeated, ambiguous or safety-sensitive failures");
+      expect(prompt).not.toMatch(/deadline|{{|}}/i);
       expect(prompt).toContain("Custom review convention: inspect adjacent surfaces.");
       expect(prompt).toContain("Selected HITL gates");
       expect(prompt).toContain("read compact core plus behavior-triggered sections");

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from task_ids import validate_epic_ids
-from checklist_progress import derived_progress_percent, task_status, blocker_refs, status_with_blockers
+from checklist_progress import derived_progress_percent, task_status
 
 ROOT = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 EPICS = ROOT / "epics"
@@ -109,7 +109,7 @@ def read_checklist_state(checklist: Path) -> tuple[str, int]:
     pct = derived_progress_percent(content)
     if not status:
         raise AuditError(f"{checklist}: missing Status line")
-    status = status_with_blockers(clean_status(status), blocker_refs(content.splitlines()))
+    status = clean_status(status)
     return status, pct
 
 
@@ -274,7 +274,7 @@ def audit_epic(
                     epic_dir.name,
                     task_id,
                     f"found={row.progress_cell!r} expected={task.progress_bar!r}",
-                    fatal=clean_status(task.status) != "🟡 In progress",
+                    fatal=task.status != "🟡 In progress",
                 )
             )
         if row.status_cell != task.status:

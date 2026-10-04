@@ -9,14 +9,9 @@ import {
   guidedCreateTaskCategoryLabel,
   type GuidedCreateTaskIntake,
 } from "../../lib/guidedTaskCreation";
-import {
-  buildWorkspaceGuidedCreateTaskPrompt,
-  prepareGuidedCreateTaskLaunchPrompt,
-} from "../../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
+import { buildWorkspaceGuidedCreateTaskPrompt } from "../../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
 import { formatError } from "../../lib/format";
 import {
-  piRpcCloseSession,
-  piRpcPrepareGuidedImages,
   piRpcSendInput,
   piRpcSendRawAndWaitForResponse,
   piRpcStartSession,
@@ -57,39 +52,19 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
 >(
   "guidedTaskCreation/startSession",
   async ({ intake, sessionOverrides }, { dispatch, getState, rejectWithValue }) => {
-    let startedSessionId: string | undefined;
-    let sendAttempted = false;
     try {
       const workspace = (getState() as RootState).workspace.summary;
       if (!workspace) throw new Error("Workspace summary is not loaded.");
 
       const rpcSessionId = createGuidedTaskSessionId();
-      const preparedPrompt = intake.images?.length
-        ? await prepareGuidedCreateTaskLaunchPrompt({ intake, workspace })
-        : null;
-      const prompt =
-        preparedPrompt?.prompt ??
-        (await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }));
+      const prompt = await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace });
       const sessionName = sessionNameFor(intake);
-      let sessionImages = intake.images;
 
       return await launchGuidedSession(
         { rpcSessionId, prompt, sessionName, autostart: Boolean(intake.autostartImplementation) },
         {
           connecting: () => dispatch(sessionConnecting(rpcSessionId)),
-          start: async () => {
-            const id = await piRpcStartSession(rpcSessionId);
-            startedSessionId = rpcSessionId;
-            return id;
-          },
-          ...(preparedPrompt
-            ? {
-                preparePrompt: async () => {
-                  sessionImages = await piRpcPrepareGuidedImages(rpcSessionId, intake.images!);
-                  return preparedPrompt.withImages(sessionImages);
-                },
-              }
-            : {}),
+          start: () => piRpcStartSession(rpcSessionId),
           configureAutostart: () => configureTaskAutostart(rpcSessionId, true),
           name: (name) =>
             piRpcSendRawAndWaitForResponse(
@@ -130,41 +105,13 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
             dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
           },
           running: () => dispatch(turnRunning(rpcSessionId)),
-          sendPrompt: (text) => {
-            sendAttempted = true;
-            return sessionImages?.length
-              ? piRpcSendInput(
-                  rpcSessionId,
-                  text,
-                  sessionImages.map(({ tempPath, mimeType }) => ({ tempPath, mimeType })),
-                )
-              : piRpcSendInput(rpcSessionId, text);
-          },
+          sendPrompt: (text) => piRpcSendInput(rpcSessionId, text),
           warnings: (warnings) =>
             dispatch(workspaceErrorSet(warnings.length > 0 ? warnings.join(" ") : null)),
         },
       );
     } catch (error) {
-      let message = intake.images?.length
-        ? "Could not prepare or start screenshot clarification. Keep the draft and retry after checking app/runtime availability."
-        : formatError(error, "start guided task creation");
-      if (intake.images?.length && startedSessionId) {
-        if (!sendAttempted) {
-          try {
-            await piRpcCloseSession(startedSessionId);
-            startedSessionId = undefined;
-          } catch {
-            // An uncertain native close is not permission to launch a duplicate.
-          }
-        }
-        if (startedSessionId) {
-          message =
-            "Screenshot launch did not complete. The creator session may already have received the prompt. Close this dialog and inspect that AI session before continuing; do not launch again. Session: " +
-            startedSessionId;
-          dispatch(workspaceErrorSet(message));
-          return rejectWithValue({ message, startedSessionId });
-        }
-      }
+      const message = formatError(error, "start guided task creation");
       dispatch(workspaceErrorSet(message));
       return rejectWithValue(message);
     }

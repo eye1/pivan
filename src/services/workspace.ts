@@ -17,11 +17,6 @@ import type {
 } from "../shared/onboarding";
 
 import type { MemorySnapshot, StalePiChildCleanupResult } from "../shared/diagnostics";
-import type { LiveLogSnapshot } from "../shared/liveLogs";
-
-export function readWorkspaceLogTail(expectedWorkspace: string, path: string) {
-  return invoke<LiveLogSnapshot>("read_workspace_log_tail", { expectedWorkspace, path });
-}
 export type { MemorySnapshot, StalePiChildCleanupResult } from "../shared/diagnostics";
 
 export function getMemorySnapshot() {
@@ -87,10 +82,6 @@ export function prepareWorkspaceScaffold(targetPath?: string) {
 
 export function createWorkspaceScaffold(targetPath: string, confirmed: boolean) {
   return invoke<WorkspaceSummary>("create_workspace_scaffold", { targetPath, confirmed });
-}
-
-export function checkWorkspaceTemplateDrift(workspacePath: string) {
-  return invoke<PrerequisiteCheckResult>("check_workspace_template_drift", { workspacePath });
 }
 
 export function runPrerequisiteChecks(workspacePath?: string) {

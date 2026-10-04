@@ -65,10 +65,7 @@ class WorkspaceCoverageTests(unittest.TestCase):
             if change == 'missing': value['owners'][0]['paths'].pop()
             if change == 'stale': value['owners'][0]['paths'].append('src/removed.rs')
             if change == 'duplicate': value['owners'].append(value['owners'][0])
-            if change == 'layer':
-                # Inventory order is not a contract: mutate an actual outer owner.
-                owner = next(item for item in value['owners'] if item['layer'] == 'outer')
-                owner['layer'] = 'domain'
+            if change == 'layer': value['owners'][0]['layer'] = 'domain'
             self.assertTrue(guard.check_ownership(value, paths), change)
 
     def test_workspace_member_and_default_selection_cannot_silently_shrink_or_expand(self):
@@ -288,8 +285,7 @@ use crate::facade;
             directory = self.root / 'src-tauri/crates' / crate / 'src'
             directory.mkdir(parents=True)
             (directory / 'lib.rs').write_text(text)
-            layer = crate[len('pivan-'):] if crate.startswith('pivan-') else crate
-            self.inventory['owners'].append({'layer': layer,
+            self.inventory['owners'].append({'layer': crate.removeprefix('pivan-'),
                 'capability': 'core-composition', 'paths': [str((directory / 'lib.rs').relative_to(self.root / 'src-tauri'))]})
         directory = self.root / 'src-tauri/crates/pivan-domain/src'
         for name, text in (('first', 'use crate::second::Value;'), ('second', 'pub struct Value;')):

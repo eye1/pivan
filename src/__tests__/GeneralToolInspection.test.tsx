@@ -46,61 +46,6 @@ function renderCockpitWithAiActivity(activityLog: PiRpcActivityEntry[]) {
 }
 
 describe("General exact tool inspection", () => {
-  it("emphasizes Execution, exposes both other intervals, orders by Total and explains unknown timing", () => {
-    const observed = (
-      id: string,
-      argumentStartedAt: number,
-      executionStartedAt: number,
-      resultAt: number,
-    ): PiRpcActivityEntry => ({
-      type: "tool-result",
-      toolUseId: id,
-      toolName: id === "prep" ? "read" : "bash",
-      content: id,
-      isError: false,
-      ts: resultAt,
-      timing: {
-        basis: "frontend-observed-v1",
-        toolUseId: id,
-        argumentStartedAt,
-        executionStartedAt,
-        resultAt,
-      },
-    });
-    const { store } = renderCockpitWithAiActivity([
-      observed("prep", 1_000, 459_000, 459_250),
-      observed("execution", 500_000, 560_000, 860_000),
-      {
-        type: "tool-result",
-        toolUseId: "legacy",
-        toolName: "edit",
-        content: "legacy output",
-        isError: false,
-        durationMs: 999_999,
-        ts: 1_000_000,
-      },
-    ]);
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
-    const section = document.querySelector(".task-cockpit-longest-tools-widget") as HTMLElement;
-    const rows = section.querySelectorAll(".task-cockpit-tool-call");
-    expect(rows).toHaveLength(3);
-    expect(rows[0].textContent).toContain("Execution 250 ms");
-    expect(rows[0].textContent).toContain("Preparation 7m 38s · Total 7m 38s");
-    expect(rows[1].textContent).toContain("Execution 5m 00s");
-    expect(rows[1].textContent).toContain("Preparation 1m 00s · Total 6m 00s");
-    expect(rows[2].textContent).toContain("Execution Unavailable");
-    expect(rows[2].textContent).toContain("Preparation Unavailable · Total Unavailable");
-    expect(section.textContent).toContain("1 Total unavailable · excluded from ranking");
-    expect(within(section).queryByRole("combobox")).toBeNull();
-    fireEvent.focusIn(within(section).getByRole("button", { name: "Tool timing basis" }));
-    const tooltip = screen.getByRole("dialog");
-    expect(tooltip.textContent).toContain("excludes earlier AI thinking");
-    expect(tooltip.textContent).toContain("not CPU time");
-    expect(tooltip.textContent).toContain("ranking and 5s threshold basis");
-    fireEvent.click(rows[2]);
-    expect(store.getState().uiPrefs.cockpitAiSelection?.itemId).toBe("tool:legacy");
-  });
-
   const log: PiRpcActivityEntry[] = [
     {
       type: "tool-use",
@@ -116,13 +61,6 @@ describe("General exact tool inspection", () => {
       content: "older output ".repeat(300),
       isError: true,
       durationMs: 7000,
-      timing: {
-        basis: "frontend-observed-v1",
-        toolUseId: "older:call/1",
-        argumentStartedAt: 1,
-        executionStartedAt: 1000,
-        resultAt: 7001,
-      },
       ts: 7001,
     },
     {
@@ -148,14 +86,7 @@ describe("General exact tool inspection", () => {
       const { store } = renderCockpitWithAiActivity(log);
       fireEvent.click(screen.getByRole("button", { name: /General/i }));
       const section = document.querySelector(`.task-cockpit-${widget}-widget`) as HTMLElement;
-      const target =
-        widget === "longest-tools"
-          ? (section.querySelector('[data-total-available="true"]') as HTMLElement)
-          : section;
-      const button =
-        widget === "longest-tools"
-          ? target
-          : within(target).getByRole("button", { name: /Inspect .*bash in AI Trace/ });
+      const button = within(section).getByRole("button", { name: /Inspect .*bash in AI Trace/ });
       expect(section.querySelector("details, summary, pre")).toBeNull();
       expect(button).toHaveAttribute("type", "button");
       button.focus();
@@ -222,9 +153,7 @@ describe("General exact tool inspection", () => {
   it("shows unavailable rather than substituting an evicted General target", () => {
     const { store } = renderCockpitWithAiActivity(log);
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
-    fireEvent.click(
-      document.querySelector('.task-cockpit-longest-tools-widget [data-total-available="true"]')!,
-    );
+    fireEvent.click(document.querySelector(".task-cockpit-longest-tools-widget button")!);
     act(() => {
       store.dispatch(activityLoaded({ sessionId: "rpc-1", entries: log.slice(2) }));
     });
@@ -242,9 +171,7 @@ describe("General exact tool inspection", () => {
     (change) => {
       const { store } = renderCockpitWithAiActivity(log);
       fireEvent.click(screen.getByRole("button", { name: /General/i }));
-      const oldButton = document.querySelector(
-        '.task-cockpit-longest-tools-widget [data-total-available="true"]',
-      )!;
+      const oldButton = document.querySelector(".task-cockpit-longest-tools-widget button")!;
       act(() => {
         if (change === "rpc-session") store.dispatch(userLiveSessionChanged(2));
         else store.dispatch(sessionPathUpdated({ sessionId: "rpc-1", sessionPath: "/new.jsonl" }));

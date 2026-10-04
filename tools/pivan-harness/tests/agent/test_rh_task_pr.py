@@ -3,7 +3,6 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -76,7 +75,7 @@ sys.exit('unsupported fake gh command')
 class TaskPrTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="pivan task pr ")
-        self.root = Path(self.tmp.name).resolve()
+        self.root = Path(self.tmp.name)
         self.repo = self.root / "source repo with spaces"
         self.repo.mkdir()
         self.git("init", "-b", "main")
@@ -86,8 +85,6 @@ class TaskPrTest(unittest.TestCase):
         self.git("add", "README.md")
         self.git("commit", "-m", "fixture")
         self.git("switch", "-c", "task/quoted-path")
-        self.git("remote", "add", "origin", REPO_URL + ".git")
-        self.git("update-ref", "refs/remotes/origin/main", "main")
         self.bin = self.root / "bin"
         self.bin.mkdir()
         self.log = self.root / "gh.log"
@@ -98,7 +95,6 @@ class TaskPrTest(unittest.TestCase):
                     "GH_TEST_LOG": str(self.log)}
         # Nested Bash must not reload the GUI session and replace fake boundaries.
         self.env.pop("BASH_ENV", None)
-        self.env.pop("PI_SESSION_FILE", None)
         for key in list(self.env):
             if key.startswith("PIVAN_"):
                 self.env.pop(key)
@@ -126,41 +122,9 @@ class TaskPrTest(unittest.TestCase):
     def task(self, metadata=None):
         task = self.root / "epics" / "E0007-fixture" / "T0961-task-pr"
         task.mkdir(parents=True, exist_ok=True)
-        from kanban_transition import empty_metadata
-        value = empty_metadata()
-        value.update(metadata or {})
-        value.update(schemaVersion=3, phaseDeclaredAt=None, currentLane="Coding", substate="Working",
-                     localValidation={"version":2,"legacyFailure":None,"requirements":[],"observations":[]},
-                     repositories=[{"name":"pivan","baseBranch":"main","featureBranch":"task/quoted-path","deployTarget":None,"pullRequests":[]}])
-        value["scheduler"] = None
-        for guard in value['guardrails']:
-            for key, default in {'checked':False, 'group':None, 'reason':None, 'evidence':None, 'command':None}.items():
-                guard.setdefault(key, default)
-        (self.root / "AGENTS.md").write_text("Fixture workspace\n")
-        (self.root / "README.md").write_text("# Fixture workspace\n")
-        (task / "kanban.json").write_text(json.dumps(value) + "\n")
-        (task / "checklist.md").write_text("# Task T0961 — PR fixture\n\n## Status: 🟡 In progress\n**Epic:** E0007-fixture\n\n## Phases\n- [ ] PR transport\n")
-        alias = self.root / "tmp/E0007/T0961/source-worktrees/pivan"
-        alias.parent.mkdir(parents=True, exist_ok=True)
-        if not alias.exists():
-            alias.symlink_to(self.repo, target_is_directory=True)
-        self.qualify_task(task)
+        (task / "kanban.json").write_text(json.dumps(metadata or {}) + "\n")
+        (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
         return task
-
-    def qualify_task(self, task):
-        cli = [sys.executable, str(HARNESS_ROOT / "cli.py"), "--workspace", str(self.root)]
-        for kind in ("final-validation", "smoke"):
-            result = subprocess.run(cli + ["task-evidence", "run", str(task), "--repository", "pivan", "--kind", kind,
-                "--", sys.executable, "-c", "from pathlib import Path; assert Path('README.md').read_text() == 'fixture\\n'"],
-                env=self.env, capture_output=True, text=True, timeout=30)
-            self.assertEqual(result.returncode, 0, result.stderr)
-        from task_delivery import identity
-        revision = self.git("rev-parse", "HEAD").stdout.strip()
-        # Explicit fixture declarations; actual local check commands ran above.
-        (task / "delivery-facts.json").write_text(json.dumps({"version":1,"taskIdentity":identity(task),"noSource":None,
-            "repositories":{"pivan":{"revision":revision,
-                "releaseNotes":{"decision":"not-required","ref":"disposable PR transport fixture","rationale":"No shipped source change"},
-                "visualSmoke":{"decision":"not-applicable","ref":"actual smoke helper log","rationale":"Nonvisual disposable CLI boundary"}}}}))
 
     def pr(self, **overrides):
         return dict(number=42, url=f"{REPO_URL}/pull/42", state="OPEN", headRefName="task/quoted-path",
@@ -337,7 +301,7 @@ class TaskPrTest(unittest.TestCase):
         result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper")
         self.assertEqual(result.returncode, 0, result.stderr)
         for metadata in [{"stopConditions": ["hosted-ci"]},
-                         {"guardrails": [{"label": "hosted ci gate", "status": "not-started"}]}]:
+                         {"guardrails": [{"label": "hosted ci gate", "status": "pending"}]}]:
             self.task(metadata)
             result = self.run_helper("--repo", str(self.repo), "--task", str(task))
             self.assertNotEqual(result.returncode, 0)
@@ -345,7 +309,7 @@ class TaskPrTest(unittest.TestCase):
 
     def test_real_enrolled_registration_and_existing_contract_are_preserved(self):
         task = self.task({
-            "schemaVersion": 3, "modeType": "Dispatcher-managed", "autonomyLevel": "A3",
+            "schemaVersion": 1, "modeType": "Dispatcher-managed", "autonomyLevel": "A3",
             "ownerSession": None, "lastUpdated": "2026-09-21T09:00:00Z",
             "allowedActions": [], "forbiddenActions": [], "timeBudget": None, "stopConditions": [],
             "lanePersona": None, "hitlGates": {"qaManualSmoke": False, "reviewPr": False, "deployRelease": False},
@@ -357,9 +321,6 @@ class TaskPrTest(unittest.TestCase):
         workflow = self.repo / ".github" / "workflows" / "ci.yaml"
         workflow.parent.mkdir(parents=True)
         workflow.write_text("name: CI\non: push\n")
-        self.git("add", ".github/workflows/ci.yaml")
-        self.git("commit", "-m", "fixture CI enrollment")
-        self.qualify_task(task)
         env = {**self.env, "GH_EXISTING": "1", "GH_PR_STATE": "MERGED"}
         for _ in range(2):
             result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper", env=env)

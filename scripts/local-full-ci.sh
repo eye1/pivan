@@ -15,28 +15,12 @@ cd "$(dirname "$0")/.."
 # Capture the managed identity before scrubbing session routing. Keep it private;
 # nested tests receive a Python-only adapter, never the session runtime overrides.
 local_ci_python="${PIVAN_HARNESS_PYTHON:-}"
-local_ci_task="${PIVAN_TASK_PATH:-}"
-local_ci_source="${PIVAN_SOURCE_WORKTREE:-}"
-local_ci_root="$(pwd -P)"
-case "$local_ci_root" in
-  */Library/Application\ Support/com.pivan.app/worktrees/*) local_ci_app_worktree=1 ;;
-  *) local_ci_app_worktree= ;;
-esac
-if [ -z "$local_ci_python" ] && { [ -n "$local_ci_task" ] || [ -n "$local_ci_source" ] || [ -n "$local_ci_app_worktree" ]; } && [ -x /Library/Pivan/python/bin/python3 ]; then
-  local_ci_python=/Library/Pivan/python/bin/python3
-fi
-local_ci_scratch="${PIVAN_TASK_SCRATCH:-}"
-evidence_context="${PIVAN_LOCAL_CI_EVIDENCE:-}"
-original_args=("$@")
-force_fresh=false
-current_reused=false
 
 # Resolve checkout identity above before removing inherited Pi routing. A hook
 # may already have run at Bash startup; prevent onward reinjection, not arbitrary
 # pre-entry side effects. Keep PATH, compiler/cache and unrelated build controls.
 clear_pivan_session_context() {
   unset BASH_ENV PIVAN_WORKSPACE_ROOT PIVAN_WORKTREE_ROOT PIVAN_REPOSITORIES_ROOT
-  unset PIVAN_LOCAL_CI_EVIDENCE
   unset PIVAN_MANAGED_GIT_TOOLS_ROOT
   unset PIVAN_TASK_PATH PIVAN_TASK_SCRATCH PIVAN_EPIC_PATH PIVAN_EPIC_ID PIVAN_REPO_NAME PIVAN_REPO_PATH
   unset PIVAN_GUI_PATH PIVAN_TASK_CREATED_CHANNEL PIVAN_TASK_SUCCESSOR_CHANNEL PIVAN_TASK_START_CHANNEL
@@ -55,17 +39,10 @@ export PYTHONDONTWRITEBYTECODE=1
 UDEPS_TOOLCHAIN="${UDEPS_TOOLCHAIN:-nightly-2026-06-06}"
 TIER="final"
 focused=false
-targeted=false
-sync_from=""
-diagnostic_all=false
 tier_selected=false
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --force-fresh)
-      force_fresh=true
-      shift
-      ;;
     --fast)
       tier_selected=true
       TIER="fast"
@@ -85,19 +62,6 @@ while [ "$#" -gt 0 ]; do
       TIER="$2"
       shift 2
       ;;
-    --targeted-final)
-      targeted=true
-      shift
-      ;;
-    --sync-from)
-      if [ "$#" -lt 2 ]; then echo "Missing value for --sync-from" >&2; exit 2; fi
-      sync_from="$2"
-      shift 2
-      ;;
-    --diagnostic-all)
-      diagnostic_all=true
-      shift
-      ;;
     --focused)
       shift
       if [ "$tier_selected" = true ] || [ "${1:-}" != "--" ] || [ "$#" -lt 2 ] || [ -z "${2:-}" ]; then
@@ -115,12 +79,6 @@ Usage: scripts/local-full-ci.sh [--fast|--final|--tier fast|final]
 Runs Pivan's change-aware local CI profile for the current task delta.
   --fast   cheap iteration feedback; not final pre-PR evidence
   --final  complete affected-domain pre-PR profile (default)
-  --force-fresh  execute every selected final stage; ignore reusable successes
-  --targeted-final --sync-from <saved-pre-sync-base-sha>
-           reviewed fresh targeted final checks; unsupported impact refuses with full-profile guidance
-  --diagnostic-all  complete portable pytest diagnostics rather than first-failure termination
-  PIVAN_PYTHON_TIER=routine|exhaustive  retained Python selection (default routine)
-  PIVAN_HARNESS_WORKERS=1..6          top-level workers (default 6; 1 is serial)
   --focused -- command [args...]
            isolated focused feedback only; no classification, installs or final evidence
 EOF
@@ -138,68 +96,15 @@ if [ "$TIER" != "fast" ] && [ "$TIER" != "final" ]; then
   exit 2
 fi
 
-if [ "$force_fresh" = true ] && { [ "$TIER" != "final" ] || [ "$focused" = true ]; }; then
-  echo "--force-fresh requires a final profile" >&2
-  exit 2
-fi
-
-if [ "$targeted" = true ]; then
-  if [ "$focused" = true ] || [ "$tier_selected" = true ] || [ "$force_fresh" = true ] || [ "$diagnostic_all" = true ] || [ -z "$sync_from" ]; then
-    echo "--targeted-final requires only --sync-from <saved-base-sha>; no arbitrary command/tier options" >&2
-    exit 2
-  fi
-elif [ -n "$sync_from" ]; then
-  echo "--sync-from requires --targeted-final" >&2
-  exit 2
-fi
-if [ "$diagnostic_all" = true ] && { [ "$TIER" != "final" ] || [ "$focused" = true ]; }; then
-  echo "--diagnostic-all requires a complete final profile" >&2
-  exit 2
-fi
-
-# The coordinator owns the checkout lock, bounded records and current manifest.
-# Test children never receive its routing. Unscoped contributors remain fresh.
-# Delegate before allocating invocation scratch so exec cannot leak adapters.
-if [ -z "$evidence_context" ] && [ -d "$local_ci_task" ] && [ -d "$local_ci_scratch" ]; then
-  evidence_python="${local_ci_python:-$(command -v python3)}"
-  evidence_options=()
-  if [ -n "$local_ci_python" ]; then evidence_options+=(--python "$local_ci_python"); fi
-  if [ "$force_fresh" = true ]; then evidence_options+=(--force-fresh); fi
-  if [ "$TIER" != "final" ] || [ "$focused" = true ] || [ "$targeted" = true ]; then evidence_options+=(--iteration); fi
-  exec "$evidence_python" scripts/local_ci_stage_evidence.py run \
-    --task "$local_ci_task" --scratch "$local_ci_scratch" "${evidence_options[@]}" \
-    -- /bin/bash scripts/local-full-ci.sh "${original_args[@]}"
-fi
-
-evidence_event() {
-  if [ -n "$evidence_context" ]; then
-    python3 scripts/local_ci_stage_evidence.py event "$evidence_context" "$@"
-  fi
-}
-
-reuse_stage() {
-  if [ -z "$evidence_context" ] || [ "$TIER" != "final" ] || [ "$focused" = true ]; then return 1; fi
-  local status=0
-  evidence_event reuse || status=$?
-  case "$status" in
-    0) current_reused=true; return 0 ;;
-    10) return 1 ;;
-    *) exit "$status" ;;
-  esac
-}
-
 report_stage_timing() {
   printf 'Local CI timing: stage=%s elapsed=%ss outcome=%s status=%s\n' \
     "$current_stage" "$((SECONDS - stage_started))" "$1" "$2" >&2 || true
 }
 
 step() {
-  evidence_event finish 0
-  if [ "$current_reused" = true ]; then report_stage_timing reused 0; else report_stage_timing passed 0; fi
-  current_reused=false
+  report_stage_timing passed 0
   current_stage="$1"
   stage_started=$SECONDS
-  evidence_event begin "$1"
   printf '\n━━━ %s ━━━\n' "$1"
 }
 
@@ -230,28 +135,6 @@ PY
     echo "Then rerun scripts/local-full-ci.sh." >&2
     exit 1
   fi
-}
-
-require_harness_workers() {
-  harness_workers="${PIVAN_HARNESS_WORKERS:-6}"
-  harness_python_tier="${PIVAN_PYTHON_TIER:-routine}"
-  case "$harness_python_tier" in
-    routine|exhaustive) ;;
-    *) echo "PIVAN_PYTHON_TIER must be routine or exhaustive (default routine)." >&2; return 2 ;;
-  esac
-  case "$harness_workers" in
-    1|2|3|4|5|6) ;;
-    *) echo "PIVAN_HARNESS_WORKERS must be an integer from 1 to 6 (default 6)." >&2; return 2 ;;
-  esac
-  harness_worker_args=()
-  if [ "$harness_workers" -gt 1 ]; then
-    if ! python3 -c 'import xdist, execnet'; then
-      echo "Parallel harness checks require pinned pytest-xdist/execnet; repair the managed runtime or install scripts/pivan-python-requirements.txt in a checkout-local venv. Use PIVAN_HARNESS_WORKERS=1 for explicit serial execution." >&2
-      return 1
-    fi
-    harness_worker_args=(-n "$harness_workers" --dist=load --max-worker-restart=0)
-  fi
-  printf 'Portable harness scheduling: workers=%s tier=%s (no worker retries)\n' "$harness_workers" "$harness_python_tier"
 }
 
 run_isolated_pivan_root_tests() {
@@ -422,10 +305,10 @@ run_frontend_fast_checks() {
   npm run -s format:js
 
   step "ESLint"
-  if ! reuse_stage; then npm run -s lint; fi
+  npm run -s lint
 
   step "TypeScript/Vite build"
-  if ! reuse_stage; then npm run -s build; fi
+  npm run -s build
 }
 
 run_frontend_final_checks() {
@@ -435,10 +318,7 @@ run_frontend_final_checks() {
   run_isolated_pivan_root_tests npm test
 
   step "Dead code check (knip)"
-  # Knip's Jiti config loader otherwise reads/writes generated transpilation
-  # files inside the dependency input tree. Preserve explicit caller overrides;
-  # those loaders are unsupported for reuse and still execute normally.
-  if ! reuse_stage; then JITI_FS_CACHE="${JITI_FS_CACHE-false}" npx knip --production; fi
+  npx knip --production
 }
 
 run_release_note_check() {
@@ -475,11 +355,8 @@ PY
     echo "PIVAN_LOCAL_CI_STACK_SECONDS must be finite and positive (default 120)." >&2
     return 2
   fi
-  local maxfail=1
-  if [ "$diagnostic_all" = true ]; then maxfail=0; fi
   run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q \
-    --pivan-python-tier="$harness_python_tier" -o "faulthandler_timeout=$stack_seconds" --maxfail="$maxfail" \
-    --durations=30 "${harness_worker_args[@]}"
+    -o "faulthandler_timeout=$stack_seconds"
 
   step "Native Web Inspector CLI contracts"
   run_isolated_pivan_root_tests python3 -m unittest scripts.tests.test_web_inspector_cli
@@ -541,16 +418,11 @@ python_adapter_dir=""
 cleanup_scratch() {
   local status=$?
   trap - EXIT HUP INT TERM
-  local evidence_status=0
-  evidence_event finish "$status" || evidence_status=$?
-  if [ "$status" -eq 0 ] && [ "$evidence_status" -ne 0 ]; then status=$evidence_status; fi
   if [ -n "$decision_file" ]; then rm -f -- "$decision_file" || true; fi
   if [ -n "$udeps_probe_dir" ]; then rm -rf -- "$udeps_probe_dir" || true; fi
   if [ -n "$python_adapter_dir" ]; then rm -rf -- "$python_adapter_dir" || true; fi
   if [ -z "$timing_outcome" ]; then
-    if [ "$status" -ne 0 ]; then timing_outcome=failed
-    elif [ "$current_reused" = true ]; then timing_outcome=reused
-    else timing_outcome=passed; fi
+    if [ "$status" -eq 0 ]; then timing_outcome=passed; else timing_outcome=failed; fi
   fi
   report_stage_timing "$timing_outcome" "$status"
   printf 'Local CI timing: total elapsed=%ss outcome=%s status=%s\n' \
@@ -564,7 +436,7 @@ trap 'timing_outcome=interrupted; exit 130' INT
 trap 'timing_outcome=interrupted; exit 143' TERM
 
 # BSD mktemp requires trailing Xs; no JSON suffix or caller TMPDIR workaround.
-if [ "$focused" = false ] && [ "$targeted" = false ] && ! decision_file="$(mktemp "${TMPDIR:-/tmp}/pivan-local-ci-decision.XXXXXX")"; then
+if [ "$focused" = false ] && ! decision_file="$(mktemp "${TMPDIR:-/tmp}/pivan-local-ci-decision.XXXXXX")"; then
   decision_file=""
   printf 'Unable to allocate local CI classification scratch under %s; check that the temporary directory exists and is writable.\n' "${TMPDIR:-/tmp}" >&2
   exit 1
@@ -600,16 +472,9 @@ if [ "$focused" = true ]; then
   exit "$?"
 fi
 
-if [ "$targeted" = true ]; then
-  step "Targeted final selection/execution"
-  run_isolated_pivan_root_tests python3 scripts/local_ci_targeted.py --task "$local_ci_task" --sync-from "$sync_from"
-  exit "$?"
-fi
-
 step "Classification"
 python3 scripts/local_full_ci_applicability.py --base origin/main --head HEAD --tier "$TIER" --json >"$decision_file"
 print_decision_summary
-evidence_event configure "$decision_file"
 
 if [ "$TIER" = "fast" ]; then
   echo "Fast local CI is iteration feedback only; it is not final pre-PR validation evidence."
@@ -633,7 +498,6 @@ case "$profile:$TIER" in
     step "Portable harness prerequisites"
     require_command python3
     require_python_module pytest
-    require_harness_workers
     ;;
 esac
 
@@ -703,6 +567,4 @@ case "$profile:$TIER" in
     ;;
 esac
 
-if [ -z "$evidence_context" ] || [ "$TIER" != "final" ]; then
-  printf '\n✅ Pivan %s local CI profile passed (%s)\n' "$TIER" "$profile"
-fi
+printf '\n✅ Pivan %s local CI profile passed (%s)\n' "$TIER" "$profile"

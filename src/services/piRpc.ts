@@ -111,13 +111,6 @@ export function piRpcDeleteTempImageAttachment(tempPath: string): Promise<boolea
   return invoke<boolean>("pi_rpc_delete_temp_image_attachment", { tempPath });
 }
 
-export function piRpcPrepareGuidedImages(
-  sessionId: string,
-  images: readonly PiRpcImageAttachmentRef[],
-): Promise<PiRpcTempImageAttachment[]> {
-  return invoke<PiRpcTempImageAttachment[]>("pi_rpc_prepare_guided_images", { sessionId, images });
-}
-
 export function piRpcSendInput(
   sessionId: string,
   message: string,

@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { workspaceDriftSlice } from "../features/preferences/state/workspaceDriftSlice";
 import { resolve } from "node:path";
 import type { ReactNode } from "react";
 import { beforeEach, describe, it, expect, vi } from "vitest";
@@ -60,7 +59,6 @@ vi.mock("../store/hooks", () => ({
         isLoadingDiff: false,
         diffNotice: null,
       },
-      workspaceDrift: workspaceDriftSlice.getInitialState(),
       workspace: {
         summary: mocks.workspaceSummary,
         directoryEntries: {},
@@ -116,6 +114,7 @@ vi.mock("../store/slices/sessionsSlice", () => ({
 vi.mock("../features/workspace/state/selectionSlice", () => ({
   epicSelected: vi.fn(() => ({ type: "selection/epicSelected", payload: {} })),
   taskOpened: vi.fn(() => ({ type: "selection/taskOpened", payload: {} })),
+  taskBrowsed: vi.fn(() => ({ type: "selection/taskBrowsed", payload: {} })),
   selectionCleared: vi.fn(() => ({ type: "selection/selectionCleared", payload: {} })),
   selectionSlice: {
     reducer: (s: unknown) => s ?? { epicId: null, taskPath: null, browsedPath: null },

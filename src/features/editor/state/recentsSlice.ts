@@ -8,7 +8,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
  * Each entry carries an optional view position for cursor/scroll restore.
  */
 
-interface ViewPosition {
+export interface ViewPosition {
   scrollTop: number;
   cursorLine: number;
   cursorColumn: number;
@@ -21,7 +21,8 @@ export interface RecentsEntry {
   position: ViewPosition | null;
 }
 
-interface RecentsState {
+/** @public */
+export interface RecentsState {
   entries: RecentsEntry[];
 }
 
@@ -48,6 +49,14 @@ export const recentsSlice = createSlice({
       // Trim to max
       if (state.entries.length > MAX_ENTRIES) {
         state.entries = state.entries.slice(0, MAX_ENTRIES);
+      }
+    },
+
+    /** Save view position for a file in recents. No-op if path not in recents. */
+    positionSaved(state, action: PayloadAction<{ path: string; position: ViewPosition }>) {
+      const entry = state.entries.find((e) => e.path === action.payload.path);
+      if (entry) {
+        entry.position = action.payload.position;
       }
     },
   },

@@ -17,10 +17,6 @@ import {
   piRpcResolveSessionPath,
   piRpcLoadSessionActivity,
 } from "../services/piRpc";
-import {
-  sessionConnected,
-  sessionDisconnected,
-} from "../features/session-interaction/state/piRpcSlice";
 import { scanCurrentWorkspace } from "../services/workspace";
 import {
   agentBusy,
@@ -28,7 +24,6 @@ import {
   piRpcSessionRegistered,
 } from "../store/slices/harnessSlice";
 import type { KanbanMetadata } from "../shared/kanban";
-import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 
 // Real workflows, semantic session adapter, policy, codecs, preferences, activation and reducers.
 // Only native/RPC/filesystem/template transport is replaced. This is NOT disk evidence.
@@ -40,11 +35,7 @@ const task = makeTaskSummary({
   statusText: "🟡 Not started",
   taskCreationState: "finalized",
   kanban: makeKanbanMetadata({
-    schemaVersion: 3,
-    phaseDeclaredAt: null,
-    localValidation: { version: 2, legacyFailure: null, requirements: [], observations: [] },
     currentLane: "Intake",
-    substate: "Ready",
     scheduler: null,
     successor: "epics/E0005-fixture/T0996-fixture",
   }),
@@ -74,10 +65,7 @@ vi.mock("../services/workspace", () => ({
     if (!boundary.files.has(path)) throw new Error(`missing ${path}`);
     return boundary.files.get(path)!;
   }),
-  writeWorkspaceFile: vi.fn(async (path: string, text: string, expected?: string) => {
-    if (expected !== undefined && boundary.files.get(path) !== expected) {
-      throw new Error("Workspace file changed since read; reread current state");
-    }
+  writeWorkspaceFile: vi.fn(async (path: string, text: string) => {
     boundary.order.push(`write:${path.split("/").pop()}`);
     boundary.files.set(path, text);
   }),
@@ -136,12 +124,6 @@ vi.mock("../services/piRpc", () => ({
 function persisted(): KanbanMetadata {
   return JSON.parse(boundary.files.get(`${task.path}/kanban.json`)!);
 }
-function disconnectRecordedSession(store: ReturnType<typeof createTestStore>) {
-  const rpc = persisted().scheduler!.piSession!.split(/\s+/)[0]!;
-  // The native exit path supplies both transport and activity facts.
-  store.dispatch(sessionDisconnected(rpc));
-  store.dispatch(harnessSessionEnded({ sessionId: 12 }));
-}
 describe("connected Kanban workflow baseline", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -183,13 +165,6 @@ describe("connected Kanban workflow baseline", () => {
       boundary.order.indexOf("set_session_name"),
     );
     expect(piRpcSendInput).toHaveBeenCalledTimes(1);
-    await expect(
-      store
-        .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: running } }))
-        .unwrap(),
-    ).rejects.toMatchObject({ message: expect.stringContaining("already live") });
-    expect(boundary.order).not.toContain("resume_session");
-    disconnectRecordedSession(store);
     await store
       .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: running } }))
       .unwrap();
@@ -216,82 +191,48 @@ describe("connected Kanban workflow baseline", () => {
     ).toEqual(["set_session_name", "get_state", "input", "get_state", "input"]);
   });
   it.each(
-    (["Coding", "QA", "Review/PR", "Integrate"] as const).flatMap((lane) =>
-      Array.from({ length: 8 }, (_, mask) => ({
-        lane,
-        gates: {
-          qaManualSmoke: Boolean(mask & 1),
-          reviewPr: Boolean(mask & 2),
-          deployRelease: Boolean(mask & 4),
-        },
-      })),
-    ),
-  )(
-    "Resume preserves saved $lane and gates $gates over stale projections",
-    async ({ lane, gates }) => {
-      const store = createTestStore();
-      await store.dispatch(startKanbanSchedulerDispatcher({ task, hitlGates: gates })).unwrap();
-      disconnectRecordedSession(store);
-      const running = persisted();
-      const before = {
-        ...running,
-        currentLane: lane,
-        substate: "Needs operator",
-        hitlGates: gates,
-        forbiddenActions: ["No manual production changes"],
-        scheduler: { ...running.scheduler!, runState: "needs-operator", stopRequested: true },
-      };
-      boundary.files.set(`${task.path}/kanban.json`, JSON.stringify(before));
-      // Even the fresh scan can precede a newer metadata read. The disk snapshot wins.
-      vi.mocked(scanCurrentWorkspace).mockResolvedValueOnce(
-        makeWorkspaceSummary({
-          epics: [makeEpicSummary({ tasks: [{ ...task, kanban: running }] })],
-        }),
-      );
-      await store
-        .dispatch(
-          resumeKanbanSchedulerDispatcher({
-            task: {
-              ...task,
-              kanban: {
-                ...running,
-                hitlGates: {
-                  qaManualSmoke: !gates.qaManualSmoke,
-                  reviewPr: !gates.reviewPr,
-                  deployRelease: !gates.deployRelease,
-                },
+    Array.from({ length: 8 }, (_, mask) => ({
+      qaManualSmoke: Boolean(mask & 1),
+      reviewPr: Boolean(mask & 2),
+      deployRelease: Boolean(mask & 4),
+    })),
+  )("Resume preserves saved gates %j even with a stale task projection", async (gates) => {
+    const store = createTestStore();
+    await store.dispatch(startKanbanSchedulerDispatcher({ task, hitlGates: gates })).unwrap();
+    const running = persisted();
+    const before = { ...running, hitlGates: gates };
+    boundary.files.set(`${task.path}/kanban.json`, JSON.stringify(before));
+    await store
+      .dispatch(
+        resumeKanbanSchedulerDispatcher({
+          task: {
+            ...task,
+            kanban: {
+              ...running,
+              hitlGates: {
+                qaManualSmoke: !gates.qaManualSmoke,
+                reviewPr: !gates.reviewPr,
+                deployRelease: !gates.deployRelease,
               },
             },
-          }),
-        )
-        .unwrap();
-      expect(persisted().hitlGates).toEqual(gates);
-      expect(persisted().currentLane).toBe(lane);
-      expect(persisted().substate).toBe(before.substate);
-      expect(persisted().phaseDeclaredAt).toBe(before.phaseDeclaredAt);
-      expect(persisted().localValidation).toEqual(before.localValidation);
-      expect(persisted().forbiddenActions).toEqual(before.forbiddenActions);
-      expect(persisted().scheduler?.stopRequested).toBe(false);
-      expect(persisted().transitions).toEqual(before.transitions);
-      expect(persisted().scheduler?.started).toBe(before.scheduler.started);
-      const [card] = deriveKanbanCards(store.getState().workspace.summary!.epics);
-      expect(card?.laneId).toBe(
-        { Coding: "coding", QA: "qa", "Review/PR": "review-pr", Integrate: "integrate" }[lane],
-      );
-      expect(persisted().successor).toBe(before.successor);
-      expect(persisted().implementationStartedAt).toBe(before.implementationStartedAt);
-    },
-  );
+          },
+        }),
+      )
+      .unwrap();
+    expect(persisted().hitlGates).toEqual(gates);
+    expect(persisted().successor).toBe(before.successor);
+    expect(persisted().implementationStartedAt).toBe(before.implementationStartedAt);
+  });
   async function succeededFixture() {
     const store = createTestStore();
     await store
       .dispatch(startKanbanSchedulerDispatcher({ task, hitlGates: { reviewPr: true } }))
       .unwrap();
-    disconnectRecordedSession(store);
+    store.dispatch(harnessSessionEnded({ sessionId: 12 }));
     const saved = persisted();
     saved.scheduler!.runState = "succeeded";
     saved.currentLane = "Review/PR";
-    saved.substate = "Blocked";
+    saved.substate = "Done evidence pending";
     boundary.files.set(`${task.path}/kanban.json`, JSON.stringify(saved));
     vi.clearAllMocks();
     boundary.order.length = 0;
@@ -312,11 +253,6 @@ describe("connected Kanban workflow baseline", () => {
       expect(piRpcResolveSessionPath).toHaveBeenCalledExactlyOnceWith("/fixture/session.jsonl");
       expect(piRpcStartSession).toHaveBeenCalledTimes(1);
       expect(persisted().hitlGates).toEqual(saved.hitlGates);
-      expect(persisted().currentLane).toBe("Review/PR");
-      expect(persisted().substate).toBe(saved.substate);
-      expect(persisted().phaseDeclaredAt).toBe(saved.phaseDeclaredAt);
-      expect(persisted().localValidation).toEqual(saved.localValidation);
-      expect(persisted().scheduler?.started).toBe(saved.scheduler?.started);
       expect(persisted().scheduler?.continuationOf).toBe(saved.scheduler?.piSession);
       expect(persisted().scheduler?.piSessionName).toBe("Fixture retained name");
       expect(piRpcSendInput).toHaveBeenCalledTimes(awaitingInput ? 0 : 1);
@@ -329,7 +265,31 @@ describe("connected Kanban workflow baseline", () => {
       expect(boundary.order).not.toContain("set_session_name");
     },
   );
-  it("cold UI cannot bypass native ownership, change saved gates or replay a prompt", async () => {
+  it.each([2, 3])(
+    "refuses newer schema %s before Resume launch or any file write",
+    async (schemaVersion) => {
+      const { store, saved } = await succeededFixture();
+      const newer = {
+        ...saved,
+        schemaVersion,
+        phaseDeclaredAt: null,
+        localValidation: { version: 2, requirements: [], observations: [{ outcome: "failed" }] },
+        retainedFutureField: { keep: true },
+      };
+      const bytes = JSON.stringify(newer, null, 2) + "\n";
+      boundary.files.set(`${task.path}/kanban.json`, bytes);
+      const before = [...boundary.files];
+      await expect(
+        store
+          .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: saved } }))
+          .unwrap(),
+      ).rejects.toContain("unsupported or missing Kanban record");
+      expect(piRpcStartSession).not.toHaveBeenCalled();
+      expect(piRpcSendInput).not.toHaveBeenCalled();
+      expect([...boundary.files]).toEqual(before);
+    },
+  );
+  it("cold UI cannot bypass native ownership, change gates or replay a prompt", async () => {
     const { saved } = await succeededFixture();
     const coldStore = createTestStore();
     const before = [...boundary.files];
@@ -360,10 +320,7 @@ describe("connected Kanban workflow baseline", () => {
       if (negative === "done") fresh.statusText = "✅ Done";
       if (negative === "cancelled task") fresh.statusText = "❌ Cancelled";
       if (negative === "cancelled run") fresh.kanban.scheduler!.runState = "cancelled";
-      if (negative === "live") {
-        store.dispatch(sessionConnected(saved.scheduler!.piSession!.split(/\s+/)[0]!));
-        store.dispatch(agentBusy({ sessionId: 12, now: 1 }));
-      }
+      if (negative === "live") store.dispatch(agentBusy({ sessionId: 12, now: 1 }));
       if (negative === "missing file")
         vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
       vi.mocked(scanCurrentWorkspace).mockResolvedValueOnce(
@@ -381,7 +338,6 @@ describe("connected Kanban workflow baseline", () => {
   it("rechecks live identity after delayed file lookup without confusing a reused cockpit ID", async () => {
     const { store, saved } = await succeededFixture();
     vi.mocked(piRpcResolveSessionPath).mockImplementationOnce(async () => {
-      store.dispatch(sessionConnected(saved.scheduler!.piSession!.split(/\s+/)[0]!));
       store.dispatch(agentBusy({ sessionId: 12, now: 1 }));
       return "/fixture/session.jsonl";
     });
@@ -394,27 +350,6 @@ describe("connected Kanban workflow baseline", () => {
       .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: saved } }))
       .unwrap();
     expect(piRpcStartSession).toHaveBeenCalledTimes(1);
-  });
-
-  it("rejects a newer checkpoint during Resume without overwriting or retrying", async () => {
-    const { store, saved } = await succeededFixture();
-    const newer = {
-      ...saved,
-      currentLane: "QA",
-      substate: "Running",
-      scheduler: { ...saved.scheduler!, runState: "running" },
-    };
-    vi.mocked(piRpcSendInput).mockImplementationOnce(async () => {
-      boundary.files.set(`${task.path}/kanban.json`, JSON.stringify(newer));
-    });
-    const trace = boundary.files.get(`${task.path}/trace.md`);
-    await expect(
-      store.dispatch(resumeKanbanSchedulerDispatcher({ task })).unwrap(),
-    ).rejects.toContain("Workspace file changed since read");
-    expect(persisted()).toEqual(newer);
-    expect(boundary.files.get(`${task.path}/trace.md`)).toBe(trace);
-    expect(piRpcStartSession).toHaveBeenCalledTimes(1);
-    expect(piRpcSendInput).toHaveBeenCalledTimes(1);
   });
 
   it("native refusal leaves files, selection and session facts unchanged", async () => {

@@ -18,8 +18,6 @@ import {
 import { selectNewSessionEpicId } from "../../../store/selectors/uiPrefsSelectors";
 import type { PiResumeSessionSummary } from "../../../types/piRpc";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
-import { useGuidedTaskImages } from "../hooks/useGuidedTaskImages";
-import { GuidedTaskImages } from "./GuidedTaskImages";
 import { useEpicTaskTemplates } from "../hooks/useEpicTaskTemplates";
 import { isEpicTaskTemplateId, type EpicTaskTemplate } from "../domain/epicTaskTemplates";
 import {
@@ -111,8 +109,6 @@ export function NewPiSessionModeDialog({
     selectedTemplate && templates.catalog.templates.includes(selectedTemplate)
       ? selectedTemplate
       : undefined;
-  const images = useGuidedTaskImages(workspace?.root);
-  const [launchedSession, setLaunchedSession] = useState(false);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [resumeSessions, setResumeSessions] = useState<PiResumeSessionSummary[]>([]);
@@ -129,7 +125,7 @@ export function NewPiSessionModeDialog({
     setFilterablePickerOpen(open);
   }, []);
 
-  useModalEscapeClose(onCancel, !filterablePickerOpen && !starting);
+  useModalEscapeClose(onCancel, !filterablePickerOpen);
 
   useEffect(
     () => () => {
@@ -172,7 +168,6 @@ export function NewPiSessionModeDialog({
   const createTaskIntake: GuidedCreateTaskIntake = useMemo(
     () => ({
       idea: createTaskIdea,
-      images: images.images.length ? images.images : undefined,
       autostartImplementation,
       category: createTaskCategory,
       epicTemplate: isEpicTaskTemplateId(createTaskCategory) ? activeTemplate : undefined,
@@ -187,16 +182,11 @@ export function NewPiSessionModeDialog({
       createTaskCategory,
       existingEpicId,
       createTaskIdea,
-      images.images,
       frictionLookbackSessions,
       targetMode,
     ],
   );
   const createTaskValidation = validateGuidedCreateTaskIntake(createTaskIntake, workspace);
-  const roughIdeaOptional =
-    isEpicTaskTemplateId(createTaskCategory) &&
-    validateGuidedCreateTaskIntake({ ...createTaskIntake, idea: "", images: undefined }, workspace)
-      .valid;
   const modeValidationErrors =
     mode === "create-task" && !createTaskValidation.valid ? createTaskValidation.errors : [];
   const selectedResumeSession = useMemo(
@@ -210,8 +200,6 @@ export function NewPiSessionModeDialog({
       : null;
   const canStart =
     !starting &&
-    !launchedSession &&
-    !(mode === "create-task" && (images.pending || images.errors)) &&
     !epicRequiredError &&
     modeValidationErrors.length === 0 &&
     !(mode === "resume" && (resumeLoading || !selectedResumeSession));
@@ -303,10 +291,7 @@ export function NewPiSessionModeDialog({
   }
 
   function chooseMode(nextMode: NewPiSessionMode) {
-    if (nextMode !== mode) {
-      invalidateResumeResults();
-      images.clear();
-    }
+    if (nextMode !== mode) invalidateResumeResults();
     setMode(nextMode);
     setStartError(null);
   }
@@ -339,12 +324,7 @@ export function NewPiSessionModeDialog({
       });
     } catch (error) {
       if (generation !== resumeRequestGeneration.current) return;
-      if (error && typeof error === "object" && "startedSessionId" in error && "message" in error) {
-        setLaunchedSession(true);
-        setStartError(String(error.message));
-      } else {
-        setStartError(error instanceof Error ? error.message : String(error));
-      }
+      setStartError(error instanceof Error ? error.message : String(error));
       setStarting(false);
     }
   }
@@ -386,16 +366,7 @@ export function NewPiSessionModeDialog({
             targetMode={targetMode}
             createTaskEpicId={existingEpicId}
             createTaskIdea={createTaskIdea}
-            roughIdeaOptional={roughIdeaOptional}
             createTaskIdeaRef={createTaskIdeaRef}
-            onCreateTaskPaste={starting ? undefined : images.paste}
-            imageDraft={
-              <GuidedTaskImages
-                entries={images.entries}
-                disabled={starting}
-                onRemove={images.remove}
-              />
-            }
             starting={starting}
             onCreateTaskCategoryChange={(category) => {
               setCreateTaskCategory(category);

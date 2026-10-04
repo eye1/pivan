@@ -35,10 +35,8 @@ pub(crate) async fn task_start_operation(
 ) -> Result<Value, String> {
     let channel = state.start_channel(&session_id)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let workspace = crate::workspace_ops::current_workspace_root()?;
-        let mut authority = channel.lock().map_err(|e| e.to_string())?;
-        authority.operation(
-            &workspace,
+        channel.lock().map_err(|e| e.to_string())?.operation(
+            &crate::workspace_ops::current_workspace_root()?,
             &operation,
             Some(&request_id),
             outcome.as_deref(),

@@ -33,12 +33,9 @@ dependency. Harness divergence remains the existing Git-owned indicator, not CI 
 
 ## Preserved lifecycle and error semantics
 
-- Missing workspace does nothing. Remote idle stops without subscribing. A stable
-  workspace-work key keeps the remote lifetime through provider status/request
-  changes instead of cancelling in-flight native delivery. Active requests or
-  retained history on an unfinished running/CI-stopped run keep the existing
-  cadence; terminal/inactive history alone does not. This is a wakeup hint, not
-  recovery permission. Unrelated workspace refreshes do not restart the lifetime.
+- Missing workspace does nothing. Remote idle stops without subscribing. Active
+  remote request-key changes restart only the remote lifetime; unrelated workspace
+  object refreshes retain its existing key-based behavior.
 - Listener registration precedes native scheduler start. Late registration is
   unlistened without starting. Disposal stops the respective native scheduler and
   ignores later snapshots/start failures; it does not cancel already-admitted work.
@@ -51,15 +48,6 @@ dependency. Harness divergence remains the existing Git-owned indicator, not CI 
 - Local failure visibility retains the 60-second delay, recoverable-warning
   suppression and immediate hiding on recovery. Remote failure remains independent.
   Only explicit repair gestures navigate/open confirmation; snapshots never navigate.
-
-## Effective hosted CI and historical recovery
-
-The shared observer/delivery policy projects proven superseding runs or attempts
-without deleting raw failures or treating pending as success. T1110 removes the
-schema1-only automatic native recovery engine; its retained artifacts are read-only.
-Monitoring and informational notifications cannot launch repair, rewrite work phase
-or authorize finalization. See [effective hosted CI and historical recovery](hosted-ci-recovery.md)
-for coverage and compatibility contracts.
 
 ## Remote failure notifications (T1041)
 

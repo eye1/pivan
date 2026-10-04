@@ -12,21 +12,13 @@ describe("Kanban Velocity dialog CSS", () => {
     const countRule = velocityRule(css, ".kanban-velocity-summary-completions");
     const executionTimeRule = velocityRule(css, ".kanban-velocity-summary-execution-time");
     const chartRule = velocityRule(css, ".kanban-velocity-chart");
-    const controlsRowRule = velocityRule(css, ".kanban-velocity-controls-row");
-    const periodControlsDisabledRule = velocityRule(
-      css,
-      ".kanban-velocity-period-controls button:disabled",
-    );
+    const controlsRule = velocityRule(css, ".kanban-velocity-controls");
 
     expect(summaryRule).toContain("color: var(--text-soft);");
     expect(countRule).toContain("color: var(--text-soft);");
     expect(executionTimeRule).toContain("color: var(--text-heading);");
     expect(chartRule).toContain("background: var(--bg-surface);");
-    expect(controlsRowRule).toContain("justify-content: space-between;");
-    expect(css).toContain(".kanban-velocity-controls,");
-    expect(css).toContain(".kanban-velocity-period-controls {");
-    expect(css).toContain("background: var(--bg-surface-soft);");
-    expect(periodControlsDisabledRule).toContain("cursor: not-allowed;");
+    expect(controlsRule).toContain("background: var(--bg-surface-soft);");
     expect(css).not.toMatch(/--(?:muted-text|text-color|surface(?:-muted)?)/);
   });
 });

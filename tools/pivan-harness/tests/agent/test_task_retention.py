@@ -37,8 +37,6 @@ def workspace(tmp_path, monkeypatch):
     scratch = root / "tmp/E0005/T0001"
     scratch.mkdir(parents=True)
     (scratch / "evidence.log").write_text("intentional temporary evidence")
-    (scratch / "evidence.pkg").write_text("retained installable fixture")
-    monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(tmp_path / "worktrees"))
     monkeypatch.setattr(retention, "participant_conflict", lambda *_args: None)
     monkeypatch.setattr(retention, "live_use", lambda *_args: None)
     monkeypatch.setattr(retention, "_CANCELLED", False)
@@ -48,10 +46,9 @@ def workspace(tmp_path, monkeypatch):
 def test_inspection_neither_persists_grace_nor_deletes(workspace):
     root, _, scratch = workspace
     result = retention.sweep(root, now=NOW)
-    assert result["counts"]["eligible"] == 1
-    assert result["items"][0]["stage"] == "immediate-scratch"
+    assert result["counts"]["retained"] == 1
     assert not (root / "tmp/.pivan-maintenance").exists()
-    assert (scratch / "evidence.pkg").exists()
+    assert (scratch / "evidence.log").exists()
 
 
 def test_grace_then_expiry_preserves_durable_documents_and_branches(workspace):
@@ -105,13 +102,13 @@ def test_expired_does_not_override_safety(workspace, monkeypatch, protection):
     elif protection == "repository":
         (scratch / ".git").write_text("protected repository")
     elif protection == "tracked":
-        git(root, "add", "-f", str(scratch / "evidence.pkg"))
+        git(root, "add", "-f", str(scratch / "evidence.log"))
         git(root, "commit", "-m", "durable evidence")
     else:
         monkeypatch.setattr(retention, "live_use", lambda *_args: "active process")
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
     assert result["counts"]["skipped"] == 1
-    assert (scratch / "evidence.pkg").exists()
+    assert (scratch / "evidence.log").exists()
 
 
 def test_aliases_unlinked_without_following_targets(workspace):
@@ -137,7 +134,7 @@ def test_symlink_parent_swap_and_partial_failure_preserve_truth(workspace, monke
     original.symlink_to(moved, target_is_directory=True)
     with pytest.raises(OSError):
         retention.remove_scratch(root, scratch, identity, ancestors, safety)
-    assert (moved / "T0001/evidence.pkg").exists()
+    assert (moved / "T0001/evidence.log").exists()
 
 
 def test_corrupt_ledger_never_restarts_grace_or_deletes(workspace):
@@ -174,8 +171,7 @@ def test_old_transition_cannot_survive_a_reopen_before_first_observation(workspa
         git(root, "commit", "-m", status)
     result = retention.sweep(root, apply=True, now=NOW)
     assert result["counts"]["retained"] == 1, result
-    assert result["items"][0]["reason"] == "ordinary scratch cleaned; distributions retained until eligibleAt"
-    assert result["items"][0]["delayedEligible"] is False
+    assert result["items"][0]["reason"] == "first-observed grace"
     assert scratch.exists()
 
 
@@ -215,10 +211,7 @@ def test_parent_loss_and_incompatible_participant_preserve_resources(workspace, 
     monkeypatch.setattr(retention, "participant_conflict", lambda *_args: "older participant")
     result = retention.sweep(root, apply=True, now=NOW)
     assert result["counts"]["skipped"] == 1
-    assert result["observationPersisted"] is True
-    assert (root / "tmp/.pivan-maintenance/retention-v1.json").exists()
-    assert (scratch / "evidence.log").exists()
-    assert (scratch / "evidence.pkg").exists()
+    assert not (root / "tmp/.pivan-maintenance/retention-v1.json").exists()
     monkeypatch.setattr(retention, "participant_conflict", lambda *_args: None)
     monkeypatch.setattr(retention.os, "getppid", lambda: 42)
     result = retention.sweep(root, apply=True, now=NOW, app_pid=43)
@@ -238,18 +231,10 @@ def test_observer_and_apply_coordinate_before_scratch_lock_allocation(workspace)
             with remote.operation_lock(task / "kanban.json"):
                 pytest.fail("real observation admitted during deletion")
     assert not (scratch / "remote-ci-operation.lock").exists()
-    # Establish an otherwise eligible committed candidate so this exercises
-    # admission, not the earlier dirty/nonterminal-state refusal.
-    metadata = canonical()
-    metadata["currentLane"] = "Done"
-    (task / "kanban.json").write_text(json.dumps(metadata))
-    git(root, "add", ".")
-    git(root, "commit", "-m", "eligible admission fixture")
     with remote.operation_lock(task / "kanban.json"):
         result = retention.sweep(root, apply=True, now=NOW)
         assert result["counts"]["skipped"] == 1
         assert "admission busy" in result["items"][0]["reason"]
-        assert result["observationPersisted"] is True
     assert scratch.exists()
 
 

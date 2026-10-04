@@ -8,7 +8,6 @@ export interface GuidedLaunchRequest {
 export interface GuidedLaunchCapabilities {
   connecting(): void;
   start(): Promise<number>;
-  preparePrompt?(): Promise<string>;
   configureAutostart(): Promise<unknown>;
   name(name: string): Promise<void>;
   rememberName(name: string): Promise<void>;
@@ -29,7 +28,6 @@ export async function launchGuidedSession(
 ) {
   ports.connecting();
   const cockpitSessionId = await ports.start();
-  const prompt = ports.preparePrompt ? await ports.preparePrompt() : request.prompt;
   const warnings: string[] = [];
   if (request.autostart) {
     try {
@@ -44,11 +42,11 @@ export async function launchGuidedSession(
   // Provenance failure preserves the name and does not block creation.
   await ports.rememberName(request.sessionName).catch(() => {});
   warnings.push(...(await ports.configure()));
-  ports.recordPrompt(cockpitSessionId, prompt);
+  ports.recordPrompt(cockpitSessionId, request.prompt);
   ports.connected(cockpitSessionId, request.sessionName);
   ports.land(cockpitSessionId);
   ports.running();
-  await ports.sendPrompt(prompt);
+  await ports.sendPrompt(request.prompt);
   ports.warnings(warnings);
-  return { rpcSessionId: request.rpcSessionId, cockpitSessionId, prompt };
+  return { rpcSessionId: request.rpcSessionId, cockpitSessionId, prompt: request.prompt };
 }

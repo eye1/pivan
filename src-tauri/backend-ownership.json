@@ -2,12 +2,6 @@
   "schemaVersion": 1,
   "owners": [
     {
-      "capability": "ci_recovery",
-      "layer": "domain",
-      "role": "Strict bounded historical hosted-recovery ledger, episode and revocation codecs; no admission, writer, projection or execution authority.",
-      "paths": ["crates/pivan-domain/src/ci_recovery.rs"]
-    },
-    {
       "capability": "ci-notifications",
       "layer": "test",
       "role": "Real disk and raw subprocess notification integration evidence.",
@@ -103,12 +97,6 @@
       ]
     },
     {
-      "capability": "git",
-      "layer": "test",
-      "role": "Real Git lifecycle snapshot inclusion, staging preservation, writer-race and unsafe-layout regressions.",
-      "paths": ["src/git_ops/lifecycle_tests.rs"]
-    },
-    {
       "capability": "git_inspection",
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
@@ -171,7 +159,6 @@
       "role": "OS/FFI/framework/storage mechanisms; diagnostic classification/cleanup sequencing are inward.",
       "paths": [
         "src/dev_process_ops.rs",
-        "src/lifecycle_diagnostics.rs",
         "src/memory_footprint.rs",
         "src/memory_ops.rs",
         "src/memory_reclaim_ops.rs",
@@ -232,8 +219,8 @@
       "role": "Child/pipe/lock/channel/session identity and event adapters; Pi owns provider execution.",
       "paths": [
         "src/pi_live/commands.rs",
-        "src/pi_live/ownership.rs",
         "src/pi_live/notification.rs",
+        "src/pi_live/ownership.rs",
         "src/pi_live/events.rs",
         "src/pi_live/wire.rs",
         "src/pi_rpc_ops.rs",
@@ -354,10 +341,7 @@
       "capability": "remote_ci",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": [
-        "crates/pivan-domain/src/remote_ci.rs",
-        "crates/pivan-domain/src/remote_ci/tests.rs"
-      ]
+      "paths": ["crates/pivan-domain/src/remote_ci.rs"]
     },
     {
       "capability": "source-browser",
@@ -393,7 +377,6 @@
       "paths": [
         "crates/pivan-domain/src/task/identity.rs",
         "crates/pivan-domain/src/task/metadata.rs",
-        "crates/pivan-domain/src/task/local_validation.rs",
         "crates/pivan-domain/src/task/mod.rs",
         "crates/pivan-domain/src/task/progress.rs",
         "crates/pivan-domain/src/task/tests.rs"
@@ -409,9 +392,6 @@
         "src/task_created/ready.rs",
         "src/task_created.rs",
         "src/task_resource_fence.rs",
-        "src/task_resource_fence/session.rs",
-        "src/task_resource_fence/lifecycle.rs",
-        "src/task_start/continuation.rs",
         "src/task_start/evidence.rs",
         "src/task_start.rs",
         "src/task_start_ops.rs",
@@ -426,8 +406,6 @@
       "role": "Live provenance, fsynced ledger, inode/lock/admission and dispatcher adapters; core owns evidence decisions.",
       "paths": [
         "src/task_created/ready_tests.rs",
-        "src/task_resource_fence/session_tests.rs",
-        "src/task_start/continuation_tests.rs",
         "src/task_start_tests.rs",
         "src/task_successor_tests.rs"
       ]
@@ -449,7 +427,6 @@
       "layer": "application",
       "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
       "paths": [
-        "crates/pivan-application/src/task_authority/continuation.rs",
         "crates/pivan-application/src/task_authority/mod.rs",
         "crates/pivan-application/src/task_authority/publication.rs",
         "crates/pivan-application/src/task_authority/ready.rs",
@@ -463,8 +440,6 @@
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
       "paths": [
-        "crates/pivan-domain/src/task_authority/continuation.rs",
-        "crates/pivan-domain/src/task_authority/recovery.rs",
         "crates/pivan-domain/src/task_authority/successor.rs",
         "crates/pivan-domain/src/task_authority.rs"
       ]
@@ -528,7 +503,6 @@
       "role": "Framework-free capability values/policy and associated pure tests.",
       "paths": [
         "crates/pivan-domain/src/workspace/files.rs",
-        "crates/pivan-domain/src/workspace/live_logs.rs",
         "crates/pivan-domain/src/workspace/lifecycle.rs",
         "crates/pivan-domain/src/workspace/mod.rs",
         "crates/pivan-domain/src/workspace/task_templates.rs"
@@ -542,7 +516,6 @@
         "src/epic_task_template_ops.rs",
         "src/prompt_template_ops.rs",
         "src/workspace_ops/adapters.rs",
-        "src/workspace_ops/live_logs.rs",
         "src/workspace_ops.rs",
         "src/workspace_scan.rs",
         "src/workspace_selection_diagnostics.rs",
@@ -553,7 +526,7 @@
       "capability": "workspace",
       "layer": "test",
       "role": "Selected-root/storage/scaffold/prompt/catalog adapters; application lifecycle and domain parsing remain inward.",
-      "paths": ["src/workspace_ops/lifecycle_tests.rs", "src/workspace_ops/live_log_tests.rs"]
+      "paths": ["src/workspace_ops/lifecycle_tests.rs"]
     }
   ],
   "nativeOpsEdges": {
@@ -569,7 +542,6 @@
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/file_watcher.rs": {
-      "task_retention_ops": "Coalesced selected-workspace lifecycle/provenance wake hints only; helper retains deletion authority.",
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/git_image.rs": {
@@ -603,7 +575,6 @@
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/pi_rpc_ops.rs": {
-      "task_retention_ops": "Request reevaluation after session resource lease drops; surviving processes and other participants remain protected.",
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/prerequisite_ops.rs": {
@@ -645,12 +616,6 @@
     }
   },
   "capabilityEdges": {
-    "crates/pivan-domain/src/ci_recovery.rs": {
-      "crates/pivan-domain/src/ci_notification.rs": {
-        "owner": "domain:ci_notification",
-        "reason": "Decode original failure identities in historical recovery ledgers; no notification or execution grant."
-      }
-    },
     "crates/pivan-domain/src/ci_notification.rs": {
       "crates/pivan-domain/src/task/identity.rs": {
         "owner": "domain:task",
@@ -809,24 +774,6 @@
         "reason": "Consume pure task_authority values/policy at their domain owner; no native effect authority flows inward."
       }
     },
-    "crates/pivan-domain/src/task/local_validation.rs": {
-      "crates/pivan-domain/src/task_authority/recovery.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Read identical immutable check definitions in historical journals and retained request artifacts; no executable recovery authority."
-      }
-    },
-    "crates/pivan-domain/src/task_authority/recovery.rs": {
-      "crates/pivan-domain/src/task/local_validation.rs": {
-        "owner": "domain:task",
-        "reason": "Worker reports use the persisted outcome vocabulary without execution authority."
-      }
-    },
-    "crates/pivan-application/src/task_authority/continuation.rs": {
-      "crates/pivan-domain/src/task_authority/continuation.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Strict same-worker request values; no native authority flows inward."
-      }
-    },
     "crates/pivan-application/src/task_authority/start.rs": {
       "crates/pivan-domain/src/task_authority.rs": {
         "owner": "domain:task_authority",
@@ -974,10 +921,6 @@
       }
     },
     "src/file_watcher.rs": {
-      "src/task_retention_ops.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Coalesced selected-workspace lifecycle/provenance wake hints only; helper retains deletion authority."
-      },
       "crates/pivan-application/src/watching.rs": {
         "owner": "application:watching",
         "reason": "Native adapter implements/delegates the watching use-case contract; effects remain outer."
@@ -1074,14 +1017,6 @@
       }
     },
     "src/git_ops/sync.rs": {
-      "src/task_resource_fence/lifecycle.rs": {
-        "owner": "outer:task-authority",
-        "reason": "Shared record layout and task-inode writer leases bind coherent persistence snapshots; no launch consent or delivery assessment moves into Git."
-      },
-      "crates/pivan-domain/src/git_sync/paths.rs": {
-        "owner": "domain:git_sync",
-        "reason": "Exact lifecycle-path enrollment when expanding dirty canonical companions, never recursive state-folder admission."
-      },
       "crates/pivan-application/src/git_sync/execution.rs": {
         "owner": "application:git_sync",
         "reason": "Native adapter implements/delegates the git_sync use-case contract; effects remain outer."
@@ -1102,10 +1037,6 @@
       }
     },
     "src/lib.rs": {
-      "src/lifecycle_diagnostics.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Wire bounded native app/page/renderer lifecycle diagnostics and preserve existing framework crash fallback."
-      },
       "src/ci_monitor_ops.rs": {
         "owner": "outer:ci-maintenance",
         "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
@@ -1300,14 +1231,6 @@
       }
     },
     "src/pi_rpc_ops.rs": {
-      "src/lifecycle_diagnostics.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Record bounded redacted admission/spawn/reap facts; diagnostic adapter has no worker authority."
-      },
-      "src/task_retention_ops.rs": {
-        "owner": "outer:ci-maintenance",
-        "reason": "Request reevaluation after session resource lease drops; surviving processes and other participants remain protected."
-      },
       "crates/pivan-application/src/pi_live/mod.rs": {
         "owner": "application:pi_live",
         "reason": "Native adapter implements/delegates the pi_live use-case contract; effects remain outer."
@@ -1559,20 +1482,6 @@
         "reason": "Installed runtime identity for bounded helper/channel preparation."
       }
     },
-    "src/task_start/continuation.rs": {
-      "crates/pivan-application/src/task_authority/continuation.rs": {
-        "owner": "application:task_authority",
-        "reason": "Same-worker gate and metadata projection policy; native owns provenance and persistence."
-      },
-      "crates/pivan-domain/src/task_authority/continuation.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Strict same-worker request values."
-      },
-      "crates/pivan-domain/src/task_authority.rs": {
-        "owner": "domain:task_authority",
-        "reason": "Shared bounded request identity validation."
-      }
-    },
     "src/task_start/evidence.rs": {
       "crates/pivan-application/src/task_authority/start.rs": {
         "owner": "application:task_authority",
@@ -1728,14 +1637,6 @@
         "owner": "outer:ci-maintenance",
         "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
       },
-      "crates/pivan-domain/src/workspace/live_logs.rs": {
-        "owner": "domain:workspace",
-        "reason": "Bounded live-log wire contract."
-      },
-      "src/workspace_ops/live_logs.rs": {
-        "owner": "outer:workspace",
-        "reason": "Async read-only live-log transport wiring."
-      },
       "src/dev_process_ops.rs": {
         "owner": "outer:native-platform",
         "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
@@ -1887,12 +1788,6 @@
         "reason": "Managed Git/gh command and child environment selection; policy remains helper-owned."
       }
     },
-    "src/workspace_ops/live_logs.rs": {
-      "crates/pivan-domain/src/workspace/live_logs.rs": {
-        "owner": "domain:workspace",
-        "reason": "Native descriptor reads enforce the pure lexical policy and bounded snapshot contract."
-      }
-    },
     "src/workspace_ops/adapters.rs": {
       "crates/pivan-application/src/workspace/files.rs": {
         "owner": "application:workspace",
@@ -1920,10 +1815,6 @@
       }
     },
     "src/workspace_scan.rs": {
-      "src/app_operations.rs": {
-        "owner": "outer:readiness",
-        "reason": "Implement the workspace TaskRead port using typed bounded task.evidence-assess transport for journal2 only. This operation is read-only with no execution/publication effects; Python remains the sole local applicability owner."
-      },
       "crates/pivan-application/src/workspace/metadata.rs": {
         "owner": "application:workspace",
         "reason": "Native adapter implements/delegates the workspace use-case contract; effects remain outer."

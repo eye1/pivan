@@ -160,26 +160,6 @@ describe("kanban JSON schema v1", () => {
     const parsedRequest = parseKanbanJsonContent(rendered)?.remoteCi?.activeRequests[0];
     expect(parsedRequest?.requestId).toBe("E0007-T0679-repohub-gui-feature-abc123");
     expect(parsedRequest?.state).toBe("merge-pending");
-    const receipt = {
-      version: 1 as const,
-      requiredSha: "def456",
-      createdAt: "2026-07-22T11:01:00Z",
-      requiredChecks: ["Lint / Format / TS Build"],
-      merge: {
-        featureRequestId: "E0007-T0679-repohub-gui-feature-abc123",
-        featureSha: "abc123",
-        featureBranch: "t0679-async-task-linked-remote-ci-hygiene",
-        mergeSha: "def456",
-        prUrl: "https://github.com/example-org/repohub-gui/pull/679",
-      },
-    };
-    metadata.remoteCi!.runHistory[0].coverage = receipt;
-    expect(
-      parseKanbanJsonContent(stringifyKanbanMetadata(metadata))?.remoteCi?.runHistory[0].coverage,
-    ).toEqual(receipt);
-    const invalid = JSON.parse(JSON.stringify(metadata));
-    invalid.remoteCi.runHistory[0].coverage.merge.authorized = true;
-    expect(() => validate(invalid)).toThrow();
   });
 
   it("normalizes old two-field HITL metadata to deploy/release false", () => {

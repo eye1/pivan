@@ -269,17 +269,6 @@ pub(crate) async fn clone_workspace(
 }
 
 #[tauri::command]
-pub(crate) async fn check_workspace_template_drift(
-    workspace_path: String,
-) -> Result<pivan_domain::readiness::PrerequisiteCheckResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        prerequisite_ops::run_workspace_template_check(&workspace_path)
-    })
-    .await
-    .map_err(|err| format!("Workspace template check job failed to join: {err}"))?
-}
-
-#[tauri::command]
 pub(crate) async fn run_prerequisite_checks<R: Runtime>(
     app: AppHandle<R>,
     workspace_path: Option<String>,
@@ -336,18 +325,6 @@ pub(crate) async fn source_browser(
 #[tauri::command]
 pub(crate) fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry>, String> {
     workspace_ops::read_workspace_directory(path)
-}
-
-#[tauri::command]
-pub(crate) async fn read_workspace_log_tail(
-    expected_workspace: String,
-    path: String,
-) -> Result<pivan_domain::workspace::live_logs::LiveLogSnapshot, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        workspace_ops::live_logs::read_live_log(expected_workspace, path)
-    })
-    .await
-    .map_err(|_| "Log read task unavailable".to_string())?
 }
 
 #[tauri::command]
@@ -967,30 +944,6 @@ pub(crate) fn pi_rpc_delete_temp_image_attachment(temp_path: String) -> Result<b
 }
 
 #[tauri::command]
-pub(crate) async fn pi_rpc_prepare_guided_images(
-    session_id: String,
-    images: Vec<pivan_domain::pi_history::attachments::PiRpcPromptImageInput>,
-    state: State<'_, RpcGlobalState>,
-) -> Result<Vec<pivan_domain::pi_history::attachments::PiRpcTempImageAttachment>, String> {
-    // IO runs off the UI thread, without holding the live registry lock.
-    let owned = tauri::async_runtime::spawn_blocking(move || {
-        pi_attachments::GuidedImages::prepare(&images)
-    })
-    .await
-    .map_err(|_| "Image preparation interrupted")??;
-    let mut sessions = state.0.lock().map_err(|_| "Session registry unavailable")?;
-    let handle = sessions
-        .get_mut(&session_id)
-        .ok_or("Creator session is no longer available")?;
-    if handle.guided_images.is_some() {
-        return Err("Creator images already prepared; do not repeat launch".into());
-    }
-    let manifest = owned.manifest().to_vec();
-    handle.guided_images = Some(owned);
-    Ok(manifest)
-}
-
-#[tauri::command]
 pub(crate) fn pi_rpc_send_input(
     session_id: String,
     message: String,
@@ -1486,12 +1439,10 @@ mod tests {
                 shell_context_path: None,
                 task_created_channel: None,
                 resource_lease: None,
-                resource_unscoped: false,
                 successor_channel: None,
                 start_channel: None,
                 task_path: None,
                 notification: Default::default(),
-                guided_images: None,
             },
         );
 

@@ -103,19 +103,6 @@ export type KanbanRemoteCiRequest = {
 };
 
 export type KanbanRemoteCiRunHistory = {
-  coverage?: {
-    version: 1;
-    requiredSha: string;
-    createdAt: string;
-    requiredChecks: string[];
-    merge?: {
-      featureRequestId: string;
-      featureSha: string;
-      featureBranch: string;
-      mergeSha: string;
-      prUrl: string;
-    };
-  };
   runId: number | null;
   attempt: number | null;
   runUrl: string | null;
@@ -196,89 +183,8 @@ type KanbanSchedulerMetadata = {
   lastOutcome: string | null;
 };
 
-export type LocalCheckDefinition = {
-  id: string;
-  kind: "focused" | "final-validation" | "smoke";
-  repository: string;
-  argv: string[];
-};
-
-export type LocalCheckObservation = {
-  requestId: string;
-  requirementId: string;
-  taskPath: string;
-  runId: string;
-  rpcSessionId: string;
-  sessionPath: string;
-  worktree: string;
-  revision: string;
-  logPath: string;
-  observedAt: string;
-  failureGeneration: number;
-  outcome: "incomplete" | "failed" | "passed";
-  provenance: "native-execution" | "helper-execution" | "worker-report";
-  supersedesLegacy: string | null;
-  sequence?: number;
-  executionId?: string;
-  environment?: Record<string, string>;
-  logDigest?: string;
-};
-
-type LocalValidationException = {
-  version: 1;
-  id: string;
-  kind: "operator-approved-final-validation-exception";
-  repository: string;
-  requirementId: string;
-  revision: string;
-  reason: "deterministic-validation-environment-failure";
-  failedObservation: string;
-  operatorApproval: {
-    source: "operator-message" | "task-state" | "trace" | "kanban";
-    summary: string;
-    recordedAt: string;
-  };
-  supportingEvidence: Array<{
-    kind: "focused-repeat" | "diagnostic-log" | "tool-selection-proof";
-    path: string;
-    summary: string;
-  }>;
-  allowedScopes: Array<"publication" | "merge-close">;
-};
-
-export type LocalValidation = {
-  version: 1 | 2;
-  legacyFailure: string | null;
-  requirements: LocalCheckDefinition[];
-  observations: LocalCheckObservation[];
-  exceptions?: LocalValidationException[];
-  legacyJournal?: LocalValidation;
-};
-
-/** Read-only app-helper projection; never serialized into canonical metadata. */
-export type LocalEvidenceAssessment = {
-  version: 1;
-  blocked: boolean;
-  summary: string;
-  purposes: Array<{
-    repository: string;
-    kind: string;
-    status: string;
-    code: string;
-    detail: string;
-    observationId: string | null;
-    revision: string | null;
-    provenance: string | null;
-  }>;
-  reasons: Array<{ code: string; message: string }>;
-};
-
 export type KanbanMetadata = {
-  schemaVersion: 1 | 2 | 3;
-  /** Explicit declaration freshness; never inferred from worker activity. */
-  phaseDeclaredAt?: string | null;
-  localValidation?: LocalValidation;
-  localEvidenceAssessment?: LocalEvidenceAssessment;
+  schemaVersion: 1;
   /** Workspace-relative declaration only; native consent is separate. */
   successor?: string;
   modeType: string | null;

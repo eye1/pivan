@@ -158,7 +158,6 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         ts: entry.ts,
         toolUseId: entry.id,
         toolName: entry.name,
-        ...(entry.timing ? { timing: entry.timing } : {}),
         ...(toolInputPath(entry.input) ? { filePath: toolInputPath(entry.input) } : {}),
         ...compactHydrationFields(entry),
       };
@@ -190,7 +189,6 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
           ? { exactResultBytes }
           : {}),
         ...(entry.readSize ? { readSize: entry.readSize } : {}),
-        ...(entry.timing ? { timing: entry.timing } : {}),
         ...(typeof entry.durationMs === "number" &&
         Number.isFinite(entry.durationMs) &&
         entry.durationMs >= 0
@@ -242,8 +240,6 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
       return {
         type: "compact",
         id: `streaming:${entry.id}`,
-        toolUseId: entry.id,
-        ...(entry.timing ? { timing: entry.timing } : {}),
         title: `Streaming: ${entry.name || "tool"}`,
         detail: textSummary(entry.partialArgs),
         meta: `${entry.partialArgs.length} chars`,

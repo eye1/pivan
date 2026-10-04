@@ -16,8 +16,6 @@ import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { makeTaskSummary, makeEpicSummary, makeKanbanMetadata } from "./factories/index";
 import { agentDiffTabOpened, gitDiffTabOpened } from "../features/editor/state/tabsSlice";
 import { gitSlice } from "../features/git/state/gitSlice";
-import { recheckWorkspaceDrift } from "../features/preferences/state/workspaceDriftThunks";
-import { installResizeObserverMock } from "./test-utils";
 
 // Only the native/environment boundary is replaced. App, feature UI/workflows,
 // registered reducers, selectors, providers and portals are production modules.
@@ -41,7 +39,6 @@ vi.mock("@tauri-apps/api/window", () => ({
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null) }));
 
 it("connects the actual shell, settings and lifecycle without replacing feature modules", async () => {
-  installResizeObserverMock();
   const task = makeTaskSummary({
     slug: "composition-task",
     statusText: "🟡 Not started",
@@ -55,25 +52,10 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   });
   const workspace = makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] });
   const unexpected = new Set<string>();
-  let templateStatus = "warning";
   native.invoke.mockImplementation(async (command: string) => {
     switch (command) {
       case "scan_current_workspace":
         return workspace;
-      case "check_workspace_template_drift":
-        return {
-          id: "workspace-template",
-          title: "Workspace template drift",
-          severity: "warning",
-          status: templateStatus,
-          explanation: "Read-only fixture template check",
-          command: null,
-          outputSummary:
-            templateStatus === "warning" ? "changed: AGENTS.md" : "extras informational",
-          remediationCommand: null,
-          docsUrl: null,
-          retryable: true,
-        };
       case "get_workspace_auto_sync":
         return { workspaceRoot: workspace.root, enabled: false, revision: 0 };
       case "read_workspace_file":
@@ -129,15 +111,6 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
     </Provider>,
   );
   await screen.findByRole("button", { name: "App Settings" });
-  await screen.findByRole("status", { name: "Workspace template warning" });
-  expect(
-    native.invoke.mock.calls.filter(([name]) => name === "check_workspace_template_drift"),
-  ).toEqual([["check_workspace_template_drift", { workspacePath: workspace.root }]]);
-  expect(
-    native.invoke.mock.calls.some(
-      ([name]) => name === "run_prerequisite_checks" || name === "run_pi_readiness_check",
-    ),
-  ).toBe(false);
   await act(async () => {
     await store.dispatch(openFile({ path: "/ws/composition.md", source: "project" })).unwrap();
   });
@@ -245,24 +218,6 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
 
   fireEvent.click(screen.getByRole("button", { name: "App Settings" }));
   await screen.findByRole("dialog");
-  const settings = screen.getByRole("dialog", { name: "App Settings" });
-  expect(within(settings).queryByRole("region", { name: "Current workspace template" })).toBeNull();
-  expect(within(settings).queryByRole("button", { name: "Recheck" })).toBeNull();
-  expect(screen.getByRole("status", { name: "Workspace template warning" })).toBeTruthy();
-  expect(
-    native.invoke.mock.calls.filter(([name]) => name === "check_workspace_template_drift"),
-  ).toHaveLength(1);
-  templateStatus = "passed";
-  // About owns the Recheck UI (covered by AboutDialog's connected story).
-  // Keep this real-shell story proving the shared command clears its banner.
-  await act(async () => {
-    await store.dispatch(recheckWorkspaceDrift());
-  });
-  expect(store.getState().workspaceDrift.check?.status).toBe("passed");
-  expect(
-    native.invoke.mock.calls.filter(([name]) => name === "check_workspace_template_drift"),
-  ).toHaveLength(2);
-  expect(screen.queryByRole("status", { name: "Workspace template warning" })).toBeNull();
   const qaGate = screen.getByRole("checkbox", { name: /QA.*smoke/i });
   fireEvent.click(qaGate);
   expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(true);

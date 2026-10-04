@@ -3,15 +3,11 @@ import { useAppSelector } from "../../../store/hooks";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary } from "../../../types";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
-import { isProposedTask, proposedTaskApprovalControlLabel } from "../../../shared/taskCreation";
 import type { KanbanCard } from "../model/kanbanBoard";
 import { useTaskGitInventory } from "../../git/hooks/useTaskGitInventory";
 import { buildKanbanAutonomyPolicy } from "../model/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot, type KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
-import {
-  deriveKanbanBlockerPresentation,
-  deriveKanbanLaneExplanation,
-} from "../model/kanbanBlockerPresentation";
+import { deriveKanbanBlockerPresentation } from "../model/kanbanBlockerPresentation";
 import {
   deriveKanbanSessionTraceability,
   formatSchedulerRunState,
@@ -38,7 +34,6 @@ export type KanbanTaskDetailContentProps = {
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
   onRemoteCiRepair?: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
-  onProposedTaskApproval?: (task: TaskSummary) => void;
   mode?: KanbanTaskDetailContentMode;
   className?: string;
 };
@@ -124,7 +119,6 @@ export function KanbanTaskDetailContent({
   localResumeSessionPath = null,
   ciMonitorRecord,
   onRemoteCiRepair,
-  onProposedTaskApproval,
   mode = "kanban",
   className,
 }: KanbanTaskDetailContentProps) {
@@ -159,15 +153,10 @@ export function KanbanTaskDetailContent({
   const canResumeTask = Boolean(
     onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,
   );
-  const proposedTask = isProposedTask(task);
-  const nextActionText = proposedTask
-    ? card.nextAction
-    : (metadata?.handoffNextAction ?? card.nextAction);
+  const nextActionText = metadata?.handoffNextAction ?? card.nextAction;
   const evidenceText =
     metadata?.handoffEvidence ?? scheduler?.lastOutcome ?? "No explicit evidence recorded yet.";
-  const laneExplanation = deriveKanbanLaneExplanation(card);
   const blockerPresentation = deriveKanbanBlockerPresentation({
-    context: card,
     workflowEligibilityReasons: !metadata ? workflowEligibility.reasons : [],
     dispatcherEligibilityReasons:
       metadata?.modeType === "Dispatcher-managed" ? dispatcherEligibility.reasons : [],
@@ -204,27 +193,7 @@ export function KanbanTaskDetailContent({
           <DetailField label="Task status">{metadataText(task.statusText, "unknown")}</DetailField>
           <DetailField label="Checklist progress">{task.progressPercent ?? 0}%</DetailField>
           <DetailField label="Current lane">{currentLaneLabel(card)}</DetailField>
-          {metadata?.schemaVersion === 3 ? (
-            <>
-              <DetailField label="Work condition">{metadata.substate}</DetailField>
-              <DetailField label="Phase declared at">
-                {metadata.phaseDeclaredAt ?? "Not yet declared"}
-              </DetailField>
-              <DetailField label="Worker activity">
-                {traceability.liveLinkedSession ? "Connected" : "Not connected in this app"}
-              </DetailField>
-              <DetailField label="Recorded outcome">{schedulerState}</DetailField>
-            </>
-          ) : null}
         </dl>
-        <details aria-label="Lane explanation">
-          <summary>Why this lane?</summary>
-          <p>{laneExplanation.basis}</p>
-          <p>{laneExplanation.state}</p>
-          <p>{laneExplanation.purpose}</p>
-          <p className="kanban-branch-muted">{laneExplanation.provenance}</p>
-          <p className="kanban-branch-muted">{laneExplanation.rules}</p>
-        </details>
       </section>
 
       <section className="kanban-detail-section kanban-task-files-section">
@@ -428,55 +397,23 @@ export function KanbanTaskDetailContent({
             className="kanban-detail-list compact warning"
             aria-label="Current blockers and gates"
           >
-            {blockerItems.map((reason, index) => (
-              <li key={`${index}:${reason}`}>{reason}</li>
+            {blockerItems.map((reason) => (
+              <li key={reason}>{reason}</li>
             ))}
           </ul>
         ) : (
-          <p className="kanban-branch-muted">
-            No current-action blocker identified by this presentation. Conditional restrictions and
-            raw diagnostics may still apply; this is not Start, Resume, merge or close permission.
-          </p>
+          <p className="kanban-branch-muted">No explicit blocker or operator gate is recorded.</p>
         )}
-        {blockerPresentation.contextualReasons.length > 0 ? (
-          <div role="group" aria-label="Conditional and other-action restrictions">
-            <h4>Action context</h4>
-            <ul className="kanban-detail-list compact">
-              {blockerPresentation.contextualReasons.map((reason) => (
-                <li key={reason}>{reason}</li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        {proposedTask || canResumeTask ? (
+        {canResumeTask ? (
           <div className="kanban-detail-actions">
-            {proposedTask ? (
-              onProposedTaskApproval ? (
-                <button
-                  type="button"
-                  className="secondary-button compact-button active-toggle"
-                  title="Start a proposal approval session; this does not approve or start implementation."
-                  onClick={() => onProposedTaskApproval(task)}
-                >
-                  {proposedTaskApprovalControlLabel()}
-                </button>
-              ) : (
-                <p className="kanban-branch-muted">
-                  Proposal approval session launch is unavailable from this surface.
-                </p>
-              )
-            ) : null}
-            {canResumeTask ? (
-              <button
-                type="button"
-                className="secondary-button compact-button active-toggle"
-                aria-label="Resume task run"
-                title={traceability.reason ?? "Start a replacement Pi RPC session for this run."}
-                onClick={() => void onResumeDispatcher?.(task)}
-              >
-                Resume task run
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className="secondary-button compact-button active-toggle"
+              title={traceability.reason ?? "Start a replacement Pi RPC session for this run."}
+              onClick={() => void onResumeDispatcher?.(task)}
+            >
+              Resume task run
+            </button>
           </div>
         ) : null}
         {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
@@ -558,15 +495,6 @@ export function KanbanTaskDetailContent({
             {metadata.warnings.map((warning) => (
               <li key={warning}>{warning}</li>
             ))}
-          </ul>
-        ) : null}
-        {blockerPresentation.rawDiagnostics.length ? (
-          <ul className="kanban-detail-list" aria-label="Raw policy diagnostics">
-            {blockerPresentation.rawDiagnostics
-              .filter((reason) => !reason.startsWith("metadata-warning:"))
-              .map((reason, index) => (
-                <li key={`${index}:${reason}`}>{reason}</li>
-              ))}
           </ul>
         ) : null}
       </details>
