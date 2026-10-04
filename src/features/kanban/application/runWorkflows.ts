@@ -427,6 +427,12 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
       const existingTraceContent = await readWorkspaceFile(tracePath);
       const timestamp = clock.timestamp();
+      // A stale UI snapshot must not launch against an unsupported newer on-disk record.
+      if (!parseKanbanJsonContent(existingKanbanContent)) {
+        throw new Error(
+          "Resume refused: unsupported or missing Kanban record; preserve it and use its compatible runtime.",
+        );
+      }
       const runId = scheduler.runId;
       const attempt = scheduler.attempt ?? 1;
       const controller = scheduler.controller ?? "gui-kanban-one-click";
@@ -453,12 +459,12 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
 
       facts.connecting(rpcSessionId);
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
+        sessionPath,
         sessionContext: buildTaskPiRpcShellContext(task),
       });
       const history = await piRpcLoadSessionActivity(sessionPath);
       const autoPromptDecision = deriveKanbanResumeAutoPromptDecision(history.entries);
       facts.history(rpcSessionId, history.entries);
-      await sessions.resumeSession(rpcSessionId, sessionPath);
       let sessionName = await sessions.readSessionName(rpcSessionId);
       if (!sessionName) {
         sessionName = `Pi ${cockpitSessionId}`;

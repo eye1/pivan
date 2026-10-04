@@ -361,6 +361,11 @@ export function buildKanbanSchedulerFiles({
       reason: "One-click implementation session started",
     });
   }
+  const reaffirmPhase =
+    effectiveRequest.runState === "running" &&
+    metadata.scheduler?.runId === effectiveRequest.runId &&
+    !effectiveRequest.implementationStartedAt &&
+    metadata.currentLane !== "Intake";
   metadata.scheduler = {
     ...(metadata.scheduler ?? baseKanbanMetadata(task, timestamp).scheduler!),
     runState: effectiveRequest.runState,
@@ -381,8 +386,11 @@ export function buildKanbanSchedulerFiles({
     stopReason: normalizeSingleLine(effectiveRequest.stopReason) || null,
     lastOutcome: effectiveRequest.lastOutcome ?? null,
   };
-  metadata.currentLane = laneForRunState(effectiveRequest.runState);
-  metadata.substate = substateForRunState(effectiveRequest);
+  // Resume/heartbeat reaffirms the saved declaration; running is not a lane move.
+  if (!reaffirmPhase) {
+    metadata.currentLane = laneForRunState(effectiveRequest.runState);
+    metadata.substate = substateForRunState(effectiveRequest);
+  }
   metadata.handoffNextAction = effectiveRequest.nextAction;
   metadata.handoffResumePrompt = effectiveRequest.resumePrompt;
   metadata.handoffEvidence = effectiveRequest.evidence || `Scheduler run ${effectiveRequest.runId}`;
@@ -412,7 +420,7 @@ export function buildKanbanSchedulerFiles({
     traceContent: appendTraceCheckpoint(
       existingTraceContent,
       timestamp,
-      traceSummaryWithExecutionModel(effectiveRequest),
+      `${traceSummaryWithExecutionModel(effectiveRequest)} Lane/state: ${metadata.currentLane} / ${metadata.substate}. Next action: ${metadata.handoffNextAction}`,
     ),
   };
 }

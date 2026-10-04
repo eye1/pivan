@@ -38,6 +38,7 @@ type SharedStartChannel = Arc<Mutex<crate::task_start::Channel>>;
 pub(crate) struct PiRpcSessionHandle {
     pub(crate) stdin: ChildStdin,
     pub(crate) child_pid: u32,
+    pub(crate) ownership: Option<Arc<ownership::Ownership>>,
     pub(crate) shell_context_path: Option<PathBuf>,
     pub(crate) task_created_channel: Option<Arc<Mutex<crate::task_created::Channel>>>,
     pub(crate) resource_lease: Option<crate::task_resource_fence::AdmissionLease>,
@@ -91,6 +92,15 @@ impl PiRpcSessionHandle {
         let val: JsonValue =
             serde_json::from_str(json).map_err(|e| format!("Invalid JSON: {e}"))?;
         let cmd_type = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        if matches!(cmd_type, "switch_session" | "resume_session") {
+            if let Some(owner) = &self.ownership {
+                owner.transcript(Path::new(
+                    val.get("sessionPath")
+                        .and_then(JsonValue::as_str)
+                        .unwrap_or(""),
+                ))?;
+            }
+        }
         self.notification.command(&val);
         pi_live::send(
             commands::intent(cmd_type),
@@ -222,6 +232,8 @@ mod commands;
 mod events;
 #[path = "pi_live/notification.rs"]
 pub(crate) mod notification;
+#[path = "pi_live/ownership.rs"]
+mod ownership;
 #[path = "pi_live/wire.rs"]
 mod wire;
 use events::{EventLoopEmitter, PendingFileEditMap, ToolCallAccumulator};
@@ -268,6 +280,21 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         );
     }
     let workspace_root = current_workspace_root()?;
+    let ownership = ownership::Ownership::acquire(
+        &pivan_app_support_root().join("pi-worker-ownership"),
+        session_id,
+    )?;
+    if let Some(path) = session_file_path {
+        ownership.transcript(Path::new(path))?;
+    }
+    if !notification_only {
+        if let Some(task) = shell_context
+            .as_ref()
+            .and_then(|context| context.task_path.as_deref())
+        {
+            ownership.task(Path::new(task))?;
+        }
+    }
     if successor_request_id.is_some() || task_start_claim.is_some() {
         let task = shell_context
             .as_ref()
@@ -309,6 +336,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         state,
         numeric_id,
         workspace_root,
+        ownership: Some(ownership),
     })
 }
 
@@ -321,6 +349,7 @@ struct NativeStartup<'a, R: Runtime> {
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     numeric_id: u32,
     workspace_root: PathBuf,
+    ownership: Option<Arc<ownership::Ownership>>,
 }
 
 struct PreparedSession {
@@ -412,6 +441,32 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         let retained_session_path = task_created_channel
             .as_ref()
             .map(|c| c.session_path.to_string_lossy().into_owned());
+        // Know the transcript before spawn, including older/fixture runtimes.
+        let fallback_path = if retained_session_path.is_none() && session_file_path.is_none() {
+            let directory = default_session_dir_for_cwd(&workspace_root)?;
+            fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+            Some(
+                directory
+                    .join(format!(
+                        "pivan-{}-{}.jsonl",
+                        std::process::id(),
+                        std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_err(|error| error.to_string())?
+                            .as_nanos()
+                    ))
+                    .to_string_lossy()
+                    .into_owned(),
+            )
+        } else {
+            None
+        };
+        let retained_session_path = retained_session_path.or(fallback_path);
+        if let Some(owner) = &self.ownership {
+            if let Some(path) = retained_session_path.as_deref().or(session_file_path) {
+                owner.transcript(Path::new(path))?;
+            }
+        }
         let mut command_args: Vec<String> = Vec::new();
         if let Some(path) = retained_session_path
             .as_deref()
@@ -480,6 +535,9 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             use std::os::unix::process::CommandExt;
             command.process_group(0);
         }
+        if let Some(owner) = &self.ownership {
+            owner.inherit(&mut command)?;
+        }
         Ok(PreparedSession {
             command,
             shell_context_path,
@@ -545,15 +603,17 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
     }
 
     fn install(&mut self, child: Self::Process, prepared: &Self::Prepared) -> Result<(), String> {
-        run_event_loop(
-            self.session_id,
-            self.session_prompt,
+        pi_live::install(NativeInstallation {
             child,
-            self.app_handle.clone(),
-            self.state.clone(),
-            self.numeric_id,
-            Some(prepared.shell_context_path.clone()),
-        )
+            app_handle: self.app_handle.clone(),
+            state: self.state.clone(),
+            numeric_id: self.numeric_id,
+            shell_context_path: Some(prepared.shell_context_path.clone()),
+            ownership: self.ownership.clone(),
+            session_id: self.session_id.to_owned(),
+            session_prompt: self.session_prompt.map(str::to_owned),
+            pipes: None,
+        })
     }
 
     fn retain(
@@ -686,15 +746,35 @@ pub(crate) fn update_pi_rpc_shell_context(
     context: Option<PiRpcShellContextInput>,
     state: &Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
 ) -> Result<(), String> {
-    let path = {
+    let (path, owner, creator_channel) = {
         let sessions = state
             .lock()
             .map_err(|error| format!("Lock error: {error}"))?;
-        sessions
-            .get(session_id)
-            .and_then(|handle| handle.shell_context_path.clone())
-            .ok_or_else(|| format!("Session {session_id} not found or has no shell context"))?
+        let handle = sessions.get(session_id).ok_or("Session not found")?;
+        (
+            handle
+                .shell_context_path
+                .clone()
+                .ok_or("Session has no shell context")?,
+            handle.ownership.clone(),
+            handle.task_created_channel.clone(),
+        )
     };
+    let planner = creator_channel.as_ref().is_some_and(|channel| {
+        channel
+            .lock()
+            .is_ok_and(|channel| channel.is_live_planner())
+    });
+    if !planner {
+        if let (Some(owner), Some(task)) = (
+            owner,
+            context
+                .as_ref()
+                .and_then(|context| context.task_path.as_deref()),
+        ) {
+            owner.task(Path::new(task))?;
+        }
+    }
 
     let workspace_root = current_workspace_root()?;
     let repositories_root = pivan_repositories_root();
@@ -1137,7 +1217,11 @@ pub(crate) fn build_kanban_session_path(
         "kanban__{}__attempt-{}__{}__epic.md__{}",
         run_id, attempt, epic_slug, task_slug
     ));
-    let session_path = default_session_dir_for_cwd(&workspace_root)?.join(format!("{stem}.jsonl"));
+    let directory = default_session_dir_for_cwd(&workspace_root)?;
+    // Prepare only the generated parent; ownership admission never edits transcript bytes.
+    fs::create_dir_all(&directory)
+        .map_err(|error| format!("Cannot prepare Kanban session directory: {error}"))?;
+    let session_path = directory.join(format!("{stem}.jsonl"));
     Ok(session_path.to_string_lossy().to_string())
 }
 
@@ -1232,31 +1316,9 @@ pub(crate) fn get_available_models_snapshot(
     parse_available_models_response(&line)
 }
 
-/// Internal: run the stdout event loop for a spawned child process.
-/// Shared by both sidecar and native RPC spawn paths.
-fn run_event_loop<R: Runtime>(
-    session_id: &str,
-    session_prompt: Option<&str>,
-    child: std::process::Child,
-    app_handle: AppHandle<R>,
-    state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
-    numeric_id: u32,
-    shell_context_path: Option<PathBuf>,
-) -> Result<(), String> {
-    pi_live::install(NativeInstallation {
-        child,
-        app_handle,
-        state,
-        numeric_id,
-        shell_context_path,
-        session_id: session_id.to_owned(),
-        session_prompt: session_prompt.map(str::to_owned),
-        pipes: None,
-    })
-}
-
 struct NativeInstallation<R: Runtime> {
     child: std::process::Child,
+    ownership: Option<Arc<ownership::Ownership>>,
     app_handle: AppHandle<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     numeric_id: u32,
@@ -1303,7 +1365,16 @@ impl<R: Runtime> pi_live::ProcessInstallation for NativeInstallation<R> {
             stdin,
             self.child.id(),
             self.shell_context_path.take(),
-        )
+        )?;
+        if let Some(handle) = self
+            .state
+            .lock()
+            .map_err(|error| error.to_string())?
+            .get_mut(&self.session_id)
+        {
+            handle.ownership = self.ownership.clone();
+        }
+        Ok(())
     }
 
     fn stop(&mut self) {
@@ -1319,6 +1390,7 @@ impl<R: Runtime> pi_live::ProcessInstallation for NativeInstallation<R> {
             session_id,
             session_prompt,
             pipes,
+            ownership,
             ..
         } = self;
         // capture/register have succeeded before ownership can reach workers.
@@ -1335,6 +1407,8 @@ impl<R: Runtime> pi_live::ProcessInstallation for NativeInstallation<R> {
         });
 
         std::thread::spawn(move || {
+            // Registry/UI removal does not release admission before actual kill/wait.
+            let _ownership = ownership;
             run_stdout_event_loop(&mut child, BufReader::new(stdout), emitter, state_clone);
         });
 
@@ -1362,6 +1436,7 @@ fn register_session_handle(
         PiRpcSessionHandle {
             stdin,
             child_pid,
+            ownership: None,
             shell_context_path,
             task_created_channel: None,
             resource_lease: None,
@@ -1437,6 +1512,16 @@ impl<R: Runtime, B: BufRead> LiveStream for NativeLiveStream<'_, R, B> {
                 if let Ok(value) = serde_json::from_str::<JsonValue>(&self.line) {
                     if let Ok(mut sessions) = self.state.lock() {
                         if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
+                            if value["type"] == "response"
+                                && value["command"] == "get_state"
+                                && value["success"] == true
+                            {
+                                if let (Some(owner), Some(path)) =
+                                    (&handle.ownership, value["data"]["sessionFile"].as_str())
+                                {
+                                    owner.transcript(Path::new(path))?;
+                                }
+                            }
                             handle.notification.observe(&value);
                         }
                     }
@@ -1688,6 +1773,7 @@ mod tests {
                 start_channel: None,
                 task_path: None,
                 notification: Default::default(),
+                ownership: None,
             };
             f(&mut handle)
         };
@@ -3095,6 +3181,7 @@ mod tests {
                 start_channel: None,
                 task_path: None,
                 notification: Default::default(),
+                ownership: None,
             };
             assert!(handle
                 .send_raw("not json")
@@ -3283,6 +3370,32 @@ mod tests {
         assert!(path.contains("E0007-repohub-gui"));
         assert!(path.contains("epic.md"));
         assert!(path.contains("T0496-kanban-resume-deterministic-session-file"));
+    }
+
+    #[test]
+    fn generated_session_parent_is_ready_for_ownership_without_changing_transcript() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let workspace = dir.path().join("workspace");
+        fs::create_dir_all(workspace.join(".agents/skills")).unwrap();
+        fs::create_dir_all(workspace.join("epics")).unwrap();
+        fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
+        fs::write(workspace.join("README.md"), "# test\n").unwrap();
+        let _root = crate::test_support::IsolatedWorkspaceRootGuard::set(&workspace, dir.path());
+        let path = build_kanban_session_path("epics/E0005-demo/T1131-test", "run", 1).unwrap();
+        let path = Path::new(&path);
+        let owner = ownership::Ownership::acquire(&dir.path().join("locks"), "first").unwrap();
+        owner.transcript(path).unwrap();
+        assert!(path.parent().unwrap().is_dir());
+        assert!(!path.exists());
+        fs::write(path, "retained transcript\n").unwrap();
+        let repeated = build_kanban_session_path("epics/E0005-demo/T1131-test", "run", 1).unwrap();
+        assert_eq!(Path::new(&repeated), path);
+        assert_eq!(fs::read_to_string(path).unwrap(), "retained transcript\n");
+        let contender = ownership::Ownership::acquire(&dir.path().join("locks"), "second").unwrap();
+        assert!(contender.transcript(path).is_err());
+        drop(owner);
+        contender.transcript(path).unwrap();
     }
 
     #[test]

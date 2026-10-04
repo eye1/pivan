@@ -67,6 +67,8 @@ Omit `--note` if unnecessary. For rich Markdown/backticks/variables/pipes/quotes
 - Phase rows/body checkboxes agree; a completed phase has no unchecked body items.
 - Status/work items/blockers/outputs reflect reality. Progress is derived, never maintained metadata. Historical detail belongs below `## Notes`.
 
+After **every** checklist or Kanban edit, declare or reaffirm `Lane/state: <lane> / <state>. Next action: <action>` in checklist Notes and trace, even when the lane did not change. Use the existing transition helper for saved Kanban lane/state; do not invent scheduler state for non-Kanban work. Declarations describe work, never grant action permission.
+
 After **every** checklist edit:
 
 ```bash

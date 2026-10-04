@@ -220,6 +220,7 @@
       "paths": [
         "src/pi_live/commands.rs",
         "src/pi_live/notification.rs",
+        "src/pi_live/ownership.rs",
         "src/pi_live/events.rs",
         "src/pi_live/wire.rs",
         "src/pi_rpc_ops.rs",

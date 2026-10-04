@@ -349,6 +349,13 @@ def main():
         sys.exit(1)
 
     print("✅ valid")
+    if (path.parent / "kanban.json").is_file() and not (
+        re.search(r"Lane/state:\s*\S", content, re.IGNORECASE)
+        and re.search(r"Next action:\s*\S", content, re.IGNORECASE)
+    ):
+        print("WARNING: Declare or reaffirm Lane/state: <lane> / <state> and "
+              "Next action: <action> whenever updating checklist.md or kanban.json.",
+              file=sys.stderr)
     checked, total = summarize_phase_leaves(content)
     percent = derived_progress_percent(content)
     print(f"Checklist completion: {checked}/{total} "

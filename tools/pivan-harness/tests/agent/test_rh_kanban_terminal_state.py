@@ -24,6 +24,15 @@ RECORDED_SCENARIO_SMOKE = (
 )
 
 
+RECORDED_COMPOUND_NEGATIONS = [
+    "No manual release/deploy, protected-branch or failed-check bypasses.",
+    "no manual release/install, protected push or guardrail bypass.",
+    "smoke passed; hosted checks pending without known failure",
+    "Final smoke passed; no observed failure.",
+    "Final smoke passed; No known failed hosted checks.",
+]
+
+
 KANBAN_TEMPLATE = """{{
   "modeType": "Dispatcher-managed",
   "lastUpdated": "2026-06-08 12:00",
@@ -266,6 +275,83 @@ class TestKanbanTerminalState(unittest.TestCase):
                                   stop_reason=RECORDED_SCENARIO_SMOKE, whats_left="- Required final smoke evidence.")
         self.assertEqual(result.outcome, "failed")  # Stop reason is not positive evidence.
 
+    def test_compound_negation_detectors_and_whole_verifier(self):
+        for phrase in RECORDED_COMPOUND_NEGATIONS:
+            for variant in [phrase, "- " + phrase.upper(), "  " + phrase + "  "]:
+                with self.subTest(phrase=variant):
+                    self.assertFalse(mod.contains_validation_failure(variant))
+                    self.assertFalse(mod.contains_ci_failure(variant))
+                    self.assertFalse(mod.contains_protected_branch_bypass_signal(variant))
+                    for field in ["evidence", "last_outcome", "stop_reason"]:
+                        kwargs = dict(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                                      evidence="Local CI/build validation passed; final smoke passed; Release notes: fragment added.",
+                                      remote_ci={"activeRequests": [{"state": "pending"}], "runHistory": []})
+                        kwargs[field] = kwargs.get(field, "") + "; " + variant
+                        self.assertEqual(self.verify_task(**kwargs).outcome, "close-eligible")
+
+    def test_compound_negation_preserves_neighboring_failures(self):
+        for benign in RECORDED_COMPOUND_NEGATIONS + [
+            "No protected-branch bypass", "No admin bypass", "without protected-branch bypass",
+            "not a protected-branch bypass", "No direct push to main",
+        ]:
+            for failure in ["smoke failed", "validation failed", "CI failed", "checks are failing",
+                            "protected-branch bypass was used", "admin bypass was used", "direct push to main"]:
+                for separator in ["; ", ", ", " and ", " but ", " however ", " yet ", "\n"]:
+                    for text in [benign + separator + failure, failure + separator + benign]:
+                        with self.subTest(text=text):
+                            result = self.verify_task(lane="Review/PR", substate="Done evidence pending",
+                                                      run_state="succeeded", evidence=text)
+                            self.assertEqual(result.outcome, "failed")
+
+    def test_unsupported_negations_are_not_masked(self):
+        for phrase in ["no observed failure?", "not no observed failure", "no observed failure was confirmed",
+                       "hosted checks pending without known failure maybe", "not without known failure"]:
+            with self.subTest(phrase=phrase):
+                text = "Final smoke passed; " + phrase
+                self.assertEqual(mod.mask_benign_failure_words(text), text)
+                self.assertTrue(mod.contains_validation_failure(text))
+        for phrase in ["No protected-branch bypass?", "Not no admin bypass", "No admin bypass was confirmed",
+                       "without logs, protected-branch bypass was used",
+                       "No manual release/install, protected push or guardrail bypass was used"]:
+            with self.subTest(phrase=phrase):
+                self.assertTrue(mod.contains_protected_branch_bypass_signal(phrase))
+        for phrase in ["no observed failure", "No known failed hosted checks", "without known failure",
+                       *RECORDED_COMPOUND_NEGATIONS[:2]]:
+            with self.subTest(phrase=phrase):
+                self.assertFalse(mod.contains_smoke_pass(phrase))
+                self.assertFalse(mod.local_ci_sufficient_close_evidence({}, phrase, ""))
+
+    def test_compound_negation_does_not_hide_other_fields_or_structured_failures(self):
+        evidence = "; ".join(RECORDED_COMPOUND_NEGATIONS) + "; local CI/build validation passed; Release notes: fragment added."
+        baseline = dict(lane="Review/PR", substate="Done evidence pending", run_state="succeeded", evidence=evidence,
+                        remote_ci={"activeRequests": [{"state": "pending"}], "runHistory": []})
+        self.assertEqual(self.verify_task(**baseline).outcome, "close-eligible")
+        for field in ["last_outcome", "stop_reason", "substate"]:
+            for failure in ["validation failed", "admin bypass was used", "direct push to main"]:
+                self.assertEqual(self.verify_task(**{**baseline, field: failure}).outcome, "failed")
+        for kwargs in [dict(run_state="failed"), dict(remote_ci={"activeRequests": [{"state": "failed"}]}),
+                       dict(repositories=[{"name": "fixture", "pullRequests": [{"number": 12, "state": "merged", "ci": "failed"}]}])]:
+            self.assertEqual(self.verify_task(**{**baseline, **kwargs}).outcome, "failed")
+
+    def test_compound_prohibition_in_checklist_and_structured_pr_gates(self):
+        for phrase in RECORDED_COMPOUND_NEGATIONS[:2]:
+            with self.subTest(phrase=phrase), tempfile.TemporaryDirectory() as tmp:
+                task = make_task(Path(tmp), lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                                 evidence="Local CI/build validation passed; final smoke passed; Release notes: fragment added.",
+                                 whats_left="- " + phrase)
+                verify = lambda prs=None: mod.verify(task / "kanban.json", task / "checklist.md", prs)
+                self.assertEqual(verify().outcome, "close-eligible")
+                for pr, outcome in [
+                    (mod.PrState(number="12", merged=True, checks_failed=["guardrail"]), "failed"),
+                    (mod.PrState(number="12", merged=False, state="OPEN"), "needs-operator"),
+                    (mod.PrState(number="12", merged=True, draft=True), "needs-operator"),
+                    (mod.PrState(number="12", merged=True, checks_pending=["unregistered"]), "needs-operator"),
+                ]:
+                    self.assertEqual(verify([pr]).outcome, outcome)
+                with (task / "checklist.md").open("a") as output:
+                    output.write("\nAdmin bypass was used.\n")
+                self.assertEqual(verify().outcome, "failed")
+
     def test_bounded_failure_assertion_matrix(self):
         benign = [
             "No failed checks", "no known failed checks", "NO FAILED CHECKS.",
@@ -394,6 +480,9 @@ class TestKanbanTerminalState(unittest.TestCase):
             ("Final smoke passed: normal/error but failed", "failed", 3),
             ("No failed checks; final smoke failed", "failed", 3),
             ("Failure-scenario smoke failed", "failed", 3),
+            *[("Final smoke passed; " + phrase, "close-eligible", 0)
+              for phrase in RECORDED_COMPOUND_NEGATIONS if "pending" not in phrase],
+            ("No manual release/install, protected push or guardrail bypass; admin bypass was used", "failed", 3),
         ]:
             with self.subTest(phrase=phrase), tempfile.TemporaryDirectory() as tmp:
                 task = make_task(Path(tmp), lane="Review/PR", substate="Done evidence pending", run_state="succeeded",

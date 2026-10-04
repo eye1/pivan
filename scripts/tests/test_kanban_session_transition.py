@@ -58,6 +58,43 @@ def canonical_kanban():
 
 
 class TestKanbanSessionTransition(unittest.TestCase):
+    def test_newer_records_refuse_without_field_loss(self):
+        for version in (2, 3):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as root:
+                task = self.make_workspace(Path(root))
+                record = canonical_kanban()
+                record.update(schemaVersion=version, phaseDeclaredAt=None,
+                              localValidation={"version": 2, "requirements": [], "observations": []},
+                              retainedFutureField={"preserve": True})
+                record["hitlGates"] = {"qaManualSmoke": True, "reviewPr": True, "deployRelease": True}
+                record["scheduler"]["stopRequested"] = "2026-10-04T10:00:00Z"
+                path = task / "kanban.json"
+                path.write_text(json.dumps(record, indent=2) + "\n")
+                before = {p.name: p.read_bytes() for p in task.iterdir()}
+                result = self.run_transition(task, "qa")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("not schemaVersion 1", result.stderr)
+                self.assertEqual({p.name: p.read_bytes() for p in task.iterdir()}, before)
+
+    def test_same_lane_reaffirmation_preserves_independent_safeguards(self):
+        with tempfile.TemporaryDirectory() as root:
+            task = self.make_workspace(Path(root))
+            record = canonical_kanban()
+            record["currentLane"] = "QA"
+            record["hitlGates"] = {"qaManualSmoke": True, "reviewPr": True, "deployRelease": True}
+            record["guardrails"] = [{"label": "Smoke", "checked": False, "status": "failed"}]
+            record["scheduler"]["stopRequested"] = "2026-10-04T10:00:00Z"
+            path = task / "kanban.json"
+            path.write_text(json.dumps(record))
+            result = self.run_transition(task, "qa")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            saved = json.loads(path.read_text())
+            self.assertEqual(saved["currentLane"], "QA")
+            self.assertEqual(saved["handoffNextAction"], "Continue.")
+            self.assertEqual(saved["hitlGates"], record["hitlGates"])
+            self.assertEqual(saved["guardrails"], record["guardrails"])
+            self.assertEqual(saved["scheduler"]["stopRequested"], record["scheduler"]["stopRequested"])
+
     def make_workspace(self, root: Path) -> Path:
         (root / "AGENTS.md").write_text("# Fixture policy\n")
         (root / "README.md").write_text("# Fixture workspace\n")

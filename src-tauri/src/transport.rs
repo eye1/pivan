@@ -754,10 +754,13 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
             notification_only: false,
         },
         session_context,
-        app,
+        app.clone(),
         state.0.clone(),
         numeric_id,
-    )?;
+    )
+    .inspect_err(|_| {
+        session_id_state.remove_rpc_registration(numeric_id, &session_id);
+    })?;
     Ok(numeric_id)
 }
 
@@ -1432,6 +1435,7 @@ mod tests {
             PiRpcSessionHandle {
                 stdin,
                 child_pid: child.id(),
+                ownership: None,
                 shell_context_path: None,
                 task_created_channel: None,
                 resource_lease: None,

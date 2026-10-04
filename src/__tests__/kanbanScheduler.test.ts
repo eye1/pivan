@@ -74,6 +74,54 @@ function task(overrides: Partial<TaskSummary> = {}) {
 }
 
 describe("kanbanScheduler", () => {
+  it.each(["Coding", "QA", "Review/PR", "Integrate"] as const)(
+    "reaffirms explicit %s lane/state during same-run updates without granting action permission",
+    (lane) => {
+      const saved = metadata({
+        currentLane: lane,
+        substate: "Blocked",
+        scheduler: scheduler(),
+        guardrails: [
+          {
+            label: "Smoke",
+            checked: false,
+            status: "failed",
+            group: null,
+            evidence: "failed-smoke.log",
+            reason: null,
+            command: null,
+          },
+        ],
+        hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
+      });
+      const built = buildKanbanSchedulerFiles({
+        task: task({ kanban: saved }),
+        existingKanbanContent: JSON.stringify(saved),
+        existingTraceContent: "# Trace\n",
+        timestamp: "2026-10-04T10:00:00Z",
+        request: {
+          runState: "running",
+          runId: "workflow-1",
+          attempt: 1,
+          controller: "gui-kanban-dispatcher",
+          nextAction: "Inspect the failing smoke.",
+          resumePrompt: "Resume inspection.",
+          traceSummary: "Inspection continues.",
+          evidence: "Failed smoke remains recorded; inspection only.",
+          hitlGates: saved.hitlGates!,
+        },
+      });
+      const actual = JSON.parse(built.kanbanContent) as KanbanMetadata;
+      expect(actual.currentLane).toBe(lane);
+      expect(actual.substate).toBe("Blocked");
+      expect(actual.guardrails).toEqual(saved.guardrails);
+      expect(actual.hitlGates).toEqual(saved.hitlGates);
+      expect(actual.forbiddenActions).toEqual(saved.forbiddenActions);
+      expect(built.traceContent).toContain(
+        `Lane/state: ${lane} / Blocked. Next action: Inspect the failing smoke.`,
+      );
+    },
+  );
   it("allows one explicit Dispatcher-managed A1/A2 non-operator lane card", () => {
     expect(deriveSingleCardDispatcherEligibility(task())).toEqual({ eligible: true, reasons: [] });
   });

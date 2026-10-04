@@ -34,6 +34,19 @@ if mode == 'no-dns':
         raise AssertionError('loopback fixture must not resolve a hostname')
     socket.getfqdn = reject_dns
 (run / "child-env.json").write_text(json.dumps(dict(os.environ)))
+if mode == 'source-call':
+    for helper in ('pivan-harness', os.environ['PIVAN_APP_OPERATIONS_CLI']):
+        call = subprocess.run([helper, 'echo', '', "spaces and 'quotes'", '$literal;value'], text=True, capture_output=True)
+        assert call.returncode == 23, call
+        assert json.loads(call.stdout) == ['echo', '', "spaces and 'quotes'", '$literal;value']
+        assert call.stderr == 'source stderr\n'
+    request = dict(version=1, id='fake-app', operation='capabilities', workspace=None, payload={})
+    call = subprocess.run([os.environ['PIVAN_APP_OPERATIONS_CLI'], 'app'], input=json.dumps(request), text=True, capture_output=True)
+    assert call.returncode == 0 and json.loads(call.stdout)['ok'], call
+    (run / 'source-call-passed').touch()
+if mode == 'ambient-call':
+    call = subprocess.run(['pivan-harness', '--version'], text=True, capture_output=True)
+    assert call.returncode == 0 and call.stdout == 'pivan-harness 0.1.50\n', call
 subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"])
 (run / "app-pid").write_text(str(os.getpid()))
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -94,6 +107,9 @@ class SmokeLaunchTests(unittest.TestCase):
         self.env = dict(os.environ, HOME=str(self.home), PATH=str(self.repo / "bin") + os.pathsep + os.environ['PATH'], BASH_ENV=str(self.hook), ENV=str(self.hook), TAURI_CONFIG='bad-config', PIVAN_TASK_PATH='/live/task', PIVAN_SOURCE_WORKTREE='/live/source', PIVAN_GUI_TASK_CREATED_CHANNEL='/live/channel', PIVAN_WORKSPACE_ROOT='/live/workspace', OPENAI_API_KEY='sentinel-secret')
         # The shared selector must see the actual CI/contributor Python.
         self.env.pop("PIVAN_HARNESS_PYTHON", None)
+        self.env['PIVAN_APP_OPERATIONS_CLI'] = '/hostile/override'
+        self.env['PYTHONPATH'] = '/hostile/python'
+        self.env['PIVAN_HARNESS_RUNTIME_ROOT'] = '/hostile/runtime'
         (self.repo / "mode").write_text("ready")
         self.runs = []
 
@@ -101,6 +117,28 @@ class SmokeLaunchTests(unittest.TestCase):
         path = self.repo / "bin" / name
         path.write_text(body)
         path.chmod(0o755)
+
+    def source_package(self):
+        package = self.repo / 'tools/pivan-harness'
+        (package / 'runtime').mkdir(parents=True)
+        for name in ('managed_tools.py', 'runtime_context.py', 'app_interface.py'):
+            (package / name).write_text('# source package fixture\n')
+        cli = package / 'cli.py'
+        cli.write_text('''import json, sys
+import managed_tools, runtime_context, app_interface
+if sys.argv[1:] == ['--version']:
+    print('pivan-harness 0.1.50')
+elif sys.argv[1:] == ['app']:
+    request = json.load(sys.stdin)
+    print(json.dumps(dict(version=1, id=request['id'], operation='capabilities', ok=True,
+                         result=dict(operations=['source-worktree.inspect']), effects=[])))
+else:
+    print(json.dumps(sys.argv[1:]))
+    print('source stderr', file=sys.stderr)
+    sys.exit(23)
+''')
+        self.executable('pivan-harness', '#!/bin/bash\ntouch "' + str(self.root / 'ambient-called') + '"\necho "pivan-harness 0.1.50"\n')
+        return cli
 
     def invoke(self, *args):
         # Prevent hooks BEFORE shell entry, as the public documentation requires.
@@ -148,6 +186,10 @@ class SmokeLaunchTests(unittest.TestCase):
         receipt = launcher.read_receipt(run)
         env = json.loads((run / "child-env.json").read_text())
         self.assertEqual(receipt['status'], 'ready')
+        self.assertNotIn('harness', receipt)
+        self.assertNotIn('PIVAN_APP_OPERATIONS_CLI', env)
+        self.assertNotIn('PYTHONPATH', env)
+        self.assertNotIn('PIVAN_HARNESS_RUNTIME_ROOT', env)
         self.assertEqual(env['PIVAN_WORKSPACE_ROOT'], str(self.fixture.resolve()))
         self.assertEqual(env['HOME'], str(run / 'home'))
         self.assertEqual(env['PIVAN_STATE_LOG_DIR'], str(run / 'state-log'))
@@ -162,7 +204,8 @@ class SmokeLaunchTests(unittest.TestCase):
         self.assertTrue((run / 'about.json').is_file())
 
     def test_two_instances_stop_independently_and_reject_reuse(self):
-        first = self.start('one')
+        self.source_package()
+        first = self.start('one', extra=('--source-harness',))
         self.assertEqual(first.returncode, 0, first.stderr)
         second_start = self.start('two')
         self.assertEqual(second_start.returncode, 0, second_start.stderr)
@@ -171,6 +214,8 @@ class SmokeLaunchTests(unittest.TestCase):
         self.assertEqual(self.invoke('stop', '--run-dir', str(self.scratch / 'one')).returncode, 0)
         os.kill(second['appPid'], 0)
         self.assertEqual(launcher.read_receipt(self.scratch / 'two')['status'], 'ready')
+        self.assertNotIn('harness', second)
+        self.assertEqual(launcher.read_receipt(self.scratch / 'one')['harness']['mode'], 'source')
         self.assertEqual(self.invoke('stop', '--run-dir', str(self.scratch / 'two')).returncode, 0)
 
     def test_preparation_failure_is_truthful_and_preserved(self):
@@ -272,6 +317,131 @@ class SmokeLaunchTests(unittest.TestCase):
         self.assertNotIn('sentinel-secret', evidence)
         self.assertLess(len(evidence), 4300)
         self.assertEqual(self.diagnostics(self.scratch / 'missing'), '')
+
+    def test_source_dispatch_alias_argv_status_and_preserved_provenance(self):
+        cli = self.source_package()
+        alias = self.root / "checkout alias '"
+        alias.symlink_to(self.repo, target_is_directory=True)
+        self.repo = alias
+        result = self.start(mode='source-call', extra=('--source-harness',))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run = self.scratch / 'one'
+        receipt = launcher.read_receipt(run)
+        harness = receipt['harness']
+        self.assertEqual(harness['checkout'], str(alias.resolve()))
+        self.assertEqual(harness['cli'], str(cli.resolve()))
+        self.assertEqual(harness['python'], str(Path(sys.executable).resolve()))
+        self.assertEqual(harness['probe']['status'], 'passed')
+        self.assertTrue((run / 'source-call-passed').exists())
+        env = json.loads((run / 'child-env.json').read_text())
+        self.assertEqual(env['PIVAN_APP_OPERATIONS_CLI'], harness['adapter'])
+        marker = Path(harness['invocationMarker'])
+        evidence = json.loads(marker.read_text())
+        self.assertEqual(evidence['cli'], str(cli.resolve()))
+        self.assertEqual(evidence['event'], 'dispatch')
+        self.assertEqual(evidence['kind'], 'app')
+        self.assertEqual(evidence['parentPid'], receipt['appPid'])
+        self.assertNotIn('literal', marker.read_text())
+        self.assertLess(marker.stat().st_size, 2048)
+        self.assertFalse((self.root / 'ambient-called').exists())
+        self.assertEqual(self.invoke('stop', '--run-dir', str(run)).returncode, 0)
+        self.assertEqual(launcher.read_receipt(run)['harness'], harness)
+        self.assertTrue(marker.exists())
+        self.assertEqual(self.selection.read_text(), '{"workspaceRoot":"/sentinel/operator"}')
+
+    def test_default_keeps_ambient_dispatch_without_source_package(self):
+        cli = self.source_package()
+        shutil.rmtree(cli.parent)
+        result = self.start(mode='ambient-call')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.root / 'ambient-called').is_file())
+        self.assertNotIn('harness', launcher.read_receipt(self.scratch / 'one'))
+
+    def test_two_source_runs_have_independent_adapters_and_evidence(self):
+        self.source_package()
+        for instance in ('one', 'two'):
+            result = self.start(instance, mode='source-call', extra=('--source-harness',))
+            self.assertEqual(result.returncode, 0, result.stderr)
+        first = launcher.read_receipt(self.scratch / 'one')['harness']
+        second = launcher.read_receipt(self.scratch / 'two')['harness']
+        self.assertNotEqual(first['adapter'], second['adapter'])
+        self.assertNotEqual(first['invocationMarker'], second['invocationMarker'])
+        marker = Path(second['invocationMarker']).read_bytes()
+        self.assertEqual(self.invoke('stop', '--run-dir', str(self.scratch / 'one')).returncode, 0)
+        self.assertEqual(Path(second['invocationMarker']).read_bytes(), marker)
+        self.assertEqual(launcher.read_receipt(self.scratch / 'two')['status'], 'ready')
+
+    def test_source_probe_is_not_invocation_and_survives_launch_failure(self):
+        self.source_package()
+        result = self.start(mode='prep-failure', extra=('--source-harness',))
+        self.assertEqual(result.returncode, 42, result.stderr)
+        receipt = launcher.read_receipt(self.scratch / 'one')
+        self.assertEqual(receipt['status'], 'failed')
+        self.assertEqual(receipt['harness']['probe']['status'], 'passed')
+        self.assertFalse(Path(receipt['harness']['invocationMarker']).exists())
+        self.assertFalse((self.root / 'ambient-called').exists())
+        self.assertIn('stopped', receipt['cleanup'])
+
+    def test_source_missing_broken_or_invalid_fails_before_launch_without_fallback(self):
+        cli = self.source_package()
+        good = cli.read_text()
+        cases = (None, 'raise RuntimeError("broken source")', 'print("wrong version")',
+                 'print("x" * 17000)', good.replace("effects=[]", "effects=['mutation']"))
+        for index, body in enumerate(cases):
+            with self.subTest(index=index):
+                if body is None:
+                    cli.unlink()
+                else:
+                    cli.write_text(body)
+                result = self.start(instance='bad' + str(index), extra=('--source-harness',))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((self.scratch / ('bad' + str(index))).exists())
+                self.assertFalse((self.root / 'ambient-called').exists())
+        cli.write_text(good)
+        (cli.parent / 'app_interface.py').unlink()
+        self.assertNotEqual(self.start(extra=('--source-harness',)).returncode, 0)
+        self.assertFalse((self.scratch / 'one').exists())
+
+    def test_source_probe_timeout_interpreter_and_escape_are_fail_closed(self):
+        from unittest.mock import patch
+        cli = self.source_package()
+        with patch.object(launcher, 'REPO', self.repo):
+            with patch.object(launcher.subprocess, 'run', side_effect=subprocess.TimeoutExpired('probe', 10)):
+                with self.assertRaisesRegex(ValueError, 'timed out'):
+                    launcher.source_harness_probe(self.env)
+            with patch.object(launcher.sys, 'executable', str(self.root / 'missing-python')):
+                with self.assertRaises(OSError):
+                    launcher.source_harness_probe(self.env)
+            external = self.root / 'external-cli.py'
+            cli.rename(external)
+            cli.symlink_to(external)
+            with self.assertRaisesRegex(ValueError, 'package invalid'):
+                launcher.source_harness_probe(self.env)
+
+    def test_rpc_fixture_requires_explicit_source_and_marked_workspace(self):
+        self.source_package()
+        driver = self.repo / 'tools/pivan-harness/tests/fixtures/simple_kanban_rpc_driver.py'
+        driver.parent.mkdir(parents=True)
+        driver.write_text('# fixed source fixture\n')
+        for index, (source, marked) in enumerate(((False, True), (True, False), (True, True))):
+            (self.fixture / 'AGENTS.md').write_text('# Disposable simple Kanban rollback smoke\n' if marked else '# Not authorized\n')
+            flags = ('--rpc-fixture', 'simple-kanban') + (('--source-harness',) if source else ())
+            result = self.start(instance=f'fixture{index}', extra=flags)
+            if source and marked:
+                self.assertEqual(result.returncode, 0, result.stderr)
+                env = json.loads((self.scratch / f'fixture{index}/child-env.json').read_text())
+                self.assertEqual(env['PIVAN_PI_RPC_SOURCE'], 'system')
+                self.assertTrue((self.scratch / f'fixture{index}/bin/pi').is_file())
+            else:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('requires its disposable fixture', result.stderr)
+                self.assertFalse((self.scratch / f'fixture{index}').exists())
+
+    def test_actual_source_package_capabilities_probe(self):
+        selection = launcher.source_harness_probe({'PATH': os.defpath})
+        self.assertEqual(selection['cli'], str(SOURCE / 'tools/pivan-harness/cli.py'))
+        self.assertTrue(selection['probe']['appCapabilities'])
+        self.assertNotIn('invocationMarker', selection)
 
     def test_missing_prerequisite_fails_before_run_creation(self):
         # Unit boundary avoids depending on whether the host has Cargo installed.

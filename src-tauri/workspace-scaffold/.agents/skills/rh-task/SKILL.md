@@ -64,6 +64,8 @@ After any meaningful change or discovery, update task state before the next majo
 - File, validation, repo/PR/branch, plan/scope or phase changes.
 - Learning, risks/blockers/gotchas, or operator corrections that change the approach.
 
+Whenever editing `checklist.md` or `kanban.json`, explicitly declare or reaffirm `Lane/state: <lane> / <state>. Next action: <action>` in checklist Notes and the trace delta. Use the existing lane writer for an actual Kanban record, including same-lane reaffirmation. Keep declarations frequent after meaningful work; no percentage or worker status may replace an explicit lane. A lane grants no launch, merge, delete or close permission. Missing declarations need an actionable warning, not a checkpoint/evidence/recovery protocol. Non-Kanban bookkeeping must not create scheduler metadata.
+
 Minimum sync expectation:
 
 - `trace.md` — concise deltas: outcome/decision, current state, validation, next step.

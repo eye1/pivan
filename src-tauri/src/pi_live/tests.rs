@@ -320,6 +320,151 @@ fn raw_lifecycle_keeps_acceptance_retry_and_compaction_nonterminal() {
 }
 
 #[test]
+fn lost_ui_resume_refuses_live_transcript_and_task_before_spawn_then_allows_dead_owner() {
+    use crate::test_support::{env_guard, EnvVarGuard, IsolatedWorkspaceRootGuard};
+    let _env = env_guard();
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("ownership-story");
+    prepare_raw_driver(&root);
+    let workspace = root.join("workspace");
+    let _roots = IsolatedWorkspaceRootGuard::set(&workspace, &root.join("home"));
+    let _runtime = EnvVarGuard::set(
+        "PIVAN_HARNESS_RUNTIME_ROOT",
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/pivan-harness/runtime"),
+    );
+    let _source = EnvVarGuard::set("PIVAN_PI_RPC_SOURCE", "system");
+    let _path = EnvVarGuard::set(
+        "PATH",
+        format!(
+            "{}:{}",
+            root.join("bin").display(),
+            std::env::var("PATH").unwrap()
+        ),
+    );
+    let app = mock_builder()
+        .manage(RpcGlobalState::new())
+        .manage(crate::session_id_ops::SessionIdState::default())
+        .manage(crate::tool_boundary_guard::ToolBoundaryGuardState::default())
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    app.state::<crate::tool_boundary_guard::ToolBoundaryGuardState>()
+        .publish(&root.join("cache"), false)
+        .unwrap();
+    let session = root.join("owned.jsonl");
+    let start = |id: &str, path: &Path, task: Option<&Path>| {
+        crate::transport::pi_rpc_start_session_inner(
+            id.into(),
+            None,
+            Some(path.to_string_lossy().into_owned()),
+            task.map(|path| PiRpcShellContextInput {
+                task_path: Some(path.to_string_lossy().into_owned()),
+                ..Default::default()
+            }),
+            crate::transport::StartAuthority::default(),
+            app.handle().clone(),
+            app.state(),
+        )
+    };
+    let (sender, receiver) = mpsc::channel();
+    app.listen("pi-rpc:response", move |event| {
+        let value: JsonValue = serde_json::from_str(event.payload()).unwrap();
+        if value["command"] == "get_state" {
+            let _ = sender.send(value);
+        }
+    });
+    let original = start("incumbent", &session, None).unwrap();
+    let state = app.state::<RpcGlobalState>();
+    state
+        .0
+        .lock()
+        .unwrap()
+        .get_mut("incumbent")
+        .unwrap()
+        .send_raw(r#"{"type":"get_state"}"#)
+        .unwrap();
+    receiver.recv_timeout(Duration::from_secs(10)).unwrap();
+    let before = fs::read(&session).unwrap();
+    let alias = root.join("alias.jsonl");
+    std::os::unix::fs::symlink(&session, &alias).unwrap();
+    // A fresh frontend/RPC identity cannot make native ownership disappear.
+    assert!(start("resumed", &alias, None)
+        .unwrap_err()
+        .contains("already has"));
+    assert!(app
+        .state::<crate::session_id_ops::SessionIdState>()
+        .has_rpc_session(original));
+    assert!(!app
+        .state::<crate::session_id_ops::SessionIdState>()
+        .has_rpc_session(original + 1));
+    assert_eq!(state.0.lock().unwrap().len(), 1);
+    assert_eq!(fs::read(&session).unwrap(), before);
+    let task = root.join("task");
+    fs::create_dir(&task).unwrap();
+    state
+        .0
+        .lock()
+        .unwrap()
+        .get("incumbent")
+        .unwrap()
+        .ownership
+        .as_ref()
+        .unwrap()
+        .task(&task)
+        .unwrap();
+    assert!(start(
+        "kanban-resumed",
+        &root.join("other-attempt.jsonl"),
+        Some(&task)
+    )
+    .unwrap_err()
+    .contains("already has"));
+    assert!(
+        !root.join("other-attempt.jsonl").exists(),
+        "refusal must precede spawn"
+    );
+    start("unrelated", &root.join("unrelated.jsonl"), None).unwrap();
+    assert!(state
+        .0
+        .lock()
+        .unwrap()
+        .get_mut("unrelated")
+        .unwrap()
+        .send_raw(&serde_json::json!({"type":"switch_session", "sessionPath":alias}).to_string())
+        .unwrap_err()
+        .contains("already has"));
+    let pid = state.0.lock().unwrap().get("incumbent").unwrap().child_pid;
+    crate::transport::pi_rpc_close_session_inner(
+        "incumbent".into(),
+        app.handle().clone(),
+        app.state(),
+    )
+    .unwrap();
+    // A real close/EOF/reap releases the OS lease; silence/UI reset never did.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let attempt = start("replacement", &session, None);
+        if attempt.is_ok() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "ownership did not release: {attempt:?}, pid={pid}"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(state.0.lock().unwrap().contains_key("unrelated"));
+    assert_eq!(
+        fs::read(&session).unwrap(),
+        before,
+        "Resume must not rewrite retained history"
+    );
+    for id in ["replacement", "unrelated"] {
+        crate::transport::pi_rpc_close_session_inner(id.into(), app.handle().clone(), app.state())
+            .unwrap();
+    }
+}
+
+#[test]
 fn duplicate_registration_stops_owned_child_and_preserves_original_handle() {
     let app = mock_builder().build(mock_context(noop_assets())).unwrap();
     let state = RpcGlobalState::new().0;
@@ -344,15 +489,17 @@ fn duplicate_registration_stops_owned_child_and_preserves_original_handle() {
         .unwrap();
     let pid = child.id();
     assert_eq!(
-        run_event_loop(
-            "same",
-            None,
+        pi_live::install(NativeInstallation {
             child,
-            app.handle().clone(),
-            state.clone(),
-            1,
-            None
-        ),
+            app_handle: app.handle().clone(),
+            state: state.clone(),
+            numeric_id: 1,
+            shell_context_path: None,
+            ownership: None,
+            session_id: "same".into(),
+            session_prompt: None,
+            pipes: None,
+        }),
         Err("RPC session same is already registered".into())
     );
     assert_eq!(

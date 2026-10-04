@@ -176,13 +176,19 @@ describe("connected Kanban workflow baseline", () => {
     expect(persisted().hitlGates).toEqual(running.hitlGates);
     expect(piRpcSendInput).toHaveBeenLastCalledWith(expect.any(String), "resume work");
     expect(boundary.order.lastIndexOf("input")).toBeGreaterThan(
-      boundary.order.indexOf("resume_session"),
+      boundary.order.lastIndexOf("get_state"),
     );
+    expect(piRpcStartSession).toHaveBeenLastCalledWith(
+      expect.any(String),
+      undefined,
+      expect.objectContaining({ sessionPath: "/fixture/session.jsonl" }),
+    );
+    expect(boundary.order).not.toContain("resume_session");
     expect(
       boundary.order.filter((event) =>
         ["set_session_name", "get_state", "resume_session", "input"].includes(event),
       ),
-    ).toEqual(["set_session_name", "get_state", "input", "resume_session", "get_state", "input"]);
+    ).toEqual(["set_session_name", "get_state", "input", "get_state", "input"]);
   });
   it.each(
     Array.from({ length: 8 }, (_, mask) => ({
@@ -250,10 +256,62 @@ describe("connected Kanban workflow baseline", () => {
       expect(persisted().scheduler?.continuationOf).toBe(saved.scheduler?.piSession);
       expect(persisted().scheduler?.piSessionName).toBe("Fixture retained name");
       expect(piRpcSendInput).toHaveBeenCalledTimes(awaitingInput ? 0 : 1);
-      expect(boundary.order).toContain("resume_session");
+      expect(boundary.order).not.toContain("resume_session");
+      expect(piRpcStartSession).toHaveBeenCalledWith(
+        expect.any(String),
+        undefined,
+        expect.objectContaining({ sessionPath: "/fixture/session.jsonl" }),
+      );
       expect(boundary.order).not.toContain("set_session_name");
     },
   );
+  it.each([2, 3])(
+    "refuses newer schema %s before Resume launch or any file write",
+    async (schemaVersion) => {
+      const { store, saved } = await succeededFixture();
+      const newer = {
+        ...saved,
+        schemaVersion,
+        phaseDeclaredAt: null,
+        localValidation: { version: 2, requirements: [], observations: [{ outcome: "failed" }] },
+        retainedFutureField: { keep: true },
+      };
+      const bytes = JSON.stringify(newer, null, 2) + "\n";
+      boundary.files.set(`${task.path}/kanban.json`, bytes);
+      const before = [...boundary.files];
+      await expect(
+        store
+          .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: saved } }))
+          .unwrap(),
+      ).rejects.toContain("unsupported or missing Kanban record");
+      expect(piRpcStartSession).not.toHaveBeenCalled();
+      expect(piRpcSendInput).not.toHaveBeenCalled();
+      expect([...boundary.files]).toEqual(before);
+    },
+  );
+  it("cold UI cannot bypass native ownership, change gates or replay a prompt", async () => {
+    const { saved } = await succeededFixture();
+    const coldStore = createTestStore();
+    const before = [...boundary.files];
+    vi.mocked(piRpcStartSession).mockRejectedValueOnce(
+      new Error("Resume refused: existing live Pivan worker"),
+    );
+    await expect(
+      coldStore
+        .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: saved } }))
+        .unwrap(),
+    ).rejects.toBe("Failed to resume Kanban task run: Resume refused: existing live Pivan worker");
+    expect(piRpcStartSession).toHaveBeenCalledWith(
+      expect.any(String),
+      undefined,
+      expect.objectContaining({ sessionPath: "/fixture/session.jsonl" }),
+    );
+    expect(piRpcSendInput).not.toHaveBeenCalled();
+    expect(piRpcLoadSessionActivity).not.toHaveBeenCalled();
+    expect([...boundary.files]).toEqual(before);
+    expect(persisted().hitlGates).toEqual(saved.hitlGates);
+    expect(coldStore.getState().harness.piRpcSessionIds).toEqual([]);
+  });
   it.each(["done", "cancelled task", "cancelled run", "live", "missing file"])(
     "rejects stale Resume for %s before launch or writes",
     async (negative) => {
