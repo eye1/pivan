@@ -98,6 +98,20 @@ class ChildCases(unittest.TestCase):
         pass
 
 
+def test_native_creation_fixture_import_without_repository_pythonpath(tmp_path):
+    # Match Rust's import boundary; an isolated interpreter excludes caller cwd
+    # and PYTHONPATH, so pytest cannot accidentally supply the scripts package.
+    result = subprocess.run(
+        [sys.executable, '-I', '-B', '-c',
+         'import sys; sys.path.insert(0, sys.argv[1]); '
+         'from test_rh_create_task_stub import init_repo_with_remote, qualification; '
+         'assert callable(init_repo_with_remote); '
+         'assert qualification(lambda: None).pivan_python_qualification',
+         str(ROOT / 'tools/pivan-harness/tests/agent')],
+        cwd=tmp_path, text=True, capture_output=True, timeout=20)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_inner_case_union_and_strict_vocabulary():
     routine, a = select(unittest.defaultTestLoader.loadTestsFromTestCase(ChildCases), 'routine')
     exhaustive, b = select(unittest.defaultTestLoader.loadTestsFromTestCase(ChildCases), 'exhaustive')

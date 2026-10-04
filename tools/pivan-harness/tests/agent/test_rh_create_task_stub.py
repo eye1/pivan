@@ -13,10 +13,15 @@ import time
 import unittest
 from unittest import mock
 from pathlib import Path
-from scripts.python_unittest_tier import qualification
 
 
 ROOT = Path(__file__).resolve().parents[4]
+# Native fixture consumers import this module from src-tauri, without the repo
+# root on sys.path. Load the shared annotation by source path in both contexts.
+_tier_spec = importlib.util.spec_from_file_location("pivan_fixture_tier", ROOT / "scripts/python_unittest_tier.py")
+_tier = importlib.util.module_from_spec(_tier_spec)
+_tier_spec.loader.exec_module(_tier)
+qualification = _tier.qualification
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT_NAMES = [
     "rh-create-task-stub.py",
