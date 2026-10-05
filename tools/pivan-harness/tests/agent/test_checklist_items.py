@@ -8,6 +8,7 @@ from pathlib import Path
 import stat
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -65,11 +66,39 @@ def checklist(tmp_path):
     return path
 
 
+def assert_not_rewritten(path, before):
+    # Reads may advance atime (Linux relatime). It is not a write or part of
+    # the byte/mode/no-rewrite contract. Keep inode and nanosecond write times.
+    after = path.stat()
+    for field in ("st_dev", "st_ino", "st_mode", "st_nlink", "st_uid", "st_gid",
+                  "st_size", "st_mtime_ns", "st_ctime_ns"):
+        assert getattr(after, field) == getattr(before, field), f"{field} changed"
+
+
 def verifier():
     spec = importlib.util.spec_from_file_location("rh_checklist_items_cli", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def test_no_rewrite_guard_allows_read_access_time_changes(checklist, monkeypatch):
+    before = checklist.stat()
+    after = SimpleNamespace(**{field: getattr(before, field) for field in dir(before) if field.startswith("st_")})
+    after.st_atime_ns += 1_000_000_000
+    after.st_atime += 1
+    monkeypatch.setattr(Path, "stat", lambda self: after)
+    assert_not_rewritten(checklist, before)
+
+
+@pytest.mark.parametrize("field", ["st_ino", "st_mode", "st_size", "st_mtime_ns", "st_ctime_ns"])
+def test_no_rewrite_guard_still_rejects_write_metadata_changes(checklist, monkeypatch, field):
+    before = checklist.stat()
+    after = SimpleNamespace(**{name: getattr(before, name) for name in dir(before) if name.startswith("st_")})
+    setattr(after, field, getattr(after, field) + 1)
+    monkeypatch.setattr(Path, "stat", lambda self: after)
+    with pytest.raises(AssertionError, match=field):
+        assert_not_rewritten(checklist, before)
 
 
 def test_list_addresses_include_parents_cancelled_tabs_and_labels(checklist):
@@ -85,7 +114,7 @@ def test_list_addresses_include_parents_cancelled_tabs_and_labels(checklist):
         "V3.1/1 [ ] + [ ] Final",
     ]
     assert checklist.read_bytes() == CONTENT.encode()
-    assert checklist.stat() == before
+    assert_not_rewritten(checklist, before)
     assert list(checklist.parent.iterdir()) == [checklist]
 
 
@@ -117,7 +146,7 @@ def test_mixed_batch_preserves_every_unselected_byte_and_mode(checklist, newline
     again = cli(checklist, "check", "A/1", "A/2", "V3.1/1")
     assert again.returncode == 0, again.stderr
     assert again.stdout.count("already-done") == 3
-    assert checklist.stat() == before  # inode, mtime and ctime prove no rewrite
+    assert_not_rewritten(checklist, before)  # inode and nanosecond write times
     assert cli(checklist, "verify").returncode == 0
     assert "## Status: 🟡 In progress" in checklist.read_text()
 
@@ -130,7 +159,7 @@ def test_mixed_invalid_batch_is_all_or_nothing(checklist, selector):
     assert result.stdout == ""
     assert "Traceback" not in result.stderr
     assert checklist.read_bytes() == CONTENT.encode()
-    assert checklist.stat() == before
+    assert_not_rewritten(checklist, before)
     assert list(checklist.parent.iterdir()) == [checklist]
 
 
@@ -260,7 +289,7 @@ def test_write_failure_has_no_false_success_or_partial_target(checklist, monkeyp
     assert output.out == ""
     assert "injected write failure" in output.err
     assert checklist.read_bytes() == CONTENT.encode()
-    assert checklist.stat() == before
+    assert_not_rewritten(checklist, before)
     assert list(checklist.parent.iterdir()) == [checklist]
 
 
