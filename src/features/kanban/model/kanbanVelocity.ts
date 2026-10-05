@@ -5,6 +5,7 @@ import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 export type KanbanVelocityMode = "daily" | "weekly";
 
 const MINUTE_MS = 60 * 1000;
+export const KANBAN_VELOCITY_MAX_PERIOD_OFFSET = 1000;
 
 export const KANBAN_EXECUTION_TIME_BUCKET_SAMPLE_FLOOR = 5;
 
@@ -47,12 +48,19 @@ export type KanbanVelocityModel = {
   legend: KanbanVelocityLegendEntry[];
   grandTotal: number;
   executionTime: KanbanExecutionTimeStats;
+  period: {
+    offset: number;
+    startKey: string;
+    endKey: string;
+    detailLabel: string;
+  };
   unbucketedDoneCount: number;
 };
 
 type BucketSeed = {
   key: string;
   start: Date;
+  end: Date;
   label: string;
   detailLabel: string;
   counts: Map<string, number>;
@@ -79,9 +87,16 @@ export function deriveKanbanVelocity(
   workspace: WorkspaceSummary | null,
   mode: KanbanVelocityMode,
   now: Date = new Date(),
+  periodOffset = 0,
 ): KanbanVelocityModel {
   const safeNow = Number.isNaN(now.getTime()) ? new Date() : now;
-  const buckets = mode === "weekly" ? buildWeeklyBuckets(safeNow) : buildDailyBuckets(safeNow);
+  const offset = Number.isFinite(periodOffset)
+    ? Math.min(KANBAN_VELOCITY_MAX_PERIOD_OFFSET, Math.max(0, Math.floor(periodOffset)))
+    : 0;
+  const anchor = addDays(safeNow, -offset * (mode === "weekly" ? 84 : 30));
+  const buckets = mode === "weekly" ? buildWeeklyBuckets(anchor) : buildDailyBuckets(anchor);
+  const first = buckets[0];
+  const last = buckets[buckets.length - 1];
   const bucketByKey = new Map(buckets.map((bucket) => [bucket.key, bucket]));
   const epicTotals = new Map<string, number>();
   const epicLabels = new Map<string, string>();
@@ -181,6 +196,12 @@ export function deriveKanbanVelocity(
       rangeExecutionTimeDurationsMs,
       rangeExecutionTimeExcludedCount,
     ),
+    period: {
+      offset,
+      startKey: dateKey(first.start),
+      endKey: dateKey(last.end),
+      detailLabel: `${formatLongDate(first.start)} – ${formatLongDate(last.end)}`,
+    },
     unbucketedDoneCount,
   };
 }
@@ -279,6 +300,7 @@ function buildDailyBuckets(now: Date): BucketSeed[] {
     return {
       key: dateKey(start),
       start,
+      end: start,
       label: formatShortDate(start),
       detailLabel: formatLongDate(start),
       counts: new Map<string, number>(),
@@ -296,6 +318,7 @@ function buildWeeklyBuckets(now: Date): BucketSeed[] {
     return {
       key: dateKey(start),
       start,
+      end,
       label: `${formatShortDate(start)}–${formatShortDate(end)}`,
       detailLabel: `${formatLongDate(start)} through ${formatLongDate(end)}`,
       counts: new Map<string, number>(),
