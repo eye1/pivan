@@ -53,12 +53,14 @@ describe("verified background handoff", () => {
     expect(startKanbanSchedulerDispatcher).toHaveBeenCalledWith({
       task: tasks[0],
       guidedReady: { rpcSessionId: "creator", eventId: "T0001" },
+      sessionOverrides: undefined,
       hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
       navigation: { stayInKanban: true },
     });
     expect(startKanbanSchedulerDispatcher).toHaveBeenNthCalledWith(2, {
       task: tasks[1],
       guidedReady: { rpcSessionId: "creator", eventId: "T0002" },
+      sessionOverrides: undefined,
       hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
       navigation: { stayInKanban: true },
     });
@@ -73,6 +75,34 @@ describe("verified background handoff", () => {
     );
     expect(store.getState().uiPrefs.kanbanStayInKanbanByWorkspace).toEqual({});
   });
+  it("uses only each live origin's captured selection for every independent ticket", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const selections = {
+      first: { model: { provider: "first", id: "worker" }, thinkingLevel: "high" },
+      second: { model: { provider: "second", id: "worker" }, thinkingLevel: "low" },
+    };
+    vi.mocked(taskReadyOperation).mockImplementation(async (origin, _event, op, outcome) => ({
+      status: op === "finish" ? outcome! : "claimed",
+      implementationOverrides: selections[origin as keyof typeof selections],
+    }));
+    for (const rpcSessionId of ["first", "second"] as const) {
+      await store.dispatch(reconcileTaskReady({ rpcSessionId })).unwrap();
+      for (const task of tasks) {
+        expect(startKanbanSchedulerDispatcher).toHaveBeenCalledWith(
+          expect.objectContaining({
+            task,
+            guidedReady: { rpcSessionId, eventId: task.id },
+            sessionOverrides: selections[rpcSessionId],
+            navigation: { stayInKanban: true },
+          }),
+        );
+      }
+    }
+    expect(startKanbanSchedulerDispatcher).toHaveBeenCalledTimes(4);
+    expect(store.getState().uiPrefs.defaultPiModel).toBeNull();
+  });
+
   it.each(["rejected", "skipped", "uncertain"])(
     "keeps the %s warning between successful tickets without stopping the batch",
     async (status) => {

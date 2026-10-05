@@ -56,6 +56,14 @@ consumer class; no facade or new provider lifetime is introduced.
 | Guided consent/provenance failure | Consent failure retains manual-Start warning; unavailable provenance does not block creation or acquire naming authority.                                                                                               |
 | Guided prompt rejection           | Existing landing and prompt facts remain; thunk records workspace failure. Prompt **facts**, not transport acknowledgment, precede navigation.                                                                          |
 
+Create task keeps planning and implementation override controls independent. Planning
+uses the original preferences; optional implementation selections are captured once
+with autostart consent in the live native origin before the planning prompt, then used
+only by its verified background handoff. Fresh dialogs reset both selections; only
+the existing autostart Boolean is remembered. Opt-out omits implementation choices.
+Failed model discovery/configuration does not block default-only planning; existing
+warnings and fallback remain authoritative.
+
 Ordinary preference values are render-captured. Guided defaults are sampled at their
 original await boundaries. Guided thinking warning labels use only explicit model
 overrides; ordinary labels may include the saved default. These differences are

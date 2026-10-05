@@ -84,7 +84,7 @@
     "acknowledged_event_id",
     "state"
   ],
-  "pi_rpc_task_ready": ["session_id", "operation", "event_id", "enabled", "outcome", "state"],
+  "pi_rpc_task_ready": ["session_id", "operation", "event_id", "enabled", "outcome", "implementation_overrides", "state"],
   "kanban_start_claim": ["task_path", "release_token"],
   "task_successor_operation": ["operation", "id", "outcome"],
   "task_start_pending": ["state"],

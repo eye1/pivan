@@ -9,6 +9,51 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Clone, serde::Deserialize, serde::Serialize, PartialEq, Debug)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct ImplementationOverrides {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model: Option<ImplementationModel>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thinking_level: Option<String>,
+}
+
+#[derive(Clone, serde::Deserialize, serde::Serialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+struct ImplementationModel {
+    provider: String,
+    id: String,
+}
+
+impl ImplementationOverrides {
+    fn parse(value: Option<Value>) -> Result<Option<Self>, String> {
+        let Some(value) = value.filter(|value| !value.is_null()) else {
+            return Ok(None);
+        };
+        let selection: Self =
+            serde_json::from_value(value).map_err(|_| "invalid implementation overrides schema")?;
+        let identifier = |value: &str, limit: usize| {
+            !value.is_empty()
+                && value.len() <= limit
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"._-/:@+".contains(&byte))
+        };
+        if selection
+            .model
+            .as_ref()
+            .is_some_and(|model| !identifier(&model.provider, 128) || !identifier(&model.id, 256))
+            || selection
+                .thinking_level
+                .as_ref()
+                .is_some_and(|level| !identifier(level, 64))
+        {
+            return Err("invalid implementation override identifier".into());
+        }
+        Ok((selection.model.is_some() || selection.thinking_level.is_some()).then_some(selection))
+    }
+}
+
 fn runtime() -> PathBuf {
     std::env::var_os("PIVAN_HARNESS_RUNTIME_ROOT")
         .map(PathBuf::from)
@@ -43,13 +88,61 @@ fn read_json(path: &Path) -> Result<Value, String> {
     serde_json::from_slice(&raw).map_err(|_| "invalid ready record".into())
 }
 
-fn write_json(path: &Path, value: &Value) -> Result<(), String> {
-    let mut temporary = tempfile::NamedTempFile::new_in(path.parent().ok_or("missing parent")?)
-        .map_err(|e| e.to_string())?;
+#[cfg(any(target_os = "macos", test))]
+fn create_with_fresh_directory_settlement<T>(
+    directory_age: Option<std::time::Duration>,
+    mut create: impl FnMut() -> std::io::Result<T>,
+    wait: impl FnOnce(std::time::Duration),
+) -> std::io::Result<T> {
+    let settlement = std::time::Duration::from_secs(1);
+    match create() {
+        Err(error)
+            if error.kind() == std::io::ErrorKind::PermissionDenied
+                && directory_age.is_some_and(|age| age < settlement) =>
+        {
+            // macOS System Policy can briefly deny creates in the first new app-data origin.
+            // Only a failed empty-file create is retried, once; OS policy remains authoritative.
+            wait(settlement);
+            create()
+        }
+        result => result,
+    }
+}
+
+fn capability_temporary(directory: &Path) -> Result<tempfile::NamedTempFile, String> {
+    #[cfg(target_os = "macos")]
+    let result = {
+        let age = fs::symlink_metadata(directory)
+            .ok()
+            .filter(|metadata| metadata.is_dir())
+            .and_then(|metadata| metadata.created().ok())
+            .and_then(|created| created.elapsed().ok());
+        create_with_fresh_directory_settlement(
+            age,
+            || tempfile::NamedTempFile::new_in(directory),
+            std::thread::sleep,
+        )
+    };
+    #[cfg(not(target_os = "macos"))]
+    let result = tempfile::NamedTempFile::new_in(directory);
+    result.map_err(|error| error.to_string())
+}
+
+fn write_json_file(
+    path: &Path,
+    value: &Value,
+    mut temporary: tempfile::NamedTempFile,
+) -> Result<(), String> {
     serde_json::to_writer(&mut temporary, value).map_err(|e| e.to_string())?;
     temporary.as_file().sync_all().map_err(|e| e.to_string())?;
     temporary.persist(path).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+fn write_json(path: &Path, value: &Value) -> Result<(), String> {
+    let temporary = tempfile::NamedTempFile::new_in(path.parent().ok_or("missing parent")?)
+        .map_err(|e| e.to_string())?;
+    write_json_file(path, value, temporary)
 }
 
 fn verified_digest(task: &Path, workspace: &Path) -> Result<String, String> {
@@ -65,6 +158,50 @@ fn verified_digest(task: &Path, workspace: &Path) -> Result<String, String> {
 }
 
 impl Channel {
+    fn check_ready_origin(&self, workspace: &Path) -> Result<(), String> {
+        if self.invalidated || workspace != self.context.workspace_root {
+            return Err(
+                "origin/workspace unavailable; inspect Kanban before manual recovery".into(),
+            );
+        }
+        Ok(())
+    }
+
+    /// Capture a validated live-only snapshot once; retained files never supply preferences/consent.
+    pub(crate) fn configure_ready(
+        &mut self,
+        workspace: &Path,
+        enabled: Option<bool>,
+        implementation_overrides: Option<Value>,
+    ) -> Result<Value, String> {
+        self.check_ready_origin(workspace)?;
+        if self.ready_consent.is_some() {
+            return Err("creation consent already captured".into());
+        }
+        let selection = ImplementationOverrides::parse(implementation_overrides)?;
+        let descriptor = read_json(&runtime().join("task-created-protocol.json"))?;
+        if descriptor["taskReady"] != 1 {
+            return Err(
+                "task-ready unavailable; upgrade app/runtime together or use manual Kanban Start"
+                    .into(),
+            );
+        }
+        // Preserve once-only semantics even if diagnostic persistence fails.
+        self.ready_consent = Some(enabled == Some(true));
+        self.implementation_overrides = if enabled == Some(true) {
+            selection
+        } else {
+            None
+        };
+        let temporary = capability_temporary(&self.directory)?;
+        write_json_file(
+            &self.directory.join("ready-capability.json"),
+            &json!({"taskReady":1,"enabled":enabled == Some(true)}),
+            temporary,
+        )?;
+        Ok(json!({"status":"configured"}))
+    }
+
     /// Only app intent may configure consent. Retained disk context is never authorization.
     pub(crate) fn ready_operation(
         &mut self,
@@ -74,25 +211,9 @@ impl Channel {
         enabled: Option<bool>,
         outcome: Option<&str>,
     ) -> Result<Value, String> {
-        if self.invalidated || workspace != self.context.workspace_root {
-            return Err(
-                "origin/workspace unavailable; inspect Kanban before manual recovery".into(),
-            );
-        }
+        self.check_ready_origin(workspace)?;
         if operation == "configure" {
-            if self.ready_consent.is_some() {
-                return Err("creation consent already captured".into());
-            }
-            let descriptor = read_json(&runtime().join("task-created-protocol.json"))?;
-            if descriptor["taskReady"] != 1 {
-                return Err("task-ready unavailable; upgrade app/runtime together or use manual Kanban Start".into());
-            }
-            self.ready_consent = Some(enabled == Some(true));
-            write_json(
-                &self.directory.join("ready-capability.json"),
-                &json!({"taskReady":1,"enabled":enabled == Some(true)}),
-            )?;
-            return Ok(json!({"status":"configured"}));
+            return self.configure_ready(workspace, enabled, None);
         }
         if self.ready_consent != Some(true) {
             return Ok(if operation == "pending" {
@@ -151,6 +272,13 @@ impl Channel {
         };
         // Channel mutex serializes claim; fsync precedes any dispatcher/session side effect.
         write_json(&outcome_path, &result)?;
+        // Preferences are response-only live facts, never rehydrated from the outcome ledger.
+        let mut result = result;
+        if result["status"] == "claimed" {
+            if let Some(selection) = &self.implementation_overrides {
+                result["implementationOverrides"] = json!(selection);
+            }
+        }
         Ok(result)
     }
 }

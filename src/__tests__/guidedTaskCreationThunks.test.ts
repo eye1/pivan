@@ -125,7 +125,7 @@ describe("startGuidedCreateTaskSession", () => {
     expect(result.prompt).toContain(staged.tempPath);
     expect(result.prompt).not.toContain(image.tempPath);
     expect(result.prompt).toContain("BLOCK creation readiness");
-    expect(configureTaskAutostart).toHaveBeenCalledWith(result.rpcSessionId, true);
+    expect(configureTaskAutostart).toHaveBeenCalledWith(result.rpcSessionId, true, undefined);
     expect(closeSessionMock).not.toHaveBeenCalled();
   });
   it("closes newly owned session on staging failure without send or consent", async () => {
@@ -219,7 +219,7 @@ describe("startGuidedCreateTaskSession", () => {
         startGuidedCreateTaskSession({ intake: { ...intake, autostartImplementation: true } }),
       )
       .unwrap();
-    expect(configureTaskAutostart).toHaveBeenCalledWith(payload.rpcSessionId, true);
+    expect(configureTaskAutostart).toHaveBeenCalledWith(payload.rpcSessionId, true, undefined);
     expect(vi.mocked(configureTaskAutostart).mock.invocationCallOrder[0]).toBeLessThan(
       piRpcSendInputMock.mock.invocationCallOrder[0],
     );
@@ -228,6 +228,51 @@ describe("startGuidedCreateTaskSession", () => {
     expect(payload.prompt).toContain("pivan-harness task-start");
     expect(payload.prompt).toContain("stop writing that ticket");
   });
+
+  it.each([true, false])(
+    "keeps planning and implementation selections independent (autostart=%s)",
+    async (autostartImplementation) => {
+      const store = createTestStore();
+      store.dispatch(workspaceLoaded(workspace));
+      piRpcGetAvailableModelsSnapshotMock.mockResolvedValue({
+        models: [
+          { provider: "planning", id: "plan" },
+          { provider: "implementation", id: "worker" },
+        ],
+      });
+      const implementationOverrides = {
+        model: { provider: "implementation", id: "worker" },
+        thinkingLevel: "high",
+      };
+      const payload = await store
+        .dispatch(
+          startGuidedCreateTaskSession({
+            intake: { ...intake, autostartImplementation },
+            sessionOverrides: { model: { provider: "planning", id: "plan" }, thinkingLevel: "low" },
+            implementationOverrides,
+          }),
+        )
+        .unwrap();
+      if (autostartImplementation) {
+        expect(configureTaskAutostart).toHaveBeenCalledWith(
+          payload.rpcSessionId,
+          true,
+          implementationOverrides,
+        );
+        expect(vi.mocked(configureTaskAutostart).mock.invocationCallOrder[0]).toBeLessThan(
+          piRpcSendRawMock.mock.invocationCallOrder[0],
+        );
+      } else expect(configureTaskAutostart).not.toHaveBeenCalled();
+      const commands = piRpcSendRawMock.mock.calls.map((call) => JSON.parse(call[1]));
+      expect(commands).toContainEqual({ type: "set_model", provider: "planning", modelId: "plan" });
+      expect(commands).toContainEqual({ type: "set_thinking_level", level: "low" });
+      expect(
+        commands.some((command) => command.modelId === "worker" || command.level === "high"),
+      ).toBe(false);
+      expect(payload.prompt).not.toContain("implementation/worker");
+      expect(store.getState().uiPrefs.defaultPiModel).toBeNull();
+    },
+  );
 
   it("preserves ticket creation and exposes manual recovery on incompatible app/runtime", async () => {
     vi.mocked(configureTaskAutostart).mockRejectedValueOnce(new Error("unsupported"));

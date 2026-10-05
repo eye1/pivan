@@ -281,6 +281,56 @@ describe("Kanban Start/Resume application contracts", () => {
     expect(f.events.indexOf("thinking")).toBeGreaterThan(f.events.indexOf("readModel"));
     expect(f.events.indexOf("input")).toBeGreaterThan(f.events.indexOf("thinking"));
   });
+  it.each([false, true])(
+    "uses verified guided preferences before prompt, including model fallback=%s",
+    async (failModel) => {
+      const f = fixture(failModel ? "setModel:1" : undefined);
+      const captured = { model: { provider: "origin", id: "worker" }, thinkingLevel: "adaptive" };
+      f.ports.admission.ready = async (_session, _event, operation) => {
+        f.events.push(`ready:${operation}`);
+        return { status: "claimed", implementationOverrides: captured };
+      };
+      const setModel = vi.spyOn(f.ports.sessions, "setModel");
+      const applyThinking = vi.fn(async ({ requestedLevel }: { requestedLevel: string }) => {
+        f.events.push("capability/thinking");
+        expect(requestedLevel).toBe("adaptive");
+        return {
+          applied: !failModel,
+          warning: failModel ? "Unsupported on actual fallback model" : null,
+        };
+      });
+      f.ports.preferences.applyThinking = applyThinking;
+      await createKanbanRunWorkflows(f.ports).start({
+        task: f.task,
+        guidedReady: { rpcSessionId: "creator", eventId: "event" },
+        sessionOverrides: { model: { provider: "untrusted", id: "dialog" }, thinkingLevel: "low" },
+      });
+      expect(setModel).toHaveBeenCalledWith(expect.any(String), captured.model);
+      expect(f.events.indexOf("ready:verify")).toBeLessThan(f.events.indexOf("launch"));
+      expect(f.events.indexOf("setModel")).toBeLessThan(f.events.indexOf("capability/thinking"));
+      expect(f.events.indexOf("capability/thinking")).toBeLessThan(f.events.indexOf("input"));
+      expect(f.metadata().scheduler.executionModel).toContain(
+        failModel ? "fixture/model" : "origin/worker",
+      );
+      if (failModel)
+        expect(f.metadata().scheduler.lastOutcome).toContain(
+          "Unsupported on actual fallback model",
+        );
+    },
+  );
+  it("omitted guided preferences cannot inherit caller choices and still samples defaults", async () => {
+    const f = fixture();
+    const setModel = vi.spyOn(f.ports.sessions, "setModel");
+    const defaults = vi.fn(async () => ({ applied: false, warning: null, modelLabel: null }));
+    f.ports.preferences.applyModel = defaults;
+    await createKanbanRunWorkflows(f.ports).start({
+      task: f.task,
+      guidedReady: { rpcSessionId: "legacy", eventId: "event" },
+      sessionOverrides: { model: { provider: "planning", id: "model" } },
+    });
+    expect(setModel).not.toHaveBeenCalled();
+    expect(defaults).toHaveBeenCalledOnce();
+  });
   it("names only an unnamed Resume and waits for confirmation before publishing or input", async () => {
     const f = fixture();
     await f.workflow.start({ task: f.task });

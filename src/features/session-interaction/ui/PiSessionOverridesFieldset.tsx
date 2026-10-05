@@ -34,6 +34,7 @@ export const PiSessionOverridesFieldset = forwardRef<
     modelPickerTitle?: string;
     thinkingPickerTitle?: string;
     className?: string;
+    onPickerOpenChange?: (open: boolean) => void;
   }
 >(function PiSessionOverridesFieldset(
   {
@@ -42,6 +43,7 @@ export const PiSessionOverridesFieldset = forwardRef<
     modelPickerTitle = "Choose model",
     thinkingPickerTitle = "Choose thinking level",
     className,
+    onPickerOpenChange,
   },
   ref,
 ) {
@@ -53,6 +55,19 @@ export const PiSessionOverridesFieldset = forwardRef<
   const [thinkingLevels, setThinkingLevels] = useState<readonly string[]>([]);
   const [loadingChoices, setLoadingChoices] = useState(true);
   const [choiceWarning, setChoiceWarning] = useState<string | null>(null);
+
+  const pickerOpen = modelPickerOpen || thinkingPickerOpen;
+  useEffect(() => {
+    onPickerOpenChange?.(pickerOpen);
+    return () => onPickerOpenChange?.(false);
+  }, [onPickerOpenChange, pickerOpen]);
+
+  useEffect(() => {
+    if (disabled) {
+      setModelPickerOpen(false);
+      setThinkingPickerOpen(false);
+    }
+  }, [disabled]);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,7 +142,7 @@ export const PiSessionOverridesFieldset = forwardRef<
     .join(" ");
 
   return (
-    <fieldset className={fieldsetClassName}>
+    <fieldset className={fieldsetClassName} disabled={disabled}>
       <legend>{legend}</legend>
       <div className="kanban-start-override-field">
         <span className="kanban-start-override-label">Model</span>

@@ -121,6 +121,7 @@ export function useEditorPiSessionLaunchActions({
     async ({
       mode,
       overrides,
+      implementationOverrides,
       epic,
       guidedCreateTaskIntake,
       resumeSession,
@@ -131,6 +132,7 @@ export function useEditorPiSessionLaunchActions({
           startGuidedCreateTaskSession({
             intake: guidedCreateTaskIntake,
             sessionOverrides: overrides,
+            implementationOverrides,
           }),
         ).unwrap();
         setShowManualPiSession(false);
