@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 
 PACKAGE = Path(__file__).resolve().parents[1]
 CLI = PACKAGE / "cli.py"
@@ -256,6 +258,32 @@ def test_dispatch_exports_selected_python_to_helpers(tmp_path: Path):
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [sys.executable, sys.executable]
+
+
+@pytest.mark.parametrize("layout", ["source", "installed"])
+def test_shell_dispatch_pins_selected_python_under_hostile_path(tmp_path: Path, layout):
+    # Disposable layouts avoid writing helpers into the checkout or installed app.
+    package = tmp_path / layout / "harness package"
+    shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+    if layout == "installed":
+        (package / "VERSION").write_text("9.9.9\n")
+    helper = package / "runtime/agent/selected-python.sh"
+    helper.write_text('#!/bin/bash\nexec /bin/bash -c \'exec python3 -c "import json, os, sys; print(json.dumps([sys.executable, os.environ[\\\"PIVAN_HARNESS_PYTHON\\\"], sys.argv[1:]])); sys.exit(17)" "$@"\' nested "$@"\n')
+    poison = tmp_path / "ambient bin"
+    poison.mkdir()
+    marker = poison / "called"
+    (poison / "python3").write_text(f'#!/bin/sh\n: > "{marker}"\nexit 91\n')
+    (poison / "python3").chmod(0o755)
+    env = dict(os.environ, PATH=str(poison) + os.pathsep + os.environ.get("PATH", ""),
+               VIRTUAL_ENV=str(poison), PIVAN_HARNESS_PYTHON="/ignored-caller-selection")
+    ws = workspace(tmp_path / "workspace")
+    args = ["space value", "quotes'\"", "", "$HOME; $(false)"]
+    result = subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(ws),
+                             "run", "agent/selected-python.sh", *args],
+                            env=env, capture_output=True, text=True, timeout=20)
+    assert result.returncode == 17, result.stderr
+    assert json.loads(result.stdout) == [sys.executable, sys.executable, args]
+    assert not marker.exists()
 
 
 def test_run_rejects_runtime_path_escape(tmp_path: Path):

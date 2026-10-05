@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import sys
 import tempfile
 from contextlib import contextmanager
@@ -28,6 +29,12 @@ def execution_environment(workspace: Path, version: str):
         "PIVAN_HARNESS_PYTHON": sys.executable,
     })
     with tempfile.TemporaryDirectory(prefix="pivan-git-tools-") as temporary:
-        managed_tools.write_adapters(Path(temporary), PACKAGE_ROOT / "managed_tools.py", sys.executable)
+        directory = Path(temporary)
+        managed_tools.write_adapters(directory, PACKAGE_ROOT / "managed_tools.py", sys.executable)
+        # Owned shell helpers use bare python3 too. Pin only that name to the
+        # selected parent, without exposing its bin directory or project aliases.
+        python = directory / "python3"
+        python.write_text("#!/bin/sh\nexec " + shlex.quote(sys.executable) + ' "$@"\n')
+        python.chmod(0o755)
         env["PATH"] = temporary + os.pathsep + env.get("PATH", "")
         yield env
