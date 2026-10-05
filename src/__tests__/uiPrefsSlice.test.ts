@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { uiPrefsSlice, userCockpitShown, userCockpitHidden } from "../store/slices/uiPrefsSlice";
 import type { UiPrefsState } from "../store/slices/uiPrefsSlice";
+import { workspaceLoaded, summaryRefreshed } from "../features/workspace/state/workspaceSlice";
+import { makeWorkspaceSummary } from "./test-utils";
 
 const { reducer, actions } = uiPrefsSlice;
 
@@ -27,7 +29,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     defaultKanbanReviewPrGate: false,
     defaultKanbanDeployReleaseGate: false,
     kanbanStayInKanbanByWorkspace: {},
-    newSessionEpicByWorkspace: {},
+    newSessionEpic: null,
     guidedCreateAutostart: false,
     ...overrides,
   };
@@ -43,7 +45,88 @@ beforeEach(() => {
     setItem: vi.fn((key: string, value: string) => {
       storage[key] = value;
     }),
-    removeItem: vi.fn(),
+    removeItem: vi.fn((key: string) => {
+      delete storage[key];
+    }),
+  });
+});
+
+describe("New AI Session epic persistence", () => {
+  const preference = { workspaceRoot: "/workspace-a", epicId: "E0001" };
+  const key = "pivan.new-session-epic";
+
+  it.each([
+    undefined,
+    "invalid",
+    "null",
+    '"epic"',
+    "1",
+    "[]",
+    "{}",
+    "[{}]",
+    '{"workspaceRoot":1,"epicId":"E0001"}',
+    '{"workspaceRoot":"/a","epicId":false}',
+    '{"workspaceRoot":" ","epicId":"E0001"}',
+    '{"workspaceRoot":"/a","epicId":""}',
+    '{"workspaceRoot":"/a","epicId":"E0001","version":99}',
+  ])("rejects absent/malformed/unsupported preference %s without altering bytes", (raw) => {
+    if (raw !== undefined) storage[key] = raw;
+    expect(reducer(undefined, { type: "@@INIT" }).newSessionEpic).toBeNull();
+    expect(storage[key]).toBe(raw);
+  });
+
+  it.each([workspaceLoaded, summaryRefreshed])(
+    "invalidates on authoritative %s root mismatch",
+    (event) => {
+      let state = reducer(undefined, actions.newSessionEpicChosen(preference));
+      expect(reducer(undefined, { type: "@@INIT" }).newSessionEpic).toEqual(preference);
+      state = reducer(state, event(makeWorkspaceSummary({ root: preference.workspaceRoot })));
+      expect(state.newSessionEpic).toEqual(preference);
+      expect(storage[key]).toBe(JSON.stringify(preference));
+      state = reducer(state, event(makeWorkspaceSummary({ root: "/workspace-b" })));
+      expect(state.newSessionEpic).toBeNull();
+      expect(storage[key]).toBeUndefined();
+      expect(
+        reducer(undefined, event(makeWorkspaceSummary({ root: preference.workspaceRoot })))
+          .newSessionEpic,
+      ).toBeNull();
+    },
+  );
+
+  it("waits for initial root and retains memory on failed switching", () => {
+    storage[key] = JSON.stringify(preference);
+    let state = reducer(undefined, { type: "@@INIT" });
+    state = reducer(state, { type: "workspace/hydrateSelectedWorkspace/pending" });
+    state = reducer(state, { type: "workspace/hydrateSelectedWorkspace/rejected" });
+    state = reducer(state, actions.workspaceErrorSet("switch failed"));
+    expect(state.newSessionEpic).toEqual(preference);
+    expect(storage[key]).toBe(JSON.stringify(preference));
+  });
+
+  it("defaults blank for absent or denied storage and keeps writes session-local", () => {
+    vi.stubGlobal("localStorage", undefined);
+    expect(reducer(undefined, { type: "@@INIT" }).newSessionEpic).toBeNull();
+    expect(reducer(undefined, actions.newSessionEpicChosen(preference)).newSessionEpic).toEqual(
+      preference,
+    );
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new Error("denied");
+      },
+      setItem: () => {
+        throw new Error("denied");
+      },
+      removeItem: () => {
+        throw new Error("denied");
+      },
+    });
+    const state = reducer(undefined, actions.newSessionEpicChosen(preference));
+    expect(state.newSessionEpic).toEqual(preference);
+    expect(reducer(undefined, { type: "@@INIT" }).newSessionEpic).toBeNull();
+    expect(
+      reducer(state, workspaceLoaded(makeWorkspaceSummary({ root: "/workspace-b" })))
+        .newSessionEpic,
+    ).toBeNull();
   });
 });
 

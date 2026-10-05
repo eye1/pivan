@@ -264,9 +264,10 @@ ciMonitor/ciMonitorSnapshotReceived
 
 Current `extraReducers` are intentionally minimal:
 
-| Slice          | Listens to             | Why                                                                                                     |
-| -------------- | ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| `uiPrefsSlice` | `selection/taskOpened` | UX reaction: keep the Sidebar on the Tasks view when a task is opened. The user can switch views again. |
+| Slice          | Listens to                                                | Why                                                                                                             |
+| -------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `uiPrefsSlice` | `selection/taskOpened`                                    | UX reaction: keep the Sidebar on the Tasks view when a task is opened. The user can switch views again.         |
+| `uiPrefsSlice` | `workspace/workspaceLoaded`, `workspace/summaryRefreshed` | Invalidate only the New AI Session intake default on an authoritative root mismatch; never activate navigation. |
 
 Do not add `extraReducers` to coordinate UI flows. Prefer selectors for invariants and explicit thunks only for IO transactions.
 
@@ -341,7 +342,7 @@ Pi's persisted display name (`get_state.sessionName`) is the naming source of tr
 
 ## localStorage persistence
 
-Persisted Redux state is intentionally limited to preference-like `uiPrefs` values such as sidebar width, hidden sidebar, hide-done, default Pi model, and default thinking level. Active task/epic/session selection and cockpit visibility are not persisted; startup should not resurrect phantom context.
+Persisted Redux state is intentionally limited to preference-like `uiPrefs` values such as sidebar width, hidden sidebar, hide-done, default Pi model, and default thinking level. New AI Session also keeps one validated `{ workspaceRoot, epicId }` intake default: authoritative workspace load/refresh clears a mismatched root, and the selector requires current epic membership. It is not active navigation or permission to launch. Active task/epic/session selection and cockpit visibility are not persisted; startup should not resurrect phantom context.
 
 The current persistence helper lives in `uiPrefsSlice.ts` (`loadPref`/`persistPref`). Inline localStorage writes in reducers are an intentional, synchronous preference shortcut; do not generalize them to domain/session facts.
 
