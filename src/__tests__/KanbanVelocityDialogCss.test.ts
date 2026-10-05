@@ -19,6 +19,13 @@ describe("Kanban Velocity dialog CSS", () => {
     expect(executionTimeRule).toContain("color: var(--text-heading);");
     expect(chartRule).toContain("background: var(--bg-surface);");
     expect(controlsRule).toContain("background: var(--bg-surface-soft);");
+    expect(velocityRule(css, ".kanban-velocity-controls-row")).toContain("flex-wrap: wrap;");
+    expect(velocityRule(css, ".kanban-velocity-controls-row")).toContain(
+      "justify-content: space-between;",
+    );
+    expect(velocityRule(css, ".kanban-velocity-period-controls button:disabled")).toContain(
+      "cursor: not-allowed;",
+    );
     expect(css).not.toMatch(/--(?:muted-text|text-color|surface(?:-muted)?)/);
   });
 });
