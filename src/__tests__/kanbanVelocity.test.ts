@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   deriveKanbanVelocity,
+  KANBAN_VELOCITY_MAX_PERIOD_OFFSET,
   deriveTaskExecutionTimeDurationMs,
   describeVelocityBucket,
   formatExecutionTimeDuration,
@@ -221,6 +222,137 @@ describe("legacy start resolution before canonical-field persistence", () => {
 });
 
 describe("deriveKanbanVelocity", () => {
+  it.each([
+    ["daily", "2026-01-07", "2025-12-09", "2025-12-08", "2025-11-09"],
+    ["weekly", "2026-01-11", "2025-10-20", "2025-10-19", "2025-07-28"],
+  ] as const)(
+    "derives adjacent complete %s windows across years",
+    (mode, end, start, previousEnd, previousStart) => {
+      const now = new Date(2026, 0, 7, 12);
+      const current = deriveKanbanVelocity(null, mode, now);
+      const previous = deriveKanbanVelocity(null, mode, now, 1);
+      expect(current.period).toMatchObject({ offset: 0, startKey: start, endKey: end });
+      expect(previous.period).toMatchObject({
+        offset: 1,
+        startKey: previousStart,
+        endKey: previousEnd,
+      });
+      expect(previous.grandTotal).toBe(0);
+      expect(previous.executionTime).toEqual({
+        medianMs: null,
+        includedCount: 0,
+        excludedCount: 0,
+      });
+      expect(
+        new Set([...current.buckets, ...previous.buckets].map((bucket) => bucket.key)).size,
+      ).toBe(current.buckets.length * 2);
+    },
+  );
+
+  it("scopes all metrics to an older full window without a time-of-day cutoff or writes", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          tasks: [
+            makeTaskSummary({
+              id: "current",
+              statusText: "✅ Done",
+              completedAt: "2026-07-21T10:00:00",
+            }),
+            makeTaskSummary({
+              id: "previous",
+              statusText: "✅ Done",
+              completedAt: "2026-06-21T23:59:59",
+              kanban: makeMetadata({ implementationStartedAt: "2026-06-21T22:59:59+02:00" }),
+            }),
+            makeTaskSummary({
+              id: "excluded",
+              statusText: "✅ Done",
+              completedAt: "2026-06-20T10:00:00",
+              kanban: makeMetadata({ implementationStartedAt: "invalid" }),
+            }),
+            makeTaskSummary({
+              id: "too-old",
+              statusText: "✅ Done",
+              completedAt: "2026-05-22T23:59:59",
+            }),
+            makeTaskSummary({
+              id: "future",
+              statusText: "✅ Done",
+              completedAt: "2026-07-21T23:59:59",
+            }),
+          ],
+        }),
+      ],
+    });
+    const snapshot = JSON.stringify(workspace);
+    const now = new Date(2026, 6, 21, 12);
+    const previous = deriveKanbanVelocity(workspace, "daily", now, 1);
+    expect(previous.period).toMatchObject({ startKey: "2026-05-23", endKey: "2026-06-21" });
+    expect(previous.grandTotal).toBe(2);
+    expect(previous.legend[0].total).toBe(2);
+    expect(previous.executionTime).toMatchObject({ includedCount: 1, excludedCount: 1 });
+    expect(previous.buckets[previous.buckets.length - 1]?.total).toBe(1);
+    expect(deriveKanbanVelocity(workspace, "daily", now).grandTotal).toBe(1);
+    expect(JSON.stringify(workspace)).toBe(snapshot);
+  });
+
+  it("includes the full previous Sunday and scopes weekly metrics to its window", () => {
+    const tasks = [
+      ["2026-05-03T23:59:59", "2026-05-02T10:00:00Z"],
+      ["2026-02-09T00:00:00", "invalid"],
+      ["2026-02-08T23:59:59", "2026-02-07T10:00:00Z"],
+      ["2026-05-04T00:00:00", "2026-05-03T10:00:00Z"],
+    ].map(([completedAt, implementationStartedAt], index) =>
+      makeTaskSummary({
+        id: `weekly-${index}`,
+        statusText: "✅ Done",
+        completedAt,
+        kanban: makeMetadata({ implementationStartedAt }),
+      }),
+    );
+    const model = deriveKanbanVelocity(
+      makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks })] }),
+      "weekly",
+      new Date(2026, 6, 21, 12),
+      1,
+    );
+    expect(model.period).toMatchObject({ startKey: "2026-02-09", endKey: "2026-05-03" });
+    expect(model.grandTotal).toBe(2);
+    expect(model.executionTime).toMatchObject({ includedCount: 1, excludedCount: 1 });
+    expect(model.legend[0].total).toBe(2);
+  });
+
+  it.each([NaN, Infinity, -Infinity, -1, 0, 1.9, Number.MAX_VALUE])(
+    "bounds offset %s",
+    (offset) => {
+      const model = deriveKanbanVelocity(null, "daily", new Date(2026, 6, 21), offset);
+      const expected = Number.isFinite(offset)
+        ? Math.min(KANBAN_VELOCITY_MAX_PERIOD_OFFSET, Math.max(0, Math.floor(offset)))
+        : 0;
+      expect(model.period.offset).toBe(expected);
+      expect(model.buckets).toHaveLength(30);
+      expect(model.period.detailLabel).not.toContain("Invalid");
+    },
+  );
+
+  it.each([new Date(2024, 2, 15, 12), new Date(2024, 10, 15, 12)])(
+    "preserves leap/DST calendar keys near %s",
+    (now) => {
+      const current = deriveKanbanVelocity(null, "daily", now);
+      const prior = deriveKanbanVelocity(null, "daily", now, 1);
+      const boundary = new Date(`${current.period.startKey}T12:00:00`);
+      boundary.setDate(boundary.getDate() - 1);
+      expect(prior.period.endKey).toBe(
+        `${boundary.getFullYear()}-${String(boundary.getMonth() + 1).padStart(2, "0")}-${String(boundary.getDate()).padStart(2, "0")}`,
+      );
+      expect(new Set([...current.buckets, ...prior.buckets].map((bucket) => bucket.key)).size).toBe(
+        60,
+      );
+      if (now.getMonth() === 2)
+        expect(current.buckets.some((bucket) => bucket.key === "2024-02-29")).toBe(true);
+    },
+  );
   it("uses only the persisted field, never transitions, task creation or scheduler age", () => {
     const kanban = makeMetadata({ transitions: [entry("2026-07-21T09:00:00Z")] });
     const task = makeTaskSummary({

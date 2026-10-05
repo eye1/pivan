@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate canonical Pivan schemaVersion 1 kanban.json files without writing them."""
+"""Validate executable v1 and completed historical Kanban integrity without writes."""
 from __future__ import annotations
 
 import argparse
@@ -52,10 +52,8 @@ def checklist_status(kanban_path: Path) -> str:
         lines = checklist.read_text().splitlines()
     except OSError:
         return ""
-    return next(
-        (line[len("## Status:") :].strip() for line in lines if line.startswith("## Status:")),
-        "",
-    )
+    statuses = [line[len("## Status:"):].strip() for line in lines if line.startswith("## Status:")]
+    return statuses[0] if len(statuses) == 1 else ""
 
 
 def lifecycle_profile(kanban_path: Path) -> str:
@@ -188,7 +186,29 @@ def validate(
                 remote_ci_observation(req["lastObservation"], f"{path}.lastObservation")
         for index, history in enumerate(item["runHistory"]):
             path = f"remoteCi.runHistory[{index}]"
-            run = exact_object(history, {"runId", "attempt", "runUrl", "repository", "workflow", "branch", "headSha", "status", "conclusion", "observedAt", "requestIds", "epicId", "taskId", "checks"}, path)
+            keys = {"runId", "attempt", "runUrl", "repository", "workflow", "branch", "headSha", "status", "conclusion", "observedAt", "requestIds", "epicId", "taskId", "checks"}
+            run = exact_object(history, keys | ({"coverage"} if isinstance(history, dict) and "coverage" in history else set()), path)
+            if "coverage" in run:
+                coverage_keys = {"version", "requiredSha", "createdAt", "requiredChecks"}
+                value = run["coverage"]
+                coverage = exact_object(value, coverage_keys | ({"merge"} if isinstance(value, dict) and "merge" in value else set()), f"{path}.coverage")
+                if type(coverage["version"]) is not int or coverage["version"] != 1:
+                    raise ValidationError(f"{path}.coverage.version must be 1")
+                non_empty_string(coverage["requiredSha"], f"{path}.coverage.requiredSha")
+                nullable_timestamp(coverage["createdAt"], f"{path}.coverage.createdAt")
+                if coverage["createdAt"] is None:
+                    raise ValidationError(f"{path}.coverage.createdAt is required")
+                try:
+                    datetime.fromisoformat(coverage["createdAt"].replace("Z", "+00:00"))
+                except ValueError as error:
+                    raise ValidationError(f"{path}.coverage.createdAt must be a valid calendar instant") from error
+                string_array(coverage["requiredChecks"], f"{path}.coverage.requiredChecks")
+                if "merge" in coverage:
+                    merge = exact_object(coverage["merge"], {"featureRequestId", "featureSha", "featureBranch", "mergeSha", "prUrl"}, f"{path}.coverage.merge")
+                    for key, value in merge.items():
+                        non_empty_string(value, f"{path}.coverage.merge.{key}")
+                    if not PR_URL_RE.fullmatch(merge["prUrl"]):
+                        raise ValidationError(f"{path}.coverage.merge.prUrl must be a pull-request URL")
             nullable_non_negative_int(run["runId"], f"{path}.runId")
             nullable_non_negative_int(run["attempt"], f"{path}.attempt")
             for key in ("runUrl", "branch", "headSha", "status", "conclusion"):
@@ -260,7 +280,7 @@ def validate(
     if "remoteCi" in data:
         validate_remote_ci(data["remoteCi"])
 
-    if data["schemaVersion"] != SCHEMA_VERSION:
+    if type(data["schemaVersion"]) is not int or data["schemaVersion"] != SCHEMA_VERSION:
         raise ValidationError("schemaVersion must be 1")
     for key in (
         "modeType", "autonomyLevel", "ownerSession", "timeBudget", "lanePersona",
@@ -669,6 +689,24 @@ def lock_lifecycle_diagnostics(
     )
 
 
+_historical_module: Any | None = None
+
+
+def historical_module() -> Any:
+    """Load only the adjacent read-only contract; no removed execution dependencies."""
+    global _historical_module
+    if _historical_module is None:
+        spec = importlib.util.spec_from_file_location(
+            "historical_kanban_integrity", Path(__file__).with_name("historical_kanban.py")
+        )
+        if spec is None or spec.loader is None:
+            raise ValidationError("historical Kanban integrity contract is unavailable")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _historical_module = module
+    return _historical_module
+
+
 def run(
     path: Path,
     *,
@@ -678,8 +716,21 @@ def run(
     data = json.loads(path.read_text())
     diagnostics: list[str] = []
     profile = lifecycle_profile(path)
+    validation_data = data
+    if isinstance(data, dict) and type(data.get("schemaVersion")) is int and data["schemaVersion"] in (2, 3):
+        try:
+            validation_data = historical_module().validate_archive(
+                data, status=checklist_status(path),
+                has_lock=path.with_name(".lock").exists() or path.with_name(".lock").is_symlink()
+            )
+        except ValueError as error:
+            raise ValidationError(str(error)) from error
+        diagnostics.append(
+            f"read-only historical integrity: schema{data['schemaVersion']}, Done/Complete, unlocked, no owner; "
+            "retained scheduler/journal/approval facts are archival, not current execution or delivery evidence"
+        )
     validate(
-        data,
+        validation_data,
         profile=profile,
         diagnostics=diagnostics,
         local_check_noise_policy=local_check_noise_policy,

@@ -1,9 +1,13 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { SidebarView } from "../../types";
+import type { SidebarView, WorkspaceSummary } from "../../types";
 import type { WorkspaceAutoSyncPreference } from "../../shared/workspaceAutoSync";
 import type { DefaultPiModel } from "../../shared/piModel";
 import type { DefaultPiThinkingLevel } from "../../shared/piThinkingLevel";
-import { getPivanStorageItem, setPivanStorageItem } from "../../lib/pivanStorage";
+import {
+  getPivanStorageItem,
+  setPivanStorageItem,
+  removePivanStorageItem,
+} from "../../lib/pivanStorage";
 import {
   decodePreference,
   decodeKanbanStayPreferences,
@@ -43,6 +47,29 @@ export interface Notification {
   type: "info" | "warning" | "error";
   message: string;
   autoDismissMs?: number;
+}
+
+interface NewSessionEpicPreference {
+  workspaceRoot: string;
+  epicId: string;
+}
+
+const NEW_SESSION_EPIC_KEY = "new-session-epic";
+
+function loadNewSessionEpic(): NewSessionEpicPreference | null {
+  const value = loadPref<unknown>(NEW_SESSION_EPIC_KEY, null);
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  if (
+    !("workspaceRoot" in value) ||
+    !("epicId" in value) ||
+    Object.keys(value).length !== 2 ||
+    typeof value.workspaceRoot !== "string" ||
+    !value.workspaceRoot.trim() ||
+    typeof value.epicId !== "string" ||
+    !value.epicId.trim()
+  )
+    return null;
+  return { workspaceRoot: value.workspaceRoot, epicId: value.epicId };
 }
 
 /** @public */
@@ -85,10 +112,23 @@ export interface UiPrefsState {
   defaultKanbanDeployReleaseGate: boolean;
   /** Successful Start choice keyed by full workspace root; dialog drafts are local. */
   kanbanStayInKanbanByWorkspace: Record<string, boolean>;
-  /** Explicit existing-epic choices for this app run only; never persisted. */
-  newSessionEpicByWorkspace: Record<string, string>;
+  /** Single persisted intake default, not active navigation; cleared on workspace change. */
+  newSessionEpic: NewSessionEpicPreference | null;
   /** App-wide persisted preference; each creation session captures its own consent. */
   guidedCreateAutostart: boolean;
+}
+
+function clearMismatchedNewSessionEpic(
+  state: UiPrefsState,
+  action: PayloadAction<WorkspaceSummary>,
+) {
+  // Authoritative root facts, including initial hydration, own invalidation.
+  // Loading/no summary and same-root catalog refresh never delete the default.
+  const root = action.payload.root;
+  if (root && state.newSessionEpic && state.newSessionEpic.workspaceRoot !== root) {
+    state.newSessionEpic = null;
+    removePivanStorageItem(NEW_SESSION_EPIC_KEY);
+  }
 }
 
 function loadPref<T>(key: string, fallback: T): T {
@@ -113,7 +153,7 @@ const initialState: UiPrefsState = {
   toolBoundaryGuardApplying: false,
   toolBoundaryGuardError: null,
   kanbanStayInKanbanByWorkspace: {},
-  newSessionEpicByWorkspace: {},
+  newSessionEpic: null,
   guidedCreateAutostart: false,
   sidebarView: "tasks" as SidebarView, // default to Tasks tab on restart
   sidebarWidth: loadPref<number>("sidebar-width", 310),
@@ -139,6 +179,7 @@ export const uiPrefsSlice = createSlice({
     ...initialState,
     toolBoundaryGuardEnabled: loadPref<unknown>("tool-boundary-guard-enabled", true) !== false,
     kanbanStayInKanbanByWorkspace: loadKanbanStayPreferences(),
+    newSessionEpic: loadNewSessionEpic(),
     guidedCreateAutostart: loadPref<unknown>("guided-create-autostart", false) === true,
   }),
   reducers: {
@@ -189,8 +230,9 @@ export const uiPrefsSlice = createSlice({
     },
     newSessionEpicChosen(state, action: PayloadAction<{ workspaceRoot: string; epicId: string }>) {
       const { workspaceRoot, epicId } = action.payload;
-      if (!workspaceRoot || !epicId) return;
-      state.newSessionEpicByWorkspace[workspaceRoot] = epicId;
+      if (!workspaceRoot.trim() || !epicId.trim()) return;
+      state.newSessionEpic = { workspaceRoot, epicId };
+      persistPref(NEW_SESSION_EPIC_KEY, state.newSessionEpic);
     },
     kanbanStartPreferenceCommitted(
       state,
@@ -324,6 +366,12 @@ export const uiPrefsSlice = createSlice({
     builder.addCase("selection/taskOpened", (state) => {
       state.sidebarView = "tasks";
     });
+    // Public fact names avoid importing a feature into the shared preference owner.
+    builder.addMatcher(
+      (action): action is PayloadAction<WorkspaceSummary> =>
+        action.type === "workspace/workspaceLoaded" || action.type === "workspace/summaryRefreshed",
+      clearMismatchedNewSessionEpic,
+    );
   },
 });
 

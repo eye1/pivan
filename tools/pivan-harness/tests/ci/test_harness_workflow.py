@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
@@ -51,15 +53,37 @@ def test_pivan_ci_owns_portable_harness_tests():
     assert "scripts/ci/run-script-tests.sh" not in text
 
 
-def test_push_ci_keeps_single_push_trigger_and_safe_concurrency():
+def branch_push_patterns():
+    text = WORKFLOW.read_text()
+    # Inspect the entire event block without YAML 1.1's boolean interpretation of on.
+    events = re.search(r"^on:\n((?:[ \t].*\n|\n)*)", text, re.MULTILINE)
+    assert events, "missing workflow events"
+    assert re.fullmatch(r'  push:\n    branches:\n      - "\*\*"\n\n*', events.group(1))
+    # With only branches defined, GitHub excludes tags; ** includes nested branches.
+    return ["**"]
+
+
+def test_push_ci_keeps_branch_only_trigger_and_safe_concurrency():
     text = WORKFLOW.read_text()
 
-    assert "# Triggered on push (any branch) only." in text
-    assert re.search(r"^on:\n  push:\n", text, re.MULTILINE)
+    assert branch_push_patterns() == ["**"]
     assert "pull_request:" not in text
     assert "concurrency:" in text
     assert "group: ${{ github.workflow }}-${{ github.ref }}" in text
     assert "cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}" in text
+
+
+@pytest.mark.parametrize("ref,expected", [
+    ("refs/heads/main", True),
+    ("refs/heads/t1146-skip-redundant-release-tag-ci", True),
+    ("refs/heads/feature/nested/ci", True),
+    ("refs/tags/v0.1.52", False),
+    ("refs/tags/arbitrary-tag", False),
+])
+def test_push_ci_branch_and_tag_examples(ref, expected):
+    patterns = branch_push_patterns()
+    eligible = patterns == ["**"] and ref.startswith("refs/heads/")
+    assert eligible is expected
 
 
 def test_workflows_preserve_npm_dependency_cache_contract():

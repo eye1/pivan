@@ -100,7 +100,7 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
     aria: {
       enabled: true,
       label: {
-        description: `Kanban Velocity ${model.mode} combined completion and median execution-time chart ending at ${latestBucket?.detailLabel ?? "the latest bucket"}.`,
+        description: `Kanban Velocity ${model.mode} combined completion and median execution-time chart for ${model.period.detailLabel}, ending at ${latestBucket?.detailLabel ?? "the latest bucket"}.`,
       },
     },
     color: [...model.legend.map((entry) => entry.color), EXECUTION_TIME_LINE_COLOR],

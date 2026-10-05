@@ -451,6 +451,7 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
 
 describe("EditorArea component", () => {
   beforeEach(() => {
+    localStorage.removeItem("pivan.new-session-epic");
     vi.clearAllMocks();
     shell.reset();
     vi.mocked(usePiSessionShell).mockReturnValue(shell.value);

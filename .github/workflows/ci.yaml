@@ -1,10 +1,12 @@
 # CI — Pivan
-# Triggered on push (any branch) only.
+# Triggered on branch pushes only; tag pushes are intentionally excluded.
 
 name: CI
 
 on:
   push:
+    branches:
+      - "**"
 
 # Keep feature/task branches isolated from each other while still replacing stale
 # same-branch CI on repeated pushes. Main post-merge CI is never cancelled so
