@@ -159,6 +159,7 @@
       "role": "OS/FFI/framework/storage mechanisms; diagnostic classification/cleanup sequencing are inward.",
       "paths": [
         "src/dev_process_ops.rs",
+        "src/lifecycle_diagnostics.rs",
         "src/memory_footprint.rs",
         "src/memory_ops.rs",
         "src/memory_reclaim_ops.rs",
@@ -1041,6 +1042,10 @@
       }
     },
     "src/lib.rs": {
+      "src/lifecycle_diagnostics.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Static lifecycle-hook wiring to the bounded native diagnostic adapter; no worker authority."
+      },
       "src/ci_monitor_ops.rs": {
         "owner": "outer:ci-maintenance",
         "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
