@@ -56,6 +56,30 @@ dependency. Harness divergence remains the existing Git-owned indicator, not CI 
   or warning. Counts, bounded diagnostic details and native task evidence remain
   unchanged; hidden unavailable observations do not imply success or waive CI gates.
 
+## Proven pending replacement (T1164)
+
+The source harness observer treats an older **cancelled** workflow run as effectively
+pending only after observing a distinct newer queued/running run on the same
+repository/workflow/branch and deterministic registered revision/check contract.
+Provider creation order, exact SHA or compare-confirmed inclusion, and no observed
+required-check failure are necessary; a late cancellation update is not ordering
+proof. Cancelled history is retained and the replacement remains enrolled, not green.
+A pending feature contract with attributed cancellation history survives base
+registration until its coverage actually succeeds.
+
+Schema1 has no persisted provider creation/attempt-order receipt. The read-only
+terminal verifier reuses the observer rule through a bounded one-shot provider
+query (at most 20 runs per relevant pending request) before suppressing attributed
+cancelled history or converting a stale cancellation-only PR rollup to pending.
+Unavailable/evicted order evidence, unrelated identities, non-cancellation failures,
+or missing check attribution retain the gate. Same-run retries are conservative:
+v1 cannot establish the previous attempt. Explicit hosted-CI requirements still
+wait for real completion; local-sufficient authorized close leaves pending hygiene
+with the existing native monitor. Stop/Pause and already-failed schedulers are not
+cleared, and no polling, automatic task recovery or session resume is introduced.
+
+Source delivery does not update installed tooling or repair historical live tasks.
+
 ## Remote failure notifications (T1041)
 
 After the existing native remote snapshot is published, `ci_notifications` observes
