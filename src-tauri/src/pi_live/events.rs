@@ -265,7 +265,8 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 options,
                 message,
             } => self.emit_question(id, method, title, options, message),
-            PiRpcEvent::AgentStart | PiRpcEvent::TurnStart => self.handle_agent_start(),
+            PiRpcEvent::AgentStart => self.handle_agent_start("agent_start"),
+            PiRpcEvent::TurnStart => self.handle_agent_start("turn_start"),
             PiRpcEvent::AgentEnd { will_retry } => self.handle_agent_end(will_retry),
             PiRpcEvent::AgentSettled => self.handle_done(),
             PiRpcEvent::TurnEnd => self.handle_progress(
@@ -321,13 +322,27 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 tool_name,
                 tool_call_id,
             } => {
-                tool_call_acc
-                    .entry(content_index)
-                    .or_insert_with(|| ToolCallAccumulatorEntry {
+                let entry = tool_call_acc.entry(content_index).or_insert_with(|| {
+                    ToolCallAccumulatorEntry {
                         tool_name,
                         tool_call_id,
                         ..Default::default()
-                    });
+                    }
+                });
+                // Even an empty argument stream is model output, not model waiting.
+                self.emit(
+                    "pi-rpc:toolcall-update",
+                    PiRpcEventPayload {
+                        session_id: self.sid.clone(),
+                        id: Some(streaming_tool_call_update_id(
+                            &entry.tool_call_id,
+                            content_index,
+                        )),
+                        name: Some(entry.tool_name.clone()),
+                        input: Some(serde_json::Value::String(entry.args_json.clone())),
+                        ..Default::default()
+                    },
+                );
             }
             PiRpcEvent::ToolCallDelta {
                 content_index,
@@ -477,8 +492,14 @@ impl<R: Runtime> EventLoopEmitter<R> {
         );
     }
 
-    pub(super) fn handle_agent_start(&self) {
-        self.emit("pi-rpc:agent-start", self.session_payload());
+    pub(super) fn handle_agent_start(&self, event_type: &str) {
+        self.emit(
+            "pi-rpc:agent-start",
+            PiRpcEventPayload {
+                event_type: Some(event_type.to_string()),
+                ..self.session_payload()
+            },
+        );
     }
 
     pub(super) fn handle_agent_end(&self, will_retry: bool) {

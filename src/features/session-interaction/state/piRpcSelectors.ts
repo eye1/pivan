@@ -32,6 +32,7 @@ function samePiSessionStatusSnapshot(
 ): boolean {
   return (
     a.status === b.status &&
+    a.waitingForModel === b.waitingForModel &&
     a.currentModel === b.currentModel &&
     a.currentThinkingLevel === b.currentThinkingLevel &&
     a.contextPct === b.contextPct &&
@@ -108,6 +109,15 @@ export function selectPiSessionStatusSnapshotForSession(
   if (!session) return EMPTY_PI_SESSION_STATUS_SNAPSHOT;
   const snapshot: PiSessionStatusSnapshot = {
     status: session.status ?? "disconnected",
+    waitingForModel: Boolean(
+      session.isConnected &&
+      session.isRunning &&
+      session.status === "running" &&
+      session.liveResponse?.phase === "waiting" &&
+      !session.liveResponse.compacting &&
+      !session.activeQuestion &&
+      !Object.values(session.liveResponse.tools).includes("executing"),
+    ),
     currentModel: session.currentModel ?? null,
     currentThinkingLevel: session.currentThinkingLevel ?? null,
     contextPct: normalizedNumber(session.contextPct),

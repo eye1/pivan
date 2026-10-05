@@ -51,6 +51,24 @@ Pi session naming follows the RPC state contract: `set_session_name` persists a 
 | `pi-rpc:file-editing`                                                                                          | `tool_execution_start` for `edit` / `write`                                    | Sets cockpit `editingNowPath` for the numeric Pi RPC cockpit session.                                                                                                                                                                                               |
 | `pi-rpc:file-edited`                                                                                           | `tool_execution_end` for successful `edit` / `write`                           | Records deterministic before/after diff models plus hunk metadata, refreshes touched open tabs, and rereads matching task artifacts for the exact originating cockpit session.                                                                                      |
 
+### Live model-wait projection (T1162)
+
+The existing `pi-rpc:agent-start` event preserves an additive `eventType` of
+`agent_start` or `turn_start`. Both keep the canonical run active; the initial
+agent start and subsequent response turn starts can establish a model-output wait.
+Text/thinking starts emit typed `model_output_start` progress, and tool-argument
+starts emit `pi-rpc:toolcall-update` even with empty arguments. These ordered,
+session-scoped facts do not settle a run or acquire navigation/launch authority.
+
+Session Redux owns transient response phase, exact executing/completed tool IDs
+and compaction exclusion. The status snapshot projects `waitingForModel` for both
+Cockpit Session and General. Streaming never becomes waiting merely through
+silence; duplicate starts do not reset it. Only the last matched executing tool
+result can establish a post-tool wait; retries/unknown progress, active questions,
+compaction and terminal sessions exclude it. Completion-only boundaries remain
+settlement pending. History/clear never reconstruct live facts, and absent phase
+facts default to not waiting. Terminal/reconnect cleanup discards those facts.
+
 ### Error visibility and run settlement
 
 Assistant `stopReason: error` is projected from authoritative message, turn and

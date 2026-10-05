@@ -17,6 +17,7 @@ import {
   toolUseStarted,
   turnIdle,
   turnRunning,
+  responsePhaseChanged,
   clearActivity,
   sessionPathUpdated,
 } from "../../session-interaction/state/piRpcSlice";
@@ -80,6 +81,9 @@ export function createSessionFacts(dispatch: AppDispatch): SessionFacts {
     },
     toolUseStarted: (payload) => {
       dispatch(toolUseStarted(payload));
+    },
+    responsePhaseChanged: (payload) => {
+      dispatch(responsePhaseChanged(payload));
     },
     turnIdle: (payload) => {
       dispatch(turnIdle(payload));

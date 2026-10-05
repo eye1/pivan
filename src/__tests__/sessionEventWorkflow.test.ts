@@ -131,6 +131,7 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
     toolUseStarted: record("toolUseStarted"),
     turnIdle: record("turnIdle"),
     turnRunning: record("turnRunning"),
+    responsePhaseChanged: record("responsePhaseChanged"),
     agentBusy: record("agentBusy"),
     agentIdle: record("agentIdle"),
     fileEditing: record("fileEditing"),
@@ -196,10 +197,11 @@ describe("session event application workflow", () => {
       "turnRunning",
       "textReceived",
       "thinkingReceived",
+      "responsePhaseChanged",
       "messageFinalized",
     ]);
     expect(f.published[1].payload).toEqual({ sessionId: "s1", delta: "ab" });
-    expect(f.published[3].payload).toMatchObject({
+    expect(f.published[4].payload).toMatchObject({
       text: "abc",
       thinking: "",
       appendIfMissing: true,

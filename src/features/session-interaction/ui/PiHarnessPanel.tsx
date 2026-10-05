@@ -778,6 +778,7 @@ export function PiHarnessPanel({
       {/* Input bar */}
       <PiHarnessStatusBar
         status={status}
+        waitingForModel={isActive && sessionStatusSnapshot.waitingForModel}
         isCompacting={isCompacting}
         compactionLabel={compactionLabel}
         currentModel={currentModel}

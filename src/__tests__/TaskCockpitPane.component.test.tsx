@@ -23,6 +23,9 @@ import type { GitRepoStatus } from "../shared/git";
 import type { KanbanMetadata } from "../shared/kanban";
 import {
   turnIdle,
+  turnRunning,
+  responsePhaseChanged,
+  textReceived,
   activityLoaded,
   type PiRpcActivityEntry,
 } from "../features/session-interaction/state/piRpcSlice";
@@ -1675,7 +1678,7 @@ describe("TaskCockpitPane — with data", () => {
   });
 
   it("renders a read-only General session status row from the live Pi session snapshot", () => {
-    renderCockpit({
+    const { store } = renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
         piRpcSessionIdByCockpitId: { 1: "rpc-1" },
@@ -1714,6 +1717,24 @@ describe("TaskCockpitPane — with data", () => {
     expect(row.textContent).toContain("⟳5");
     expect(row.textContent).toContain("$0.21");
     expect(row.textContent).toContain("Elapsed 2m 05s");
+    act(() => {
+      store.dispatch(turnRunning("rpc-1"));
+      store.dispatch(responsePhaseChanged({ sessionId: "rpc-1", phase: "started" }));
+    });
+    expect(row.textContent).toContain("Waiting for model…");
+    expect(row.textContent).toContain("openai/gpt-5.5");
+    expect(row.querySelector(".pi-status-dot")).toHaveClass("running");
+    fireEvent.click(screen.getByRole("button", { name: /^Session$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    expect(screen.getByLabelText("Live AI session status").textContent).toContain(
+      "Waiting for model…",
+    );
+    act(() => store.dispatch(textReceived({ sessionId: "rpc-1", delta: "stream" })));
+    expect(screen.getByLabelText("Live AI session status").textContent).not.toContain(
+      "Waiting for model…",
+    );
+    act(() => store.dispatch(turnIdle("rpc-1")));
+    expect(screen.getByLabelText("Live AI session status").textContent).toContain("Idle");
     expect(row.textContent).not.toContain("Analyze optimizations");
     expect(
       within(row as HTMLElement).queryByRole("button", {

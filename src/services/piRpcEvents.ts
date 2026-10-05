@@ -190,10 +190,14 @@ export function onPiRpcDone(
 }
 
 export function onPiRpcAgentStart(
-  handler: (payload: { sessionId: string }) => void,
+  handler: (payload: { sessionId: string; eventType?: "agent_start" | "turn_start" }) => void,
   sessionId?: string,
 ): Promise<UnlistenFn> {
-  return subscribePiRpcEvent<{ sessionId: string }>("pi-rpc:agent-start", handler, sessionId);
+  return subscribePiRpcEvent<{ sessionId: string; eventType?: "agent_start" | "turn_start" }>(
+    "pi-rpc:agent-start",
+    handler,
+    sessionId,
+  );
 }
 
 export function onPiRpcAgentEnd(

@@ -153,7 +153,14 @@ pub(super) fn map_message_update_event(val: &serde_json::Value) -> PiRpcEvent {
         .unwrap_or("")
     {
         "text_delta" => map_text_delta_event(assistant_event),
-        "thinking_start" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
+        "text_start" | "thinking_start" => PiRpcEvent::Progress {
+            event_type: "model_output_start".to_string(),
+            message: "Model output started".to_string(),
+            attempt: None,
+            max_attempts: None,
+            delay_ms: None,
+            will_retry: None,
+        },
         "thinking_delta" => map_thinking_delta_event(assistant_event),
         "thinking_end" => PiRpcEvent::ThinkingEnd,
         "toolcall_start" => map_toolcall_start_event(val, assistant_event),

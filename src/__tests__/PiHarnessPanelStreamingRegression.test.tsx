@@ -121,6 +121,111 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
     vi.useRealTimers();
   });
 
+  it("renders initial and post-tool model waits only at genuine live boundaries", async () => {
+    vi.useFakeTimers();
+    const store = createStreamingStore();
+    const { container } = renderWithProviders(
+      <PiHarnessPanel sessionId="s1" draftText="" onDraftTextChange={() => undefined} />,
+      { store },
+    );
+    await flushPiEventSetup();
+    const waiting = () =>
+      container.querySelector(".pi-status-text")?.textContent === "Waiting for model…";
+    expect(waiting()).toBe(false);
+    act(() => handlers.agentStart?.({ sessionId: "s1", eventType: "agent_start" }));
+    expect(waiting()).toBe(true);
+    expect(container.querySelector(".pi-status-text")).toHaveStyle({ textTransform: "none" });
+    act(() => {
+      handlers.text?.({ sessionId: "s1", delta: "first" });
+      vi.advanceTimersByTime(20);
+    });
+    expect(waiting()).toBe(false);
+    act(() => {
+      handlers.agentStart?.({ sessionId: "s1", eventType: "agent_start" });
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(waiting()).toBe(false);
+    act(() => {
+      handlers.messageEnd?.({
+        sessionId: "s1",
+        data: { role: "assistant", content: [{ type: "text", text: "first" }] },
+      });
+      handlers.toolUse?.({ sessionId: "s1", id: "a", name: "bash", input: {} });
+      handlers.toolUse?.({ sessionId: "s1", id: "b", name: "bash", input: {} });
+      handlers.toolOutputUpdate?.({
+        sessionId: "s1",
+        toolUseId: "a",
+        partialResult: { content: [] },
+      });
+      handlers.toolResult?.({ sessionId: "s1", toolUseId: "a", content: "", isError: false });
+    });
+    expect(waiting()).toBe(false);
+    act(() =>
+      handlers.toolResult?.({ sessionId: "s1", toolUseId: "b", content: "", isError: true }),
+    );
+    expect(waiting()).toBe(true);
+    act(() => handlers.agentStart?.({ sessionId: "s1", eventType: "turn_start" }));
+    expect(waiting()).toBe(true);
+    act(() =>
+      handlers.progress?.({
+        sessionId: "s1",
+        eventType: "model_output_start",
+        message: "Model output started",
+      }),
+    );
+    expect(waiting()).toBe(false);
+    act(() => {
+      handlers.thinking?.({ sessionId: "s1", delta: "thought" });
+      handlers.messageEnd?.({
+        sessionId: "s1",
+        data: { role: "assistant", content: [{ type: "thinking", thinking: "thought" }] },
+      });
+      handlers.agentEnd?.({ sessionId: "s1", willRetry: false });
+    });
+    expect(waiting()).toBe(false);
+    expect(store.getState().piRpc.sessions.s1.isRunning).toBe(true);
+    act(() => handlers.done?.({ sessionId: "s1" }));
+    expect(waiting()).toBe(false);
+    expect(store.getState().piRpc.sessions.s1.isRunning).toBe(false);
+  });
+
+  it("excludes questions, retry backoff and compaction through real event wiring", async () => {
+    const store = createStreamingStore();
+    const { container } = renderWithProviders(
+      <PiHarnessPanel sessionId="s1" draftText="" onDraftTextChange={() => undefined} />,
+      { store },
+    );
+    await flushPiEventSetup();
+    const waiting = () =>
+      container.querySelector(".pi-status-text")?.textContent === "Waiting for model…";
+    act(() => {
+      handlers.agentStart?.({ sessionId: "s1", eventType: "turn_start" });
+      handlers.question?.({ sessionId: "s1", id: "q", method: "confirm", message: "Continue?" });
+    });
+    expect(waiting()).toBe(false);
+    act(() => {
+      handlers.done?.({ sessionId: "s1" });
+      handlers.agentStart?.({ sessionId: "s1", eventType: "turn_start" });
+      handlers.progress?.({
+        sessionId: "s1",
+        eventType: "auto_retry_start",
+        delayMs: 1_000,
+        message: "Retry",
+      });
+    });
+    expect(waiting()).toBe(false);
+    act(() => handlers.agentStart?.({ sessionId: "s1", eventType: "turn_start" }));
+    expect(waiting()).toBe(true);
+    act(() => handlers.compactionStart?.({ sessionId: "s1", reason: "auto" }));
+    expect(waiting()).toBe(false);
+    expect(container.querySelector(".pi-status-text")?.textContent).toContain("compact");
+    act(() => {
+      handlers.compactionEnd?.({ sessionId: "s1", reason: "auto", willRetry: false });
+      handlers.done?.({ sessionId: "s1" });
+    });
+    expect(waiting()).toBe(false);
+  });
+
   it("renders one complete assistant response after split streaming and preserves the next tool-using message", async () => {
     const store = createStreamingStore();
     renderWithProviders(
