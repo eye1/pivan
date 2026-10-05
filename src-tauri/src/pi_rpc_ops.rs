@@ -46,6 +46,7 @@ pub(crate) struct PiRpcSessionHandle {
     pub(crate) start_channel: Option<SharedStartChannel>,
     pub(crate) task_path: Option<String>,
     pub(crate) notification: notification::NotificationRpc,
+    pub(crate) guided_images: Option<crate::pi_attachments::GuidedImages>,
 }
 
 impl Drop for PiRpcSessionHandle {
@@ -1444,6 +1445,7 @@ fn register_session_handle(
             start_channel: None,
             task_path: None,
             notification: Default::default(),
+            guided_images: None,
         },
     );
     Ok(())
@@ -1774,6 +1776,7 @@ mod tests {
                 task_path: None,
                 notification: Default::default(),
                 ownership: None,
+                guided_images: None,
             };
             f(&mut handle)
         };
@@ -3182,6 +3185,7 @@ mod tests {
                 task_path: None,
                 notification: Default::default(),
                 ownership: None,
+                guided_images: None,
             };
             assert!(handle
                 .send_raw("not json")

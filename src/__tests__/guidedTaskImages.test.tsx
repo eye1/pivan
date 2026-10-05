@@ -1,0 +1,171 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
+import { createTestStore } from "./factories/store";
+import { newSessionEpicChosen } from "../store/slices/uiPrefsSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import type { WorkspaceSummary } from "../types";
+import type { PiRpcTempImageAttachment } from "../services/piRpc";
+
+const native = vi.hoisted(() => ({ create: vi.fn(), remove: vi.fn() }));
+vi.mock("../services/piRpc", () => ({
+  piRpcCreateTempImageAttachment: native.create,
+  piRpcDeleteTempImageAttachment: native.remove,
+}));
+vi.mock("../features/session-launch/hooks/useEpicTaskTemplates", () => ({
+  useEpicTaskTemplates: () => ({
+    catalog: { templates: [], diagnostics: [] },
+    loading: false,
+    error: null,
+  }),
+}));
+vi.mock("../features/session-interaction/ui/PiSessionOverridesFieldset", () => ({
+  PiSessionOverridesFieldset: () => null,
+}));
+const workspace: WorkspaceSummary = {
+  root: "/workspace",
+  repos: [],
+  epics: [
+    {
+      id: "E0005",
+      slug: "test",
+      path: "/workspace/epics/E0005-test",
+      statusText: "🟡 In progress",
+      tasks: [],
+    },
+  ],
+};
+const attachment = (name = "screen.png"): PiRpcTempImageAttachment => ({
+  id: name,
+  name,
+  tempPath: `/temp/${name}`,
+  mimeType: "image/png",
+  byteSize: 3,
+});
+function paste(name = "screen.png", type = "image/png", content = "png") {
+  const file = new File([content], name, { type });
+  return fireEvent.paste(screen.getByLabelText("Rough idea"), {
+    clipboardData: {
+      items: [{ kind: "file", type, getAsFile: () => file }],
+      files: [file],
+      getData: () => "mixed clipboard text",
+    },
+  });
+}
+function setup(onStart = vi.fn(), onCancel = vi.fn()) {
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded(workspace));
+  store.dispatch(newSessionEpicChosen({ workspaceRoot: workspace.root, epicId: "E0005" }));
+  const view = (value: WorkspaceSummary) => (
+    <Provider store={store}>
+      <NewPiSessionModeDialog workspace={value} onStart={onStart} onCancel={onCancel} />
+    </Provider>
+  );
+  return { ...render(view(workspace)), view, onStart, onCancel };
+}
+beforeEach(() => {
+  vi.clearAllMocks();
+  native.create.mockImplementation(async ({ name }: { name: string }) => attachment(name));
+  native.remove.mockResolvedValue(true);
+  vi.stubGlobal(
+    "URL",
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:preview"), revokeObjectURL: vi.fn() }),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("Create task screenshot draft", () => {
+  it("keeps text paste native, removes one image and submits image-only metadata", async () => {
+    const { onStart, unmount } = setup();
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    expect(paste("first.png")).toBe(true);
+    paste("second.png");
+    await screen.findByAltText("Screenshot: second.png");
+    expect(screen.getAllByRole("img")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Remove first.png" }));
+    expect(native.remove).toHaveBeenCalledWith("/temp/first.png");
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+    await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+    const request = onStart.mock.calls[0][0];
+    expect(request.guidedCreateTaskIntake.idea).toBe("");
+    expect(request.guidedCreateTaskIntake.images).toEqual([attachment("second.png")]);
+    expect(JSON.stringify(request)).not.toContain("blob:");
+    unmount();
+    expect(native.remove).toHaveBeenCalledWith("/temp/second.png");
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+  });
+  it("blocks preparation and disposes late completion after workspace replacement", async () => {
+    let complete!: (image: PiRpcTempImageAttachment) => void;
+    native.create.mockReturnValue(
+      new Promise<PiRpcTempImageAttachment>((resolve) => {
+        complete = resolve;
+      }),
+    );
+    const { onStart, rerender, view } = setup();
+    paste();
+    await waitFor(() => expect(native.create).toHaveBeenCalledOnce());
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    rerender(view({ ...workspace, root: "/other-workspace" }));
+    await act(async () => complete(attachment()));
+    expect(native.remove).toHaveBeenCalledWith("/temp/screen.png");
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(onStart).not.toHaveBeenCalled();
+  });
+  it("cleans mode changes and cancels without a launch", async () => {
+    const { onStart, onCancel } = setup();
+    paste();
+    await screen.findByRole("img");
+    fireEvent.click(screen.getByRole("radio", { name: /Plain session/ }));
+    expect(native.remove).toHaveBeenCalledWith("/temp/screen.png");
+    fireEvent.click(screen.getByRole("radio", { name: /^Create task/ }));
+    expect(screen.queryByRole("img")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onStart).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["image/svg+xml", "svg"],
+    ["image/png", ""],
+  ])("refuses unsupported or empty images: %s", async (type, content) => {
+    setup();
+    fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "text" } });
+    paste("bad", type, content);
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    expect(native.create).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("alert").length).toBeGreaterThan(0);
+  });
+  it("shows sanitized preparation failure without partial submission", async () => {
+    native.create.mockRejectedValueOnce(new Error("private-base64-payload"));
+    setup();
+    fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "text" } });
+    paste();
+    await screen.findByText(/Could not prepare screenshot/);
+    expect(screen.queryByText(/private-base64-payload/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove screen.png" }));
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
+  });
+  it("preserves retryable draft but blocks duplicate launch after uncertain send", async () => {
+    const onStart = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("preparation unavailable"))
+      .mockRejectedValueOnce({
+        startedSessionId: "existing-session",
+        message: "Inspect existing-session",
+      });
+    setup(onStart);
+    paste();
+    await screen.findByRole("img");
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+    await screen.findByText("preparation unavailable");
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+    await screen.findByText("Inspect existing-session");
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    expect(native.remove).not.toHaveBeenCalled();
+  });
+});
