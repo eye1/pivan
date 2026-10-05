@@ -168,7 +168,7 @@ Target one complete feature-branch CI run plus one complete post-merge `main` CI
 2. Fetch and merge current `origin/main` before publication.
 3. Run required post-sync validation, including the final `npm run ci:local-full` change-aware profile on the synchronized branch. Avoid pre-sync final runs and repeating successful validation on unchanged content. Failed/interrupted runs use the bounded [diagnosis and recovery policy](#isolated-focused-checks-and-failure-recovery); content changes require fresh final-head evidence.
 4. Run final applicable smoke against the synchronized branch.
-5. For visual smoke, run `scripts/pr_smoke_assets.sh` before the first branch push and review the generated durable links. PR screenshot assets are retention-limited review evidence; remove tracked `.github/pr-assets` files older than 30 days with `python3 scripts/pr_smoke_assets_retention.py --days 30` (dry-run) and `--execute` only when the task explicitly includes cleanup.
+5. For visual smoke, run `pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE"` before the first branch push and review the generated durable links. PR screenshot assets are retention-limited review evidence; remove tracked `.github/pr-assets` files older than 30 days with `python3 scripts/pr_smoke_assets_retention.py --days 30` (dry-run) and `--execute` only when the task explicitly includes cleanup.
 6. Commit all reviewed source, docs, release-note, and smoke-asset deliverables locally.
 7. Confirm no reviewed deliverable remains uncommitted, push the feature branch once, and then open/update the PR.
 8. Treat local CI/build plus required smoke/release-note evidence as the default LLM gate. Let hosted feature CI run as task-linked asynchronous hygiene unless a structured task/epic policy explicitly opts into hosted-CI gating; if an ordinary protected merge is temporarily refused for pending required checks, transition to runner-owned merge pending instead of waiting in Pi.
@@ -203,8 +203,15 @@ Do not launch `src-tauri/target/debug/Pivan` directly; without Vite the webview 
 Use the current repo-local dev/prod flow; exercise changed behavior and adjacent surfaces. Save a task-ID/timestamp app-window screenshot under `tmp/screenshots/`, inspect it, and record its exact path and visual analysis in task state. For automatic captures, run:
 
 ```bash
-scripts/pr_smoke_assets.sh --task T0123 --label "Scenario label" --screenshot "$SCREENSHOT"
+pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE" --task T0123 --label "Scenario label" --screenshot "$SCREENSHOT"
 ```
+
+The source-worktree option must identify the explicit absolute Git root; for a
+multi-repo task choose the concrete indexed worktree variable. Screenshot paths
+should be absolute (relative paths resolve in that source worktree). Use
+`pivan-harness kanban-transition <task-path> --phase <phase> --next-action "..." --evidence "..."`
+for task phase/lane updates; it does not finalize or launch a task. Both helpers
+require a compatible app/runtime upgrade; see [CLI commands](pivan-harness-cli.md#gui-prompt-helper-commands).
 
 Commit the generated `.github/pr-assets/<task-id>/` files and include the printed durable GitHub links in the PR body/comment. These tracked assets are retained for current review rather than permanent archival; `scripts/pr_smoke_assets_retention.py` lists/removes tracked assets older than 30 days by each file's last Git commit date.
 
