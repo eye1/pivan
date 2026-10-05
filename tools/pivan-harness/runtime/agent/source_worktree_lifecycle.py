@@ -10,10 +10,11 @@ from datetime import datetime, timezone
 
 import task_retention as retention
 import task_retention_worktrees as worktrees
-from task_resource_fence import admission, maintenance, verify_admission, verify_maintenance
+from task_resource_fence import AdmissionBusy, admission, maintenance, verify_admission, verify_maintenance
 from task_retention_policy import terminal_generation, iso
+from task_retention_processes import file_use
 from task_scratch import no_symlink_components, task_workspace, task_scratch_path
-from task_worktree_owner import owner
+from task_worktree_owner import NAME, owner, registration
 from worktree_paths import canonical_root
 
 
@@ -24,50 +25,63 @@ def target(root, requested):
             or len(path.relative_to(configured).parts) != 2):
         raise ValueError('Not an exact configured worktree root')
     no_symlink_components(path, configured)
-    receipt = owner(path)
-    if receipt.get('workspace') != str(root) or not isinstance(receipt.get('task'), str):
-        raise ValueError('Worktree is not owned by the selected workspace')
-    task = root / receipt['task']
+    try:
+        (registration(path) / NAME).lstat()
+    except FileNotFoundError:
+        task, _, receipt = worktrees.legacy_candidate(root, path, retention.canonical_tasks(root))
+    else:
+        # An existing invalid/nonexclusive receipt is never legacy absence.
+        receipt = owner(path)
+        if receipt.get('workspace') != str(root) or not isinstance(receipt.get('task'), str):
+            raise ValueError('Worktree is not owned by the selected workspace')
+        task = root / receipt['task']
     task_workspace(task, root)
-    state = retention.read_task(root, task)
+    try:
+        state = retention.read_task(root, task)
+    except ValueError as exc:
+        raise worktrees.metadata_refusal(root, task, 'task state', str(exc)[:250]) from exc
     checklist, metadata, revision = state
     if terminal_generation(checklist, metadata, revision) is None:
         raise ValueError('Owning task is not terminal; preserve its worktree')
     reason = retention.protected(task, metadata)
     if reason:
         raise ValueError(reason)
-    resources = worktrees.associated(root, task, metadata, task_scratch_path(task, root))
+    resources = worktrees.associated(root, task, metadata, task_scratch_path(task, root),
+                                     manual_target=path, allow_branch_drift=receipt.get('mode') != 'manual-legacy')
     matches = [item for item in resources if item['path'] == path]
     if len(matches) != 1:
-        raise ValueError('Worktree has no unique canonical task repository association')
+        raise worktrees.metadata_refusal(root, task, 'repositories',
+                                         'worktree has no unique canonical task repository association')
     return task, matches[0], state, receipt
 
 
-def execute(root, requested, *, expected=None, app_pid=None, parent_stream=None):
-    """Inspect is read-only. Confirm repeats every proof under exclusive admission.
+def target_use(task, paths):
+    return file_use(retention.command, [task, *paths], own_pins=[task])
 
-    The digest detects stale confirmations; it is never authorization. Even a
-    forged digest must pass every fresh safety check. No arbitrary deletion path,
-    age override, receipt adoption, force removal or scratch deletion is exposed.
+
+def execute(root, requested, *, expected=None, app_pid=None, parent_stream=None):
+    """Inspect is read-only; confirm pins the task and serializes maintenance.
+
+    The digest detects stale confirmations; it is never authorization. No force,
+    branch deletion, receipt adoption or scratch purge is exposed.
     """
     root = Path(root)
     result = {'state': 'refused', 'workspace': str(root), 'checkout': requested,
               'repository': '', 'branch': '', 'reason': '', 'token': ''}
     started = False
     try:
-        # Inspection also needs quiescent admission, but creates no state/ledger.
-        with admission(root, exclusive=True) as root_fd:
+        # Manual intent permits unrelated sessions; automatic sweeps stay exclusive.
+        with admission(root) as root_fd:
             task, resource, state, receipt = target(root, requested)
             result.update(repository=resource['metadata']['name'], branch=resource['branch'])
-            conflict = retention.participant_conflict(app_pid, root)
-            if conflict:
-                raise ValueError(conflict)
-            proof = worktrees.inspect(root, task, resource, retention.canonical_tasks(root))
+            legacy = receipt if receipt.get('mode') == 'manual-legacy' else None
+            proof = worktrees.inspect(root, task, resource, retention.canonical_tasks(root),
+                                      manual_legacy=legacy, manual=True)
             fingerprint = hashlib.sha256(json.dumps(
                 [str(root), requested, receipt, state, proof], sort_keys=True
             ).encode()).hexdigest()
             paths = [task_scratch_path(task, root), resource['path']]
-            reason = retention.live_use(root, task, paths, app_pid)
+            reason = target_use(task, paths)
             if reason:
                 raise ValueError(reason)
             if retention.cancelled(app_pid, parent_stream):
@@ -78,19 +92,17 @@ def execute(root, requested, *, expected=None, app_pid=None, parent_stream=None)
                 return result
             if not expected or expected != fingerprint:
                 raise ValueError('Worktree or task changed since confirmation; inspect again')
-        # Maintenance serializes with retention; reacquire exclusive admission and
-        # repeat the entire observation after acquiring it. Never upgrade a lease.
-        with maintenance(root) as directory, admission(root, exclusive=True) as root_fd:
-            fresh_task, fresh_resource, fresh_state, fresh_receipt = target(root, requested)
-            if (fresh_task, fresh_resource, fresh_state, fresh_receipt) != (task, resource, state, receipt):
+        # Pin the selected inode without restoring the removed writer framework.
+        # Fresh provenance, locks and live-use checks remain authoritative.
+        with maintenance(root) as directory, admission(root) as root_fd, admission(task, exclusive=True) as task_fd:
+            fresh = target(root, requested)
+            if fresh != (task, resource, state, receipt):
                 raise ValueError('Worktree ownership/task changed before removal')
-            reason = retention.live_use(root, task, paths, app_pid)
+            reason = target_use(task, paths)
             if reason:
                 raise ValueError(reason)
             if retention.cancelled(app_pid, parent_stream):
                 raise ValueError('Workspace operation cancelled; preserve worktree')
-            if retention.read_task(root, task) != state or retention.protected(task, state[1]):
-                raise ValueError('Task changed before removal')
             ledger = retention.read_ledger(root)
             def journal(status, reason):
                 ledger['reports'] = (ledger['reports'] + [{
@@ -105,18 +117,22 @@ def execute(root, requested, *, expected=None, app_pid=None, parent_stream=None)
             verify_maintenance(root, directory)
             started = True
             def final_admission():
-                reason = retention.live_use(root, task, paths, app_pid)
+                reason = target_use(task, paths)
                 if reason:
                     raise ValueError(reason)
                 if retention.cancelled(app_pid, parent_stream):
                     raise ValueError('Workspace operation cancelled immediately before removal')
-                if retention.read_task(root, task) != state or retention.protected(task, state[1]):
-                    raise ValueError('Task changed immediately before removal')
+                if target(root, requested) != (task, resource, state, receipt):
+                    raise ValueError('Worktree ownership/task changed immediately before removal; Recheck')
+                references = worktrees.shared_reference(root, task, resource, retention.canonical_tasks(root), manual=True)
+                if references != proof['references']:
+                    raise ValueError('Worktree reference evidence changed immediately before removal; Recheck')
+                verify_admission(task, task_fd)
                 verify_admission(root, root_fd)
                 verify_maintenance(root, directory)
             try:
                 worktrees.remove(root, task, resource, proof, retention.canonical_tasks(root),
-                                 before_remove=final_admission)
+                                 before_remove=final_admission, manual_legacy=legacy, manual=True)
                 if os.path.lexists(resource['path']):
                     raise RuntimeError('Git returned success but worktree remains; reconcile residuals')
                 journal('removed', 'Ordinary Git worktree removal completed; branches and scratch preserved')
@@ -124,6 +140,13 @@ def execute(root, requested, *, expected=None, app_pid=None, parent_stream=None)
                 journal('failed', str(exc))
                 raise
             result.update(state='removed', reason='Worktree removed. Branches, task documents and scratch preserved.')
+    except AdmissionBusy:
+        result.update(state='failed' if started else 'refused', reason=(
+            'Workspace cleanup admission busy: an exclusive maintenance operation or selected task pin '
+            'holds a lease. Let it finish, then choose Recheck. Unrelated sessions may stay connected. '
+            'Do not delete locks or receipts to bypass this protection. '
+            + ('Reconcile Git registration and residual files before retrying.' if started else 'No removal started.')
+        ))
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         result.update(state='failed' if started else 'refused', reason=str(exc)[:700])
         if started:

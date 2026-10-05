@@ -48,15 +48,25 @@ export const worktreeRemoval = createAsyncThunk<
     getState().modal.removeWorktreeRequest?.id === id &&
     getState().sourceBrowser.workspaceRoot === workspace;
   const matches = (path: string) => path === checkout.path || path.startsWith(`${checkout.path}/`);
-  const update = (error: string | null) =>
-    dispatch(worktreeRequestUpdated({ id, busy: false, error }));
-  if (
-    state.sourceBrowser.generation !== generation ||
-    !state.sourceBrowser.catalog.some(
+  const update = (error: string | null) => {
+    const result = getState().modal.removeWorktreeRequest?.result;
+    // Failed/refused checks must never retain old destructive eligibility.
+    dispatch(
+      worktreeRequestUpdated({
+        id,
+        busy: false,
+        error,
+        result: result?.state === "removed" ? result : null,
+      }),
+    );
+  };
+  const identityValid = (latest: RootState) =>
+    latest.sourceBrowser.generation === generation &&
+    latest.sourceBrowser.catalog.some(
       (c) =>
         c.path === checkout.path && c.kind === "worktree" && c.repository === checkout.repository,
-    )
-  ) {
+    );
+  if (!identityValid(state)) {
     update("Source identity changed. Close this dialog and refresh Sources.");
     return;
   }
@@ -64,8 +74,8 @@ export const worktreeRemoval = createAsyncThunk<
     update("Unsaved editor work: save or close dirty buffers before removing this worktree.");
     return;
   }
-  if (operation === "remove" && request.result?.state !== "eligible") return;
-  dispatch(worktreeRequestUpdated({ id, busy: true, error: null }));
+  if (operation === "remove" && (request.error || request.result?.state !== "eligible")) return;
+  dispatch(worktreeRequestUpdated({ id, busy: true, error: null, result: null }));
   try {
     const result =
       operation === "inspect"
@@ -74,6 +84,10 @@ export const worktreeRemoval = createAsyncThunk<
     if (!current()) return;
     if (result.workspace !== workspace || result.checkout !== checkout.path)
       throw new Error("Unexpected lifecycle result identity; reconcile before retrying.");
+    if (operation === "inspect" && !identityValid(getState())) {
+      update("Source identity changed. Close this dialog and refresh Sources.");
+      return;
+    }
     dispatch(worktreeRequestUpdated({ id, busy: false, result }));
     if (result.state !== "removed") return;
     dispatch(sourceBrowserSlice.actions.worktreeRemoved(checkout.path));
