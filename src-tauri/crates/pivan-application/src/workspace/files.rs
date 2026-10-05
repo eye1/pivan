@@ -126,13 +126,14 @@ pub fn create_directory(
     parent: &str,
     name: &str,
 ) -> Result<String, String> {
-    let _admission = io.admit(root)?;
+    let admission = io.admit(root)?;
     let parent = io.resolve(root, parent, PathAccess::AllowMissing)?;
     let name = validate_new_entry_name(name)?;
     if !io.path_is_directory(&parent) {
         return Err(format!("Not a directory: {}", parent.display()));
     }
     let path = parent.join(name);
+    admission.record_write(root, &path)?;
     io.create_directory(&path)?;
     Ok(path.display().to_string())
 }

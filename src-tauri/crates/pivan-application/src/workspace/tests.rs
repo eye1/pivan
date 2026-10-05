@@ -1,3 +1,4 @@
+use super::metadata::read_task_kanban_metadata;
 use super::*;
 use pivan_domain::task::metadata::{KanbanMetadata, KanbanTransition};
 use std::collections::BTreeSet;

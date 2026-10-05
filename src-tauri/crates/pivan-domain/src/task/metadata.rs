@@ -633,6 +633,129 @@ pub fn parse_task_status(content: &str) -> (Option<String>, Option<String>, Opti
     (status_text, Some(format!("{percent}%")), Some(percent))
 }
 
+/// Display-only DTO. It has no executable metadata, worker or evidence fields.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoricalKanban {
+    pub kind: &'static str,
+    pub schema_version: u32,
+    pub repositories: Vec<KanbanRepository>,
+}
+
+fn historical_text(value: &serde_json::Value, key: &str) -> Option<String> {
+    let text = value.get(key)?.as_str()?;
+    (!text.trim().is_empty() && text.len() <= 512 && !text.chars().any(char::is_control))
+        .then(|| text.to_string())
+}
+
+fn historical_pr_url(value: &serde_json::Value) -> Option<String> {
+    let url = historical_text(value, "url")?;
+    let parts: Vec<_> = url
+        .strip_prefix("https://github.com/")?
+        .split('/')
+        .collect();
+    if parts.len() != 4 || parts[2] != "pull" {
+        return None;
+    }
+    let valid_name = |name: &str| {
+        !name.is_empty()
+            && name != "."
+            && name != ".."
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+    };
+    (valid_name(parts[0])
+        && valid_name(parts[1])
+        && parts[3].chars().all(|c| c.is_ascii_digit())
+        && parts[3]
+            .parse::<u64>()
+            .is_ok_and(|number| number > 0 && number <= 9_007_199_254_740_991))
+    .then_some(url)
+}
+
+/// Terminal presentation admission is independent of strict v1 decoding.
+/// A retained running/blocked claim is ambiguous, not proof of a stale worker.
+pub fn parse_historical_kanban(
+    content: &str,
+    status: Option<&str>,
+    has_lock: bool,
+) -> Option<HistoricalKanban> {
+    if status != Some("✅ Done") || has_lock {
+        return None;
+    }
+    let value: serde_json::Value = serde_json::from_str(content).ok()?;
+    let schema_version = match value.get("schemaVersion")?.as_u64()? {
+        2 => 2,
+        3 => 3,
+        _ => return None,
+    };
+    if value.get("currentLane")?.as_str()? != "Done"
+        || value.get("substate")?.as_str()? != "Complete"
+        || !value
+            .get("ownerSession")
+            .is_none_or(serde_json::Value::is_null)
+    {
+        return None;
+    }
+    if let Some(scheduler) = value.get("scheduler").filter(|v| !v.is_null()) {
+        if !scheduler.is_object() || scheduler.get("runState")?.as_str()? != "succeeded" {
+            return None;
+        }
+        for field in ["pauseRequested", "stopRequested"] {
+            if !scheduler
+                .get(field)
+                .is_none_or(|v| v.is_null() || v == false)
+            {
+                return None;
+            }
+        }
+    }
+    let repositories = value
+        .get("repositories")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .take(32)
+        .filter_map(|repo| {
+            let name = historical_text(repo, "name")?;
+            let pull_requests = repo
+                .get("pullRequests")
+                .and_then(|v| v.as_array())
+                .into_iter()
+                .flatten()
+                .take(64)
+                .filter_map(|pr| {
+                    let url = historical_pr_url(pr);
+                    let number = pr
+                        .get("number")
+                        .and_then(|v| v.as_u64())
+                        .filter(|n| *n > 0 && *n <= 9_007_199_254_740_991);
+                    (url.is_some() || number.is_some()).then(|| KanbanPullRequest {
+                        number,
+                        url,
+                        state: historical_text(pr, "state"),
+                        ci: historical_text(pr, "ci"),
+                        task_link: historical_text(pr, "taskLink"),
+                    })
+                })
+                .collect();
+            Some(KanbanRepository {
+                name,
+                base_branch: historical_text(repo, "baseBranch"),
+                feature_branch: historical_text(repo, "featureBranch"),
+                deploy_target: None,
+                pull_requests,
+            })
+        })
+        .collect();
+    Some(HistoricalKanban {
+        kind: "completed-read-only",
+        schema_version,
+        repositories,
+    })
+}
+
 pub fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
     let metadata: KanbanMetadata = match serde_json::from_str::<KanbanMetadata>(content) {
         Ok(metadata) => match metadata.validate_schema_v1() {

@@ -1820,6 +1820,101 @@ mod tests {
     // -----------------------------------------------------------------------
 
     #[test]
+    fn test_historical_scan_and_refused_mutations_preserve_all_files() {
+        let _guard = crate::test_support::env_guard();
+        let dir = tempfile::tempdir().unwrap();
+        create_current_harness_root(dir.path());
+        let root = dir.path().canonicalize().unwrap();
+        env::set_var("PIVAN_WORKSPACE_ROOT", &root);
+        set_runtime_workspace_root(root.clone());
+        for version in [2, 3] {
+            let task = root.join(format!("epics/E0001-example/T000{version}-history"));
+            fs::create_dir_all(task.join("state")).unwrap();
+            let metadata = serde_json::json!({"schemaVersion":version,"currentLane":"Done","substate":"Complete",
+                "scheduler":{"runState":"succeeded"},"future":{"opaque":true}}).to_string();
+            let files = [
+                ("checklist.md", "## Status: ✅ Done\n"),
+                ("kanban.json", metadata.as_str()),
+                ("trace.md", "retained history\n"),
+                ("state/closure.json", "opaque closure\n"),
+                ("state/journal.json", "opaque journal\n"),
+                ("plan.md", "retained plan\n"),
+            ];
+            for (name, text) in &files {
+                fs::write(task.join(name), text).unwrap();
+            }
+            for _ in 0..2 {
+                let summary = scan_current_workspace().unwrap();
+                let item = summary
+                    .epics
+                    .iter()
+                    .flat_map(|e| &e.tasks)
+                    .find(|t| t.path == task.display().to_string())
+                    .unwrap();
+                assert!(item.kanban.is_none());
+                assert_eq!(
+                    item.historical_kanban.as_ref().unwrap().schema_version,
+                    version
+                );
+                assert_eq!(item.progress_percent, Some(100));
+                for (name, text) in &files {
+                    let path = task.join(name).display().to_string();
+                    assert_eq!(read_workspace_file(path.clone()).unwrap(), *text);
+                    assert!(write_workspace_file(
+                        path.clone(),
+                        "changed".into(),
+                        Some((*text).into())
+                    )
+                    .unwrap_err()
+                    .contains("read-only"));
+                    assert!(delete_workspace_entry(path)
+                        .unwrap_err()
+                        .contains("read-only"));
+                }
+                assert!(
+                    create_workspace_file(task.display().to_string(), "new.md".into(), None)
+                        .unwrap_err()
+                        .contains("read-only")
+                );
+                assert!(
+                    create_workspace_directory(task.display().to_string(), "new-dir".into())
+                        .unwrap_err()
+                        .contains("read-only")
+                );
+                assert!(delete_workspace_entry(task.display().to_string())
+                    .unwrap_err()
+                    .contains("read-only"));
+                for (name, text) in &files {
+                    assert_eq!(fs::read(task.join(name)).unwrap(), text.as_bytes());
+                }
+            }
+            // Reread the disk discriminator even when the caller retained an old v1 snapshot.
+            let changed = metadata.replace("succeeded", "running");
+            fs::write(task.join("kanban.json"), &changed).unwrap();
+            let summary = scan_current_workspace().unwrap();
+            let item = summary
+                .epics
+                .iter()
+                .flat_map(|e| &e.tasks)
+                .find(|t| t.path == task.display().to_string())
+                .unwrap();
+            assert!(item.historical_kanban.is_none());
+            assert!(!item.kanban.as_ref().unwrap().warnings.is_empty());
+            assert!(write_workspace_file(
+                task.join("kanban.json").display().to_string(),
+                "{\"schemaVersion\":1}".into(),
+                None
+            )
+            .unwrap_err()
+            .contains("read-only"));
+            assert_eq!(
+                fs::read_to_string(task.join("kanban.json")).unwrap(),
+                changed
+            );
+        }
+    }
+
+    #[test]
     fn test_scan_story_preserves_inputs_and_rescans_only_explicit_edit() {
         let _guard = crate::test_support::env_guard();
         let dir = tempfile::tempdir().unwrap();

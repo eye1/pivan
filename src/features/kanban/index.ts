@@ -9,6 +9,9 @@ import {
 export function deriveSingleCardDispatcherEligibility(
   task: TaskSummary,
 ): KanbanSchedulerEligibility {
+  if (task.historicalKanban) {
+    return { eligible: false, reasons: ["Historical Kanban records are read-only."] };
+  }
   const metadata = task.kanban;
   const input: KanbanEligibilityInput = {
     taskCreationState: task.taskCreationState,

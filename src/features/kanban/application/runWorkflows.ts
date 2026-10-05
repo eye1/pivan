@@ -417,6 +417,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
   }
   async function resume({ task }: { task: TaskSummary }) {
     try {
+      if (task.historicalKanban) throw new Error("Historical Kanban records are read-only.");
       const scheduler = task.kanban?.scheduler;
       if (!scheduler?.runId || !scheduler.piSession) {
         throw new Error("Task has no recorded Kanban scheduler session to resume.");

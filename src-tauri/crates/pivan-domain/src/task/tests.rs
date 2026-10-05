@@ -1,6 +1,69 @@
 use super::{identity::*, metadata::*};
 
 #[test]
+fn historical_display_is_separate_bounded_and_conservative() {
+    for version in [2, 3] {
+        let record = serde_json::json!({
+            "schemaVersion": version, "currentLane": "Done", "substate": "Complete",
+            "scheduler": {"runState": "succeeded", "futureWorkerKey": true},
+            "future": {"retain": [1,2,3]},
+            "repositories": [{"name": "pivan", "baseBranch": "main", "extra": true,
+                "pullRequests": [{"number": 352, "url": "https://github.com/eye1/pivan/pull/352", "state": "MERGED", "extra": true},
+                    {"url": "javascript:alert(1)"}, {"url": 123}, {"number": -1}]}]
+        });
+        let content = record.to_string();
+        let display = parse_historical_kanban(&content, Some("✅ Done"), false).unwrap();
+        assert_eq!(display.schema_version, version);
+        assert_eq!(display.kind, "completed-read-only");
+        assert_eq!(display.repositories[0].pull_requests.len(), 1);
+        assert_eq!(display.repositories[0].pull_requests[0].number, Some(352));
+        assert!(
+            serde_json::from_value::<KanbanMetadata>(serde_json::to_value(&display).unwrap())
+                .is_err()
+        );
+        assert!(!parse_kanban_metadata(&content).warnings.is_empty());
+        assert!(parse_historical_kanban(&content, Some("🟡 In progress"), false).is_none());
+        assert!(parse_historical_kanban(&content, Some("✅ Done"), true).is_none());
+        for (key, bad) in [
+            ("schemaVersion", serde_json::json!(4)),
+            ("currentLane", serde_json::json!("QA")),
+            ("substate", serde_json::json!("Stopped")),
+            ("ownerSession", serde_json::json!("worker")),
+            ("scheduler", serde_json::json!({"runState":"running"})),
+            ("scheduler", serde_json::json!({"runState":"blocked"})),
+            (
+                "scheduler",
+                serde_json::json!({"runState":"succeeded","pauseRequested":true}),
+            ),
+            (
+                "scheduler",
+                serde_json::json!({"runState":"succeeded","stopRequested":"timestamp"}),
+            ),
+            ("scheduler", serde_json::json!([])),
+        ] {
+            let mut changed = record.clone();
+            changed[key] = bad;
+            assert!(
+                parse_historical_kanban(&changed.to_string(), Some("✅ Done"), false).is_none(),
+                "{key}: {changed}"
+            );
+        }
+        let mut minimal = record.clone();
+        minimal.as_object_mut().unwrap().remove("scheduler");
+        minimal.as_object_mut().unwrap().remove("repositories");
+        assert!(
+            parse_historical_kanban(&minimal.to_string(), Some("✅ Done"), false)
+                .unwrap()
+                .repositories
+                .is_empty()
+        );
+    }
+    for content in ["malformed", "null", "{}", r#"{"schemaVersion":"3"}"#] {
+        assert!(parse_historical_kanban(content, Some("✅ Done"), false).is_none());
+    }
+}
+
+#[test]
 fn cancelled_parent_keeps_independent_children_and_terminal_counts() {
     let content = "## Status: ✅ Done\n## Phases\n- [-] Parent\n  - [x] Done\n  - [ ] Pending\n- [-] Removed\n";
     assert_eq!(super::progress::summarize_phase_leaves(content), (1, 2));
