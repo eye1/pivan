@@ -178,6 +178,36 @@ A stale managed runtime fails actionably, never via ambient fallback. Validation
 and readiness do not provision dependencies. Normal operators receive this change
 through a later released installer upgrade/repair, not an app-only rebuild.
 
+## GUI prompt helper commands
+
+`pivan-harness kanban-transition <task-path> --phase <phase> --next-action "..." --evidence "..."`
+forwards the existing phase aliases, repository/PR flags, timestamps and same-lane
+reaffirmations. It admits the selected workspace and refuses targets in another
+workspace (select the matching global `--workspace`). Supported schema-v1 optional
+metadata and independent gates/stop controls are preserved; newer schemas and
+malformed input refuse without mutation. `done` means Review/PR + Done evidence
+pending, not lifecycle finalization, chain approval or session launch.
+
+`pivan-harness pr-smoke-assets --source-worktree "/absolute/source worktree" --task T0123 --label "Scenario" --screenshot "/absolute/screenshot.png"`
+runs the packaged asset implementation in the explicitly selected Git root, never
+the ordinary control-workspace cwd. The leading `--source-worktree` option is
+required; missing/nonexistent/relative/nested paths and the control workspace are
+rejected. For multiple repositories select a concrete indexed source-worktree
+variable, not an unset or ambiguous default. Relative screenshot paths resolve
+against that source worktree; absolute paths are preferred in prompts. `--repo`
+still means the GitHub `owner/repo`, not a filesystem path. Existing labels, image
+formats, `--head`, `--durable-ref`, `--dry-run`, output and child failure status are
+preserved. Commit the resulting `.github/pr-assets/<TNNNN>/` files for review.
+Authenticated durable post-merge links and source-branch previews remain distinct;
+no public/raw image URL is required. Both commands expose `--help`.
+
+The package includes both implementations and required imports; neither command
+needs a Pivan source clone. The old source scripts remain compatibility entry
+points, not separately maintained implementations. Upgrade the app and harness
+runtime together through a later authorized compatible unified installer before
+using the new generated instructions. Source/package tests do not prove the
+operator's installed runtime was upgraded; these commands authorize no installation.
+
 ## Canonical package layout
 
 - `tools/pivan-harness/cli.py` — standard-library dispatcher and diagnostics.
@@ -317,7 +347,7 @@ hosted-CI override prerequisites remain authoritative. No schema or close-author
 is introduced; installed operators receive this runtime behavior through a compatible Pivan
 installer update, not by editing task history.
 
-## Operational file manifest (24 commands)
+## Operational file manifest (26 commands)
 
 | Previous workspace path                        | Pivan runtime path                                                | Named command              |
 | ---------------------------------------------- | ----------------------------------------------------------------- | -------------------------- |
@@ -327,6 +357,8 @@ installer update, not by editing task history.
 | `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`                            | `create-task-stub`         |
 | `scripts/agent/rh-index-audit.py`              | `runtime/agent/rh-index-audit.py`                                 | `index-audit`              |
 | Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                        | `kanban-json-validate`     |
+| Source `scripts/kanban_session_transition.py`   | `runtime/agent/kanban_transition.py`                             | `kanban-transition`        |
+| Source `scripts/pr_smoke_assets.sh`             | `runtime/agent/rh-pr-smoke-assets.py` + `runtime/agent/pr-smoke-assets.sh` | `pr-smoke-assets`     |
 | `scripts/agent/rh-kanban-terminal-state.py`    | `runtime/agent/rh-kanban-terminal-state.py`                       | `kanban-terminal-state`    |
 | `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                        | `lock`                     |
 | `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py`                    | `pi-session-friction-scan` |
@@ -391,7 +423,8 @@ Policy tests read the still-app-maintained workspace scaffold copies of workspac
 
 Current live callers are workspace `AGENTS.md`, `.agents/skills/**`, retained hygiene command docs, `.githooks/pre-push`, setup/schema/hygiene docs, Pivan startup readiness/local Check Rust callers, scaffold drift logic, and the workspace script-test workflow. They migrate to `pivan-harness`; historical task evidence remains untouched.
 
-Runtime helpers may read/write only the selected workspace. Sibling helper invocation resolves through `PIVAN_HARNESS_RUNTIME_ROOT`, never through `<workspace>/scripts`. Workspace validity is `AGENTS.md` + `README.md` + `epics/`; a scripts directory is not a marker.
+Workspace-bound runtime helpers may read/write only the selected workspace.
+`pr-smoke-assets` is explicitly source-worktree-bound as documented above. Sibling helper invocation resolves through `PIVAN_HARNESS_RUNTIME_ROOT`, never through `<workspace>/scripts`. Workspace validity is `AGENTS.md` + `README.md` + `epics/`; a scripts directory is not a marker.
 
 `task-source-setup` is the preferred model-facing setup path for task source work. It resolves a single epic source repo from `repos.md` or an explicit `--repo`, calls `task-worktree`, creates/reuses the workspace-root `tmp/<epic-id>/<task-id>/source-worktree` alias, upserts canonical Kanban repository metadata, appends trace evidence, and prints a short copy-safe `git -C "$PIVAN_TASK_SCRATCH/source-worktree" ...` command.
 
