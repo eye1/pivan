@@ -76,12 +76,18 @@ describe("validation command documentation", () => {
     const workflow = readFileSync("docs/agent-task-workflow.md", "utf8");
     expect(workflow).toContain("scripts/local-full-ci.sh --focused -- npx vitest run");
     expect(workflow).toContain("scripts/local-full-ci.sh --focused -- python3 -m pytest");
-    expect(workflow).toMatch(/one same-content retry.*without an extra approval stop/);
-    expect(workflow).toMatch(/Stop on repeated, ambiguous or safety-sensitive failures/);
-    expect(workflow).toMatch(
-      /complete required final profile passes on the final synchronized head/,
+    expect(workflow).toMatch(/one same-content retry.*only.*evidence-backed transient/);
+    expect(workflow).toContain("Without overriding explicit gates");
+    expect(workflow).toContain("Stop unchanged rerun loops");
+    expect(workflow).toContain("no useful new evidence or safe path remains");
+    expect(workflow).toContain("Ask before ambiguous intended behavior");
+    expect(workflow).toContain(
+      "Failed/incomplete local validation or required smoke blocks publication, merge and Done",
     );
-    expect(workflow).toMatch(/stack dump alone never classifies the failure/);
+    expect(workflow).toContain(
+      "complete required final affected-domain profile and applicable smoke pass on final content after syncing current main",
+    );
+    expect(workflow).toMatch(/stack dump alone never classifies failure/);
     expect(workflow).not.toContain("rerun final validation only if branch content changes");
   });
 

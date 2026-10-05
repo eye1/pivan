@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TaskSummary } from "../types";
 import type { KanbanMetadata } from "../shared/kanban";
 import {
@@ -16,7 +16,13 @@ import {
   updateKanbanPlanningSessionCostContent,
   updateKanbanSchedulerSessionCostContent,
 } from "../features/kanban/model/kanbanMetadataWriter";
-import { renderSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
+import {
+  renderSingleCardDispatcherPrompt,
+  renderWorkspaceSingleCardDispatcherPrompt,
+} from "../features/kanban/prompts/kanbanDispatcherPrompt";
+import { readWorkspacePromptTemplate } from "../services/promptTemplates";
+
+vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
 import { buildKanbanRunningResumePrompt } from "../features/kanban/prompts/kanbanHandoffPrompts";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
 
@@ -379,6 +385,120 @@ describe("kanbanScheduler", () => {
     ).toContain("cockpit session 7 / Pi RPC session kanban-task-workflow-1");
   });
 
+  it.each([
+    [
+      "adjacent editor blank with unknown cause",
+      "Unknown root cause alone is not ambiguous product intent",
+    ],
+    [
+      "small necessary pre-existing correction",
+      "including pre-existing adjacent bugs or deterministic test/fixture flakiness",
+    ],
+    ["outside proposed files", "Outside the initial file list alone is not an approval gate"],
+    [
+      "transient readiness failure",
+      "one same-content retry is allowed only for an evidence-backed transient",
+    ],
+    [
+      "useful changed hypothesis after repeated failure",
+      "Continue while useful new evidence and a safe next hypothesis remain",
+    ],
+    ["unchanged no-progress loop", "Stop unchanged rerun loops"],
+    [
+      "ambiguous intent or broad redesign",
+      "Ask before ambiguous intended behavior, public/API redesign or material scope growth",
+    ],
+    [
+      "no-touch and saved human gates",
+      "Explicit no-touch exclusions and saved task/epic/repo human gates still win",
+    ],
+    [
+      "weakening tests to green",
+      "Never skip/quarantine tests, weaken assertions or change expectations merely to pass",
+    ],
+    [
+      "focused pass without final smoke",
+      "Failed/incomplete local validation or required smoke blocks publication, merge and Done",
+    ],
+  ])(
+    "preserves recovery/refusal contract for %s in both render paths",
+    async (_scenario, clause) => {
+      const input = { task: task(), metadata: metadata(), runId: "recovery-smoke" };
+      const content = readFileSync(
+        "src-tauri/workspace-scaffold/.agents/prompts/kanban-dispatcher.md",
+        "utf8",
+      );
+      vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
+        id: "kanban-dispatcher",
+        relativePath: ".agents/prompts/kanban-dispatcher.md",
+        path: "/ws/.agents/prompts/kanban-dispatcher.md",
+        content: `${content}\nOperator customization: never touch the incident worktree.`,
+      });
+      const prompts = [
+        renderSingleCardDispatcherPrompt(input),
+        await renderWorkspaceSingleCardDispatcherPrompt(input),
+      ];
+      for (const prompt of prompts) {
+        expect(prompt).toContain(clause);
+        expect(prompt).toContain(
+          "delivery gates, not automatic stops to authorized diagnosis or eligible repair",
+        );
+        expect(prompt).not.toContain("stop for repeated, ambiguous or safety-sensitive failures");
+        expect(prompt).not.toMatch(
+          /failed local validation\/smoke[,;].*(?:remain stops|still stop)/,
+        );
+        expect(prompt).toContain("Task-specific forbidden actions: merge, deploy.");
+      }
+      expect(prompts[1]).toContain("Operator customization: never touch the incident worktree.");
+    },
+  );
+
+  it("keeps shared recovery guidance and delivery gates consistent", () => {
+    for (const path of [
+      "docs/agent-task-workflow.md",
+      "src-tauri/workspace-scaffold/.agents/skills/rh-task/SKILL.md",
+    ]) {
+      const text = readFileSync(path, "utf8");
+      expect(text).toContain(
+        "delivery gates, not automatic stops to authorized diagnosis or eligible repair",
+      );
+      expect(text).toContain("Unknown root cause alone is not ambiguous product intent");
+      expect(text).toContain("pre-existing adjacent bugs or deterministic test/fixture flakiness");
+      expect(text).toContain(
+        "Explicit no-touch exclusions and saved task/epic/repo human gates still win",
+      );
+      expect(text).toContain(
+        "Failed/incomplete local validation or required smoke blocks publication, merge and Done",
+      );
+      expect(text).not.toMatch(/Stop (?:on|for) repeated, ambiguous or safety-sensitive failures/);
+    }
+  });
+
+  it("preserves all selected HITL gates in workspace recovery guidance", async () => {
+    vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
+      id: "kanban-dispatcher",
+      relativePath: ".agents/prompts/kanban-dispatcher.md",
+      path: "/ws/.agents/prompts/kanban-dispatcher.md",
+      content: readFileSync(
+        "src-tauri/workspace-scaffold/.agents/prompts/kanban-dispatcher.md",
+        "utf8",
+      ),
+    });
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
+      task: task(),
+      metadata: metadata(),
+      runId: "saved-gates",
+      hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
+    });
+    expect(prompt).toContain("QA manual smoke gate:");
+    expect(prompt).toContain("Review/PR gate:");
+    expect(prompt).toContain("Deploy/release gate:");
+    expect(prompt).toContain("overrides safe auto-merge for this run");
+    expect(prompt).toContain(
+      "Explicit no-touch exclusions and saved task/epic/repo human gates still win",
+    );
+  });
+
   it("renders validation output-budget guardrails in one-session prompts", () => {
     const prompt = renderSingleCardDispatcherPrompt({
       task: task(),
@@ -551,9 +671,10 @@ describe("kanbanScheduler", () => {
     expect(prompt).toMatch(/Avoid.*repeating successful validation on unchanged content/);
     expect(prompt).toMatch(/one same-content retry.*only.*evidence-backed transient/);
     expect(prompt).toMatch(/Without overriding explicit gates/);
-    expect(prompt).toMatch(/retain command\/head and original logs/);
+    expect(prompt).toContain("retain command/scenario, tested head, original logs");
     expect(prompt).toMatch(/Repair deterministic assertion\/build\/config failures/);
-    expect(prompt).toMatch(/stop for repeated, ambiguous or safety-sensitive failures/);
+    expect(prompt).toContain("Stop unchanged rerun loops");
+    expect(prompt).toContain("stop/escalate when no useful new evidence or safe path remains");
     expect(prompt).toMatch(/never waive a complete required final-profile pass on the final head/);
     expect(prompt).not.toContain("rerun final validation only if branch content changes");
     expect(prompt).toContain("80 lines and 220 columns");
