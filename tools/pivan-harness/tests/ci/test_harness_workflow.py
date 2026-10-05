@@ -407,7 +407,7 @@ def test_agent_docs_pin_single_publish_handoff_order_and_exception():
     assert "## Single-publish PR handoff" in workflow
     assert "Fetch and merge current `origin/main` before publication." in workflow
     assert "Run final applicable smoke against the synchronized branch." in workflow
-    assert "run `scripts/pr_smoke_assets.sh` before the first branch push" in workflow
+    assert 'run `pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE"` before the first branch push' in workflow
     assert "Confirm no reviewed deliverable remains uncommitted, push the feature branch once, and then open/update the PR." in workflow
     assert "Every real post-push content change requires another feature CI run" in workflow
 
