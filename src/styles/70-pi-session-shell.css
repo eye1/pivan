@@ -40,6 +40,12 @@
   background: #313336;
 }
 
+/* Selection stays separate from progress, including under shared tree hover styles. */
+.tree-button.pi-session-tab-button.active {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: #313336;
+}
+
 .pi-session-tab-progress-fill {
   position: absolute;
   inset: 0 auto 0 0;
