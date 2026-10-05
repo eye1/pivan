@@ -61,6 +61,48 @@ Arrows show principal calls, not an exhaustive graph. Dotted source refresh does
 
 Rust dependencies point inward: native adapters/Tauri transport → capability application → domain. `lib.rs` composes state/plugins/registration; `transport.rs` maps wire contracts without framework types inward. Shared values import their domain owner. [Backend architecture](backend-architecture.md) owns exact inventory, outer-only justification and connected native/core evidence.
 
+## LLM–harness responsibility balance
+
+The sweet spot is **adaptive reasoning within stable operational contracts**. The LLM session interprets the goal and chooses how to solve it; the harness supplies guidance, durable-state mechanics, structural checks and repeatable procedures. Structure should make the work reliable and inspectable without prescribing every solution strategy or trying to script open-ended reasoning.
+
+Here, **LLM session** means the model working through Pi's local model/tool loop: the provider returns model responses, while Pi executes local tools. **Harness** is shorthand for cooperating owners, not one all-powerful process: the installed CLI implements supported helper procedures; the app owns orchestration and UI projection. Operator intent and task/workspace/run policy remain the authority. This section describes those existing boundaries; the design heuristics below recommend where responsibilities belong, not new enforcement or permissions.
+
+### Responsibility matrix
+
+| Responsibility                                                  | Primary owner and handoff                                                                                                                              | Boundary                                                                                                       |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Goals, scope, authority and human gates                         | Operator sets intent and selects applicable autonomy/HITL gates; the session works within saved policy                                                 | Neither model judgment nor a valid artifact grants approval or expands scope                                   |
+| Interpretation, creative problem-solving and goal decomposition | LLM session reads context, proposes a plan and produces work                                                                                           | Guidance constrains outcomes and safety, not every reasoning step or implementation choice                     |
+| Evidence interpretation and adaptive execution                  | LLM session diagnoses, compares results with acceptance and corrects its approach                                                                      | A tool's successful exit is evidence about that operation, not automatic task success                          |
+| Canonical task-state mechanics                                  | Workspace files persist plan/checklist/trace and operational Kanban state; session maintains meaning, CLI helpers validate/update supported structures | Session history aids investigation but never substitutes for durable task truth                                |
+| Structural validity for UI consumption                          | CLI checklist verifier checks the format; the app parser projects sections, phases and checkbox state                                                  | Parseable, schema-valid state does not prove that work is correct or meaningfully complete                     |
+| Repeatable operational procedures                               | Installed CLI owns supported task-state, worktree, PR and lifecycle helpers; agent or app initiates under its own authority                            | Model supplies task-specific inputs and interprets results rather than repeatedly improvising stable mechanics |
+| Approved gate/state enforcement                                 | App orchestration carries saved run/gate state; relevant CLI/domain operations recheck their own supported authority and evidence conditions           | Validation is not consent; a lane is not permission, and these checks are not a capability sandbox             |
+| Operator-facing projection                                      | App orchestration/parser/selectors expose file, session and operation facts in the UI                                                                  | Runtime facts do not acquire operator selection/tab/Cockpit intent                                             |
+
+### Collaboration loop
+
+1. **Interpret and produce:** the session reads operator intent, policy and canonical task files, then chooses an approach, executes authorized work and records current state/evidence.
+2. **Check and perform:** supported harness procedures validate structures or carry out stable operations with explicit inputs/effects; app callers retain their separate operation contract.
+3. **Return actionable feedback:** diagnostics, structured results and external check facts identify what passed, failed or remains unknown. Process exit, domain result and remote completion are separate facts.
+4. **Correct or adapt:** the session interprets that feedback, repairs state/work or changes its hypothesis within scope; ambiguous intent or a preserved human/safety gate goes back to the operator.
+5. **Persist and project:** canonical artifacts retain the outcome and next action; app refresh/parsing projects those facts for inspection. Continue from durable state, not only the transcript.
+
+Repeatable procedures make inputs, effects and failures consistent; they do not guarantee GitHub/network/filesystem outcomes, remove I/O or concurrency failures, or make model results deterministic. Reconcile uncertain effects before deciding what to do next.
+
+### Worked responsibility examples
+
+- **Valid checklist versus meaningful completion:** the session records phases and truthful evidence; `checklist verify` checks the canonical format, and the app parser displays the structured items. A valid checklist with every box checked can still describe an incorrect implementation or missing acceptance evidence. The session must compare work/results with the goal; applicable close procedures and human gates still govern Done. Handoff: authored state → structural diagnostics/projection → semantic/evidence review and correction, not “valid means finished.”
+- **Creative implementation versus repeatable delivery:** the session chooses a design, writes the change and selects sufficient validation. Supported worktree/PR helpers implement isolation, repository metadata and publication mechanics; Git/hosting supply actual branch/PR/check facts. The session supplies reviewed inputs and interprets those outcomes under task authority. Handoff: solution and evidence → supported delivery procedure → verified result. A created PR is neither approval nor proof of correctness.
+- **Uncertain diagnosis versus saved gates:** the session forms hypotheses, gathers useful diagnostics and adapts the plan within the approved boundary. Supported state transitions record the actual phase/next action; app orchestration and relevant delivery operations honor/recheck saved gates. Handoff: diagnostic evidence → truthful state → continued authorized investigation or the exact operator gate. A lane move cannot resolve ambiguous product intent, waive failed validation or manufacture consent.
+
+### Design heuristics: enough structure, not overreach
+
+- Keep **open-ended reasoning with the session**: interpretation, design trade-offs and uncertain diagnosis need context and adaptation. Do not encode them as exhaustive scripts or prescribe a single solution strategy merely to make execution look orderly.
+- Put **stable mechanics behind supported helpers** when inputs, effects and failure contracts are repeatable. Do not make the model rediscover worktree setup, canonical formatting or PR plumbing on every task.
+- Use **minimum useful structure** for persistence, UI interoperability, actionable feedback and approved safety boundaries. A parser checks representation; tests, smoke, acceptance evidence and applicable review establish confidence in the result. Neither kind replaces the other.
+- Preserve **authority and owner boundaries**: guidance supports capable execution, but does not grant new tool/launch/merge/close powers. Exact commands and gate semantics remain in the [CLI](pivan-harness-cli.md), [app operation contract](app-operations.md) and [task workflow](agent-task-workflow.md), with task/workspace/run policy authoritative.
+
 ## Interfaces and operation ownership
 
 The [app operation contract](app-operations.md) owns the full effect/lifecycle/compatibility matrix. App callers use versioned JSON; agents retain task CLI commands.

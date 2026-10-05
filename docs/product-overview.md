@@ -20,6 +20,8 @@ Built with Tauri 2 + React 19 + Rust. The supported agent runtime is `pi --mode 
 4. **Cockpit** — watch reasoning, tool calls, edits, checks, and file activity in real time so review and steering can start early.
 5. **Review / Done** — inspect diffs beside checklist, trace, friction, plan, smoke evidence, and PR state; approve, steer, or close with history preserved in versioned files.
 
+The agent session supplies creative, adaptive problem-solving; the harness supplies stable state and operational procedures under operator authority. See the [LLM–harness responsibility balance](components-overview.md#llmharness-responsibility-balance) for ownership, handoffs and why structural validity is not proof of correctness.
+
 ## Features
 
 - **Kanban board** — cards carry workflow state, run policy, gates, and handoff context for agent-operated work. Cards decide what runs.
