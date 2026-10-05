@@ -112,6 +112,14 @@ def main():
     def state():
         return json.loads((task / "kanban.json").read_text())
 
+    def pre_spawn_failed():
+        # Start creates optional metadata asynchronously. Await a complete observed
+        # failure record; missing/in-flight bytes are not a passing fact.
+        try:
+            return (state().get("scheduler") or {}).get("runState") == "failed"
+        except (FileNotFoundError, json.JSONDecodeError):
+            return False
+
     try:
         command = [str(REPO / "scripts/launch_dev_smoke.sh"), "start", "--scratch", str(root), "--workspace", str(workspace), "--instance", args.instance, "--port", str(args.port), "--bridge-port", str(args.bridge_port), "--source-harness", "--rpc-fixture", "simple-kanban", "--timeout", "300"]
         with (root / "launch-command.log").open("w") as log:
@@ -150,14 +158,18 @@ def main():
                 legacy.append(path)
         bridge("click-selector", '.kanban-start-dialog button[type="submit"]')
         if args.retention:
-            wait(lambda: state().get("scheduler", {}).get("runState") == "failed", "truthful definite-pre-spawn rejection")
+            wait(pre_spawn_failed, "truthful definite-pre-spawn rejection")
             bridge("wait-for-text", "Task-start capacity blocked", "10000", ".kanban-transition-error")
             bridge("wait-for-selector", '.kanban-start-dialog button[type="submit"]:not(:disabled)', "10000")
             assert "Startup rejected before spawn" in state()["scheduler"]["lastOutcome"]
             assert not (root / "workers.jsonl").exists(), "definite failure spawned a worker"
             claims = workspace / ".pivan/kanban-start-claims"
+            wait(lambda: claims.exists() and not list(claims.iterdir()), "native-owned exclusive claim release")
             assert not list(claims.iterdir()), "definite failure kept its exclusive claim"
             assert all((path / "legacy-fixture.json").read_text() == '{"disposable":true}\n' for path in legacy)
+            # DOM assertions above are the gate; allow WebKit's displayed frame to
+            # settle before capturing the newly painted error (not a state retry).
+            time.sleep(.5)
             bridge("capture-self", str(screenshots / "00-protected-capacity-start-rejected.png"))
             # Reviewed reversible archival of our own inert fixture records, not operator data.
             reviewed = root / "reviewed-legacy-archive"
