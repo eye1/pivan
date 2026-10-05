@@ -345,6 +345,66 @@ def test_validation_repair_and_summary_share_legacy_behavior(tmp_path, monkeypat
         assert completed.returncode == 0, completed.stdout + completed.stderr
 
 
+def pr_bearing_check_workspace(tmp_path):
+    fixtures = fixture_module("ci/test_validate_harness_generated_progress_repair.py")
+    root = fixtures.prepare_workspace(tmp_path)
+    task = root / "epics/E9999-test-epic/T0001-one"
+    fixtures.write_kanban(task, lane="Review/PR", run_state="succeeded", substate="Done evidence pending")
+    path = task / "kanban.json"
+    value = json.loads(path.read_text())
+    value["handoffEvidence"] = "Local validation passed; final smoke passed; Release notes: not required — fixture."
+    value["repositories"] = [{"name": "fixture", "baseBranch": "main", "featureBranch": "feature",
+                              "deployTarget": None, "pullRequests": [{"number": 12,
+                              "url": "https://github.com/example/fixture/pull/12", "state": "merged",
+                              "ci": "passed", "taskLink": "present"}]}]
+    path.write_text(json.dumps(value))
+    (task / ".lock").write_text(json.dumps({"owner": "Fixture", "started": "2026-07-16T13:45:00Z"}))
+    return root
+
+
+@pytest.mark.parametrize("copied", [False, True])
+def test_check_pins_nested_python_for_pr_bearing_terminal_verifier(tmp_path, monkeypatch, copied):
+    root = pr_bearing_check_workspace(tmp_path)
+    package = PACKAGE
+    if copied:
+        package = tmp_path / "installed payload/harness"
+        shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__"))
+        (package / "VERSION").write_text("9.9.9\n")
+    poison = tmp_path / "project bin"
+    poison.mkdir()
+    marker = poison / "ambient-called"
+    (poison / "python3").write_text(f'#!/bin/sh\n: > "{marker}"\necho ambient-python >&2\nexit 91\n')
+    (poison / "python3").chmod(0o755)
+    monkeypatch.setenv("PATH", str(poison) + os.pathsep + os.environ["PATH"])
+    monkeypatch.setenv("VIRTUAL_ENV", str(poison))
+    env = os.environ.copy()
+    before = {path: path.read_bytes() for path in root.rglob("*")
+              if path.is_file() and ".git" not in path.parts and path.name not in {"README.md", "INDEX.md", "epic.md"}}
+
+    def check():
+        completed = subprocess.run([sys.executable, str(package / "cli.py"), "app"],
+                                   input=json.dumps(request(root, "workspace.check-and-repair")),
+                                   env=env, capture_output=True, text=True, timeout=30)
+        assert completed.returncode == 0, completed.stderr
+        response = json.loads(completed.stdout)
+        assert response["ok"], response
+        return response["result"]
+
+    result = check()
+    assert result["exitCode"] == 0, result
+    assert "close-eligible task lock" in result["stdout"]
+    assert "generated progress repair completed" in result["stdout"]
+    assert not marker.exists()
+    assert all(path.read_bytes() == content for path, content in before.items())
+    # Correct interpreter selection must not turn malformed records green.
+    task = root / "epics/E9999-test-epic/T0001-one"
+    (task / "kanban.json").write_text('{"schemaVersion":1}')
+    rejected = check()
+    assert rejected["exitCode"] != 0
+    assert "schema drift" in rejected["stdout"] + rejected["stderr"]
+    assert not marker.exists()
+
+
 def test_safe_cleanup_preserves_partial_effect_result_without_live_termination(tmp_path):
     root = workspace(tmp_path)
     domain = app.load_domain("hygiene/rh-dev-process-audit.py")
