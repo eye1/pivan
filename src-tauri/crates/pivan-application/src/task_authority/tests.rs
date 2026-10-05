@@ -170,13 +170,40 @@ fn only_uncommitted_claim_can_be_skipped_and_no_consumed_attempt_replays() {
     start::finish(&e, &mut claim, Some("skipped")).unwrap();
     assert_eq!(claim.status, "skipped");
     assert!(claim.launch_identity.is_none());
-    assert!(start::launch(&e, &mut claim, &request(), "target", "rpc", "session", || -> Result<(), String> { panic!("skipped replay") }).is_err());
+    assert!(start::launch(
+        &e,
+        &mut claim,
+        &request(),
+        "target",
+        "rpc",
+        "session",
+        || -> Result<(), String> { panic!("skipped replay") }
+    )
+    .is_err());
     let mut committed = attempt();
-    start::launch(&e, &mut committed, &request(), "target", "rpc", "session", || Ok(())).unwrap();
+    start::launch(
+        &e,
+        &mut committed,
+        &request(),
+        "target",
+        "rpc",
+        "session",
+        || Ok(()),
+    )
+    .unwrap();
     start::finish(&e, &mut committed, Some("skipped")).unwrap();
     assert_eq!(committed.status, "uncertain");
     assert!(committed.launch_identity.is_some());
-    assert!(start::launch(&e, &mut committed, &request(), "target", "rpc", "session", || -> Result<(), String> { panic!("committed replay") }).is_err());
+    assert!(start::launch(
+        &e,
+        &mut committed,
+        &request(),
+        "target",
+        "rpc",
+        "session",
+        || -> Result<(), String> { panic!("committed replay") }
+    )
+    .is_err());
 }
 
 #[test]
