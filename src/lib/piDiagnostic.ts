@@ -22,7 +22,7 @@ function maskValue(text: string, start: number, header: boolean): [number, strin
   )
     return [start + 10, "[redacted]"];
   // Non-string structured values are uncertain; never expose their inner fragments.
-  if (/[\[({]/.test(text[start] ?? "")) {
+  if (["[", "(", "{"].includes(text[start])) {
     const newline = text.indexOf("\n", start);
     return [newline < 0 ? text.length : newline, "[redacted]"];
   }
