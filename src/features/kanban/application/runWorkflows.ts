@@ -152,6 +152,58 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       throw new Error(ready.message ?? "Requested task no longer authorized or ready.");
   }
 
+  async function recordPreSpawnRejection(input: {
+    task: TaskSummary;
+    rpcSessionId: string;
+    sessionPath: string;
+    runId: string;
+    attempt: number;
+    controller: string;
+    hitlGates: NonNullable<KanbanMetadata["hitlGates"]>;
+    error: PiRpcPreSpawnRejection;
+  }) {
+    const { task, rpcSessionId, sessionPath, runId, attempt, controller, hitlGates, error } = input;
+    const kanbanPath = taskFilePath(task, "kanban.json");
+    const tracePath = taskFilePath(task, "trace.md");
+    const latestKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
+    const latest = parseKanbanJsonContent(latestKanbanContent);
+    if (
+      latest?.scheduler?.runId !== runId ||
+      latest.scheduler.piSession !== rpcSessionId ||
+      latest.scheduler.runState !== "preflight"
+    )
+      return;
+    const failed = buildKanbanSchedulerFiles({
+      task,
+      existingKanbanContent: latestKanbanContent,
+      existingTraceContent: await readWorkspaceFile(tracePath),
+      timestamp: clock.timestamp(),
+      request: {
+        runState: "failed",
+        runId,
+        attempt,
+        controller,
+        taskPath: task.path,
+        piSession: rpcSessionId,
+        piSessionPath: sessionPath,
+        hitlGates,
+        lastOutcome: `Startup rejected before spawn: ${error.message}`,
+        nextAction:
+          "Resolve the startup error, then use normal Start. No worker was spawned; no automatic retry.",
+        resumePrompt: `Start ${task.id} after resolving the retained pre-spawn rejection.`,
+        evidence: `Native pre-spawn rejection for ${rpcSessionId}: ${error.message}`,
+        traceSummary: `Startup for ${runId} rejected before spawn; exclusive claim can be released by its owner.`,
+      },
+    });
+    await writeKanbanAndTrace({
+      task,
+      existingKanbanContent: latestKanbanContent,
+      kanbanContent: failed.kanbanContent,
+      traceContent: failed.traceContent,
+    });
+    await facts.refreshWorkspace();
+  }
+
   async function start({
     task,
     hitlGates,
@@ -265,43 +317,16 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           throw error; // Unknown/post-commit errors keep the exclusive claim and exact Resume.
         }
         launchAttempted = false; // Native proof for this invocation only; never infer from prose.
-        const latestKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
-        const latest = parseKanbanJsonContent(latestKanbanContent);
-        if (
-          latest?.scheduler?.runId === runId &&
-          latest.scheduler.piSession === rpcSessionId &&
-          latest.scheduler.runState === "preflight"
-        ) {
-          const failed = buildKanbanSchedulerFiles({
-            task,
-            existingKanbanContent: latestKanbanContent,
-            existingTraceContent: await readWorkspaceFile(tracePath),
-            timestamp: clock.timestamp(),
-            request: {
-              runState: "failed",
-              runId,
-              attempt,
-              controller,
-              taskPath: task.path,
-              piSession: rpcSessionId,
-              piSessionPath: deterministicSessionPath,
-              hitlGates: selectedHitlGates,
-              lastOutcome: `Startup rejected before spawn: ${error.message}`,
-              nextAction:
-                "Resolve the startup error, then use normal Start. No worker was spawned; no automatic retry.",
-              resumePrompt: `Start ${task.id} after resolving the retained pre-spawn rejection.`,
-              evidence: `Native pre-spawn rejection for ${rpcSessionId}: ${error.message}`,
-              traceSummary: `Startup for ${runId} rejected before spawn; exclusive claim can be released by its owner.`,
-            },
-          });
-          await writeKanbanAndTrace({
-            task,
-            existingKanbanContent: latestKanbanContent,
-            kanbanContent: failed.kanbanContent,
-            traceContent: failed.traceContent,
-          });
-          await facts.refreshWorkspace();
-        }
+        await recordPreSpawnRejection({
+          task,
+          rpcSessionId,
+          sessionPath: deterministicSessionPath,
+          runId,
+          attempt,
+          controller,
+          hitlGates: selectedHitlGates,
+          error,
+        });
         throw error;
       }
       // Preserve the numeric session link before any prompt can be accepted. If a later
