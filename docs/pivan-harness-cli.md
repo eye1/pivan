@@ -286,6 +286,8 @@ deduplication. Normal installed delivery requires a later compatible installer.
 
 `pivan-harness trace append <trace-path> [--note <text>] (--bullet <text>... | --body-file <path>)` appends one canonical entry to an existing `trace.md` inside the selected workspace. The heading uses the machine's current local minute (`### YYYY-MM-DD HH:MM`) and includes ` — <note>` only for a supplied nonempty single-line note.
 
+Cockpit Trace and editor trace preview recognize both named and timestamp-only headings as separate entries and render them newest-first (later source entry first for equal timestamps). Date-looking headings in fenced code examples remain markdown content; presentation never rewrites the trace.
+
 Use repeated `--bullet` values for simple single-line text. For Markdown containing backticks, shell variables, pipes, or other shell-sensitive text, prefer a UTF-8 `--body-file`; every nonblank line in that file must already be a nonempty canonical `- ` bullet. The two body modes are mutually exclusive.
 
 The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, or body-file lines fail without mutation. Workspace agent guidance must adopt this command only after a normal Pivan release containing it is published and installed.
