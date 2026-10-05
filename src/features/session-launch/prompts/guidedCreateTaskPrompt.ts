@@ -7,7 +7,7 @@ export const GUIDED_CREATE_TASK_REQUIRED_CONTRACT = [
   "Raw idea plus concise task title/slug candidate",
   "Problem, motivation, and desired outcome",
   "Acceptance criteria or observable done conditions",
-  "Scope boundaries and known non-goals",
+  "Scope boundaries and known non-goals; for engineering tasks, include the approved batch boundary and a plan.md pointer to any exceptional large-task override under delivery-engineering's Small-batch planning and scope alarms section",
   "Relevant repos/files/docs/epics/tasks analyzed",
   "Duplicate/overlap check against existing tasks",
   "Implementation constraints from epic/docs/code analysis",
@@ -52,6 +52,7 @@ export const GUIDED_CREATE_TASK_DEVIATION_CONTRACT = [
   "Permit the coder to deviate from proposed files, functions, pseudocode, or local design when repository evidence shows a safer, simpler, or more correct implementation and the change stays within the task goal, scope, acceptance criteria, policy gates, and safety constraints.",
   "Minor local adaptations are recorded in the next normal task-state update and do not require a separate approval turn solely because exact code differs from the planner's proposal.",
   "Material technical-contract changes update tech-spec.md and task state before phase completion or handoff.",
+  "For future engineering execution packets, state the approved batch boundary and link any exceptional override recorded in plan.md under delivery-engineering's Small-batch planning and scope alarms section. Require the coder to warn and stop before material expansion beyond that boundary; preserve existing bounded-repair/deviation authority, explicit exclusions and task-specific prereads without adding a mandatory coder skill read.",
   "Stop for clarification before changing scope, acceptance, public behavior not already authorized, policy/safety boundaries, deploy/release authority, or another explicit human gate.",
 ] as const;
 
@@ -109,6 +110,7 @@ ${categoryGuidance ? `${categoryGuidance}\n\n` : ""}Prompt-specific task-creatio
 6. Check the selected epic's current tasks for duplicate or overlapping work using a bounded lookup: grep/scan the epic INDEX.md for task id/slug/title matches against the candidate (e.g. grep -nEi 'TNNNN|<slug-fragment>|<title-keyword>' <epic-path>/INDEX.md) and read only the few candidate matching checklists, not the whole catalog.
 7. If a new epic is requested, inspect README.md and run bounded grep/scans of existing epic INDEX.md files only as needed for overlap; avoid dumping all current tasks into the conversation.
 8. If a new epic is requested, before drafting its goal, scope, responsibility, or workstream boundaries, explicitly read both .agents/skills/clean-code/SKILL.md and .agents/skills/delivery-engineering/SKILL.md with the read tool. Creating a task in an existing epic does not itself trigger either new-epic read.
+9. For engineering implementation/refactoring planning (including existing epics), explicitly read .agents/skills/delivery-engineering/SKILL.md with the read tool before proposing scope or drafting/finalizing the ticket; apply its Small-batch planning and scope alarms section. This includes source, tests, scripts, schemas, configuration, workflows, build/install and packaged behavior. If intake is discovered to be engineering later, perform this read before finalizing its contract. Non-engineering docs-only, research-only and bounded mechanical intake is exempt unless it grows into implementation; existing explicit prereads still bind.
 
 Operator override protocol — scoped to Pivan-authored guidance:
 ${GUIDED_CREATE_TASK_OPERATOR_OVERRIDE_PROTOCOL.map((item) => `- ${item}`).join("\n")}

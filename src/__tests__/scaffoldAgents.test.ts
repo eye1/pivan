@@ -123,6 +123,56 @@ describe("workspace scaffold AGENTS.md skill read guidance", () => {
     expect(scaffoldPlugins).not.toContain("clean-code");
   });
 
+  it("keeps the qualitative small-batch alarm canonical without expanding startup/coder reads", () => {
+    const section = deliveryEngineeringSkill
+      .split("## Small-batch planning and scope alarms\n")[1]
+      ?.split("\n## ")[0];
+    const scenarios = {
+      "complete reversible outcome":
+        /independently verifiable, inspectable and economical to reject or revert/,
+      "early feedback": /Keep WIP low and seek early operator feedback/,
+      "phases are not independent delivery":
+        /Many commits or checklist phases do not turn one giant delivery into small batches/,
+      "staged migration": /independently safe staged deliveries/,
+      "no numeric classifier": /not file, line, time or throughput counts/,
+      "narrow fix and relevant tests":
+        /small behavior fix with directly relevant tests is a small batch/,
+      "mechanical breadth": /many files in one safe mechanical change need not be a redesign/,
+      "necessary repair remains eligible":
+        /Necessary tests and small, evidence-based task-needed repairs are not automatically scope expansion/,
+      "disproportionate redesign warning":
+        /clearly warn about the disproportionate interpretation and its review\/reversal risk/,
+      "planning and execution stop":
+        /Stop before finalizing that enlarged contract or continuing materially expanded implementation/,
+      "correct or split": /Recommend corrected\/minimal scope or independently deliverable tickets/,
+      "no automatic execution": /do not automatically declare successors or start work/,
+      "exception requires informed override":
+        /only after an explicit operator override responding to that warning/,
+      "canonical override": /Record the exact approved boundary and override once in plan\.md/,
+      "start is not scope consent":
+        /Silence, approval of the original narrow request, ordinary ticket creation, a start request or chain declaration is not that override/,
+      "execution boundary":
+        /warn and stop before material expansion beyond the approved batch boundary/,
+      "no coder mandate or gate bypass":
+        /no mandatory coder skill read and waives no higher-priority constraints, protected-branch safety, failed guardrails or explicit human gates/,
+    };
+    for (const [scenario, requirement] of Object.entries(scenarios)) {
+      expect(section, scenario).toMatch(requirement);
+    }
+    expect(deliveryEngineeringSkill).toContain("TRIGGER before engineering task planning");
+    for (const routingOnly of [scaffoldAgents, taskSkill, epicSkill, kanbanPrompt]) {
+      expect(routingOnly).not.toContain("## Small-batch planning and scope alarms");
+    }
+    const coderPreread = taskSkill
+      .split("## Clean-code preread before implementation")[1]
+      ?.split("\n## ")[0];
+    expect(coderPreread).not.toContain("delivery-engineering");
+    expect(scaffoldOwnership.files).toContainEqual({
+      path: ".agents/prompts/guided-create-task.md",
+      ownership: "workspace-mutable-seed",
+    });
+  });
+
   it("embeds a scaffold-owned, registry-independent delivery-engineering skill", () => {
     expect(deliveryEngineeringSkill).toMatch(/^---\nname: delivery-engineering\ndescription: >/);
     expect(deliveryEngineeringSkill).toContain("flow, feedback, and continual-learning");
