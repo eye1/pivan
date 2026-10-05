@@ -305,7 +305,9 @@ function addReadSize(size: ContextLoadSizeSummary, readSize?: ReadResultSizeMeta
 }
 
 function contextLoadSummaryKey(load: Pick<ContextLoadSummary, "kind" | "name" | "path">): string {
-  return load.kind === "pivan file" ? `${load.kind}:${load.path}` : `${load.kind}:${load.name}`;
+  // Bundled and legacy/custom copies may share a name, but are distinct reads.
+  // Preserve their actual paths rather than attributing old bytes to the bundle.
+  return load.kind === "command" ? `${load.kind}:${load.name}` : `${load.kind}:${load.path}`;
 }
 
 function addContextLoad(

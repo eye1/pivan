@@ -611,7 +611,7 @@ describe("guided task creation prompt", () => {
 
   it("keeps creation-only docs aligned without changing generic executor policy", () => {
     const lifecycle = readFileSync(
-      "src-tauri/workspace-scaffold/.agents/skills/rh-task/task-lifecycle.md",
+      "src-tauri/harness-skills/.agents/skills/rh-task/task-lifecycle.md",
       "utf8",
     );
     const creation = lifecycle

@@ -11,6 +11,7 @@ export type AllowedRoots = {
   workspaceRoot?: string;
   repositoriesRoot?: string;
   worktreeRoot?: string;
+  bundledSkillsRoot?: string;
   home?: string;
 };
 
@@ -82,6 +83,7 @@ export function resolveAllowedRoots(ctx: { cwd?: string } = {}): AllowedRoots {
     workspaceRoot: workspaceRoot || undefined,
     repositoriesRoot: repositoriesRoot || undefined,
     worktreeRoot: worktreeRoot || undefined,
+    bundledSkillsRoot: normalizePath(process.env.PIVAN_BUILTIN_SKILLS_ROOT || "") || undefined,
     home,
   };
 }
@@ -98,7 +100,11 @@ export function decideToolCall(
   }
 
   for (const candidate of extractPathCandidates(toolName, input)) {
-    const decision = decidePathCandidate(candidate, roots);
+    const decision = decidePathCandidate(
+      candidate,
+      roots,
+      ["read", "grep", "find", "ls"].includes(toolName),
+    );
     if (decision.action === "block") return decision;
   }
 
@@ -130,11 +136,23 @@ export function decideBashCommand(command: string, roots: AllowedRoots): Boundar
   return { action: "allow" };
 }
 
-function decidePathCandidate(candidate: string, roots: AllowedRoots): BoundaryDecision {
+function decidePathCandidate(
+  candidate: string,
+  roots: AllowedRoots,
+  allowBundledRead = false,
+): BoundaryDecision {
   const normalized = normalizeCandidatePath(candidate, roots);
   if (!normalized.path) return { action: "allow" };
 
   const path = normalized.path;
+  if (
+    allowBundledRead &&
+    roots.bundledSkillsRoot?.startsWith("/") &&
+    !path.split("/").some((part) => part === "." || part === "..") &&
+    !roots.bundledSkillsRoot.split("/").some((part) => part === "." || part === "..") &&
+    (path === roots.bundledSkillsRoot || isPathInside(path, roots.bundledSkillsRoot))
+  )
+    return { action: "allow" };
   if (isAllowedExactRoot(path, roots)) return { action: "allow" };
 
   const blockedRoot = classifyBlockedRoot(path, normalized.label, roots);

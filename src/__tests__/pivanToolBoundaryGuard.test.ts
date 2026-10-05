@@ -35,6 +35,30 @@ describe("pivanToolBoundaryGuard", () => {
     expect(resolveAllowedRoots({ cwd: "/tmp/ignored" })).toEqual(roots);
   });
 
+  it("grants only exact app-owned bundled skill reads, never parents, escapes or mutations", () => {
+    const bundledSkillsRoot =
+      "/Users/eyeone/Library/Application Support/com.pivan.app/harness-skills/generation/.agents/skills";
+    const bundled = { ...roots, bundledSkillsRoot };
+    const path = `${bundledSkillsRoot}/rh-task/task-state.md`;
+    for (const tool of ["read", "grep", "find", "ls"]) {
+      expect(decideToolCall(tool, { path }, bundled)).toEqual({ action: "allow" });
+    }
+    for (const tool of ["write", "edit"]) {
+      expect(decideToolCall(tool, { path }, bundled).action).toBe("block");
+    }
+    for (const invalid of [
+      `${bundledSkillsRoot}/../../../../other/file.md`,
+      `${bundledSkillsRoot}-sibling/rh-task/SKILL.md`,
+      bundledSkillsRoot.replace("/.agents/skills", ""),
+    ]) {
+      expect(decideToolCall("read", { path: invalid }, bundled).action).toBe("block");
+    }
+    expect(decideToolCall("read", { path }, roots).action).toBe("block");
+    expect(decideBashCommand(`rm "${path}"`, bundled).action).toBe("block");
+    vi.stubEnv("PIVAN_BUILTIN_SKILLS_ROOT", bundledSkillsRoot);
+    expect(resolveAllowedRoots().bundledSkillsRoot).toBe(bundledSkillsRoot);
+  });
+
   it("allows exact selected-workspace paths", () => {
     expect(
       decideToolCall("read", { path: "/Users/eyeone/IdeaProjects/km-repo-tasks/AGENTS.md" }, roots),

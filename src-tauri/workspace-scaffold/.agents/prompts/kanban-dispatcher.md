@@ -21,6 +21,8 @@ HITL gate selection:
 
 Read first — prompt-specific task-execution prereads:
 
+Resolve built-in .agents/skills/<name> references below against the advertised native Pi skill location; helpers are relative to that directory. Optional custom skills/plugins remain workspace-relative. Do not substitute stale workspace built-ins for an advertised app-owned location.
+
 1. AGENTS.md
 2. {{taskStatePath}}/checklist.md
 3. {{taskStatePath}}/plan.md

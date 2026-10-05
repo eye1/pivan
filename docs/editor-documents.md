@@ -53,7 +53,7 @@ exercise the real ESLint configuration.
 
 Catalog-known project paths acquire an explicit source checkout; ordinary watcher/Pi
 refresh never reads Sources. Existing source tabs refresh only on explicit revisit or
-source refresh. Read-only artifacts/images reject save. Unknown/binary files use the
+source refresh. Read-only artifacts/images reject save. App-owned [bundled skill Markdown](bundled-harness-skills.md) previews also reject save; the native preview grant is limited to regular known helper/skill files under the exact app-owned generation root, not package files, symlinks or mutations. Unknown/binary files use the
 system app. Errors remain workspace notices, and best-effort bulk refresh ignores failed
 reads without activating a tab. Generations reject an older refresh; current existence,
 path, saved content and dirty state are rechecked before publication.

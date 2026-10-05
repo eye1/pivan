@@ -182,7 +182,7 @@ def test_symlink_escape_and_unexpected_edge_are_not_repaired(chain):
 
 
 def test_scaffold_routes_creation_and_verification_to_one_recipe():
-    skill = ROOT / "src-tauri/workspace-scaffold/.agents/skills/rh-task"
+    skill = ROOT / "src-tauri/harness-skills/.agents/skills/rh-task"
     for name in ["task-lifecycle.md", "task-state.md"]:
         text = (skill / name).read_text()
         assert "docs/task-successors.md" in text

@@ -24,6 +24,8 @@ Implementation changes cannot use this exception. Worktree/PR/protection/publica
 
 ## Scaffold-owned workspace files
 
+Built-in skills are [app-owned native Pi resources](bundled-harness-skills.md), not scaffold-owned workspace copies. The optional registry remains a mutable seed. Legacy built-in bytes are preserved; non-skill owned drift protection remains.
+
 Tasks that touch `src-tauri/workspace-scaffold/**`, the embedded scaffold manifest, or startup/About scaffold-drift behavior use a source-first sequence. The selected maintained workspace for this flow is the configured Pivan workspace; do not generalize the task into multi-workspace synchronization.
 
 1. **Audit first from the GUI task worktree.** Run `python3 scripts/check_workspace_scaffold_drift.py --workspace-root "$PIVAN_WORKSPACE_ROOT" --scaffold-root src-tauri/workspace-scaffold` before editing, and record whether required drift is zero or classified.
@@ -72,7 +74,7 @@ Docs-only changes use targeted formatting, `git diff --check`, link/anchor/sourc
 
 ### Adaptive validation and parallel worktrees
 
-CI is a development bottleneck, local or hosted; heavy suites/process, contention and remote queues multiply with frequency and parallel worktrees. The [delivery-engineering skill](../src-tauri/workspace-scaffold/.agents/skills/delivery-engineering/SKILL.md#treat-ci-capacity-as-a-development-bottleneck) owns the compact judgment principle. Prefer the cheapest effective unit/contract/regression layer over redundant heavy enrollment; keep valuable integration coverage. No numeric budget, mandatory benchmark ritual or runner redesign.
+CI is a development bottleneck, local or hosted; heavy suites/process, contention and remote queues multiply with frequency and parallel worktrees. The [delivery-engineering skill](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#treat-ci-capacity-as-a-development-bottleneck) owns the compact judgment principle. Prefer the cheapest effective unit/contract/regression layer over redundant heavy enrollment; keep valuable integration coverage. No numeric budget, mandatory benchmark ritual or runner redesign.
 
 Select sufficient final validation after reviewing the whole branch against main **and** incoming changes since prior evidence, adjacent/shared consumers, rename/delete, staged/unstaged/untracked inputs, toolchain and environment. Record the tested source, selected checks, why coverage suffices, retained-input basis and actual local/hosted outcomes briefly in normal trace/PR evidence. Do not claim an old SHA passed a new head. Retain evidence only for demonstrably unchanged relevant inputs; keep mutable build/test state isolated per worktree. A diagnostic focused pass alone does not establish final sufficiency; an intentionally justified check set can. Explicit full-profile and local-only/platform/build/artifact requirements remain binding.
 

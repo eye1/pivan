@@ -402,6 +402,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             .state::<crate::tool_boundary_guard::ToolBoundaryGuardState>()
             .config_path()?;
         let guard_path = materialize_pivan_tool_boundary_guard()?;
+        let skill_package = crate::bundled_skills::materialize(&pivan_app_support_root())?;
         let task_created_channel = if !self.startup.notification_only
             && (session_file_path.is_some()
                 || crate::task_created::producer_supports_receipts(&harness_runtime_root))
@@ -481,7 +482,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             command_args.push("--session".to_string());
             command_args.push(path.to_string());
         }
-        command_args.extend(pi_rpc_command_args(&guard_path));
+        command_args.extend(pi_rpc_command_args(&guard_path, &skill_package));
 
         let repositories_root = pivan_repositories_root();
         let worktree_root = pivan_worktree_root();
@@ -505,6 +506,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
                 crate::managed_python::child_path(&shell_context_path, &pi_rpc_child_path()?),
             )
             .env("PIVAN_TOOL_BOUNDARY_GUARD_CONFIG", &guard_config)
+            .env("PIVAN_BUILTIN_SKILLS_ROOT", skill_package.join(".agents/skills"))
             .env("PIVAN_WORKSPACE_ROOT", &workspace_root)
             .env("PIVAN_REPOSITORIES_ROOT", &repositories_root)
             .env("PIVAN_WORKTREE_ROOT", &worktree_root)
@@ -674,13 +676,22 @@ fn pre_spawn_rejection(session_id: &str, message: String) -> String {
     )
 }
 
-fn pi_rpc_command_args(guard_path: &Path) -> Vec<String> {
+fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Vec<String> {
     vec![
         "--mode".to_string(),
         "rpc".to_string(),
         "--no-extensions".to_string(),
         "--extension".to_string(),
         guard_path.to_string_lossy().to_string(),
+        // Native CLI package resources precede discovered skills. Plain --skill
+        // additions do not; no executable extension lives in this package.
+        "--extension".to_string(),
+        skill_package.to_string_lossy().to_string(),
+        "--append-system-prompt".to_string(),
+        skill_package
+            .join("pivan-skill-context.txt")
+            .to_string_lossy()
+            .to_string(),
     ]
 }
 
@@ -1839,13 +1850,17 @@ mod tests {
         let guard_path = Path::new("/pivan/guard.ts");
 
         assert_eq!(
-            pi_rpc_command_args(guard_path),
+            pi_rpc_command_args(guard_path, Path::new("/pivan/skill package")),
             vec![
                 "--mode".to_string(),
                 "rpc".to_string(),
                 "--no-extensions".to_string(),
                 "--extension".to_string(),
                 "/pivan/guard.ts".to_string(),
+                "--extension".to_string(),
+                "/pivan/skill package".to_string(),
+                "--append-system-prompt".to_string(),
+                "/pivan/skill package/pivan-skill-context.txt".to_string(),
             ]
         );
     }

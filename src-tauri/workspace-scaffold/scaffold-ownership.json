@@ -50,68 +50,8 @@
       "ownership": "workspace-mutable-seed"
     },
     {
-      "path": ".agents/skills/bash-cli/SKILL.md",
-      "ownership": "scaffold-owned"
-    },
-    {
-      "path": ".agents/skills/clean-code/SKILL.md",
-      "ownership": "scaffold-owned"
-    },
-    {
-      "path": ".agents/skills/delivery-engineering/SKILL.md",
-      "ownership": "scaffold-owned"
-    },
-    {
       "path": ".agents/skills/plugins.json",
       "ownership": "workspace-mutable-seed"
-    },
-    {
-      "path": ".agents/skills/rh-epic/SKILL.md",
-      "ownership": "scaffold-owned"
-    },
-    {
-      "path": ".agents/skills/rh-gh-git/SKILL.md",
-      "ownership": "scaffold-owned"
-    },
-    {
-      "path": ".agents/skills/rh-gh-git-fleet/SKILL.md",
-      "ownership": "scaffold-owned"
-    },
-    {
-      "path": ".agents/skills/rh-gh-git-fleet/bulk-config-patterns.md",
-      "ownership": "scaffold-owned"
-    },
-    {
-      "path": ".agents/skills/rh-gh-git-fleet/protection-patterns.md",
-      "ownership": "scaffold-owned"
-    },
-    {
-      "path": ".agents/skills/rh-gh-git-fleet/release-patterns.md",
-      "ownership": "scaffold-owned"
-    },
-    {
-      "path": ".agents/skills/rh-gh-git-fleet/repo-mechanics.md",
-      "ownership": "scaffold-owned"
-    },
-    {
-      "path": ".agents/skills/rh-resolve-conflicts/SKILL.md",
-      "ownership": "scaffold-owned"
-    },
-    {
-      "path": ".agents/skills/rh-task/SKILL.md",
-      "ownership": "scaffold-owned"
-    },
-    {
-      "path": ".agents/skills/rh-task/e0001-proposals.md",
-      "ownership": "scaffold-owned"
-    },
-    {
-      "path": ".agents/skills/rh-task/task-lifecycle.md",
-      "ownership": "scaffold-owned"
-    },
-    {
-      "path": ".agents/skills/rh-task/task-state.md",
-      "ownership": "scaffold-owned"
     },
     {
       "path": ".gitignore",

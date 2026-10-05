@@ -1,0 +1,410 @@
+//! Readable, immutable native Pi skill-only packages. Never edits workspace copies.
+use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+
+const ASSETS: &[(&str, &[u8])] = &[
+    (
+        "package.json",
+        include_bytes!("../harness-skills/package.json"),
+    ),
+    (
+        ".agents/skills/bash-cli/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/bash-cli/SKILL.md"),
+    ),
+    (
+        ".agents/skills/clean-code/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/clean-code/SKILL.md"),
+    ),
+    (
+        ".agents/skills/delivery-engineering/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/delivery-engineering/SKILL.md"),
+    ),
+    (
+        ".agents/skills/rh-epic/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/rh-epic/SKILL.md"),
+    ),
+    (
+        ".agents/skills/rh-gh-git/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/rh-gh-git/SKILL.md"),
+    ),
+    (
+        ".agents/skills/rh-gh-git-fleet/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/rh-gh-git-fleet/SKILL.md"),
+    ),
+    (
+        ".agents/skills/rh-gh-git-fleet/bulk-config-patterns.md",
+        include_bytes!("../harness-skills/.agents/skills/rh-gh-git-fleet/bulk-config-patterns.md"),
+    ),
+    (
+        ".agents/skills/rh-gh-git-fleet/protection-patterns.md",
+        include_bytes!("../harness-skills/.agents/skills/rh-gh-git-fleet/protection-patterns.md"),
+    ),
+    (
+        ".agents/skills/rh-gh-git-fleet/release-patterns.md",
+        include_bytes!("../harness-skills/.agents/skills/rh-gh-git-fleet/release-patterns.md"),
+    ),
+    (
+        ".agents/skills/rh-gh-git-fleet/repo-mechanics.md",
+        include_bytes!("../harness-skills/.agents/skills/rh-gh-git-fleet/repo-mechanics.md"),
+    ),
+    (
+        ".agents/skills/rh-resolve-conflicts/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/rh-resolve-conflicts/SKILL.md"),
+    ),
+    (
+        ".agents/skills/rh-task/SKILL.md",
+        include_bytes!("../harness-skills/.agents/skills/rh-task/SKILL.md"),
+    ),
+    (
+        ".agents/skills/rh-task/e0001-proposals.md",
+        include_bytes!("../harness-skills/.agents/skills/rh-task/e0001-proposals.md"),
+    ),
+    (
+        ".agents/skills/rh-task/task-lifecycle.md",
+        include_bytes!("../harness-skills/.agents/skills/rh-task/task-lifecycle.md"),
+    ),
+    (
+        ".agents/skills/rh-task/task-state.md",
+        include_bytes!("../harness-skills/.agents/skills/rh-task/task-state.md"),
+    ),
+];
+
+fn generation() -> String {
+    let mut digest = Sha256::new();
+    digest.update(b"pivan-skill-generation-v1\0");
+    // Context changes must not invalidate an existing generation used by sessions.
+    digest.update(context(Path::new("<generation-root>")).as_bytes());
+    for (path, bytes) in ASSETS {
+        digest.update(path.as_bytes());
+        digest.update([0]);
+        digest.update((bytes.len() as u64).to_be_bytes());
+        digest.update(bytes);
+    }
+    format!("{:x}", digest.finalize())
+}
+
+fn real_directory(path: &Path) -> Result<(), String> {
+    let metadata = fs::symlink_metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if metadata.file_type().is_symlink() || !metadata.is_dir() {
+        return Err(format!(
+            "{} must be a real directory, not a symlink",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+fn context(root: &Path) -> String {
+    format!(
+        "Pivan built-in skills are app-owned at {}. Resolve built-in skill names using the advertised native Pi skill locations. Historical .agents/skills/<built-in>/ references mean that advertised built-in directory, NOT a legacy workspace copy. Helpers resolve relative to the loaded SKILL.md. Read rh-task/SKILL.md and its task-state.md helper with the read tool at session start/resume; discovery alone is not a read. Before implementation read clean-code/SKILL.md.\n\nOptional schema-v1 additive plugins remain in the SELECTED WORKSPACE's .agents/skills/plugins.json (not the bundled root). Whenever loading a built-in, explicitly read that registry if present and read enabled matching plugin SKILL.md files in registry order, resolving paths against the workspace .agents/skills directory. Bundled baseline wins conflicts unless the operator explicitly invokes the existing override protocol. Optional custom skills retain native Pi discovery and trust semantics.\n\nLegacy workspace built-in copies are preserved byte-for-byte, but native bundled names are authoritative. Never delete or rewrite them automatically or bulk-edit historical task packets. Old installed apps may still require those paths. Retire copies only in an explicitly reviewed reversible workspace PR after compatible runtime proof; preserve modified bytes outside active skill-discovery trees and retain paths needed by running sessions.\n",
+        root.join(".agents/skills").display()
+    )
+}
+
+fn asset_paths(root: &Path, current: &Path, files: &mut BTreeSet<String>) -> Result<(), String> {
+    real_directory(current)?;
+    for entry in fs::read_dir(current).map_err(|e| e.to_string())? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        let metadata = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+        let relative = path
+            .strip_prefix(root)
+            .map_err(|e| e.to_string())?
+            .to_string_lossy()
+            .replace('\\', "/");
+        let known = if metadata.is_dir() {
+            ASSETS
+                .iter()
+                .any(|(asset, _)| asset.starts_with(&format!("{relative}/")))
+        } else {
+            relative == "pivan-skill-context.txt"
+                || ASSETS.iter().any(|(asset, _)| *asset == relative)
+        };
+        if !known {
+            return Err(format!(
+                "unexpected bundled asset inventory {}",
+                path.display()
+            ));
+        }
+        if metadata.file_type().is_symlink() {
+            return Err(format!(
+                "unsafe symlink in bundled assets {}",
+                path.display()
+            ));
+        }
+        if metadata.is_dir() {
+            asset_paths(root, &path, files)?;
+        } else if metadata.is_file() {
+            files.insert(
+                path.strip_prefix(root)
+                    .map_err(|e| e.to_string())?
+                    .to_string_lossy()
+                    .replace('\\', "/"),
+            );
+        } else {
+            return Err(format!("not a regular bundled asset {}", path.display()));
+        }
+    }
+    Ok(())
+}
+
+fn validate(root: &Path) -> Result<(), String> {
+    real_directory(root)?;
+    let mut actual = BTreeSet::new();
+    asset_paths(root, root, &mut actual)?;
+    let expected: BTreeSet<_> = ASSETS
+        .iter()
+        .map(|(path, _)| path.to_string())
+        .chain(std::iter::once("pivan-skill-context.txt".to_string()))
+        .collect();
+    if actual != expected {
+        return Err(format!(
+            "incomplete or unexpected bundled asset inventory {}",
+            root.display()
+        ));
+    }
+    for (relative, expected) in ASSETS {
+        let path = Path::new(relative);
+        if path
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_)))
+        {
+            return Err(format!("unsafe bundled skill path: {relative}"));
+        }
+        let mut parent = root.to_path_buf();
+        for part in path.parent().into_iter().flat_map(|p| p.components()) {
+            parent.push(part.as_os_str());
+            real_directory(&parent)?;
+        }
+        let full = root.join(path);
+        let metadata =
+            fs::symlink_metadata(&full).map_err(|e| format!("{}: {e}", full.display()))?;
+        if !metadata.is_file()
+            || metadata.file_type().is_symlink()
+            || metadata.len() != expected.len() as u64
+            || fs::read(&full).map_err(|e| e.to_string())? != *expected
+        {
+            return Err(format!(
+                "missing, unsafe or changed bundled asset {}",
+                full.display()
+            ));
+        }
+    }
+    let prompt = root.join("pivan-skill-context.txt");
+    let metadata = fs::symlink_metadata(&prompt).map_err(|e| e.to_string())?;
+    if !metadata.is_file()
+        || metadata.file_type().is_symlink()
+        || metadata.len() != context(root).len() as u64
+        || fs::read_to_string(&prompt).map_err(|e| e.to_string())? != context(root)
+    {
+        return Err(format!(
+            "invalid bundled skill context {}",
+            prompt.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Content-addressed generations are never rewritten or removed: resumed and
+/// concurrent sessions keep inspectable paths. Corruption fails closed.
+pub(crate) fn materialize(app_support: &Path) -> Result<PathBuf, String> {
+    let result = (|| {
+        real_directory(app_support)?;
+        let cache = app_support.join("harness-skills");
+        fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
+        real_directory(&cache)?;
+        let root = cache.join(generation());
+        if fs::symlink_metadata(&root).is_ok() {
+            validate(&root)?;
+            return Ok(root);
+        }
+        let staging = tempfile::Builder::new()
+            .prefix(".preparing-")
+            .tempdir_in(&cache)
+            .map_err(|e| e.to_string())?;
+        for (relative, bytes) in ASSETS {
+            let full = staging.path().join(relative);
+            fs::create_dir_all(full.parent().ok_or("invalid asset parent")?)
+                .map_err(|e| e.to_string())?;
+            fs::write(&full, bytes).map_err(|e| e.to_string())?;
+        }
+        fs::write(
+            staging.path().join("pivan-skill-context.txt"),
+            context(&root),
+        )
+        .map_err(|e| e.to_string())?;
+        match fs::rename(staging.path(), &root) {
+            Ok(()) => {}
+            Err(_) if root.exists() => {} // Another session published this generation.
+            Err(e) => return Err(format!("failed to publish skill generation: {e}")),
+        }
+        validate(&root)?;
+        Ok(root)
+    })();
+    result.map_err(|e: String| format!("Pivan bundled skills unavailable: {e}. Preserve the affected generation and check running sessions before restoring matching assets or preparing a repaired generation. See bundled-harness-skills migration guidance; do not fall back to legacy workspace skills."))
+}
+
+/// Finite read-only editor grant for historical/current materialized Markdown.
+/// Never grants package/context files, directory reads, mutations or symlinks.
+pub(crate) fn preview_path(app_support: &Path, requested: &Path) -> Option<PathBuf> {
+    let cache = app_support.join("harness-skills");
+    let relative = requested.strip_prefix(&cache).ok()?;
+    if relative
+        .components()
+        .any(|c| !matches!(c, Component::Normal(_)))
+    {
+        return None;
+    }
+    let mut parts = relative.components();
+    let generation = parts.next()?.as_os_str().to_str()?;
+    if generation.len() != 64
+        || !generation
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return None;
+    }
+    let asset = parts.as_path().to_str()?;
+    if !asset.starts_with(".agents/skills/")
+        || !asset.ends_with(".md")
+        || !ASSETS.iter().any(|(p, _)| *p == asset)
+    {
+        return None;
+    }
+    real_directory(app_support).ok()?;
+    let mut parent = cache;
+    real_directory(&parent).ok()?;
+    for part in relative.parent()?.components() {
+        parent.push(part.as_os_str());
+        real_directory(&parent).ok()?;
+    }
+    let metadata = fs::symlink_metadata(requested).ok()?;
+    if !metadata.is_file() || metadata.file_type().is_symlink() {
+        return None;
+    }
+    requested.canonicalize().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn complete_baseline_is_readable_repeatable_and_content_preserving() {
+        let support = tempfile::tempdir().unwrap();
+        let root = materialize(support.path()).unwrap();
+        assert_eq!(root, materialize(support.path()).unwrap());
+        assert_eq!(
+            ASSETS
+                .iter()
+                .filter(|(p, _)| p.ends_with("SKILL.md"))
+                .count(),
+            8
+        );
+        assert!(root.join(".agents/skills/rh-task/task-state.md").is_file());
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(root.join("package.json")).unwrap()).unwrap();
+        assert_eq!(manifest["pi"]["extensions"], serde_json::json!([]));
+        assert_eq!(
+            manifest["pi"]["skills"],
+            serde_json::json!(["./.agents/skills"])
+        );
+    }
+
+    #[test]
+    fn editor_preview_is_finite_regular_markdown_only() {
+        let support = tempfile::tempdir().unwrap();
+        let root = materialize(support.path()).unwrap();
+        let helper = root.join(".agents/skills/rh-task/task-state.md");
+        assert_eq!(
+            preview_path(support.path(), &helper),
+            Some(helper.canonicalize().unwrap())
+        );
+        assert!(preview_path(support.path(), &root.join("package.json")).is_none());
+        assert!(preview_path(support.path(), &root.join(".agents/skills/rh-task")).is_none());
+        assert!(preview_path(
+            support.path(),
+            &root.join(".agents/skills/rh-task/../rh-task/SKILL.md")
+        )
+        .is_none());
+        let outside = tempfile::NamedTempFile::new().unwrap();
+        assert!(preview_path(support.path(), outside.path()).is_none());
+        #[cfg(unix)]
+        {
+            fs::remove_file(&helper).unwrap();
+            std::os::unix::fs::symlink(outside.path(), &helper).unwrap();
+            assert!(preview_path(support.path(), &helper).is_none());
+        }
+    }
+
+    #[test]
+    fn missing_or_changed_generation_fails_without_overwrite() {
+        let support = tempfile::tempdir().unwrap();
+        let root = materialize(support.path()).unwrap();
+        let skill = root.join(".agents/skills/rh-task/SKILL.md");
+        fs::write(&skill, "custom bytes").unwrap();
+        assert!(materialize(support.path())
+            .unwrap_err()
+            .contains("changed bundled asset"));
+        assert_eq!(fs::read_to_string(&skill).unwrap(), "custom bytes");
+        fs::remove_file(&skill).unwrap();
+        assert!(materialize(support.path()).is_err());
+    }
+
+    #[test]
+    fn concurrent_sessions_share_one_complete_generation() {
+        let support = tempfile::tempdir().unwrap();
+        let threads: Vec<_> = (0..4)
+            .map(|_| {
+                let path = support.path().to_path_buf();
+                std::thread::spawn(move || materialize(&path).unwrap())
+            })
+            .collect();
+        let roots: Vec<_> = threads.into_iter().map(|t| t.join().unwrap()).collect();
+        assert!(roots.iter().all(|root| root == &roots[0]));
+        validate(&roots[0]).unwrap();
+    }
+
+    #[test]
+    fn unexpected_skill_cannot_enter_authoritative_discovery() {
+        let support = tempfile::tempdir().unwrap();
+        let root = materialize(support.path()).unwrap();
+        let unexpected = root.join(".agents/skills/unexpected.md");
+        fs::write(
+            &unexpected,
+            "---\nname: unexpected\ndescription: Must not load\n---\n",
+        )
+        .unwrap();
+        assert!(materialize(support.path())
+            .unwrap_err()
+            .contains("unexpected bundled asset inventory"));
+        assert!(unexpected.exists());
+    }
+
+    #[test]
+    fn interrupted_staging_is_not_selected() {
+        let support = tempfile::tempdir().unwrap();
+        fs::create_dir_all(support.path().join("harness-skills/.preparing-interrupted")).unwrap();
+        let root = materialize(support.path()).unwrap();
+        assert!(root.join("package.json").is_file());
+        assert!(!root.ends_with(".preparing-interrupted"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_cache_or_helpers_are_rejected() {
+        let support = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), support.path().join("harness-skills")).unwrap();
+        assert!(materialize(support.path())
+            .unwrap_err()
+            .contains("not a symlink"));
+        fs::remove_file(support.path().join("harness-skills")).unwrap();
+        let root = materialize(support.path()).unwrap();
+        let helper = root.join(".agents/skills/rh-task/task-state.md");
+        fs::remove_file(&helper).unwrap();
+        std::os::unix::fs::symlink(outside.path(), &helper).unwrap();
+        assert!(materialize(support.path()).is_err());
+    }
+}
