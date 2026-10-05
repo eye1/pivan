@@ -97,6 +97,7 @@
         "src/features/session-launch/prompts/guidedCreateTaskPromptAssembly.ts",
         "src/features/session-launch/prompts/guidedCreateTaskPromptBuilder.ts",
         "src/features/session-launch/prompts/harnessSyncRepairPrompt.ts",
+        "src/features/session-launch/prompts/proposedTaskReviewPrompt.ts",
         "src/features/session-launch/ui/NewPiSessionModeDialog.tsx",
         "src/features/session-launch/ui/NewPiSessionModeDialogParts.tsx",
         "src/features/session-launch/ui/GuidedTaskImages.tsx",

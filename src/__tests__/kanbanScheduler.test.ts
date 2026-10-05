@@ -80,6 +80,17 @@ function task(overrides: Partial<TaskSummary> = {}) {
 }
 
 describe("kanbanScheduler", () => {
+  it("does not turn a proposal's stale recorded worker into implementation Resume authority", () => {
+    const proposed = task({
+      statusText: "🔵 Proposed",
+      kanban: metadata({ scheduler: scheduler({ runState: "succeeded" }) }),
+    });
+    expect(
+      deriveKanbanSessionTraceability(proposed, [], { localSessionPath: "/saved/session.jsonl" })
+        .resumeAvailable,
+    ).toBe(false);
+    expect(deriveSingleCardDispatcherEligibility(proposed).eligible).toBe(false);
+  });
   it.each(["Coding", "QA", "Review/PR", "Integrate"] as const)(
     "reaffirms explicit %s lane/state during same-run updates without granting action permission",
     (lane) => {

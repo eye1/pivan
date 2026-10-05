@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { canReviewTaskProposal, isProposedTask } from "../../../shared/taskCreation";
 import { useAppSelector } from "../../../store/hooks";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary } from "../../../types";
@@ -28,6 +29,7 @@ export type KanbanTaskDetailContentProps = {
   card: KanbanCard;
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
   onResumeDispatcher?: ResumeDispatcherHandler;
+  onReviewProposal?: (task: TaskSummary) => void;
   dispatcherSaving?: boolean;
   dispatcherError?: string | null;
   liveCockpitSessionIds?: number[];
@@ -113,6 +115,7 @@ export function KanbanTaskDetailContent({
   card,
   onOpenArtifact,
   onResumeDispatcher,
+  onReviewProposal,
   dispatcherSaving = false,
   dispatcherError = null,
   liveCockpitSessionIds,
@@ -183,6 +186,25 @@ export function KanbanTaskDetailContent({
       <section className="kanban-detail-section kanban-task-brief">
         <h3>Task brief</h3>
         <p className="kanban-detail-lede">{card.summary}</p>
+        {isProposedTask(task) ? (
+          <>
+            <p role="note">
+              Proposed ticket: Review opens a review-only session. It does not approve, finalize or
+              start implementation. Explicit approval/finalization must precede a separate Start.
+            </p>
+            {onReviewProposal && canReviewTaskProposal(task) ? (
+              <div className="kanban-detail-actions">
+                <button
+                  type="button"
+                  className="primary-button compact-button"
+                  onClick={() => onReviewProposal(task)}
+                >
+                  Review proposal
+                </button>
+              </div>
+            ) : null}
+          </>
+        ) : null}
         {history ? (
           <p role="note">
             Historical schema{history.schemaVersion} · read-only. Execution and task-state changes

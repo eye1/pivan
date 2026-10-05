@@ -59,6 +59,7 @@ export function KanbanBoardPane({
   liveCockpitSessionIds = NO_LIVE_SESSIONS,
   ciMonitorRecordsByTaskPath = {},
   onRemoteCiRepair,
+  onReviewProposal,
   onFilterToolbarStateChange,
 }: {
   workspace: WorkspaceSummary | null;
@@ -70,6 +71,7 @@ export function KanbanBoardPane({
   liveCockpitSessionIds?: number[];
   ciMonitorRecordsByTaskPath?: Record<string, CiMonitorRecord>;
   onRemoteCiRepair?: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
+  onReviewProposal?: (task: TaskSummary) => Promise<void> | void;
   onFilterToolbarStateChange?: (state: KanbanFilterToolbarState | null) => void;
 }) {
   const dispatch = useAppDispatch();
@@ -107,6 +109,15 @@ export function KanbanBoardPane({
   const [startDialogTaskPath, setStartDialogTaskPath] = useState<string | null>(null);
   const [dispatcherSaving, setDispatcherSaving] = useState(false);
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  async function reviewProposal(task: TaskSummary) {
+    setReviewError(null);
+    try {
+      await onReviewProposal?.(task);
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : String(error));
+    }
+  }
   const [localResumeSessionPathsByTaskPath, setLocalResumeSessionPathsByTaskPath] = useState<
     Record<string, { lookupKey: string; path: string | null }>
   >({});
@@ -488,6 +499,13 @@ export function KanbanBoardPane({
                   {laneCards.length > 0 ? (
                     laneCards.map((card) => (
                       <KanbanCardView
+                        onReviewProposal={
+                          onReviewProposal
+                            ? (task) => {
+                                void reviewProposal(task);
+                              }
+                            : undefined
+                        }
                         key={card.task.path}
                         card={card}
                         epicPillColours={
@@ -533,8 +551,16 @@ export function KanbanBoardPane({
             localResumeSessionPath={localResumeSessionPathForTask(detailCard.task.path)}
             ciMonitorRecord={ciMonitorRecordsByTaskPath[detailCard.task.path]}
             onRemoteCiRepair={onRemoteCiRepair}
+            onReviewProposal={
+              onReviewProposal
+                ? (task) => {
+                    void reviewProposal(task);
+                  }
+                : undefined
+            }
           />
         ) : null}
+        {reviewError ? <p role="alert">{reviewError}</p> : null}
         {startDialogCard && onStartDispatcher ? (
           <StartTaskConfirmationDialog
             key={JSON.stringify([workspace.root, startDialogCard.task.path])}

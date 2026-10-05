@@ -206,6 +206,56 @@ function renderBoard(selectedTaskPath = "/ws/epics/E0007/T0140-projection-board"
 }
 
 describe("KanbanBoardPane", () => {
+  it("shows proposal Review consistently on card/detail, never Start, without selecting from review click", () => {
+    const task = makeTaskSummary({
+      statusText: "🔵 Proposed",
+      taskCreationState: "creating",
+      progressPercent: 100,
+    });
+    const workspace = makePivanWorkspaceWithTasks([task]);
+    const review = vi.fn();
+    const start = vi.fn();
+    const before = structuredClone(workspace);
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={start}
+        onReviewProposal={review}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Review proposal" }));
+    expect(review).toHaveBeenCalledWith(task);
+    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(within(detail).getByText(/does not approve/)).toBeInTheDocument();
+    fireEvent.click(within(detail).getByRole("button", { name: "Review proposal" }));
+    expect(review).toHaveBeenCalledTimes(2);
+    expect(workspace).toEqual(before);
+  });
+
+  it("shows failed Review as an error without Start or proposal mutation", async () => {
+    const task = makeTaskSummary({ statusText: "🔵 Proposed" });
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={makePivanWorkspaceWithTasks([task])}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onReviewProposal={async () => {
+          throw new Error("Proposal changed");
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Review proposal" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Proposal changed");
+    expect(task.statusText).toBe("🔵 Proposed");
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValue({

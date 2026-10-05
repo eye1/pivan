@@ -58,7 +58,12 @@ export function EditorArea() {
   const { visible: showKanbanBoard, open: openKanbanBoard, hide: hideKanbanBoard } = kanban;
   const [showAbout, setShowAbout] = useState(false);
   const [showAppSettings, setShowAppSettings] = useState(false);
-  const { openPiSession, canOpenPiSession } = usePiSessionShell();
+  const {
+    openPiSession,
+    canOpenPiSession,
+    tabs: piSessionTabs,
+    selectPiSession,
+  } = usePiSessionShell();
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
   const harnessDivergenceIndicator = useAppSelector(selectHarnessDivergenceIndicator);
@@ -138,6 +143,8 @@ export function EditorArea() {
     ciMonitorLastError,
     hideKanbanBoard,
     openPiSession,
+    tabs: piSessionTabs,
+    selectPiSession,
   });
 
   const handleNewPiSession = piSessionLaunchActions.newSessionDialog.request;
@@ -404,6 +411,7 @@ export function EditorArea() {
               void piSessionLaunchActions.startRemoteCiRepair(task, request);
             }}
             onFilterToolbarStateChange={kanban.onFilterToolbarStateChange}
+            onReviewProposal={piSessionLaunchActions.reviewTaskProposal}
           />
         ) : activeTab ? (
           <div key={activeTab.id} className="tab-panel-inner is-active">

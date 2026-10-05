@@ -14,6 +14,22 @@ describe("kanbanWorkflow", () => {
     expect(result.eligible).toBe(true);
   });
 
+  it.each(["creating", "finalized", null] as const)(
+    "refuses proposed Start even at 100 percent with creation state %s",
+    (taskCreationState) => {
+      const task = makeTaskSummary({
+        statusText: "🔵 Proposed",
+        taskCreationState,
+        progressPercent: 100,
+        kanban: null,
+      });
+      expect(deriveStartWorkflowEligibility(task).eligible).toBe(false);
+      expect(deriveStartWorkflowEligibility(task).reasons.join(" ")).toContain(
+        "awaiting operator approval",
+      );
+    },
+  );
+
   it("blocks unfinalized task-creation stubs", () => {
     const result = deriveStartWorkflowEligibility(
       makeTaskSummary({

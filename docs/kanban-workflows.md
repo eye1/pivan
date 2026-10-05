@@ -43,6 +43,25 @@ probes/selects the checkout's source harness, and stops its owned process group.
 Pi transport is synthetic; real GitHub delivery, installation and live data adoption
 are not certified by this fixture. Inspect the captured PNGs separately.
 
+## Proposed ticket review (T1148)
+
+Durable Proposed tickets appear in Intake even with a creating marker or apparent
+100% progress; ordinary transient creating stubs remain hidden. Card and detail
+**Review proposal** actions open an ordinary, explicitly user-requested review-only
+session, not dispatcher execution. Review rechecks the exact selected workspace and
+task identity/status with a fresh native scan before launch. Duplicate pending
+gestures coalesce; an existing review tab opened by that editor is focused rather
+than duplicated, unless closed, failed, renamed or reassigned. Cancellation and
+launch failures retain ordinary shell semantics without changing proposal state.
+
+Review is not approval, finalization, successor consent or Start. Applicable proposal
+approval requirements (including E0001 Target layer and Cost estimate) remain in
+canonical workspace policy. Genuine later operator approval may authorize proposal
+finalization; implementation still requires a separate normal Start. Both pure
+Start/dispatcher eligibility and Resume traceability independently refuse Proposed.
+Unknown/newer-schema warning records do not gain a Review or execution action.
+No approval journal, state migration or automatic task worker is introduced.
+
 ## Public routing
 
 - `src/features/kanban/application/runWorkflows.ts`: `createKanbanRunWorkflows` owns
