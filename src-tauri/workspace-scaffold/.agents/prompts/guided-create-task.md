@@ -22,6 +22,7 @@ Operator's rough idea:
 6. Check duplicates/overlap with bounded INDEX.md id/slug/title searches; read only matching candidate checklists, not the whole catalog.
 7. For a new epic, inspect README.md and bounded INDEX.md searches as needed for overlap; do not dump all tasks.
 8. If a new epic is requested, before drafting its goal, scope, responsibility, or workstream boundaries, explicitly read both .agents/skills/clean-code/SKILL.md and .agents/skills/delivery-engineering/SKILL.md with the read tool. Creating a task in an existing epic does not itself trigger either new-epic read.
+9. For engineering implementation/refactoring planning (including existing epics), explicitly read .agents/skills/delivery-engineering/SKILL.md with the read tool before proposing scope or drafting/finalizing the ticket; apply its Small-batch planning and scope alarms section. This includes source, tests, scripts, schemas, configuration, workflows, build/install and packaged behavior. If intake is discovered to be engineering later, perform this read before finalizing its contract. Non-engineering docs-only, research-only and bounded mechanical intake is exempt unless it grows into implementation; existing explicit prereads still bind.
 
 {{operatorOverrideProtocolBlock}}
 

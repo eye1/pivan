@@ -428,6 +428,87 @@ const workspace: WorkspaceSummary = {
 };
 
 describe("guided task creation prompt", () => {
+  it.each([
+    {
+      category: "general",
+      target: { mode: "existing", epicId: "E0007" },
+      idea: "Fix one behavior and its tests",
+    },
+    {
+      category: "general",
+      target: { mode: "existing", epicId: "E0007" },
+      idea: "Research a documentation-only question",
+    },
+    {
+      category: "improve-code-abstraction-refactoring",
+      target: { mode: "existing", epicId: "E0007" },
+      idea: "Refactor one boundary",
+    },
+    { category: "general", target: { mode: "new" }, idea: "Plan an engineering initiative" },
+  ] satisfies GuidedCreateTaskIntake[])(
+    "routes small-batch planning and packet boundaries in both complete paths: $idea",
+    async (intake) => {
+      vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+        id: "guided-create-task",
+        relativePath: ".agents/prompts/guided-create-task.md",
+        path: "/workspace/.agents/prompts/guided-create-task.md",
+        content: `${guidedCreatePromptSeed}\nLocal customization stays intact.`,
+      });
+      const input = { workspace, intake };
+      const rendered = await buildWorkspaceGuidedCreateTaskPrompt(input);
+      expect(rendered).toContain("Local customization stays intact.");
+      for (const prompt of [buildGuidedCreateTaskPrompt(input), rendered]) {
+        expect(prompt).toContain(
+          "For engineering implementation/refactoring planning (including existing epics)",
+        );
+        expect(prompt).toContain(
+          "explicitly read .agents/skills/delivery-engineering/SKILL.md with the read tool before proposing scope or drafting/finalizing the ticket",
+        );
+        expect(prompt).toContain("apply its Small-batch planning and scope alarms section");
+        expect(prompt).toContain(
+          "source, tests, scripts, schemas, configuration, workflows, build/install and packaged behavior",
+        );
+        expect(prompt).toContain(
+          "If intake is discovered to be engineering later, perform this read before finalizing its contract",
+        );
+        expect(prompt).toContain(
+          "Non-engineering docs-only, research-only and bounded mechanical intake is exempt unless it grows into implementation; existing explicit prereads still bind",
+        );
+        expect(prompt).toContain(
+          "approved batch boundary and a plan.md pointer to any exceptional large-task override",
+        );
+        expect(prompt).toContain(
+          "For future engineering execution packets, state the approved batch boundary and link any exceptional override recorded in plan.md",
+        );
+        expect(prompt).toContain(
+          "Require the coder to warn and stop before material expansion beyond that boundary",
+        );
+        expect(prompt).toContain(
+          "preserve existing bounded-repair/deviation authority, explicit exclusions and task-specific prereads without adding a mandatory coder skill read",
+        );
+        // Full normative scenarios stay in the skill, not duplicated into both prompts.
+        expect(prompt).not.toContain("Many commits or checklist phases");
+        expect(prompt).not.toContain("Always read .agents/skills/delivery-engineering/SKILL.md");
+        expect(prompt).not.toMatch(/\{\{\w+\}\}/);
+        expectTechnicalSpecGuidance(prompt);
+        expectBoundedChainFixAuthority(prompt);
+        expectOperatorOverrideProtocol(prompt);
+        expect(prompt).toContain("Pivan questionnaire protocol block");
+        expect(prompt).toContain("Declaration and validation must not invoke task-start");
+        expect(prompt).not.toContain("Autostart implementation — captured operator opt-in");
+        if (intake.category === "improve-code-abstraction-refactoring") {
+          expectRefactoringEngineeringPrereads(prompt);
+        } else {
+          expectNoRefactoringEngineeringPrereads(prompt);
+        }
+        expect(prompt).toContain("If a new epic is requested");
+        expect(prompt).toContain(
+          "explicitly read both .agents/skills/clean-code/SKILL.md and .agents/skills/delivery-engineering/SKILL.md with the read tool",
+        );
+      }
+    },
+  );
+
   it("adds captured handoff guidance for every template and both target modes only when opted in", async () => {
     for (const category of [
       "general" as const,

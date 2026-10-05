@@ -4,7 +4,8 @@ description: >
   Practical delivery engineering guidance for implementation where change flow,
   CI/build feedback, pipeline confidence, release safety, resilience, security
   and software supply chain, versioned operational assets, or production
-  learning affects the outcome; also TRIGGER when forming a new epic.
+  learning affects the outcome; also TRIGGER before engineering task planning
+  (implementation/refactoring, including existing epics) or forming a new epic.
 ---
 
 # delivery-engineering — safe flow from change to learning
@@ -19,6 +20,15 @@ This guide is influenced by the flow, feedback, and continual-learning framing i
 - Prefer small, complete, reviewable batches across commits, pull requests, integration steps, releases, migrations, and operational changes. Keep branches short-lived when repository policy supports it.
 - Preserve one coherent outcome per batch. Do not invent universal size, age, or throughput thresholds; use local risk and evidence.
 - Optimize end-to-end lead time and recoverability, not activity, utilization, or change volume in isolation.
+
+## Small-batch planning and scope alarms
+
+Plan one complete, coherent outcome that is independently verifiable, inspectable and economical to reject or revert. Keep WIP low and seek early operator feedback to expose misunderstandings and reduce blast radius. Many commits or checklist phases do not turn one giant delivery into small batches. Larger migrations should use independently safe staged deliveries, not one speculative redesign ticket.
+
+- Judge intent, blast radius and independent validation/reversal, not file, line, time or throughput counts. A small behavior fix with directly relevant tests is a small batch; many files in one safe mechanical change need not be a redesign. Necessary tests and small, evidence-based task-needed repairs are not automatically scope expansion; existing bounded-repair/deviation authority, explicit exclusions and task-specific prereads still apply.
+- If a simple request is interpreted as broad abstraction, interface/component restructuring or unrelated migration, clearly warn about the disproportionate interpretation and its review/reversal risk. Stop before finalizing that enlarged contract or continuing materially expanded implementation. Recommend corrected/minimal scope or independently deliverable tickets; do not automatically declare successors or start work.
+- Proceed with one exceptional large task only after an explicit operator override responding to that warning. Record the exact approved boundary and override once in plan.md; expose a compact boundary and pointer from the execution packet. Silence, approval of the original narrow request, ordinary ticket creation, a start request or chain declaration is not that override.
+- During execution, warn and stop before material expansion beyond the approved batch boundary; route any exceptional override through the same canonical record. This adds no mandatory coder skill read and waives no higher-priority constraints, protected-branch safety, failed guardrails or explicit human gates.
 
 ## Build quality in and shorten feedback
 
@@ -104,4 +114,4 @@ For non-software epics, mark delivery concerns not applicable rather than forcin
 
 - `clean-code` owns local software structure, naming, architecture, separation of concerns, and test-design judgment.
 - Pivan operational skills and repository-local docs own task state, branches, exact validation commands, pull requests, CI requirements, release/deploy authority, protected-branch rules, and close procedure.
-- This skill informs implementation and epic design; it does not authorize production mutation, release, failed-check bypass, or process thresholds.
+- This skill informs engineering task planning, implementation and epic design; it does not authorize production mutation, release, failed-check bypass, or process thresholds.
