@@ -470,6 +470,7 @@
         "src/shared/piActivity.ts",
         "src/shared/piModel.ts",
         "src/shared/piRpcActivityLog.ts",
+        "src/shared/piRpcStartup.ts",
         "src/shared/piSessionStatus.ts",
         "src/shared/piThinkingLevel.ts",
         "src/shared/piToolIdentity.ts",

@@ -12,6 +12,7 @@ import {
 } from "../features/session-launch/adapters/defaultThinking";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories";
 import { formatError } from "../lib/format";
+import { PiRpcPreSpawnRejection } from "../shared/piRpcStartup";
 import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 
 vi.mock("../services/promptTemplates", () => ({
@@ -187,6 +188,64 @@ function fixture(failure?: string) {
   };
 }
 describe("Kanban Start/Resume application contracts", () => {
+  it("records definite pre-spawn failure, releases only its acquired claim and allows a fresh manual Start", async () => {
+    const f = fixture();
+    const tokenRelease = vi.spyOn(f.ports.admission, "claim");
+    const skipped = vi.spyOn(f.ports.admission, "start");
+    const launch = vi.spyOn(f.ports.sessions, "start").mockImplementationOnce(async (id) => {
+      throw new PiRpcPreSpawnRejection(id, "Protected channel capacity");
+    });
+    const workflow = createKanbanRunWorkflows(f.ports);
+    await expect(
+      workflow.start({
+        task: f.task,
+        taskStartClaim: { sessionId: "origin", requestId: "request" },
+      }),
+    ).rejects.toContain("Protected channel capacity");
+    expect(f.metadata().scheduler.runState).toBe("failed");
+    expect(f.metadata().scheduler.lastOutcome).toContain("before spawn");
+    expect(f.metadata().scheduler.piSession).not.toContain("cockpit:");
+    expect(f.files.get(`${f.task.path}/trace.md`)).toContain("rejected before spawn");
+    expect(tokenRelease).toHaveBeenLastCalledWith(f.task.path, "claim-token");
+    expect(skipped).toHaveBeenCalledWith(
+      { sessionId: "origin", requestId: "request" },
+      "finish",
+      "skipped",
+    );
+    expect(f.events).not.toContain("input");
+    expect(launch).toHaveBeenCalledTimes(1); // Never auto-retry a failed start.
+    f.task.kanban = f.metadata();
+    await workflow.start({ task: f.task });
+    expect(launch).toHaveBeenCalledTimes(2);
+    expect(f.metadata().scheduler.runState).toBe("running");
+  });
+
+  it("a foreign rejection cannot roll back this invocation", async () => {
+    const f = fixture();
+    vi.spyOn(f.ports.sessions, "start").mockRejectedValue(
+      new PiRpcPreSpawnRejection("foreign", "capacity"),
+    );
+    const workflow = createKanbanRunWorkflows(f.ports);
+    await expect(workflow.start({ task: f.task })).rejects.toContain("capacity");
+    expect(f.events).not.toContain("release");
+    expect(f.metadata().scheduler.runState).toBe("preflight");
+  });
+
+  it("pre-spawn proof never overwrites a changed scheduler run", async () => {
+    const f = fixture();
+    vi.spyOn(f.ports.sessions, "start").mockImplementation(async (id) => {
+      const changed = f.metadata();
+      changed.scheduler.runId = "other-run";
+      changed.scheduler.piSession = "other-rpc";
+      f.files.set(`${f.task.path}/kanban.json`, JSON.stringify(changed));
+      throw new PiRpcPreSpawnRejection(id, "capacity");
+    });
+    const workflow = createKanbanRunWorkflows(f.ports);
+    await expect(workflow.start({ task: f.task })).rejects.toContain("capacity");
+    expect(f.metadata().scheduler.runId).toBe("other-run");
+    expect(f.metadata().scheduler.runState).toBe("preflight");
+    expect(f.events).toContain("release");
+  });
   it.each([null, new Error("model unavailable")])(
     "keeps model absence/failure fallback policy semantic: %s",
     async (outcome) => {

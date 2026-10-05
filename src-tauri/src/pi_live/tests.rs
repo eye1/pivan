@@ -96,6 +96,10 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
     };
     let error = start("failed-start").unwrap_err();
     assert!(error.contains("preference is not initialized"));
+    let rejection: JsonValue =
+        serde_json::from_str(error.strip_prefix("PIVAN_PRESPAWN_REJECTED:").unwrap()).unwrap();
+    assert_eq!(rejection["schemaVersion"], 1);
+    assert_eq!(rejection["sessionId"], "failed-start");
     assert!(state.0.lock().unwrap().is_empty());
     assert!(exclusive_available(), "failed preparation leaked admission");
     assert!(

@@ -119,7 +119,9 @@ pub fn finish(
                 );
             }
         }
-        attempt.status = if attempt.status == "launching" && outcome == Some("started") {
+        attempt.status = if attempt.status == "claimed" && attempt.launch_identity.is_none() && outcome == Some("skipped") {
+            "skipped"
+        } else if attempt.status == "launching" && outcome == Some("started") {
             "started"
         } else {
             "uncertain"

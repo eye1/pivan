@@ -367,18 +367,22 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
     type Process = std::process::Child;
 
     fn admit(&mut self) -> Result<Self::Lease, String> {
-        let lease = crate::task_resource_fence::admit(&self.workspace_root)?;
-        lease.invalidate(
-            &self.workspace_root,
-            self.shell_context
-                .as_ref()
-                .and_then(|context| context.task_path.as_deref())
-                .map(Path::new),
-        )?;
-        Ok(lease)
+        (|| {
+            let lease = crate::task_resource_fence::admit(&self.workspace_root)?;
+            lease.invalidate(
+                &self.workspace_root,
+                self.shell_context
+                    .as_ref()
+                    .and_then(|context| context.task_path.as_deref())
+                    .map(Path::new),
+            )?;
+            Ok(lease)
+        })()
+        .map_err(|message| pre_spawn_rejection(self.session_id, message))
     }
 
     fn prepare(&mut self) -> Result<Self::Prepared, String> {
+        (|| {
         let session_file_path = self.startup.session_file_path;
         let session_id = self.session_id;
         let numeric_id = self.numeric_id;
@@ -539,6 +543,9 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         if let Some(owner) = &self.ownership {
             owner.inherit(&mut command)?;
         }
+        if let Some(channel) = &start_channel {
+            channel.inherit(&mut command);
+        }
         Ok(PreparedSession {
             command,
             shell_context_path,
@@ -546,6 +553,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             successor_channel,
             start_channel,
         })
+        })().map_err(|message| pre_spawn_rejection(self.session_id, message))
     }
 
     fn launch(
@@ -563,7 +571,10 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         let shell_context = &self.shell_context;
         let workspace_root = &self.workspace_root;
         let session_id = self.session_id;
-        let mut spawn = || {
+        let mut spawn = |origin: Option<&crate::task_start::ChannelLease>| {
+            if let Some(origin) = origin {
+                origin.inherit(&mut prepared.command);
+            }
             let mut child = prepared.command.spawn().map_err(format_pi_spawn_error)?;
             if let Err(error) = resource_lease.record_process_group(child.id()) {
                 stop_child(&mut child);
@@ -581,7 +592,7 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
                     .ok_or("Missing task-start target")?,
                 session_id,
                 session_file_path.ok_or("Missing task-start session identity")?,
-                spawn,
+                |origin| spawn(Some(origin)),
             );
             result?
         } else if let Some(request) = successor_request_id {
@@ -594,12 +605,15 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
                     .ok_or("Missing successor task context")?,
                 session_id,
                 session_file_path.ok_or("Missing successor session identity")?,
-                spawn,
+                || spawn(None),
             )?
         } else {
-            spawn()?
+            spawn(None)?
         };
 
+        if let Some(channel) = &mut prepared.start_channel {
+            channel.worker_started();
+        }
         Ok(child)
     }
 
@@ -647,6 +661,17 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         }
         Ok(())
     }
+}
+
+/// Emitted only from admission/preparation, before native launch/commitment.
+/// Unknown transport or post-launch failures must never acquire this proof.
+fn pre_spawn_rejection(session_id: &str, message: String) -> String {
+    format!(
+        "PIVAN_PRESPAWN_REJECTED:{}",
+        serde_json::json!({
+            "schemaVersion": 1, "sessionId": session_id, "message": message
+        })
+    )
 }
 
 fn pi_rpc_command_args(guard_path: &Path) -> Vec<String> {

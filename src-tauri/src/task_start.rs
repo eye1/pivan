@@ -6,7 +6,9 @@ use pivan_domain::task_authority::{
 };
 use serde::{Deserialize, Serialize};
 mod evidence;
+mod retention;
 use evidence::NativeStart;
+pub(crate) use retention::Lease as ChannelLease;
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -39,6 +41,37 @@ pub(crate) struct Channel {
     attempts: BTreeMap<String, Attempt>,
     invalidated: bool,
     completion_enabled: bool,
+    worker_started: bool,
+    lease: retention::Lease,
+}
+impl Drop for Channel {
+    fn drop(&mut self) {
+        // A failed marker write preserves the channel as unknown. The lease is still
+        // held here and may also be inherited by a not-yet-reaped worker.
+        if (!self.worker_started || !self.completion_enabled)
+            && self.attempts.values().all(|attempt| {
+                attempt.status == "started" && attempt.launch_identity.is_some()
+                    || matches!(attempt.status.as_str(), "rejected" | "skipped" | "applied")
+                        && attempt.launch_identity.is_none()
+            })
+        {
+            let confirmed = self
+                .attempts
+                .iter()
+                .filter_map(|(id, attempt)| {
+                    if attempt.status == "started" {
+                        attempt
+                            .launch_identity
+                            .clone()
+                            .map(|identity| (id.clone(), identity))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            let _ = retention::mark_closed(&self.directory, &self.context, &confirmed);
+        }
+    }
 }
 fn read(path: &Path) -> Result<Value, String> {
     use std::io::Read;
@@ -102,28 +135,32 @@ impl Channel {
             return Ok(None);
         }
         fs::create_dir_all(root).map_err(|e| e.to_string())?;
-        if fs::read_dir(root)
+        if fs::symlink_metadata(root)
             .map_err(|e| e.to_string())?
-            .take(257)
-            .count()
-            >= 256
+            .file_type()
+            .is_symlink()
         {
             return Err(
-                "Task-start retained channel capacity reached; inspect evidence before cleanup"
-                    .into(),
+                "Task-start store root is an alias; preserve it for reviewed recovery".into(),
             );
         }
-        let directory = tempfile::Builder::new()
+        // The native-selected parent can include macOS /var -> /private/var.
+        // Normalize that known root once; retention never follows channel aliases.
+        let canonical_root = root.canonicalize().map_err(|e| e.to_string())?;
+        let root = canonical_root.as_path();
+        let _transaction = retention::prepare(root)?;
+        let temporary = tempfile::Builder::new()
             .prefix("session-")
             .tempdir_in(root)
-            .map_err(|e| e.to_string())?
-            .keep();
+            .map_err(|e| e.to_string())?;
+        let directory = temporary.path().to_path_buf();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))
                 .map_err(|e| e.to_string())?;
         }
+        let lease = retention::Lease::create(&directory)?;
         let metadata = task.and_then(|path| read(&Path::new(path).join("kanban.json")).ok());
         let fresh = metadata.as_ref().is_some_and(|value| {
             value["scheduler"]["runState"] == "preflight"
@@ -145,6 +182,7 @@ impl Channel {
             session_path: session.map(str::to_owned),
         };
         write(&directory.join("start-context.json"), &context)?;
+        let directory = temporary.keep();
         Ok(Some(Self {
             directory,
             context,
@@ -152,6 +190,8 @@ impl Channel {
             attempts: BTreeMap::new(),
             invalidated: false,
             completion_enabled: fresh,
+            worker_started: false,
+            lease,
         }))
     }
 
@@ -227,6 +267,12 @@ impl Channel {
             } else {
                 Err("Task-start origin/workspace changed; no automatic replay".into())
             };
+        }
+        if operation == "inventory" {
+            return serde_json::to_value(retention::inventory(
+                self.directory.parent().ok_or("Missing channel store")?,
+            )?)
+            .map_err(|e| e.to_string());
         }
         if operation == "pending" {
             let mut requests = Vec::new();
@@ -341,7 +387,7 @@ impl Channel {
         target: &str,
         rpc: &str,
         session: &str,
-        spawn: impl FnOnce() -> Result<T, String>,
+        spawn: impl FnOnce(&retention::Lease) -> Result<T, String>,
     ) -> Result<T, String> {
         if self.invalidated {
             return Err("Task-start consent invalidated".into());
@@ -358,12 +404,19 @@ impl Channel {
             target,
             rpc,
             session,
-            spawn,
+            || spawn(&self.lease),
         )
     }
 
+    pub(crate) fn inherit(&self, command: &mut std::process::Command) {
+        self.lease.inherit(command);
+    }
+    pub(crate) fn worker_started(&mut self) {
+        self.worker_started = true;
+    }
     pub(crate) fn invalidate(&mut self) {
         self.invalidated = true;
+        self.completion_enabled = false;
     }
     pub(crate) fn settle(&mut self, cancelled: bool) -> Result<(), String> {
         if cancelled {

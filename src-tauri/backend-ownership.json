@@ -397,6 +397,7 @@
         "src/task_created.rs",
         "src/task_resource_fence.rs",
         "src/task_start/evidence.rs",
+        "src/task_start/retention.rs",
         "src/task_start.rs",
         "src/task_start_ops.rs",
         "src/task_successor/chain.rs",
@@ -411,6 +412,7 @@
       "paths": [
         "src/task_created/ready_tests.rs",
         "src/task_start_tests.rs",
+        "src/task_start/retention_tests.rs",
         "src/task_successor_tests.rs"
       ]
     },
@@ -1235,6 +1237,10 @@
       }
     },
     "src/pi_rpc_ops.rs": {
+      "src/task_start/retention.rs": {
+        "owner": "outer:task-authority",
+        "reason": "Native spawn inherits the origin storage lease; this is worker-lifetime protection, not cached consent or reverse registry authority."
+      },
       "crates/pivan-application/src/pi_live/mod.rs": {
         "owner": "application:pi_live",
         "reason": "Native adapter implements/delegates the pi_live use-case contract; effects remain outer."
@@ -1484,6 +1490,12 @@
       "src/harness_runtime.rs": {
         "owner": "outer:readiness",
         "reason": "Installed runtime identity for bounded helper/channel preparation."
+      }
+    },
+    "src/task_start/retention.rs": {
+      "crates/pivan-domain/src/task_authority.rs": {
+        "owner": "domain:task_authority",
+        "reason": "Validate retained schema-v1 request identities/values without importing or renewing launch authority."
       }
     },
     "src/task_start/evidence.rs": {

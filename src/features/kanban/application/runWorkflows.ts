@@ -2,6 +2,7 @@ import { formatTaskPiSessionLabel } from "../domain/sessionLabel";
 import { evaluateDispatcherEligibility as deriveSingleCardDispatcherEligibility } from "../domain/index";
 import type { KanbanMetadata } from "../../../shared/kanban";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import { PiRpcPreSpawnRejection } from "../../../shared/piRpcStartup";
 import type { KanbanTask as TaskSummary, TaskStartClaim } from "../domain/runContract";
 import type { KanbanStartRequest, KanbanRunCapabilities } from "./runCapabilities";
 
@@ -251,12 +252,58 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       }
       facts.connecting(rpcSessionId);
       launchAttempted = true;
-      const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
-        sessionPath: deterministicSessionPath,
-        sessionContext: buildTaskPiRpcShellContext(task),
-        ...(successorRequestId ? { successorRequestId } : {}),
-        ...(taskStartClaim ? { taskStartClaim } : {}),
-      });
+      let cockpitSessionId: number;
+      try {
+        cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
+          sessionPath: deterministicSessionPath,
+          sessionContext: buildTaskPiRpcShellContext(task),
+          ...(successorRequestId ? { successorRequestId } : {}),
+          ...(taskStartClaim ? { taskStartClaim } : {}),
+        });
+      } catch (error) {
+        if (!(error instanceof PiRpcPreSpawnRejection) || error.sessionId !== rpcSessionId) {
+          throw error; // Unknown/post-commit errors keep the exclusive claim and exact Resume.
+        }
+        launchAttempted = false; // Native proof for this invocation only; never infer from prose.
+        const latestKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
+        const latest = parseKanbanJsonContent(latestKanbanContent);
+        if (
+          latest?.scheduler?.runId === runId &&
+          latest.scheduler.piSession === rpcSessionId &&
+          latest.scheduler.runState === "preflight"
+        ) {
+          const failed = buildKanbanSchedulerFiles({
+            task,
+            existingKanbanContent: latestKanbanContent,
+            existingTraceContent: await readWorkspaceFile(tracePath),
+            timestamp: clock.timestamp(),
+            request: {
+              runState: "failed",
+              runId,
+              attempt,
+              controller,
+              taskPath: task.path,
+              piSession: rpcSessionId,
+              piSessionPath: deterministicSessionPath,
+              hitlGates: selectedHitlGates,
+              lastOutcome: `Startup rejected before spawn: ${error.message}`,
+              nextAction:
+                "Resolve the startup error, then use normal Start. No worker was spawned; no automatic retry.",
+              resumePrompt: `Start ${task.id} after resolving the retained pre-spawn rejection.`,
+              evidence: `Native pre-spawn rejection for ${rpcSessionId}: ${error.message}`,
+              traceSummary: `Startup for ${runId} rejected before spawn; exclusive claim can be released by its owner.`,
+            },
+          });
+          await writeKanbanAndTrace({
+            task,
+            existingKanbanContent: latestKanbanContent,
+            kanbanContent: failed.kanbanContent,
+            traceContent: failed.traceContent,
+          });
+          await facts.refreshWorkspace();
+        }
+        throw error;
+      }
       // Preserve the numeric session link before any prompt can be accepted. If a later
       // RPC result is uncertain, normal Resume must still recognize a live worker.
       const linkedStartup = JSON.parse(starting.kanbanContent) as KanbanMetadata;
@@ -395,6 +442,8 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       facts.error(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null);
     } catch (error) {
       const message = formatError(error, "start Kanban task run");
+      if (taskStartClaim && !launchAttempted)
+        await taskStartOperation(taskStartClaim, "finish", "skipped").catch(() => {});
       if (guidedReady)
         await taskReadyOperation(
           guidedReady.rpcSessionId,
@@ -411,7 +460,8 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       facts.error(message);
       throw message;
     } finally {
-      // Once RPC startup was attempted, an error is uncertain: never auto-release/retry.
+      // Only a matching native pre-spawn rejection can undo launchAttempted.
+      // Unknown/post-commit errors remain uncertain: never auto-release/retry.
       if (claimToken && !launchAttempted) await kanbanStartClaim(task.path, claimToken);
     }
   }

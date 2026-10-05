@@ -24,6 +24,7 @@ def main():
     parser.add_argument("--instance", required=True)
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--bridge-port", type=int, required=True)
+    parser.add_argument("--retention", action="store_true", help="also prove protected capacity rejection and owned-claim rollback using disposable legacy records")
     args = parser.parse_args()
     root = args.scratch.resolve()
     assert not root.exists(), "Use a fresh task-scratch child"
@@ -135,7 +136,35 @@ def main():
         for path, content in historical_bytes.items(): assert path.read_bytes() == content
         bridge("click-selector", '.kanban-card:has(.kanban-card-main[title*="T0001"]) .kanban-card-actions button:last-child')
         bridge("wait-for-selector", '.kanban-start-dialog button[type="submit"]:not(:disabled)', "10000")
+        if args.retention:
+            # Only this marked disposable HOME. Unknown legacy entries MUST be protected;
+            # no timestamps, old outcomes or fixture files manufacture native consent.
+            store = run / "home/Library/Application Support/com.pivan.app/task-start-channels"
+            assert store.resolve().is_relative_to(root) and not store.is_symlink()
+            store.mkdir(parents=True, exist_ok=True)
+            legacy = []
+            for index in range(256):
+                path = store / f"session-legacy-fixture-{index:03d}"
+                path.mkdir()
+                (path / "legacy-fixture.json").write_text('{"disposable":true}\n')
+                legacy.append(path)
         bridge("click-selector", '.kanban-start-dialog button[type="submit"]')
+        if args.retention:
+            wait(lambda: state().get("scheduler", {}).get("runState") == "failed", "truthful definite-pre-spawn rejection")
+            bridge("wait-for-text", "Task-start capacity blocked", "10000", ".kanban-transition-error")
+            bridge("wait-for-selector", '.kanban-start-dialog button[type="submit"]:not(:disabled)', "10000")
+            assert "Startup rejected before spawn" in state()["scheduler"]["lastOutcome"]
+            assert not (root / "workers.jsonl").exists(), "definite failure spawned a worker"
+            claims = workspace / ".pivan/kanban-start-claims"
+            assert not list(claims.iterdir()), "definite failure kept its exclusive claim"
+            assert all((path / "legacy-fixture.json").read_text() == '{"disposable":true}\n' for path in legacy)
+            bridge("capture-self", str(screenshots / "00-protected-capacity-start-rejected.png"))
+            # Reviewed reversible archival of our own inert fixture records, not operator data.
+            reviewed = root / "reviewed-legacy-archive"
+            reviewed.mkdir()
+            for path in legacy: path.rename(reviewed / path.name)
+            (reviewed / "manifest.json").write_text(json.dumps({"fixture": True, "count": len(legacy), "workerEverStarted": False}) + "\n")
+            bridge("click-selector", '.kanban-start-dialog button[type="submit"]')
         wait(lambda: (root / "first-start").exists(), "source worker declared QA")
         assert state()["schemaVersion"] == 1 and state()["currentLane"] == "QA"
         bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
@@ -170,7 +199,7 @@ def main():
         assert Path(provenance["cli"]).resolve() == REPO / "tools/pivan-harness/cli.py"
         workers = [json.loads(line) for line in (root / "workers.jsonl").read_text().splitlines()]
         assert len(workers) == 2 and workers[0]["session"] == workers[1]["session"]
-        (root / "result.json").write_text(json.dumps({"result": "passed", "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")], "currentRecordBytesPreserved": True, "historicalFilesPreserved": len(historical_bytes)}, indent=2) + "\n")
+        (root / "result.json").write_text(json.dumps({"result": "passed", "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")], "currentRecordBytesPreserved": True, "historicalFilesPreserved": len(historical_bytes), "retentionRejectionAndRecovery": args.retention}, indent=2) + "\n")
         print(f"PASS: isolated Start, QA, exact-file Resume, source finalizer; inspect {screenshots}")
     except Exception:
         for diagnostic in (("get-state",), ("capture-self", str(screenshots / "failure.png"))):

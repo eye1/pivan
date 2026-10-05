@@ -208,12 +208,14 @@ fn native_start_commands_release_registry_before_channel_work_and_pin_wire_shape
         f.target.to_str().unwrap(),
         "next",
         "/fixture/next.jsonl",
-        || {
+        |origin| {
             assert!(channel.try_lock().is_err());
             assert!(state.0.try_lock().is_ok());
             let value: JsonValue = serde_json::from_slice(&fs::read(&outcome).unwrap()).unwrap();
             assert_eq!(value["status"], "launching");
-            let mut child = Fixture::cat().spawn().unwrap();
+            let mut command = Fixture::cat();
+            origin.inherit(&mut command);
+            let mut child = command.spawn().unwrap();
             stop_child(&mut child);
             Ok(())
         },
