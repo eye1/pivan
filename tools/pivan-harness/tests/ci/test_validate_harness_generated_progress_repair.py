@@ -211,7 +211,10 @@ def prepare_workspace(tmp_path: Path) -> Path:
 @pytest.mark.parametrize("noise", [False, True])
 @pytest.mark.parametrize("scoped", [False, True])
 @pytest.mark.parametrize("case", ["valid", "nonterminal", "unknown", "lock", "missing-journal"])
-def test_aggregate_historical_integrity_is_read_only(tmp_path, noise, scoped, case):
+def test_aggregate_historical_integrity_is_read_only(tmp_path, monkeypatch, noise, scoped, case):
+    # Snapshot the entire fixture without incidental interpreter cache writes,
+    # matching local CI even when this module runs directly on a hosted runner.
+    monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")
     ws = prepare_workspace(tmp_path)
     other = ws / "epics/E9998-other-epic"
     write_index(other, [f"| T0001 | [other](T0001-other/checklist.md) | {bar(10)} | {YELLOW} In progress |"])
