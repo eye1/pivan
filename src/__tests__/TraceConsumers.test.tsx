@@ -24,8 +24,6 @@ const consumers = {
   editor: (content: string) => (
     <MarkdownPreviewPane
       tab={makeTaskArtifactTab({ path: "/ws/epics/E0005/T1156/trace.md", content })}
-      isWhatsLeftExpanded={false}
-      onToggleWhatsLeft={vi.fn()}
       onOpenMarkdownLink={vi.fn()}
     />
   ),

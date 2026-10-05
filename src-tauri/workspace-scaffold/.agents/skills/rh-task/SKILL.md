@@ -70,11 +70,11 @@ Minimum sync expectation:
 
 - `trace.md` — concise deltas: outcome/decision, current state, validation, next step.
 - `friction.md` — retrospective friction/learning findings only, created/updated when Step 0 finds something to record.
-- `checklist.md` — current `## 👉 What's left`, phase rows, status, blockers and outputs. Progress derives from status and eligible phase leaves; never maintain percentage metadata or bars. `[-]` cancels that item only, with independently eligible children. Historical narrative belongs in `trace.md`.
+- `checklist.md` — current phase work, status, blockers, outputs and Notes next action. Legacy What's left sections are inert; do not create or synchronize them. Progress derives from status and eligible phase leaves; never maintain percentage metadata or bars. `[-]` cancels that item only, with independently eligible children. Historical narrative belongs in `trace.md`.
 - `tech-spec.md` — for applicable implementation tasks, update before phase completion or handoff when repository evidence materially changes the technical contract; minor local adaptations can wait for the next normal task-state update.
 - `plan.md` — update only when the intended approach or scope materially changes.
 
-After completing a named phase, mark all matching phase checklist items `[x]`, then run `pivan-harness checklist verify <path>`. Do not proceed with unchecked items from a completed phase.
+After completing a named phase, mark its completed body items `[x]`, then run `pivan-harness checklist verify <path>`. Do not proceed with unchecked items from a completed phase.
 
 Run the task-state sweep at natural breakpoints: before switching tasks, before ending a session, after significant plan/scope decisions, and as the first step of task close. Read `task-state.md` when executing the sweep.
 

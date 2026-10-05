@@ -965,8 +965,11 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         evidence_text,
         checklist_text,
     )
-    whats_left_text = extract_section(checklist_text, r"^##\s+👉?\s*What'?s?\s+left")
-    active_requirement_text = f"{scheduler_text}\n{whats_left_text}"
+    # Requirements belong to execution work and scheduler state, not retired
+    # summaries or historical Notes. Independent gate/failure matching below
+    # deliberately retains the full checklist text.
+    phase_text = extract_section(checklist_text, r"^##\s+Phases?\b")
+    active_requirement_text = f"{scheduler_text}\n{phase_text}"
     override_state_text = f"{evidence_text}\n{checklist_text}"
     local_override_evidence_sufficient = local_ci_sufficient_close_evidence(
         kanban_obj,

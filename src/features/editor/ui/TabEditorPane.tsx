@@ -80,7 +80,6 @@ export function TabEditorPane({
 
   // Local content — managed by Monaco in uncontrolled mode.
   // The autosave reads from mountedEditor.getValue() directly.
-  const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
 
   // Stable onMount — captures the active singleton editor instance.
   const [mountedEditor, setMountedEditor] = useState<MonacoEditor | null>(null);
@@ -420,10 +419,6 @@ export function TabEditorPane({
     [dispatch, tab.kind, tab.path],
   );
 
-  const handleToggleWhatsLeft = useCallback(() => {
-    setIsWhatsLeftExpanded((current) => !current);
-  }, []);
-
   // Render markdown or plain-text editor
   if (tab.isMarkdown) {
     return (
@@ -446,8 +441,6 @@ export function TabEditorPane({
         {shouldRenderMarkdownPreviewPane(markdownMode) ? (
           <MarkdownPreviewPane
             tab={tab}
-            isWhatsLeftExpanded={isWhatsLeftExpanded}
-            onToggleWhatsLeft={handleToggleWhatsLeft}
             onOpenMarkdownLink={handleMarkdownLinkClick}
             scrollRef={markdownPreviewRef}
           />

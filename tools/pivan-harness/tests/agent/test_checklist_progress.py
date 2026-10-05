@@ -54,7 +54,9 @@ Test.
     assert not has_unchecked_phase_items(content)
     pending_child = content.replace('- [-] Removed', '- [-] Parent\n  - [ ] Child')
     assert has_unchecked_phase_items(pending_child)
-    assert any('R13' in item for item in load('rh-checklist')._verify_content(pending_child, tmp_path / 'checklist.md'))
+    # Schema no longer cross-checks the retired summary; close readiness still
+    # independently sees the pending child above.
+    assert load('rh-checklist')._verify_content(pending_child, tmp_path / 'checklist.md') == []
 
 
 def test_finalizer_changes_only_status_and_never_adds_progress(tmp_path):

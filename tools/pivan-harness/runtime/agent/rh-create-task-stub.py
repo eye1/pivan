@@ -511,7 +511,7 @@ Expand this stub into the full task plan before any execution starts.
 ## Required expansion
 
 1. Replace this stub notice with the durable task contract: goal/problem, desired outcome, scope/non-goals, acceptance criteria, analyzed context, constraints, risks, assumption resolutions, and high-level implementation strategy.
-2. Update `checklist.md` so `## 👉 What's left` and `## Phases` contain the current granular execution checklist; phase names may align with the plan, but checklist action items should not be repeated as plan steps.
+2. Update `checklist.md` so `## Phases` contains the current granular execution checklist; phase names may align with the plan, but checklist action items should not be repeated as plan steps.
 3. Preserve `**Created by:** {safe_creator}` and `**Created at:** {safe_created_at}` in the checklist metadata block.
 4. Set `**Task creation state:** finalized` in `checklist.md` only after the full plan/checklist/trace expansion is complete.
 5. Run `pivan-harness checklist verify {rel(task_state_dir / 'checklist.md')}`.
@@ -533,12 +533,6 @@ Expand this stub into the full task plan before any execution starts.
 **Created by:** {safe_creator}
 **Created at:** {safe_created_at}
 **Task creation state:** creating
-
-## 👉 What's left
-
-1. Expand this remote-published stub into a full task plan and checklist before execution.
-2. Set `**Task creation state:** finalized` after expansion succeeds.
-3. Run checklist verification and generated progress sync after expansion.
 
 ## Goal
 

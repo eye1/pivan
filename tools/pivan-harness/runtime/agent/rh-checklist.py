@@ -29,24 +29,11 @@ VALID_STATUSES = {
 }
 
 BLOCKED_BY_RE = re.compile(r"^Blocked by:\s+E\d{4}/T(?!0000)[0-9]{4}\s+[—–-]\s+.+")
-OPEN_PHASE_CONSISTENCY_STATUSES = {
-    "🟡 Not started",
-    "🟡 In progress",
-    "🔴 Blocked",
-    "🔵 Proposed",
-}
-PHASE_REF_RE = re.compile(r"^[-*]\s+\[x\]\s+Phase\s+(\S+)", re.IGNORECASE)
-PHASE_HEADING_RE = re.compile(r"^###\s+Phase\s+(\S+)")
 
 
 def is_blocked_by_line(line: str) -> bool:
     """Return true for the documented structured blocker line."""
     return bool(BLOCKED_BY_RE.match(line))
-
-
-def normalize_phase_id(raw: str) -> str:
-    """Normalize the Phase token shared by What's left rows and headings."""
-    return raw.strip().rstrip(":：.;,")
 
 
 def is_valid_created_at(value: str) -> bool:
@@ -145,14 +132,7 @@ def _verify_content(content: str, path: Path) -> list[str]:
     status_val = status_line[len("## Status:"):].strip() if status_line else ""
     is_active = status_val in {"🟡 Not started", "🟡 In progress", "🔵 Proposed"}
 
-    # R6: What's left section exists (required only for active tasks)
-    wl_found = False
-    for line in lines:
-        if re.match(r'^##\s+👉?\s*What\'?s?\s+left', line):
-            wl_found = True
-            break
-    if not wl_found and is_active:
-        violations.append("R6: Missing \"## 👉 What's left\" section")
+    # R6/R8/R13 retired: legacy summaries impose no authoring obligations.
 
     # R7: Goal section exists (required only for active tasks)
     goal_found = False
@@ -163,28 +143,7 @@ def _verify_content(content: str, path: Path) -> list[str]:
     if not goal_found and is_active:
         violations.append("R7: Missing '## Goal' section")
 
-    # R8: Phases section exists (only if What's left has phase items; only for active)
-    phases_section = False
-    phases_in_whats_left = False
-    in_phases = False
-    in_wl = False
-    for line in lines:
-        if re.match(r'^##\s+👉?\s*What\'?s?\s+left', line):
-            in_wl = True
-            in_phases = False
-            continue
-        if in_wl and re.match(r'^##\s+', line):
-            in_wl = False
-        if in_wl and re.search(r'Phase\s+\d+', line):
-            phases_in_whats_left = True
-        if re.match(r'^##\s+Phases?\b', line):
-            phases_section = True
-            in_phases = True
-            continue
-        if in_phases and re.match(r'^##\s+', line):
-            in_phases = False
-    if phases_in_whats_left and not phases_section and is_active:
-        violations.append("R8: What's left references phases but no '## Phases' section found")
+    phases_section = any(re.match(r'^##\s+Phases?\b', line) for line in lines)
 
     # R9: Phase headings must match "### Phase N — Name" format
     if phases_section:
@@ -232,56 +191,6 @@ def _verify_content(content: str, path: Path) -> list[str]:
                         and not (is_blocked_by_line(stripped) and not phase_seen_checkbox)
                     ):
                         violations.append(f"R10: Non-checkbox line in phase body: '{stripped[:60]}'")
-
-    # R13: In open tasks, completed What's left phase rows must agree with
-    # matching phase-body checkboxes. Closed/cancelled history is intentionally
-    # excluded so old terminal task files do not retroactively fail validation.
-    if status_val in OPEN_PHASE_CONSISTENCY_STATUSES:
-        completed_phase_ids = []
-        in_wl = False
-        for line in lines:
-            if re.match(r'^##\s+👉?\s*What\'?s?\s+left', line):
-                in_wl = True
-                continue
-            if in_wl and re.match(r'^##\s+', line):
-                in_wl = False
-            if in_wl:
-                match = PHASE_REF_RE.match(line.strip())
-                if match:
-                    completed_phase_ids.append(normalize_phase_id(match.group(1)))
-
-        if completed_phase_ids:
-            phase_unchecked: dict[str, list[str]] = {}
-            in_phases = False
-            current_phase = None
-            for line in lines:
-                if re.match(r'^##\s+Phases?\b', line):
-                    in_phases = True
-                    current_phase = None
-                    continue
-                if in_phases and re.match(r'^##\s+', line):
-                    in_phases = False
-                    current_phase = None
-                if not in_phases:
-                    continue
-                heading_match = PHASE_HEADING_RE.match(line)
-                if heading_match:
-                    current_phase = normalize_phase_id(heading_match.group(1))
-                    phase_unchecked.setdefault(current_phase, [])
-                    continue
-                if current_phase and re.match(r'^\s*[-*+]\s+\[ \]', line):
-                    phase_unchecked.setdefault(current_phase, []).append(line.strip())
-
-            for phase_id in completed_phase_ids:
-                if phase_id not in phase_unchecked:
-                    violations.append(
-                        f"R13: Completed What's left phase has no matching phase heading: Phase {phase_id}"
-                    )
-                elif phase_unchecked[phase_id]:
-                    sample = phase_unchecked[phase_id][0][:60]
-                    violations.append(
-                        f"R13: Completed What's left phase still has unchecked items under Phase {phase_id}: '{sample}'"
-                    )
 
     # R11: Notes section must be last (if present)
     note_idx = None

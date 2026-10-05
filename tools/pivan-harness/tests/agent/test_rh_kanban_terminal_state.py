@@ -248,7 +248,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 self.assertEqual(mod.mask_benign_failure_words(phrase), phrase)
                 result = self.verify_task(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
                                           evidence="Local CI/build validation passed; Release notes: fragment added. " + phrase,
-                                          whats_left="- Required final smoke evidence.")
+                                          whats_left="Legacy summary.\n\n## Phases\n- [x] Required final smoke evidence.")
                 self.assertEqual(result.outcome, "failed")
 
     def test_scenario_label_mask_preserves_contradictions_and_field_boundaries(self):
@@ -272,7 +272,7 @@ class TestKanbanTerminalState(unittest.TestCase):
         self.assertEqual(result.outcome, "failed")
         result = self.verify_task(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
                                   evidence="Local CI/build validation passed; Release notes: fragment added.",
-                                  stop_reason=RECORDED_SCENARIO_SMOKE, whats_left="- Required final smoke evidence.")
+                                  stop_reason=RECORDED_SCENARIO_SMOKE, whats_left="Legacy summary.\n\n## Phases\n- [x] Required final smoke evidence.")
         self.assertEqual(result.outcome, "failed")  # Stop reason is not positive evidence.
 
     def test_compound_negation_detectors_and_whole_verifier(self):
@@ -424,7 +424,7 @@ class TestKanbanTerminalState(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertFalse(mod.contains_smoke_pass(text))
                 result = self.verify_task(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
-                                          evidence=text, whats_left="- Required final smoke evidence.")
+                                          evidence=text, whats_left="Legacy summary.\n\n## Phases\n- [x] Required final smoke evidence.")
                 self.assertEqual(result.outcome, "failed")
         for text in ["offline failure smoke passed", "healthy/failure smoke passed",
                      "Expected rejection smoke passed", "smoke not run; final smoke passed"]:
@@ -1489,10 +1489,29 @@ class TestKanbanTerminalState(unittest.TestCase):
             run_state="succeeded",
             evidence="PR #12 merged.",
             last_outcome="Task complete.",
-            whats_left="Required final canonical smoke before close.",
+            whats_left="Legacy summary.\n\n## Phases\n- [x] Required final canonical smoke before close.",
         )
         self.assertEqual(result.outcome, "failed")
         self.assertTrue(any("smoke" in f.message for f in result.findings))
+
+    def test_legacy_summary_smoke_requirement_is_inert_but_current_requirements_remain(self):
+        for section, expected in [("legacy", "close-eligible"), ("Phases", "failed"), ("Notes", "close-eligible")]:
+            with self.subTest(section=section), tempfile.TemporaryDirectory() as tmp:
+                task = make_task(Path(tmp), lane="Review/PR", substate="Done evidence pending", run_state="succeeded", evidence="PR #12 merged.", last_outcome="Delivery recorded.", whats_left="Required final canonical smoke before close.")
+                checklist = task / "checklist.md"
+                if section != "legacy":
+                    with checklist.open("a") as handle:
+                        handle.write(f"\n## {section}\n- [x] Required final canonical smoke before close.\n")
+                original = checklist.read_bytes()
+                result = mod.verify(task / "kanban.json", checklist)
+                self.assertEqual(result.outcome, expected)
+                self.assertEqual(checklist.read_bytes(), original)
+
+    def test_legacy_content_still_cannot_waive_saved_gates_or_real_failures(self):
+        for evidence, expected in [("Validation failed: tests.", "failed"), ("Final smoke failed: preview.", "failed"), ("Operator approval required before merge.", "needs-operator")]:
+            with self.subTest(evidence=evidence), tempfile.TemporaryDirectory() as tmp:
+                task = make_task(Path(tmp), lane="Review/PR", substate="Done evidence pending", run_state="succeeded", evidence=evidence, whats_left="- [x] Everything completed; no further gates.")
+                self.assertEqual(mod.verify(task / "kanban.json", task / "checklist.md").outcome, expected)
 
     def test_operator_gate_not_reflected_needs_operator(self):
         result = self.verify_task(
@@ -1546,7 +1565,7 @@ class TestKanbanTerminalState(unittest.TestCase):
                 run_state="succeeded",
                 evidence="PR #12 merged.",
                 last_outcome="Task complete.",
-                whats_left="Required final canonical smoke before close.",
+                whats_left="Legacy summary.\n\n## Phases\n- [x] Required final canonical smoke before close.",
             )
             code, stdout, stderr = self.run_main([str(v1), "--report-only"])
         self.assertEqual(code, 0)

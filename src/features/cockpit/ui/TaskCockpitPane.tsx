@@ -179,7 +179,6 @@ export function TaskCockpitPane() {
   const cockpitDiffSelection = useAppSelector(selectCockpitDiffSelection);
   const cockpitFollowLatest = useAppSelector(selectCockpitFollowLatest);
 
-  const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
   const [includeHarnessDiffFiles, setIncludeHarnessDiffFiles] = useState(false);
   const [dispatcherSaving, setDispatcherSaving] = useState(false);
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
@@ -376,8 +375,6 @@ export function TaskCockpitPane() {
             task={task}
             tab={checklistTab}
             content={checklistContent}
-            isWhatsLeftExpanded={isWhatsLeftExpanded}
-            onToggleWhatsLeft={() => setIsWhatsLeftExpanded((c) => !c)}
             onOpenMarkdownLink={handleMarkdownLinkClick}
           />
         );

@@ -47,7 +47,7 @@ Required shape:
 - `**Created by:** <git config user.name>`
 - No stored Progress metadata; percentage derives from status and eligible phase leaves.
 - `**Task creation state:** creating`
-- `## 👉 What's left` → `Awaiting operator approval (layer + cost) — see [plan](plan.md)`
+- `## Notes` → `Awaiting operator approval (layer + cost) — see [plan](plan.md)`; keep Notes last.
 - `## Goal` → 1–3 line summary
 - No `## Phases` yet; add phases only when execution starts
 

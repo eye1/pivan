@@ -16,7 +16,6 @@ export type ParsedChecklistSection = {
 export type ParsedChecklistDocument = {
   intro: string;
   sections: ParsedChecklistSection[];
-  whatsLeft: ParsedChecklistItem[];
   phases: ParsedChecklistItem[];
   outputs: ParsedChecklistItem[];
   narrativeSections: ParsedChecklistSection[];

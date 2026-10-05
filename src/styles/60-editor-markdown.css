@@ -270,49 +270,6 @@
   color: var(--text-main);
 }
 
-.checklist-resume-panel {
-  border-color: #4e5157;
-  background: linear-gradient(180deg, rgba(78, 81, 87, 0.22), rgba(38, 40, 44, 0.96));
-}
-
-.collapsible-resume-panel {
-  padding: 8px 10px;
-}
-
-.checklist-collapse-toggle {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  text-align: left;
-}
-
-.checklist-collapse-toggle-main,
-.checklist-collapse-toggle-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.checklist-collapse-toggle-main {
-  min-width: 0;
-}
-
-.checklist-collapse-toggle-meta {
-  flex: 0 0 auto;
-}
-
-.checklist-collapse-chevron {
-  color: var(--text-dim);
-  font-size: 12px;
-}
-
 .checklist-markdown-panel {
   background: #2a2c2f;
 }
