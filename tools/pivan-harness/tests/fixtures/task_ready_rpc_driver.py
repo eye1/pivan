@@ -33,6 +33,7 @@ def create_tickets(workspace, root, message):
     idea = message.split("Operator's rough idea:\n", 1)[-1].split("\n\n", 1)[0] if "Operator's rough idea:" in message else message
     env = {**os.environ, "PIVAN_HARNESS_RUNTIME_ROOT": str(REPO / "tools/pivan-harness/runtime")}
     epic = "E9998-other-epic" if "changed-epic" in idea else "E9999-test-epic"
+    created = []
     for _ in range(2 if "multi" in idea else 1):
         persist_fixture(workspace)
         command = [sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-create-task-stub.py"), f"epics/{epic}", "ready-smoke", "--title", "Ready smoke", "--json"]
@@ -59,6 +60,18 @@ def create_tickets(workspace, root, message):
                 if time.monotonic() > deadline:
                     raise RuntimeError("manual race fixture release deadline exceeded")
                 time.sleep(0.1)
+        # Wait for actual receipt assignment/cost persistence before the next clean publish.
+        # Native acknowledgment follows the frontend's awaited assignment effects.
+        deadline = time.monotonic() + 30
+        acknowledged = channel / "acknowledged"
+        while not acknowledged.exists() or int(acknowledged.read_text()) < receipt["sequence"]:
+            if time.monotonic() > deadline:
+                raise RuntimeError("native publication acknowledgment deadline exceeded")
+            time.sleep(0.1)
+        created.append(task)
+    # Publish/finalize the batch before workers can mutate shared generated state.
+    # Keep the actual publisher's clean-path guard intact; do not retry publication.
+    for task in created:
         if enabled:
             command = [sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-task-ready.py"), str(task)]
             result = subprocess.run(command, cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
