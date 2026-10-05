@@ -10,6 +10,8 @@ Read the execution packet: `checklist.md` and applicable `tech-spec.md`, plus re
 
 Documentation owns intent, rationale, invariants and forbidden alternatives. Current source/tests own exact fields, signatures and implemented control flow, not permission to override policy. Investigate disagreements; do not silently choose whichever is shorter.
 
+For the division between adaptive session reasoning and stable harness mechanics, see the [LLM–harness responsibility balance](components-overview.md#llmharness-responsibility-balance). It explains ownership and collaboration, not additional execution authority.
+
 ## Guardrails before action
 
 - Use a task feature worktree and PR; keep primary checkouts on `main`. Never directly push protected/base branches. Start with `pivan-harness task-source-setup <task-path>`; select `--repo` when ambiguous and quote injected source/task paths.
