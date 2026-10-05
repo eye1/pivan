@@ -36,6 +36,31 @@ describe("RemoteCiIndicator", () => {
         lastError: null,
       },
     ],
+    [
+      "unavailable",
+      {
+        snapshot: snapshot({ state: "unavailable", unavailable: 68 }),
+        inFlight: false,
+        lastError: null,
+      },
+    ],
+    [
+      "reported active/unavailable",
+      {
+        snapshot: snapshot({ state: "unavailable", active: 1, unavailable: 68 }),
+        inFlight: true,
+        lastError: null,
+      },
+    ],
+    [
+      "unavailable/merge-pending",
+      {
+        snapshot: snapshot({ state: "unavailable", mergePending: 1, unavailable: 68 }),
+        inFlight: false,
+        lastError: null,
+      },
+    ],
+    ["in-flight unknown", { snapshot: null, inFlight: true, lastError: null }],
     ["unknown", { snapshot: null, inFlight: false, lastError: null }],
   ] as const)("renders nothing for routine remote CI %s state", (_label, props) => {
     render(<RemoteCiIndicator {...props} />);
@@ -85,7 +110,7 @@ describe("RemoteCiIndicator", () => {
     expect(indicator).toHaveClass("workspace-ci-indicator--danger");
   });
 
-  it("preserves failed, unavailable, and explicit error tone classes", () => {
+  it("hides unavailable state on recovery but shows explicit errors without a warning class", () => {
     const { rerender } = render(
       <RemoteCiIndicator
         snapshot={snapshot({ state: "failed", failed: 1 })}
@@ -104,18 +129,43 @@ describe("RemoteCiIndicator", () => {
       />,
     );
 
-    expect(screen.getByRole("status")).toHaveClass("workspace-ci-indicator--warning");
+    expect(screen.queryByRole("status")).toBeNull();
 
     rerender(
-      <RemoteCiIndicator snapshot={snapshot()} inFlight={false} lastError="gh unavailable" />,
+      <RemoteCiIndicator
+        snapshot={snapshot({ unavailable: 68 })}
+        inFlight={false}
+        lastError="gh unavailable"
+      />,
     );
 
     const errorIndicator = screen.getByRole("status");
-    expect(errorIndicator).toHaveClass("workspace-ci-indicator--warning");
-    expect(errorIndicator).toHaveTextContent("☁ CI —");
+    expect(errorIndicator).toHaveClass("workspace-ci-indicator--danger");
+    expect(errorIndicator).not.toHaveClass("workspace-ci-indicator--warning");
+    expect(errorIndicator).toHaveTextContent("☁ CI !");
     fireEvent.mouseEnter(errorIndicator);
     const errorDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(errorDetails?.textContent).toContain("Error: gh unavailable");
     expect(errorIndicator.getAttribute("aria-label")).toContain("Error: gh unavailable");
   });
+
+  it.each([snapshot({ unavailable: 68, error: "snapshot failed" }), null])(
+    "renders explicit errors with stale or absent snapshots",
+    (value) => {
+      render(
+        <RemoteCiIndicator
+          snapshot={value}
+          inFlight={false}
+          lastError={value ? null : "listener failed"}
+        />,
+      );
+      const indicator = screen.getByRole("status");
+      expect(indicator).toHaveTextContent("☁ CI !");
+      expect(indicator).toHaveClass("workspace-ci-indicator--danger");
+      expect(indicator).not.toHaveClass("workspace-ci-indicator--warning");
+      expect(indicator.getAttribute("aria-label")).toContain(
+        value ? "snapshot failed" : "listener failed",
+      );
+    },
+  );
 });

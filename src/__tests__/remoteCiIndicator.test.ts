@@ -35,6 +35,30 @@ describe("describeRemoteCiIndicator", () => {
         lastError: null,
       },
     ],
+    [
+      "unavailable only",
+      {
+        snapshot: snapshot({ unavailable: 68, state: "unavailable" }),
+        inFlight: false,
+        lastError: null,
+      },
+    ],
+    [
+      "reported active/unavailable",
+      {
+        snapshot: snapshot({ active: 1, unavailable: 68, state: "unavailable" }),
+        inFlight: true,
+        lastError: null,
+      },
+    ],
+    [
+      "unavailable/merge-pending",
+      {
+        snapshot: snapshot({ unavailable: 68, mergePending: 1, state: "unavailable" }),
+        inFlight: false,
+        lastError: null,
+      },
+    ],
     ["in-flight unknown", { snapshot: null, inFlight: true, lastError: null }],
     ["unknown", { snapshot: null, inFlight: false, lastError: null }],
   ] as const)("hides routine remote CI %s state", (_label, input) => {
@@ -66,9 +90,9 @@ describe("describeRemoteCiIndicator", () => {
     ).toBe("☁ CI ?");
   });
 
-  it("renders failed and unavailable problem labels without the visible word Remote", () => {
+  it("shows failed checks but retains unavailable evidence only in the hidden projection", () => {
     const failed = describeRemoteCiIndicator({
-      snapshot: snapshot({ failed: 2, state: "failed" }),
+      snapshot: snapshot({ failed: 2, unavailable: 68, state: "failed" }),
       inFlight: false,
       lastError: null,
     });
@@ -83,32 +107,61 @@ describe("describeRemoteCiIndicator", () => {
     expect(failed.label).not.toContain("Remote");
     expect(failed.tone).toBe("danger");
     expect(failed.ariaLabel).toContain("Remote CI hygiene");
-    expect(unavailable.visible).toBe(true);
+    expect(unavailable.visible).toBe(false);
     expect(unavailable.label).toBe("☁ CI — 1");
-    expect(unavailable.tone).toBe("warning");
+    expect(unavailable.tone).toBe("unknown");
   });
 
-  it("shows explicit monitor errors as warning/unavailable instead of success", () => {
+  it("shows explicit monitor errors as danger even with unavailable evidence", () => {
     const lastError = describeRemoteCiIndicator({
-      snapshot: snapshot(),
+      snapshot: snapshot({ unavailable: 68, error: "older snapshot error" }),
       inFlight: false,
       lastError: "gh auth unavailable",
     });
     const snapshotError = describeRemoteCiIndicator({
-      snapshot: snapshot({ error: "snapshot parse failed" }),
+      snapshot: snapshot({ unavailable: 68, error: "snapshot parse failed" }),
       inFlight: false,
       lastError: null,
     });
 
     expect(lastError.visible).toBe(true);
-    expect(lastError.label).toBe("☁ CI —");
-    expect(lastError.tone).toBe("warning");
+    expect(lastError.label).toBe("☁ CI !");
+    expect(lastError.tone).toBe("danger");
+    expect(lastError.tooltip).not.toContain("older snapshot error");
     expect(lastError.tooltip).toContain("Error: gh auth unavailable");
     expect(lastError.ariaLabel).toContain("Error: gh auth unavailable");
     expect(snapshotError.visible).toBe(true);
-    expect(snapshotError.label).toBe("☁ CI —");
-    expect(snapshotError.tone).toBe("warning");
+    expect(snapshotError.label).toBe("☁ CI !");
+    expect(snapshotError.tone).toBe("danger");
     expect(snapshotError.tooltip).toContain("Error: snapshot parse failed");
+  });
+
+  it("shows an explicit error without a snapshot", () => {
+    const view = describeRemoteCiIndicator({
+      snapshot: null,
+      inFlight: true,
+      lastError: "listener failed",
+    });
+    expect(view.visible).toBe(true);
+    expect(view.label).toBe("☁ CI !");
+    expect(view.tone).toBe("danger");
+    expect(view.ariaLabel).toContain("Error: listener failed");
+  });
+
+  it("does not mutate or relabel unavailable evidence as success", () => {
+    const input = snapshot({
+      unavailable: 68,
+      active: 1,
+      state: "unavailable",
+      summary: "1 active, 68 unavailable",
+    });
+    const before = structuredClone(input);
+    const view = describeRemoteCiIndicator({ snapshot: input, inFlight: false, lastError: null });
+    expect(view.visible).toBe(false);
+    expect(view.label).not.toContain("✓");
+    expect(view.summary).toBe(input.summary);
+    expect(view.tooltip).toContain(input.checkedAt);
+    expect(input).toEqual(before);
   });
 
   it("lists affected active, failed, and unavailable task references in the tooltip", () => {

@@ -48,6 +48,13 @@ dependency. Harness divergence remains the existing Git-owned indicator, not CI 
 - Local failure visibility retains the 60-second delay, recoverable-warning
   suppression and immediate hiding on recovery. Remote failure remains independent.
   Only explicit repair gestures navigate/open confirmation; snapshots never navigate.
+- Remote toolbar attention is errors-only: failed hosted checks show `☁ CI ! <count>`;
+  explicit listener/start/snapshot monitor errors show `☁ CI !` with danger styling
+  and the actual message in tooltip/accessibility details. Failed counts take label
+  priority; `lastError` retains precedence over snapshot error. Unavailable request
+  counts alone (including active/runner-merge-pending combinations) render no badge
+  or warning. Counts, bounded diagnostic details and native task evidence remain
+  unchanged; hidden unavailable observations do not imply success or waive CI gates.
 
 ## Remote failure notifications (T1041)
 
