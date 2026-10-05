@@ -59,7 +59,11 @@ export type KanbanRunCapabilities = {
       operation: "verify" | "begin" | "finish",
       outcome?: string,
     ): Promise<AdmissionResult>;
-    start(claim: TaskStartClaim, operation: "verify"): Promise<AdmissionResult>;
+    start(
+      claim: TaskStartClaim,
+      operation: "verify" | "finish",
+      outcome?: string,
+    ): Promise<AdmissionResult>;
   };
   sessions: KanbanSessionOperations & {
     buildPath(taskPath: string, runId: string, attempt: number): Promise<string>;
