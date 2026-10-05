@@ -137,7 +137,7 @@ class TestPortableDiagnostics(unittest.TestCase):
         # Exit 37 after a passing suite avoids unrelated platform-specific later stages.
         driver = self.bin / "python3.py"
         driver.write_text(fixtures.DRIVER + '''
-if name == "python3" and args[:2] == ["-m", "pytest"] and args[2:] != ["--version"]:
+if name == "python3" and args[:3] == ["-m", "pytest", "tools/pivan-harness/tests"]:
     args[2] = str(root / "test_slow.py")
     sys.exit(subprocess.call([sys.executable, *args]) or 37)
 ''')

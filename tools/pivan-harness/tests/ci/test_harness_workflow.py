@@ -63,7 +63,7 @@ def test_pivan_ci_owns_portable_harness_tests():
 
     assert "harness-tooling:" in text
     assert "Harness tooling (Linux)" in text
-    assert "python3 -m pytest tools/pivan-harness/tests" in text
+    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8" in text
     assert "find tools/pivan-harness/runtime" in text
     assert "scripts/ci/run-script-tests.sh" not in text
 
@@ -207,7 +207,8 @@ def test_local_full_ci_profile_matches_routine_push_ci_without_local_coverage():
         "npx knip --production",
         "python3 scripts/collect_release_note_fragments.py --check",
         "require_python_module pytest",
-        "run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q",
+        "require_pytest_xdist",
+        "run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q -n 8",
         "/bin/bash --version",
         "xargs -0 /bin/bash -n",
         "python3 tools/pivan-harness/cli.py --version",
@@ -275,8 +276,10 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
         assert final.index("run_rust_fast_checks") < final.index("run_rust_final_only_checks")
 
     harness_final = local.split("run_harness_final_checks() {", 1)[1].split("\n}", 1)[0]
-    assert "python3 -m pytest tools/pivan-harness/tests -q" in harness_final
-    assert "python3 -m pytest tools/pivan-harness/tests -q" in hosted.split("  harness-tooling:", 1)[1].split("  rust-checks:", 1)[0]
+    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8" in harness_final
+    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8" in hosted.split("  harness-tooling:", 1)[1].split("  rust-checks:", 1)[0]
+    nightly = (ROOT / ".github/workflows/nightly-macos-validation.yaml").read_text()
+    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8" in nightly
     # Prove real pytest discovery includes every portable wrapper safety case.
     collected = subprocess.run(
         [sys.executable, "-m", "pytest", "tools/pivan-harness/tests/test_task_worktree_wrapper.py", "--collect-only", "-q"],

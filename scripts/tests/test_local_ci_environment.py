@@ -104,6 +104,18 @@ class TestLocalCiEnvironment(unittest.TestCase):
                     self.assertFalse(any(c["name"] == "rustup" for c in self.commands()))
                     (self.root / "commands.jsonl").unlink()
 
+    def test_missing_or_broken_xdist_fails_actionably_before_expensive_work(self):
+        for scenario in ("missing-xdist", "broken-xdist"):
+            with self.subTest(scenario=scenario):
+                output = self.run_ci(profile="harness", scenario=scenario, success=False)
+                self.assertIn("Missing or unusable pytest-xdist plugin", output)
+                self.assertIn("portable harness tests require pytest -n 8", output)
+                self.assertIn("scripts/pivan-python-requirements.txt", output)
+                self.assert_no_heavy_work()
+                probes = [c for c in self.commands() if c["name"] == "python3" and c["args"][:2] == ["-m", "pytest"]]
+                self.assertEqual([c["args"][2:] for c in probes], [["--version"], ["--help"]])
+                (self.root / "commands.jsonl").unlink()
+
     def test_non_pytest_profiles_do_not_acquire_prerequisite(self):
         for profile in ("frontend", "rust", "harness", "full", "none", "exempt"):
             for tier in ("fast", "final"):
@@ -128,8 +140,12 @@ class TestLocalCiEnvironment(unittest.TestCase):
         self.assertNotIn("ambient-old-python", output)
         self.assertIn("genuine pytest fixture failure", output)
         probes = [c for c in self.commands() if c["args"][:2] == ["-m", "pytest"]]
-        self.assertEqual(len(probes), 2)
-        self.assertEqual(probes[0]["python"], probes[1]["python"])
+        self.assertEqual(len(probes), 3)
+        self.assertEqual([probe["args"][2:] for probe in probes], [
+            ["--version"], ["--help"],
+            ["tools/pivan-harness/tests", "-q", "-n", "8", "-o", "faulthandler_timeout=120"],
+        ])
+        self.assertTrue(all(probe["python"] == probes[0]["python"] for probe in probes))
         self.assertTrue(all(not c["routing"] for c in self.commands()))
 
     def test_managed_adapter_does_not_reenter_test_owned_bash_env(self):
@@ -178,7 +194,7 @@ if args == ["scripts/collect_release_note_fragments.py", "--check"]:
         commands = self.commands()
         probes = [c for c in commands if c["args"][:2] == ["-m", "pytest"]]
         self.assertEqual([c["args"][2:] for c in probes],
-                         [["--version"], ["tools/pivan-harness/tests", "-q", "-o", "faulthandler_timeout=120"]])
+                         [["--version"], ["--help"], ["tools/pivan-harness/tests", "-q", "-n", "8", "-o", "faulthandler_timeout=120"]])
         self.assertEqual(probes[0]["python"], probes[1]["python"])
         for command in commands:
             self.assertFalse(set(ROUTING_KEYS) & set(command["routing"]))
