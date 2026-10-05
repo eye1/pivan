@@ -1,6 +1,7 @@
 {
   "entry": [
     "src/main.tsx!",
+    "scripts/smoke-bundled-harness-skills.mjs!",
     "src-tauri/src/pi_auth_ops/helper.js!",
     "src-tauri/test-fixtures/auth-model-runtime.js!"
   ],

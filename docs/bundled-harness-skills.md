@@ -72,7 +72,7 @@ operator approval; independent skills need no registry entry.
 After `npm run bundled-pi:prepare`, run:
 
 ```bash
-node scripts/smoke-bundled-harness-skills.mjs /absolute/task-scratch/fresh-resource-fixture
+npm run smoke:bundled-skills -- /absolute/task-scratch/fresh-resource-fixture
 ```
 
 The pinned native loader fixture checks all eight actual asset paths/bytes against
