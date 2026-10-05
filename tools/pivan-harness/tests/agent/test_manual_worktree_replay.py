@@ -10,6 +10,7 @@ from test_task_retention_worktrees import resources  # noqa: F401
 import source_worktree_lifecycle as lifecycle
 import task_retention_worktrees as worktrees
 import task_worktree_owner as ownership
+import task_manual_settlement as manual_settlement
 from task_resource_fence import admission
 
 REAL_USE = lifecycle.target_use
@@ -19,6 +20,7 @@ REAL_USE = lifecycle.target_use
 def isolate(monkeypatch):
     monkeypatch.setattr(lifecycle, 'retention', retention)
     monkeypatch.setattr(lifecycle, 'target_use', lambda *_: None)
+    monkeypatch.setattr(manual_settlement, 'current_use', lambda *_: None)
     # Historical proof uses the same real provenance reader as the fixture.
     monkeypatch.setitem(__import__('sys').modules, 'task_retention', retention)
 
