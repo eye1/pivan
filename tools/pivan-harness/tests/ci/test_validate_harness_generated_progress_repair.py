@@ -150,6 +150,7 @@ def write_workspace(ws: Path) -> None:
         "rh-validate-harness.py",
         "rh-checklist.py",
         "rh-kanban-json-validate.py",
+        "historical_kanban.py",
     ]:
         shutil.copy2(HARNESS_ROOT / "runtime" / "agent" / name, ws / "scripts" / "agent" / name)
 
@@ -205,6 +206,61 @@ def prepare_workspace(tmp_path: Path) -> Path:
     )
     init_git(ws)
     return ws
+
+
+@pytest.mark.parametrize("noise", [False, True])
+@pytest.mark.parametrize("scoped", [False, True])
+@pytest.mark.parametrize("case", ["valid", "nonterminal", "unknown", "lock", "missing-journal"])
+def test_aggregate_historical_integrity_is_read_only(tmp_path, noise, scoped, case):
+    ws = prepare_workspace(tmp_path)
+    other = ws / "epics/E9998-other-epic"
+    write_index(other, [f"| T0001 | [other](T0001-other/checklist.md) | {bar(10)} | {YELLOW} In progress |"])
+    epic = ws / "epics/E9999-test-epic"
+    live = epic / "T0001-one"
+    write_kanban(live)
+    live_value = json.loads((live / "kanban.json").read_text())
+    live_value["remoteCi"] = {"activeRequests": [], "runHistory": [{
+        "runId": 1, "attempt": 1, "runUrl": None,
+        "repository": {"label": "pivan", "owner": "example", "name": "pivan"},
+        "workflow": {"name": "CI", "path": None, "id": None}, "branch": "feature", "headSha": "b" * 40,
+        "status": "completed", "conclusion": "success", "observedAt": "2026-07-16T13:45:00Z",
+        "requestIds": ["request"], "epicId": "E9999", "taskId": "T0001", "checks": [],
+        "coverage": {"version": 1, "requiredSha": "b" * 40, "createdAt": "2026-07-16T13:45:00Z", "requiredChecks": ["Tests"]},
+    }]}
+    (live / "kanban.json").write_text(json.dumps(live_value, indent=2) + "\n")
+    rows = []
+    for version in (2, 3):
+        task_name = f"T000{version}-history"
+        write_checklist(epic, task_name, epic.name, "✅ Done", bar(100))
+        task = epic / task_name
+        write_kanban(task, lane="Done", run_state="running", substate="Complete")
+        path = task / "kanban.json"
+        value = json.loads(path.read_text())
+        value["schemaVersion"] = version
+        value["localValidation"] = {"version": version - 1, "legacyFailure": None, "requirements": [], "observations": []}
+        if version == 3:
+            value["phaseDeclaredAt"] = "2026-07-16T13:45:00Z"
+        if version == 2:
+            if case == "nonterminal":
+                (task / "checklist.md").write_text((task / "checklist.md").read_text().replace("✅ Done", "🟡 In progress"))
+            elif case == "unknown": value["unknown"] = True
+            elif case == "lock": (task / ".lock").write_text('{}')
+            elif case == "missing-journal": del value["localValidation"]
+        path.write_text(json.dumps(value, indent=2) + "\n")
+        (task / "receipt.json").write_text('{"retained":true}\n')
+        rows.append(f"| T000{version} | [history](T000{version}-history/checklist.md) | {bar(100)} | ✅ Done |")
+    write_index(epic, [f"| T0001 | [one](T0001-one/checklist.md) | {bar(10)} | {YELLOW} In progress |", *rows])
+    before = {str(p.relative_to(ws)): p.read_bytes() for p in ws.rglob("*") if p.is_file() and ".git" not in p.parts}
+    args = ["bash", "scripts/ci/validate-harness.sh"]
+    if noise: args.append("--local-check-noise-policy")
+    if scoped: args.extend(["--scope", "E9999-test-epic"])
+    result = run(args, cwd=ws)
+    assert (result.returncode == 0) == (case == "valid"), result.stdout + result.stderr
+    if case == "valid":
+        assert "read-only historical integrity" in result.stdout
+        assert "failures: 0" in result.stdout
+    after = {str(p.relative_to(ws)): p.read_bytes() for p in ws.rglob("*") if p.is_file() and ".git" not in p.parts}
+    assert after == before
 
 
 def test_clean_validation_is_noop(tmp_path):
