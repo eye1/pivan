@@ -14,6 +14,8 @@ At session start or resume, explicitly read `.agents/skills/rh-task/SKILL.md` an
 
 Before coding/refactoring, explicitly read `.agents/skills/clean-code/SKILL.md`. Before designing/creating a new epic, explicitly read both that skill and `.agents/skills/delivery-engineering/SKILL.md` so responsibility/workstream boundaries reflect design and safe delivery. Use the read tool. Docs-only, research-only and bounded mechanical work is exempt unless it grows into implementation; ordinary task creation in an existing epic does not trigger new-epic reads.
 
+For validation selection, heavier tests/process or parallel-worktree CI contention, read `.agents/skills/delivery-engineering/SKILL.md`: CI is a development bottleneck; synchronization requires impact review, not automatic full reruns. Explicit task/repo validation and safety gates still bind.
+
 ### Additive scaffold skill plugins
 
 Whenever loading a scaffold skill, read `.agents/skills/plugins.json` if present. In registry order, read each enabled schema-v1 plugin `SKILL.md` whose `extends` contains that skill name before acting. Plugins add local guidance; the scaffold skill wins conflicts unless the operator invokes the override protocol below. Independent skills need no registry entry.

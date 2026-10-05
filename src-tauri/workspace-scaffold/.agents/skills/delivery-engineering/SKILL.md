@@ -11,7 +11,7 @@ description: >
 
 Optimize the whole path from an idea to safe, observable, reversible value—not one team's utilization or one pipeline stage. Safety, correctness, compatibility, explicit task/repository policy, and meaningful failed guardrails outrank delivery speed.
 
-This guide is influenced by the flow, feedback, and continual-learning framing in *The DevOps Handbook* by Gene Kim, Jez Humble, Patrick Debois, and John Willis. Apply that framing contextually rather than copying a fixed process.
+This guide is influenced by the flow, feedback, and continual-learning framing in _The DevOps Handbook_ by Gene Kim, Jez Humble, Patrick Debois, and John Willis. Apply that framing contextually rather than copying a fixed process.
 
 ## Improve flow and finish work
 
@@ -26,6 +26,15 @@ This guide is influenced by the flow, feedback, and continual-learning framing i
 - Treat meaningful failures as stop-the-line signals. Diagnose and repair broken shared paths instead of normalizing retries, passing defects downstream, or bypassing guardrails.
 - Make failures actionable: preserve bounded context, identify the failing stage and owner, and keep secrets out of logs.
 - Test observable behavior at the cheapest suitable level. Fast feedback should complement, not replace, the stronger integration and operational evidence required by the change.
+
+## Treat CI capacity as a development bottleneck
+
+Local and hosted CI can bottleneck delivery: heavy suites, build contention, remote queues and added process multiply across frequent runs and parallel worktrees. Consider marginal runtime × frequency × concurrent tasks alongside regression value. Prefer a focused unit/contract fixture over redundant heavy integration enrollment when it proves the same behavior; retain valuable coverage. No universal timing budget, mandatory benchmark ritual or test cuts.
+
+- Choose sufficient final validation for the whole branch and incoming main changes, adjacent consumers, local dirty inputs and environment—not just the latest commit or a diagnostic pass. A justified local subset plus actual source-relevant hosted coverage can suffice; explicit full-profile, local-only/platform/build/artifact and smoke requirements still bind.
+- Synchronization triggers impact review, not an automatic full rerun. Retain evidence only for demonstrably unchanged relevant inputs; refresh affected checks and current smoke. Shared source/tests/config/dependencies or uncertain impact require broader coverage. Never claim an old SHA passed a new head or assume another session's result proves this branch; keep mutable build/test state isolated per worktree.
+- Explain selection briefly in ordinary trace/PR evidence: tested source, selected checks, retained-input basis, actual hosted job scope/results and residual risk. Pending/skipped/unavailable hosted coverage is not a pass when it replaces required local coverage. Missing capacity/provenance needs sufficient local alternatives or truthful pending/blocker routing; Linux cannot prove macOS behavior.
+- Speed never authorizes failed-test skipping/quarantine, weakened assertions, blind retries, protection bypass or removal of HITL/release/close gates. Existing commands keep their semantics; an arbitrary focused success is not sufficient final evidence.
 
 ## Integrate continuously and grow pipeline confidence
 

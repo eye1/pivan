@@ -95,7 +95,7 @@ Use current PR JSON whenever available; it is scratch, never a root task artifac
 | `needs-operator`, `failed`, `blocked` | Reflect the exact gate/evidence in `kanban.json`                                                |
 | `safe-to-continue`                    | Continue unfinished work                                                                        |
 
-A merged PR with local validation/smoke/release-note evidence and registered task-linked hosted checks must not need an operator solely for pending hosted CI. Failed checks, unregistered pending evidence, explicit hosted/HITL gates, protection refusals and open PRs remain gates.
+A merged PR with sufficient local validation/smoke/release-note evidence independent of hosted results and registered task-linked hosted checks must not need an operator solely for pending hosted CI. If the justified validation plan relies on hosted coverage instead of required local checks, that coverage must actually pass; pending/skipped/unavailable is not green. Use existing runner-owned pending/blocker routing, not polling or bypass. Failed checks, unregistered pending evidence, explicit hosted/HITL gates, protection refusals and open PRs remain gates.
 
 **Narrow hosted-failure exception:** a merged PR with failed hosted CI may close only when task state records explicit operator approval to ignore/override **that hosted CI**, passed local validation/build, passed smoke (or justified N/A with stronger evidence), and release-note decision. It never waives failed local validation/smoke, open PRs, admin/protection bypasses, protected direct pushes, deploy/release gates or non-hosted guardrails.
 

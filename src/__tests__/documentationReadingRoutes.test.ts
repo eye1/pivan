@@ -31,7 +31,8 @@ describe("task-specific documentation routes", () => {
   });
 
   it("keeps narrow delivery reads separate from infrastructure and release procedures", () => {
-    expect(overview).toContain("Validation intro only");
+    expect(overview).toContain("Validation and adaptive examples");
+    expect(overview).toContain("#adaptive-validation-and-parallel-worktrees");
     expect(overview).toContain("stop before CI infrastructure reference");
     expect(overview).toContain("Close-time checklist");
     expect(overview).toContain("complete** [release runbook]");
@@ -57,7 +58,9 @@ describe("task-specific documentation routes", () => {
     const workflow = readFileSync("docs/agent-task-workflow.md", "utf8");
     const intro = workflow.split("## Validation\n")[1].split("### CI infrastructure reference")[0];
     expect(intro).toContain("npm run ci:local-full");
-    expect(intro).toContain("partial/focused evidence is not a final pass");
+    expect(intro).toContain("partial/focused evidence is not a final pass of that profile");
+    expect(intro).toContain("Synchronization alone is not a reason for a full rerun");
+    expect(intro).toContain("Explicit full-profile and local-only/platform/build/artifact");
     expect(intro).toContain("#isolated-focused-checks-and-failure-recovery");
   });
 });
