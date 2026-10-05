@@ -12,94 +12,92 @@ interface CockpitArtifacts {
 }
 
 export interface ArtifactReadCapabilities {
-  session: (sessionId: number) => { taskPath: string | null; artifacts: CockpitArtifacts } | null;
+  session: (sessionId: number) => {
+    taskPath: string | null;
+    rpcSessionId: string | null;
+    registered: boolean;
+    artifacts: CockpitArtifacts;
+  } | null;
   resolveTaskPath: (taskPath: string) => string | null;
   readFile: (path: string) => Promise<string>;
   publish: (sessionId: number, artifacts: CockpitArtifacts) => void;
 }
 
 const artifactNames = ["checklist", "trace", "friction", "plan", "techSpec"] as const;
+type ArtifactName = (typeof artifactNames)[number];
 
-/** One owner for read ordering. Separate load/refresh generations intentionally
- * preserve existing semantics; this is publication rejection, not IO cancellation. */
+/** Load and refresh share per-artifact publication ordering, not IO cancellation.
+ * Disjoint reads may finish independently; neither restores a captured snapshot. */
 export function createCockpitArtifactReads() {
-  const loads = new Map<number, number>();
-  const refreshes = new Map<number, number>();
-  return {
-    async load(sessionId: number, ports: ArtifactReadCapabilities): Promise<void> {
-      const generation = (loads.get(sessionId) ?? 0) + 1;
-      loads.set(sessionId, generation);
-      const taskPath = ports.session(sessionId)?.taskPath;
+  const pending = new Map<number, Partial<Record<ArtifactName, symbol>>>();
+
+  async function read(
+    sessionId: number,
+    filePaths: string[] | null,
+    ports: ArtifactReadCapabilities,
+  ): Promise<void> {
+    const session = ports.session(sessionId);
+    if (!session) return;
+    const loading = filePaths === null;
+    const paths = { ...session.artifacts };
+    if (loading) {
+      const taskPath = session.taskPath && ports.resolveTaskPath(session.taskPath);
       if (!taskPath) return;
-      const path = ports.resolveTaskPath(taskPath);
-      if (!path) return;
-      const root = path.endsWith("/") ? path : `${path}/`;
-      const checklistPath = `${root}checklist.md`;
-      const tracePath = `${root}trace.md`;
-      const frictionPath = `${root}friction.md`;
-      const planPath = `${root}plan.md`;
-      const techSpecPath = `${root}tech-spec.md`;
-      const [checklistContent, traceContent, frictionContent, planContent, techSpecContent] =
-        await Promise.all([
-          ports.readFile(checklistPath).catch(() => ""),
-          ports.readFile(tracePath).catch(() => null),
-          ports.readFile(frictionPath).catch(() => null),
-          ports.readFile(planPath).catch(() => null),
-          ports.readFile(techSpecPath).catch(() => null),
-        ]);
-      const current = ports.session(sessionId);
-      if (loads.get(sessionId) !== generation || !current || current.taskPath !== taskPath) return;
-      ports.publish(sessionId, {
-        checklistPath,
-        checklistContent,
-        tracePath,
-        traceContent,
-        frictionPath,
-        frictionContent,
-        planPath,
-        planContent,
-        techSpecPath,
-        techSpecContent,
-      });
-    },
-    async refresh(
-      sessionId: number,
-      filePaths: string[],
-      ports: ArtifactReadCapabilities,
-    ): Promise<void> {
-      const session = ports.session(sessionId);
-      if (!session) return;
-      const generation = (refreshes.get(sessionId) ?? 0) + 1;
-      refreshes.set(sessionId, generation);
-      const artifacts = session.artifacts;
-      const touched = new Set(filePaths);
-      const hit = (path: string | null) => Boolean(path && touched.has(path));
-      if (!artifactNames.some((name) => hit(artifacts[`${name}Path`]))) return;
-      const read = (path: string | null, previous: string | null, fallback = previous) =>
-        path && hit(path) ? ports.readFile(path).catch(() => fallback) : Promise.resolve(previous);
-      const [checklistContent, traceContent, frictionContent, planContent, techSpecContent] =
-        await Promise.all([
-          read(artifacts.checklistPath, artifacts.checklistContent),
-          read(artifacts.tracePath, artifacts.traceContent),
-          read(artifacts.frictionPath, artifacts.frictionContent),
-          read(artifacts.planPath, artifacts.planContent),
-          read(artifacts.techSpecPath, artifacts.techSpecContent, null),
-        ]);
-      const current = ports.session(sessionId);
-      if (
-        refreshes.get(sessionId) !== generation ||
-        !current ||
-        artifactNames.some((name) => current.artifacts[`${name}Path`] !== artifacts[`${name}Path`])
-      )
-        return;
-      ports.publish(sessionId, {
-        ...artifacts,
-        checklistContent: checklistContent!,
-        traceContent,
-        frictionContent,
-        planContent,
-        techSpecContent,
-      });
-    },
+      const root = taskPath.endsWith("/") ? taskPath : `${taskPath}/`;
+      for (const name of artifactNames) {
+        paths[`${name}Path`] = `${root}${name === "techSpec" ? "tech-spec" : name}.md`;
+      }
+    }
+    const touched = new Set(filePaths);
+    const names = artifactNames.filter((name) => {
+      const path = paths[`${name}Path`];
+      return path && (loading || touched.has(path));
+    });
+    if (!names.length) return;
+    const tokens = pending.get(sessionId) ?? {};
+    pending.set(sessionId, tokens);
+    const token = Symbol();
+    for (const name of names) tokens[name] = token;
+    const results = await Promise.all(
+      names.map(async (name) => {
+        try {
+          return { name, content: await ports.readFile(paths[`${name}Path`]!) };
+        } catch {
+          return { name, content: null };
+        }
+      }),
+    );
+    const current = ports.session(sessionId);
+    if (
+      !current ||
+      current.taskPath !== session.taskPath ||
+      current.rpcSessionId !== session.rpcSessionId ||
+      current.registered !== session.registered ||
+      (!loading &&
+        artifactNames.some(
+          (name) => current.artifacts[`${name}Path`] !== session.artifacts[`${name}Path`],
+        ))
+    )
+      return;
+
+    const next = { ...current.artifacts };
+    let accepted = false;
+    for (const { name, content } of results) {
+      if (tokens[name] !== token) continue;
+      accepted = true;
+      next[`${name}Path`] = paths[`${name}Path`];
+      // Refresh errors keep the latest cache, not a pre-read snapshot. Tech Spec
+      // clears on failure; initial load keeps the existing empty/null defaults.
+      if (content !== null || loading || name === "techSpec") {
+        Object.assign(next, { [`${name}Content`]: content ?? (name === "checklist" ? "" : null) });
+      }
+    }
+    if (accepted) ports.publish(sessionId, next);
+  }
+
+  return {
+    load: (sessionId: number, ports: ArtifactReadCapabilities) => read(sessionId, null, ports),
+    refresh: (sessionId: number, filePaths: string[], ports: ArtifactReadCapabilities) =>
+      read(sessionId, filePaths, ports),
   };
 }

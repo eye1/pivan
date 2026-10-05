@@ -1,14 +1,29 @@
 import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../../../shared/piActivity";
-import { isContextLoadPath, recoverStreamingToolInput } from "../../../shared/aiSessionContext";
+import {
+  isContextLoadPath,
+  recoverStreamingToolInput,
+  type AiSessionContext,
+} from "../../../shared/aiSessionContext";
 import { isReadEquivalentTool } from "../../../shared/pi";
 import { toolKeyFromCompact } from "../../../shared/piToolIdentity";
+
+export function sortContextLoadsByReadSize(
+  loads: Readonly<AiSessionContext["contextLoads"]>,
+): AiSessionContext["contextLoads"] {
+  // Retain shared recency order for ties and wholly unavailable sizes.
+  return [...loads].sort((a, b) => {
+    const aAvailable = a.size.availableReads > 0;
+    const bAvailable = b.size.availableReads > 0;
+    if (aAvailable !== bAvailable) return aAvailable ? -1 : 1;
+    return aAvailable ? b.size.bytes - a.size.bytes : 0;
+  });
+}
 
 const MIN_LONGEST_TOOL_CALL_DURATION_MS = 5_000;
 const MIN_LARGEST_RESULT_BYTES = 2 * 1024;
 const MIN_LARGEST_FILE_READ_BYTES = 2 * 1024;
 
-interface LargestToolResultRow {
-  id: string;
+interface ToolResultPresentation {
   toolId: string;
   name: string;
   kind: string;
@@ -16,13 +31,17 @@ interface LargestToolResultRow {
   inputSummary: string;
   inputDetail: string;
   filePath: string | null;
-  bytes: number;
-  sizeLabel: string;
   isError: boolean;
   status: "done" | "error";
   preview: string;
   detail: string;
   ts: number;
+}
+
+interface LargestToolResultRow extends ToolResultPresentation {
+  id: string;
+  bytes: number;
+  sizeLabel: string;
 }
 
 export interface LargestToolResultsModel {
@@ -35,22 +54,10 @@ export interface LargestToolResultsModel {
   belowThresholdExactResultCount: number;
 }
 
-interface LongestToolCallDurationRow {
+interface LongestToolCallDurationRow extends ToolResultPresentation {
   id: string;
-  toolId: string;
-  name: string;
-  kind: string;
-  input: unknown;
-  inputSummary: string;
-  inputDetail: string;
-  filePath: string | null;
   durationMs: number;
   durationLabel: string;
-  isError: boolean;
-  status: "done" | "error";
-  preview: string;
-  detail: string;
-  ts: number;
 }
 
 export interface LongestToolCallDurationsModel {
@@ -400,6 +407,40 @@ function isReadToolResult(toolName: string | undefined | null): boolean {
   return isReadEquivalentTool(toolName);
 }
 
+// Metric owners resolve names and eligibility. Hydration supplies presentation,
+// while compact identity and timestamp remain retained.
+function toolResultPresentation(
+  entry: Extract<PiRpcActivityEntry, { type: "tool-result" | "compact" }>,
+  toolUse: ToolUseSnapshot | null,
+  name: string,
+): ToolResultPresentation {
+  const compact = entry.type === "compact" ? entry : null;
+  const result =
+    entry.type === "tool-result"
+      ? entry
+      : entry.hydratedEntry?.type === "tool-result"
+        ? entry.hydratedEntry
+        : null;
+  const input = toolUse?.input;
+  const filePath =
+    result?.filePath ?? compact?.filePath ?? toolUse?.path ?? toolInputPath(input) ?? null;
+  const isError = result?.isError ?? Boolean(compact?.isError);
+  return {
+    toolId: entry.type === "compact" ? toolKeyFromCompact(entry) : entry.toolUseId,
+    name,
+    kind: toolCategoryLabel(name, input),
+    input,
+    inputSummary: (compact ? filePath : null) ?? toolUseInputSummary(name, input, toolUse),
+    inputDetail: toolUseInputDetail(name, input, toolUse),
+    filePath,
+    isError,
+    status: isError ? "error" : "done",
+    preview: resultPreview(entry),
+    detail: resultDetail(entry),
+    ts: entry.ts,
+  };
+}
+
 function rowFromToolResult(
   entry: Extract<PiRpcActivityEntry, { type: "tool-result" }>,
   toolUse: ToolUseSnapshot | null,
@@ -408,24 +449,11 @@ function rowFromToolResult(
   if (isReadToolResult(name)) return null;
   const bytes = exactBytesFromToolResult(entry);
   if (bytes === null) return null;
-  const input = toolUse?.input;
-  const filePath = entry.filePath ?? toolUse?.path ?? toolInputPath(input) ?? null;
   return {
+    ...toolResultPresentation(entry, toolUse, name),
     id: `tool-result:${entry.toolUseId}:${entry.ts}`,
-    toolId: entry.toolUseId,
-    name,
-    kind: toolCategoryLabel(name, input),
-    input,
-    inputSummary: toolUseInputSummary(name, input, toolUse),
-    inputDetail: toolUseInputDetail(name, input, toolUse),
-    filePath,
     bytes,
     sizeLabel: formatBytes(bytes),
-    isError: entry.isError,
-    status: entry.isError ? "error" : "done",
-    preview: resultPreview(entry),
-    detail: resultDetail(entry),
-    ts: entry.ts,
   };
 }
 
@@ -442,24 +470,11 @@ function rowFromDurationResult(
   const durationMs = retainedDurationMs ?? validDurationMs(computedDurationMs);
   if (durationMs === null) return null;
   const name = entry.toolName ?? toolUse?.name ?? "tool";
-  const input = toolUse?.input;
-  const filePath = entry.filePath ?? toolUse?.path ?? toolInputPath(input) ?? null;
   return {
+    ...toolResultPresentation(entry, toolUse, name),
     id: `tool-duration:${entry.toolUseId}:${entry.ts}`,
-    toolId: entry.toolUseId,
-    name,
-    kind: toolCategoryLabel(name, input),
-    input,
-    inputSummary: toolUseInputSummary(name, input, toolUse),
-    inputDetail: toolUseInputDetail(name, input, toolUse),
-    filePath,
     durationMs,
     durationLabel: formatDuration(durationMs),
-    isError: entry.isError,
-    status: entry.isError ? "error" : "done",
-    preview: resultPreview(entry),
-    detail: resultDetail(entry),
-    ts: entry.ts,
   };
 }
 
@@ -471,26 +486,11 @@ function rowFromCompactDurationResult(
   const durationMs = validDurationMs(entry.durationMs) ?? validDurationMs(hydrated?.durationMs);
   if (durationMs === null) return null;
   const name = hydrated?.toolName ?? toolUse?.name ?? compactToolName(entry);
-  const input = toolUse?.input;
-  const filePath =
-    hydrated?.filePath ?? entry.filePath ?? toolUse?.path ?? toolInputPath(input) ?? null;
-  const isError = hydrated?.isError ?? Boolean(entry.isError);
   return {
+    ...toolResultPresentation(entry, toolUse, name),
     id: `compact-tool-duration:${entry.id}:${entry.ts}`,
-    toolId: toolKeyFromCompact(entry),
-    name,
-    kind: toolCategoryLabel(name, input),
-    input,
-    inputSummary: filePath ?? toolUseInputSummary(name, input, toolUse),
-    inputDetail: toolUseInputDetail(name, input, toolUse),
-    filePath,
     durationMs,
     durationLabel: formatDuration(durationMs),
-    isError,
-    status: isError ? "error" : "done",
-    preview: resultPreview(entry),
-    detail: resultDetail(entry),
-    ts: entry.ts,
   };
 }
 
@@ -503,26 +503,11 @@ function rowFromCompactResult(
   const hydrated = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
   const name = hydrated?.toolName ?? compactToolName(entry);
   if (isReadToolResult(name)) return null;
-  const input = toolUse?.input;
-  const filePath =
-    hydrated?.filePath ?? entry.filePath ?? toolUse?.path ?? toolInputPath(input) ?? null;
-  const isError = hydrated?.isError ?? Boolean(entry.isError);
   return {
+    ...toolResultPresentation(entry, toolUse, name),
     id: `compact-tool-result:${entry.id}:${entry.ts}`,
-    toolId: toolKeyFromCompact(entry),
-    name,
-    kind: toolCategoryLabel(name, input),
-    input,
-    inputSummary: filePath ?? toolUseInputSummary(name, input, toolUse),
-    inputDetail: toolUseInputDetail(name, input, toolUse),
-    filePath,
     bytes,
     sizeLabel: formatBytes(bytes),
-    isError,
-    status: isError ? "error" : "done",
-    preview: resultPreview(entry),
-    detail: resultDetail(entry),
-    ts: entry.ts,
   };
 }
 
