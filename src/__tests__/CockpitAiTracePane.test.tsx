@@ -66,6 +66,126 @@ describe("CockpitAiTracePane", () => {
     },
   );
 
+  it.each(["completed", "error", "streaming", "compact", "hydrated", "pending"] as const)(
+    "bounds %s Bash presentation without rewriting retained text",
+    (path) => {
+      const command = `printf '%s\\n' ${"long argument ".repeat(200)}\ncat <<'EOF'\n  ${"token".repeat(150)}\n    body\nEOF`;
+      const content = `${"long output ".repeat(300)}\n${"path".repeat(150)}\n  final line`;
+      const input: PiRpcActivityEntry = {
+        type: "tool-use",
+        id: "long",
+        name: "bash",
+        input: { command },
+        ts: 1,
+      };
+      const result: PiRpcActivityEntry = {
+        type: "tool-result",
+        toolUseId: "long",
+        toolName: "bash",
+        content,
+        isError: path === "error",
+        ts: 2,
+      };
+      const activityLog: PiRpcActivityEntry[] =
+        path === "streaming"
+          ? [
+              {
+                type: "tool-call-streaming",
+                id: "long",
+                name: "bash",
+                partialArgs: JSON.stringify({ command }),
+                ts: 1,
+              },
+              {
+                type: "tool-output-streaming",
+                toolUseId: "long",
+                toolName: "bash",
+                content,
+                ts: 2,
+              },
+            ]
+          : path === "compact" || path === "hydrated"
+            ? [
+                {
+                  type: "compact",
+                  id: "tool-use:long",
+                  toolUseId: "long",
+                  toolName: "bash",
+                  title: "Tool: bash",
+                  detail: command,
+                  originalType: "tool-use",
+                  ts: 1,
+                  hydrateRef: { sessionPath: "/fixture.jsonl", lineNumber: 1 },
+                  ...(path === "hydrated" ? { hydratedEntry: input } : {}),
+                },
+                {
+                  type: "compact",
+                  id: "tool-result:long",
+                  toolUseId: "long",
+                  toolName: "bash",
+                  title: "Result: bash",
+                  detail: content,
+                  originalType: "tool-result",
+                  ts: 2,
+                  hydrateRef: { sessionPath: "/fixture.jsonl", lineNumber: 2 },
+                  ...(path === "hydrated" ? { hydratedEntry: result } : {}),
+                },
+              ]
+            : path === "pending"
+              ? [input]
+              : [input, result];
+      const { container, browser, props } = renderAiTracePane({ activityLog });
+      const toolBrowser = container.querySelector(
+        '.task-cockpit-ai-tool-call-browser[data-tool-name="bash"]',
+      );
+      expect(toolBrowser).toBeTruthy();
+      expect(
+        toolBrowser?.querySelector(".task-cockpit-tool-call-input-scroll pre")?.textContent,
+      ).toBe(path === "compact" ? command : `$ ${command}`);
+      const output = toolBrowser?.querySelector(".task-cockpit-tool-call-result-scroll pre");
+      if (path === "pending") {
+        expect(output).toBeNull();
+        expect(toolBrowser?.textContent).toContain("Waiting for Pi RPC result…");
+      } else {
+        // Compact Result is the existing summary projection; hydration restores full bytes.
+        expect(output?.textContent).toBe(
+          path === "compact" ? browser.toolCalls[0].resultPreview : content,
+        );
+      }
+      if (path === "compact") {
+        fireEvent.click(screen.getAllByRole("button", { name: "Expand original" })[0]);
+        expect(props.onHydrateCompactEntry).toHaveBeenCalledWith("tool-use:long");
+      }
+      const css = readFileSync(resolve(__dirname, "../styles/50-task-cockpit.css"), "utf-8");
+      expect(css).toContain(
+        `.task-cockpit-ai-tool-call-browser[data-tool-name="bash"] .task-cockpit-tool-call-input-scroll {\n  min-width: 0;\n}`,
+      );
+    },
+  );
+
+  it.each(["write", "edit", "read", "custom_tool"])(
+    "does not opt %s into Bash width rules",
+    (name) => {
+      const { container } = renderAiTracePane({
+        activityLog: [
+          {
+            type: "tool-use",
+            id: "adjacent",
+            name,
+            input: { path: "file.ts", content: "long code" },
+            ts: 1,
+          },
+        ],
+      });
+      expect(
+        container
+          .querySelector(".task-cockpit-ai-tool-call-browser")
+          ?.getAttribute("data-tool-name"),
+      ).toBe(name);
+      expect(container.querySelector('[data-tool-name="bash"]')).toBeNull();
+    },
+  );
+
   it("renders AI Trace message controls and routes markdown links through the boundary callback", () => {
     const onOpenMarkdownLink = vi.fn();
     const browseAiMessage = vi.fn();

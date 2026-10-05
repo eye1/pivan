@@ -1055,6 +1055,12 @@ button.task-inline-link {
   overflow: auto;
 }
 
+/* Let Bash's pre-wrapped body use the pane width, not the nowrap summary's
+   intrinsic grid minimum. Other tools keep their code/diff scrolling policy. */
+.task-cockpit-ai-tool-call-browser[data-tool-name="bash"] .task-cockpit-tool-call-input-scroll {
+  min-width: 0;
+}
+
 .task-cockpit-tool-call-input-scroll .pi-code-preview,
 .task-cockpit-tool-call-input-scroll .pi-entry-pre,
 .task-cockpit-tool-call-input-scroll .pi-static-diff {
