@@ -201,7 +201,7 @@ def upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any]
     else:
         active.append(request)
     if request.get("kind") == "base":
-        active[:], _ = remove_superseded_feature_requests(metadata, active)
+        active[:], _ = remove_superseded_feature_requests(metadata, active, remote_ci["runHistory"])
     # Keep active requests stable for deterministic diffs.
     active.sort(key=lambda item: item.get("requestId", "") if isinstance(item, dict) else "")
     validator = load_validator()
@@ -406,6 +406,16 @@ def remove_superseded_feature_requests(
     removed = 0
     for request in active:
         if isinstance(request, dict) and request.get("kind") == "feature":
+            # Keep the registered contract inspectable while its replacement is
+            # pending; base registration alone cannot prove stale feature CI.
+            observation = request.get("lastObservation") or {}
+            if request.get("state") == "pending" and str(observation.get("status") or "").lower() in PENDING_STATUSES and any(
+                request.get("requestId") in (entry.get("requestIds") or [])
+                and entry.get("conclusion") == "cancelled"
+                for entry in history or [] if isinstance(entry, dict)
+            ):
+                filtered.append(request)
+                continue
             if any(feature_superseded_by_base(request, base) for base in base_requests):
                 removed += 1
                 continue
@@ -525,7 +535,8 @@ def run_branch(run: dict[str, Any]) -> str | None:
 def run_sort_key(run: dict[str, Any]) -> tuple[str, str, int]:
     updated_at = first_nonempty(run.get("updatedAt"), run.get("updated_at")) or ""
     created_at = first_nonempty(run.get("createdAt"), run.get("created_at")) or ""
-    return (str(updated_at or created_at), str(created_at), run_id(run) or -1)
+    # A late cancellation update must not make an older run the replacement.
+    return (str(created_at), str(updated_at), run_id(run) or -1)
 
 
 def run_terminal_success(run: dict[str, Any]) -> bool:
@@ -622,7 +633,7 @@ def feature_run_covers_required(request: dict[str, Any], run: dict[str, Any], he
     required_sha = request["requiredSha"]
     if head_sha == required_sha:
         return True
-    if not head_sha or not run_terminal_success(run):
+    if not head_sha or not (run_terminal_success(run) or run_pending(run)):
         return False
     target_branch = request_target_branch(request)
     branch = run_branch(run)
@@ -704,12 +715,63 @@ def candidate_runs(request: dict[str, Any]) -> list[dict[str, Any]]:
     return sorted(data, key=run_sort_key, reverse=True) if isinstance(data, list) else []
 
 
-def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None, dict[str, Any] | None]:
+def replacement_run_matches_request(request: dict[str, Any], run: dict[str, Any]) -> bool:
+    """The provider query is repo/workflow scoped; also reject contradictory payloads."""
+    repository = request["repository"]
+    expected_url = f"https://github.com/{repository['owner']}/{repository['name']}/actions/runs/"
+    return bool(
+        request.get("requestId") == deterministic_request_id(request)
+        and run_id(run) is not None
+        and run_url(run) == expected_url + str(run_id(run))
+        and run_branch(run) == request_target_branch(request)
+        and (not request["workflow"].get("name")
+             or run.get("workflowName") == request["workflow"]["name"])
+    )
+
+
+def required_check_failed(checks: list[dict[str, Any]]) -> bool:
+    return any(str(check.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS for check in checks)
+
+
+def pending_replaces_cancelled(
+    request: dict[str, Any], cancelled: dict[str, Any], pending: dict[str, Any],
+    pending_checks: list[dict[str, Any]], cancelled_checks: list[dict[str, Any]],
+) -> bool:
+    """One cancellation-only effective-evidence rule, without synthetic success.
+
+    createdAt is provider creation order, not completion/update order. Same-run
+    attempts are deliberately refused: v1 observations cannot attest the older
+    attempt. Both callers supply covered runs from the bounded workflow query.
+    """
+    from datetime import datetime
+
+    if not (run_terminal_failure(cancelled) and str(cancelled.get("conclusion") or "").lower() == "cancelled"):
+        return False
+    if not run_pending(pending) or required_check_failed(pending_checks):
+        return False
+    if any(str(check.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS - {"cancelled"} for check in cancelled_checks):
+        return False
+    if run_id(cancelled) == run_id(pending):
+        return False
+    if not all(replacement_run_matches_request(request, run) for run in (cancelled, pending)):
+        return False
+    try:
+        older = datetime.fromisoformat(str(cancelled.get("createdAt") or "").replace("Z", "+00:00"))
+        newer = datetime.fromisoformat(str(pending.get("createdAt") or "").replace("Z", "+00:00"))
+        return older.utcoffset() is not None and newer.utcoffset() is not None and newer > older
+    except (ValueError, TypeError):
+        return False
+
+
+def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None, dict[str, Any] | list[dict[str, Any]] | None]:
     # Returns action: success-cleared | retained | unchanged, updated request, optional history.
     runs = candidate_runs(request)
     pending_observation = None
     failure_observation = None
+    pending_runs = []
+    failed_runs = []
     coverage_errors = []
+    checks_unavailable = False
     for run in runs:
         if not isinstance(run, dict):
             continue
@@ -724,14 +786,21 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
             covered = False
         if not covered:
             continue
-        checks = relevant_checks(request["repository"], run, request.get("requiredChecks") or [])
+        try:
+            checks = relevant_checks(request["repository"], run, request.get("requiredChecks") or [])
+        except RuntimeError as exc:
+            coverage_errors.append(str(exc))
+            checks_unavailable = True
+            if run_terminal_failure(run):
+                failed_runs.append((run, []))
+            continue
         allow_missing_required_checks = bool(
             request.get("kind") == "base"
             and run_terminal_success(run)
             and head_sha
             and head_sha != request.get("requiredSha")
         )
-        if required_checks_passed(
+        if not failed_runs and not checks_unavailable and required_checks_passed(
             checks,
             request.get("requiredChecks") or [],
             run,
@@ -739,11 +808,30 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
         ):
             observation = observation_from_run(request, run, checks)
             return "success-cleared", None, history_from_observation(request, observation)
-        if run_terminal_failure(run):
-            failure_observation = observation_from_run(request, run, checks)
-            break
-        if run_pending(run):
-            pending_observation = observation_from_run(request, run, checks)
+        if run_terminal_failure(run) or (run_pending(run) and required_check_failed(checks)):
+            failed_runs.append((run, checks))
+        if run_pending(run) and not required_check_failed(checks):
+            pending_runs.append((run, checks))
+    previous = request.get("lastObservation") or {}
+    if request.get("state") == "failed" and (
+        str(previous.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS
+        or required_check_failed(previous.get("checks") or [])
+    ) and not any(run_id(failed) == previous.get("runId") for failed, _ in failed_runs):
+        # A history-only/evicted run, including a same-ID retry, has no positive
+        # older-attempt/order proof. Do not replace its failure with a badge.
+        return "unchanged", request, None
+    # Keep every applicable non-cancellation failure authoritative. A pending
+    # candidate must replace every applicable cancellation, not just the first.
+    superseded_history = []
+    for pending, checks in sorted(pending_runs, key=lambda pair: run_sort_key(pair[0]), reverse=True):
+        if checks_unavailable or (failed_runs and not all(pending_replaces_cancelled(request, failed, pending, checks, jobs) for failed, jobs in failed_runs)):
+            continue
+        pending_observation = observation_from_run(request, pending, checks)
+        superseded_history = [history_from_observation(request, observation_from_run(request, failed, jobs)) for failed, jobs in failed_runs]
+        break
+    if failed_runs and pending_observation is None:
+        failed, checks = failed_runs[0]
+        failure_observation = observation_from_run(request, failed, checks)
     updated = dict(request)
     if failure_observation is not None:
         updated["state"] = "failed"
@@ -752,7 +840,7 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
     if pending_observation is not None:
         updated["state"] = "pending"
         updated["lastObservation"] = pending_observation
-        return ("unchanged" if updated == request else "retained"), updated, None
+        return ("unchanged" if updated == request else "retained"), updated, superseded_history or None
     if coverage_errors:
         updated["state"] = "unavailable"
         updated["lastObservation"] = {
@@ -1145,7 +1233,8 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
             action = "retained"
             entry = None
         if entry is not None:
-            history = dedupe_history(history, entry)
+            for observed_entry in entry if isinstance(entry, list) else [entry]:
+                history = dedupe_history(history, observed_entry)
         if action == "success-cleared":
             resolved += 1
             continue

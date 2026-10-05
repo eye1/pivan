@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import subprocess
 import shutil
 import sys
 import tempfile
@@ -223,7 +225,123 @@ def add_dependent_task(
     return task
 
 
+def write_replacement_provider(root: Path) -> Path:
+    """GitHub substitute; public source observer/terminal/finalizer stay real."""
+    bin_dir = root / "provider-bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text('''#!/usr/bin/env python3
+import json, sys
+args = sys.argv[1:]
+if args[:2] == ['run', 'list']:
+    assert args[args.index('--repo') + 1] == 'example-org/repohub-gui'
+    assert args[args.index('--workflow') + 1] in ('CI', '.github/workflows/ci.yaml')
+    branch = args[args.index('--branch') + 1]
+    first = 100 if branch == 'feature' else 200
+    print(json.dumps([
+        dict(databaseId=first, url=f'https://github.com/example-org/repohub-gui/actions/runs/{first}',
+             headSha='abc123', headBranch=branch, workflowName='CI', status='completed', conclusion='cancelled',
+             createdAt='2026-07-22T12:00:00Z', updatedAt='2026-07-22T12:20:00Z'),
+        dict(databaseId=first+1, url=f'https://github.com/example-org/repohub-gui/actions/runs/{first+1}',
+             headSha='def456', headBranch=branch, workflowName='CI', status='in_progress', conclusion=None,
+             createdAt='2026-07-22T12:05:00Z')]))
+elif args[:2] == ['run', 'view']:
+    print(json.dumps({'jobs': []}))
+elif args[:1] == ['api'] and '/compare/abc123...def456' in args[1]:
+    print(json.dumps({'status': 'ahead'}))
+else:
+    print('unexpected provider request', file=sys.stderr)
+    sys.exit(2)
+''')
+    gh.chmod(0o755)
+    return bin_dir
+
+
 class TestTaskFinalize(unittest.TestCase):
+    def test_public_observer_terminal_and_authorized_finalizer_keep_proven_pending_hygiene(self):
+        for stale_status in ("COMPLETED", "IN_PROGRESS"):
+            with self.subTest(stale_status=stale_status), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                task = make_workspace(root, run_state="running", evidence=(
+                    "PR #12 merged; local CI/build validation passed; final canonical smoke passed; "
+                    "Release notes: fragment release-notes/unreleased/T0999.md added."))
+                (root / ".agents/skills").mkdir(parents=True)
+                subprocess.run(["git", "init", "-q", str(root)], check=True)
+                subprocess.run(["git", "-C", str(root), "config", "user.name", "tester"], check=True)
+                provider = write_replacement_provider(root)
+                pr = root / "pr.json"
+                pr.write_text(json.dumps({"number": 12, "url": "https://github.com/example-org/repohub-gui/pull/12",
+                    "state": "MERGED", "headRefName": "feature", "headRefOid": "abc123", "baseRefName": "main",
+                    "mergeCommit": {"oid": "abc123"}, "statusCheckRollup": [{"name": "Lint / Format / TS Build",
+                    "workflowName": "CI", "status": stale_status, "conclusion": "CANCELLED" if stale_status == "COMPLETED" else None,
+                    "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/100/job/1"}]}))
+                env = {**os.environ, "PATH": str(provider) + os.pathsep + os.environ["PATH"],
+                       "PIVAN_HARNESS_RUNTIME_ROOT": str(HARNESS_ROOT / "runtime")}
+                def command(script, *args):
+                    result = subprocess.run([sys.executable, str(HARNESS_ROOT / "runtime/agent" / script), *map(str, args)],
+                                            cwd=root, env=env, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    return result.stdout
+                command("rh-kanban-remote-ci.py", "register-pr-json", "--task", task, "--pr-json", pr, "--kind", "feature")
+                result = json.loads(command("rh-kanban-remote-ci.py", "observe", "--workspace", root))
+                self.assertEqual(result["failed"], 0)
+                self.assertEqual(result["active"], 1)
+                command("rh-kanban-remote-ci.py", "register-pr-json", "--task", task, "--pr-json", pr, "--kind", "base")
+                command("rh-kanban-remote-ci.py", "observe", "--workspace", root)
+                metadata = json.loads((task / "kanban.json").read_text())
+                self.assertEqual(metadata["scheduler"]["runState"], "running")
+                metadata["scheduler"]["runState"] = "succeeded"  # Disposable authorized close-ready declaration.
+                (task / "kanban.json").write_text(json.dumps(metadata))
+                before = (task / "kanban.json").read_bytes()
+                output = command("rh-kanban-terminal-state.py", "--soft-exit", task, "--pr-json", pr)
+                self.assertIn("RESULT: close-eligible", output)
+                self.assertEqual((task / "kanban.json").read_bytes(), before)
+                # Real pre-existing stopped scheduler remains a hard gate.
+                metadata = json.loads(before)
+                metadata["scheduler"]["runState"] = "failed"
+                (task / "kanban.json").write_text(json.dumps(metadata))
+                self.assertIn("RESULT: failed", command("rh-kanban-terminal-state.py", "--soft-exit", task, "--pr-json", pr))
+                (task / "kanban.json").write_bytes(before)
+                for gate in ("hosted-ci", "pause", "stop", "review", "local-failure", "no-note"):
+                    guarded = json.loads(before)
+                    if gate == "hosted-ci":
+                        guarded["stopConditions"] = ["hosted-ci"]
+                    elif gate == "pause":
+                        guarded["scheduler"]["pauseRequested"] = True
+                    elif gate == "stop":
+                        guarded["scheduler"]["stopRequested"] = True
+                    elif gate == "review":
+                        guarded["hitlGates"]["reviewPr"] = True
+                    elif gate == "local-failure":
+                        guarded["handoffEvidence"] = "local validation failed; smoke failed"
+                    else:
+                        guarded["handoffEvidence"] = "local CI/build validation passed; final canonical smoke passed"
+                    (task / "kanban.json").write_text(json.dumps(guarded))
+                    self.assertNotIn("RESULT: close-eligible", command("rh-kanban-terminal-state.py", "--soft-exit", task, "--pr-json", pr), gate)
+                (task / "kanban.json").write_bytes(before)
+                gh = provider / "gh"
+                original_provider = gh.read_text()
+                for provider_fault in ("unavailable", "required-failure"):
+                    gh.write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(1)\n" if provider_fault == "unavailable" else original_provider.replace(
+                        "{'jobs': []}", "{'jobs': [{'name': 'Lint / Format / TS Build', 'status': 'completed', 'conclusion': 'failure', 'url': None}]}"))
+                    self.assertIn("RESULT: failed", command("rh-kanban-terminal-state.py", "--soft-exit", task, "--pr-json", pr), provider_fault)
+                gh.write_text(original_provider)
+                independent = json.loads(pr.read_text())
+                independent["statusCheckRollup"].append({"name": "Independent check", "status": "COMPLETED", "conclusion": "FAILURE"})
+                original_pr = pr.read_text()
+                pr.write_text(json.dumps(independent))
+                self.assertIn("RESULT: failed", command("rh-kanban-terminal-state.py", "--soft-exit", task, "--pr-json", pr))
+                pr.write_text(original_pr)
+                output = command("rh-task-finalize.py", task, "--close-authorized", "--pr-json", pr)
+                self.assertIn("RESULT: finalized", output)
+                persisted = json.loads((task / "kanban.json").read_text())
+                self.assertEqual(persisted["currentLane"], "Done")
+                self.assertTrue(persisted["remoteCi"]["activeRequests"])
+                self.assertTrue(all(item["state"] == "pending" for item in persisted["remoteCi"]["activeRequests"]))
+                self.assertEqual({item["conclusion"] for item in persisted["remoteCi"]["runHistory"]}, {"cancelled"})
+                self.assertFalse((task / ".lock").exists())
+                validate_mod.validate(persisted, profile="active")
+
     def finalize_workspace(self, **kwargs):
         tmp = tempfile.TemporaryDirectory()
         root = Path(tmp.name)

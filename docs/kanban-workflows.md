@@ -43,6 +43,11 @@ probes/selects the checkout's source harness, and stops its owned process group.
 Pi transport is synthetic; real GitHub delivery, installation and live data adoption
 are not certified by this fixture. Inspect the captured PNGs separately.
 
+T1164 narrowly reconciles proven cancellation-only pending replacement in this
+schema1 flow; see [the exact observer/terminal contract](monitoring-workflows.md#proven-pending-replacement-t1164).
+It retains cancelled history and asynchronous ownership, not synthetic success,
+new schema fields, a recovery subsystem or permission to reset failed schedulers.
+
 ## Proposed ticket review (T1148)
 
 Durable Proposed tickets appear in Intake even with a creating marker or apparent

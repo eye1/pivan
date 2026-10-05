@@ -19,10 +19,11 @@ run this verifier with merged PR evidence. It reports one routing result:
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +54,7 @@ class Result:
 class CheckRunRef:
     name: str
     run_id: str | None = None
+    conclusion: str | None = None
 
 
 @dataclass
@@ -734,7 +736,80 @@ def successful_history_covers_pending_checks(kanban_path: Path, kanban_raw: dict
     return True
 
 
-def matching_failed_history_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState) -> list[str]:
+def proven_pending_cancellations(kanban_path: Path, raw: dict[str, Any]) -> list[dict[str, Any]]:
+    """Bounded read-only re-verification, never a polling/recovery responsibility.
+
+    V1 stores no provider creation/attempt order. Reuse the observer's proof on
+    at most its 20-run query per relevant request rather than trust a pending
+    badge, history attribution or prose as supersession authority.
+    """
+    remote = raw.get("remoteCi") or {}
+    history = remote.get("runHistory") or []
+    cancellations = [item for item in history if isinstance(item, dict) and item.get("conclusion") == "cancelled"]
+    if not cancellations:
+        return []
+    spec = importlib.util.spec_from_file_location("terminal_remote_ci_proof", Path(__file__).with_name("rh-kanban-remote-ci.py"))
+    observer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(observer)
+    epic_id, task_id = task_identity_from_path(kanban_path)
+    proven = []
+    for request in remote.get("activeRequests") or []:
+        if not isinstance(request, dict) or request.get("state") != "pending":
+            continue
+        if request.get("epicId") != epic_id or request.get("taskId") != task_id:
+            continue
+        candidates = [item for item in cancellations if request.get("requestId") in (item.get("requestIds") or [])
+                      and item.get("repository") == request.get("repository")
+                      and item.get("workflow") == request.get("workflow")
+                      and item.get("epicId") == epic_id and item.get("taskId") == task_id]
+        if not candidates:
+            continue
+        try:
+            _, updated, entries = observer.observe_request(request)
+        except (RuntimeError, KeyError, ValueError):
+            continue  # Unavailable identity/order/coverage evidence retains the gate.
+        if not updated or updated.get("state") != "pending":
+            continue
+        if (updated.get("lastObservation") or {}).get("runId") != (request.get("lastObservation") or {}).get("runId"):
+            continue
+        for item in candidates:
+            for entry in entries if isinstance(entries, list) else []:
+                keys = ("runId", "headSha", "branch", "repository", "workflow", "epicId", "taskId", "status", "conclusion")
+                if all(item.get(key) == entry.get(key) for key in keys) and not any(
+                    str(check.get("conclusion") or "").lower() in observer.FAILURE_CONCLUSIONS - {"cancelled"}
+                    for check in item.get("checks") or []
+                ):
+                    proven.append(item)
+                    break
+    return proven
+
+
+def effective_pr_ci(pr: PrState, proven: list[dict[str, Any]], kanban_path: Path, raw: dict[str, Any]) -> PrState:
+    if len(pr.failed_check_runs) != len(pr.checks_failed):
+        return pr  # Missing per-check identity must not discard independent failures.
+    epic_id, task_id = task_identity_from_path(kanban_path)
+    owner, repo = expected_repository_for_pr(raw, pr)
+    branch = expected_branch_for_pr(raw, pr)
+    replaced = []
+    for ref in pr.failed_check_runs:
+        if ref.conclusion != "cancelled" or not ref.run_id:
+            continue
+        if any(str(item.get("runId")) == ref.run_id and history_matches_pr_provenance(
+            item, epic_id=epic_id, task_id=task_id, expected_owner=owner,
+            expected_repo=repo, expected_branch=branch, expected_head_sha=pr.head_ref_oid,
+        ) for item in proven):
+            replaced.append(ref)
+    if not replaced:
+        return pr
+    failed_refs = [ref for ref in pr.failed_check_runs if ref not in replaced]
+    # Replaced cancellation is pending, not passed; explicit hosted gates still wait.
+    return replace(pr, checks_failed=[ref.name for ref in failed_refs], failed_check_runs=failed_refs,
+                   checks_pending=pr.checks_pending + [ref.name for ref in replaced],
+                   pending_check_runs=pr.pending_check_runs + replaced)
+
+
+def matching_failed_history_checks(kanban_path: Path, kanban_raw: dict[str, Any], pr: PrState,
+                                   proven: list[dict[str, Any]] | None = None) -> list[str]:
     if not pr.pending_check_runs:
         return []
     remote_ci = kanban_raw.get("remoteCi") if isinstance(kanban_raw.get("remoteCi"), dict) else {}
@@ -760,6 +835,8 @@ def matching_failed_history_checks(kanban_path: Path, kanban_raw: dict[str, Any]
                 expected_branch=expected_branch,
                 expected_head_sha=pr.head_ref_oid,
             ):
+                continue
+            if history in (proven or []):
                 continue
             conclusion = normalize_check_conclusion(history.get("conclusion"))
             if (
@@ -909,7 +986,7 @@ def parse_pr_item(item: dict[str, Any]) -> PrState:
         run_id = parse_actions_run_id(check.get("detailsUrl") or check.get("detailsURL") or check.get("url"))
         if conclusion_norm and conclusion_norm not in SUCCESSFUL_CHECK_CONCLUSIONS:
             pr.checks_failed.append(name)
-            pr.failed_check_runs.append(CheckRunRef(name=name, run_id=run_id))
+            pr.failed_check_runs.append(CheckRunRef(name=name, run_id=run_id, conclusion=conclusion_norm))
         elif status_norm in PENDING_CHECK_STATUSES or (status_norm and status_norm != "completed" and not conclusion_norm):
             pr.checks_pending.append(name)
             pr.pending_check_runs.append(CheckRunRef(name=name, run_id=run_id))
@@ -1002,6 +1079,13 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         f"terminal scheduler state `{run_state}` is still in Implementation lane; move Kanban to Review/PR, Done, or a blocker lane",
     )
 
+    scheduler_control = kanban_obj.get("scheduler") or {}
+    add_if(
+        scheduler_control.get("pauseRequested") is True or scheduler_control.get("stopRequested") is True,
+        findings,
+        "needs-operator",
+        "scheduler Stop/Pause request remains active; CI replacement does not authorize lifecycle close",
+    )
     add_if(
         run_state_norm == "failed",
         findings,
@@ -1044,12 +1128,18 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     blocking_failed_by_pr: list[list[str]] = []
     failed_history_by_pr: list[list[str]] = []
     async_pending_allowed_by_pr: list[bool] = []
-    for pr in pr_states:
+    proven_cancellations = proven_pending_cancellations(kanban_path, kanban_obj) if any(
+        pr.pending_check_runs or any(ref.conclusion == "cancelled" for ref in pr.failed_check_runs)
+        for pr in pr_states
+    ) else []
+    for raw_pr in pr_states:
+        pr = effective_pr_ci(raw_pr, proven_cancellations, kanban_path, kanban_obj)
         label = f"PR #{pr.number}" if pr.number else "PR"
         history_failed_checks = matching_failed_history_checks(
             kanban_path,
             kanban_obj,
             pr,
+            proven_cancellations,
         )
         async_pending_checks_allowed_for_pr = (
             local_close_evidence_sufficient

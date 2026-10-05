@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
@@ -117,6 +118,133 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             registered_at="2026-07-22T11:00:00Z",
             state=state,
         )
+
+    def replacement_runs(self, branch, head="def456", status="queued"):
+        return [
+            {"databaseId": 100, "url": "https://github.com/example-org/repohub-gui/actions/runs/100",
+             "headSha": "abc123", "headBranch": branch, "status": "completed",
+             "conclusion": "cancelled", "workflowName": "CI",
+             "createdAt": "2026-07-22T12:00:00Z", "updatedAt": "2026-07-22T12:20:00Z"},
+            {"databaseId": 101, "url": "https://github.com/example-org/repohub-gui/actions/runs/101",
+             "headSha": head, "headBranch": branch, "status": status,
+             "conclusion": None, "workflowName": "CI", "createdAt": "2026-07-22T12:05:00Z"},
+        ]
+
+    def test_cancelled_then_covering_pending_remains_pending_and_retains_history(self):
+        for kind in ("feature", "base"):
+            for head in ("abc123", "def456"):
+                for status in ("queued", "in_progress"):
+                    with self.subTest(kind=kind, head=head, status=status), tempfile.TemporaryDirectory() as tmp:
+                        task = self.make_task(Path(tmp))
+                        request = self.make_base_request(task, required_checks=["Lint / Format / TS Build"])
+                        request["kind"] = kind
+                        request["targetBranch"] = "feature" if kind == "feature" else "main"
+                        request["targetRef"] = "refs/heads/" + request["targetBranch"]
+                        request["requestId"] = mod.deterministic_request_id(request)
+                        metadata = canonical()
+                        metadata["remoteCi"] = {"activeRequests": [request], "runHistory": []}
+                        path = task / "kanban.json"
+                        path.write_text(json.dumps(metadata))
+                        runs = self.replacement_runs(request["targetBranch"], head, status)
+                        with patch.object(mod, "candidate_runs", return_value=runs), patch.object(
+                            mod, "base_sha_covered", return_value=True
+                        ), patch.object(mod, "relevant_checks", return_value=[]):
+                            result = mod.observe_kanban(path)
+                        self.assertEqual((result["active"], result["failed"], result["resolved"]), (1, 0, 0))
+                        persisted = json.loads(path.read_text())
+                        active = persisted["remoteCi"]["activeRequests"][0]
+                        self.assertEqual(active["state"], "pending")
+                        self.assertEqual(active["lastObservation"]["runId"], 101)
+                        self.assertEqual(persisted["remoteCi"]["runHistory"][0]["conclusion"], "cancelled")
+                        self.assertEqual(persisted["scheduler"], metadata["scheduler"])
+                        mod.load_validator().validate(persisted, profile="active")
+                        runs[1].update(status="completed", conclusion="success")
+                        jobs = [{"name": "Lint / Format / TS Build", "status": "completed", "conclusion": "success", "detailsUrl": None}]
+                        with patch.object(mod, "candidate_runs", return_value=sorted(runs, key=mod.run_sort_key, reverse=True)), patch.object(mod, "base_sha_covered", return_value=True), patch.object(mod, "relevant_checks", return_value=jobs):
+                            success = mod.observe_kanban(path)
+                        self.assertEqual((success["active"], success["resolved"], success["failed"]), (0, 1, 0))
+                        history = json.loads(path.read_text())["remoteCi"]["runHistory"]
+                        self.assertEqual({item["conclusion"] for item in history}, {"cancelled", "success"})
+
+    def test_pending_replacement_refuses_unproven_or_independently_failed_evidence(self):
+        cases = ("behind", "diverged", "compare-error", "wrong-branch", "wrong-workflow", "wrong-repo",
+                 "missing-order", "equal-order", "older", "same-run", "failed-job", "old-failed-job",
+                 "failure", "timed_out", "action_required", "changed-contract", "no-replacement")
+        for case in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                task = self.make_task(Path(tmp))
+                request = self.make_base_request(task, required_checks=["Lint / Format / TS Build"])
+                runs = self.replacement_runs("main")
+                if case in ("failure", "timed_out", "action_required"):
+                    runs[0]["conclusion"] = case
+                elif case == "wrong-branch":
+                    runs[1]["headBranch"] = "other"
+                elif case == "wrong-workflow":
+                    runs[1]["workflowName"] = "Other"
+                elif case == "wrong-repo":
+                    runs[1]["url"] = "https://github.com/foreign/repo/actions/runs/101"
+                elif case == "missing-order":
+                    runs[1].pop("createdAt")
+                elif case == "equal-order":
+                    runs[1]["createdAt"] = runs[0]["createdAt"]
+                elif case == "older":
+                    runs[1]["createdAt"] = "2026-07-22T11:55:00Z"
+                elif case == "same-run":
+                    runs[1]["databaseId"] = 100
+                    runs[1]["url"] = runs[0]["url"]
+                elif case == "changed-contract":
+                    request["requiredChecks"] = ["Changed check"]
+                elif case == "no-replacement":
+                    runs = runs[:1]
+                def checks(_repository, run, _required):
+                    failing_id = 101 if case == "failed-job" else 100 if case == "old-failed-job" else -1
+                    return [{"name": "Lint / Format / TS Build", "status": "completed", "conclusion": "failure", "detailsUrl": None}] if run["databaseId"] == failing_id else []
+                # Exact cancellation remains covered even if descendant compare is unavailable.
+                def covered(_repo, required, head):
+                    if head == required:
+                        return True
+                    if case == "compare-error":
+                        raise RuntimeError("compare unavailable")
+                    return case not in ("behind", "diverged")
+                with patch.object(mod, "candidate_runs", return_value=runs), patch.object(mod, "base_sha_covered", side_effect=covered), patch.object(mod, "relevant_checks", side_effect=checks):
+                    _, updated, _ = mod.observe_request(request)
+                self.assertEqual(updated["state"], "failed")
+
+    def test_evicted_failure_same_run_retry_and_jobs_unavailable_remain_gated(self):
+        for case in ("evicted", "same-run-retry", "jobs-error"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                request = self.make_base_request(self.make_task(Path(tmp)), required_checks=["Lint / Format / TS Build"])
+                runs = self.replacement_runs("main")
+                request["lastObservation"] = mod.observation_from_run(request, runs[0], [])
+                if case == "evicted":
+                    runs = runs[1:]
+                elif case == "same-run-retry":
+                    runs = runs[1:]
+                    runs[0]["databaseId"] = 100
+                    runs[0]["url"] = request["lastObservation"]["runUrl"]
+                with patch.object(mod, "candidate_runs", return_value=runs), patch.object(mod, "base_sha_covered", return_value=True), patch.object(mod, "relevant_checks", side_effect=RuntimeError("jobs unavailable") if case == "jobs-error" else None, return_value=[]):
+                    _, updated, _ = mod.observe_request(request)
+                self.assertEqual(updated["state"], "failed")
+                self.assertEqual(updated["lastObservation"]["runId"], 100)
+
+    def test_newer_pending_required_failure_is_not_hidden_by_older_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            request = self.make_base_request(self.make_task(Path(tmp)), required_checks=["Lint / Format / TS Build"])
+            runs = self.replacement_runs("main", status="in_progress")
+            runs[0]["conclusion"] = "success"
+            def jobs(_repo, run, _required):
+                return [{"name": "Lint / Format / TS Build", "status": "completed", "conclusion": "failure" if run["databaseId"] == 101 else "success", "detailsUrl": None}]
+            with patch.object(mod, "candidate_runs", return_value=sorted(runs, key=mod.run_sort_key, reverse=True)), patch.object(mod, "base_sha_covered", return_value=True), patch.object(mod, "relevant_checks", side_effect=jobs):
+                action, updated, _ = mod.observe_request(request)
+            self.assertEqual(action, "retained")
+            self.assertEqual(updated["state"], "failed")
+            self.assertEqual(updated["lastObservation"]["runId"], 101)
+
+    def test_candidate_order_ignores_late_cancellation_update(self):
+        with patch.object(mod, "gh_json", return_value=self.replacement_runs("main")):
+            request = {"repository": {"owner": "example-org", "name": "repohub-gui"},
+                       "workflow": {"path": ".github/workflows/ci.yaml"}, "targetBranch": "main"}
+            self.assertEqual([mod.run_id(run) for run in mod.candidate_runs(request)], [101, 100])
 
     def test_idle_observation_does_not_allocate_scratch(self):
         with tempfile.TemporaryDirectory() as tmp:
