@@ -134,6 +134,7 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
     expect(waiting()).toBe(false);
     act(() => handlers.agentStart?.({ sessionId: "s1", eventType: "agent_start" }));
     expect(waiting()).toBe(true);
+    expect(container.querySelector(".pi-status-text")).toHaveStyle({ textTransform: "none" });
     act(() => {
       handlers.text?.({ sessionId: "s1", delta: "first" });
       vi.advanceTimersByTime(20);

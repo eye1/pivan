@@ -31,7 +31,10 @@ export function PiHarnessStatusBar({
   return (
     <div className="pi-status-bar">
       <span className={`pi-status-dot ${isCompacting ? "running" : status}`} aria-hidden="true" />
-      <span className="pi-status-text">
+      <span
+        className="pi-status-text"
+        style={{ textTransform: waitingForModel ? "none" : undefined }}
+      >
         {isCompacting
           ? (compactionLabel ?? "Auto-compacting...")
           : waitingForModel
