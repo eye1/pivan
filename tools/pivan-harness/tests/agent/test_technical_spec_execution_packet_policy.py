@@ -6,9 +6,9 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[4]
-SCAFFOLD = ROOT / "src-tauri/workspace-scaffold"
-RH_TASK = SCAFFOLD / ".agents/skills/rh-task/SKILL.md"
-RH_TASK_LIFECYCLE = SCAFFOLD / ".agents/skills/rh-task/task-lifecycle.md"
+BUNDLE = ROOT / "src-tauri/harness-skills"
+RH_TASK = BUNDLE / ".agents/skills/rh-task/SKILL.md"
+RH_TASK_LIFECYCLE = BUNDLE / ".agents/skills/rh-task/task-lifecycle.md"
 
 
 class TechnicalSpecExecutionPacketPolicyTests(unittest.TestCase):

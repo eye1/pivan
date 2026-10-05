@@ -58,6 +58,22 @@ function fixture() {
 }
 
 describe("framework-independent document operations", () => {
+  it("opens app-owned bundled skill helpers read-only and rejects saves without touching custom skills", async () => {
+    const f = fixture();
+    const path = `/fixture/home/Library/Application Support/com.pivan.app/harness-skills/${"a".repeat(64)}/.agents/skills/rh-task/task-state.md`;
+    f.files.set(path, "bundled helper");
+    await f.operations.open({ path, source: "project" }, f.state);
+    const tab = Object.values(f.tabs)[0];
+    expect(tab).toMatchObject({ path, isReadOnly: true, content: "bundled helper" });
+    await f.operations.save({ tabId: tab.id, path, content: "must not write" }, f.state);
+    expect(f.files.get(path)).toBe("bundled helper");
+    expect(f.io.noteSaved).not.toHaveBeenCalled();
+    const custom = "/ws/.agents/skills/custom/SKILL.md";
+    f.files.set(custom, "optional custom");
+    await f.operations.open({ path: custom, source: "project" }, f.state);
+    expect(Object.values(f.tabs).find((value) => value.path === custom)?.isReadOnly).toBe(false);
+  });
+
   it("routes catalog-known Sources, revisits identity and excludes event refresh", async () => {
     const f = fixture();
     const path = "/repos/p/a.md";

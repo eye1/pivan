@@ -1,0 +1,10 @@
+{
+  "name": "pivan-harness-skills",
+  "private": true,
+  "pi": {
+    "extensions": [],
+    "skills": ["./.agents/skills"],
+    "prompts": [],
+    "themes": []
+  }
+}

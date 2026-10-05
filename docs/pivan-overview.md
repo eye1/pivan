@@ -24,6 +24,8 @@ For the division between adaptive session reasoning and stable harness mechanics
 - Manual release/deploy/production mutation or operator-app install/restart needs explicit scope/authority. Routine release smoke is artifact-only: no app launch/quit/restart/install or installer opening. Read the complete release runbook before release actions.
 - Readiness distinguishes model availability from provider authentication. Use non-refreshing auth checks for an unambiguous target, never credential output/catalog size as proof. GUI login/logout is Pi-owned; keep keys masked and never infer configuration-deletion permission.
 
+Built-in skill packaging, native precedence, optional plugins and legacy-copy compatibility are described in [Bundled harness skills](bundled-harness-skills.md). Resolve built-in instructions using advertised native Pi locations, not workspace scaffold copies.
+
 ## How to select and read sections
 
 Read this core, then union every matching route, including adjacent boundaries the change can affect. A link is a navigation target, **not** a request for its entire document. Locate the heading and use bounded read-tool offsets/limits through the next same-or-higher heading; include nested sections unless a route explicitly says “intro only.” Read tools do not automatically honor URL fragments. Record exact headings and reasons in future execution packets, plus verified source/test entry paths.

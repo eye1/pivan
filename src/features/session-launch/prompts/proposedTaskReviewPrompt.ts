@@ -33,6 +33,7 @@ Task path: ${context.taskPath}
 Epic: ${context.epicId}
 
 This explicit Review gesture is not approval, finalization, successor consent or implementation Start.
+Resolve built-in .agents/skills/<name> references against advertised native Pi locations, with helpers relative to the loaded skill directory; custom skills/plugins remain workspace-relative.
 Follow AGENTS.md and the canonical Pivan task workflow. Read .agents/skills/rh-task/SKILL.md and .agents/skills/rh-task/task-state.md, then this exact task's checklist.md, plan.md and trace.md.
 Recheck that the task is still Proposed before acting; if it was deleted, approved or changed, stop and report the changed state. Do not activate/lock it as implementation work.
 Review and clarify the proposal with the operator. Do not edit status, creation metadata or approval records merely because review was launched or completed.

@@ -4,7 +4,7 @@
 Read-only guardrail for CI and local checks. It validates:
 - core harness files exist and are non-empty
 - AGENTS.md is the only root context file
-- .agents/skills/** is the only operational skill tree
+- app-owned bundled skill identities coexist with optional workspace skills/plugins
 - .agents/commands/** contains the retained command docs
 - legacy Claude-specific source paths are absent
 - every epic is listed in README.md exactly once
@@ -30,15 +30,12 @@ ROOT = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = ROOT / "README.md"
 EPICS = ROOT / "epics"
 AGENTS = ROOT / "AGENTS.md"
-CANONICAL_SKILLS = ROOT / ".agents" / "skills"
 COMMANDS = ROOT / ".agents" / "commands"
-EXPECTED_SKILL_FILES = [
-    Path("rh-task/SKILL.md"),
-    Path("rh-task/task-state.md"),
-    Path("rh-task/task-lifecycle.md"),
-    Path("rh-epic/SKILL.md"),
-    Path("rh-resolve-conflicts/SKILL.md"),
-]
+# Complete app-owned identity set, verified against packaged assets by tests.
+BUNDLED_SKILL_NAMES = frozenset({
+    "bash-cli", "clean-code", "delivery-engineering", "rh-epic",
+    "rh-gh-git", "rh-gh-git-fleet", "rh-resolve-conflicts", "rh-task",
+})
 EXPECTED_COMMAND_FILES = [
     Path("rh-hygiene.md"),
 ]
@@ -172,10 +169,14 @@ def validate_plugin_registry(root: Path = ROOT) -> list[str]:
     if not registry.exists():
         return violations
     try:
+        if not skills_root.resolve().is_relative_to(root.resolve()) or not registry.resolve().is_relative_to(skills_root.resolve()):
+            return [f".agents/skills/{PLUGIN_REGISTRY}: escapes selected workspace"]
         data = json.loads(registry.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         return [f".agents/skills/{PLUGIN_REGISTRY}: invalid plugin registry JSON: {exc}"]
 
+    if not isinstance(data, dict):
+        return [f".agents/skills/{PLUGIN_REGISTRY}: registry must be an object"]
     if data.get("schemaVersion") != 1:
         violations.append(f".agents/skills/{PLUGIN_REGISTRY}: schemaVersion must be 1")
     plugins = data.get("plugins")
@@ -183,18 +184,15 @@ def validate_plugin_registry(root: Path = ROOT) -> list[str]:
         violations.append(f".agents/skills/{PLUGIN_REGISTRY}: plugins must be a list")
         return violations
 
-    scaffold_skill_names = {
-        path.parent.as_posix()
-        for path in EXPECTED_SKILL_FILES
-        if path.name == "SKILL.md"
-    }
-    known_skill_names = set(scaffold_skill_names)
+    scaffold_skill_names = BUNDLED_SKILL_NAMES
+    known_skill_paths: dict[str, set[Path]] = {}
     for skill_file in sorted(skills_root.rglob("SKILL.md")) if skills_root.is_dir() else []:
-        rel = skill_file.relative_to(skills_root)
+        if not skill_file.resolve().is_relative_to(root.resolve()):
+            continue
         text = skill_file.read_text(encoding="utf-8", errors="replace")
         match = FRONTMATTER_NAME_PATTERN.search(text)
         if match:
-            known_skill_names.add(match.group(1))
+            known_skill_paths.setdefault(match.group(1), set()).add(skill_file.resolve())
 
     seen_names: set[str] = set()
     seen_paths: set[str] = set()
@@ -240,7 +238,7 @@ def validate_plugin_registry(root: Path = ROOT) -> list[str]:
         except OSError as exc:
             violations.append(f"{prefix}.path: failed to resolve path: {exc}")
             continue
-        if not resolved.is_relative_to(skills_resolved):
+        if not skills_resolved.is_relative_to(root.resolve()) or not resolved.is_relative_to(skills_resolved):
             violations.append(f"{prefix}.path: escapes .agents/skills")
             continue
         if not skill_path.is_file():
@@ -252,7 +250,7 @@ def validate_plugin_registry(root: Path = ROOT) -> list[str]:
             violations.append(f"{prefix}.path: plugin SKILL.md missing frontmatter name")
         elif isinstance(name, str) and match.group(1) != name:
             violations.append(f"{prefix}.path: frontmatter name {match.group(1)} does not match registry name {name}")
-        if isinstance(name, str) and name in known_skill_names - {name}:
+        if isinstance(name, str) and known_skill_paths.get(name, set()) - {resolved}:
             violations.append(f"{prefix}.name: collides with existing skill {name}")
 
     return violations
@@ -275,13 +273,8 @@ def validate_core_harness_files(root: Path = ROOT) -> list[str]:
     if legacy_claude_dir.exists():
         violations.append(".claude/: legacy Claude-specific harness config must be removed")
 
-    canonical_skills = root / ".agents" / "skills"
-    if not canonical_skills.is_dir():
-        violations.append(".agents/skills/: missing")
-
-    for rel in EXPECTED_SKILL_FILES:
-        if not (canonical_skills / rel).is_file():
-            violations.append(f".agents/skills/{rel}: missing")
+    # Built-ins are packaged with Pivan, not copied into every workspace.
+    # An absent optional skill tree/registry is valid.
 
     commands = root / ".agents" / "commands"
     if not commands.is_dir():

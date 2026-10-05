@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "owners": [
     {
+      "capability": "bundled-skills",
+      "layer": "outer",
+      "role": "Embedded skill-only assets, immutable readable generation materialization and finite read-only preview checks; no workspace mutation, provider or session authority.",
+      "paths": ["src/bundled_skills.rs"]
+    },
+    {
       "capability": "ci-notifications",
       "layer": "test",
       "role": "Real disk and raw subprocess notification integration evidence.",
@@ -1242,6 +1248,10 @@
       }
     },
     "src/pi_rpc_ops.rs": {
+      "src/bundled_skills.rs": {
+        "owner": "outer:bundled-skills",
+        "reason": "Working-session preparation obtains a complete app-owned native skill-only package; no broader extension discovery or workspace migration."
+      },
       "src/task_start/retention.rs": {
         "owner": "outer:task-authority",
         "reason": "Native spawn inherits the origin storage lease; this is worker-lifetime protection, not cached consent or reverse registry authority."
@@ -1780,6 +1790,10 @@
       }
     },
     "src/workspace_ops.rs": {
+      "src/bundled_skills.rs": {
+        "owner": "outer:bundled-skills",
+        "reason": "Existing bounded read preview admits only known regular bundled Markdown assets; workspace mutation and system-open permissions stay unchanged."
+      },
       "crates/pivan-application/src/workspace/files.rs": {
         "owner": "application:workspace",
         "reason": "Native adapter implements/delegates the workspace use-case contract; effects remain outer."

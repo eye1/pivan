@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCAFFOLD = ROOT / "src-tauri/workspace-scaffold"
 AGENTS = SCAFFOLD / "AGENTS.md"
-RH_TASK = SCAFFOLD / ".agents/skills/rh-task/SKILL.md"
+RH_TASK = ROOT / "src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md"
 
 
 class TicketBoundaryPolicyTests(unittest.TestCase):

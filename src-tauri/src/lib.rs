@@ -1,5 +1,6 @@
 //! Native composition: modules, managed state, plugins, registration and startup.
 mod app_operations;
+mod bundled_skills;
 mod ci_monitor_ops;
 mod ci_notifications;
 mod dev_bridge;

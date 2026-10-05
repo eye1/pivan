@@ -48,7 +48,12 @@ export function openedDocument(
     isMarkdown: path.toLowerCase().endsWith(".md"),
     isImage: image,
     imageUrl,
-    isReadOnly: image || source !== "project",
+    isReadOnly:
+      image ||
+      source !== "project" ||
+      /\/Library\/Application Support\/com\.pivan\.app\/harness-skills\/[a-f0-9]{64}\/\.agents\/skills\//.test(
+        path.replace(/\\/g, "/"),
+      ),
     kind: source === "project" ? "project-file" : "task-artifact",
   };
 }

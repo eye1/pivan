@@ -4,21 +4,21 @@
 
 ## Operational skills and retained commands — USE THESE
 
-Canonical task/epic/state/conflict guidance lives in `.agents/skills/`; `.agents/commands/` retains only `rh-hygiene`.
+Canonical built-in task/epic/state/conflict skills are app-owned and advertised by native Pi. Resolve each built-in by its advertised `SKILL.md` location; helpers are relative to that skill directory. Built-in `.agents/skills/<name>/...` references in older guidance mean this advertised directory, not a competing legacy workspace copy. Optional custom skills and the plugin registry remain in the selected workspace's `.agents/skills/`; `.agents/commands/` retains only `rh-hygiene`.
 
 ### Baseline skill reads for traceability
 
-At session start or resume, explicitly read `.agents/skills/rh-task/SKILL.md` and `.agents/skills/rh-task/task-state.md` with the read tool. This supplies GUI read tracking. Read helper references only when invoked (creation/close, epic selection, conflicts or E0001 proposals), not every skill at startup.
+At session start or resume, explicitly read the advertised `rh-task/SKILL.md` and its relative `task-state.md` helper with the read tool. This supplies GUI read tracking. Read helper references only when invoked (creation/close, epic selection, conflicts or E0001 proposals), not every skill at startup.
 
 ### Conditional engineering skill reads
 
-Before coding/refactoring, explicitly read `.agents/skills/clean-code/SKILL.md`. Before designing/creating a new epic, explicitly read both that skill and `.agents/skills/delivery-engineering/SKILL.md` so responsibility/workstream boundaries reflect design and safe delivery. Use the read tool. Docs-only, research-only and bounded mechanical work is exempt unless it grows into implementation; ordinary task creation in an existing epic does not trigger new-epic reads.
+Before coding/refactoring, explicitly read the advertised `clean-code/SKILL.md`. Before designing/creating a new epic, explicitly read both that skill and the advertised `delivery-engineering/SKILL.md` so responsibility/workstream boundaries reflect design and safe delivery. Use the read tool. Docs-only, research-only and bounded mechanical work is exempt unless it grows into implementation; ordinary task creation in an existing epic does not trigger new-epic reads.
 
-For validation selection, heavier tests/process or parallel-worktree CI contention, read `.agents/skills/delivery-engineering/SKILL.md`: CI is a development bottleneck; synchronization requires impact review, not automatic full reruns. Explicit task/repo validation and safety gates still bind.
+For validation selection, heavier tests/process or parallel-worktree CI contention, read the advertised `delivery-engineering/SKILL.md`: CI is a development bottleneck; synchronization requires impact review, not automatic full reruns. Explicit task/repo validation and safety gates still bind.
 
-### Additive scaffold skill plugins
+### Additive bundled skill plugins
 
-Whenever loading a scaffold skill, read `.agents/skills/plugins.json` if present. In registry order, read each enabled schema-v1 plugin `SKILL.md` whose `extends` contains that skill name before acting. Plugins add local guidance; the scaffold skill wins conflicts unless the operator invokes the override protocol below. Independent skills need no registry entry.
+Whenever loading a bundled skill, read the selected workspace's `.agents/skills/plugins.json` if present. In registry order, read each enabled schema-v1 plugin `SKILL.md` whose `extends` contains that skill name before acting. Resolve plugin paths against the selected workspace's `.agents/skills/`, not the bundled skill directory. Plugins add local guidance; the bundled skill wins conflicts unless the operator invokes the override protocol below. Independent skills need no registry entry.
 
 ## Task-state sweep — when to run (non-negotiable)
 

@@ -7,7 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
-RH_TASK = ROOT / "src-tauri/workspace-scaffold/.agents/skills/rh-task/SKILL.md"
+RH_TASK = ROOT / "src-tauri/harness-skills/.agents/skills/rh-task/SKILL.md"
 
 
 class MergeTriggeredDeployPolicyTests(unittest.TestCase):

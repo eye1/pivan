@@ -3,6 +3,45 @@ import { deriveAiSessionContext } from "../shared/aiSessionContext";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 
 describe("deriveAiSessionContext", () => {
+  it("tracks actual bundled/helper/custom/legacy reads without treating discovery as loading", () => {
+    const root =
+      "/Users/example/Library/Application Support/com.pivan.app/harness-skills/digest/.agents/skills";
+    const paths = [
+      `${root}/rh-task/SKILL.md`,
+      `${root}/rh-task/task-state.md`,
+      "/workspace/.agents/skills/custom/SKILL.md",
+      "/legacy/.agents/skills/rh-task/SKILL.md",
+      "/docs/skills/rh-task/SKILL.md",
+    ];
+    const discovery: PiRpcActivityEntry = {
+      type: "text",
+      delta: `<available_skills>${paths.join(" ")}</available_skills>`,
+      ts: 1,
+    };
+    expect(deriveAiSessionContext([discovery]).contextLoads).toEqual([]);
+    const reads: PiRpcActivityEntry[] = paths.map((filePath, index) => ({
+      type: "tool-result",
+      toolUseId: `read-${index}`,
+      toolName: "read",
+      filePath,
+      content: "read bytes",
+      isError: false,
+      ts: index + 2,
+      readSize: { lines: 2, chars: 10, bytes: 10, label: "2 lines" },
+    }));
+    const result = deriveAiSessionContext([discovery, ...reads]);
+    expect(result.contextLoads.map((load) => load.path).sort()).toEqual(paths.slice(0, 4).sort());
+    expect(result.contextLoads).toContainEqual(
+      expect.objectContaining({
+        name: "rh-task/task-state.md",
+        path: paths[1],
+        readCount: 1,
+        size: expect.objectContaining({ lines: 2, chars: 10, bytes: 10 }),
+      }),
+    );
+    expect(result.markdownReads.map((read) => read.path)).toEqual([paths[4]]);
+  });
+
   it("derives latest assistant message, thinking messages, failed tools, commands, and deduped context reads", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "text", delta: "First assistant reply", ts: 1000 },

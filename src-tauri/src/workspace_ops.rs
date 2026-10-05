@@ -353,6 +353,11 @@ fn ensure_workspace_or_worktree_preview_path(
         pivan_worktrees_root,
         "Path is outside workspace and Pivan worktree roots",
     )
+    .or_else(|error| {
+        pivan_app_support_dir()
+            .and_then(|root| crate::bundled_skills::preview_path(&root, Path::new(requested_path)))
+            .ok_or(error)
+    })
 }
 
 fn ensure_path_under_workspace_or_configured_root(
@@ -829,10 +834,6 @@ fn has_harness_instruction_marker(path: &Path) -> bool {
     path.join("AGENTS.md").is_file()
 }
 
-fn has_harness_agent_tooling_marker(path: &Path) -> bool {
-    path.join(".agents/skills").is_dir()
-}
-
 fn required_workspace_markers(path: &Path) -> Vec<WorkspaceMarkerSpec> {
     vec![
         WorkspaceMarkerSpec {
@@ -852,12 +853,6 @@ fn required_workspace_markers(path: &Path) -> Vec<WorkspaceMarkerSpec> {
             path: path.join("README.md").display().to_string(),
             kind: "file",
             exists: path.join("README.md").is_file(),
-        },
-        WorkspaceMarkerSpec {
-            label: ".agents/skills/",
-            path: path.join(".agents/skills").display().to_string(),
-            kind: "directory",
-            exists: has_harness_agent_tooling_marker(path),
         },
     ]
 }
@@ -1237,7 +1232,6 @@ fn is_workspace_root(path: &Path) -> bool {
     path.join("epics").is_dir()
         && path.join("README.md").is_file()
         && has_harness_instruction_marker(path)
-        && has_harness_agent_tooling_marker(path)
 }
 
 fn run_workspace_clone(target: &Path, remote: &str) -> Result<(), String> {
@@ -1557,6 +1551,32 @@ mod tests {
     }
 
     #[test]
+    fn bundled_skill_preview_keeps_workspace_mutations_and_system_open_restricted() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+        let workspace = tempfile::tempdir().unwrap();
+        create_current_harness_root(workspace.path());
+        let _runtime = RuntimeWorkspaceRootGuard::set(workspace.path());
+        let support = pivan_app_support_dir().unwrap();
+        fs::create_dir_all(&support).unwrap();
+        let root = crate::bundled_skills::materialize(&support).unwrap();
+        let helper = root.join(".agents/skills/rh-task/task-state.md");
+        let path = helper.to_str().unwrap();
+        let before = fs::read_to_string(&helper).unwrap();
+        assert_eq!(read_workspace_file(path.to_string()).unwrap(), before);
+        assert!(write_workspace_file(
+            path.to_string(),
+            "unsafe mutation".to_string(),
+            Some(before.clone())
+        )
+        .is_err());
+        assert!(ensure_workspace_or_repository_path(workspace.path(), path).is_err());
+        assert!(read_workspace_file(root.join("package.json").display().to_string()).is_err());
+        assert_eq!(fs::read_to_string(&helper).unwrap(), before);
+    }
+
+    #[test]
     fn test_read_workspace_file_allows_pivan_worktree_preview() {
         let _guard = crate::test_support::env_guard();
         let workspace = tempfile::tempdir().unwrap();
@@ -1775,12 +1795,12 @@ mod tests {
     }
 
     #[test]
-    fn test_is_workspace_root_missing_agent_tooling_marker() {
+    fn test_is_workspace_root_accepts_absent_optional_skills() {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("epics")).unwrap();
         fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
-        assert!(!is_workspace_root(dir.path()));
+        assert!(is_workspace_root(dir.path()));
     }
 
     #[test]
@@ -2358,10 +2378,7 @@ mod tests {
 
         assert!(!result.valid);
         assert!(result.errors.iter().any(|err| err.contains("AGENTS.md")));
-        assert!(result
-            .errors
-            .iter()
-            .any(|err| err.contains(".agents/skills/")));
+        assert_eq!(result.markers.len(), 3);
     }
 
     #[test]
@@ -2371,9 +2388,12 @@ mod tests {
 
         let result = validate_workspace_candidate(dir.path());
 
+        fs::remove_dir_all(dir.path().join(".agents/skills")).unwrap();
+        assert!(is_workspace_root(dir.path()));
+        assert!(validate_workspace_candidate(dir.path()).valid);
         assert!(result.valid);
         assert!(result.errors.is_empty());
-        assert_eq!(result.markers.len(), 4);
+        assert_eq!(result.markers.len(), 3);
         assert!(result
             .markers
             .iter()
@@ -2389,10 +2409,7 @@ mod tests {
 
         assert!(!result.valid);
         assert!(result.errors.iter().any(|err| err.contains("AGENTS.md")));
-        assert!(result
-            .errors
-            .iter()
-            .any(|err| err.contains(".agents/skills/")));
+        assert_eq!(result.markers.len(), 3);
     }
 
     #[test]
@@ -2444,9 +2461,10 @@ mod tests {
             .starts_with(home.path()));
         assert_eq!(load_persisted_workspace_root(), Some(target.clone()));
         assert!(target.join("AGENTS.md").is_file());
-        assert!(target.join(".agents/skills/bash-cli/SKILL.md").is_file());
-        assert!(target.join(".agents/skills/clean-code/SKILL.md").is_file());
-        assert!(target.join(".agents/skills/rh-task/SKILL.md").is_file());
+        assert!(!target.join(".agents/skills/bash-cli/SKILL.md").exists());
+        assert!(!target.join(".agents/skills/clean-code/SKILL.md").exists());
+        assert!(!target.join(".agents/skills/rh-task/SKILL.md").exists());
+        assert!(target.join(".agents/skills/plugins.json").is_file());
         assert!(!target.join("docs").exists());
         let scaffold_index_path = target.join("epics/E0001-harness-improvements/INDEX.md");
         assert!(scaffold_index_path.is_file());
@@ -2664,10 +2682,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         write_required_template_files(dir.path());
         fs::remove_file(dir.path().join("AGENTS.md")).unwrap();
-        fs::remove_file(dir.path().join(".agents/skills/bash-cli/SKILL.md")).unwrap();
+        fs::remove_file(dir.path().join(".gitignore")).unwrap();
+        fs::write(
+            dir.path().join(".agents/commands/rh-hygiene.md"),
+            "old command",
+        )
+        .unwrap();
+        fs::create_dir_all(dir.path().join(".agents/skills/rh-task")).unwrap();
         fs::write(
             dir.path().join(".agents/skills/rh-task/SKILL.md"),
-            "old task skill",
+            "custom legacy bytes",
         )
         .unwrap();
 
@@ -2679,12 +2703,12 @@ mod tests {
             .contains(&"AGENTS.md".to_string()));
         assert!(report
             .missing_required_files
-            .contains(&".agents/skills/bash-cli/SKILL.md".to_string()));
+            .contains(&".gitignore".to_string()));
         assert_eq!(report.missing_required_files.len(), 2);
         assert_eq!(report.changed_required_files.len(), 1);
         assert!(report
             .changed_required_files
-            .contains(&".agents/skills/rh-task/SKILL.md".to_string()));
+            .contains(&".agents/commands/rh-hygiene.md".to_string()));
     }
 
     #[test]
@@ -2709,16 +2733,18 @@ mod tests {
         assert!(clean["checkedRequiredFileCount"].as_u64().unwrap() > 0);
         assert_eq!(clean["missingRequiredFiles"], serde_json::json!([]));
         assert_eq!(clean["changedRequiredFiles"], serde_json::json!([]));
-        fs::remove_file(root.join(".agents/skills/bash-cli/SKILL.md")).unwrap();
+        fs::create_dir_all(root.join(".agents/skills/rh-task")).unwrap();
         fs::write(root.join(".agents/skills/rh-task/SKILL.md"), "old skill").unwrap();
+        let legacy_only = check();
+        assert!(legacy_only.missing_required_files.is_empty());
+        assert!(legacy_only.changed_required_files.is_empty());
+        fs::remove_file(root.join(".gitignore")).unwrap();
+        fs::write(root.join(".agents/commands/rh-hygiene.md"), "old command").unwrap();
         let drift = check();
-        assert_eq!(
-            drift.missing_required_files,
-            [".agents/skills/bash-cli/SKILL.md"]
-        );
+        assert_eq!(drift.missing_required_files, [".gitignore"]);
         assert_eq!(
             drift.changed_required_files,
-            [".agents/skills/rh-task/SKILL.md"]
+            [".agents/commands/rh-hygiene.md"]
         );
         assert_eq!(
             fs::read_to_string(root.join("README.md")).unwrap(),

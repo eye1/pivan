@@ -14,6 +14,8 @@ Operator's rough idea:
 
 {{categoryGuidanceBlock}}Prompt-specific task-creation prereads before drafting any ticket:
 
+Resolve built-in .agents/skills/<name> references below against the advertised native Pi skill location; helpers are relative to that directory. Optional custom skills/plugins remain workspace-relative. Do not substitute stale workspace built-ins for an advertised app-owned location.
+
 1. Read AGENTS.md.
 2. Read .agents/skills/rh-task/SKILL.md and .agents/skills/rh-task/task-state.md.
 3. Read .agents/skills/rh-task/task-lifecycle.md for task creation workflow details before creating task files.

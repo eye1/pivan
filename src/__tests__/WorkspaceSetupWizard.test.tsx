@@ -432,13 +432,13 @@ describe("WorkspaceSetupWizard", () => {
           exists: false,
         },
         {
-          label: ".agents/skills/",
-          path: "/not-a-workspace/scripts/agent or /not-a-workspace/.agents/commands",
+          label: "epics/",
+          path: "/not-a-workspace/epics",
           kind: "directory",
           exists: false,
         },
       ],
-      errors: ["Missing file AGENTS.md", "Missing directory .agents/skills/"],
+      errors: ["Missing file AGENTS.md", "Missing directory epics/"],
     });
 
     mockPickWorkspaceRoot.mockResolvedValue("/not-a-workspace");
@@ -449,7 +449,7 @@ describe("WorkspaceSetupWizard", () => {
 
     await screen.findByText("This folder is not a compatible Pivan workspace yet.");
     expect(screen.getByText("AGENTS.md")).toBeTruthy();
-    expect(screen.getByText(".agents/skills/")).toBeTruthy();
+    expect(screen.getByText("epics/")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Use this workspace" })).toBeDisabled();
     expect(mockSelectWorkspaceRoot).not.toHaveBeenCalled();
     expect(mockRunPrerequisiteChecks).toHaveBeenCalledTimes(1);

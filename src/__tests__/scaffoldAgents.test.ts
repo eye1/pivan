@@ -1,27 +1,65 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const scaffoldRoot = resolve(__dirname, "../../src-tauri/workspace-scaffold");
+const bundleRoot = resolve(__dirname, "../../src-tauri/harness-skills");
 const ownership = JSON.parse(
   readFileSync(resolve(scaffoldRoot, "scaffold-ownership.json"), "utf8"),
 ) as { files: Array<{ path: string; ownership: string }> };
 
-describe("workspace scaffold skill packaging", () => {
-  it("ships loadable skill metadata with names matching their directories", () => {
-    const skills = ownership.files.filter((file) => file.path.endsWith("/SKILL.md"));
-    expect(skills.length).toBeGreaterThan(0);
-    for (const { path } of skills) {
-      const text = readFileSync(resolve(scaffoldRoot, path), "utf8");
+describe("app-owned harness skill packaging", () => {
+  it("ships every built-in with loadable metadata and preserves the optional registry seed", () => {
+    const names = readdirSync(resolve(bundleRoot, ".agents/skills"));
+    expect(names.sort()).toEqual([
+      "bash-cli",
+      "clean-code",
+      "delivery-engineering",
+      "rh-epic",
+      "rh-gh-git",
+      "rh-gh-git-fleet",
+      "rh-resolve-conflicts",
+      "rh-task",
+    ]);
+    for (const name of names) {
+      const path = `.agents/skills/${name}/SKILL.md`;
+      const text = readFileSync(resolve(bundleRoot, path), "utf8");
       const frontmatter = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
       expect(frontmatter, path).not.toBeNull();
       expect(frontmatter![1].match(/^name: (.+)$/m)?.[1], path).toBe(basename(dirname(path)));
       expect(frontmatter![1], path).toMatch(/^description: \S/m);
     }
+    expect(ownership.files.filter((file) => file.path.startsWith(".agents/skills/"))).toEqual([
+      { path: ".agents/skills/plugins.json", ownership: "workspace-mutable-seed" },
+    ]);
+  });
+
+  it("is a native skill-only package and embeds the complete helper inventory", () => {
+    const manifest = JSON.parse(readFileSync(resolve(bundleRoot, "package.json"), "utf8"));
+    expect(manifest.pi).toEqual({
+      extensions: [],
+      skills: ["./.agents/skills"],
+      prompts: [],
+      themes: [],
+    });
+    const native = readFileSync(resolve(bundleRoot, "../src/bundled_skills.rs"), "utf8");
+    const walk = (directory: string, prefix = ""): string[] =>
+      readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+        const path = `${prefix}${entry.name}`;
+        return entry.isDirectory() ? walk(resolve(directory, entry.name), `${path}/`) : [path];
+      });
+    const paths = walk(bundleRoot).sort();
+    const embedded = [
+      ...native.matchAll(/include_bytes!\(\s*"\.\.\/harness-skills\/([^"]+)"\s*\)/g),
+    ]
+      .map((match) => match[1])
+      .sort();
+    expect(embedded).toEqual(paths);
+    expect(paths).toContain(".agents/skills/rh-task/task-state.md");
+    expect(paths).toContain(".agents/skills/rh-gh-git-fleet/repo-mechanics.md");
   });
 
   it("keeps installed harness references out of embedded workspace docs", () => {
-    // Reference lookup is exercised by harness CLI tests; packaging must not ship old copies.
     expect(ownership.files.some((file) => file.path.startsWith("docs/"))).toBe(false);
   });
 });

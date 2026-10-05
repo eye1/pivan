@@ -72,7 +72,7 @@ Use the explicit disposable launcher when smoke must never select the operator w
 scripts/prepare_dev_checkout.sh
 SCRATCH=$(pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create)
 # Create your compatible disposable fixture at "$SCRATCH/fixture" first.
-# Required markers: README.md, AGENTS.md, epics/, .agents/skills/.
+# Required markers: README.md, AGENTS.md, epics/. Custom .agents/skills/ is optional.
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
   --scratch "$SCRATCH" --workspace "$SCRATCH/fixture" --instance t0123smoke \
   --port 15123 --hmr-port 15124 --bridge-port 18123 --timeout 180

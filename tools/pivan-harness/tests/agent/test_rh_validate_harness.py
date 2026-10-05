@@ -21,10 +21,7 @@ spec.loader.exec_module(mod)
 def write_minimal_core(root: Path) -> None:
     (root / "AGENTS.md").write_text("# rules\n")
     (root / "README.md").write_text("# readme\n")
-    canonical = root / ".agents" / "skills"
-    for rel in mod.EXPECTED_SKILL_FILES:
-        (canonical / rel).parent.mkdir(parents=True, exist_ok=True)
-        (canonical / rel).write_text(f"# {rel}\n")
+    (root / ".agents" / "skills").mkdir(parents=True)
     commands = root / ".agents" / "commands"
     commands.mkdir(parents=True, exist_ok=True)
     for rel in mod.EXPECTED_COMMAND_FILES:
@@ -147,6 +144,51 @@ class TestTerminalKanbanDoneConsistency(unittest.TestCase):
 
 
 class TestPluginRegistry(unittest.TestCase):
+    def test_complete_bundled_identity_set_supports_every_base_and_order(self):
+        bundled = ROOT / "src-tauri/harness-skills/.agents/skills"
+        self.assertEqual(mod.BUNDLED_SKILL_NAMES, {p.name for p in bundled.iterdir() if p.is_dir()})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_minimal_core(root)
+            skills = root / ".agents/skills"
+            entries = []
+            for index, base in enumerate(sorted(mod.BUNDLED_SKILL_NAMES)):
+                name = f"local-{index}"
+                path = skills / name / "SKILL.md"
+                path.parent.mkdir()
+                path.write_text(f"---\nname: {name}\ndescription: Local addition\n---\n")
+                entries.append({"name": name, "path": f"{name}/SKILL.md", "extends": [base], "enabled": index % 2 == 0})
+            registry = skills / "plugins.json"
+            registry.write_text(json.dumps({"schemaVersion": 1, "plugins": entries}))
+            before = registry.read_bytes()
+            self.assertEqual(mod.validate_plugin_registry(root), [])
+            self.assertEqual(registry.read_bytes(), before)
+
+    def test_rejects_same_custom_name_at_another_path_and_registry_escape(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as outside:
+            root = Path(tmp)
+            write_minimal_core(root)
+            skills = root / ".agents/skills"
+            for name in ("one", "two"):
+                path = skills / name / "SKILL.md"
+                path.parent.mkdir()
+                path.write_text("---\nname: local-plugin\ndescription: Local addition\n---\n")
+            registry = skills / "plugins.json"
+            registry.write_text(json.dumps({"schemaVersion": 1, "plugins": [{"name": "local-plugin", "path": "one/SKILL.md", "extends": ["bash-cli"]}]}))
+            self.assertTrue(any("collides with existing skill local-plugin" in v for v in mod.validate_plugin_registry(root)))
+            registry.unlink()
+            target = Path(outside) / "plugins.json"
+            target.write_text("{}")
+            registry.symlink_to(target)
+            self.assertTrue(any("escapes selected workspace" in v for v in mod.validate_plugin_registry(root)))
+
+    def test_rejects_non_object_registry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_minimal_core(root)
+            (root / ".agents/skills/plugins.json").write_text("[]")
+            self.assertTrue(any("registry must be an object" in v for v in mod.validate_plugin_registry(root)))
+
     def test_accepts_valid_additive_plugin_and_independent_skill(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -210,13 +252,17 @@ class TestCoreHarnessFiles(unittest.TestCase):
             violations = mod.validate_core_harness_files(root)
             self.assertIn(".claude/: legacy Claude-specific harness config must be removed", violations)
 
-    def test_rejects_missing_agents_skill(self):
+    def test_accepts_absent_optional_skill_tree_and_preserves_legacy_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_minimal_core(root)
-            (root / ".agents" / "skills" / "rh-epic" / "SKILL.md").unlink()
-            violations = mod.validate_core_harness_files(root)
-            self.assertIn(".agents/skills/rh-epic/SKILL.md: missing", violations)
+            (root / ".agents" / "skills").rmdir()
+            self.assertEqual(mod.validate_core_harness_files(root), [])
+            legacy = root / ".agents/skills/rh-task/SKILL.md"
+            legacy.parent.mkdir(parents=True)
+            legacy.write_text("customized old bytes")
+            self.assertEqual(mod.validate_core_harness_files(root), [])
+            self.assertEqual(legacy.read_text(), "customized old bytes")
 
     def test_rejects_missing_agents_command_doc(self):
         with tempfile.TemporaryDirectory() as tmp:
