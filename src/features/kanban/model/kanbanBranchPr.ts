@@ -117,7 +117,10 @@ function formatAheadBehind(status: GitRepoStatus | null) {
   return parts.length > 0 ? parts.join(" · ") : "up to date with upstream";
 }
 
-function confidenceLabel(metadata: KanbanMetadata | null, status: GitRepoStatus | null) {
+function confidenceLabel(
+  metadata: Pick<KanbanMetadata, "repositories"> | null,
+  status: GitRepoStatus | null,
+) {
   const repositories = metadata?.repositories ?? [];
   const matchingRepo = status ? repositories.find((repo) => repoMatches(status, repo)) : null;
   const feature = matchingRepo?.featureBranch ?? null;
@@ -146,7 +149,7 @@ function labeledValues(
 }
 
 export function buildKanbanBranchPrSnapshot(
-  metadata: KanbanMetadata | null,
+  metadata: Pick<KanbanMetadata, "repositories"> | null,
   allReposGitStatus: MultiRepoGitStatus | null | undefined,
   scan: Pick<GitStatusInventory, "phase" | "error"> = {
     phase: allReposGitStatus == null ? "unknown" : "ready",

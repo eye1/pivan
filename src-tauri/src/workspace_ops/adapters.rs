@@ -154,8 +154,35 @@ impl FileRead for NativeWorkspace {
     }
 }
 
+/// Reread persisted schema at every native mutation; a display snapshot is not
+/// write authority. Canonicalized paths also cover aliases and nested receipts.
+fn refuse_newer_task_write(root: &Path, path: &Path) -> Result<(), String> {
+    let Ok(relative) = path.strip_prefix(root) else {
+        return Ok(());
+    };
+    let parts: Vec<_> = relative.components().collect();
+    if parts.len() < 3 || parts[0].as_os_str() != "epics" {
+        return Ok(());
+    }
+    let task = root.join(parts[0]).join(parts[1]).join(parts[2]);
+    let metadata = task.join("kanban.json");
+    if let Ok(content) = fs::read_to_string(metadata) {
+        if serde_json::from_str::<serde_json::Value>(&content)
+            .ok()
+            .and_then(|v| v.get("schemaVersion").and_then(|v| v.as_u64()))
+            .is_some_and(|version| version >= 2)
+        {
+            return Err(
+                "Historical/newer Kanban task records are read-only in this runtime".into(),
+            );
+        }
+    }
+    Ok(())
+}
+
 impl WriteAdmission for crate::task_resource_fence::AdmissionLease {
     fn record_write(&self, root: &Path, file: &Path) -> Result<(), String> {
+        refuse_newer_task_write(root, file)?;
         self.record_write(root, file)
     }
 }

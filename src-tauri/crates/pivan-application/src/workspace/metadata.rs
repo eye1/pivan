@@ -2,9 +2,9 @@
 use pivan_domain::task::metadata::{
     apply_checklist_pr_fallback, extract_markdown_section, is_successful_done_status,
     latest_kanban_done_transition_at, latest_trace_heading_completed_at,
-    looks_like_remote_published_stub, parse_epic_status, parse_kanban_metadata,
-    parse_task_created_by, parse_task_created_date, parse_task_creation_state_marker,
-    parse_task_status, KanbanMetadata,
+    looks_like_remote_published_stub, parse_epic_status, parse_historical_kanban,
+    parse_kanban_metadata, parse_task_created_by, parse_task_created_date,
+    parse_task_creation_state_marker, parse_task_status, HistoricalKanban, KanbanMetadata,
 };
 use std::path::Path;
 
@@ -58,7 +58,21 @@ pub fn read_task_kanban_metadata(
     reader: &impl TaskRead,
     task_path: &Path,
 ) -> Option<KanbanMetadata> {
-    let content = reader.read_text(&task_path.join("kanban.json"))?;
+    read_task_kanban_display(reader, task_path, None, false).0
+}
+
+pub fn read_task_kanban_display(
+    reader: &impl TaskRead,
+    task_path: &Path,
+    status: Option<&str>,
+    has_lock: bool,
+) -> (Option<KanbanMetadata>, Option<HistoricalKanban>) {
+    let Some(content) = reader.read_text(&task_path.join("kanban.json")) else {
+        return (None, None);
+    };
+    if let Some(history) = parse_historical_kanban(&content, status, has_lock) {
+        return (None, Some(history));
+    }
     let mut metadata = parse_kanban_metadata(&content);
     if !metadata
         .repositories
@@ -70,7 +84,7 @@ pub fn read_task_kanban_metadata(
             apply_checklist_pr_fallback(&content, &checklist.to_string_lossy(), &mut metadata);
         }
     }
-    Some(metadata)
+    (Some(metadata), None)
 }
 
 pub fn derive_task_completed_at(

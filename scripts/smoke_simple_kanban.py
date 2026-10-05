@@ -38,7 +38,10 @@ def main():
         shutil.copyfile(prompt, workspace / ".agents/prompts" / prompt.name)
     task = finalize(workspace / "epics/E9999-test-epic/T0001-simple-flow")
     newer = finalize(workspace / "epics/E9999-test-epic/T0002-current-record")
-    for fixture_task in (task, newer):
+    historical = [finalize(workspace / f"epics/E9999-test-epic/T000{version + 1}-completed-schema{version}") for version in (2, 3)]
+    conflicting = finalize(workspace / "epics/E9999-test-epic/T0005-conflicting-completion")
+    malformed = finalize(workspace / "epics/E9999-test-epic/T0006-malformed-record")
+    for fixture_task in (task, newer, *historical, conflicting, malformed):
         checklist = fixture_task / "checklist.md"
         checklist.write_text(checklist.read_text().replace("**Task creation state:**", f"**Created at:** {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}\n**Task creation state:**") + "\n## Phases\n\n### Phase 1 — Isolated smoke\n\n- [ ] Verify the isolated fixture.\n\n")
     # ready_fixture appends rows with blank separators; normalize this generated
@@ -55,6 +58,28 @@ def main():
     advanced["scheduler"]["taskPath"] = str(newer)
     (newer / "kanban.json").write_text(json.dumps(advanced, indent=2) + "\n")
     original = (newer / "kanban.json").read_bytes()
+    historical_bytes = {}
+    for version, fixture_task in zip((2, 3), historical):
+        record = {**advanced, "schemaVersion": version, "currentLane": "Done", "substate": "Complete",
+                  "ownerSession": None, "scheduler": {"runState": "succeeded"},
+                  "repositories": [{"name": "pivan", "baseBranch": "main", "featureBranch": "retained-history",
+                                    "pullRequests": [{"number": 352, "url": "https://github.com/eye1/pivan/pull/352", "state": "MERGED", "ci": "passed", "future": True}]}]}
+        checklist = fixture_task / "checklist.md"
+        checklist.write_text(checklist.read_text().replace("🟡 Not started", "✅ Done").replace("- [ ] Verify", "- [x] Verify"))
+        (fixture_task / "kanban.json").write_text(json.dumps(record, indent=2) + "\n")
+        (fixture_task / "state").mkdir()
+        (fixture_task / "state/journal.json").write_text('{"opaque":"journal retained"}\n')
+        (fixture_task / "state/closure.json").write_text('{"opaque":"receipt retained"}\n')
+        for path in fixture_task.rglob("*"):
+            if path.is_file(): historical_bytes[path] = path.read_bytes()
+    checklist = conflicting / "checklist.md"
+    checklist.write_text(checklist.read_text().replace("🟡 Not started", "✅ Done"))
+    conflict_record = {**advanced, "currentLane": "Done", "substate": "Complete", "scheduler": {"runState": "running"}}
+    (conflicting / "kanban.json").write_text(json.dumps(conflict_record) + "\n")
+    (malformed / "kanban.json").write_text('{"schemaVersion":3,malformed\n')
+    for fixture_task in (conflicting, malformed):
+        for path in fixture_task.rglob("*"):
+            if path.is_file(): historical_bytes[path] = path.read_bytes()
     for command in (["git", "add", "."], ["git", "commit", "-m", "Prepare isolated rollback smoke"]):
         subprocess.run(command, cwd=workspace, capture_output=True, check=True)
     env = {**os.environ, "PIVAN_DEV_BRIDGE_PORT": str(args.bridge_port)}
@@ -95,6 +120,19 @@ def main():
         assert about["buildMode"] == "development"
         bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
         bridge("wait-for-selector", '.kanban-card-main[title*="T0001"]', "10000")
+        for version, fixture_task in zip((2, 3), historical):
+            task_id = f"T000{version + 1}"
+            bridge("wait-for-selector", f'.kanban-lane[aria-label="Done lane"] .kanban-card-main[title*="{task_id}"]', "10000")
+            bridge("click-selector", f'.kanban-card-main[title*="{task_id}"]')
+            bridge("wait-for-text", f"Historical schema{version} · read-only", "10000", ".kanban-task-brief")
+            bridge("assert-selector", '.kanban-pr-link[href="https://github.com/eye1/pivan/pull/352"]')
+            bridge("assert-selector", '.kanban-detail-content:not(:has(.kanban-next-action-callout)):not(:has([aria-label="Current blockers and gates"]))')
+            bridge("capture-self", str(screenshots / f"00-history-schema{version}.png"))
+        for task_id in ("T0002", "T0005", "T0006"):
+            selector = f'.kanban-card:has(.kanban-card-main[title*="{task_id}"])'
+            bridge("assert-text", "metadata warning", selector)
+            bridge("assert-selector", selector + ':not(:has(.kanban-card-actions button:nth-child(2)))')
+        for path, content in historical_bytes.items(): assert path.read_bytes() == content
         bridge("click-selector", '.kanban-card:has(.kanban-card-main[title*="T0001"]) .kanban-card-actions button:last-child')
         bridge("wait-for-selector", '.kanban-start-dialog button[type="submit"]:not(:disabled)', "10000")
         bridge("click-selector", '.kanban-start-dialog button[type="submit"]')
@@ -126,12 +164,13 @@ def main():
         bridge("click-selector", '.kanban-card-main[title*="T0001"]')
         bridge("wait-for-text", "Done", "10000", ".kanban-detail-status-grid")
         bridge("capture-self", str(screenshots / "03-fixture-complete-current-record-retained.png"))
+        for path, content in historical_bytes.items(): assert path.read_bytes() == content
         provenance = json.loads((run / "harness-invocation.json").read_text())
         assert provenance["kind"] == "app" and provenance["parentPid"] == about["pid"]
         assert Path(provenance["cli"]).resolve() == REPO / "tools/pivan-harness/cli.py"
         workers = [json.loads(line) for line in (root / "workers.jsonl").read_text().splitlines()]
         assert len(workers) == 2 and workers[0]["session"] == workers[1]["session"]
-        (root / "result.json").write_text(json.dumps({"result": "passed", "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")], "currentRecordBytesPreserved": True}, indent=2) + "\n")
+        (root / "result.json").write_text(json.dumps({"result": "passed", "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")], "currentRecordBytesPreserved": True, "historicalFilesPreserved": len(historical_bytes)}, indent=2) + "\n")
         print(f"PASS: isolated Start, QA, exact-file Resume, source finalizer; inspect {screenshots}")
     except Exception:
         for diagnostic in (("get-state",), ("capture-self", str(screenshots / "failure.png"))):

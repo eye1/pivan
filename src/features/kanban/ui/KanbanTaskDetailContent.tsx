@@ -124,11 +124,13 @@ export function KanbanTaskDetailContent({
 }: KanbanTaskDetailContentProps) {
   const task = card.task;
   const metadata = card.metadata;
+  const history = task.historicalKanban;
+  const repositoryDisplay = history ?? metadata;
   const { inventory, refresh } = useTaskGitInventory(
     task.path,
-    JSON.stringify(metadata?.repositories ?? []),
+    JSON.stringify(repositoryDisplay?.repositories ?? []),
   );
-  const branchPr = buildKanbanBranchPrSnapshot(metadata, inventory.statuses, inventory);
+  const branchPr = buildKanbanBranchPrSnapshot(repositoryDisplay, inventory.statuses, inventory);
   const hasRecordedPullRequests = branchPr.repositoryRecords.some(
     (repo) => repo.pullRequests.length > 0,
   );
@@ -151,7 +153,7 @@ export function KanbanTaskDetailContent({
     mapping,
   );
   const canResumeTask = Boolean(
-    onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,
+    !history && onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,
   );
   const nextActionText = metadata?.handoffNextAction ?? card.nextAction;
   const evidenceText =
@@ -181,6 +183,12 @@ export function KanbanTaskDetailContent({
       <section className="kanban-detail-section kanban-task-brief">
         <h3>Task brief</h3>
         <p className="kanban-detail-lede">{card.summary}</p>
+        {history ? (
+          <p role="note">
+            Historical schema{history.schemaVersion} · read-only. Execution and task-state changes
+            are unavailable; original records are preserved.
+          </p>
+        ) : null}
         <div className="kanban-card-overlays">
           <CardSignalBadges
             card={card}
@@ -234,7 +242,7 @@ export function KanbanTaskDetailContent({
               Tech Spec
             </button>
           ) : null}
-          {metadata ? (
+          {metadata || history ? (
             <button
               type="button"
               className="secondary-button compact-button"
@@ -356,68 +364,70 @@ export function KanbanTaskDetailContent({
         )}
       </section>
 
-      <section className="kanban-detail-section">
-        <h3>Operator next step</h3>
-        <p className="kanban-next-action-callout">{nextActionText}</p>
-        <dl className="kanban-detail-grid kanban-detail-metadata-grid">
-          <div className="kanban-detail-indicator-group">
-            <DetailField label="Run state">{schedulerState}</DetailField>
-            <DetailField label="Planning cost">
-              {formatSchedulerSessionCost(metadata?.planningSessionCostUsd)}
+      {!history ? (
+        <section className="kanban-detail-section">
+          <h3>Operator next step</h3>
+          <p className="kanban-next-action-callout">{nextActionText}</p>
+          <dl className="kanban-detail-grid kanban-detail-metadata-grid">
+            <div className="kanban-detail-indicator-group">
+              <DetailField label="Run state">{schedulerState}</DetailField>
+              <DetailField label="Planning cost">
+                {formatSchedulerSessionCost(metadata?.planningSessionCostUsd)}
+              </DetailField>
+              <DetailField label="Implementation cost">
+                {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
+              </DetailField>
+              <DetailField label="Execution time">
+                {formatExecutionTimeDuration(deriveTaskExecutionTimeDurationMs(task))}
+              </DetailField>
+            </div>
+            <DetailField label="Execution model" className="kanban-detail-field-medium">
+              {metadataText(scheduler?.executionModel)}
             </DetailField>
-            <DetailField label="Implementation cost">
-              {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
+            <DetailField label="Last outcome" className="kanban-detail-field-wide">
+              {metadataText(scheduler?.lastOutcome)}
             </DetailField>
-            <DetailField label="Execution time">
-              {formatExecutionTimeDuration(deriveTaskExecutionTimeDurationMs(task))}
+            <DetailField label="AI session" className="kanban-detail-field-medium">
+              {metadataText(scheduler?.piSession ?? traceability.reason)}
             </DetailField>
-          </div>
-          <DetailField label="Execution model" className="kanban-detail-field-medium">
-            {metadataText(scheduler?.executionModel)}
-          </DetailField>
-          <DetailField label="Last outcome" className="kanban-detail-field-wide">
-            {metadataText(scheduler?.lastOutcome)}
-          </DetailField>
-          <DetailField label="AI session" className="kanban-detail-field-medium">
-            {metadataText(scheduler?.piSession ?? traceability.reason)}
-          </DetailField>
-          <DetailField
-            label="Evidence"
-            className="kanban-detail-field-wide kanban-detail-field-noisy"
-          >
-            {evidenceText}
-          </DetailField>
-          <DetailField label="Last updated">{metadataText(metadata?.lastUpdated)}</DetailField>
-          <DetailField label="Run ID" className="kanban-detail-field-noisy">
-            {metadataText(scheduler?.runId)}
-          </DetailField>
-        </dl>
-        {blockerItems.length > 0 ? (
-          <ul
-            className="kanban-detail-list compact warning"
-            aria-label="Current blockers and gates"
-          >
-            {blockerItems.map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="kanban-branch-muted">No explicit blocker or operator gate is recorded.</p>
-        )}
-        {canResumeTask ? (
-          <div className="kanban-detail-actions">
-            <button
-              type="button"
-              className="secondary-button compact-button active-toggle"
-              title={traceability.reason ?? "Start a replacement Pi RPC session for this run."}
-              onClick={() => void onResumeDispatcher?.(task)}
+            <DetailField
+              label="Evidence"
+              className="kanban-detail-field-wide kanban-detail-field-noisy"
             >
-              Resume task run
-            </button>
-          </div>
-        ) : null}
-        {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
-      </section>
+              {evidenceText}
+            </DetailField>
+            <DetailField label="Last updated">{metadataText(metadata?.lastUpdated)}</DetailField>
+            <DetailField label="Run ID" className="kanban-detail-field-noisy">
+              {metadataText(scheduler?.runId)}
+            </DetailField>
+          </dl>
+          {blockerItems.length > 0 ? (
+            <ul
+              className="kanban-detail-list compact warning"
+              aria-label="Current blockers and gates"
+            >
+              {blockerItems.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="kanban-branch-muted">No explicit blocker or operator gate is recorded.</p>
+          )}
+          {canResumeTask ? (
+            <div className="kanban-detail-actions">
+              <button
+                type="button"
+                className="secondary-button compact-button active-toggle"
+                title={traceability.reason ?? "Start a replacement Pi RPC session for this run."}
+                onClick={() => void onResumeDispatcher?.(task)}
+              >
+                Resume task run
+              </button>
+            </div>
+          ) : null}
+          {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
+        </section>
+      ) : null}
 
       <section className="kanban-detail-section" aria-label="Workspace context">
         <h3>Workspace context</h3>
@@ -488,7 +498,11 @@ export function KanbanTaskDetailContent({
             })}
           </ul>
         ) : (
-          <p>No raw transition history yet.</p>
+          <p>
+            {history
+              ? "Original transitions and receipts remain in the task files; they are not execution authority in this runtime."
+              : "No raw transition history yet."}
+          </p>
         )}
         {metadata?.warnings.length ? (
           <ul className="kanban-detail-list warning">

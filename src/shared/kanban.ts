@@ -52,6 +52,13 @@ export type KanbanRepository = {
   pullRequests: KanbanPullRequest[];
 };
 
+/** Display-only projection: never accepted by executable metadata codecs. */
+export type HistoricalKanban = {
+  kind: "completed-read-only";
+  schemaVersion: 2 | 3;
+  repositories: KanbanRepository[];
+};
+
 export type KanbanRemoteCiCheck = {
   name: string;
   status: string | null;

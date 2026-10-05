@@ -14,9 +14,22 @@ explicit lane; checklist percentage is not phase authority. The checklist verifi
 warns when a Kanban task has no complete lane/state/next-action declaration.
 
 Fresh source tasks use schema1. Schema2/3 records are not executable by this
-restored runtime: readers show a metadata warning, strict writers and Resume refuse,
-and original bytes/unknown fields remain on disk. Ordinary file viewing/editing
-remains available, but must not downgrade metadata or bypass a refused action.
+restored runtime. T1140 adds a separate `historicalKanban` read-only task-summary
+projection for canonical Done checklists with Done/Complete metadata, no task lock
+or owner, and an absent/null or succeeded scheduler without Stop/Pause requests.
+Completed records show ordinary Done details, original-schema provenance and bounded
+repository/PR fields; only validated HTTPS GitHub pull links are clickable. Missing
+optional display data is omitted and harmless extra fields are ignored in memory.
+
+Running, blocked, paused/stopped, conflicting, malformed and future-version records
+retain the conservative metadata-warning fallback. A Done checklist does not prove
+that a retained running claim is stale. No old receipts/journals are executed or
+used as native ownership, validation, cleanup or release authority. Strict v1
+Start/Resume/serialization codecs remain unchanged; stale historical snapshots are
+also rejected. Native task-file mutations reread persisted newer discriminators
+and refuse writes, creation and removal, including nested journals/receipts.
+Original bytes/unknown fields stay on disk; raw files remain readable, not migrated.
+Source delivery does not install the compatibility update or align live guidance.
 Do not run these source helpers on a live newer-profile task, migrate records,
 replace a live worker, or treat source delivery as runtime/guidance adoption.
 Selected HITL gates, Stop/Pause, ownership, actual PR checks and destructive-action
