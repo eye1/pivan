@@ -8,6 +8,7 @@ export function parseTraceDocument(content: string): ParsedTraceDocument {
   const introLines: string[] = [];
   let currentHeading: string | null = null;
   let currentBody: string[] = [];
+  let fence: { marker: string; length: number } | null = null;
 
   const flushEntry = () => {
     if (currentHeading !== null) {
@@ -20,7 +21,20 @@ export function parseTraceDocument(content: string): ParsedTraceDocument {
   };
 
   for (const line of lines) {
-    const heading = extractTraceEntryHeading(line);
+    // Fenced markdown is body/intro content, even when examples contain trace headings.
+    const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    const wasInFence = fence !== null;
+    if (fenceMatch) {
+      const [, marker, suffix] = fenceMatch;
+      if (fence) {
+        if (marker[0] === fence.marker && marker.length >= fence.length && !suffix.trim()) {
+          fence = null;
+        }
+      } else if (marker[0] !== "`" || !suffix.includes("`")) {
+        fence = { marker: marker[0], length: marker.length };
+      }
+    }
+    const heading = wasInFence || fence ? null : extractTraceEntryHeading(line);
     if (heading) {
       flushEntry();
       currentHeading = heading;
@@ -47,11 +61,11 @@ function extractTraceEntryHeading(line: string) {
   const headingMatch = line.match(/^#{2,6}\s+(.+)$/);
   if (!headingMatch) return null;
   const heading = headingMatch[1].trim();
-  return isLikelyTraceEntryHeading(heading) ? heading : null;
+  return matchTraceEntryHeading(heading) ? heading : null;
 }
 
-function isLikelyTraceEntryHeading(heading: string) {
-  return /^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?\s+—\s+.+$/.test(heading);
+function matchTraceEntryHeading(heading: string) {
+  return heading.match(/^(\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?)(?:\s+—\s+(.+))?$/);
 }
 
 function sanitizeTraceIntro(intro: string) {
@@ -66,9 +80,9 @@ function sanitizeTraceIntro(intro: string) {
 }
 
 export function parseTraceEntryHeading(heading: string) {
-  const match = heading.match(/^(\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?)\s+—\s+(.+)$/);
+  const match = matchTraceEntryHeading(heading);
   if (!match) return { timestamp: null, note: heading };
-  return { timestamp: match[1], note: match[2] };
+  return { timestamp: match[1], note: match[2] ?? "" };
 }
 
 export function buildNewestFirstTraceEntries(entries: ParsedTraceEntry[]) {

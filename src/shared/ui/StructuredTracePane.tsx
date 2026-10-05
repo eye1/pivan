@@ -26,7 +26,9 @@ function TraceEntryCard({
           {parsedHeading.timestamp ? (
             <div className="trace-entry-timestamp">{parsedHeading.timestamp}</div>
           ) : null}
-          <div className="trace-entry-title">{parsedHeading.note}</div>
+          {parsedHeading.note ? (
+            <div className="trace-entry-title">{parsedHeading.note}</div>
+          ) : null}
         </div>
       </div>
       {entry.body.trim() ? (
