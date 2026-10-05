@@ -167,7 +167,8 @@ export function validateGuidedCreateTaskIntake(
   workspace: WorkspaceSummary | null,
 ): GuidedCreateTaskValidation {
   const errors: string[] = [];
-  if (!compact(intake.idea) && !intake.images?.length)
+  // Epic presets supply initial context; their snapshot and target still validate below.
+  if (!compact(intake.idea) && !intake.images?.length && !isEpicTaskTemplateId(intake.category))
     errors.push("Describe the task idea before starting clarification.");
   if (
     intake.images &&

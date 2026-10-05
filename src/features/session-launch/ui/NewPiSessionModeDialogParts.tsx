@@ -169,6 +169,7 @@ export function NewPiSessionCreateTaskFields({
   targetMode,
   createTaskEpicId,
   createTaskIdea,
+  roughIdeaOptional,
   createTaskIdeaRef,
   onCreateTaskPaste,
   imageDraft,
@@ -188,6 +189,7 @@ export function NewPiSessionCreateTaskFields({
   targetMode: "existing" | "new";
   createTaskEpicId: string;
   createTaskIdea: string;
+  roughIdeaOptional: boolean;
   createTaskIdeaRef: RefObject<HTMLTextAreaElement | null>;
   onCreateTaskPaste?: ClipboardEventHandler<HTMLTextAreaElement>;
   imageDraft?: ReactNode;
@@ -280,7 +282,7 @@ export function NewPiSessionCreateTaskFields({
 
       <div className="guided-create-task-rough-idea-field">
         <label className="modal-label" htmlFor="guided-task-idea">
-          Rough idea
+          Rough idea{roughIdeaOptional ? " (optional)" : ""}
         </label>
         <textarea
           id="guided-task-idea"
@@ -289,10 +291,21 @@ export function NewPiSessionCreateTaskFields({
           value={createTaskIdea}
           onChange={(event) => onCreateTaskIdeaChange(event.target.value)}
           onPaste={onCreateTaskPaste}
-          placeholder="Describe the task in your own words…"
+          placeholder={
+            roughIdeaOptional
+              ? "Optional: add details beyond the selected epic template…"
+              : "Describe the task in your own words…"
+          }
           rows={5}
           disabled={starting}
         />
+        {roughIdeaOptional ? (
+          <p className="modal-help-text">
+            The selected epic template supplies initial guidance. Add details if useful; Pi will
+            clarify missing information before creating the ticket. Selection is not implementation
+            consent.
+          </p>
+        ) : null}
         {imageDraft}
       </div>
 

@@ -382,6 +382,7 @@ export function NewPiSessionModeDialog({
             targetMode={targetMode}
             createTaskEpicId={existingEpicId}
             createTaskIdea={createTaskIdea}
+            roughIdeaOptional={Boolean(activeTemplate)}
             createTaskIdeaRef={createTaskIdeaRef}
             onCreateTaskPaste={starting ? undefined : images.paste}
             imageDraft={
