@@ -440,6 +440,12 @@ describe("kanbanScheduler", () => {
       ];
       for (const prompt of prompts) {
         expect(prompt).toContain(clause);
+        expect(prompt).toContain("pivan-harness kanban-transition <task-path>");
+        expect(prompt).toContain(
+          'pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE"',
+        );
+        expect(prompt).not.toContain("kanban_session_transition.py");
+        expect(prompt).not.toContain("pr_smoke_assets.sh");
         expect(prompt).toContain(
           "delivery gates, not automatic stops to authorized diagnosis or eligible repair",
         );
@@ -699,7 +705,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("repeated screenshot failures are not completion evidence");
     expect(prompt).toContain("When automatic visual smoke captured screenshots");
     expect(prompt).toContain(
-      'scripts/pr_smoke_assets.sh --task <TNNNN> --label "<scenario>" --screenshot <path>',
+      'pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE" --task <TNNNN> --label "<scenario>" --screenshot <absolute-path>',
     );
     expect(prompt).toContain("Commit the generated .github/pr-assets/<task-id>/ files");
     expect(prompt).toContain("printed durable GitHub file-link Markdown");
@@ -710,9 +716,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).not.toContain(
       "Run required focused validation, full validation, and the E0007 dev-app smoke",
     );
-    expect(prompt).toContain(
-      'python3 "${PIVAN_GUI_PATH:-${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan}/scripts/kanban_session_transition.py" <task-path>',
-    );
+    expect(prompt).toContain("pivan-harness kanban-transition <task-path>");
     expect(prompt).toContain(
       "--phase implementation|qa|review-pr|runner-merge-pending|needs-operator|ci-failed|validation-failed|blocked|done",
     );
