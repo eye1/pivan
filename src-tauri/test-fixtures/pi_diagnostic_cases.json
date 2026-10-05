@@ -1,0 +1,62 @@
+[
+  [
+    "Blocked by Pivan tool boundary: this tool call targets a broad or macOS app-data/privacy root (/fixture). Retry using an exact selected workspace, repository, or task-worktree path from task state, repos.md, or pivan-harness task-worktree output.",
+    "Blocked by Pivan tool boundary: this tool call targets a broad or macOS app-data/privacy root (/fixture). Retry using an exact selected workspace, repository, or task-worktree path from task state, repos.md, or pivan-harness task-worktree output."
+  ],
+  [
+    "task-scratch task-worktree mask-example xghp_example xgithub_pat_example",
+    "task-scratch task-worktree mask-example xghp_example xgithub_pat_example"
+  ],
+  [
+    "Provided authentication token is expired. Authorization failed; check configuration. Discuss api_key, passwords and secrets.",
+    "Provided authentication token is expired. Authorization failed; check configuration. Discuss api_key, passwords and secrets."
+  ],
+  [
+    "Failure api_key=fake-secret; retry in 30 seconds.",
+    "Failure api_key=[redacted]; retry in 30 seconds."
+  ],
+  [
+    "Failure Authorization: Bearer fake-secret\nRetry using the selected repository.",
+    "Failure Authorization: Bearer [redacted]\nRetry using the selected repository."
+  ],
+  ["Authorization: Basic fake-secret\nRetry later", "Authorization: [redacted]\nRetry later"],
+  [
+    "{\"token\":\"fake-secret\",\"message\":\"retry later\"}",
+    "{\"token\":\"[redacted]\",\"message\":\"retry later\"}"
+  ],
+  ["token='fake secret with spaces'; retry", "token='[redacted]'; retry"],
+  [
+    "{\"PASSWORD\":\"fake \\\"quoted\\\" secret\\\\tail\",\"message\":\"retry\"}",
+    "{\"PASSWORD\":\"[redacted]\",\"message\":\"retry\"}"
+  ],
+  [
+    "API-KEY = fake-one, ApIkEy: fake-two; access_token=fake-three refresh_token='fake four' secret=last",
+    "API-KEY = [redacted], ApIkEy: [redacted]; access_token=[redacted] refresh_token='[redacted]' secret=[redacted]"
+  ],
+  [
+    "sk-example123, ghp_example123; github_pat_example123\nretry",
+    "[redacted], [redacted]; [redacted]\nretry"
+  ],
+  [
+    "monkey=fake tokenization=fake my_token=fake no-secret=fake sk- ghp_ github_pat_",
+    "monkey=fake tokenization=fake my_token=fake no-secret=fake sk- ghp_ github_pat_"
+  ],
+  ["token=; password='' secret=\"\"; retry", "token=; password='' secret=\"\"; retry"],
+  [
+    "token=[redacted]; secret='[redacted]' Authorization: Bearer [redacted]\nretry",
+    "token=[redacted]; secret='[redacted]' Authorization: Bearer [redacted]\nretry"
+  ],
+  ["token=\"fake secret; uncertain\nRetry safely", "token=\"[redacted]\nRetry safely"],
+  ["secret='fake\\'still secret\nRetry safely", "secret='[redacted]\nRetry safely"],
+  ["token=\"fake\\", "token=\"[redacted]"],
+  [
+    "é🦀 token=仮の秘密; 再試行\nBearer\tfake-secret\nretry",
+    "é🦀 token=[redacted]; 再試行\nBearer\t[redacted]\nretry"
+  ],
+  ["api_key\t=\tfake-secret; retry\r\nnext", "api_key\t=\t[redacted]; retry\nnext"],
+  ["{token\": sample-secret}", "{token\": [redacted]}"],
+  ["token=\"line\\nsecret\\u0022tail\"; retry", "token=\"[redacted]\"; retry"],
+  ["İ — API_KEY=fake-secret; retry", "İ — API_KEY=[redacted]; retry"],
+  ["token=[redacted]fake-secret\nRetry safely", "token=[redacted]\nRetry safely"],
+  ["secret=[fake secret]; uncertain\nRetry safely", "secret=[redacted]\nRetry safely"]
+]

@@ -41,6 +41,199 @@ pub(crate) fn text_mentions_provider_rate_limit_error(message: &str) -> bool {
         || lower.contains("429:")
 }
 
+fn diagnostic_name_char(ch: char) -> bool {
+    ch.is_alphanumeric() || matches!(ch, '_' | '-')
+}
+
+fn diagnostic_horizontal_space(ch: char) -> bool {
+    matches!(ch, ' ' | '\t')
+}
+
+fn diagnostic_marker_at(chars: &[char], index: usize, marker: &str) -> bool {
+    chars.get(index..index + marker.len()).is_some_and(|slice| {
+        slice
+            .iter()
+            .zip(marker.bytes())
+            .all(|(ch, byte)| ch.eq_ignore_ascii_case(&(byte as char)))
+    })
+}
+
+// Quoted values support backslash escapes; an unclosed quote is uncertain to LF/end.
+fn mask_diagnostic_value(chars: &[char], start: usize, header: bool) -> (usize, String) {
+    if chars
+        .get(start..start + 10)
+        .is_some_and(|slice| slice.iter().copied().eq("[redacted]".chars()))
+        && chars.get(start + 10).is_none_or(|ch| {
+            ch.is_whitespace()
+                || matches!(
+                    ch,
+                    ',' | ';' | '{' | '}' | '(' | ')' | '[' | ']' | '"' | '\''
+                )
+        })
+    {
+        return (start + 10, "[redacted]".into());
+    }
+    // Non-string structured values are uncertain; never expose their inner fragments.
+    if chars
+        .get(start)
+        .is_some_and(|ch| matches!(ch, '[' | '(' | '{'))
+    {
+        let end = chars[start..]
+            .iter()
+            .position(|ch| *ch == '\n')
+            .map_or(chars.len(), |offset| start + offset);
+        return (end, "[redacted]".into());
+    }
+    if let Some(&quote @ ('\'' | '"')) = chars.get(start) {
+        let mut end = start + 1;
+        while end < chars.len() && chars[end] != '\n' {
+            if chars[end] == quote {
+                let masked = if end == start + 1 {
+                    format!("{quote}{quote}")
+                } else {
+                    format!("{quote}[redacted]{quote}")
+                };
+                return (end + 1, masked);
+            }
+            if chars[end] == '\\' && end + 1 < chars.len() && chars[end + 1] != '\n' {
+                end += 1;
+            }
+            end += 1;
+        }
+        return (end, format!("{quote}[redacted]"));
+    }
+    let mut end = start;
+    while end < chars.len() {
+        let ch = chars[end];
+        let terminator = if header {
+            matches!(ch, '\n' | ',' | ';' | '{' | '}')
+        } else {
+            ch.is_whitespace()
+                || matches!(
+                    ch,
+                    ',' | ';' | '{' | '}' | '(' | ')' | '[' | ']' | '"' | '\''
+                )
+        };
+        if terminator {
+            break;
+        }
+        end += 1;
+    }
+    (
+        end,
+        if end > start {
+            "[redacted]".into()
+        } else {
+            String::new()
+        },
+    )
+}
+
+fn redact_diagnostic_values(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut result = String::new();
+    let mut index = 0;
+    while index < chars.len() {
+        if index == 0 || !diagnostic_name_char(chars[index - 1]) {
+            let mut value_start = index;
+            let mut header = false;
+            let field = [
+                "authorization",
+                "api_key",
+                "api-key",
+                "apikey",
+                "access_token",
+                "refresh_token",
+                "token",
+                "password",
+                "secret",
+            ]
+            .into_iter()
+            .find(|name| {
+                diagnostic_marker_at(&chars, index, name)
+                    && !chars
+                        .get(index + name.len())
+                        .is_some_and(|ch| diagnostic_name_char(*ch))
+            });
+            if let Some(field) = field {
+                let mut cursor = index + field.len();
+                if chars.get(cursor).is_some_and(|ch| matches!(ch, '"' | '\'')) {
+                    cursor += 1;
+                }
+                while chars
+                    .get(cursor)
+                    .is_some_and(|ch| diagnostic_horizontal_space(*ch))
+                {
+                    cursor += 1;
+                }
+                if chars.get(cursor).is_some_and(|ch| matches!(ch, ':' | '=')) {
+                    cursor += 1;
+                    while chars
+                        .get(cursor)
+                        .is_some_and(|ch| diagnostic_horizontal_space(*ch))
+                    {
+                        cursor += 1;
+                    }
+                    value_start = cursor;
+                    header = field == "authorization";
+                    if header
+                        && diagnostic_marker_at(&chars, cursor, "bearer")
+                        && chars
+                            .get(cursor + 6)
+                            .is_some_and(|ch| diagnostic_horizontal_space(*ch))
+                    {
+                        cursor += 6;
+                        while chars
+                            .get(cursor)
+                            .is_some_and(|ch| diagnostic_horizontal_space(*ch))
+                        {
+                            cursor += 1;
+                        }
+                        value_start = cursor;
+                        header = false;
+                    }
+                }
+            }
+            if value_start == index
+                && diagnostic_marker_at(&chars, index, "bearer")
+                && chars
+                    .get(index + 6)
+                    .is_some_and(|ch| diagnostic_horizontal_space(*ch))
+            {
+                value_start = index + 6;
+                while chars
+                    .get(value_start)
+                    .is_some_and(|ch| diagnostic_horizontal_space(*ch))
+                {
+                    value_start += 1;
+                }
+            }
+            if value_start != index {
+                let (end, masked) = mask_diagnostic_value(&chars, value_start, header);
+                if end > value_start {
+                    result.extend(chars[index..value_start].iter());
+                    result.push_str(&masked);
+                    index = end;
+                    continue;
+                }
+            } else if ["sk-", "ghp_", "github_pat_"].into_iter().any(|prefix| {
+                diagnostic_marker_at(&chars, index, prefix)
+                    && chars
+                        .get(index + prefix.len())
+                        .is_some_and(|ch| diagnostic_name_char(*ch))
+            }) {
+                let (end, _) = mask_diagnostic_value(&chars, index, false);
+                result.push_str("[redacted]");
+                index = end;
+                continue;
+            }
+        }
+        result.push(chars[index]);
+        index += 1;
+    }
+    result
+}
+
 /// Only diagnostic text crosses this boundary, never arbitrary provider metadata.
 pub(crate) fn sanitize_diagnostic(message: &str) -> String {
     let mut clean = String::new();
@@ -60,41 +253,7 @@ pub(crate) fn sanitize_diagnostic(message: &str) -> String {
             clean.push(ch);
         }
     }
-    let lower = clean.to_ascii_lowercase();
-    // Fail closed on credential-bearing suffixes, including JSON/header samples.
-    let secret_start = [
-        "bearer ",
-        "authorization",
-        "api_key",
-        "api-key",
-        "apikey",
-        "access_token",
-        "refresh_token",
-        "token=",
-        "token\":",
-        "password=",
-        "password\":",
-        "password:",
-        "secret=",
-        "secret\":",
-        "secret:",
-        "sk-",
-        "ghp_",
-        "github_pat_",
-    ]
-    .iter()
-    .filter_map(|marker| lower.find(marker))
-    .chain(["token", "password", "secret"].iter().flat_map(|key| {
-        lower.match_indices(key).filter_map(|(index, _)| {
-            let suffix = lower[index + key.len()..].trim_start_matches([' ', '\t', '\"', '\'']);
-            suffix.starts_with([':', '=']).then_some(index)
-        })
-    }))
-    .min();
-    if let Some(index) = secret_start {
-        clean.truncate(index);
-        clean.push_str("[redacted]");
-    }
+    let clean = redact_diagnostic_values(&clean);
     let truncated: String = clean.chars().take(600).collect();
     if clean.chars().count() > 600 {
         format!("{truncated}…")

@@ -406,6 +406,35 @@ fn test_load_session_activity_preserves_resume_text_and_tool_calls() {
 }
 
 #[test]
+fn persisted_failed_tool_diagnostics_preserve_context_on_reopen() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("synthetic-diagnostics.jsonl");
+    let cases: Vec<(String, String)> =
+        serde_json::from_str(include_str!("../../test-fixtures/pi_diagnostic_cases.json")).unwrap();
+    let mut records = String::new();
+    for (index, (input, _)) in cases.iter().enumerate() {
+        let entry = serde_json::json!({"type":"message", "id":format!("result-{index}"), "message":{"role":"toolResult", "toolCallId":format!("tool-{index}"), "toolName":"bash", "isError":true, "content":[{"type":"text", "text":input}]}});
+        records.push_str(&format!("{entry}\n"));
+    }
+    fs::write(&path, &records).unwrap();
+    let first = load_session_activity(&path, 100, None).unwrap();
+    let reopened = load_session_activity(&path, 100, None).unwrap();
+    assert_eq!(first, reopened);
+    let entries = reopened["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), cases.len());
+    for (entry, (_, expected)) in entries.iter().zip(cases) {
+        assert_eq!(entry["type"], "tool-result");
+        assert_eq!(entry["isError"], true);
+        assert_eq!(entry["content"], expected);
+    }
+    assert_eq!(
+        fs::read_to_string(path).unwrap(),
+        records,
+        "projection must not rewrite raw history"
+    );
+}
+
+#[test]
 fn test_load_session_activity_includes_top_level_provider_error() {
     let dir = tempdir().unwrap();
     let session_path = dir.path().join("provider-error.jsonl");

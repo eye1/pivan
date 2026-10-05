@@ -91,9 +91,17 @@ live settlement, git sync or marking an old recovered error as currently failed.
 | Compaction failure                                                          | Visible diagnostic; await settlement or authoritative quiet-state reconciliation rather than stopping continuing work.                                                                               |
 | Tool errors; extension exceptions; error-severity extension notify          | Existing recoverable tool/status activity; no focus change or global notification.                                                                                                                   |
 
-Diagnostic text is capped at 600 characters, strips control/ANSI sequences and
-redacts credential-bearing suffixes. Arbitrary provider metadata is not serialized
-into the UI. Assistant/tool content remains owned by the existing transcript
+Diagnostic text is capped at 600 characters after control/ANSI filtering and
+credential-value masking within the existing 8192-unit input window (frontend
+UTF-16 units; native Unicode characters). Complete credential fields with explicit
+`:`/`=` values, Bearer values and standalone `sk-`/`ghp_`/`github_pat_` tokens are
+masked; embedded ordinary words such as `task-worktree` and bare field mentions
+remain readable. Labels, separators and safe text after value terminators survive,
+including multiple credentials. Quoted values consume backslash escapes; an
+unclosed quote or non-string structured value masks the uncertain region to
+LF/input end, preserving independent later lines. Non-Bearer Authorization headers mask to comma/semicolon/brace/LF.
+Already masked values remain masked across native/frontend projection. Arbitrary
+provider metadata is not serialized into the UI. Assistant/tool content remains owned by the existing transcript
 projection; failed tool diagnostic content uses the same bounded display rule.
 
 For deterministic integration evidence, `src-tauri/test-fixtures/pi_error_rpc_driver.py`
@@ -107,7 +115,12 @@ native mapping and writes normal Pi session entries; it never dispatches normali
 GUI errors or calls a provider. During `retry`, assert the session remains running,
 then create `<root>/release-retry` to permit recovery. Reopen the recorded
 `<root>/last-session-path` through the normal Resume UI and verify retained error
-activity without a current failure. Capture and inspect the app screenshot.
+activity without a current failure. The `diagnostics` prompt additionally emits
+the exact guard-denial wording and synthetic credential-bearing failed tools;
+create `<root>/release-diagnostics` after verifying the tool failures remain
+nonterminal to permit successful recovery and settlement. Reopen history and
+verify safe context without rewriting the original JSONL. Capture and inspect
+the app screenshot.
 This is protocol-fixture evidence, not a reconstruction of an unavailable incident log.
 
 ### Pi 0.87.1 RPC conformance matrix
