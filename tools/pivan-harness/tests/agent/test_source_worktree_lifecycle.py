@@ -14,6 +14,7 @@ from task_resource_fence import admission, maintenance
 @pytest.fixture(autouse=True)
 def same_retention(monkeypatch):
     monkeypatch.setattr(lifecycle, "retention", retention)
+    monkeypatch.setattr(lifecycle, "target_use", lambda *_: None)
 
 
 def inspect(resources):
@@ -45,8 +46,8 @@ def test_confirmed_removal_preserves_refs_primary_task_scratch_and_aliases(resou
     assert remove(resources, result['token'])['state'] == 'refused'
 
 
-@pytest.mark.parametrize('condition', ['dirty', 'untracked', 'task-lock', 'git-lock', 'legacy',
-                                     'nonterminal', 'live', 'unknown-process', 'unavailable', 'shared'])
+@pytest.mark.parametrize('condition', ['dirty', 'untracked', 'task-lock', 'git-lock', 'nonexclusive',
+                                     'nonterminal', 'live', 'unavailable', 'shared'])
 def test_refusal_preserves_everything(resources, monkeypatch, condition):
     root, task, scratch, primary, path, metadata = resources
     if condition == 'dirty':
@@ -57,20 +58,21 @@ def test_refusal_preserves_everything(resources, monkeypatch, condition):
         (task / '.lock').write_text('{}')
     elif condition == 'git-lock':
         (ownership.registration(path) / 'locked').write_text('keep')
-    elif condition == 'legacy':
-        (ownership.registration(path) / ownership.NAME).unlink()
+    elif condition == 'nonexclusive':
+        receipt = ownership.registration(path) / ownership.NAME
+        data = json.loads(receipt.read_text())
+        data['exclusive'] = False
+        receipt.write_text(json.dumps(data))
     elif condition == 'nonterminal':
         (task / 'checklist.md').write_text('## Status: 🟡 In progress\n')
         git(root, 'add', '.')
         git(root, 'commit', '-m', 'reopen')
     elif condition == 'live':
-        monkeypatch.setattr(retention, 'live_use', lambda *_: 'live process')
-    elif condition == 'unknown-process':
-        monkeypatch.setattr(retention, 'participant_conflict', lambda *_: 'unknown participant')
+        monkeypatch.setattr(lifecycle, 'target_use', lambda *_: 'live process')
     elif condition == 'unavailable':
         def unavailable(*_):
             raise ValueError('process probe unavailable')
-        monkeypatch.setattr(retention, 'live_use', unavailable)
+        monkeypatch.setattr(lifecycle, 'target_use', unavailable)
     else:
         other = task.parent / 'T0002-other'
         other.mkdir()
@@ -98,7 +100,7 @@ def test_stale_confirmation_and_reopened_task_are_refused(resources):
 def test_admission_and_maintenance_are_not_bypassed(resources):
     root, _, _, _, path, _ = resources
     token = inspect(resources)['token']
-    with admission(root):
+    with admission(root, exclusive=True):
         assert remove(resources, token)['state'] == 'refused'
     with maintenance(root):
         assert remove(resources, token)['state'] == 'refused'
@@ -184,7 +186,7 @@ def test_disk_change_during_final_admission_and_partial_failure_are_not_success(
         if calls == 2:
             (path / 'source.txt').write_text('concurrent external write')
         return None
-    monkeypatch.setattr(retention, 'live_use', race)
+    monkeypatch.setattr(lifecycle, 'target_use', race)
     result = remove(resources, token)
     assert result['state'] != 'removed', result
     assert (path / 'source.txt').read_text() == 'concurrent external write'
