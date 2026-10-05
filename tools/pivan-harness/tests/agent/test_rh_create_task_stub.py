@@ -349,6 +349,11 @@ def contention_environment(root: Path, ws: Path, mode: str) -> dict[str, str]:
             "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
 
 
+# These are the only commands that can inject races in task_publication_race.py.
+# Everything else remains real Git, without an unrelated Python startup.
+PUBLICATION_RACE_COMMANDS = ("push", "fetch", "merge-base", "reset", "merge")
+
+
 def publication_race_environment(root: Path, ws: Path, mode: str = "tip", *, source_cli: bool = False) -> dict[str, str]:
     """Publish the real attempted object, then deterministically lose the push result."""
     wrapper_dir = root / "bin"
@@ -358,7 +363,13 @@ def publication_race_environment(root: Path, ws: Path, mode: str = "tip", *, sou
     with (ws / ".git/info/exclude").open("a") as exclude:
         exclude.write("\n/tmp/\n")
     fixture = HARNESS_ROOT / "tests/fixtures/task_publication_race.py"
-    wrapper.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(fixture))} "$@"\n')
+    wrapper.write_text(
+        '#!/bin/sh\n'
+        f'case "$1" in {"|".join(PUBLICATION_RACE_COMMANDS)}) ;;\n'
+        '  *) exec "$REAL_GIT" "$@" ;;\n'
+        'esac\n'
+        f'exec {shlex.quote(sys.executable)} {shlex.quote(str(fixture))} "$@"\n'
+    )
     wrapper.chmod(0o755)
     channel = root / "channel"
     channel.mkdir()
@@ -376,14 +387,16 @@ def publication_race_environment(root: Path, ws: Path, mode: str = "tip", *, sou
         # workspace Git subprocesses, as in the existing commit-recovery CLI smoke.
         injection = root / "injection"
         injection.mkdir()
-        (injection / "sitecustomize.py").write_text(textwrap.dedent('''\
+        (injection / "sitecustomize.py").write_text(
+            f"RACE_COMMANDS = {PUBLICATION_RACE_COMMANDS!r}\n" + textwrap.dedent('''\
             import os
             from pathlib import Path
             import subprocess
             import sys
             original_run = subprocess.run
             def run(args, *positional, **kwargs):
-                if (isinstance(args, list) and args[0] == "git"
+                if (isinstance(args, list) and len(args) > 1 and args[0] == "git"
+                        and args[1] in RACE_COMMANDS
                         and os.environ["RACE_MODE"] != "ordinary"
                         and Path(kwargs.get("cwd", ".")).resolve() == (Path(os.environ["RACE_ROOT"]) / "ws").resolve()):
                     args = [sys.executable, os.environ["RACE_FIXTURE"], *args[1:]]
@@ -395,6 +408,77 @@ def publication_race_environment(root: Path, ws: Path, mode: str = "tip", *, sou
 
 
 class TestCreateTaskStub(unittest.TestCase):
+    def test_prefilter_preserves_real_git_argv_status_and_isolation(self):
+        with tempfile.TemporaryDirectory(prefix="race 'prefilter ") as name:
+            root = Path(name)
+            ws, _ = init_repo_with_remote(root)
+            # Ordinary commands must not depend on the race interpreter at all.
+            with mock.patch.object(sys, "executable", str(root / "missing interpreter")):
+                env = publication_race_environment(root, ws)
+            home = root / "isolated home"
+            home.mkdir()
+            env.update(HOME=str(home), TMPDIR=str(root))
+            before = os.environ.copy()
+            for args in (("status", "--porcelain"), ("rev-parse", "HEAD"),
+                         ("config", "--get", "missing.key"), ("not-a-real-git-command",)):
+                expected = run([env["REAL_GIT"], *args], cwd=ws, env=env)
+                actual = run([str(root / "bin/git"), *args], cwd=ws, env=env)
+                self.assertEqual((actual.returncode, actual.stdout, actual.stderr),
+                                 (expected.returncode, expected.stdout, expected.stderr))
+            value = "space ' and $(not executed); value"
+            result = run([str(root / "bin/git"), "config", "fixture.value", value], cwd=ws, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(git(ws, "config", "--get", "fixture.value").stdout.strip(), value)
+            for command in PUBLICATION_RACE_COMMANDS:
+                result = run([str(root / "bin/git"), command], cwd=ws, env=env)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("missing interpreter", result.stderr)
+            self.assertFalse((root / "attempted").exists())
+            self.assertEqual(os.environ, before)
+            with tempfile.TemporaryDirectory(prefix="neighbor race ") as other:
+                neighbor, _ = init_repo_with_remote(Path(other))
+                self.assertEqual(git(neighbor, "config", "--get", "fixture.value", check=False).returncode, 1)
+                self.assertEqual(git(neighbor, "status", "--porcelain").stdout, "")
+        self.assertFalse(root.exists())
+
+    def test_prefilter_exec_keeps_crash_status_and_owned_interruption(self):
+        import signal
+        with tempfile.TemporaryDirectory(prefix="race process ") as name:
+            root = Path(name)
+            ws, _ = init_repo_with_remote(root)
+            env = publication_race_environment(root, ws)
+            child = root / "controlled git"
+            child.write_text('#!/bin/sh\nkill -KILL $$\n')
+            child.chmod(0o755)
+            env["REAL_GIT"] = str(child)
+            result = run([str(root / "bin/git"), "status"], cwd=ws, env=env)
+            self.assertEqual(result.returncode, -signal.SIGKILL)
+            # exec forwarding leaves no wrapper process to orphan on cancellation.
+            child.write_text('#!/bin/sh\nprintf "%s" "$$" > "$READY"\nexec sleep 20\n')
+            env["READY"] = str(root / "ready")
+            neighbor = subprocess.Popen(["sleep", "20"], start_new_session=True)
+            process = subprocess.Popen([str(root / "bin/git"), "status"], cwd=ws, env=env,
+                                       start_new_session=True)
+            try:
+                ready = root / "ready"
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline and process.poll() is None:
+                    if ready.exists() and ready.read_text() == str(process.pid):
+                        break
+                    time.sleep(0.01)
+                self.assertTrue(ready.exists())
+                self.assertEqual(ready.read_text(), str(process.pid))
+                os.killpg(process.pid, signal.SIGTERM)
+                self.assertEqual(process.wait(timeout=10), -signal.SIGTERM)
+                self.assertIsNone(neighbor.poll())
+            finally:
+                if process.poll() is None:
+                    os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=10)
+                neighbor.terminate()
+                neighbor.wait(timeout=10)
+        self.assertFalse(root.exists())
+
     def test_publication_fixture_bytecode_policy_is_independent_of_parent(self):
         for inherited in (None, "", "1"):
             with self.subTest(inherited=inherited), tempfile.TemporaryDirectory() as name:
