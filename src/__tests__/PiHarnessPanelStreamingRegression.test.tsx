@@ -166,14 +166,33 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
     expect(waiting()).toBe(true);
     act(() => handlers.agentStart?.({ sessionId: "s1", eventType: "turn_start" }));
     expect(waiting()).toBe(true);
-    act(() =>
+    act(() => {
       handlers.progress?.({
         sessionId: "s1",
         eventType: "model_output_start",
         message: "Model output started",
-      }),
-    );
+      });
+      handlers.progress?.({ sessionId: "s1", eventType: "model_output_start" });
+      handlers.progress?.({
+        sessionId: "s1",
+        eventType: "model_output_start",
+        message: "Thinking started",
+      });
+    });
     expect(waiting()).toBe(false);
+    const statusEntries = store
+      .getState()
+      .piRpc.sessions.s1.activityLog.filter((entry) => entry.type === "status");
+    expect(statusEntries.map((entry) => entry.status)).not.toEqual(
+      expect.arrayContaining(["Model output started", "model_output_start", "Thinking started"]),
+    );
+    act(() => {
+      handlers.text?.({ sessionId: "s1", delta: "Model output started" });
+      vi.advanceTimersByTime(20);
+    });
+    expect(store.getState().piRpc.sessions.s1.activityLog).toContainEqual(
+      expect.objectContaining({ type: "text", delta: "Model output started" }),
+    );
     act(() => {
       handlers.thinking?.({ sessionId: "s1", delta: "thought" });
       handlers.messageEnd?.({

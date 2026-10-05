@@ -323,6 +323,7 @@ export function createPiRpcEventRouter(
           phase: payload.eventType === "model_output_start" ? "output" : "paused",
         });
       }
+      if (payload.eventType === "model_output_start") return;
       const parts = [sanitizePiDiagnostic(payload.message ?? payload.eventType ?? "Pi progress")];
       if (typeof payload.attempt === "number") {
         parts.push(
