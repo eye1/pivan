@@ -171,6 +171,17 @@ Repair/reinstall **Install Pivan.pkg**, then retry readiness. Existing running
 sessions are not retrofitted; packaged changes reach operators through a later
 authorized installer upgrade and newly launched sessions.
 
+CLI dispatch and native local **Check** also prepend an invocation-owned,
+`python3`-only adapter to their shared execution environment. Nested owned shell
+helpers use the exact harness parent interpreter, not ambient system/CLT or
+project Python, and retain arguments and exit status. The temporary adapter is
+removed on success or failure; caller PATH and explicit project interpreters
+outside the owned operation remain unchanged. A lost/broken selected executable
+fails without falling through to ambient Python. Source contributors retain the
+supported parent interpreter without a hard-coded managed-runtime dependency.
+Packaged local Check recovery requires a separately authorized installer upgrade
+and fresh installed verification; source tests alone do not prove adoption.
+
 Source dev/smoke helpers share preparation's interpreter contract:
 `PIVAN_HARNESS_PYTHON`, when supplied, must be an absolute executable Python
 3.12.x path (spaces supported). Without it, standalone contributors/CI use

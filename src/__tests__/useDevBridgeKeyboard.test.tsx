@@ -1,12 +1,13 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DevBridgeCommand } from "../services/devBridgeEvents";
+import { onDevBridgeCommand, type DevBridgeCommand } from "../services/devBridgeEvents";
 import { useDevBridge } from "../hooks/useDevBridge";
 
 const bridge = vi.hoisted(() => ({
   handler: null as ((command: DevBridgeCommand) => void) | null,
   report: vi.fn(),
   dispatch: vi.fn(),
+  selectorValue: undefined as unknown,
 }));
 vi.mock("../services/devBridgeEvents", () => ({
   onDevBridgeCommand: vi.fn(async (handler) => {
@@ -17,7 +18,7 @@ vi.mock("../services/devBridgeEvents", () => ({
 }));
 vi.mock("../store/hooks", () => ({
   useAppDispatch: () => bridge.dispatch,
-  useAppSelector: () => undefined,
+  useAppSelector: () => bridge.selectorValue,
 }));
 
 async function command(payload: Record<string, unknown>) {
@@ -31,6 +32,7 @@ async function command(payload: Record<string, unknown>) {
 }
 
 beforeEach(async () => {
+  bridge.selectorValue = undefined;
   vi.spyOn(console, "warn").mockImplementation(() => {});
   document.body.innerHTML =
     '<button class="target">First</button><button class="target">Second</button><button disabled>Disabled</button><div id="plain"></div><svg></svg>';
@@ -44,6 +46,30 @@ afterEach(() => {
 });
 
 describe("full bridge keyboard commands", () => {
+  it("keeps one native subscription across fact changes while reading the latest committed snapshot", async () => {
+    cleanup();
+    vi.mocked(onDevBridgeCommand).mockClear();
+    bridge.dispatch.mockClear();
+    bridge.selectorValue = false;
+    const view = renderHook(() => useDevBridge());
+    await act(async () => {});
+    const handler = bridge.handler!;
+    expect(await command({ type: "open-cockpit" })).toMatchObject({ ok: true });
+    expect(bridge.dispatch).toHaveBeenCalledOnce();
+    bridge.selectorValue = true;
+    view.rerender();
+    expect(bridge.handler).toBe(handler);
+    expect(onDevBridgeCommand).toHaveBeenCalledOnce();
+    bridge.dispatch.mockClear();
+    expect(await command({ type: "open-cockpit" })).toMatchObject({ ok: true });
+    expect(bridge.dispatch).not.toHaveBeenCalled();
+    view.unmount();
+    bridge.report.mockClear();
+    await act(async () =>
+      handler({ type: "focus-selector", selector: ".target", requestId: "late" }),
+    );
+    expect(bridge.report).not.toHaveBeenCalled();
+  });
   it("observes real focus, defaults index to zero, and accepts already-focused targets", async () => {
     const payload = { type: "focus-selector", selector: ".target" };
     expect(await command(payload)).toMatchObject({ ok: true, focused: true, index: 0 });

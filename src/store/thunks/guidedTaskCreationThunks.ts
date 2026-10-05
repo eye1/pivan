@@ -53,10 +53,17 @@ function sessionNameFor(intake: GuidedCreateTaskIntake) {
 
 export const startGuidedCreateTaskSession = createAsyncThunk<
   { rpcSessionId: string; cockpitSessionId: number; prompt: string },
-  { intake: GuidedCreateTaskIntake; sessionOverrides?: PiSessionOverrides | null }
+  {
+    intake: GuidedCreateTaskIntake;
+    sessionOverrides?: PiSessionOverrides | null;
+    implementationOverrides?: PiSessionOverrides | null;
+  }
 >(
   "guidedTaskCreation/startSession",
-  async ({ intake, sessionOverrides }, { dispatch, getState, rejectWithValue }) => {
+  async (
+    { intake, sessionOverrides, implementationOverrides },
+    { dispatch, getState, rejectWithValue },
+  ) => {
     let startedSessionId: string | undefined;
     let sendAttempted = false;
     try {
@@ -90,7 +97,8 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
                 },
               }
             : {}),
-          configureAutostart: () => configureTaskAutostart(rpcSessionId, true),
+          configureAutostart: () =>
+            configureTaskAutostart(rpcSessionId, true, implementationOverrides),
           name: (name) =>
             piRpcSendRawAndWaitForResponse(
               rpcSessionId,

@@ -33,6 +33,7 @@ def create_tickets(workspace, root, message):
     idea = message.split("Operator's rough idea:\n", 1)[-1].split("\n\n", 1)[0] if "Operator's rough idea:" in message else message
     env = {**os.environ, "PIVAN_HARNESS_RUNTIME_ROOT": str(REPO / "tools/pivan-harness/runtime")}
     epic = "E9998-other-epic" if "changed-epic" in idea else "E9999-test-epic"
+    created = []
     for _ in range(2 if "multi" in idea else 1):
         persist_fixture(workspace)
         command = [sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-create-task-stub.py"), f"epics/{epic}", "ready-smoke", "--title", "Ready smoke", "--json"]
@@ -59,6 +60,18 @@ def create_tickets(workspace, root, message):
                 if time.monotonic() > deadline:
                     raise RuntimeError("manual race fixture release deadline exceeded")
                 time.sleep(0.1)
+        # Wait for actual receipt assignment/cost persistence before the next clean publish.
+        # Native acknowledgment follows the frontend's awaited assignment effects.
+        deadline = time.monotonic() + 30
+        acknowledged = channel / "acknowledged"
+        while not acknowledged.exists() or int(acknowledged.read_text()) < receipt["sequence"]:
+            if time.monotonic() > deadline:
+                raise RuntimeError("native publication acknowledgment deadline exceeded")
+            time.sleep(0.1)
+        created.append(task)
+    # Publish/finalize the batch before workers can mutate shared generated state.
+    # Keep the actual publisher's clean-path guard intact; do not retry publication.
+    for task in created:
         if enabled:
             command = [sys.executable, str(REPO / "tools/pivan-harness/runtime/agent/rh-task-ready.py"), str(task)]
             result = subprocess.run(command, cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
@@ -79,7 +92,9 @@ def run():
     name = "Ready smoke"
     if not session.exists():
         append(session, {"type": "session", "version": 3, "id": str(uuid.uuid4()), "timestamp": datetime.now(timezone.utc).isoformat(), "cwd": str(workspace)})
-    model = {"id": "smoke", "provider": "fixture", "name": "No provider", "contextWindow": 200000, "maxTokens": 4096, "reasoning": True, "input": ["text"], "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}
+    model = {"id": "smoke", "provider": "fixture", "name": "No provider", "contextWindow": 200000, "maxTokens": 4096, "reasoning": True, "thinkingLevels": ["off", "medium", "high"], "input": ["text"], "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}
+    catalog = [model, {**model, "id": "worker", "name": "Implementation fixture", "thinkingLevels": ["off", "high", "adaptive"]}, {**model, "id": "unavailable", "name": "Failure fixture"}]
+    thinking = "medium"
     output_lock = threading.Lock()
     running = threading.Event()
 
@@ -93,7 +108,7 @@ def run():
             if "PIVAN_TASK_CREATED_CHANNEL" in os.environ:
                 create_tickets(workspace, root, message)
             else:
-                append(root / "implementation.jsonl", {"session": str(session), "prompt": message})
+                append(root / "implementation.jsonl", {"session": str(session), "prompt": message, "model": model["id"], "thinking": thinking})
         except Exception as error:
             append(root / "fixture-errors.jsonl", {"error": str(error)})
             emit({"type": "error", "message": str(error)})
@@ -108,6 +123,15 @@ def run():
         request = json.loads(line)
         kind = request.get("type")
         data = {}
+        # Fixture-only sequencing evidence: no credentials or prompt bodies in this log.
+        append(root / "preferences.jsonl", {"session": str(session), "creator": "PIVAN_TASK_CREATED_CHANNEL" in os.environ, "command": kind, "model": model["id"], "thinking": thinking})
+        if kind == "set_model":
+            if request["modelId"] == "unavailable":
+                emit({"type": "response", "command": kind, "id": request.get("id"), "success": False, "error": "Fixture model unavailable"})
+                continue
+            model = next(candidate for candidate in catalog if candidate["id"] == request["modelId"] and candidate["provider"] == request["provider"])
+        elif kind == "set_thinking_level":
+            thinking = request["level"]
         if kind == "set_session_name":
             if session.name.startswith("kanban__") and (root / "fail-next-start").exists():
                 (root / "fail-next-start").unlink()
@@ -123,11 +147,11 @@ def run():
                     name = entry["name"]
             data = {"sessionPath": str(session)}
         if kind == "get_state":
-            data = {"sessionName": name, "sessionFile": str(session), "sessionId": session.stem, "isStreaming": running.is_set(), "model": model, "thinkingLevel": "medium", "messageCount": 0}
+            data = {"sessionName": name, "sessionFile": str(session), "sessionId": session.stem, "isStreaming": running.is_set(), "model": model, "thinkingLevel": thinking, "messageCount": 0}
         elif kind == "get_available_models":
-            data = {"models": [model]}
+            data = {"models": catalog}
         elif kind == "get_available_thinking_levels":
-            data = {"levels": ["off", "medium", "high"]}
+            data = {"levels": model["thinkingLevels"]}
         elif kind == "get_messages":
             data = {"messages": []}
         elif kind == "get_commands":
