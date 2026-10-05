@@ -225,6 +225,30 @@ describe("session event application workflow", () => {
     expect(f.effects.flushGitSync).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps model-output-start liveness facts without publishing synthetic status activity", async () => {
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    f.handlers.handleProgress!({
+      sessionId: "s1",
+      eventType: "model_output_start",
+      message: "Model output started",
+    });
+    f.handlers.handleProgress!({ sessionId: "s1", eventType: "model_output_start" });
+    f.handlers.handleProgress!({
+      sessionId: "s1",
+      eventType: "model_output_start",
+      message: "Thinking started",
+    });
+    expect(f.published).toContainEqual({ kind: "turnRunning", payload: "s1" });
+    expect(f.published).toContainEqual({
+      kind: "responsePhaseChanged",
+      payload: { sessionId: "s1", phase: "output" },
+    });
+    expect(f.published.filter((entry) => entry.kind === "statusReceived")).toEqual([]);
+    workflow.dispose();
+  });
+
   it("keeps newer progress authoritative over a delayed quiet-state response", async () => {
     const f = fixture();
     const workflow = f.start();

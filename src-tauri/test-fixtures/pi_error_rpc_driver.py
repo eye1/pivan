@@ -4,7 +4,9 @@
 No provider calls, credentials, task writes or normalized GUI events. Prepare a
 new scratch root, launch with its bin/pi and HOME, then send quota/auth/retry.
 Create ROOT/release-retry to permit recovery. lifecycle additionally streams text
-and tool facts; hold waits for abort. Active prompts are rejected with correlation.
+and tool facts; hold waits for abort. diagnostics emits synthetic failed tools and
+waits for ROOT/release-diagnostics before successful settlement. Active prompts
+are rejected with correlation.
 """
 import json
 import os
@@ -96,6 +98,27 @@ def rpc():
             emit({"type": "tool_execution_start", "toolCallId": "fixture-tool", "toolName": "bash", "args": {"command": "fixture-only; no subprocess"}})
             emit({"type": "tool_execution_update", "toolCallId": "fixture-tool", "toolName": "bash", "args": {}, "partialResult": {"content": [{"type": "text", "text": "streamed fixture output"}]}})
             emit({"type": "tool_execution_end", "toolCallId": "fixture-tool", "toolName": "bash", "isError": False, "result": {"content": [{"type": "text", "text": "fixture complete"}]}})
+        if message == "diagnostics":
+            # Exact guard wording, without triggering any filesystem access.
+            denial = "Blocked by Pivan tool boundary: this tool call targets a broad or macOS app-data/privacy root (/fixture). Retry using an exact selected workspace, repository, or task-worktree path from task state, repos.md, or pivan-harness task-worktree output."
+            credential = "Failure api_key=fake-secret; retry in 30 seconds.\nAuthorization: Bearer fake-bearer\nRetry using the selected repository."
+            for index, text in enumerate((denial, credential)):
+                tool_id = f"diagnostic-tool-{index}"
+                args = {"command": "synthetic fixture; no subprocess"}
+                persist({"type": "message", "message": {"role": "assistant", "content": [{"type": "toolCall", "id": tool_id, "name": "bash", "arguments": args}]}})
+                emit({"type": "tool_execution_start", "toolCallId": tool_id, "toolName": "bash", "args": args})
+                content = [{"type": "text", "text": text}]
+                emit({"type": "tool_execution_end", "toolCallId": tool_id, "toolName": "bash", "isError": True, "result": {"content": content}})
+                persist({"type": "message", "message": {"role": "toolResult", "toolCallId": tool_id, "toolName": "bash", "isError": True, "content": content}})
+            deadline = time.monotonic() + 120
+            while not (root / "release-diagnostics").exists() and time.monotonic() < deadline:
+                if cancelled.wait(0.05):
+                    break
+            attempt = assistant(None if (root / "release-diagnostics").exists() else "Fixture diagnostic release timed out or aborted")
+            emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
+            state["active"] = False
+            emit({"type": "agent_settled"})
+            return
         if message.startswith("Remote CI failure notification"):
             attempt = assistant()
             emit({"type": "agent_end", "messages": [attempt], "willRetry": False})
