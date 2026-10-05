@@ -126,10 +126,29 @@ it("protects connected unavailable, network recovery, distinct indicators and wo
       error: "Could not resolve host: github.com",
     }),
   });
+  const unavailable = {
+    ...createRemoteCiIdleSnapshot("/ws", "2026-09-23T00:00:00Z"),
+    state: "unavailable" as const,
+    active: 1,
+    unavailable: 68,
+    summary: "Remote CI hygiene: 1 active, 0 failed, 68 unavailable",
+  };
+  act(() => {
+    localCallbacks[0](local);
+    remoteCallbacks[0](unavailable);
+  });
+  act(() => vi.advanceTimersByTime(60_000));
+  expect(screen.getByText("CI —")).toBeInTheDocument();
+  expect(document.querySelector(".workspace-ci-indicator--remote")).toBeNull();
+  expect(store.getState().remoteCiMonitor.snapshot).toEqual(unavailable);
+  expect(native.remoteStart).toHaveBeenCalledTimes(1);
+  expect(remoteDispose).not.toHaveBeenCalled();
+
   const remote = {
     ...createRemoteCiIdleSnapshot("/ws", "2026-09-23T00:00:00Z"),
     state: "failed" as const,
     failed: 1,
+    unavailable: 68,
     error: "remote check failed",
   };
   act(() => {
@@ -141,7 +160,9 @@ it("protects connected unavailable, network recovery, distinct indicators and wo
   expect(store.getState().remoteCiMonitor.snapshot).toEqual(remote);
   act(() => vi.advanceTimersByTime(60_000));
   expect(screen.getByText("CI —")).toBeInTheDocument();
-  expect(screen.getByText("☁ CI ! 1")).toBeInTheDocument();
+  expect(screen.getByText("☁ CI ! 1").closest("[role='status']")).toHaveClass(
+    "workspace-ci-indicator--danger",
+  );
   act(() =>
     localCallbacks[0](
       makeCiMonitorSnapshot({ workspaceHealth: makeWorkspaceCiMonitorRecord({ state: "passed" }) }),

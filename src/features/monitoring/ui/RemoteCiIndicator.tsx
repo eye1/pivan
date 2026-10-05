@@ -6,7 +6,6 @@ const TONE_CLASS = {
   success: "workspace-ci-indicator--success",
   pending: "workspace-ci-indicator--pending",
   danger: "workspace-ci-indicator--danger",
-  warning: "workspace-ci-indicator--warning",
   unknown: "workspace-ci-indicator--unknown",
 } as const;
 
