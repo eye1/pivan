@@ -705,7 +705,7 @@ pub fn parse_historical_kanban(
         for field in ["pauseRequested", "stopRequested"] {
             if !scheduler
                 .get(field)
-                .is_none_or(|v| v.is_null() || v == &false)
+                .is_none_or(|v| v.is_null() || v == false)
             {
                 return None;
             }

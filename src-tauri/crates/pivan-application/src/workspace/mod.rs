@@ -11,8 +11,8 @@ pub mod metadata;
 mod tests;
 use metadata::{
     derive_task_completed_at, read_epic_status, read_first_optional_section, read_optional_section,
-    read_task_created_by, read_task_created_date, read_task_creation_state,
-    read_task_kanban_metadata, read_task_lock, read_task_status, TaskRead,
+    read_task_created_by, read_task_created_date, read_task_creation_state, read_task_lock,
+    read_task_status, TaskRead,
 };
 use pivan_domain::task::{identity, metadata::split_prefixed_name};
 use pivan_domain::workspace::{
