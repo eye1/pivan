@@ -470,6 +470,52 @@ describe("kanbanScheduler", () => {
     },
   );
 
+  it("renders adaptive validation and retained gates through both prompt paths", async () => {
+    const content = readFileSync(
+      "src-tauri/workspace-scaffold/.agents/prompts/kanban-dispatcher.md",
+      "utf8",
+    );
+    vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
+      id: "kanban-dispatcher",
+      relativePath: ".agents/prompts/kanban-dispatcher.md",
+      path: "/ws/.agents/prompts/kanban-dispatcher.md",
+      content: `${content}\nOperator customization: keep platform checks local.`,
+    });
+    const input = { task: task(), metadata: metadata(), runId: "adaptive-smoke" };
+    const prompts = [
+      renderSingleCardDispatcherPrompt(input),
+      await renderWorkspaceSingleCardDispatcherPrompt(input),
+    ];
+    for (const prompt of prompts) {
+      for (const clause of [
+        "local and hosted CI as development bottlenecks",
+        "heavy suites/process and parallel worktrees",
+        "whole-branch and incoming impact",
+        "staged/unstaged/untracked inputs, rename/delete and environment",
+        "Synchronization alone is not a reason for a full rerun",
+        "retain evidence only for demonstrably unchanged relevant inputs",
+        "never claim an old SHA passed a new head",
+        "A justified local subset plus actual source-relevant hosted coverage may suffice",
+        "uncertain impact needs broader coverage",
+        "Explicit full-profile and local-only/macOS/build/artifact requirements remain binding",
+        "Linux success cannot prove macOS behavior",
+        "Existing fast/full/focused commands keep their semantics",
+        "Hosted coverage replacing required local checks must actually pass",
+        "pending/skipped/unavailable is not green",
+        "Missing capacity/provenance needs sufficient local alternatives",
+        "never a Pi polling loop or protection bypass",
+        "async hygiene only when sufficient local coverage does not rely on them",
+        "Failed/incomplete local validation or required smoke blocks publication, merge and Done",
+        "Task-specific forbidden actions: merge, deploy.",
+      ]) {
+        expect(prompt).toContain(clause);
+      }
+      expect(prompt).not.toContain("--targeted-final");
+      expect(prompt).not.toContain("run the required final profile on that synchronized head");
+    }
+    expect(prompts[1]).toContain("Operator customization: keep platform checks local.");
+  });
+
   it("keeps shared recovery guidance and delivery gates consistent", () => {
     for (const path of [
       "docs/agent-task-workflow.md",
@@ -526,7 +572,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("Keep validation, CI, and log output bounded");
     expect(prompt).toContain("npm run ci:local-full");
     expect(prompt).toContain("fetch and merge current origin/main");
-    expect(prompt).toContain("run the required final profile on that synchronized head");
+    expect(prompt).toContain("Select sufficient final validation and applicable current smoke");
     expect(prompt).toContain("Avoid pre-sync final runs");
     expect(prompt).toContain("GitHub Actions log/check metadata");
     expect(prompt).toContain("Do not run `sleep`, `gh pr checks --watch`");
@@ -684,7 +730,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain(
       "save the full output under workspace-root `tmp/<epic-id>/<task-id>/`",
     );
-    expect(prompt).toContain("finish implementation/focused iteration");
+    expect(prompt).toMatch(/finish implementation\/focused iteration/i);
     expect(prompt).toMatch(/Avoid.*repeating successful validation on unchanged content/);
     expect(prompt).toMatch(/one same-content retry.*only.*evidence-backed transient/);
     expect(prompt).toMatch(/Without overriding explicit gates/);
@@ -692,7 +738,9 @@ describe("kanbanScheduler", () => {
     expect(prompt).toMatch(/Repair deterministic assertion\/build\/config failures/);
     expect(prompt).toContain("Stop unchanged rerun loops");
     expect(prompt).toContain("stop/escalate when no useful new evidence or safe path remains");
-    expect(prompt).toMatch(/never waive a complete required final-profile pass on the final head/);
+    expect(prompt).toMatch(
+      /never waive sufficient final evidence or an explicit full-profile gate/,
+    );
     expect(prompt).not.toContain("rerun final validation only if branch content changes");
     expect(prompt).toContain("80 lines and 220 columns");
     expect(prompt).toContain("For source changes, follow the active task/epic branch, PR");

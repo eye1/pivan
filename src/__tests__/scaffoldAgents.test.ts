@@ -51,7 +51,7 @@ describe("workspace scaffold AGENTS.md skill read guidance", () => {
     expect(scaffoldAgents).toContain("Read helper references only when invoked");
   });
 
-  it("requires delivery-engineering only alongside clean-code for new-epic creation", () => {
+  it("routes engineering reads by new-epic or validation need, not universally at startup", () => {
     expect(scaffoldAgents).toContain("### Conditional engineering skill reads");
     expect(scaffoldAgents).toContain(
       "Before coding/refactoring, explicitly read `.agents/skills/clean-code/SKILL.md`",
@@ -77,7 +77,9 @@ describe("workspace scaffold AGENTS.md skill read guidance", () => {
     expect(taskSkill).toContain(
       "Before the first source/test/script/schema/build/config/packaged-behavior implementation or refactoring edit",
     );
-    expect(taskSkill).not.toContain("delivery-engineering");
+    expect(taskSkill).toContain("Read `delivery-engineering` for CI bottleneck");
+    expect(scaffoldAgents).toContain("For validation selection, heavier tests/process");
+    expect(taskSkill).toContain("explicit full-profile, local-only/platform/build/artifact");
     expect(kanbanPrompt).not.toContain("delivery-engineering");
     expect(epicSkill).toContain(
       "Before drafting a new epic's goal, scope, responsibility, or workstream-boundary contract",
@@ -124,7 +126,7 @@ describe("workspace scaffold AGENTS.md skill read guidance", () => {
   it("embeds a scaffold-owned, registry-independent delivery-engineering skill", () => {
     expect(deliveryEngineeringSkill).toMatch(/^---\nname: delivery-engineering\ndescription: >/);
     expect(deliveryEngineeringSkill).toContain("flow, feedback, and continual-learning");
-    expect(deliveryEngineeringSkill).toContain("*The DevOps Handbook*");
+    expect(deliveryEngineeringSkill).toMatch(/([*_])The DevOps Handbook\1/);
     expect(deliveryEngineeringSkill).toContain("Gene Kim");
     expect(deliveryEngineeringSkill).toContain("Jez Humble");
     expect(deliveryEngineeringSkill).toContain("Patrick Debois");

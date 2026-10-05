@@ -85,10 +85,54 @@ describe("validation command documentation", () => {
       "Failed/incomplete local validation or required smoke blocks publication, merge and Done",
     );
     expect(workflow).toContain(
-      "complete required final affected-domain profile and applicable smoke pass on final content after syncing current main",
+      "sufficient final validation and applicable smoke are complete on final content after syncing current main and reviewing impact",
     );
     expect(workflow).toMatch(/stack dump alone never classifies failure/);
     expect(workflow).not.toContain("rerun final validation only if branch content changes");
+  });
+
+  it("documents adaptive coverage examples without inventing commands or waiving gates", () => {
+    const workflow = readFileSync("docs/agent-task-workflow.md", "utf8");
+    for (const clause of [
+      "Neutral incoming main",
+      "Relevant integration",
+      "Local/remote split",
+      "Local-only/stronger",
+      "Suite/process growth",
+      "whole branch against main **and** incoming changes",
+      "rename/delete, staged/unstaged/untracked inputs, toolchain and environment",
+      "Synchronization alone is not a reason for a full rerun",
+      "Retain evidence only for demonstrably unchanged relevant inputs",
+      "never relabel old results as tests of the new head",
+      "uncertain impact needs broader coverage",
+      "pending/skipped/unavailable is not green, failed is blocking",
+      "Linux cannot prove macOS/native/artifact/build/toolchain behavior",
+      "explicitly full-required tasks still run their required profile",
+      "Changed environment invalidates affected retained evidence",
+      "Do not cut/quarantine tests, weaken assertions",
+      "No numeric budget, mandatory benchmark ritual or runner redesign",
+    ]) {
+      expect(workflow).toContain(clause);
+    }
+    expect(workflow).not.toContain("--targeted-final");
+    const skill = readFileSync(
+      "src-tauri/workspace-scaffold/.agents/skills/delivery-engineering/SKILL.md",
+      "utf8",
+    );
+    expect(skill).toContain("marginal runtime × frequency × concurrent tasks");
+    expect(skill).toContain("keep mutable build/test state isolated per worktree");
+    expect(skill).toContain("Speed never authorizes failed-test skipping/quarantine");
+    expect(skill).toContain("explicit full-profile, local-only/platform/build/artifact");
+    const sweep = readFileSync(
+      "src-tauri/workspace-scaffold/.agents/skills/rh-task/task-state.md",
+      "utf8",
+    );
+    expect(sweep).toContain("evidence independent of hosted results");
+    expect(sweep).toContain("pending/skipped/unavailable is not green");
+    expect(sweep).toContain("protection refusals and open PRs remain gates");
+    const agents = readFileSync("src-tauri/workspace-scaffold/AGENTS.md", "utf8");
+    expect(agents).toContain("For validation selection, heavier tests/process");
+    expect(agents).toContain(".agents/skills/delivery-engineering/SKILL.md");
   });
 
   it("canonical format:js script is cacheless (no --cache flag)", () => {
