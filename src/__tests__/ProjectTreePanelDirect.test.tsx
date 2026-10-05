@@ -1,6 +1,6 @@
 import { createRef } from "react";
 import { Provider } from "react-redux";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectTreePanel } from "../features/workspace/ui/ProjectTreePanel";
 import { installClipboardMock, installResizeObserverMock } from "./test-utils";
@@ -516,6 +516,41 @@ describe("ProjectTreePanel", () => {
       fireEvent.keyDown(window, { key: "Escape" });
     }
     expect(store.getState().modal.deleteEntryRequest).toBeNull();
+  });
+
+  it("isolates the connected Sources wrapper but still renders source changes", () => {
+    const store = createTestStore();
+    function Parent({ tick }: { tick: number }) {
+      return (
+        <div data-tick={tick}>
+          <SourcesTreePanel />
+        </div>
+      );
+    }
+    const { rerender } = render(
+      <Provider store={store}>
+        <Parent tick={0} />
+      </Provider>,
+    );
+    const baseline = mockTreeRenderCount.value;
+    for (let tick = 1; tick <= 20; tick++) {
+      act(() => store.dispatch(gitDiffPathSelected(`/ws/fact-${tick}`)));
+      rerender(
+        <Provider store={store}>
+          <Parent tick={tick} />
+        </Provider>,
+      );
+    }
+    expect(mockTreeRenderCount.value).toBe(baseline);
+    expect(sourceService.readSourceCatalog).not.toHaveBeenCalled();
+    expect(sourceService.readSourceDirectory).not.toHaveBeenCalled();
+
+    act(() =>
+      store.dispatch(
+        sourceBrowserSlice.actions.expansionChanged({ path: "pivan:sources", open: true }),
+      ),
+    );
+    expect(mockTreeRenderCount.value).toBeGreaterThan(baseline);
   });
 
   it("does not re-render the arborist tree for unrelated parent streaming updates", () => {
