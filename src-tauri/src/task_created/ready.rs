@@ -88,13 +88,61 @@ fn read_json(path: &Path) -> Result<Value, String> {
     serde_json::from_slice(&raw).map_err(|_| "invalid ready record".into())
 }
 
-fn write_json(path: &Path, value: &Value) -> Result<(), String> {
-    let mut temporary = tempfile::NamedTempFile::new_in(path.parent().ok_or("missing parent")?)
-        .map_err(|e| e.to_string())?;
+#[cfg(any(target_os = "macos", test))]
+fn create_with_fresh_directory_settlement<T>(
+    directory_age: Option<std::time::Duration>,
+    mut create: impl FnMut() -> std::io::Result<T>,
+    wait: impl FnOnce(std::time::Duration),
+) -> std::io::Result<T> {
+    let settlement = std::time::Duration::from_secs(1);
+    match create() {
+        Err(error)
+            if error.kind() == std::io::ErrorKind::PermissionDenied
+                && directory_age.is_some_and(|age| age < settlement) =>
+        {
+            // macOS System Policy can briefly deny creates in the first new app-data origin.
+            // Only a failed empty-file create is retried, once; OS policy remains authoritative.
+            wait(settlement);
+            create()
+        }
+        result => result,
+    }
+}
+
+fn capability_temporary(directory: &Path) -> Result<tempfile::NamedTempFile, String> {
+    #[cfg(target_os = "macos")]
+    let result = {
+        let age = fs::symlink_metadata(directory)
+            .ok()
+            .filter(|metadata| metadata.is_dir())
+            .and_then(|metadata| metadata.created().ok())
+            .and_then(|created| created.elapsed().ok());
+        create_with_fresh_directory_settlement(
+            age,
+            || tempfile::NamedTempFile::new_in(directory),
+            std::thread::sleep,
+        )
+    };
+    #[cfg(not(target_os = "macos"))]
+    let result = tempfile::NamedTempFile::new_in(directory);
+    result.map_err(|error| error.to_string())
+}
+
+fn write_json_file(
+    path: &Path,
+    value: &Value,
+    mut temporary: tempfile::NamedTempFile,
+) -> Result<(), String> {
     serde_json::to_writer(&mut temporary, value).map_err(|e| e.to_string())?;
     temporary.as_file().sync_all().map_err(|e| e.to_string())?;
     temporary.persist(path).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+fn write_json(path: &Path, value: &Value) -> Result<(), String> {
+    let temporary = tempfile::NamedTempFile::new_in(path.parent().ok_or("missing parent")?)
+        .map_err(|e| e.to_string())?;
+    write_json_file(path, value, temporary)
 }
 
 fn verified_digest(task: &Path, workspace: &Path) -> Result<String, String> {
@@ -145,9 +193,11 @@ impl Channel {
         } else {
             None
         };
-        write_json(
+        let temporary = capability_temporary(&self.directory)?;
+        write_json_file(
             &self.directory.join("ready-capability.json"),
             &json!({"taskReady":1,"enabled":enabled == Some(true)}),
+            temporary,
         )?;
         Ok(json!({"status":"configured"}))
     }

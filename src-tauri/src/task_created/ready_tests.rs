@@ -3,6 +3,113 @@ use crate::task_created::now;
 use pivan_domain::task_authority::Receipt;
 
 #[test]
+fn fresh_directory_denial_retries_only_empty_creation_once() {
+    use std::{cell::Cell, io, time::Duration};
+    let calls = Cell::new(0);
+    let waits = Cell::new(0);
+    let result = create_with_fresh_directory_settlement(
+        Some(Duration::ZERO),
+        || {
+            calls.set(calls.get() + 1);
+            if calls.get() == 1 {
+                Err(io::Error::from(io::ErrorKind::PermissionDenied))
+            } else {
+                Ok("created")
+            }
+        },
+        |duration| {
+            assert_eq!(calls.get(), 1);
+            assert_eq!(duration, Duration::from_secs(1));
+            waits.set(waits.get() + 1);
+        },
+    );
+    assert_eq!(result.unwrap(), "created");
+    assert_eq!((calls.get(), waits.get()), (2, 1));
+}
+
+#[test]
+fn persistent_fresh_directory_denial_is_not_suppressed() {
+    use std::{cell::Cell, io, time::Duration};
+    let calls = Cell::new(0);
+    let result = create_with_fresh_directory_settlement::<()>(
+        Some(Duration::ZERO),
+        || {
+            calls.set(calls.get() + 1);
+            Err(io::Error::from_raw_os_error(libc::EPERM))
+        },
+        |_| {},
+    );
+    assert_eq!(result.unwrap_err().raw_os_error(), Some(libc::EPERM));
+    assert_eq!(calls.get(), 2);
+}
+
+#[test]
+fn unrelated_or_stale_directory_failures_do_not_wait_or_retry() {
+    use std::{cell::Cell, io, time::Duration};
+    for (age, kind) in [
+        (None, io::ErrorKind::PermissionDenied),
+        (
+            Some(Duration::from_secs(1)),
+            io::ErrorKind::PermissionDenied,
+        ),
+        (
+            Some(Duration::from_secs(60)),
+            io::ErrorKind::PermissionDenied,
+        ),
+        (Some(Duration::ZERO), io::ErrorKind::NotFound),
+        (Some(Duration::ZERO), io::ErrorKind::AlreadyExists),
+    ] {
+        let calls = Cell::new(0);
+        let result = create_with_fresh_directory_settlement::<()>(
+            age,
+            || {
+                calls.set(calls.get() + 1);
+                Err(io::Error::from(kind))
+            },
+            |_| panic!("ineligible failure must not wait"),
+        );
+        assert_eq!(result.unwrap_err().kind(), kind);
+        assert_eq!(calls.get(), 1);
+    }
+    assert_eq!(
+        create_with_fresh_directory_settlement(
+            Some(Duration::ZERO),
+            || Ok::<_, io::Error>("created"),
+            |_| panic!("successful create must not wait"),
+        )
+        .unwrap(),
+        "created",
+    );
+}
+
+#[test]
+fn consent_remains_once_only_when_capability_creation_fails() {
+    let temp = tempfile::tempdir().unwrap();
+    let workspace = temp.path().canonicalize().unwrap();
+    let mut channel = Channel::provision(
+        &workspace.join("channels"),
+        &workspace.join("sessions"),
+        &workspace,
+        "guided-create-task-test",
+        None,
+    )
+    .unwrap()
+    .unwrap();
+    fs::remove_dir_all(&channel.directory).unwrap();
+    let selection = json!({"thinkingLevel":"adaptive"});
+    assert!(channel
+        .configure_ready(&workspace, Some(true), Some(selection.clone()))
+        .is_err());
+    assert_eq!(channel.ready_consent, Some(true));
+    assert_eq!(json!(channel.implementation_overrides), selection);
+    assert!(channel
+        .configure_ready(&workspace, Some(false), None)
+        .is_err());
+    assert_eq!(channel.ready_consent, Some(true));
+    assert_eq!(json!(channel.implementation_overrides), selection);
+}
+
+#[test]
 fn consent_is_captured_once_and_not_restored_from_disk() {
     let temp = tempfile::tempdir().unwrap();
     let workspace = temp.path().canonicalize().unwrap();
