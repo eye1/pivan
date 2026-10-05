@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assistantOutcome, sanitizePiDiagnostic } from "../lib/piDiagnostic";
+import diagnosticCases from "../../src-tauri/test-fixtures/pi_diagnostic_cases.json";
 
 describe("Pi diagnostic boundary", () => {
   it("classifies protocol failures rather than prose", () => {
@@ -25,6 +26,19 @@ describe("Pi diagnostic boundary", () => {
     }
     expect(sanitizePiDiagnostic("\u001b[31mFailure\u001b[0m\0")).toBe("Failure");
     expect(sanitizePiDiagnostic("x".repeat(10000)).length).toBeLessThanOrEqual(601);
+  });
+  it.each(diagnosticCases)("masks only credential values: %s", (input, expected) => {
+    expect(sanitizePiDiagnostic(input)).toBe(expected);
+    expect(sanitizePiDiagnostic(expected)).toBe(expected);
+    expect(
+      assistantOutcome({ role: "assistant", stopReason: "error", errorMessage: expected })?.failure,
+    ).toBe(expected);
+  });
+  it("retains the existing UTF-16 display and input bounds", () => {
+    expect(sanitizePiDiagnostic("🦀".repeat(9000))).toBe(`${"🦀".repeat(300)}…`);
+    expect(sanitizePiDiagnostic(`token="${"x".repeat(9000)}"; outside input`)).toBe(
+      'token="[redacted]',
+    );
   });
   it("distinguishes attempts but coalesces identical envelopes", () => {
     const message = {

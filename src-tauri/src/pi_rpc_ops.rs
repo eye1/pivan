@@ -2449,6 +2449,25 @@ mod tests {
 
     #[test]
     fn diagnostics_are_bounded_and_do_not_serialize_secrets() {
+        let cases: Vec<(String, String)> =
+            serde_json::from_str(include_str!("../test-fixtures/pi_diagnostic_cases.json"))
+                .unwrap();
+        for (input, expected) in cases {
+            assert_eq!(sanitize_diagnostic(&input), expected, "input: {input}");
+            assert_eq!(
+                sanitize_diagnostic(&expected),
+                expected,
+                "idempotence: {input}"
+            );
+        }
+        assert_eq!(
+            sanitize_diagnostic(&"🦀".repeat(9000)),
+            format!("{}…", "🦀".repeat(600))
+        );
+        assert_eq!(
+            sanitize_diagnostic(&format!("token=\"{}\"; outside input", "x".repeat(9000))),
+            "token=\"[redacted]"
+        );
         for detail in [
             "Failure Authorization: Bearer fake-secret",
             "Failure api_key=fake-secret",
@@ -2468,6 +2487,31 @@ mod tests {
         match map_raw_event("not json Authorization: Bearer sample") {
             PiRpcEvent::Error { message, .. } => assert!(!message.contains("sample")),
             other => panic!("expected framing error: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn raw_failed_tool_diagnostics_preserve_context_without_settlement() {
+        let cases: Vec<(String, String)> =
+            serde_json::from_str(include_str!("../test-fixtures/pi_diagnostic_cases.json"))
+                .unwrap();
+        for (input, expected) in cases {
+            for is_error in [true, false] {
+                let raw = serde_json::json!({"type":"tool_execution_end", "toolCallId":"fixture-tool", "toolName":"bash", "isError":is_error, "result":{"content":[{"type":"text","text":input}]}}).to_string();
+                match map_raw_event(&raw) {
+                    PiRpcEvent::ToolResult {
+                        tool_use_id,
+                        content,
+                        is_error: mapped_error,
+                        ..
+                    } => {
+                        assert_eq!(tool_use_id, "fixture-tool");
+                        assert_eq!(mapped_error, is_error);
+                        assert_eq!(&content, if is_error { &expected } else { &input });
+                    }
+                    other => panic!("failed tools must stay nonterminal tool results: {other:?}"),
+                }
+            }
         }
     }
 
