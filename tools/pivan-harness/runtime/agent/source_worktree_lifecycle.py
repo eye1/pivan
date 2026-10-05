@@ -11,7 +11,8 @@ from datetime import datetime, timezone
 import task_retention as retention
 import task_retention_worktrees as worktrees
 from task_resource_fence import AdmissionBusy, admission, maintenance, verify_admission, verify_maintenance
-from task_retention_policy import terminal_generation, iso
+from task_retention_policy import iso
+import task_manual_settlement as manual_settlement
 from task_retention_processes import file_use
 from task_scratch import no_symlink_components, task_workspace, task_scratch_path
 from task_worktree_owner import NAME, owner, registration
@@ -37,13 +38,11 @@ def target(root, requested):
         task = root / receipt['task']
     task_workspace(task, root)
     try:
-        state = retention.read_task(root, task)
+        state = manual_settlement.read_task(root, task)
     except ValueError as exc:
         raise worktrees.metadata_refusal(root, task, 'task state', str(exc)[:250]) from exc
     checklist, metadata, revision = state
-    if terminal_generation(checklist, metadata, revision) is None:
-        raise ValueError('Owning task is not terminal; preserve its worktree')
-    reason = retention.protected(task, metadata)
+    reason = manual_settlement.protected(task, metadata)
     if reason:
         raise ValueError(reason)
     resources = worktrees.associated(root, task, metadata, task_scratch_path(task, root),

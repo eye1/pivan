@@ -215,9 +215,8 @@ def exclusive_owner(root, task, path):
 
 
 def historical_null_reference(root, task, other, resource, repo, index):
-    """Explicit schema-v1 nulls need independent committed settled nonownership."""
-    import task_retention as retention
-    from task_retention_policy import terminal_generation
+    """Explicit nulls need independent manual committed settled nonownership."""
+    import task_manual_settlement as manual_settlement
 
     path = resource["path"]
     field, name, branch = manual_components(root, other, repo, index)
@@ -230,19 +229,16 @@ def historical_null_reference(root, task, other, resource, repo, index):
     except FileNotFoundError:
         return None
     exclusive_owner(root, task, path)
-    owning_state = retention.read_task(root, task)
-    if terminal_generation(*owning_state) is None or retention.protected(task, owning_state[1]):
-        raise ValueError("Owning task is not settled; preserve worktree")
+    owning_state = manual_settlement.read_task(root, task)
     owning_resources = associated(root, task, owning_state[1], task_scratch_path(task, root),
                                   manual_target=path, allow_branch_drift=True)
     if [item for item in owning_resources if item["path"] == path] != [resource]:
         raise ValueError("Worktree lacks a unique verified owning association; Recheck")
     try:
-        state = retention.read_task(root, other)
-        if (state[1] is None or state[1].get("schemaVersion") != 1
-                or terminal_generation(*state) is None):
+        state = manual_settlement.read_task(root, other)
+        if state[1] is None:
             raise ValueError("historical terminal nonownership is unavailable")
-        reason = retention.protected(other, state[1])
+        reason = manual_settlement.protected(other, state[1]) or manual_settlement.current_use(other)
         if reason:
             raise ValueError(reason)
         if state[1]["repositories"][index] != repo:
