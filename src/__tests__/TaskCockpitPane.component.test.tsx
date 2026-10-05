@@ -23,6 +23,7 @@ import type { GitRepoStatus } from "../shared/git";
 import type { KanbanMetadata } from "../shared/kanban";
 import {
   turnIdle,
+  activityLoaded,
   type PiRpcActivityEntry,
 } from "../features/session-interaction/state/piRpcSlice";
 import { fileEditing } from "../store/slices/harnessSlice";
@@ -1894,6 +1895,81 @@ describe("TaskCockpitPane — with data", () => {
           path: "/ws/repohub-gui/src/App.tsx",
           kind: "project-file",
         }),
+      ]),
+    );
+  });
+
+  it("ranks Context files read by aggregate bytes and reorders after a later read", async () => {
+    const skillPath = "/ws/.agents/skills/aggregate/SKILL.md";
+    const commandPath = "/ws/.agents/commands/single.md";
+    const planPath = "/ws/epics/E0005-pivan/T1135-sort/plan.md";
+    const read = (id: string, path: string, bytes: number, ts: number): PiRpcActivityEntry => ({
+      type: "tool-result",
+      toolUseId: id,
+      toolName: "read",
+      filePath: path,
+      content: "",
+      isError: false,
+      readSize: { lines: 1, chars: bytes, bytes, label: `${bytes} B` },
+      ts,
+    });
+    const activity: PiRpcActivityEntry[] = [
+      read("skill-1", skillPath, 700, 1),
+      read("skill-2", skillPath, 700, 2),
+      read("command-1", commandPath, 1200, 3),
+      read("plan-1", planPath, 100, 4),
+      {
+        type: "compact",
+        id: "tool-result:command-1:3",
+        originalType: "tool-result",
+        title: "Result: read",
+        toolUseId: "command-1",
+        toolName: "read",
+        filePath: commandPath,
+        readSize: { lines: 1, chars: 1200, bytes: 1200, label: "1200 B" },
+        isError: false,
+        ts: 3,
+      },
+    ];
+    const { store } = renderCockpitWithAiActivity(activity, {
+      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    const rows = () =>
+      Array.from(document.querySelectorAll(".task-cockpit-skills-widget .task-cockpit-skill-row"));
+    const names = () =>
+      rows().map((row) => row.querySelector(".cockpit-read-file-name")?.textContent);
+    expect(names()).toEqual(["aggregate", "single", "plan.md"]);
+    expect(rows()[0].textContent).toContain("2 reads");
+    expect(rows()[0].textContent).toContain("1.4 KB");
+    expect(rows()[1].textContent).toContain("1 read");
+    expect(screen.getByLabelText("Context files read totals").textContent).toContain(
+      "3 itemsTotal 2.6 KB",
+    );
+    const adjacent = document.querySelector(".task-cockpit-largest-files-widget")?.textContent;
+    act(() =>
+      store.dispatch(
+        activityLoaded({
+          sessionId: "rpc-1",
+          entries: [...activity, read("command-2", commandPath, 400, 5)],
+        }),
+      ),
+    );
+    expect(names()).toEqual(["single", "aggregate", "plan.md"]);
+    expect(rows()[0].textContent).toContain("2 reads");
+    expect(rows()[0].textContent).toContain("1.6 KB");
+    expect(screen.getByLabelText("Context files read totals").textContent).toContain(
+      "3 itemsTotal 3.0 KB",
+    );
+    expect(document.querySelector(".task-cockpit-largest-files-widget")?.textContent).toBe(
+      adjacent,
+    );
+    expect(screen.getByText("Failed tool calls")).toBeTruthy();
+    fireEvent.click(within(rows()[0] as HTMLElement).getByRole("button", { name: "Open single" }));
+    await waitFor(() => expect(readWorkspaceFileMock).toHaveBeenCalledWith(commandPath));
+    expect(Object.values(store.getState().tabs.byId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: commandPath, kind: "project-file" }),
       ]),
     );
   });
