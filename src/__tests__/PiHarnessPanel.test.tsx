@@ -4,7 +4,7 @@
  * Covers: render without crash in connected/idle/running states,
  * status bar elements, and basic UI structure.
  */
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { PiHarnessPanel } from "../features/session-interaction/ui/PiHarnessPanel";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
@@ -20,6 +20,8 @@ import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 
 let triggerContentResize: () => Promise<void>;
+
+afterEach(() => vi.restoreAllMocks());
 
 function setFeedMetrics(feed: HTMLDivElement, scrollHeight: number, clientHeight: number) {
   Object.defineProperty(feed, "scrollHeight", { value: scrollHeight, configurable: true });
@@ -842,11 +844,82 @@ describe("PiHarnessPanel — input behavior", () => {
     expect(store.getState().piRpc.sessions.s1.isRunning).toBe(false);
   });
 
+  it("sizes a restored draft on mount and unchanged-text reactivation", () => {
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.matches(".pi-panel") ? 240 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(84);
+    const draftText = "one\ntwo\nthree";
+    const { rerender } = renderWithProviders(
+      <PiHarnessPanel sessionId="s1" draftText={draftText} />,
+    );
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).style.height).toBe("84px");
+    for (let i = 0; i < 2; i++) {
+      rerender(<PiHarnessPanel sessionId="s1" draftText={draftText} isActive={false} />);
+      expect(screen.queryByRole("textbox")).toBeNull();
+      rerender(<PiHarnessPanel sessionId="s1" draftText={draftText} />);
+      const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
+      expect(textarea.value).toBe(draftText);
+      expect(textarea.style.height).toBe("84px");
+      expect(textarea.style.overflowY).toBe("hidden");
+    }
+  });
+
+  it("recovers from hidden geometry, responds to panel size, and shrinks on clear", async () => {
+    const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(0);
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(0);
+    const content = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(300);
+    const observers = installResizeObserverMock();
+    const { rerender, unmount } = renderWithProviders(
+      <PiHarnessPanel sessionId="s1" draftText="long wrapped draft" />,
+    );
+    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
+    expect(textarea.style.height).toBe("");
+    height.mockImplementation(function (this: HTMLElement) {
+      return this.matches(".pi-panel") ? 240 : 0;
+    });
+    width.mockReturnValue(400);
+    await observers.triggerResize();
+    expect(textarea.style.height).toBe("120px");
+    expect(textarea.style.overflowY).toBe("auto");
+    height.mockImplementation(function (this: HTMLElement) {
+      return this.matches(".pi-panel") ? 800 : 0;
+    });
+    width.mockReturnValue(600);
+    await observers.triggerResize();
+    expect(textarea.style.height).toBe("300px");
+    expect(textarea.style.overflowY).toBe("hidden");
+    content.mockReturnValue(20);
+    rerender(<PiHarnessPanel sessionId="s1" draftText="" />);
+    expect(textarea.style.height).toBe("32px");
+    expect(textarea.style.overflowY).toBe("hidden");
+    unmount();
+  });
+
+  it("includes textarea borders so uncapped multiline content needs no scrolling", () => {
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.matches(".pi-panel") ? 240 : 30;
+    });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(32);
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(84);
+    renderWithProviders(<PiHarnessPanel sessionId="s1" draftText="one\ntwo\nthree" />);
+    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
+    expect(textarea.style.height).toBe("86px");
+    expect(textarea.style.overflowY).toBe("hidden");
+  });
+
   it("grows multiline input up to half of the Pi Harness height", () => {
     renderPanel();
     const panel = document.querySelector(".pi-panel") as HTMLDivElement;
     const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;
     Object.defineProperty(panel, "clientHeight", { value: 240, configurable: true });
+    Object.defineProperty(panel, "clientWidth", { value: 400, configurable: true });
     Object.defineProperty(textarea, "scrollHeight", { value: 300, configurable: true });
 
     fireEvent.change(textarea, { target: { value: "one\ntwo\nthree\nfour\nfive" } });

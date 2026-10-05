@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 // ── Types ──
@@ -542,16 +542,34 @@ export function PiHarnessPanel({
     handleActivityKeyDown,
   } = useActivityAutoScroll({ activityVersion: activityLog, enabled: isActive });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const textarea = inputRef.current;
     const panel = panelRef.current;
-    if (!textarea || !panel) return;
-    const maxHeight = Math.max(32, Math.floor(panel.clientHeight * 0.5));
-    textarea.style.height = "0px";
-    const nextHeight = Math.min(textarea.scrollHeight, maxHeight);
-    textarea.style.height = `${nextHeight}px`;
-    textarea.style.overflowY = textarea.scrollHeight > maxHeight ? "auto" : "hidden";
-  }, [inputText]);
+    if (!isActive || !textarea || !panel) return;
+    let measuredWidth = 0;
+    let measuredHeight = 0;
+    const resizeInput = () => {
+      const { clientWidth: width, clientHeight: height } = panel;
+      // The Session dock can mount in the hidden fallback portal before it is visible.
+      if (width === 0 || height === 0) {
+        measuredWidth = measuredHeight = 0;
+        return;
+      }
+      if (width === measuredWidth && height === measuredHeight) return;
+      measuredWidth = width;
+      measuredHeight = height;
+      const maxHeight = Math.max(32, Math.floor(height * 0.5));
+      textarea.style.height = "0px";
+      // scrollHeight includes padding, but not the border of this border-box textarea.
+      const contentHeight = textarea.scrollHeight + textarea.offsetHeight - textarea.clientHeight;
+      textarea.style.height = `${Math.max(32, Math.min(contentHeight, maxHeight))}px`;
+      textarea.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
+    };
+    resizeInput();
+    const observer = new ResizeObserver(resizeInput);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [inputText, isActive]);
 
   const openSettings = useCallback(() => {
     setUserRequestedSettings(true);
