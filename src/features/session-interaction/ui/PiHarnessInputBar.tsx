@@ -1,5 +1,5 @@
 import React from "react";
-import type { PendingPiImageAttachment } from "../adapters/piImageAttachments";
+import type { PendingPiImageAttachment } from "../../../services/piImageAttachments";
 
 interface AutocompleteItem {
   name: string;

@@ -5,6 +5,7 @@ use pivan_domain::pi_history::attachments::{
 };
 use pivan_domain::pi_history::attachments::{PiRpcPromptImageInput, PiRpcTempImageAttachment};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
@@ -12,6 +13,10 @@ static TEMP_IMAGE_ATTACHMENT_COUNTER: AtomicU64 = AtomicU64::new(1);
 fn pi_rpc_temp_image_root() -> PathBuf {
     std::env::temp_dir().join("pivan-pi-rpc-image-attachments")
 }
+
+#[cfg(test)]
+#[path = "pi_attachments/guided_tests.rs"]
+mod guided_tests;
 
 fn decode_image_base64(data_base64: &str) -> Result<Vec<u8>, String> {
     let raw = data_base64
@@ -88,6 +93,77 @@ fn persist_image(
         byte_size: bytes.len() as u64,
         temp_path: temp_path.to_string_lossy().to_string(),
     })
+}
+
+/// Copies owned by one live creator, independent of the composer originals.
+/// Drop never follows creator destinations: only generated temp paths are removed.
+#[derive(Default)]
+pub(crate) struct GuidedImages(Vec<PiRpcTempImageAttachment>);
+
+impl GuidedImages {
+    pub(crate) fn prepare(images: &[PiRpcPromptImageInput]) -> Result<Self, String> {
+        if images.is_empty() || images.len() > 8 {
+            return Err("Create task accepts between 1 and 8 screenshots".into());
+        }
+        let mut owned = Self::default();
+        for image in images {
+            if !supported_prompt_image_mime_type(&image.mime_type) {
+                return Err("Unsupported Create task image type".into());
+            }
+            let source = Path::new(&image.temp_path);
+            if fs::symlink_metadata(source)
+                .map_err(|_| "Image source unavailable")?
+                .file_type()
+                .is_symlink()
+            {
+                return Err("Refusing symlink image source".into());
+            }
+            let path = ensure_temp_image_path(source)?;
+            let metadata = fs::metadata(&path).map_err(|_| "Image source unavailable")?;
+            if !metadata.is_file()
+                || metadata.len() == 0
+                || metadata.len() > MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES as u64
+            {
+                return Err("Image must be nonempty and at most 50 MiB".into());
+            }
+            let mut options = fs::OpenOptions::new();
+            options.read(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.custom_flags(libc::O_NOFOLLOW);
+            }
+            let file = options
+                .open(&path)
+                .map_err(|_| "Could not read image source")?;
+            let mut bytes = Vec::new();
+            file.take(MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES as u64 + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|_| "Could not read image source")?;
+            if bytes.is_empty() || bytes.len() > MAX_PI_RPC_IMAGE_ATTACHMENT_BYTES {
+                return Err("Image must be nonempty and at most 50 MiB".into());
+            }
+            owned
+                .0
+                .push(persist_image(None, image.mime_type.clone(), &bytes)?);
+        }
+        Ok(owned)
+    }
+
+    pub(crate) fn manifest(&self) -> &[PiRpcTempImageAttachment] {
+        &self.0
+    }
+}
+
+impl Drop for GuidedImages {
+    fn drop(&mut self) {
+        for image in &self.0 {
+            // Unlink only our generated entry; never follow a replacement symlink.
+            if let Err(error) = fs::remove_file(&image.temp_path) {
+                eprintln!("Create task image cleanup failed: {error}");
+            }
+        }
+    }
 }
 
 fn ensure_temp_image_path(path: &Path) -> Result<PathBuf, String> {
