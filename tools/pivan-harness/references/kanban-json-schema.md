@@ -1,6 +1,6 @@
 # Kanban JSON schema v1
 
-The packaged [`kanban.schema.json`](kanban.schema.json) is the authoritative structural contract; resolve it with `pivan-harness docs path kanban.schema.json`. Each task stores active Kanban run state in its root `kanban.json` with `schemaVersion: 1`, rejects unknown fields, uses JSON-native null/boolean/number values, and nests branch/deploy/PR state under `repositories[]`. Existing records may omit the optional top-level `successor`, `planningSessionCostUsd` and `remoteCi` domains; `successor` is a single canonical workspace-relative `epics/E000N-slug/TNNNN-slug` path, omitted at chain end (never null), and is declaration rather than launch consent; planning cost is added only after validated guided Create task association, while remote CI is added only for eligible Kanban tasks that register asynchronous task-linked remote-CI hygiene.
+The packaged [`kanban.schema.json`](kanban.schema.json) is the authoritative current writer structural contract; resolve it with `pivan-harness docs path kanban.schema.json`. Each task stores active Kanban run state in its root `kanban.json` with `schemaVersion: 1`, rejects unknown fields, uses JSON-native null/boolean/number values, and nests branch/deploy/PR state under `repositories[]`. Existing records may omit the optional top-level `successor`, `planningSessionCostUsd` and `remoteCi` domains; `successor` is a single canonical workspace-relative `epics/E000N-slug/TNNNN-slug` path, omitted at chain end (never null), and is declaration rather than launch consent; planning cost is added only after validated guided Create task association, while remote CI is added only for eligible Kanban tasks that register asynchronous task-linked remote-CI hygiene.
 
 Validate a workspace, task subtree, or individual file with the stable read-only command:
 
@@ -12,7 +12,7 @@ pivan-harness kanban-json-validate epics/E000N-your-epic/TNNNN-your-task/kanban.
 
 Replace the placeholder epic and task path with an existing task in the workspace you are validating.
 
-Validation never writes task state. It prints bounded file, valid, warning, and failure counts and exits nonzero when JSON is malformed, `schemaVersion` is not `1`, an object shape drifts, a value has the wrong type, or lifecycle state violates the active validation profile. Pre-v1 input is unsupported and fails closed. The optional `--local-check-noise-policy` profile is only for the Editor toolbar local Check path; it can emit warning-only active-task diagnostics but never rewrites or finalizes task state.
+Validation never writes task state. It prints bounded file, valid, warning, and failure counts and exits nonzero when JSON is malformed, a version is unsupported, an object shape drifts, a value has the wrong type, or lifecycle state violates the active validation profile. Executable validation remains v1-only; the filesystem sweep also recognizes the completed historical forms below. Pre-v1 input is unsupported and fails closed. The optional `--local-check-noise-policy` profile is only for the Editor toolbar local Check path; it can emit warning-only active-task diagnostics but never rewrites or finalizes task state.
 
 ## Field-use and cardinality matrix
 
@@ -69,6 +69,20 @@ The canonical schema remains the exact writer contract. Active local Check lenie
 | Malformed locks, unsafe Done evidence pending, terminal/cancelled state, malformed JSON, bad PR URLs, sentinel strings, or wrong canonical types | failure                    | failure                             |
 
 Writers and prompts should still produce the canonical shape: store branch/deploy/PR identity under `repositories[]`, summarize PR CI as a short string in `ci`, and route worktree paths, SHAs, rich check objects, and helper logs into trace/checklist/PR evidence rather than `kanban.json`. Warning-only tolerance exists to keep active runs from making the toolbar local Check red while terminal verification and finalization remain strict.
+
+## Read-only historical integrity compatibility
+
+Both strict and local Check sweeps recognize retained schema2/journal1 and schema3/journal1-or-journal2 records only with exactly one sibling `## Status: ✅ Done`, `currentLane: Done`, `substate: Complete`, null `ownerSession`, no task lock (including out-of-scope locks), null return lane/pushback, no stop conditions, and no true Stop/Pause requests. Schema3 requires a valid `phaseDeclaredAt`; schema2 cannot contain it. Unknown versions, unknown fields, nonterminal/ambiguous/contradictory records and malformed evidence fail closed. This exception does **not** apply to direct executable-v1 validation, writers, Resume, launch, adoption, delivery assessment or finalization.
+
+The retired producer shapes are validated by the adjacent `historical_kanban.py` read-only contract: bounded exact journal envelopes, unique typed requirements, associated observations, journal2 sequences/digests/execution correlations and known environment keys, associated exception evidence, and known typed operator-override records. Common repository/PR/scheduler/guardrail structure still passes the strict v1 validator on an in-memory projection; original bytes are never changed. `historicalExecutionEvidence[].value` remains opaque retained evidence, as in v1.
+
+Scheduler `succeeded`, or the observed retained `running`/`blocked` labels, may remain archival behind the completion/ownership predicate above. Session references, prior failures, selected historical HITL booleans and override effects are history, **not** current worker activity, passing checks or approval. Queued/starting/operator-wait states, a current owner, a lock or unresolved Stop/Pause are refused. Native historical display may use a stricter predicate; this integrity reader grants no display/action authority. Passing histories print explicit read-only provenance diagnostics.
+
+The v1 reader also accepts the retired producer's optional `remoteCi.runHistory[].coverage`: exact `{version: 1, requiredSha, createdAt, requiredChecks}` with optional exact `merge: {featureRequestId, featureSha, featureBranch, mergeSha, prUrl}`. SHA/identity fields must be nonempty strings, checks an array of strings, the timestamp a valid zoned calendar instant, and the PR URL canonical. Unknown versions/extras/types are errors; all original remote-CI fields and validation remain required. Coverage is retained attribution, not replacement evidence for active requests. Current writers and `kanban.schema.json` are unchanged.
+
+### Supported adoption
+
+A merged source PR does not update `/Library/Pivan/harness`. The unified installer packages the entire `tools/pivan-harness` source directory, including this reader and its adjacent historical contract. Normal operator recovery requires a separately approved supported Pivan release/unified installer and installation; never patch the installed runtime or rewrite historical records to obtain a green Check. After authorized adoption, verify `pivan-harness doctor --json` and version/payload provenance, then rerun the live toolbar Check (or `pivan-harness validate-harness --local-check-noise-policy`). Source or copied-payload smoke proves compatibility only, not installed health. Rollback uses supported package delivery, never evidence deletion.
 
 ## Repository and PR identity rules
 
