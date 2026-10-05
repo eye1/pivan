@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-rh-checklist.py verify — strict format enforcer for checklist.md.
+rh-checklist.py — verify, list and complete selected phase checklist items.
 
 LLMs freely edit checklist.md. After every edit, run:
     pivan-harness checklist verify <path>
@@ -227,9 +227,56 @@ def _verify_content(content: str, path: Path) -> list[str]:
     return violations
 
 
+def item_operation(operation: str, path: Path, selectors: list[str]) -> None:
+    from checklist_items import checked_content, index_items, read_snapshot, select_items
+
+    if path.is_dir():
+        raise ValueError(f"Expected a checklist file, not a directory: {path}. "
+                         f"Pass {path / 'checklist.md'} explicitly.")
+    with read_snapshot(path, writable=operation == "check") as snapshot:
+        content = snapshot.data.decode("utf-8")
+        violations = _verify_content(content, path)
+        if violations:
+            raise ValueError("\n".join(violations))
+        index = index_items(content)
+        if operation == "list":
+            for item in index.values():
+                print(f"{item.address} [{item.state}] {item.text}")
+            return
+        selected = select_items(index, selectors)
+        candidate = checked_content(content, selected)
+        violations = _verify_content(candidate, path)
+        if violations:
+            raise ValueError("Candidate checklist invalid:\n" + "\n".join(violations))
+        snapshot.replace(candidate.encode("utf-8"))
+        # Results describe only a completed write/no-op, never an intended edit.
+        for item in selected:
+            result = "changed" if item.state == " " else "already-done"
+            print(f"{item.address} {result}: {item.text}")
+        print("Checking items does not authorize Done or replace checklist verification, "
+              "trace/lane declarations, or the task-state sweep.")
+
+
 def main():
+    if len(sys.argv) >= 3 and sys.argv[1] in {"list", "check"}:
+        if sys.argv[1] == "list" and len(sys.argv) != 3:
+            print("Usage: pivan-harness checklist list <path>", file=sys.stderr)
+            sys.exit(1)
+        path = Path(sys.argv[2])
+        try:
+            item_operation(sys.argv[1], path, sys.argv[3:])
+        except UnicodeDecodeError:
+            print(f"Cannot decode checklist file as UTF-8: {path}. "
+                  "Save the file as UTF-8 and retry.", file=sys.stderr)
+            sys.exit(1)
+        except (OSError, ValueError) as exc:
+            print(f"Checklist {sys.argv[1]} failed for {path}: {exc}. "
+                  "Check the path, permissions, and current list output.", file=sys.stderr)
+            sys.exit(1)
+        return
     if len(sys.argv) != 3 or sys.argv[1] != "verify":
-        print("Usage: pivan-harness checklist verify <path>", file=sys.stderr)
+        print("Usage: pivan-harness checklist verify|list <path>\n"
+              "       pivan-harness checklist check <path> <phase>/<item> [<phase>/<item> ...]", file=sys.stderr)
         sys.exit(1)
 
     path = Path(sys.argv[2])

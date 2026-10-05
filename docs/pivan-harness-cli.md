@@ -43,6 +43,8 @@ Examples:
 ```bash
 pivan-harness --workspace /path/to/pivan-workspace lock epics/E0007-task/T0001-task/.lock
 pivan-harness checklist verify epics/E0007-task/T0001-task/checklist.md
+pivan-harness checklist list epics/E0007-task/T0001-task/checklist.md
+pivan-harness checklist check epics/E0007-task/T0001-task/checklist.md 2/2 2/3
 pivan-harness trace append epics/E0007-task/T0001-task/trace.md --bullet "Recorded validation."
 pivan-harness create-epic ai-training --title "AI Training" --kind initiative --goal-file /tmp/goal.md --why-file /tmp/why.md --scope-file /tmp/scope.md --json
 pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0001-task
@@ -56,6 +58,36 @@ pivan-harness run agent/rh-checklist.py verify epics/E0007-task/T0001-task/check
 The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, and `PIVAN_HARNESS_PYTHON` for bundled helpers so nested Python helpers reuse the selected interpreter instead of falling back to ambient `python3`.
 
 `checklist verify` accepts an explicit readable UTF-8 checklist **file**, not a task directory. Directory errors suggest `<task>/checklist.md` without selecting or reading it automatically. Missing, non-regular, unreadable, and invalid UTF-8 inputs exit nonzero with corrective diagnostics; verification never writes files and schema violations retain their existing exit status.
+
+`checklist list <file>` validates a read-only snapshot and prints each phase/item
+address, original checkbox state, and full source item line. `checklist check <file>
+<phase>/<item> [...]` validates the complete selection and candidate before writing,
+then prints each selected item with `changed` or `already-done`. Phase tokens identify
+heading labels (e.g. `2`, `A`, `V3.1`), not phase ordinals. The reviewed token
+normalization strips trailing `:：.;,`; labels remain case-sensitive. Duplicate
+normalized headings and labels containing `/` fail clearly.
+
+Item positions start at 1 per phase, include all checkbox states and nesting levels
+(including parents and cancelled items), and follow document order. Plain bullets,
+fenced examples, unnamed bodies and sections outside the first canonical `## Phases`
+have no addresses. Checking a parent never checks its children. Addresses belong to
+the current snapshot, not permanent IDs: inspect `list` before choosing a batch.
+Repeat selectors (including equivalent numeric/normalized forms) are deduplicated
+in first-request order. Already-checked `[x]`/`[X]` bytes remain unchanged; selecting
+`[-]`, any malformed/unknown/out-of-range address or an invalid checklist rejects
+the entire batch without mutation or success output.
+
+Only selected pending state characters change. UTF-8 bytes, LF/CRLF, final-newline
+state and permissions are preserved; no-op checks do not rewrite. A pinned parent,
+single-link regular-file checks, nonblocking writer inode lock and same-directory
+atomic replacement protect against partial writes, unsafe target/parent aliases and
+detected stale snapshots. External editors need not honor the lock; this is not a
+universal compare-and-swap guarantee. File/permission/conflict errors fail nonzero;
+inspect the current file/list before retrying. These operations retain dispatcher
+identity/admission gates and never write other task artifacts. Checking items does
+not mark Done, sync progress, append trace or declare lanes: callers still verify,
+maintain task state and run the canonical sweep. Source delivery requires a later
+approved compatible installer adoption; it does not upgrade the running harness.
 
 Successful verification preserves `✅ valid` and reports canonical derived progress:
 
@@ -349,34 +381,34 @@ installer update, not by editing task history.
 
 ## Operational file manifest (26 commands)
 
-| Previous workspace path                        | Pivan runtime path                                                | Named command              |
-| ---------------------------------------------- | ----------------------------------------------------------------- | -------------------------- |
-| `scripts/agent/rh-calc-proposal-cost.py`       | `runtime/agent/rh-calc-proposal-cost.py`                          | `calc-proposal-cost`       |
-| `scripts/agent/rh-checklist.py`                | `runtime/agent/rh-checklist.py`                                   | `checklist`                |
-| New canonical epic creation helper             | `runtime/agent/rh-create-epic.py`                                 | `create-epic`              |
-| `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`                            | `create-task-stub`         |
-| `scripts/agent/rh-index-audit.py`              | `runtime/agent/rh-index-audit.py`                                 | `index-audit`              |
-| Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                        | `kanban-json-validate`     |
-| Source `scripts/kanban_session_transition.py`   | `runtime/agent/kanban_transition.py`                             | `kanban-transition`        |
-| Source `scripts/pr_smoke_assets.sh`             | `runtime/agent/rh-pr-smoke-assets.py` + `runtime/agent/pr-smoke-assets.sh` | `pr-smoke-assets`     |
-| `scripts/agent/rh-kanban-terminal-state.py`    | `runtime/agent/rh-kanban-terminal-state.py`                       | `kanban-terminal-state`    |
-| `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                        | `lock`                     |
-| `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py`                    | `pi-session-friction-scan` |
-| `scripts/agent/rh-plan-checklist-lint.py`      | `runtime/agent/rh-plan-checklist-lint.py`                         | `plan-checklist-lint`      |
-| `scripts/agent/rh-reserve-task-id.py`          | `runtime/agent/rh-reserve-task-id.py`                             | `reserve-task-id`          |
-| `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                               | `sync-progress`            |
-| `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                               | `task-finalize`            |
-| `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                     | `task-pr`                  |
-| New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                           | `task-source-setup`        |
-| Repo-specific/manual worktree creation         | `runtime/agent/rh-task-worktree.sh` + `runtime/worktree_paths.py` | `task-worktree`            |
-| Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                       | `trace`                    |
-| `scripts/agent/rh-validate-harness.py`         | `runtime/agent/rh-validate-harness.py`                            | `validate-harness-core`    |
-| `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh`                    | `bootstrap`                |
-| `scripts/ci/run-script-tests.sh`               | `runtime/ci/run-script-tests.sh`                                  | `script-tests`             |
-| `scripts/ci/scan-open-kanban.sh`               | `runtime/ci/scan-open-kanban.sh`                                  | `scan-open-kanban`         |
-| `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                  | `validate-harness`         |
-| `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                         | `dev-process-audit`        |
-| `scripts/hygiene/rh-worktree-audit.py`         | `runtime/hygiene/rh-worktree-audit.py`                            | `worktree-audit`           |
+| Previous workspace path                        | Pivan runtime path                                                         | Named command              |
+| ---------------------------------------------- | -------------------------------------------------------------------------- | -------------------------- |
+| `scripts/agent/rh-calc-proposal-cost.py`       | `runtime/agent/rh-calc-proposal-cost.py`                                   | `calc-proposal-cost`       |
+| `scripts/agent/rh-checklist.py`                | `runtime/agent/rh-checklist.py`                                            | `checklist`                |
+| New canonical epic creation helper             | `runtime/agent/rh-create-epic.py`                                          | `create-epic`              |
+| `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`                                     | `create-task-stub`         |
+| `scripts/agent/rh-index-audit.py`              | `runtime/agent/rh-index-audit.py`                                          | `index-audit`              |
+| Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                                 | `kanban-json-validate`     |
+| Source `scripts/kanban_session_transition.py`  | `runtime/agent/kanban_transition.py`                                       | `kanban-transition`        |
+| Source `scripts/pr_smoke_assets.sh`            | `runtime/agent/rh-pr-smoke-assets.py` + `runtime/agent/pr-smoke-assets.sh` | `pr-smoke-assets`          |
+| `scripts/agent/rh-kanban-terminal-state.py`    | `runtime/agent/rh-kanban-terminal-state.py`                                | `kanban-terminal-state`    |
+| `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                                 | `lock`                     |
+| `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py`                             | `pi-session-friction-scan` |
+| `scripts/agent/rh-plan-checklist-lint.py`      | `runtime/agent/rh-plan-checklist-lint.py`                                  | `plan-checklist-lint`      |
+| `scripts/agent/rh-reserve-task-id.py`          | `runtime/agent/rh-reserve-task-id.py`                                      | `reserve-task-id`          |
+| `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                                        | `sync-progress`            |
+| `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                                        | `task-finalize`            |
+| `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                              | `task-pr`                  |
+| New task source setup helper                   | `runtime/agent/rh-task-source-setup.py`                                    | `task-source-setup`        |
+| Repo-specific/manual worktree creation         | `runtime/agent/rh-task-worktree.sh` + `runtime/worktree_paths.py`          | `task-worktree`            |
+| Manual trace entry composition                 | `runtime/agent/rh-trace.py`                                                | `trace`                    |
+| `scripts/agent/rh-validate-harness.py`         | `runtime/agent/rh-validate-harness.py`                                     | `validate-harness-core`    |
+| `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh`                             | `bootstrap`                |
+| `scripts/ci/run-script-tests.sh`               | `runtime/ci/run-script-tests.sh`                                           | `script-tests`             |
+| `scripts/ci/scan-open-kanban.sh`               | `runtime/ci/scan-open-kanban.sh`                                           | `scan-open-kanban`         |
+| `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                           | `validate-harness`         |
+| `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                                  | `dev-process-audit`        |
+| `scripts/hygiene/rh-worktree-audit.py`         | `runtime/hygiene/rh-worktree-audit.py`                                     | `worktree-audit`           |
 
 ## Test and fixture manifest (25 files)
 

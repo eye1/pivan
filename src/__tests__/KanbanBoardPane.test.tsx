@@ -226,7 +226,7 @@ describe("KanbanBoardPane", () => {
         onReviewProposal={review}
       />,
     );
-    expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start task" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Review proposal" }));
     expect(review).toHaveBeenCalledWith(task);
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
@@ -237,6 +237,41 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(detail).getByRole("button", { name: "Review proposal" }));
     expect(review).toHaveBeenCalledTimes(2);
     expect(workspace).toEqual(before);
+  });
+
+  it("matches proposal Review to the neutral compact Start card action", () => {
+    const proposal = makeTaskSummary({ id: "T0140", statusText: "🔵 Proposed" });
+    const ready = makeTaskSummary({
+      id: "T0141",
+      path: "/ws/epics/E0007/T0141-ready",
+      statusText: "🟡 Not started",
+      progressPercent: 0,
+    });
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={makePivanWorkspaceWithTasks([proposal, ready])}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={onStartDispatcher}
+        onReviewProposal={vi.fn()}
+      />,
+    );
+    const review = screen.getByRole("button", { name: "Review proposal" });
+    const start = screen.getByRole("button", { name: "Start task" });
+    expect(review).toHaveClass("secondary-button", "compact-button");
+    expect(review).not.toHaveClass("primary-button");
+    expect(review.className).toBe(start.className);
+    expect(review).toHaveAttribute("type", "button");
+    expect(start).toBeEnabled();
+    const proposalCard = review.closest<HTMLElement>(".kanban-card")!;
+    const readyCard = start.closest<HTMLElement>(".kanban-card")!;
+    expect(within(proposalCard).queryByRole("button", { name: "Start task" })).toBeNull();
+    expect(within(readyCard).queryByRole("button", { name: "Review proposal" })).toBeNull();
+    expect(within(readyCard).getByRole("button", { name: "Details" })).toHaveClass(
+      "secondary-button",
+      "compact-button",
+    );
   });
 
   it("shows failed Review as an error without Start or proposal mutation", async () => {

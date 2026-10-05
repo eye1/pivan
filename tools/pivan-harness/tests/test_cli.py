@@ -55,6 +55,39 @@ def test_cwd_workspace_discovery_and_dispatch_exit_code(tmp_path: Path):
     assert "missing.md" in result.stderr
 
 
+def test_checklist_item_operations_route_through_source_and_copied_package(tmp_path: Path):
+    copied = tmp_path / "installed" / "pivan-harness"
+    shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+    for package in (PACKAGE, copied):
+        ws = workspace(tmp_path / ("source-ws" if package == PACKAGE else "copied-ws"))
+        task = ws / "epics" / "E0005-test" / "T0001-test"
+        task.mkdir(parents=True)
+        checklist = task / "checklist.md"
+        content = ("# Task T0001 — Test\n## Status: 🟡 In progress\n**Epic:** E0005-test\n"
+                   "## Goal\nCLI test.\n## Phases\n### Phase A\n- [ ] First\n- [ ] Second\n")
+        checklist.write_text(content)
+        def invoke(*args):
+            return subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(ws),
+                                   "checklist", *args], capture_output=True, text=True)
+        listed = invoke("list", str(checklist))
+        assert listed.returncode == 0, listed.stderr
+        assert "A/1 [ ] - [ ] First" in listed.stdout
+        assert checklist.read_text() == content
+        checked = invoke("check", str(checklist), "A/2")
+        assert checked.returncode == 0, checked.stderr
+        assert "A/2 changed: - [ ] Second" in checked.stdout
+        assert checklist.read_text() == content.replace("- [ ] Second", "- [x] Second")
+        invalid = invoke("check", str(checklist), "A/1", "A/3")
+        assert invalid.returncode == 1 and invalid.stdout == ""
+        assert checklist.read_text() == content.replace("- [ ] Second", "- [x] Second")
+        # Ordinary dispatcher identity guard stays ahead of the new writer.
+        (ws / "epics" / "E0005-test" / "T10000-unsafe").mkdir()
+        rejected = invoke("check", str(checklist), "A/1")
+        assert rejected.returncode == 1 and rejected.stdout == ""
+        assert "T10000" in rejected.stderr
+        assert checklist.read_text() == content.replace("- [ ] Second", "- [x] Second")
+
+
 def test_explicit_workspace_wins_over_environment(tmp_path: Path):
     explicit = workspace(tmp_path / "explicit")
     other = workspace(tmp_path / "other")
