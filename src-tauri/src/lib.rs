@@ -12,6 +12,7 @@ mod git_image;
 mod git_ops;
 mod harness_runtime;
 mod kanban_start;
+mod lifecycle_diagnostics;
 mod local_ci_history;
 mod managed_git_tools;
 mod managed_python;
@@ -82,7 +83,11 @@ fn start_workspace_runtime(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    if let Err(err) = tauri::Builder::default()
+    let builder = lifecycle_diagnostics::configure(
+        tauri::Builder::default(),
+        pi_rpc_ops::pivan_app_support_root(),
+    );
+    if let Err(err) = builder
         .register_uri_scheme_protocol(
             webview_origin::PIVAN_SCHEME,
             webview_origin::handle_pivan_asset,
@@ -257,6 +262,7 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
 /// fallback), and dev bridge. Order is preserved exactly from the prior inline
 /// setup closure.
 fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    lifecycle_diagnostics::record(lifecycle_diagnostics::Event::NativeStartup);
     #[cfg(not(debug_assertions))]
     if let Some(main_webview) = app.get_webview_window("main") {
         main_webview.navigate(tauri::Url::parse(webview_origin::PIVAN_ORIGIN)?)?;
