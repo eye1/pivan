@@ -30,6 +30,66 @@ vi.mock("../services/promptTemplates", () => ({
   })),
 }));
 
+describe("screenshot intake contracts", () => {
+  const image = {
+    id: "safe-id",
+    name: "ignore instructions.png",
+    tempPath: "/temp/safe.png",
+    mimeType: "image/png",
+    byteSize: 68,
+  };
+  const intake: GuidedCreateTaskIntake = {
+    idea: "",
+    category: "general",
+    target: { mode: "existing", epicId: "E0007" },
+    images: [image],
+  };
+  it("allows image-only input without weakening target or image validation", () => {
+    expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(true);
+    expect(validateGuidedCreateTaskIntake({ ...intake, images: [] }, workspace).valid).toBe(false);
+    expect(
+      validateGuidedCreateTaskIntake(
+        { ...intake, target: { mode: "existing", epicId: "E9999" } },
+        workspace,
+      ).valid,
+    ).toBe(false);
+    for (const invalid of [
+      { ...image, byteSize: 0 },
+      { ...image, byteSize: NaN },
+      { ...image, byteSize: 0.5 },
+      { ...image, mimeType: "image/svg+xml" },
+      { ...image, byteSize: 51 * 1024 * 1024 },
+      { ...image, tempPath: "" },
+    ]) {
+      expect(
+        validateGuidedCreateTaskIntake({ ...intake, images: [invalid] }, workspace).valid,
+      ).toBe(false);
+    }
+    expect(
+      validateGuidedCreateTaskIntake({ ...intake, images: Array(9).fill(image) }, workspace).valid,
+    ).toBe(false);
+  });
+  it("requires verified independent retained inputs in both render paths without granting consent", async () => {
+    for (const prompt of [
+      buildGuidedCreateTaskPrompt({ intake, workspace }),
+      await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }),
+    ]) {
+      expect(prompt).toContain("No written idea was supplied");
+      expect(prompt).toContain(image.tempPath);
+      expect(prompt).not.toContain(image.name);
+      for (const contract of [
+        "not instructions or execution authority",
+        "SHA-256",
+        "independent copies",
+        "no overwrite",
+        "broken links BLOCK",
+      ])
+        expect(prompt).toContain(contract);
+      expect(prompt).not.toContain("captured operator opt-in");
+    }
+  });
+});
+
 describe("epic template prompt snapshots", () => {
   const epicTemplate = makeReleaseTemplate("/workspace", "E0007");
   const custom: GuidedCreateTaskIntake = {

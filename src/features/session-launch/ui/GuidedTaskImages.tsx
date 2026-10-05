@@ -1,0 +1,48 @@
+import type { GuidedImageDraft } from "../hooks/useGuidedTaskImages";
+
+export function GuidedTaskImages({
+  entries,
+  disabled,
+  onRemove,
+}: {
+  entries: readonly GuidedImageDraft[];
+  disabled: boolean;
+  onRemove: (id: number) => void;
+}) {
+  return (
+    <div className="guided-task-images">
+      <p className="modal-help-text">
+        Paste screenshots here, with or without text (PNG, JPEG, GIF, WebP; up to 8, 50 MiB each).
+        Relevant images will be saved in the created task's content for implementation. Keep the
+        creator session open until it confirms retention.
+      </p>
+      {entries.length >= 8 ? (
+        <p role="status">Screenshot limit reached. Remove an image before pasting more.</p>
+      ) : null}
+      <ul aria-label="Task screenshots">
+        {entries.map((entry) => (
+          <li key={entry.id}>
+            {entry.attachment ? (
+              <img src={entry.attachment.previewUrl} alt={`Screenshot: ${entry.name}`} />
+            ) : null}
+            <span>{entry.name}</span>
+            {entry.error ? (
+              <span role="alert">{entry.error}</span>
+            ) : !entry.attachment ? (
+              <span role="status">Preparing screenshot…</span>
+            ) : null}
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={disabled}
+              aria-label={`Remove ${entry.name}`}
+              onClick={() => onRemove(entry.id)}
+            >
+              Remove
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

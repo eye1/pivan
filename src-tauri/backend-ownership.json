@@ -211,7 +211,11 @@
       "capability": "pi-history",
       "layer": "test",
       "role": "Persisted history/settings/attachment and wire decoding adapters, no live settlement authority.",
-      "paths": ["src/pi_history/story_tests.rs", "src/pi_history/tests.rs"]
+      "paths": [
+        "src/pi_attachments/guided_tests.rs",
+        "src/pi_history/story_tests.rs",
+        "src/pi_history/tests.rs"
+      ]
     },
     {
       "capability": "pi-live",

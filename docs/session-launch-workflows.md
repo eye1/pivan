@@ -75,6 +75,29 @@ admitted native work, process-leak proof or a native cleanup redesign. Ordinary 
 transport failure propagation, resumed-name initialization and unrelated behavior are
 not silently repaired by this extraction.
 
+## Screenshot intake
+
+Create task accepts clipboard PNG, JPEG, GIF and WebP images (up to eight,
+nonempty and at most 50 MiB each), with or without written text. Text and mixed
+paste retain native text insertion. Unsupported images and preparation failures
+block Proceed until removed; clipboard names are display data, not destinations.
+The dialog owns previews and temporary originals, clearing them on cancellation,
+mode/workspace change or unmount. Pending completions cannot enter a new workspace.
+
+Explicit Proceed stages independent native copies on the newly started creator
+session before preferences, consent or prompt transport. A duplicate preparation
+request is refused. Staging failure closes only that newly owned session; uncertain
+send/close returns its identity and disables duplicate launch. Composer cleanup
+cannot remove session copies; closing the creator removes those copies, not task
+content. Existing opt-in autostart behavior is unchanged.
+
+Both prompt render paths attach the staged images and require the creator to
+retain relevant images independently in each created ticket's content directory,
+using exclusive safe filenames, byte/size/SHA-256 readback, task-relative links
+and inspected retained images before finalization or an opted-in handoff. Missing
+sources or failed retention block readiness. This is a creator instruction contract,
+not a native guarantee that a model obeyed it or restart recovery for temp files.
+
 ## Behavioral evidence and reasoning cost
 
 Before extraction at `afe1126b`, the six specified seed suites passed (147 tests).
