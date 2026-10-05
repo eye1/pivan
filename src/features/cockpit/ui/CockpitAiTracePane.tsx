@@ -104,7 +104,10 @@ export function CockpitAiTracePane({
 
   function renderToolActivity(item: AiActivityToolCallItem) {
     return (
-      <div className="task-cockpit-tool-call-body task-cockpit-ai-tool-call-browser">
+      <div
+        className="task-cockpit-tool-call-body task-cockpit-ai-tool-call-browser"
+        data-tool-name={item.name}
+      >
         <div className="task-cockpit-tool-call-section">
           <strong>Input</strong>
           <div className="task-cockpit-tool-call-input-scroll">
