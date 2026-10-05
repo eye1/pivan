@@ -70,6 +70,9 @@ def write_workspace_skeleton(ws: Path) -> None:
 def init_repo_with_remote(tmp: Path) -> tuple[Path, Path]:
     remote = tmp / "remote.git"
     git(tmp, "init", "--bare", str(remote))
+    # Keep receive-pack housekeeping inside the disposable fixture's lifetime:
+    # detached maintenance can recreate objects/pack during strict temp cleanup.
+    git(remote, "config", "receive.autogc", "false")
     ws = tmp / "ws"
     ws.mkdir()
     write_workspace_skeleton(ws)
@@ -656,6 +659,12 @@ class TestCreateTaskStub(unittest.TestCase):
                 notify.assert_not_called()
                 self.assertTrue((ws / "epics/E9999-test-epic/T0001-new-task/checklist.md").is_file())
                 self.assertEqual(git(ws, "rev-parse", "HEAD").stdout, git(ws, "rev-parse", "origin/main").stdout)
+
+    def test_fixture_remote_does_not_detach_receive_housekeeping(self):
+        with tempfile.TemporaryDirectory() as name:
+            ws, remote = init_repo_with_remote(Path(name))
+            self.assertEqual(git(remote, "config", "--get", "receive.autogc").stdout.strip(), "false")
+            self.assertEqual(git(ws, "rev-parse", "HEAD").stdout, git(ws, "rev-parse", "origin/main").stdout)
 
     def test_source_cli_publication_smoke(self):
         for mode in ("ordinary", "tip", "evolved", "fetch-failed"):
