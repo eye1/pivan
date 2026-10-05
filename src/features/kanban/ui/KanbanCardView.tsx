@@ -233,7 +233,7 @@ export function KanbanCardView({
           {onReviewProposal && canReviewTaskProposal(task) ? (
             <button
               type="button"
-              className="primary-button compact-button"
+              className="secondary-button compact-button"
               onClick={(event) => {
                 event.stopPropagation();
                 onReviewProposal(task);
