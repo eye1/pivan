@@ -12,14 +12,10 @@ import { MarkdownSearchBar } from "../../../shared/ui/MarkdownSearchBar";
 
 export function MarkdownPreviewPane({
   tab,
-  isWhatsLeftExpanded,
-  onToggleWhatsLeft,
   onOpenMarkdownLink,
   scrollRef,
 }: {
   tab: OpenTab;
-  isWhatsLeftExpanded: boolean;
-  onToggleWhatsLeft: () => void;
   onOpenMarkdownLink: (href: string | undefined) => void;
   scrollRef?: RefObject<HTMLDivElement | null>;
 }) {
@@ -40,8 +36,6 @@ export function MarkdownPreviewPane({
       <ChecklistStructuredPane
         tab={tab}
         document={structuredChecklist}
-        isWhatsLeftExpanded={isWhatsLeftExpanded}
-        onToggleWhatsLeft={onToggleWhatsLeft}
         onOpenMarkdownLink={onOpenMarkdownLink}
         mode="natural"
         scrollRef={containerRef}

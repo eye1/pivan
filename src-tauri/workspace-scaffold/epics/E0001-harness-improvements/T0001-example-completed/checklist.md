@@ -10,10 +10,6 @@
 **Created at:** 2026-06-30T00:00:00Z
 **Task creation state:** finalized
 
-## 👉 What's left
-
-- [x] Seed a completed example task so new workspaces demonstrate the Pivan task shape.
-
 ## Goal
 
 Provide a harmless completed example task for validating a freshly scaffolded workspace.

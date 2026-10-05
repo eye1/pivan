@@ -29,7 +29,6 @@ export function mockParsers() {
   vi.mock("../../shared/documents/checklist-parser", () => ({
     parseChecklistDocument: vi.fn(() => ({
       sections: [],
-      whatsLeft: [],
       phases: [],
       outputs: [],
       narrativeSections: [],

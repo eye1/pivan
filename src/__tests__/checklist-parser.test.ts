@@ -36,9 +36,9 @@ describe("parseChecklistDocument", () => {
 - [ ] output.md
 `;
 
-  it("routes items to whatsLeft, phases, outputs", () => {
+  it("routes phases and outputs while excluding legacy summaries", () => {
     const parsed = parseChecklistDocument(doc);
-    expect(parsed.whatsLeft).toHaveLength(1);
+    expect(parsed.sections.some((s) => s.heading === "What's left")).toBe(false);
     expect(parsed.phases).toHaveLength(2);
     expect(parsed.phases[0]!.kind).toBe("group");
     expect(parsed.phases[0]!.children).toHaveLength(2);
@@ -50,7 +50,6 @@ describe("parseChecklistDocument", () => {
     const parsed = parseChecklistDocument(
       "## Status: 🟡 In progress\n\nNo structured sections here.",
     );
-    expect(parsed.whatsLeft).toHaveLength(0);
     expect(parsed.phases).toHaveLength(0);
     expect(parsed.outputs).toHaveLength(0);
     expect(parsed.hasStructuredSurface).toBe(false);
@@ -67,9 +66,9 @@ describe("parseChecklistDocument", () => {
 
   it("parses checked and unchecked items correctly", () => {
     const parsed = parseChecklistDocument(
-      "## What's left\n\n- [x] Done\n- [ ] Todo\n- [X] Done uppercase",
+      "## Outputs\n\n- [x] Done\n- [ ] Todo\n- [X] Done uppercase",
     );
-    const items = parsed.whatsLeft;
+    const items = parsed.outputs;
     expect(items).toHaveLength(3);
     expect(items[0]!.checked).toBe(true);
     expect(items[0]!.text).toBe("Done");
@@ -81,17 +80,17 @@ describe("parseChecklistDocument", () => {
 
   it("assigns sourceIndex based on original position", () => {
     const parsed = parseChecklistDocument(
-      "## What's left\n\n- [x] Phase 1\n- [ ] Phase 2\n- [x] Phase 3",
+      "## Phases\n\n- [x] Phase 1\n- [ ] Phase 2\n- [x] Phase 3",
     );
-    const items = parsed.whatsLeft;
+    const items = parsed.phases;
     expect(items[0]!.sourceIndex).toBe(0);
     expect(items[1]!.sourceIndex).toBe(1);
     expect(items[2]!.sourceIndex).toBe(2);
   });
 
   it("parses nested children", () => {
-    const parsed = parseChecklistDocument("## What's left\n\n- [ ] Parent\n  - [x] Child");
-    const items = parsed.whatsLeft;
+    const parsed = parseChecklistDocument("## Phases\n\n- [ ] Parent\n  - [x] Child");
+    const items = parsed.phases;
     expect(items).toHaveLength(1);
     expect(items[0]!.children).toHaveLength(1);
     expect(items[0]!.children[0]!.checked).toBe(true);
@@ -99,13 +98,42 @@ describe("parseChecklistDocument", () => {
   });
 
   it("treats plain bullets as null checked", () => {
-    const parsed = parseChecklistDocument("## What's left\n\n- Just a bullet point");
-    expect(parsed.whatsLeft[0]!.checked).toBeNull();
+    const parsed = parseChecklistDocument("## Outputs\n\n- Just a bullet point");
+    expect(parsed.outputs[0]!.checked).toBeNull();
   });
 
-  it("returns empty whatsLeft for empty content", () => {
-    const parsed = parseChecklistDocument("## What's left\n\n");
-    expect(parsed.whatsLeft).toHaveLength(0);
+  it.each(["What's left", "👉 What's left", "Whats left", "✅ WHATS LEFT — historical"])(
+    "hides complete legacy section %s without swallowing siblings",
+    (heading) => {
+      const content = `# Task T0001 — History\r\n## ${heading}\r\n### Nested body\r\n- [x] Stale row\r\nHidden prose\r\n## Goal\r\nKept goal\r\n## Phases\r\n- [ ] Work\r\n## Notes\r\nKept notes`;
+      const original = content;
+      const parsed = parseChecklistDocument(content);
+      expect(content).toBe(original);
+      expect(parsed.sections.map((s) => s.heading)).toEqual(["Goal", "Phases", "Notes"]);
+      expect(parsed.sections.map((s) => s.body).join("\n")).not.toMatch(
+        /Stale row|Hidden prose|Nested body/,
+      );
+      expect(parsed.phases[0]!.text).toBe("Work");
+    },
+  );
+
+  it.each(["", "- [x] Complete", "- [ ] Pending", "Prose\n### Subheading\nMore prose"])(
+    "recognizes legacy-only input as structured to prevent fallback: %s",
+    (body) => {
+      const parsed = parseChecklistDocument(`## What's left\n${body}`);
+      expect(parsed.sections).toEqual([]);
+      expect(parsed.narrativeSections).toEqual([]);
+      expect(parsed.hasStructuredSurface).toBe(true);
+    },
+  );
+
+  it("does not interpret fenced headings or inline narrative as retired sections", () => {
+    const parsed = parseChecklistDocument(
+      "## Goal\nDiscuss What's left here.\n```markdown\n## What's left\nExample body\n```\n~~~md\n## Whats left\nOther example\n~~~\n## Phases\n- [ ] Work",
+    );
+    expect(parsed.sections[0]!.body).toContain("## What's left\nExample body");
+    expect(parsed.sections[0]!.body).toContain("## Whats left\nOther example");
+    expect(parsed.sections[0]!.body).toContain("Discuss What's left here.");
   });
 
   it("preserves grouped phase headings with children", () => {
@@ -145,27 +173,25 @@ describe("parseChecklistDocument", () => {
 describe("summarizeChecklistItems", () => {
   it("counts leaf checkbox items from parsed document", () => {
     const parsed = parseChecklistDocument(
-      "## What's left\n\n- [ ] Parent\n  - [x] Child 1\n  - [ ] Child 2",
+      "## Phases\n\n- [ ] Parent\n  - [x] Child 1\n  - [ ] Child 2",
     );
-    const { total, checked } = summarizeChecklistItems(parsed.whatsLeft);
+    const { total, checked } = summarizeChecklistItems(parsed.phases);
     expect(total).toBe(2); // child nodes are leaf checkboxes
     expect(checked).toBe(1);
   });
 
   it("ignores plain bullets (null checked)", () => {
-    const parsed = parseChecklistDocument(
-      "## What's left\n\n- Just a bullet\n- [x] Actual checkbox",
-    );
-    const { total, checked } = summarizeChecklistItems(parsed.whatsLeft);
+    const parsed = parseChecklistDocument("## Phases\n\n- Just a bullet\n- [x] Actual checkbox");
+    const { total, checked } = summarizeChecklistItems(parsed.phases);
     expect(total).toBe(1);
     expect(checked).toBe(1);
   });
 
   it("parent incomplete when any child unchecked", () => {
     const parsed = parseChecklistDocument(
-      "## What's left\n\n- [ ] Parent\n  - [x] Child 1\n  - [ ] Child 2",
+      "## Phases\n\n- [ ] Parent\n  - [x] Child 1\n  - [ ] Child 2",
     );
-    const { total, checked } = summarizeChecklistItems(parsed.whatsLeft);
+    const { total, checked } = summarizeChecklistItems(parsed.phases);
     expect(total).toBe(2);
     expect(checked).toBe(1); // only Child 1 counts as checked
   });
@@ -198,9 +224,9 @@ describe("prioritizeIncompleteItems", () => {
 
   it("sourceIndex survives reordering", () => {
     const parsed = parseChecklistDocument(
-      "## What's left\n\n- [x] Phase 1\n- [ ] Phase 2\n- [x] Phase 3",
+      "## Phases\n\n- [x] Phase 1\n- [ ] Phase 2\n- [x] Phase 3",
     );
-    const reordered = prioritizeIncompleteItems(parsed.whatsLeft);
+    const reordered = prioritizeIncompleteItems(parsed.phases);
     expect(reordered[0]!.text).toBe("Phase 2");
     expect(reordered[0]!.sourceIndex).toBe(1);
     expect(reordered[1]!.sourceIndex).toBe(0);

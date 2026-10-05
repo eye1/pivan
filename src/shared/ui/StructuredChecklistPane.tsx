@@ -9,6 +9,7 @@ import type { TaskSummary } from "../../types";
 import {
   checklistProgress,
   isChecklistItemComplete,
+  isLegacyChecklistSummary,
   isPhaseHeading,
   isSectionBodyComplete,
   normalizeChecklistHeading,
@@ -135,16 +136,12 @@ function ChecklistPhaseCard({ item, index }: { item: ParsedChecklistItem; index:
 export function ChecklistStructuredPane({
   tab,
   document,
-  isWhatsLeftExpanded,
-  onToggleWhatsLeft,
   onOpenMarkdownLink,
   mode = "natural",
   scrollRef,
 }: {
   tab: OpenTab;
   document: ParsedChecklistDocument;
-  isWhatsLeftExpanded: boolean;
-  onToggleWhatsLeft: () => void;
   onOpenMarkdownLink: (href: string | undefined) => void;
   mode?: "natural" | "cockpit";
   scrollRef?: RefObject<HTMLDivElement | null>;
@@ -158,44 +155,13 @@ export function ChecklistStructuredPane({
 
   const isStructuredSection = (section: ParsedChecklistSection) => {
     const h = normalizeChecklistHeading(section.heading);
-    return (
-      h.includes("what's left") || h.includes("whats left") || h === "phases" || h === "outputs"
-    );
+    return h === "phases" || h === "outputs" || isPhaseHeading(section.heading);
   };
 
   const renderSection = (section: ParsedChecklistSection) => {
     const h = normalizeChecklistHeading(section.heading);
 
-    if (h.includes("what's left") || h.includes("whats left")) {
-      return (
-        <section
-          key={section.heading}
-          className="checklist-panel checklist-resume-panel collapsible-resume-panel"
-        >
-          <button type="button" className="checklist-collapse-toggle" onClick={onToggleWhatsLeft}>
-            <span className="checklist-collapse-toggle-main">
-              <span className="checklist-panel-eyebrow">Resume</span>
-              <span className="checklist-panel-title">What&apos;s left</span>
-            </span>
-            <span className="checklist-collapse-toggle-meta">
-              <ChecklistSummaryBadge items={document.whatsLeft} />
-              <span className="checklist-collapse-chevron" aria-hidden="true">
-                {isWhatsLeftExpanded ? "▾" : "▸"}
-              </span>
-            </span>
-          </button>
-          {isWhatsLeftExpanded ? (
-            document.whatsLeft.length > 0 ? (
-              <ChecklistItemTree items={document.whatsLeft} prioritizeIncomplete />
-            ) : (
-              <span className="muted-note" style={{ padding: "4px 0", display: "block" }}>
-                No items — see prose above.
-              </span>
-            )
-          ) : null}
-        </section>
-      );
-    }
+    if (isLegacyChecklistSummary(section.heading)) return null;
 
     if (h === "phases" && document.phases.length > 0) {
       return (
@@ -280,8 +246,7 @@ export function ChecklistStructuredPane({
           return sortPhaseHeadingSections(
             document.sections.slice(firstStructuredIdx).filter((s) => {
               if (!isStructuredSection(s) && !isPhaseHeading(s.heading)) return false;
-              // In cockpit mode, exclude Outputs/Deliverables — only show
-              // What's Left (resume) + Phases (execution progress).
+              // Cockpit shows execution progress, not Outputs/Deliverables.
               const h = normalizeChecklistHeading(s.heading);
               return h !== "outputs";
             }),

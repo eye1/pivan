@@ -757,6 +757,9 @@ class TestCreateTaskStub(unittest.TestCase):
             plan = ws / "epics/E9999-test-epic/T0001-new-task/plan.md"
             self.assertTrue(checklist.is_file())
             checklist_text = checklist.read_text()
+            self.assertNotIn("What's left", checklist_text)
+            self.assertNotIn("What's left", plan.read_text())
+            self.assertIn("## Phases", checklist_text)
             self.assertIn("**Created by:** Test User", checklist_text)
             self.assertNotIn("**Progress:**", checklist_text)
             self.assertRegex(checklist_text, r"\*\*Created at:\*\* \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")

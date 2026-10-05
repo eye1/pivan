@@ -72,6 +72,15 @@ def test_lane_declaration_is_an_actionable_read_only_warning(tmp_path, has_kanba
     assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
 
 
+@pytest.mark.parametrize("summary", ["", "- [x] Phase 9 — Missing", "- [x] Phase 2 — Build", "Historical prose"])
+def test_legacy_summary_is_optional_inert_and_read_only(summary):
+    prefix, rest = VALID.split("## 👉 What's left", 1)
+    content = prefix + ("## 👉 What's left\n" + summary + "\n\n" if summary else "") + "## Goal" + rest.split("## Goal", 1)[1]
+    code, stdout, stderr = _verify(content)
+    assert code == 0, stderr
+    assert "2/4 (derived 50%;" in stdout
+
+
 def test_valid_checklist_passes():
     exit_code, stdout, stderr = _verify(VALID)
     assert exit_code == 0, f"stderr: {stderr}"
@@ -198,23 +207,20 @@ def test_rejects_slash_form_versioned_root_nav_labels():
     assert "Stale versioned root nav label" in stderr
 
 
-def test_rejects_completed_whats_left_phase_with_unchecked_phase_items():
+def test_accepts_stale_completed_legacy_summary_with_unchecked_phase_items():
     content = VALID.replace("- [ ] Add tests", "- [x] Add tests")
     content = content.replace("- [ ] Phase 2 — Build", "- [x] Phase 2 — Build")
     content = content.replace("- [ ] Write code", "- [x] Write code")
     content = content.replace("- [x] Add tests", "- [ ] Add tests", 1)
     exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R13" in stderr
-    assert "Phase 2" in stderr
+    assert exit_code == 0, stderr
+    assert "3/4 (derived 75%;" in stdout
 
 
-def test_rejects_completed_whats_left_phase_without_matching_heading():
+def test_accepts_legacy_summary_without_matching_heading():
     content = VALID.replace("- [ ] Phase 2 — Build", "- [x] Phase 9 — Missing")
     exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R13" in stderr
-    assert "Phase 9" in stderr
+    assert exit_code == 0, stderr
 
 
 def test_done_task_ignores_phase_completion_drift_for_history():
@@ -392,11 +398,11 @@ def test_legacy_progress_bar_is_ignored():
     assert "derived 50%" in stdout
 
 
-def test_missing_whats_left():
-    content = VALID.replace("## 👉 What's left", "## Skipped")
+def test_missing_legacy_summary_is_valid():
+    content = VALID.replace("## 👉 What's left\n- [x] Phase 1 — Setup\n- [ ] Phase 2 — Build\n", "")
     exit_code, stdout, stderr = _verify(content)
-    assert exit_code == 1
-    assert "R6" in stderr
+    assert exit_code == 0, stderr
+    assert "2/4 (derived 50%;" in stdout
 
 
 def test_missing_goal():

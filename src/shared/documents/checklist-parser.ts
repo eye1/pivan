@@ -69,10 +69,9 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
 
   flushSection();
 
-  // Exact section matching with emoji-tolerance
-  const whatsLeftSection = sections.find(
-    (s) => s.heading === "👉 What's left" || s.heading === "What's left",
-  );
+  // Legacy summaries are presentation-only exclusions. Raw input is never rewritten.
+  const hasLegacySummary = sections.some((s) => isLegacyChecklistSummary(s.heading));
+  const presentationSections = sections.filter((s) => !isLegacyChecklistSummary(s.heading));
   const phasesSection = sections.find((s) => s.heading === "Phases");
   const outputsSection = sections.find((s) => s.heading === "Outputs");
   const dependenciesSection = sections.find((s) => s.heading === "Dependencies");
@@ -80,7 +79,6 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
   const goalSection = sections.find((s) => s.heading === "Goal");
 
   const structuredSections = new Set([
-    whatsLeftSection,
     phasesSection,
     outputsSection,
     dependenciesSection,
@@ -88,21 +86,17 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
     goalSection,
   ]);
 
-  const narrativeSections = sections.filter((s) => !structuredSections.has(s));
-
-  const whatsLeft = parseChecklistSectionItems(whatsLeftSection?.body ?? "");
+  const narrativeSections = presentationSections.filter((s) => !structuredSections.has(s));
   const phases = parseChecklistSectionItems(phasesSection?.body ?? "");
   const outputs = parseChecklistSectionItems(outputsSection?.body ?? "");
 
   return {
     intro: introLines.join("\n").trim(),
-    sections,
-    whatsLeft,
+    sections: presentationSections,
     phases,
     outputs,
     narrativeSections,
-    hasStructuredSurface:
-      whatsLeftSection != null || phasesSection != null || outputsSection != null,
+    hasStructuredSurface: hasLegacySummary || phasesSection != null || outputsSection != null,
   };
 }
 
@@ -116,6 +110,12 @@ export function normalizeChecklistHeading(heading: string) {
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
+}
+
+/** Match all historically rendered summary headings, only at real section boundaries. */
+export function isLegacyChecklistSummary(heading: string): boolean {
+  const normalized = normalizeChecklistHeading(heading);
+  return normalized.includes("what's left") || normalized.includes("whats left");
 }
 
 function parseChecklistItems(content: string): ParsedChecklistItem[] {

@@ -63,8 +63,8 @@ Omit `--note` if unnecessary. For rich Markdown/backticks/variables/pipes/quotes
 
 ## 2. Sync `checklist.md` to reality
 
-- `## 👉 What's left`: next concrete actions first, with exact PR/branch/commit facts when relevant.
-- Phase rows/body checkboxes agree; a completed phase has no unchecked body items.
+- Notes next action: current concrete action, with exact PR/branch/commit facts when relevant.
+- Phase bodies reflect actual work; a completed phase has no unchecked items. Do not create or synchronize legacy What's left summaries.
 - Status/work items/blockers/outputs reflect reality. Progress is derived, never maintained metadata. Historical detail belongs below `## Notes`.
 
 After **every** checklist or Kanban edit, declare or reaffirm `Lane/state: <lane> / <state>. Next action: <action>` in checklist Notes and trace, even when the lane did not change. Use the existing transition helper for saved Kanban lane/state; do not invent scheduler state for non-Kanban work. Declarations describe work, never grant action permission.
@@ -75,7 +75,7 @@ After **every** checklist edit:
 pivan-harness checklist verify <path>
 ```
 
-This read-only schema/readiness check rejects completed summary phases with unfinished bodies.
+This read-only schema check validates supported status, metadata and phase shape. Independent close readiness still rejects unfinished phase work; legacy summaries impose no requirements.
 
 For requested executable-chain creation/link changes, first read the active epic catalog's Pivan source `docs/task-successors.md` → **Guided creation recipe**. Validate complete schemas, canonical predecessor agreement and exact order/count against read-only root discovery; blockers/prose are insufficient. Report declaration, validation, approval and startup separately; validation must not obtain authority. Missing docs/capability is a limitation, not completion evidence.
 

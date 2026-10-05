@@ -71,7 +71,9 @@ not inflate the total. Percentages round to the nearest whole number, with ties 
 up; no eligible leaves yields 0%. `[-]` cancels only that item, not its descendants;
 cancelled leaves and fenced examples are excluded. Done yields 100%, Cancelled 0%,
 without changing the raw fraction. Legacy Progress metadata is ignored, never required
-or repaired. Authors maintain status/work items, not percentages or milestone weights.
+or repaired. What's left summaries are likewise inert: new stubs omit them,
+verification does not require or synchronize them, and checklist previews hide them
+without changing historical raw Markdown. Independent phase/evidence gates remain. Authors maintain status/work items, not percentages or milestone weights.
 Even 100% does not authorize task close. The command never updates task state. Invalid
 or unreadable inputs emit failure diagnostics without the success summary.
 

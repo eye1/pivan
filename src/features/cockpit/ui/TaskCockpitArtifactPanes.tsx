@@ -34,15 +34,11 @@ export function TaskCockpitChecklistTab({
   task,
   tab,
   content,
-  isWhatsLeftExpanded,
-  onToggleWhatsLeft,
   onOpenMarkdownLink,
 }: {
   task: TaskSummary | null;
   tab: OpenTab | null;
   content: string | null;
-  isWhatsLeftExpanded: boolean;
-  onToggleWhatsLeft: () => void;
   onOpenMarkdownLink: MarkdownLinkHandler;
 }) {
   const structuredChecklist = tab ? parseChecklistDocument(content ?? "") : null;
@@ -60,8 +56,6 @@ export function TaskCockpitChecklistTab({
       <ChecklistStructuredPane
         tab={tab}
         document={structuredChecklist}
-        isWhatsLeftExpanded={isWhatsLeftExpanded}
-        onToggleWhatsLeft={onToggleWhatsLeft}
         onOpenMarkdownLink={(href) => onOpenMarkdownLink(tab.path, href)}
         mode="cockpit"
       />

@@ -231,6 +231,22 @@ class TestTaskFinalize(unittest.TestCase):
         ctx = mod.resolve_context(v1)
         return tmp, root, v1, mod.finalize(ctx, close_authorized=True, current_owner="tester")
 
+    def test_summary_free_and_stale_summary_keep_independent_phase_readiness(self):
+        for summary in ["", "## 👉 What's left\n- [x] Phase 9 — Stale\n\n"]:
+            for box, expected in [("x", "finalized"), (" ", "needs-operator")]:
+                with self.subTest(summary=summary, box=box), tempfile.TemporaryDirectory() as tmp:
+                    task = make_workspace(Path(tmp), phase_box=box)
+                    path = task / "checklist.md"
+                    content = path.read_text().replace("## 👉 What's left\n\n- Close the task.\n\n", summary)
+                    path.write_text(content)
+                    result = mod.finalize(mod.resolve_context(task), close_authorized=True, current_owner="tester")
+                    self.assertEqual(result.outcome, expected)
+                    if box == " ":
+                        self.assertIn("unchecked phase", " ".join(result.blockers))
+                        self.assertEqual(path.read_text(), content)
+                    else:
+                        self.assertEqual(path.read_text(), content.replace("## Status: 🟡 In progress", "## Status: ✅ Done"))
+
     def test_close_eligible_finalization_marks_done_syncs_and_removes_lock(self):
         tmp, root, v1, result = self.finalize_workspace()
         try:

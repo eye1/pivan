@@ -4,13 +4,8 @@ import {
   ChecklistStructuredPane,
   TaskStatusCockpitMeta,
 } from "../shared/ui/StructuredChecklistPane";
-import type { ParsedChecklistDocument, ParsedChecklistItem } from "../shared/taskArtifacts";
 import { parseChecklistDocument } from "../shared/documents/checklist-parser";
 import { makeTaskArtifactTab, makeTaskSummary } from "./factories/index";
-
-// ---------------------------------------------------------------------------
-// Mocks
-// ---------------------------------------------------------------------------
 
 const workspace = await vi.hoisted(async () => {
   const { createWorkspaceMocks } = await import("./factories/workspaceMocks");
@@ -23,60 +18,22 @@ vi.mock("../services/workspace", () => ({
 }));
 beforeEach(() => workspace.reset());
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function makeItem(
-  text: string,
-  checked: boolean | null = null,
-  children: ParsedChecklistItem[] = [],
-): ParsedChecklistItem {
-  return { text, checked, children, kind: children.length > 0 ? "group" : "item" };
+function preview(content: string, mode: "natural" | "cockpit" = "natural") {
+  const tab = makeTaskArtifactTab({ content });
+  return render(
+    <ChecklistStructuredPane
+      tab={tab}
+      document={parseChecklistDocument(content)}
+      onOpenMarkdownLink={vi.fn()}
+      mode={mode}
+    />,
+  );
 }
 
-function makeDocument(overrides: Partial<ParsedChecklistDocument> = {}): ParsedChecklistDocument {
-  return {
-    intro: "## T0048\n\nTest coverage task.",
-    sections: [],
-    whatsLeft: [],
-    phases: [],
-    outputs: [],
-    narrativeSections: [],
-    hasStructuredSurface: true,
-    ...overrides,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// ChecklistSummaryBadge
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// ChecklistItemTree
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// ChecklistPhaseCard
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// ChecklistStructuredPane — natural mode
-// ---------------------------------------------------------------------------
-
-describe("ChecklistStructuredPane natural mode", () => {
+describe("ChecklistStructuredPane", () => {
   it("shows item-only cancellation and derived metadata, leaving pending children active", () => {
-    const document = parseChecklistDocument(
+    const { container } = preview(
       "## Status: 🟡 In progress\n**Progress:** 99%\n## Phases\n### Phase 1 — Work\n- [-] Parent\n  - [x] Finished\n  - [ ] Pending\n- [-] Removed",
-    );
-    const { container } = render(
-      <ChecklistStructuredPane
-        tab={makeTaskArtifactTab()}
-        document={document}
-        isWhatsLeftExpanded
-        onToggleWhatsLeft={vi.fn()}
-        onOpenMarkdownLink={vi.fn()}
-      />,
     );
     expect(screen.getAllByLabelText("Cancelled")).toHaveLength(2);
     expect(screen.getByText("Derived progress: 50%")).toBeTruthy();
@@ -84,240 +41,96 @@ describe("ChecklistStructuredPane natural mode", () => {
     expect(container.querySelector(".phase-card.done")).toBeNull();
     expect(container.querySelectorAll(".checklist-check.todo")).toHaveLength(1);
   });
-  it("renders intro section", () => {
-    const tab = makeTaskArtifactTab();
-    const doc = makeDocument({ intro: "## Overview\n\nHello world." });
-    const { container } = render(
-      <ChecklistStructuredPane
-        tab={tab}
-        document={doc}
-        isWhatsLeftExpanded={false}
-        onToggleWhatsLeft={vi.fn()}
-        onOpenMarkdownLink={vi.fn()}
-        mode="natural"
-      />,
-    );
-    expect(container.querySelector(".checklist-markdown-panel")).toBeDefined();
-    expect(container.textContent).toContain("Hello world");
-  });
 
-  it("hides intro when empty", () => {
-    const tab = makeTaskArtifactTab();
-    const doc = makeDocument({ intro: "" });
-    const { container } = render(
-      <ChecklistStructuredPane
-        tab={tab}
-        document={doc}
-        isWhatsLeftExpanded={false}
-        onToggleWhatsLeft={vi.fn()}
-        onOpenMarkdownLink={vi.fn()}
-        mode="natural"
-      />,
-    );
-    expect(container.querySelector(".checklist-markdown-panel")).toBeNull();
-  });
+  it.each(["natural", "cockpit"] as const)(
+    "hides legacy headings and complete bodies in %s mode",
+    (mode) => {
+      const { container } = preview(
+        "# Task T0001 — Example\n## 👉 What's left\n### Hidden group\n- [x] Stale summary\nHidden prose\n## Phases\n### Phase 3 — Rust tests\n- [ ] Real work\n## Outputs\n- [x] File\n## Notes\nSome **bold** notes.",
+        mode,
+      );
+      expect(container.textContent).not.toMatch(
+        /What's left|Stale summary|Hidden prose|Hidden group|Resume/,
+      );
+      expect(container.querySelector(".checklist-collapse-toggle")).toBeNull();
+      expect(screen.getByText("Real work")).toBeTruthy();
+      expect(screen.getByText("Rust tests")).toBeTruthy();
+      if (mode === "natural") {
+        expect(screen.getByText("File")).toBeTruthy();
+        expect(container.querySelector("strong")?.textContent).toBe("bold");
+      } else {
+        expect(screen.queryByText("File")).toBeNull();
+        expect(screen.queryByText("bold")).toBeNull();
+        expect(container.querySelector(".checklist-markdown-panel")).toBeNull();
+      }
+    },
+  );
 
-  it("renders What's left section", () => {
-    const tab = makeTaskArtifactTab();
-    const doc = makeDocument({
-      sections: [{ heading: "## What's left", body: "" }],
-      whatsLeft: [makeItem("Phase 3 — Rust tests", false)],
-    });
-    render(
-      <ChecklistStructuredPane
-        tab={tab}
-        document={doc}
-        isWhatsLeftExpanded={true}
-        onToggleWhatsLeft={vi.fn()}
-        onOpenMarkdownLink={vi.fn()}
-        mode="natural"
-      />,
-    );
-    expect(screen.getByText("What's left")).toBeDefined();
-    expect(screen.getByText("Phase 3 — Rust tests")).toBeDefined();
-  });
+  it.each(["natural", "cockpit"] as const)(
+    "has no panel for a legacy-only checklist in %s mode",
+    (mode) => {
+      const { container } = preview("## What's left\n- [ ] Hidden task", mode);
+      expect(container.textContent).toBe("");
+      expect(container.querySelector(".checklist-panel")).toBeNull();
+    },
+  );
 
-  it("collapses What's left when not expanded", () => {
-    const tab = makeTaskArtifactTab();
-    const doc = makeDocument({
-      sections: [{ heading: "## What's left", body: "" }],
-      whatsLeft: [makeItem("Task 1", false)],
-    });
-    render(
-      <ChecklistStructuredPane
-        tab={tab}
-        document={doc}
-        isWhatsLeftExpanded={false}
-        onToggleWhatsLeft={vi.fn()}
-        onOpenMarkdownLink={vi.fn()}
-        mode="natural"
-      />,
+  it("renders intro and narrative markdown in natural mode", () => {
+    const { container } = preview(
+      "# Task T0001 — Example\n## Goal\nHello world.\n## Phases\n- [x] Phase 1 — Hook tests\n  - [x] done\n## Notes\nSome **bold** notes.",
     );
-    // Item should not be visible when collapsed
-    expect(screen.queryByText("Task 1")).toBeNull();
-  });
-
-  it("toggles What's left on button click", () => {
-    const tab = makeTaskArtifactTab();
-    const onToggle = vi.fn();
-    const doc = makeDocument({
-      sections: [{ heading: "## What's left", body: "" }],
-      whatsLeft: [makeItem("task", false)],
-    });
-    const { container } = render(
-      <ChecklistStructuredPane
-        tab={tab}
-        document={doc}
-        isWhatsLeftExpanded={true}
-        onToggleWhatsLeft={onToggle}
-        onOpenMarkdownLink={vi.fn()}
-        mode="natural"
-      />,
-    );
-    const toggle = container.querySelector(".checklist-collapse-toggle");
-    expect(toggle).toBeDefined();
-    (toggle as HTMLElement)!.click();
-    expect(onToggle).toHaveBeenCalled();
-  });
-
-  it("renders Phases section", () => {
-    const tab = makeTaskArtifactTab();
-    const doc = makeDocument({
-      sections: [{ heading: "## Phases", body: "" }],
-      phases: [makeItem("*Phase 1 — Hook tests*", true, [makeItem("done", true)])],
-    });
-    const { container } = render(
-      <ChecklistStructuredPane
-        tab={tab}
-        document={doc}
-        isWhatsLeftExpanded={false}
-        onToggleWhatsLeft={vi.fn()}
-        onOpenMarkdownLink={vi.fn()}
-        mode="natural"
-      />,
-    );
-    expect(container.querySelector(".phase-list")).toBeDefined();
-  });
-
-  it("renders §Phase N heading sections", () => {
-    const tab = makeTaskArtifactTab();
-    const doc = makeDocument({
-      sections: [{ heading: "### Phase 1 — Hook tests", body: "Test details here." }],
-    });
-    const { container } = render(
-      <ChecklistStructuredPane
-        tab={tab}
-        document={doc}
-        isWhatsLeftExpanded={false}
-        onToggleWhatsLeft={vi.fn()}
-        onOpenMarkdownLink={vi.fn()}
-        mode="natural"
-      />,
-    );
-    expect(container.querySelector(".phase-card")).toBeDefined();
-    expect(screen.getByText("Test details here.")).toBeDefined();
-  });
-
-  it("renders Outputs section", () => {
-    const tab = makeTaskArtifactTab();
-    const doc = makeDocument({
-      sections: [{ heading: "Outputs", body: "" }],
-      outputs: [makeItem("Test files", false)],
-    });
-    const { container } = render(
-      <ChecklistStructuredPane
-        tab={tab}
-        document={doc}
-        isWhatsLeftExpanded={false}
-        onToggleWhatsLeft={vi.fn()}
-        onOpenMarkdownLink={vi.fn()}
-        mode="natural"
-      />,
-    );
-    // Outputs section renders with Deliverables eyebrow + Outputs title
-    const eyebrow = container.querySelector(".checklist-panel-eyebrow");
-    expect(eyebrow?.textContent).toBe("Deliverables");
-    // Outputs items render inside checklist-item-tree
-    const items = container.querySelectorAll(".checklist-item-text");
-    const texts = Array.from(items).map((el) => el.textContent);
-    expect(texts).toContain("Test files");
-  });
-
-  it("renders narrative sections as markdown", () => {
-    const tab = makeTaskArtifactTab();
-    const doc = makeDocument({
-      sections: [{ heading: "## Notes", body: "Some **bold** notes." }],
-    });
-    const { container } = render(
-      <ChecklistStructuredPane
-        tab={tab}
-        document={doc}
-        isWhatsLeftExpanded={false}
-        onToggleWhatsLeft={vi.fn()}
-        onOpenMarkdownLink={vi.fn()}
-        mode="natural"
-      />,
-    );
-    // Section heading is rendered verbatim (includes "## " prefix)
-    const headings = container.querySelectorAll(".checklist-panel-title");
-    const headingTexts = Array.from(headings).map((el) => el.textContent);
-    expect(headingTexts.some((t) => t?.includes("Notes"))).toBe(true);
+    expect(screen.getByText("Overview")).toBeTruthy();
+    expect(screen.getByText("Hello world.")).toBeTruthy();
     expect(container.querySelector("strong")?.textContent).toBe("bold");
+    expect(container.querySelector(".phase-list")).toBeTruthy();
+    expect(container.querySelector(".phase-card.done")).toBeTruthy();
   });
-});
 
-// ---------------------------------------------------------------------------
-// ChecklistStructuredPane — cockpit mode
-// ---------------------------------------------------------------------------
-
-describe("ChecklistStructuredPane cockpit mode", () => {
-  it("excludes intro section", () => {
-    const tab = makeTaskArtifactTab();
-    const doc = makeDocument({
-      intro: "## Overview\n\nShould be hidden.",
-      sections: [
-        { heading: "## Notes", body: "These are notes." },
-        { heading: "## Phases", body: "" },
-      ],
-      phases: [makeItem("*Phase 1*", true)],
-    });
-    const { container } = render(
-      <ChecklistStructuredPane
-        tab={tab}
-        document={doc}
-        isWhatsLeftExpanded={false}
-        onToggleWhatsLeft={vi.fn()}
-        onOpenMarkdownLink={vi.fn()}
-        mode="cockpit"
-      />,
-    );
-    // Intro should be hidden in cockpit mode
+  it("skips empty Goal/Notes/Dependencies and intro", () => {
+    const { container } = preview("## Goal\n## Dependencies\n## Notes");
     expect(container.querySelector(".checklist-markdown-panel")).toBeNull();
-    // Narrative section (Notes) before the first structured section should be excluded
-    expect(screen.queryByText("Notes")).toBeNull();
+  });
+
+  it("renders Outputs with summary and items", () => {
+    const { container } = preview("## Outputs\n- [ ] Test files");
+    expect(container.querySelector(".checklist-panel-eyebrow")?.textContent).toBe("Deliverables");
+    expect(screen.getByText("Test files")).toBeTruthy();
+    expect(screen.getByText("0/1 done")).toBeTruthy();
+  });
+
+  it("renders and sorts individual historical phase headings in Cockpit", () => {
+    const { container } = preview(
+      "## Phase 1 — Finished\n- [x] Old work\n## Phase 2 — Active\n- [ ] Test details here.",
+      "cockpit",
+    );
+    const titles = [...container.querySelectorAll(".phase-title")].map((node) => node.textContent);
+    expect(titles).toEqual(["Active", "Finished"]);
+    expect(screen.getByText("Test details here.")).toBeTruthy();
+    expect(container.querySelectorAll(".phase-card.done")).toHaveLength(1);
   });
 });
-
-// ---------------------------------------------------------------------------
-// TaskStatusCockpitMeta
-// ---------------------------------------------------------------------------
 
 describe("TaskStatusCockpitMeta", () => {
   it("renders task status badge and progress", () => {
-    const task = makeTaskSummary({
-      statusText: "🟡 In progress",
-      progressPercent: 65,
-      progressText: "65%",
-    });
-    const { container } = render(<TaskStatusCockpitMeta task={task} />);
-    expect(container.querySelector(".task-status-cockpit-meta")).toBeDefined();
-    expect(screen.getByText("65%")).toBeDefined();
+    const { container } = render(
+      <TaskStatusCockpitMeta
+        task={makeTaskSummary({
+          statusText: "🟡 In progress",
+          progressPercent: 65,
+          progressText: "65%",
+        })}
+      />,
+    );
+    expect(container.querySelector(".task-status-cockpit-meta")).toBeTruthy();
+    expect(screen.getByText("65%")).toBeTruthy();
   });
-
   it("handles null progress", () => {
-    const task = makeTaskSummary({ progressPercent: null, progressText: null });
-    const { container } = render(<TaskStatusCockpitMeta task={task} />);
-    expect(container.querySelector(".task-status-cockpit-meta")).toBeDefined();
-    expect(screen.getByText("0%")).toBeDefined();
+    const { container } = render(
+      <TaskStatusCockpitMeta
+        task={makeTaskSummary({ progressPercent: null, progressText: null })}
+      />,
+    );
+    expect(container.querySelector(".task-status-cockpit-meta")).toBeTruthy();
+    expect(screen.getByText("0%")).toBeTruthy();
   });
 });
