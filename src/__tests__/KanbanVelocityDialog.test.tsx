@@ -108,7 +108,7 @@ describe("KanbanVelocityDialog", () => {
 
     expect(screen.getByRole("dialog", { name: "Velocity + Median Execution time" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Daily" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Last 30 days")).toBeTruthy();
+    expect(screen.getByText(/Last 30 days · .*July 21, 2026/)).toBeTruthy();
     expect(
       screen.getByText(/Median execution time 1440 min · 3 tickets · 0 excluded/),
     ).toBeTruthy();
@@ -169,7 +169,7 @@ describe("KanbanVelocityDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
 
     expect(screen.getByRole("button", { name: "Weekly" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Last 12 weeks")).toBeTruthy();
+    expect(screen.getByText(/Last 12 weeks · .*July 26, 2026/)).toBeTruthy();
     expect(
       screen.getByText(/Median execution time 1440 min · 3 tickets · 0 excluded/),
     ).toBeTruthy();
@@ -183,6 +183,74 @@ describe("KanbanVelocityDialog", () => {
     ).toBeTruthy();
   });
 
+  it("navigates full windows, resets on mode switch and reopen, and never mutates workspace", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        makeEpicSummary({
+          tasks: [
+            makeTaskSummary({
+              id: "older",
+              statusText: "✅ Done",
+              completedAt: "2026-06-21T23:59:59",
+              kanban: makeMetadata({ implementationStartedAt: "2026-06-20T10:00:00Z" }),
+            }),
+            makeTaskSummary({
+              id: "weekly",
+              statusText: "✅ Done",
+              completedAt: "2026-05-03T23:59:59",
+              kanban: makeMetadata({ implementationStartedAt: "2026-05-02T10:00:00Z" }),
+            }),
+          ],
+        }),
+      ],
+    });
+    const snapshot = JSON.stringify(workspace);
+    const view = render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
+    const chart = () =>
+      screen.getByRole("img", { name: "Velocity completion and median execution time chart" });
+    expect(screen.getByRole("button", { name: "Next daily period" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Previous daily period" }));
+    expect(chart()).toHaveAttribute("data-period-start", "2026-05-23");
+    expect(chart()).toHaveAttribute("data-period-end", "2026-06-21");
+    expect(screen.getByText(/30-day period 1 window back/)).toBeTruthy();
+    expect(screen.getByText(/Median execution time .* · 1 ticket · 0 excluded/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Next daily period" }));
+    expect(screen.getByRole("button", { name: "Next daily period" })).toBeDisabled();
+    for (let index = 0; index < 3; index++)
+      fireEvent.click(screen.getByRole("button", { name: "Previous daily period" }));
+    expect(screen.getByRole("status")).toHaveTextContent("No completed tasks");
+    fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
+    expect(chart()).toHaveAttribute("data-period-offset", "0");
+    expect(screen.getByRole("button", { name: "Next weekly period" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Previous weekly period" }));
+    expect(chart()).toHaveAttribute("data-period-end", "2026-05-03");
+    expect(screen.getByText(/12-week period 1 window back/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Daily" }));
+    expect(chart()).toHaveAttribute("data-period-offset", "0");
+    fireEvent.click(screen.getByRole("button", { name: "Previous daily period" }));
+    view.unmount();
+    render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
+    expect(chart()).toHaveAttribute("data-period-offset", "0");
+    expect(JSON.stringify(workspace)).toBe(snapshot);
+  });
+
+  it("resets chart zoom on period navigation but preserves it on workspace refresh", () => {
+    render(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />);
+    const handler = echartsMock.on.mock.calls.find(([event]) => event === "dataZoom")?.[1];
+    echartsMock.getOption.mockReturnValue({ dataZoom: [{ startValue: 4, endValue: 10 }] });
+    handler?.();
+    fireEvent.click(screen.getByRole("button", { name: "Previous daily period" }));
+    expect(echartsMock.dispatchAction).not.toHaveBeenCalled();
+    expect(echartsMock.setOption).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        aria: expect.objectContaining({
+          label: expect.objectContaining({ description: expect.stringContaining("June 21, 2026") }),
+        }),
+      }),
+      true,
+    );
+  });
+
   it("refreshes an open dialog from updated workspace props", () => {
     const onClose = vi.fn();
     const { rerender } = render(
@@ -192,7 +260,7 @@ describe("KanbanVelocityDialog", () => {
     expect(screen.getByRole("status")).toHaveTextContent("No completed tasks");
     rerender(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={onClose} />);
 
-    expect(screen.getByText("Last 30 days")).toBeTruthy();
+    expect(screen.getByText(/Last 30 days · .*July 21, 2026/)).toBeTruthy();
     expect(screen.getByText(/Median execution time 1440 min · 3 tickets/)).toBeTruthy();
     expect(
       screen.getByRole("button", {
@@ -262,7 +330,7 @@ describe("KanbanVelocityDialog", () => {
       "No completed tasks with dated completion evidence were found",
     );
     expect(screen.getByRole("button", { name: "Daily" })).toBeTruthy();
-    expect(screen.getByText("Last 30 days")).toBeTruthy();
+    expect(screen.getByText(/Last 30 days · .*July 21, 2026/)).toBeTruthy();
   });
 
   it.each(["Daily", "Weekly"])(

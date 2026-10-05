@@ -11,6 +11,7 @@ import { SVGRenderer } from "echarts/renderers";
 import type { WorkspaceSummary } from "../../../types";
 import {
   deriveKanbanVelocity,
+  KANBAN_VELOCITY_MAX_PERIOD_OFFSET,
   describeVelocityBucket,
   formatExecutionTimeDuration,
   type KanbanVelocityLegendEntry,
@@ -26,6 +27,7 @@ type KanbanVelocityDialogProps = {
 
 type ChartZoomRange = {
   mode: KanbanVelocityMode;
+  periodOffset: number;
   startValue: number;
   endValue: number;
 };
@@ -42,19 +44,29 @@ registerEchartsModules([
 
 export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialogProps) {
   const [mode, setMode] = useState<KanbanVelocityMode>("daily");
+  const [periodOffset, setPeriodOffset] = useState(0);
+  const selectMode = (nextMode: KanbanVelocityMode) => {
+    if (nextMode !== mode) {
+      setMode(nextMode);
+      setPeriodOffset(0);
+    }
+  };
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const chartInstanceRef = useRef<ECharts | null>(null);
   const latestZoomRangeRef = useRef<ChartZoomRange | null>(null);
-  const chartStateRef = useRef({ mode, bucketCount: 0 });
+  const chartStateRef = useRef({ mode, periodOffset, bucketCount: 0 });
   useModalEscapeClose(onClose);
-  const model = useMemo(() => deriveKanbanVelocity(workspace, mode), [workspace, mode]);
+  const model = useMemo(
+    () => deriveKanbanVelocity(workspace, mode, new Date(), periodOffset),
+    [workspace, mode, periodOffset],
+  );
   const chartOption = useMemo(() => buildKanbanVelocityChartOption(model), [model]);
   const latestBucket = model.buckets[model.buckets.length - 1];
   const rangeExecutionTime = formatVelocityRangeExecutionTime(model.executionTime);
 
   useEffect(() => {
-    chartStateRef.current = { mode, bucketCount: model.buckets.length };
-  }, [mode, model.buckets.length]);
+    chartStateRef.current = { mode, periodOffset, bucketCount: model.buckets.length };
+  }, [mode, periodOffset, model.buckets.length]);
 
   useEffect(() => {
     const container = chartContainerRef.current;
@@ -90,7 +102,7 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
 
   useEffect(() => {
     latestZoomRangeRef.current = null;
-  }, [mode]);
+  }, [mode, periodOffset]);
 
   useEffect(() => {
     const chart = chartInstanceRef.current;
@@ -100,13 +112,14 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
     const restoredRange = clampChartZoomRange(
       latestZoomRangeRef.current,
       mode,
+      periodOffset,
       model.buckets.length,
     );
     if (restoredRange) {
       chart.dispatchAction({ type: "dataZoom", ...restoredRange });
     }
     chart.resize();
-  }, [chartOption, mode, model.buckets.length]);
+  }, [chartOption, mode, periodOffset, model.buckets.length]);
 
   return (
     <div className="modal-backdrop kanban-velocity-backdrop" onClick={onClose} role="presentation">
@@ -138,23 +151,51 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
           aria-label="Velocity chart details"
           tabIndex={0}
         >
-          <div className="kanban-velocity-controls" role="group" aria-label="Velocity range">
-            <button
-              type="button"
-              className={mode === "daily" ? "active" : ""}
-              aria-pressed={mode === "daily"}
-              onClick={() => setMode("daily")}
+          <div className="kanban-velocity-controls-row">
+            <div className="kanban-velocity-controls" role="group" aria-label="Velocity range">
+              <button
+                type="button"
+                className={mode === "daily" ? "active" : ""}
+                aria-pressed={mode === "daily"}
+                onClick={() => selectMode("daily")}
+              >
+                Daily
+              </button>
+              <button
+                type="button"
+                className={mode === "weekly" ? "active" : ""}
+                aria-pressed={mode === "weekly"}
+                onClick={() => selectMode("weekly")}
+              >
+                Weekly
+              </button>
+            </div>
+            <div
+              className="kanban-velocity-period-controls"
+              role="group"
+              aria-label={`${mode} period navigation`}
             >
-              Daily
-            </button>
-            <button
-              type="button"
-              className={mode === "weekly" ? "active" : ""}
-              aria-pressed={mode === "weekly"}
-              onClick={() => setMode("weekly")}
-            >
-              Weekly
-            </button>
+              <button
+                type="button"
+                aria-label={`Previous ${mode} period`}
+                disabled={periodOffset === KANBAN_VELOCITY_MAX_PERIOD_OFFSET}
+                onClick={() =>
+                  setPeriodOffset((offset) =>
+                    Math.min(KANBAN_VELOCITY_MAX_PERIOD_OFFSET, offset + 1),
+                  )
+                }
+              >
+                ← Previous period
+              </button>
+              <button
+                type="button"
+                aria-label={`Next ${mode} period`}
+                disabled={periodOffset === 0}
+                onClick={() => setPeriodOffset((offset) => Math.max(0, offset - 1))}
+              >
+                Next period →
+              </button>
+            </div>
           </div>
 
           <div className="kanban-velocity-summary" aria-live="polite">
@@ -162,7 +203,15 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
               <strong>{model.grandTotal}</strong> completed{" "}
               {model.grandTotal === 1 ? "task" : "tasks"}
             </span>
-            <span>{mode === "daily" ? "Last 30 days" : "Last 12 weeks"}</span>
+            <span className="kanban-velocity-summary-period">
+              {periodOffset === 0
+                ? mode === "daily"
+                  ? "Last 30 days"
+                  : "Last 12 weeks"
+                : `${mode === "daily" ? "30-day" : "12-week"} period ${periodOffset} ${periodOffset === 1 ? "window" : "windows"} back`}
+              {" · "}
+              {model.period.detailLabel}
+            </span>
             <span className="kanban-velocity-summary-execution-time">{rangeExecutionTime}</span>
           </div>
 
@@ -186,6 +235,10 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
               role="img"
               aria-label="Velocity completion and median execution time chart"
               data-velocity-mode={mode}
+              data-period-offset={model.period.offset}
+              data-period-start={model.period.startKey}
+              data-period-end={model.period.endKey}
+              data-period-label={model.period.detailLabel}
               data-latest-bucket-key={latestBucket?.key ?? ""}
               data-latest-bucket-label={latestBucket?.label ?? ""}
               data-execution-time-samples={model.executionTime.includedCount}
@@ -232,7 +285,7 @@ export function KanbanVelocityDialog({ workspace, onClose }: KanbanVelocityDialo
 
 function readChartZoomRange(
   chart: ECharts,
-  state: { mode: KanbanVelocityMode; bucketCount: number },
+  state: { mode: KanbanVelocityMode; periodOffset: number; bucketCount: number },
 ): ChartZoomRange | null {
   if (state.bucketCount <= 0) return null;
   const option = chart.getOption() as { dataZoom?: unknown };
@@ -242,7 +295,7 @@ function readChartZoomRange(
     const startValue = Number(candidate?.startValue);
     const endValue = Number(candidate?.endValue);
     if (Number.isFinite(startValue) && Number.isFinite(endValue)) {
-      return { mode: state.mode, startValue, endValue };
+      return { mode: state.mode, periodOffset: state.periodOffset, startValue, endValue };
     }
   }
   return null;
@@ -251,9 +304,11 @@ function readChartZoomRange(
 function clampChartZoomRange(
   range: ChartZoomRange | null,
   mode: KanbanVelocityMode,
+  periodOffset: number,
   bucketCount: number,
 ): { startValue: number; endValue: number } | null {
-  if (!range || range.mode !== mode || bucketCount <= 0) return null;
+  if (!range || range.mode !== mode || range.periodOffset !== periodOffset || bucketCount <= 0)
+    return null;
 
   const maxIndex = bucketCount - 1;
   const rawStart = Math.round(Math.min(range.startValue, range.endValue));
