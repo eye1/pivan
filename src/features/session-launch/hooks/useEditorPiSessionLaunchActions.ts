@@ -1,4 +1,12 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useStore } from "react-redux";
+import type { RootState } from "../../../store/store";
+import { scanCurrentWorkspace } from "../../../services/workspace";
+import { canReviewTaskProposal } from "../../../shared/taskCreation";
+import {
+  buildProposedTaskReviewPrompt,
+  proposalReviewContext,
+} from "../prompts/proposedTaskReviewPrompt";
 import type { NewPiSessionModeDialogStart } from "../ui/NewPiSessionModeDialog";
 import type { PiSessionShellContextValue } from "./usePiSessionShell";
 import type { PiSessionOverrides } from "../../../lib/piSessionOverrides";
@@ -39,6 +47,8 @@ export type EditorPiSessionLaunchActionsInput = {
   ciMonitorLastError: string | null | undefined;
   hideKanbanBoard: () => void;
   openPiSession: OpenPiSession;
+  tabs: PiSessionShellContextValue["tabs"];
+  selectPiSession: PiSessionShellContextValue["selectPiSession"];
 };
 
 export function useEditorPiSessionLaunchActions({
@@ -51,8 +61,21 @@ export function useEditorPiSessionLaunchActions({
   ciMonitorLastError,
   hideKanbanBoard,
   openPiSession,
+  tabs,
+  selectPiSession,
 }: EditorPiSessionLaunchActionsInput) {
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
+  // Imperative gesture lifetime/identity only; no task state or approval lives here.
+  const reviewPending = useRef(new Set<string>());
+  const reviewSessions = useRef(new Map<string, string>());
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [showManualPiSession, setShowManualPiSession] = useState(false);
   const [showHarnessSyncRepairSession, setShowHarnessSyncRepairSession] = useState(false);
   const [showLocalHarnessCheckRepairSession, setShowLocalHarnessCheckRepairSession] =
@@ -186,6 +209,75 @@ export function useEditorPiSessionLaunchActions({
     [startOrdinaryPiSession, workspaceRoot],
   );
 
+  const reviewTaskProposal = useCallback(
+    async (task: TaskSummary) => {
+      proposalReviewContext(workspaceRoot, task);
+      const key = `${workspaceRoot}\n${task.path}`;
+      if (reviewPending.current.has(key)) return;
+      reviewPending.current.add(key);
+      try {
+        const snapshot = await scanCurrentWorkspace();
+        const currentWorkspace = store.getState().workspace.summary;
+        const fresh = snapshot.epics
+          .flatMap((epic) => epic.tasks)
+          .find((item) => item.path === task.path);
+        const current = currentWorkspace?.epics
+          .flatMap((epic) => epic.tasks)
+          .find((item) => item.path === task.path);
+        if (!mounted.current) return;
+        if (
+          snapshot.root !== workspaceRoot ||
+          currentWorkspace?.root !== workspaceRoot ||
+          !fresh ||
+          fresh.id !== task.id ||
+          fresh.slug !== task.slug ||
+          !current ||
+          current.id !== task.id ||
+          current.slug !== task.slug ||
+          !canReviewTaskProposal(current)
+        ) {
+          throw new Error("Proposal or workspace changed. Refresh Kanban before reviewing.");
+        }
+        const shellContext = proposalReviewContext(workspaceRoot, fresh);
+        const previous = reviewSessions.current.get(key);
+        const existing = tabs.find((tab) => {
+          const assignedTask =
+            tab.cockpitSessionId === null
+              ? null
+              : store.getState().sessions.byId[tab.cockpitSessionId]?.taskPath;
+          return (
+            tab.sessionId === previous &&
+            tab.label === `Review proposal · ${task.id}` &&
+            (!assignedTask || assignedTask === task.path) &&
+            !["error", "disconnected"].includes(tab.status)
+          );
+        });
+        if (existing) {
+          hideKanbanBoard();
+          selectPiSession(existing.sessionId, { showSession: true });
+          return;
+        }
+        const sessionId = openPiSession({
+          showCockpit: true,
+          label: `Review proposal · ${task.id}`,
+          sessionName: `Review proposal · ${task.id}`,
+          initialPrompt: buildProposedTaskReviewPrompt(workspaceRoot, fresh),
+          shellContext,
+        });
+        if (!sessionId) throw new Error("Review session could not be opened.");
+        reviewSessions.current.set(key, sessionId);
+        hideKanbanBoard();
+        dispatch(sidebarViewChanged("pi-sessions"));
+        dispatch(cockpitRailPanelSet("session"));
+        dispatch(userCockpitShown());
+        dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+      } finally {
+        reviewPending.current.delete(key);
+      }
+    },
+    [dispatch, hideKanbanBoard, openPiSession, selectPiSession, store, tabs, workspaceRoot],
+  );
+
   const startLocalHarnessCheckRepairPiSession = useCallback(
     async (overrides?: PiSessionOverrides) => {
       let prompt: string;
@@ -238,5 +330,6 @@ export function useEditorPiSessionLaunchActions({
       start: startLocalHarnessCheckRepairPiSession,
     },
     startRemoteCiRepair: startRemoteCiRepairPiSession,
+    reviewTaskProposal,
   };
 }

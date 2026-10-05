@@ -71,6 +71,23 @@ describe("kanbanBoard derivation", () => {
     expect(laneForTask({ statusText: "🔵 Proposed", progressPercent: 0 })).toBe("intake");
   });
 
+  it.each(["creating", "finalized", null] as const)(
+    "shows durable proposals in Intake with creation state %s",
+    (taskCreationState) => {
+      const task = makeTaskSummary({
+        statusText: "🔵 Proposed",
+        taskCreationState,
+        progressPercent: 100,
+        kanban: testKanbanMetadata({ currentLane: "Coding" }),
+      });
+      const [card] = deriveKanbanCards([makeEpicSummary({ tasks: [task] })]);
+      expect(card.task).toEqual(task);
+      expect(card.laneId).toBe("intake");
+      expect(card.laneSource).toBe("derived");
+      expect(card.nextAction).toContain("Review the proposal");
+    },
+  );
+
   it("omits unfinalized task-creation stubs from normal Kanban cards", () => {
     const cards = deriveKanbanCards([
       {

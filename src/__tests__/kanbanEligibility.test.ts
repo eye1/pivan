@@ -53,6 +53,32 @@ describe("pure Kanban eligibility contract", () => {
       expect(evaluateDispatcherEligibility({ taskCreationState: state })).toEqual(allowed);
     },
   );
+  it.each(["creating", "finalized", null] as const)(
+    "independently refuses proposal dispatch with creation state %s",
+    (taskCreationState) => {
+      const input = { ...valid, statusText: "🔵 Proposed", taskCreationState };
+      const before = structuredClone(input);
+      expect(evaluateDispatcherEligibility(input).eligible).toBe(false);
+      expect(evaluateDispatcherEligibility(input).reasons).toContain(
+        "Task proposal is awaiting operator approval/finalization before it can be started.",
+      );
+      expect(
+        deriveSingleCardDispatcherEligibility(
+          makeTaskSummary({
+            ...input,
+            progressPercent: 100,
+            kanban: makeKanbanMetadata({
+              modeType: "Dispatcher-managed",
+              autonomyLevel: "A3",
+              currentLane: "Coding",
+            }),
+          }),
+        ).eligible,
+      ).toBe(false);
+      expect(input).toEqual(before);
+    },
+  );
+
   it.each(["✅ Done", "❌ Cancelled", "🔴 Blocked"])("rejects lifecycle %s", (statusText) => {
     expect(evaluateDispatcherEligibility({ statusText })).toEqual({
       eligible: false,

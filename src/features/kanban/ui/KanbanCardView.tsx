@@ -10,6 +10,8 @@ import { deriveSingleCardDispatcherEligibility } from "../index";
 import { deriveStartWorkflowEligibility } from "../model/kanbanWorkflow";
 import { piSessionStatusClass } from "../../session-launch/domain/shellModel";
 import { useAppSelector } from "../../../store/hooks";
+import { canReviewTaskProposal } from "../../../shared/taskCreation";
+import type { TaskSummary } from "../../../types";
 import {
   selectKanbanDispatcherSession,
   selectKanbanDispatcherStatus,
@@ -144,6 +146,7 @@ export function KanbanCardView({
   selected,
   onShowDetails,
   onStartDispatcher,
+  onReviewProposal,
   liveCockpitSessionIds,
   localResumeSessionPath,
   ciMonitorRecord,
@@ -153,6 +156,7 @@ export function KanbanCardView({
   selected: boolean;
   onShowDetails: (card: KanbanCard) => void;
   onStartDispatcher?: StartDispatcherHandler;
+  onReviewProposal?: (task: TaskSummary) => void;
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
@@ -226,6 +230,18 @@ export function KanbanCardView({
           >
             Details
           </button>
+          {onReviewProposal && canReviewTaskProposal(task) ? (
+            <button
+              type="button"
+              className="primary-button compact-button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onReviewProposal(task);
+              }}
+            >
+              Review proposal
+            </button>
+          ) : null}
           {canStartTask ? (
             <button
               type="button"

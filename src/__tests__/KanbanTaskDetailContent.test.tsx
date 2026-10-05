@@ -20,6 +20,32 @@ function detailCard(kanban = makeKanbanMetadata(), statusText = "🟡 In progres
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
+  it.each(["🟡 Not started", "✅ Done", "🔴 Blocked", "🔵 Research"])(
+    "does not offer proposal Review for %s",
+    (statusText) => {
+      renderWithProviders(
+        <KanbanTaskDetailContent
+          card={detailCard(makeKanbanMetadata(), statusText)}
+          mode={mode}
+          onOpenArtifact={vi.fn()}
+          onReviewProposal={vi.fn()}
+        />,
+      );
+      expect(screen.queryByRole("button", { name: "Review proposal" })).toBeNull();
+    },
+  );
+
+  it("keeps unsupported proposals read-only without Review", () => {
+    renderWithProviders(
+      <KanbanTaskDetailContent
+        card={detailCard(makeKanbanMetadata({ warnings: ["Unsupported schema3"] }), "🔵 Proposed")}
+        mode={mode}
+        onOpenArtifact={vi.fn()}
+        onReviewProposal={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Review proposal" })).toBeNull();
+  });
   it.each(["🟡 Not started", "🟡 In progress", "✅ Done"])(
     "has no successor panel or native side effects across updates and selections for %s",
     async (statusText) => {

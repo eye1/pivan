@@ -6,7 +6,11 @@ import type {
   KanbanMetadata,
 } from "../../../shared/kanban";
 import { isActiveTask, isDoneTask } from "../../../parsers/status-helpers";
-import { isTaskCreationFinalized } from "../../../shared/taskCreation";
+import {
+  isProposedTask,
+  isTaskVisibleInKanbanCards,
+  proposedTaskReviewNextAction,
+} from "../../../shared/taskCreation";
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
 
 export type KanbanLaneId = "intake" | "coding" | "qa" | "review-pr" | "integrate" | "done";
@@ -510,22 +514,31 @@ function deriveOverlays({
 
 export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
   return epics.flatMap((epic) =>
-    epic.tasks.filter(isTaskCreationFinalized).map((task) => {
+    epic.tasks.filter(isTaskVisibleInKanbanCards).map((task) => {
       const metadata = task.kanban ?? null;
       const derived = deriveKanbanLane(task);
-      const explicitLane = laneFromMetadata(metadata);
+      const proposal = isProposedTask(task);
+      const explicitLane = proposal ? null : laneFromMetadata(metadata);
       const staleTerminalLane =
         isDoneTask(task) && explicitLane !== null && explicitLane !== "done";
-      const laneId = staleTerminalLane ? "done" : (explicitLane ?? derived.laneId);
+      const laneId = proposal
+        ? "intake"
+        : staleTerminalLane
+          ? "done"
+          : (explicitLane ?? derived.laneId);
       const laneSource = explicitLane && !staleTerminalLane ? "explicit" : "derived";
-      const laneReason = staleTerminalLane
-        ? `terminal task status overrides stale kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
-        : explicitLane
-          ? `kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
-          : task.historicalKanban
-            ? "completed historical record · read-only"
-            : derived.reason;
-      const nextAction = metadata?.handoffNextAction ?? nextActionForLane(laneId);
+      const laneReason = proposal
+        ? "proposed task awaiting explicit approval/finalization"
+        : staleTerminalLane
+          ? `terminal task status overrides stale kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
+          : explicitLane
+            ? `kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
+            : task.historicalKanban
+              ? "completed historical record · read-only"
+              : derived.reason;
+      const nextAction = proposal
+        ? proposedTaskReviewNextAction()
+        : (metadata?.handoffNextAction ?? nextActionForLane(laneId));
       const epicTag = epic.id;
       const summary = deriveCardSummary(task, metadata);
       const { passed, total } = guardrailSummary(metadata);

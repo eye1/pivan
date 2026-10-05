@@ -1,5 +1,6 @@
 import type { KanbanTask as TaskSummary } from "../domain/runContract";
 import { isActiveDispatcherRun } from "../domain/index";
+import { isProposedTask } from "../../../shared/taskCreation";
 import { normalizeSingleLine } from "./kanbanSchedulerPolicy";
 import {
   KANBAN_SCHEDULER_RUN_STATES,
@@ -80,6 +81,7 @@ export function deriveKanbanSessionTraceability(
     hasRecordedSchedulerSession &&
     !liveLinkedSession &&
     !terminalLifecycleStatus &&
+    !isProposedTask(task) &&
     runState !== "cancelled",
   );
   const localSessionPath = localAvailability.localSessionPath ?? null;
