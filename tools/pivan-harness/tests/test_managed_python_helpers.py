@@ -147,7 +147,9 @@ def test_hosted_harness_uses_managed_python_and_test_dependency_pins(workflow):
     content = (ROOT / ".github/workflows" / workflow).read_text()
     assert 'uses: actions/setup-python@v6\n        with:\n          python-version: "3.12"' in content
     assert "install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt" in content
-    assert "python3 -m pytest tools/pivan-harness/tests -q" in content
+    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8" in content
+    assert "pytest-xdist==3.8.0" in (ROOT / "scripts/pivan-python-requirements.txt").read_text()
+    assert "execnet==2.1.2" in (ROOT / "scripts/pivan-python-requirements.txt").read_text()
     assert "pip install pytest" not in content
 
 

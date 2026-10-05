@@ -55,6 +55,9 @@ if name == "python3":
             if scenario in ("missing-pytest", "broken-pytest"):
                 sys.exit("pytest unavailable fixture")
             print("pytest fixture version")
+        elif args[2:] == ["--help"]:
+            if scenario not in ("missing-xdist", "broken-xdist"):
+                print("-n numprocesses, --numprocesses=numprocesses")
         elif scenario == "failing-pytest":
             sys.exit("genuine pytest fixture failure")
     elif args and args[0] == "-":
@@ -165,7 +168,7 @@ class TestLocalCiToolchain(unittest.TestCase):
             self.assertNotIn(command["name"], ("npm", "npx"), command)
             self.assertNotIn(command["args"][0] if command["args"] else "", ("clippy", "build", "test"))
             if command["args"][:2] == ["-m", "pytest"]:
-                self.assertEqual(command["args"], ["-m", "pytest", "--version"])
+                self.assertIn(command["args"], (["-m", "pytest", "--version"], ["-m", "pytest", "--help"]))
 
     def test_homebrew_first_and_proxy_layouts_use_matching_children(self):
         for proxy in (False, True):
@@ -320,7 +323,7 @@ class TestLocalCiToolchain(unittest.TestCase):
             ("npm", ("test",)),
             ("npx", ("knip", "--production")),
             ("python3", ("scripts/collect_release_note_fragments.py", "--check")),
-            ("python3", ("-m", "pytest", "tools/pivan-harness/tests", "-q", "-o", "faulthandler_timeout=120")),
+            ("python3", ("-m", "pytest", "tools/pivan-harness/tests", "-q", "-n", "8", "-o", "faulthandler_timeout=120")),
             ("python3", ("-m", "unittest", "scripts.tests.test_web_inspector_cli")),
             ("python3", ("tools/pivan-harness/cli.py", "--version")),
             ("cargo", ("clippy", "--workspace", "--all-targets", "--", "-D", "warnings",
