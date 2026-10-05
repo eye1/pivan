@@ -126,10 +126,69 @@ describe("epic template prompt snapshots", () => {
       intake.epicTemplate.guidance,
     );
   });
-  it("rejects absent/foreign snapshots, new-epic targets, empty ideas and mismatched IDs", () => {
+  it("allows template-only clarification in both builders without inventing consent", async () => {
+    for (const idea of ["", " \n\t "]) {
+      const intake = { ...custom, idea };
+      expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(true);
+      for (const prompt of [
+        buildGuidedCreateTaskPrompt({ intake, workspace }),
+        await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }),
+      ]) {
+        expect(prompt).toContain("No additional rough idea was supplied");
+        expect(prompt).toContain("ask only for material missing details");
+        expect(prompt).toContain("template selection alone is not a complete task contract");
+        expect(prompt).toContain(epicTemplate.guidance);
+        expect(prompt).not.toContain("Inspect the attached screenshots");
+        expect(prompt).not.toContain("captured operator opt-in");
+        expect(prompt).not.toContain("pivan-harness task-start");
+      }
+    }
+  });
+  it("preserves operator additions and images separately from template guidance", async () => {
+    const intake = {
+      ...custom,
+      idea: "  Target version 9.2\nKeep existing signing policy.  ",
+      images: [
+        {
+          id: "image",
+          name: null,
+          tempPath: "/temp/image.png",
+          mimeType: "image/png",
+          byteSize: 3,
+        },
+      ],
+    };
+    for (const prompt of [
+      buildGuidedCreateTaskPrompt({ intake, workspace }),
+      await buildWorkspaceGuidedCreateTaskPrompt({ intake, workspace }),
+    ]) {
+      expect(prompt).toContain(intake.idea.trim());
+      expect(prompt).toContain(epicTemplate.guidance);
+      expect(prompt).toContain("Submitted screenshots — operator evidence");
+      expect(prompt).toContain("/temp/image.png");
+      expect(prompt).not.toContain("captured operator opt-in");
+    }
+    expect(
+      validateGuidedCreateTaskIntake(
+        { ...intake, images: [{ ...intake.images[0], byteSize: 0 }] },
+        workspace,
+      ).valid,
+    ).toBe(false);
+    for (const category of [
+      "general",
+      ...GUIDED_CREATE_TASK_CATEGORIES.map((spec) => spec.id),
+    ] as const) {
+      expect(
+        validateGuidedCreateTaskIntake(
+          { idea: " \n ", category, frictionLookbackSessions: 10, target: custom.target },
+          workspace,
+        ).valid,
+      ).toBe(false);
+    }
+  });
+  it("rejects absent/foreign snapshots, new-epic targets and mismatched IDs even with blank input", () => {
     const invalid: GuidedCreateTaskIntake[] = [
       { ...custom, epicTemplate: undefined },
-      { ...custom, idea: " " },
       { ...custom, target: { mode: "new" } },
       { ...custom, epicTemplate: { ...epicTemplate, workspaceRoot: "/other" } },
       { ...custom, epicTemplate: { ...epicTemplate, epicId: "E0008" } },
@@ -137,9 +196,12 @@ describe("epic template prompt snapshots", () => {
       { ...custom, epicTemplate: { ...epicTemplate, guidance: " " } },
       { ...custom, category: "general" },
     ];
-    for (const intake of invalid) {
-      expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(false);
-      expect(() => buildGuidedCreateTaskPrompt({ intake, workspace })).toThrow();
+    for (const value of invalid) {
+      for (const idea of [value.idea, " \n "]) {
+        const intake = { ...value, idea };
+        expect(validateGuidedCreateTaskIntake(intake, workspace).valid).toBe(false);
+        expect(() => buildGuidedCreateTaskPrompt({ intake, workspace })).toThrow();
+      }
     }
   });
 });

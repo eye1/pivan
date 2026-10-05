@@ -55,6 +55,78 @@ beforeEach(() => {
 });
 
 describe("epic-local task picker", () => {
+  it("allows blank/whitespace template intake only after explicit Proceed, without autostart", async () => {
+    const { onStart } = setup();
+    fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: " \n " } });
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    epic();
+    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
+    type();
+    expect(screen.getByLabelText("Rough idea (optional)")).toHaveValue(" \n ");
+    expect(screen.getByText(/Selection is not implementation consent/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
+    expect(onStart).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Rough idea (optional)"), { target: { value: "" } });
+    const proceed = screen.getByRole("button", { name: "Proceed" });
+    fireEvent.click(proceed);
+    expect(proceed).toBeDisabled();
+    fireEvent.click(proceed);
+    expect(onStart).toHaveBeenCalledOnce();
+    expect(onStart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "create-task",
+        guidedCreateTaskIntake: expect.objectContaining({
+          idea: "",
+          epicTemplate: template,
+          autostartImplementation: false,
+        }),
+      }),
+    );
+  });
+
+  it("recalculates blank eligibility without losing additional text on category changes", async () => {
+    const { onStart } = setup();
+    epic();
+    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
+    type();
+    expect(screen.getByLabelText("Rough idea (optional)")).toHaveValue(
+      "Plan release, do not execute",
+    );
+    type("General task");
+    expect(screen.getByLabelText("Rough idea")).toHaveValue("Plan release, do not execute");
+    fireEvent.change(screen.getByLabelText("Rough idea"), { target: { value: "" } });
+    for (const category of [
+      "General task",
+      "friction scan",
+      "increase test coverage",
+      "improve code abstraction/refactoring",
+      "improve documentation",
+    ]) {
+      type(category);
+      expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    }
+    type();
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
+    epic("E0006 — empty");
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    expect(screen.queryByLabelText("Rough idea (optional)")).toBeNull();
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it("cancels template-only intake without a launch", async () => {
+    const onStart = vi.fn();
+    const onCancel = vi.fn();
+    renderWithProviders(
+      <NewPiSessionModeDialog workspace={workspace} onStart={onStart} onCancel={onCancel} />,
+    );
+    epic();
+    await waitFor(() => expect(screen.queryByText("Loading epic task templates…")).toBeNull());
+    type();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
   it("adds the pilot after unchanged built-ins and launches its exact snapshot without consent", async () => {
     const { onStart } = setup();
     epic();

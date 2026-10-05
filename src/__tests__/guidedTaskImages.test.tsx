@@ -7,15 +7,19 @@ import { newSessionEpicChosen } from "../store/slices/uiPrefsSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import type { WorkspaceSummary } from "../types";
 import type { PiRpcTempImageAttachment } from "../services/piRpc";
+import { makeReleaseTemplate } from "./factories/epicTaskTemplate";
 
 const native = vi.hoisted(() => ({ create: vi.fn(), remove: vi.fn() }));
+const templates = vi.hoisted(() => ({
+  catalog: { templates: [] as ReturnType<typeof makeReleaseTemplate>[], diagnostics: [] },
+}));
 vi.mock("../services/piRpc", () => ({
   piRpcCreateTempImageAttachment: native.create,
   piRpcDeleteTempImageAttachment: native.remove,
 }));
 vi.mock("../features/session-launch/hooks/useEpicTaskTemplates", () => ({
   useEpicTaskTemplates: () => ({
-    catalog: { templates: [], diagnostics: [] },
+    catalog: templates.catalog,
     loading: false,
     error: null,
   }),
@@ -45,7 +49,7 @@ const attachment = (name = "screen.png"): PiRpcTempImageAttachment => ({
 });
 function paste(name = "screen.png", type = "image/png", content = "png") {
   const file = new File([content], name, { type });
-  return fireEvent.paste(screen.getByLabelText("Rough idea"), {
+  return fireEvent.paste(screen.getByLabelText(/^Rough idea/), {
     clipboardData: {
       items: [{ kind: "file", type, getAsFile: () => file }],
       files: [file],
@@ -66,6 +70,7 @@ function setup(onStart = vi.fn(), onCancel = vi.fn()) {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  templates.catalog = { templates: [], diagnostics: [] };
   native.create.mockImplementation(async ({ name }: { name: string }) => attachment(name));
   native.remove.mockResolvedValue(true);
   vi.stubGlobal(
@@ -79,6 +84,36 @@ afterEach(() => {
 });
 
 describe("Create task screenshot draft", () => {
+  it("does not let template-only eligibility bypass pending or invalid screenshots", async () => {
+    templates.catalog = { templates: [makeReleaseTemplate()], diagnostics: [] };
+    let complete!: (image: PiRpcTempImageAttachment) => void;
+    native.create.mockReturnValueOnce(
+      new Promise<PiRpcTempImageAttachment>((resolve) => {
+        complete = resolve;
+      }),
+    );
+    const { onStart } = setup();
+    fireEvent.click(screen.getByLabelText("Task type"));
+    fireEvent.click(screen.getByRole("option", { name: /Full release of Pivan/ }));
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
+    paste();
+    await waitFor(() => expect(native.create).toHaveBeenCalledOnce());
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+    expect(onStart).not.toHaveBeenCalled();
+    await act(async () => complete(attachment()));
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeEnabled();
+    paste("bad.svg", "image/svg+xml", "svg");
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Unsupported screenshot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+    await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+    expect(onStart.mock.calls[0][0].guidedCreateTaskIntake).toMatchObject({
+      idea: "",
+      epicTemplate: makeReleaseTemplate(),
+      images: [attachment()],
+    });
+  });
   it("keeps text paste native, removes one image and submits image-only metadata", async () => {
     const { onStart, unmount } = setup();
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
