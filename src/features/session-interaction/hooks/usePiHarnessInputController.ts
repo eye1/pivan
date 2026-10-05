@@ -22,7 +22,7 @@ import {
   piImageAttachmentActivityLabel,
   piImageAttachmentRefs,
   type PendingPiImageAttachment,
-} from "../adapters/piImageAttachments";
+} from "../../../services/piImageAttachments";
 import type { AppDispatch } from "../../../store/store";
 import { sessionError, turnAborted, turnRunning, userInputSent } from "../state/piRpcSlice";
 

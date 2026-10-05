@@ -196,6 +196,7 @@ pub fn run() {
             transport::pi_rpc_list_sessions_snapshot,
             transport::pi_rpc_create_temp_image_attachment,
             transport::pi_rpc_delete_temp_image_attachment,
+            transport::pi_rpc_prepare_guided_images,
             transport::pi_rpc_send_input,
             transport::pi_rpc_send_answer,
             transport::pi_rpc_send_abort,

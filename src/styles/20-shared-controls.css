@@ -775,3 +775,26 @@
 .notification-banner-dismiss:hover {
   opacity: 1;
 }
+
+.guided-task-images ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.guided-task-images li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 160px;
+  overflow-wrap: anywhere;
+}
+
+.guided-task-images img {
+  width: 96px;
+  height: 72px;
+  object-fit: contain;
+}

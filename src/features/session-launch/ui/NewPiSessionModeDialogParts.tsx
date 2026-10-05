@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import type { ClipboardEventHandler, ReactNode, RefObject } from "react";
 import { isEpicTaskTemplateId } from "../domain/epicTaskTemplates";
 import type { GuidedCreateTaskTemplateId } from "../../../lib/guidedTaskCreation";
 import { GUIDED_CREATE_TASK_FRICTION_LOOKBACKS } from "../../../lib/guidedTaskCreation";
@@ -170,6 +170,8 @@ export function NewPiSessionCreateTaskFields({
   createTaskEpicId,
   createTaskIdea,
   createTaskIdeaRef,
+  onCreateTaskPaste,
+  imageDraft,
   starting,
   onCreateTaskCategoryChange,
   onFrictionLookbackSessionsChange,
@@ -187,6 +189,8 @@ export function NewPiSessionCreateTaskFields({
   createTaskEpicId: string;
   createTaskIdea: string;
   createTaskIdeaRef: RefObject<HTMLTextAreaElement | null>;
+  onCreateTaskPaste?: ClipboardEventHandler<HTMLTextAreaElement>;
+  imageDraft?: ReactNode;
   starting: boolean;
   onCreateTaskCategoryChange: (category: GuidedCreateTaskTemplateId) => void;
   onFrictionLookbackSessionsChange: (sessions: number) => void;
@@ -284,10 +288,12 @@ export function NewPiSessionCreateTaskFields({
           className="modal-textarea guided-create-task-idea"
           value={createTaskIdea}
           onChange={(event) => onCreateTaskIdeaChange(event.target.value)}
+          onPaste={onCreateTaskPaste}
           placeholder="Describe the task in your own words…"
           rows={5}
           disabled={starting}
         />
+        {imageDraft}
       </div>
 
       {targetMode === "new" ? (
