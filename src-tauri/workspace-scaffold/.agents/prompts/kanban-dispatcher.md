@@ -49,7 +49,7 @@ Final operator-facing response:
 - The first content line under `Terminal handoff` must be `PR: <url>` when a PR exists. Do not bury the PR URL inside prose, bullets, validation text, or GitHub metadata when a PR exists.
 - If no PR applies, the first content line must be `PR: N/A — <reason>` with a concrete reason such as `docs/audit-only task`, `local-only investigation`, or `blocked before source changes`.
 - Include these fields in the terminal handoff: final task status/final state; repo/branch/base; commit SHA(s); validation commands/results; GitHub CI/check state; smoke evidence and screenshot/asset links or N/A rationale; release-note decision/fragment; terminal verifier result; PR merge state; worktree/branch cleanup state; final task/Kanban state; and the exact next action/gate.
-- Use truthful gated outcomes: PR open, Review/PR approval required, CI failed, validation/smoke failed, blocked, no-PR task, or merged/close-eligible as applicable. Do not claim Done while any preserved terminalization gate remains.
+- Use truthful gated outcomes: PR open, Review/PR approval required, CI failed, validation/smoke failed, blocked, no-PR task, or merged/close-eligible as applicable. Do not claim Done while any preserved terminalization gate remains. Local validation/smoke failure alone does not end authorized diagnosis or bounded necessary repair described above; a genuine stop records attempts/evidence, what remains failed, the exact unresolved gate and concrete next action.
 
 Terminalization:
 

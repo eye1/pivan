@@ -95,7 +95,7 @@ Use `rh-epic` to enter a scope and `rh-task` to create/manage tasks. Write plan 
 
 **Primary workspace invariant:** keep `pivan-workspace` on `main` for operational sync. Implement workspace changes in an app-owned worktree created by `pivan-harness task-worktree --repo-path <absolute-primary-workspace-checkout> --branch <branch>`, never `git checkout -b`/`git switch -c` in the primary. Use `--allow-dirty-primary` only for classified operational/task-state dirt; unexplained dirt is a stop.
 
-Do not stop before source commit/push/PR unless task state explicitly says local-only prep, branch/worktree is unsafe, validation/smoke fails, credentials/network are missing, or an explicit approval gate remains (merge, deploy, protected branch or failed-guardrail bypass).
+Do not stop before source commit/push/PR unless task state explicitly says local-only prep, branch/worktree is unsafe, validation/smoke remains failed with no authorized recovery path (see rh-task's Diagnosis and bounded necessary repair), credentials/network are missing, or an explicit approval gate remains (merge, deploy, protected branch or failed-guardrail bypass).
 
 ### Harness validation and INDEX.md drift
 
