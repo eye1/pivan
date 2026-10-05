@@ -145,7 +145,7 @@ mod contract {
                 f.b.to_str().unwrap(),
                 "next",
                 "/session/b.jsonl",
-                || {
+                |_| {
                     assert_eq!(read(&outcome_path).unwrap()["status"], "launching");
                     Ok(())
                 },
@@ -158,7 +158,7 @@ mod contract {
                 f.b.to_str().unwrap(),
                 "next",
                 "/session/b.jsonl",
-                || -> Result<(), String> { panic!("replay") }
+                |_| -> Result<(), String> { panic!("replay") }
             )
             .is_err());
         write(&f.b.join("kanban.json"), &json!({"scheduler":{"runState":"running","piSession":"next cockpit:2","piSessionPath":"/session/b.jsonl"}})).unwrap();

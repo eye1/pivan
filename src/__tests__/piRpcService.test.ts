@@ -20,7 +20,9 @@ import {
   piRpcLoadSessionActivity,
   piRpcHydrateActivityEntry,
   piRpcCloseSession,
+  piRpcStartSession,
 } from "../services/piRpc";
+import { PiRpcPreSpawnRejection } from "../shared/piRpcStartup";
 
 type ListenCallback = (event: { payload: PiRpcResponsePayload }) => void;
 
@@ -39,6 +41,39 @@ describe("piRpc service wrappers", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  describe("native pre-spawn rejection", () => {
+    it("normalizes only a strict native envelope bound to the attempted RPC", async () => {
+      mockInvoke.mockRejectedValue(
+        "PIVAN_PRESPAWN_REJECTED:" +
+          JSON.stringify({ schemaVersion: 1, sessionId: "attempt", message: "Protected capacity" }),
+      );
+      await expect(piRpcStartSession("attempt")).rejects.toBeInstanceOf(PiRpcPreSpawnRejection);
+      await expect(piRpcStartSession("attempt")).rejects.toMatchObject({
+        sessionId: "attempt",
+        message: "Protected capacity",
+      });
+    });
+    it.each([
+      "Transport disconnected",
+      "Task-start retained channel capacity reached",
+      "PIVAN_PRESPAWN_REJECTED:{partial",
+      "PIVAN_PRESPAWN_REJECTED:" +
+        JSON.stringify({ schemaVersion: 1, sessionId: "foreign", message: "capacity" }),
+      "PIVAN_PRESPAWN_REJECTED:" +
+        JSON.stringify({ schemaVersion: 2, sessionId: "attempt", message: "capacity" }),
+      "PIVAN_PRESPAWN_REJECTED:" +
+        JSON.stringify({
+          schemaVersion: 1,
+          sessionId: "attempt",
+          message: "capacity",
+          extra: true,
+        }),
+    ])("preserves unknown/stale diagnostics without rollback proof: %s", async (diagnostic) => {
+      mockInvoke.mockRejectedValue(diagnostic);
+      await expect(piRpcStartSession("attempt")).rejects.toBe(diagnostic);
+    });
   });
 
   describe("piRpcListSessionsSnapshot", () => {

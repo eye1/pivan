@@ -164,6 +164,49 @@ fn start_failure_order_preserves_uncertainty_and_never_replays() {
     }
 }
 #[test]
+fn only_uncommitted_claim_can_be_skipped_and_no_consumed_attempt_replays() {
+    let e = Evidence::preflight();
+    let mut claim = attempt();
+    start::finish(&e, &mut claim, Some("skipped")).unwrap();
+    assert_eq!(claim.status, "skipped");
+    assert!(claim.launch_identity.is_none());
+    assert!(start::launch(
+        &e,
+        &mut claim,
+        &request(),
+        "target",
+        "rpc",
+        "session",
+        || -> Result<(), String> { panic!("skipped replay") }
+    )
+    .is_err());
+    let mut committed = attempt();
+    start::launch(
+        &e,
+        &mut committed,
+        &request(),
+        "target",
+        "rpc",
+        "session",
+        || Ok(()),
+    )
+    .unwrap();
+    start::finish(&e, &mut committed, Some("skipped")).unwrap();
+    assert_eq!(committed.status, "uncertain");
+    assert!(committed.launch_identity.is_some());
+    assert!(start::launch(
+        &e,
+        &mut committed,
+        &request(),
+        "target",
+        "rpc",
+        "session",
+        || -> Result<(), String> { panic!("committed replay") }
+    )
+    .is_err());
+}
+
+#[test]
 fn only_confirmed_session_can_finish_committed_start() {
     let mut e = Evidence::preflight();
     let mut a = attempt();

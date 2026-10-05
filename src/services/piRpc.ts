@@ -13,6 +13,7 @@ import type {
 } from "../types/piRpc";
 import { normalizePiThinkingLevels } from "../lib/piThinkingCapabilities";
 import { invalidatePiSessionMutation, serializeSessionMutation } from "./piRpcMutations";
+import { decodePiRpcPreSpawnRejection } from "../shared/piRpcStartup";
 
 export type PiRpcShellContext = {
   taskPath?: string | null;
@@ -64,6 +65,8 @@ export function piRpcStartSession(
           },
         }
       : {}),
+  }).catch((error: unknown) => {
+    throw decodePiRpcPreSpawnRejection(error, sessionId) ?? error;
   });
 }
 
