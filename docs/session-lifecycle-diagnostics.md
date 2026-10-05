@@ -6,7 +6,9 @@ The main view uses Tauri's supported `backgroundThrottling: disabled` setting to
 reduce discretionary inactive-view suspension/unloading. This costs background
 resources; it does not prevent every OS memory-pressure termination or prove the
 cause of a sleep/wake incident. The supported source stack is Tauri 2.11.1 / Wry
-0.55.1. Native compilation and disposable reload smoke qualify the integration;
+0.55.1. Tauri/Wry support this policy on macOS 14+ (iOS 17+); it is not a
+mitigation for older macOS or Linux/Windows/Android. Qualification ran on macOS
+26.6.2. Native compilation and disposable reload smoke qualify the integration;
 physical host sleep and universal crash prevention are not certified.
 
 Native hooks record WebContent termination before preserving Tauri's default
