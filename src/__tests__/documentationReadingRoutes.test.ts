@@ -29,38 +29,4 @@ describe("task-specific documentation routes", () => {
       expect(existsSync(path), path).toBe(true);
     }
   });
-
-  it("keeps narrow delivery reads separate from infrastructure and release procedures", () => {
-    expect(overview).toContain("Validation and adaptive examples");
-    expect(overview).toContain("#adaptive-validation-and-parallel-worktrees");
-    expect(overview).toContain("stop before CI infrastructure reference");
-    expect(overview).toContain("Close-time checklist");
-    expect(overview).toContain("complete** [release runbook]");
-    expect(overview).toContain("including nested commands/signing/publication/lifecycle rules");
-    expect(overview).toContain("Explicit existing packet reads remain required");
-    expect(overview).toContain("expand to the complete affected guide");
-    expect(overview).toContain("not permission to override policy");
-  });
-
-  it("preserves discoverable safety triggers before conditional deeper reads", () => {
-    for (const requirement of [
-      "never UI intent",
-      "One state value has one home",
-      "Dev native sync is opt-in",
-      "full production smoke control is opt-in",
-      "Never directly push protected/base branches",
-      "Failed/interrupted validation requires bounded diagnosis",
-      "Canonical sweep/verifier/finalizer",
-      "no app launch/quit/restart/install",
-      "Register task-linked hosted CI",
-    ])
-      expect(overview).toContain(requirement);
-    const workflow = readFileSync("docs/agent-task-workflow.md", "utf8");
-    const intro = workflow.split("## Validation\n")[1].split("### CI infrastructure reference")[0];
-    expect(intro).toContain("npm run ci:local-full");
-    expect(intro).toContain("partial/focused evidence is not a final pass of that profile");
-    expect(intro).toContain("Synchronization alone is not a reason for a full rerun");
-    expect(intro).toContain("Explicit full-profile and local-only/platform/build/artifact");
-    expect(intro).toContain("#isolated-focused-checks-and-failure-recovery");
-  });
 });

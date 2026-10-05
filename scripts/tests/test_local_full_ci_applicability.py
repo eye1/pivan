@@ -50,6 +50,28 @@ class TestLocalFullCiApplicability(unittest.TestCase):
         self.assert_decision(["docs/pivan-overview.md", "src/App.tsx"], profile="frontend", domains=("frontend",))
         self.assert_decision(["README.md", "src-tauri/src/lib.rs"], profile="rust", domains=("rust",))
 
+    def test_neutral_guidance_does_not_add_domains_or_native_stages(self):
+        guidance = ["src-tauri/workspace-scaffold/AGENTS.md", "src/README.md",
+                    "tools/pivan-harness/README.md"]
+        self.assert_decision(guidance, profile="exempt", required=False)
+        for source, domain in [("src/App.tsx", "frontend"), ("src-tauri/src/lib.rs", "rust"),
+                               ("tools/pivan-harness/cli.py", "harness")]:
+            with self.subTest(source=source):
+                result = self.assert_decision([*guidance, source], profile=domain, domains=(domain,))
+                for tier in ("fast", "final"):
+                    self.assertEqual(result.stages_for(tier), ("Scaffold ownership",) + local_ci.evaluate([source]).stages_for(tier))
+                    self.assertTrue(result.to_payload(tier)["scaffold_changed"])
+        self.assert_decision([*guidance, "src/App.tsx", "src-tauri/src/lib.rs"],
+                             profile="full", domains=("frontend", "rust"))
+
+    def test_real_scaffold_seeds_and_embedding_keep_native_coverage(self):
+        for path in ["src-tauri/workspace-scaffold/scaffold-ownership.json",
+                     "src-tauri/workspace-scaffold/.githooks/pre-commit",
+                     "src-tauri/workspace-scaffold/config.json", "src-tauri/build.rs"]:
+            result = self.assert_decision([path, "src-tauri/workspace-scaffold/AGENTS.md"],
+                                         profile="rust", domains=("rust",))
+            self.assertIn("Rust build", result.stages_for("final"))
+
     def test_multi_domain_fails_closed_to_full_profile(self):
         result = self.assert_decision(["src/App.tsx", "src-tauri/src/lib.rs"], profile="full", domains=("frontend", "rust"))
         self.assertIn("multiple heavyweight domains", result.reason)
@@ -195,6 +217,7 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
         for name in (
             ".gitignore", "scripts/local-full-ci.sh",
             "scripts/local_full_ci_applicability.py", "scripts/ci_path_classifier.py",
+            "scripts/check_workspace_scaffold_drift.py",
         ):
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -312,6 +335,64 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
         self.assertEqual(result["files"], [
             "src/committed.ts", "src/staged.ts", "src/unstaged.ts", "src/untracked.ts",
         ])
+
+    def test_real_git_guidance_provenance_keeps_frontend_narrow(self):
+        self.write("src-tauri/workspace-scaffold/AGENTS.md", "base guidance\n")
+        self.write("src-tauri/workspace-scaffold/OLD.md", "old guidance\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "guidance base")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write("src/App.tsx")
+        self.git("add", ".")
+        self.git("commit", "-qm", "frontend branch")
+        for operation in ("unstaged", "staged", "committed", "untracked", "rename", "delete"):
+            with self.subTest(operation=operation):
+                if operation in ("unstaged", "staged", "committed"):
+                    self.write("src-tauri/workspace-scaffold/AGENTS.md", operation)
+                    if operation != "unstaged":
+                        self.git("add", ".")
+                    if operation == "committed":
+                        self.git("commit", "-qm", "guidance branch")
+                elif operation == "untracked":
+                    self.write("src-tauri/workspace-scaffold/NEW.md")
+                elif operation == "rename":
+                    self.git("mv", "src-tauri/workspace-scaffold/OLD.md", "src-tauri/workspace-scaffold/MOVED.md")
+                else:
+                    (self.root / "src-tauri/workspace-scaffold/AGENTS.md").unlink()
+                result = self.inspect()
+                self.assertEqual(result["profile"], "frontend", result)
+                self.assertTrue(result["scaffold_changed"])
+                self.assertIn("Scaffold ownership", result["stages"])
+                self.assertNotIn("Rust build", result["stages"])
+                self.assertNotIn("Tauri app build (no raw DMG)", result["stages"])
+
+    def test_shell_ownership_stage_blocks_invalid_markdown_enrollment(self):
+        self.install_command_probes()
+        self.write("scripts/cache_probe.py", "VALUE = 42\n")
+        self.write("src-tauri/workspace-scaffold/AGENTS.md", "base guidance\n")
+        self.write("src-tauri/workspace-scaffold/scaffold-ownership.json", json.dumps({
+            "schemaVersion": 1, "files": [{"path": "AGENTS.md", "ownership": "scaffold-owned"}],
+        }))
+        self.git("add", ".")
+        self.git("commit", "-qm", "enrolled scaffold base")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write("src-tauri/workspace-scaffold/AGENTS.md", "## Benign rewording\n")
+        for tier in ("fast", "final"):
+            output = self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--" + tier)
+            self.assertIn("Profile: exempt", output)
+            self.assertIn("━━━ Scaffold ownership ━━━", output)
+            self.assertNotIn("━━━ Rust build ━━━", output)
+        self.write("src/App.tsx")
+        output = self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--final")
+        self.assertIn("Profile: frontend", output)
+        self.assertIn("━━━ Frontend tests (uninstrumented) ━━━", output)
+        self.assertNotIn("━━━ Rust build ━━━", output)
+        self.write("src-tauri/workspace-scaffold/NEW.md")
+        invalid = subprocess.run(["/bin/bash", "scripts/local-full-ci.sh", "--final"],
+                                 cwd=self.root, env=self.env, text=True, capture_output=True)
+        self.assertNotEqual(invalid.returncode, 0)
+        self.assertIn("missing ownership records", invalid.stderr)
+        self.assertNotIn("━━━ Frontend tests (uninstrumented) ━━━", invalid.stdout)
 
     def test_unknown_and_near_miss_paths_still_fail_closed(self):
         for path in (

@@ -111,9 +111,10 @@ def normalize_template_bytes(data: bytes) -> bytes:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check-manifest", action="store_true", help="Validate embedded paths/ownership only, without a workspace comparison")
+    mode.add_argument(
         "--workspace-root",
-        required=True,
         type=Path,
         help="Canonical Pivan workspace to compare against",
     )
@@ -126,8 +127,11 @@ def main() -> int:
     args = parser.parse_args()
 
     scaffold = args.scaffold_root.resolve()
-    workspace = args.workspace_root.resolve()
     ownership = load_ownership_manifest(scaffold)
+    if args.check_manifest:
+        print(f"scaffold ownership valid: {len(ownership)} embedded files classified")
+        return 0
+    workspace = args.workspace_root.resolve()
     inspected_paths = INSPECTED_EXTRA_PREFIXES
     workspace_files = rel_files(workspace, inspected_paths)
     scaffold_owned = sorted(path for path, role in ownership.items() if role == "scaffold-owned")

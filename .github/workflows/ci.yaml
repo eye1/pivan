@@ -29,10 +29,13 @@ jobs:
       node_ci: ${{ steps.classify.outputs.node_ci }}
       rust_ci: ${{ steps.classify.outputs.rust_ci }}
       harness_ci: ${{ steps.classify.outputs.harness_ci }}
+      scaffold_changed: ${{ steps.classify.outputs.scaffold_changed }}
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - name: Lightweight routing and ownership contracts
+        run: python3 -m unittest scripts.tests.test_ci_path_classifier scripts.tests.test_local_full_ci_applicability scripts.tests.test_scaffold_ownership
       - id: classify
         name: Decide CI scope
         shell: bash
@@ -119,6 +122,16 @@ jobs:
 
           emit_classification(classify_paths(files))
           PY
+
+  scaffold-integrity:
+    name: Scaffold ownership
+    runs-on: ubuntu-latest
+    needs: classify-changes
+    if: ${{ needs.classify-changes.outputs.scaffold_changed == 'true' }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate embedded scaffold enrollment
+        run: python3 scripts/check_workspace_scaffold_drift.py --check-manifest
 
   release-note-fragments:
     name: Release-note fragments

@@ -125,6 +125,35 @@ class TestCiPathClassifier(unittest.TestCase):
                 self.assertIn("fail closed", result.reason)
                 self.assertIn(unknown, result.reason)
 
+    def test_neutral_guidance_does_not_add_jobs_in_mixed_sets(self):
+        guidance = ["src-tauri/workspace-scaffold/AGENTS.md",
+                    "src-tauri/workspace-scaffold/.agents/skills/clean-code/SKILL.md",
+                    "src/README.md", "tools/pivan-harness/README.md"]
+        self.assert_jobs(guidance, full=False, docs=True)
+        for source, domain in [("src/App.tsx", "node"), ("src-tauri/src/lib.rs", "rust"),
+                               ("tools/pivan-harness/cli.py", "harness")]:
+            with self.subTest(source=source):
+                result = self.assert_jobs([*guidance, source], full=True, docs=False, **{domain: True})
+                self.assertEqual(result.as_github_outputs()["scaffold_changed"], "true")
+        self.assert_jobs([*guidance, "src/App.tsx", "src-tauri/src/lib.rs"],
+                         full=True, docs=False, node=True, rust=True)
+
+    def test_non_markdown_scaffold_inputs_remain_native(self):
+        for path in ["scaffold-ownership.json", ".githooks/pre-commit", "config.json", "unknown.seed"]:
+            with self.subTest(path=path):
+                result = self.assert_jobs(["src-tauri/workspace-scaffold/" + path,
+                                           "src-tauri/workspace-scaffold/AGENTS.md"],
+                                          full=True, docs=False, rust=True)
+                self.assertEqual(result.as_github_outputs()["scaffold_changed"], "true")
+        for path in ["src-tauri/build.rs", "src-tauri/src/workspace_ops/lifecycle.rs"]:
+            self.assert_jobs([path], full=True, docs=False, rust=True)
+
+    def test_scaffold_integrity_is_selected_even_for_pure_markdown(self):
+        for path in ["AGENTS.md", "NEW.md", ".agents/skills/renamed/SKILL.md"]:
+            result = self.assert_jobs(["src-tauri/workspace-scaffold/" + path], full=False, docs=True)
+            self.assertEqual(result.as_github_outputs()["scaffold_changed"], "true")
+        self.assertEqual(classify_paths(["docs/guide.md"]).as_github_outputs()["scaffold_changed"], "false")
+
     def test_empty_input_remains_fail_closed(self):
         self.assert_jobs([], full=True, docs=False, node=True, rust=True, harness=True)
 
