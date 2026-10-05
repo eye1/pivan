@@ -58,6 +58,10 @@ export interface SessionFacts {
     diffPayload?: PiRpcDiffPayload;
   }): void;
   toolUseStarted(payload: { sessionId: string; id: string; name: string; input: unknown }): void;
+  responsePhaseChanged(payload: {
+    sessionId: string;
+    phase: "started" | "output" | "ended" | "paused";
+  }): void;
   turnIdle(payload: string): void;
   turnRunning(payload: string): void;
   agentBusy(payload: { sessionId: number; now: number; note?: string | null }): void;

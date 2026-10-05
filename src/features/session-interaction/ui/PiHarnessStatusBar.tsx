@@ -1,8 +1,9 @@
-import type { PiSessionElapsed } from "../../../shared/piSessionStatus";
+import { MODEL_WAIT_LABEL, type PiSessionElapsed } from "../../../shared/piSessionStatus";
 import { SessionIndicatorSet } from "./SessionIndicatorSet";
 
 export function PiHarnessStatusBar({
   status,
+  waitingForModel = false,
   isCompacting,
   compactionLabel,
   currentModel,
@@ -15,6 +16,7 @@ export function PiHarnessStatusBar({
   onOpenSettings,
 }: {
   status: string;
+  waitingForModel?: boolean;
   isCompacting: boolean;
   compactionLabel: string | null;
   currentModel: string | null;
@@ -28,9 +30,13 @@ export function PiHarnessStatusBar({
 }) {
   return (
     <div className="pi-status-bar">
-      <span className={`pi-status-dot ${isCompacting ? "running" : status}`} />
+      <span className={`pi-status-dot ${isCompacting ? "running" : status}`} aria-hidden="true" />
       <span className="pi-status-text">
-        {isCompacting ? (compactionLabel ?? "Auto-compacting...") : status}
+        {isCompacting
+          ? (compactionLabel ?? "Auto-compacting...")
+          : waitingForModel
+            ? MODEL_WAIT_LABEL
+            : status}
       </span>
       <span className="pi-status-spacer" />
       <SessionIndicatorSet

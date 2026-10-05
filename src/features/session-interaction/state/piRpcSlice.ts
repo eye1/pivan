@@ -44,6 +44,12 @@ export type PiRpcSessionState = {
   error: string | null;
   lastAssistantOutcomeKey?: string;
   activeSessionPath?: string | null;
+  /** Live-only phase facts; history and transcript clearing never reconstruct these. */
+  liveResponse?: {
+    phase: "unknown" | "waiting" | "streaming" | "settling" | "paused";
+    tools: Record<string, "executing" | "completed">;
+    compacting: boolean;
+  };
 };
 
 /** @public */
@@ -119,6 +125,7 @@ export const piRpcSlice = createSlice({
         state.sessions[sid] = createInitialSessionState(sid);
       }
       state.sessions[sid].status = "connecting";
+      state.sessions[sid].liveResponse = undefined;
     },
 
     sessionStatusSnapshotUpdated(
@@ -143,6 +150,7 @@ export const piRpcSlice = createSlice({
     sessionDisconnected(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
+      state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].isConnected = false;
       state.sessions[sid].status = state.sessions[sid].error ? "error" : "disconnected";
       state.sessions[sid].isRunning = false;
@@ -160,6 +168,7 @@ export const piRpcSlice = createSlice({
       const duplicate =
         state.sessions[sid].error?.replace(/^Error:\s*/i, "") ===
         message.replace(/^Error:\s*/i, "");
+      state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].status = "error";
       state.sessions[sid].error = message;
       state.sessions[sid].isRunning = false;
@@ -191,16 +200,44 @@ export const piRpcSlice = createSlice({
     turnRunning(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
+      if (!state.sessions[sid].isRunning) {
+        state.sessions[sid].liveResponse = { phase: "unknown", tools: {}, compacting: false };
+        state.sessions[sid].error = null;
+        state.sessions[sid].lastAssistantOutcomeKey = undefined;
+        state.sessions[sid].activeQuestion = null;
+      }
+      state.sessions[sid].liveResponse ??= { phase: "unknown", tools: {}, compacting: false };
       state.sessions[sid].isRunning = true;
       state.sessions[sid].status = "running";
-      state.sessions[sid].error = null;
-      state.sessions[sid].lastAssistantOutcomeKey = undefined;
-      state.sessions[sid].activeQuestion = null;
+    },
+
+    responsePhaseChanged(
+      state,
+      action: PayloadAction<{
+        sessionId: string;
+        phase: "started" | "output" | "ended" | "paused";
+      }>,
+    ) {
+      const session = state.sessions[action.payload.sessionId];
+      const live = session?.liveResponse;
+      if (!session?.isRunning || !live) return;
+      if (action.payload.phase === "started") {
+        // Duplicate starts must not turn inter-chunk silence into a new wait.
+        if (!live.compacting && live.phase !== "streaming") live.phase = "waiting";
+      } else if (action.payload.phase !== "ended" || live.phase !== "paused") {
+        live.phase =
+          action.payload.phase === "ended"
+            ? "settling"
+            : action.payload.phase === "output"
+              ? "streaming"
+              : "paused";
+      }
     },
 
     turnIdle(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
+      state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].isRunning = false;
       state.sessions[sid].status = state.sessions[sid].error ? "error" : "idle";
     },
@@ -208,6 +245,7 @@ export const piRpcSlice = createSlice({
     turnAborted(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
+      state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].isRunning = false;
       state.sessions[sid].status = "idle";
       addActivity(state.sessions[sid], {
@@ -221,6 +259,7 @@ export const piRpcSlice = createSlice({
       const { sessionId: sid, delta } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
+      if (session.isRunning && session.liveResponse) session.liveResponse.phase = "streaming";
       // Accumulate into last text entry instead of creating per-delta entries
       const log = session.activityLog;
       const lastEntry = log.length > 0 ? log[log.length - 1] : null;
@@ -245,6 +284,7 @@ export const piRpcSlice = createSlice({
       const { sessionId: sid, delta } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
+      if (session.isRunning && session.liveResponse) session.liveResponse.phase = "streaming";
       // Accumulate into last incomplete thinking entry instead of creating per-delta entries
       const log = session.activityLog;
       const lastEntry = log.length > 0 ? log[log.length - 1] : null;
@@ -294,6 +334,9 @@ export const piRpcSlice = createSlice({
       if (!session) return;
       const { outcomeKey, failure } = action.payload;
       if (outcomeKey && outcomeKey === session.lastAssistantOutcomeKey) return;
+      if (session.isRunning && session.liveResponse && session.liveResponse.phase !== "paused") {
+        session.liveResponse.phase = "settling";
+      }
       const duplicateDiagnostic =
         !session.lastAssistantOutcomeKey &&
         failure &&
@@ -325,6 +368,7 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid]) return;
       // Ignore tool events arriving after abort
       if (!state.sessions[sid].isRunning) return;
+      if (state.sessions[sid].liveResponse) state.sessions[sid].liveResponse.phase = "streaming";
       const log = state.sessions[sid].activityLog;
       // Find existing streaming entry for this tool call and update it
       let existing: (PiRpcActivityEntry & { type: "tool-call-streaming" }) | null = null;
@@ -369,6 +413,9 @@ export const piRpcSlice = createSlice({
       const { sessionId: sid, toolUseId, content, toolName, emptyPartial } = action.payload;
       const session = state.sessions[sid];
       if (!session || !session.isRunning) return;
+      if (session.liveResponse && session.liveResponse.tools[toolUseId] !== "completed") {
+        session.liveResponse.tools[toolUseId] = "executing";
+      }
       const previewContent =
         content.length > STREAMING_TOOL_OUTPUT_PREVIEW_CHARS
           ? `${content.slice(0, STREAMING_TOOL_OUTPUT_PREVIEW_CHARS)}…`
@@ -431,6 +478,8 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid]) return;
       // Ignore tool events arriving after abort
       if (!state.sessions[sid].isRunning) return;
+      const live = state.sessions[sid].liveResponse;
+      if (live && live.tools[id] !== "completed") live.tools[id] = "executing";
       // Remove all streaming entries — full tool-use replaces them. Preserve the
       // matching call's first pending timestamp across that representation change.
       const slog = state.sessions[sid].activityLog;
@@ -478,6 +527,13 @@ export const piRpcSlice = createSlice({
       } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
+      const live = session.liveResponse;
+      if (session.isRunning && live?.tools[toolUseId] === "executing") {
+        live.tools[toolUseId] = "completed";
+        if (live.phase !== "paused" && !Object.values(live.tools).includes("executing")) {
+          live.phase = "waiting";
+        }
+      }
       for (let i = session.activityLog.length - 1; i >= 0; i--) {
         const entry = session.activityLog[i];
         if (entry.type === "tool-output-streaming" && entry.toolUseId === toolUseId) {
@@ -584,6 +640,9 @@ export const piRpcSlice = createSlice({
       session.isRunning = true;
       session.status = "running";
       session.error = null;
+      session.liveResponse ??= { phase: "unknown", tools: {}, compacting: false };
+      session.liveResponse.compacting = true;
+      session.liveResponse.phase = "paused";
       addActivity(session, {
         type: "status",
         status: compactionStatusLabel(reason),
@@ -604,6 +663,7 @@ export const piRpcSlice = createSlice({
       const { sessionId: sid, reason, aborted, willRetry, errorMessage } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
+      if (session.liveResponse) session.liveResponse.compacting = false;
 
       if (errorMessage) {
         session.error = errorMessage;
@@ -614,6 +674,7 @@ export const piRpcSlice = createSlice({
       }
 
       if (aborted) {
+        session.liveResponse = undefined;
         session.status = "idle";
         session.isRunning = false;
         addActivity(session, {
@@ -822,6 +883,7 @@ export const {
   sessionError,
   sessionDiagnostic,
   turnRunning,
+  responsePhaseChanged,
   turnIdle,
   turnAborted,
   textReceived,

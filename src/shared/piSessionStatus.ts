@@ -10,12 +10,16 @@ type PiSessionRuntimeStatus =
 
 export interface PiSessionStatusSnapshot {
   status: PiSessionRuntimeStatus;
+  /** Absent for legacy/history-only snapshots; never inferred from silence. */
+  waitingForModel?: boolean;
   currentModel: string | null;
   currentThinkingLevel: string | null;
   contextPct: number;
   turnCount: number;
   sessionCost: number;
 }
+
+export const MODEL_WAIT_LABEL = "Waiting for model…";
 
 export interface PiSessionElapsed {
   label: string;

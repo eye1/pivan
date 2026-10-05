@@ -241,6 +241,7 @@ export function createPiRpcEventRouter(
 
     handleMessageEnd(payload: PiRpcMessageEndPayload) {
       if (!shouldHandle(payload.sessionId)) return;
+      facts.responsePhaseChanged({ sessionId: payload.sessionId, phase: "ended" });
       const finalParts = finalMessageTextParts(payload.data);
       const outcome = assistantOutcome(payload.data);
       if (finalParts || outcome) {
@@ -278,9 +279,13 @@ export function createPiRpcEventRouter(
       });
     },
 
-    handleAgentStart(payload: { sessionId: string }) {
+    handleAgentStart(payload: { sessionId: string; eventType?: "agent_start" | "turn_start" }) {
       if (!shouldHandle(payload.sessionId)) return;
+      const newRun = !state.turnActive;
       ensureTurnRunning();
+      if (newRun || payload.eventType === "turn_start") {
+        facts.responsePhaseChanged({ sessionId: payload.sessionId, phase: "started" });
+      }
       facts.statusReceived({
         sessionId: payload.sessionId,
         status: "Pi run started",
@@ -291,6 +296,10 @@ export function createPiRpcEventRouter(
     handleAgentEnd(payload: PiRpcAgentEndPayload) {
       if (!shouldHandle(payload.sessionId)) return;
       ensureTurnRunning();
+      facts.responsePhaseChanged({
+        sessionId: payload.sessionId,
+        phase: payload.willRetry ? "paused" : "ended",
+      });
       facts.statusReceived({
         sessionId: payload.sessionId,
         status: payload.willRetry
@@ -307,7 +316,13 @@ export function createPiRpcEventRouter(
         payload.eventType === "extension_ui_request" ||
         payload.eventType === "diagnostic" ||
         payload.eventType === "stderr_error";
-      if (!diagnosticOnly) ensureTurnRunning();
+      if (!diagnosticOnly) {
+        ensureTurnRunning();
+        facts.responsePhaseChanged({
+          sessionId: payload.sessionId,
+          phase: payload.eventType === "model_output_start" ? "output" : "paused",
+        });
+      }
       const parts = [sanitizePiDiagnostic(payload.message ?? payload.eventType ?? "Pi progress")];
       if (typeof payload.attempt === "number") {
         parts.push(

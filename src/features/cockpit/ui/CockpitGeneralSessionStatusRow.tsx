@@ -1,4 +1,8 @@
-import type { PiSessionStatusSnapshot, PiSessionElapsed } from "../../../shared/piSessionStatus";
+import {
+  MODEL_WAIT_LABEL,
+  type PiSessionStatusSnapshot,
+  type PiSessionElapsed,
+} from "../../../shared/piSessionStatus";
 import { SessionIndicatorSet } from "../../session-interaction/ui/SessionIndicatorSet";
 
 function statusLabel(status: PiSessionStatusSnapshot["status"]): string {
@@ -16,7 +20,9 @@ export function CockpitGeneralSessionStatusRow({
     <section className="cockpit-general-session-status-row" aria-label="Live AI session status">
       <div className="cockpit-general-session-status-primary">
         <span className={`pi-status-dot ${snapshot.status}`} aria-hidden="true" />
-        <span className="cockpit-general-session-status-text">{statusLabel(snapshot.status)}</span>
+        <span className="cockpit-general-session-status-text">
+          {snapshot.waitingForModel ? MODEL_WAIT_LABEL : statusLabel(snapshot.status)}
+        </span>
       </div>
 
       <div className="cockpit-general-session-status-metrics" aria-label="Live AI session metrics">

@@ -257,6 +257,53 @@ fn native_start_stream_recover_abort_close_story_preserves_resource_ownership() 
 }
 
 #[test]
+fn raw_model_wait_boundaries_preserve_identity_and_order_without_settlement() {
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let emitter = EventLoopEmitter::new(app.handle().clone(), "wait-boundary".into(), 42);
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    for name in [
+        "pi-rpc:agent-start",
+        "pi-rpc:progress",
+        "pi-rpc:toolcall-update",
+        "pi-rpc:done",
+    ] {
+        let observed = observed.clone();
+        app.listen(name, move |event| {
+            observed.lock().unwrap().push((
+                name,
+                serde_json::from_str::<JsonValue>(event.payload()).unwrap(),
+            ));
+        });
+    }
+    let mut tools = HashMap::new();
+    let mut edits = HashMap::new();
+    for record in [
+        r#"{"type":"agent_start"}"#,
+        r#"{"type":"turn_start"}"#,
+        r#"{"type":"message_update","assistantMessageEvent":{"type":"thinking_start"}}"#,
+        r#"{"type":"message_update","assistantMessageEvent":{"type":"text_start"}}"#,
+        r#"{"type":"message_update","message":{"content":[{"type":"tool_use","id":"call-a","name":"bash"}]},"assistantMessageEvent":{"type":"toolcall_start","contentIndex":0}}"#,
+    ] {
+        assert_eq!(
+            handle_stdout_line(record, &emitter, &mut tools, &mut edits),
+            None
+        );
+    }
+    let observed = observed.lock().unwrap();
+    assert_eq!(observed.len(), 5);
+    assert_eq!(observed[0].1["eventType"], "agent_start");
+    assert_eq!(observed[1].1["eventType"], "turn_start");
+    assert_eq!(observed[2].1["eventType"], "model_output_start");
+    assert_eq!(observed[3].1["eventType"], "model_output_start");
+    assert_eq!(observed[4].0, "pi-rpc:toolcall-update");
+    assert_eq!(observed[4].1["id"], "call-a");
+    assert_eq!(observed[4].1["input"], "");
+    assert!(observed
+        .iter()
+        .all(|(_, value)| value["sessionId"] == "wait-boundary"));
+}
+
+#[test]
 fn raw_lifecycle_keeps_acceptance_retry_and_compaction_nonterminal() {
     let app = mock_builder().build(mock_context(noop_assets())).unwrap();
     let emitter = EventLoopEmitter::new(app.handle().clone(), "lifecycle".into(), 42);
