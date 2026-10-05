@@ -49,6 +49,13 @@ export type WorkspaceScaffoldPlan = {
   errors: string[];
 };
 
+export type WorkspaceTemplateDriftReport = {
+  workspaceRoot: string;
+  checkedRequiredFileCount: number;
+  missingRequiredFiles: string[];
+  changedRequiredFiles: string[];
+};
+
 export type PrerequisiteCheckResult = {
   id: string;
   title: string;

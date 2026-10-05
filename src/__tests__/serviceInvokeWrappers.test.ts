@@ -28,6 +28,7 @@ import {
   prepareWorkspaceScaffold,
   createWorkspaceScaffold,
   runPrerequisiteChecks,
+  checkWorkspaceTemplateDrift,
   readWorkspaceDirectory,
   searchWorkspaceFiles,
   createWorkspaceDirectory,
@@ -70,6 +71,22 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 describe("service invoke wrappers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("checks only the requested workspace through the read-only template command", async () => {
+    const report = {
+      workspaceRoot: "/fixture with spaces",
+      checkedRequiredFileCount: 18,
+      missingRequiredFiles: [],
+      changedRequiredFiles: [],
+    };
+    mockInvoke.mockResolvedValueOnce(report).mockRejectedValueOnce(new Error("unavailable"));
+    await expect(checkWorkspaceTemplateDrift(report.workspaceRoot)).resolves.toEqual(report);
+    expect(mockInvoke).toHaveBeenCalledWith("check_workspace_template_drift", {
+      workspacePath: report.workspaceRoot,
+    });
+    await expect(checkWorkspaceTemplateDrift(report.workspaceRoot)).rejects.toThrow("unavailable");
+    expect(mockInvoke).toHaveBeenCalledTimes(2);
   });
 
   it("preserves onboarding review/confirm payloads through the real capability adapter", async () => {

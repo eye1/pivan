@@ -21,7 +21,7 @@ use std::env;
 #[cfg(all(unix, not(test)))]
 use std::ffi::CStr;
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
@@ -975,6 +975,118 @@ fn collect_relative_files(
         }
     }
     Ok(())
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkspaceOwnedTemplateDriftReport {
+    workspace_root: String,
+    checked_required_file_count: usize,
+    missing_required_files: Vec<String>,
+    changed_required_files: Vec<String>,
+}
+
+/// About-only observation: no extras enumeration, selection, setup or auth effects.
+pub(crate) fn run_workspace_template_check(
+    workspace_path: &str,
+) -> Result<WorkspaceOwnedTemplateDriftReport, String> {
+    let selected =
+        runtime_workspace_root().ok_or_else(|| "No runtime workspace is selected".to_string())?;
+    if selected != Path::new(workspace_path) {
+        return Err("Selected workspace changed; recheck the current workspace".to_string());
+    }
+    let mut report = check_owned_workspace_template(&selected)?;
+    report.workspace_root = workspace_path.to_string();
+    if runtime_workspace_root().as_ref() != Some(&selected) {
+        return Err("Selected workspace changed during template check".to_string());
+    }
+    Ok(report)
+}
+
+fn check_owned_workspace_template(
+    root: &Path,
+) -> Result<WorkspaceOwnedTemplateDriftReport, String> {
+    const MAX_OWNED_FILE_BYTES: u64 = 256 * 1024;
+    if !root.is_absolute() || !root.is_dir() {
+        return Err(
+            "Workspace template check requires an accessible absolute directory".to_string(),
+        );
+    }
+    let root = fs::canonicalize(root)
+        .map_err(|err| format!("Workspace template root unavailable: {err}"))?;
+    let mut report = WorkspaceOwnedTemplateDriftReport {
+        workspace_root: root.display().to_string(),
+        checked_required_file_count: 0,
+        missing_required_files: Vec::new(),
+        changed_required_files: Vec::new(),
+    };
+    for file in WORKSPACE_SCAFFOLD_FILES.iter().filter(|file| {
+        file.ownership == WorkspaceScaffoldOwnership::ScaffoldOwned
+            && is_template_required_file(file.path)
+    }) {
+        report.checked_required_file_count += 1;
+        // Inspect each fixed component without following symlinks (including broken ones).
+        let mut candidate = root.clone();
+        let mut missing = false;
+        for component in Path::new(file.path).components() {
+            candidate.push(component);
+            match fs::symlink_metadata(&candidate) {
+                Ok(metadata) if metadata.file_type().is_symlink() => {
+                    return Err(format!("Cannot check symlinked owned path: {}", file.path));
+                }
+                Ok(_) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                    missing = true;
+                    break;
+                }
+                Err(err) => return Err(format!("Cannot inspect {}: {err}", file.path)),
+            }
+        }
+        if missing {
+            report.missing_required_files.push(file.path.to_string());
+            continue;
+        }
+        let canonical = fs::canonicalize(&candidate)
+            .map_err(|err| format!("Cannot resolve {}: {err}", file.path))?;
+        if !canonical.starts_with(&root) {
+            return Err(format!("Owned path escapes workspace: {}", file.path));
+        }
+        if !fs::metadata(&canonical)
+            .map_err(|err| err.to_string())?
+            .is_file()
+        {
+            return Err(format!("Owned path is not a regular file: {}", file.path));
+        }
+        let mut options = OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            // Do not block on a swapped-in FIFO or follow a swapped-in final symlink.
+            options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
+        }
+        let input = options
+            .open(&canonical)
+            .map_err(|err| format!("Cannot read {}: {err}", file.path))?;
+        if !input.metadata().map_err(|err| err.to_string())?.is_file() {
+            return Err(format!("Owned path is not a regular file: {}", file.path));
+        }
+        let mut existing = Vec::new();
+        input
+            .take(MAX_OWNED_FILE_BYTES + 1)
+            .read_to_end(&mut existing)
+            .map_err(|err| format!("Cannot read {}: {err}", file.path))?;
+        if existing.len() as u64 > MAX_OWNED_FILE_BYTES {
+            return Err(format!(
+                "Owned file exceeds 256 KiB check limit: {}",
+                file.path
+            ));
+        }
+        if normalize_template_file_bytes(&existing) != normalize_template_file_bytes(file.bytes) {
+            report.changed_required_files.push(file.path.to_string());
+        }
+    }
+    Ok(report)
 }
 
 pub(crate) fn check_workspace_template_drift(
@@ -2573,6 +2685,114 @@ mod tests {
         assert!(report
             .changed_required_files
             .contains(&".agents/skills/rh-task/SKILL.md".to_string()));
+    }
+
+    #[test]
+    fn about_template_check_preserves_owned_and_mutable_files_and_wire_contract() {
+        let _guard = crate::test_support::env_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(dir.path()).unwrap();
+        write_required_template_files(&root);
+        fs::write(root.join("README.md"), "mutable index").unwrap();
+        // Extras are never traversed, even a symlink loop outside the owned manifest.
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(root.join(".agents"), root.join(".agents/loop")).unwrap();
+        let _runtime = RuntimeWorkspaceRootGuard::set(&root);
+        let check = || {
+            tauri::async_runtime::block_on(crate::transport::check_workspace_template_drift(
+                root.display().to_string(),
+            ))
+            .unwrap()
+        };
+        let clean = serde_json::to_value(check()).unwrap();
+        assert_eq!(clean["workspaceRoot"], root.display().to_string());
+        assert!(clean["checkedRequiredFileCount"].as_u64().unwrap() > 0);
+        assert_eq!(clean["missingRequiredFiles"], serde_json::json!([]));
+        assert_eq!(clean["changedRequiredFiles"], serde_json::json!([]));
+        fs::remove_file(root.join(".agents/skills/bash-cli/SKILL.md")).unwrap();
+        fs::write(root.join(".agents/skills/rh-task/SKILL.md"), "old skill").unwrap();
+        let drift = check();
+        assert_eq!(
+            drift.missing_required_files,
+            [".agents/skills/bash-cli/SKILL.md"]
+        );
+        assert_eq!(
+            drift.changed_required_files,
+            [".agents/skills/rh-task/SKILL.md"]
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("README.md")).unwrap(),
+            "mutable index"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join(".agents/skills/rh-task/SKILL.md")).unwrap(),
+            "old skill"
+        );
+        assert!(!root.join(".agents/skills/bash-cli/SKILL.md").exists());
+        assert!(run_workspace_template_check("relative").is_err());
+        let other = tempfile::tempdir().unwrap();
+        assert!(run_workspace_template_check(other.path().to_str().unwrap()).is_err());
+    }
+
+    #[test]
+    fn about_template_check_distinguishes_unavailable_and_bounds_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        write_required_template_files(dir.path());
+        fs::write(dir.path().join("AGENTS.md"), vec![b'x'; 256 * 1024 + 1]).unwrap();
+        assert!(check_owned_workspace_template(dir.path())
+            .unwrap_err()
+            .contains("256 KiB"));
+        fs::remove_file(dir.path().join("AGENTS.md")).unwrap();
+        fs::create_dir(dir.path().join("AGENTS.md")).unwrap();
+        assert!(check_owned_workspace_template(dir.path())
+            .unwrap_err()
+            .contains("regular file"));
+        assert!(check_owned_workspace_template(&dir.path().join("missing")).is_err());
+        assert!(check_owned_workspace_template(Path::new("relative")).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn about_template_check_rejects_fifo_without_blocking() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = tempfile::tempdir().unwrap();
+        write_required_template_files(dir.path());
+        let path = dir.path().join("AGENTS.md");
+        fs::remove_file(&path).unwrap();
+        let path = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+        assert!(check_owned_workspace_template(dir.path())
+            .unwrap_err()
+            .contains("regular file"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn about_template_check_rejects_owned_symlinks_and_symlinked_parents() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        write_required_template_files(dir.path());
+        fs::write(outside.path().join("AGENTS.md"), "outside sentinel").unwrap();
+        fs::remove_file(dir.path().join("AGENTS.md")).unwrap();
+        std::os::unix::fs::symlink(
+            outside.path().join("AGENTS.md"),
+            dir.path().join("AGENTS.md"),
+        )
+        .unwrap();
+        assert!(check_owned_workspace_template(dir.path())
+            .unwrap_err()
+            .contains("symlinked"));
+        fs::remove_file(dir.path().join("AGENTS.md")).unwrap();
+        fs::write(dir.path().join("AGENTS.md"), b"different").unwrap();
+        fs::rename(dir.path().join(".agents"), dir.path().join("saved-agents")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join(".agents")).unwrap();
+        assert!(check_owned_workspace_template(dir.path())
+            .unwrap_err()
+            .contains("symlinked"));
+        assert_eq!(
+            fs::read_to_string(outside.path().join("AGENTS.md")).unwrap(),
+            "outside sentinel"
+        );
     }
 
     #[test]

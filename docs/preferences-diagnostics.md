@@ -25,6 +25,24 @@ facts before its native await, as before. Dev bridge retains its existing parall
 About/memory load and its distinct DOM schema; both export paths use the same pure
 projection. No new telemetry or generic diagnostic framework is introduced.
 
+## About workspace-template observation
+
+About mounts a local `WorkspaceDriftIndicator` keyed by the selected Redux workspace
+root. Its hook loads only while About is open and on explicit Recheck; closing,
+reopening or changing roots invalidates late continuations. Checking clears earlier
+results. Not checked, checking, clean, drift and unavailable remain distinct;
+unknown/error never means clean. Healthy status stays one compact row; actionable
+details expand explicitly and show at most eight owned paths or a bounded error.
+There is no global slice, startup scan/banner or Settings duplication.
+
+The typed `check_workspace_template_drift` command checks the requested root against
+native selection before/after observation. It reuses embedded scaffold ownership and
+normalized-byte comparisons, reads only fixed owned paths (256 KiB each), rejects
+symlink components and returns I/O failure as unavailable. Mutable seeds and extras
+are not scanned. Prerequisite/setup checks remain unchanged; no Pi/auth probes,
+selection, writes, adoption or worker starts are performed. Native disposable fixtures
+and `workspaceDrift.test.tsx` protect these boundaries and stale-result isolation.
+
 ## Native Web Inspector opt-in
 
 About's `WebInspectorControl` reads authoritative native inspectability and offers

@@ -1,0 +1,32 @@
+.workspace-drift-indicator {
+  margin-top: 8px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.workspace-drift-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.workspace-drift-status {
+  flex: 1;
+  color: var(--text-muted);
+}
+
+.workspace-drift-status[data-status="drift"],
+.workspace-drift-status[data-status="unavailable"] {
+  color: var(--warning-fg);
+}
+
+.workspace-drift-details {
+  margin-top: 8px;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.workspace-drift-details summary {
+  cursor: pointer;
+}

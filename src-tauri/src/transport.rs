@@ -269,6 +269,17 @@ pub(crate) async fn clone_workspace(
 }
 
 #[tauri::command]
+pub(crate) async fn check_workspace_template_drift(
+    workspace_path: String,
+) -> Result<workspace_ops::WorkspaceOwnedTemplateDriftReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        workspace_ops::run_workspace_template_check(&workspace_path)
+    })
+    .await
+    .map_err(|err| format!("Workspace template check job failed to join: {err}"))?
+}
+
+#[tauri::command]
 pub(crate) async fn run_prerequisite_checks<R: Runtime>(
     app: AppHandle<R>,
     workspace_path: Option<String>,

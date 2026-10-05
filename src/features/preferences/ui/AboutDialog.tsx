@@ -24,6 +24,7 @@ import { useAppSelector } from "../../../store/hooks";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import { useWebContentMemoryReclaim } from "../hooks/useWebContentMemoryReclaim";
 import { WebInspectorControl } from "./WebInspectorControl";
+import { WorkspaceDriftIndicator } from "./WorkspaceDriftIndicator";
 
 import { collectMemoryDiagnostic, copyDiagnosticText } from "../application/diagnosticExport";
 
@@ -63,6 +64,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const cockpitSessionRecords = useAppSelector((s) => s.sessions.byId);
   const diffRecordIds = useAppSelector((s) => s.diffRecords.order);
   const diffSessionIndex = useAppSelector((s) => s.diffRecords.bySessionId);
+  const workspaceRoot = workspaceSummary?.root ?? null;
   const repoPath = workspaceSummary?.repos.find((repo) => repo.name === "pivan")?.path ?? null;
 
   useEffect(() => {
@@ -256,7 +258,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             <dl className="about-grid about-grid-compact about-workspace-grid">
               <div className="about-grid-span">
                 <dt>Harness root</dt>
-                <dd>{aboutInfo ? valueOrDash(aboutInfo.workspaceRoot) : "Loading…"}</dd>
+                <dd>{valueOrDash(workspaceRoot)}</dd>
               </div>
               <div className="about-grid-span">
                 <dt>Pivan repo</dt>
@@ -271,6 +273,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
                 </dd>
               </div>
             </dl>
+            <WorkspaceDriftIndicator key={workspaceRoot ?? "no-workspace"} root={workspaceRoot} />
           </section>
         </div>
 

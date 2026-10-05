@@ -20,6 +20,7 @@
   "create_workspace_scaffold": ["app", "target_path", "confirmed"],
   "clone_workspace": ["app", "target_path", "remote", "confirmed"],
   "run_prerequisite_checks": ["app", "workspace_path"],
+  "check_workspace_template_drift": ["workspace_path"],
   "run_github_auth_setup_git": ["confirmed"],
   "run_pi_readiness_check": ["app"],
   "pi_auth_list_providers": ["app"],
