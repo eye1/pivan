@@ -8,6 +8,8 @@ import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
 import type { AboutInfo, RuntimeToolDiagnostic } from "../services/about";
 import { captureStartupDiagnostics } from "../features/onboarding/diagnostics";
+import { checkWorkspaceTemplateDrift } from "../services/workspace";
+import type { WorkspaceTemplateDriftReport } from "../shared/onboarding";
 
 const {
   mockCleanupStalePiRpcChildren,
@@ -37,6 +39,12 @@ vi.mock("../services/about", () => ({
 }));
 
 vi.mock("../services/workspace", () => ({
+  checkWorkspaceTemplateDrift: vi.fn(async (workspaceRoot: string) => ({
+    workspaceRoot,
+    checkedRequiredFileCount: 18,
+    missingRequiredFiles: [],
+    changedRequiredFiles: [],
+  })),
   cleanupStalePiRpcChildren: mockCleanupStalePiRpcChildren,
   getMemorySnapshot: mockGetMemorySnapshot,
   openWorkspacePathInDefaultApp: mockOpenWorkspacePath,
@@ -239,6 +247,36 @@ beforeEach(() => {
 });
 
 describe("AboutDialog", () => {
+  it("keeps template results tied to selected workspace rather than an old About snapshot", async () => {
+    let finishOld!: (report: WorkspaceTemplateDriftReport) => void;
+    const check = vi.mocked(checkWorkspaceTemplateDrift);
+    check.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishOld = resolve;
+        }),
+    );
+    const { store } = renderAboutDialog();
+    await screen.findByText("0.1.0");
+    expect(check).toHaveBeenLastCalledWith("/ws");
+    act(() => store.dispatch(workspaceLoaded({ root: "/next", epics: [], repos: [] })));
+    await waitFor(() => expect(check).toHaveBeenLastCalledWith("/next"));
+    await act(async () =>
+      finishOld({
+        workspaceRoot: "/ws",
+        checkedRequiredFileCount: 18,
+        missingRequiredFiles: ["old-workspace-only.md"],
+        changedRequiredFiles: [],
+      }),
+    );
+    const template = screen.getByLabelText("Workspace template");
+    expect(within(template).getByRole("status")).toHaveTextContent("Up to date");
+    expect(screen.getByText("/next")).toBeInTheDocument();
+    expect(screen.queryByText(/old-workspace-only/)).not.toBeInTheDocument();
+    expect(mockRestartApp).not.toHaveBeenCalled();
+    expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
+  });
+
   it("preserves the connected settings → remount → export → cancel journey", async () => {
     localStorage.clear();
     localStorage.setItem("pivan.unrelated", "keep");
@@ -683,10 +721,10 @@ describe("AboutDialog", () => {
     });
     fireEvent.click(button);
     fireEvent.click(screen.getByRole("button", { name: "Restart Pivan" }));
-    expect(screen.getByRole("status").textContent).toBe("Checking reclaim safety…");
+    expect(screen.getByText("Checking reclaim safety…").closest("[role='status']")).toBeTruthy();
     expect(button.disabled).toBe(true);
     await act(async () => resolve(MEMORY_SNAPSHOT));
-    expect(screen.getByRole("status").textContent).toContain("1 displayed Pi tab");
+    expect(screen.getByText(/1 displayed Pi tab/).closest("[role='status']")).toBeTruthy();
     expect(button.disabled).toBe(false);
     expect(mockRestartApp).not.toHaveBeenCalled();
   });

@@ -342,11 +342,14 @@
         "src/features/preferences/domain/memorySparkline.ts",
         "src/features/preferences/domain/webContentMemoryPressure.ts",
         "src/features/preferences/hooks/useWebContentMemoryReclaim.ts",
+        "src/features/preferences/hooks/useWorkspaceDriftCheck.ts",
         "src/features/preferences/ui/AboutDialog.tsx",
         "src/features/preferences/ui/AppSettingsModal.tsx",
         "src/features/preferences/ui/HarnessDivergenceIndicator.tsx",
         "src/features/preferences/ui/MemoryIndicator.tsx",
-        "src/features/preferences/ui/WebInspectorControl.tsx"
+        "src/features/preferences/ui/WebInspectorControl.tsx",
+        "src/features/preferences/ui/WorkspaceDrift.css",
+        "src/features/preferences/ui/WorkspaceDriftIndicator.tsx"
       ]
     },
     "app": {

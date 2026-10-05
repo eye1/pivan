@@ -14,6 +14,7 @@ import type {
   WorkspaceScaffoldPlan,
   WorkspaceSetupState,
   WorkspaceValidationResult,
+  WorkspaceTemplateDriftReport,
 } from "../shared/onboarding";
 
 import type { MemorySnapshot, StalePiChildCleanupResult } from "../shared/diagnostics";
@@ -82,6 +83,10 @@ export function prepareWorkspaceScaffold(targetPath?: string) {
 
 export function createWorkspaceScaffold(targetPath: string, confirmed: boolean) {
   return invoke<WorkspaceSummary>("create_workspace_scaffold", { targetPath, confirmed });
+}
+
+export function checkWorkspaceTemplateDrift(workspacePath: string) {
+  return invoke<WorkspaceTemplateDriftReport>("check_workspace_template_drift", { workspacePath });
 }
 
 export function runPrerequisiteChecks(workspacePath?: string) {
