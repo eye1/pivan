@@ -19,6 +19,7 @@ if str(ROOT) not in sys.path:
 sys.dont_write_bytecode = True
 
 from scripts.ci_path_classifier import (
+    has_scaffold_changes,
     is_docs_or_release_asset,
     is_frontend_path,
     is_harness_path,
@@ -137,9 +138,8 @@ class LocalCiDecision:
     classification_failed: bool = False
 
     def stages_for(self, tier: str) -> tuple[str, ...]:
-        if tier == "fast":
-            return FAST_STAGES[self.profile]
-        return FINAL_STAGES[self.profile]
+        stages = FAST_STAGES[self.profile] if tier == "fast" else FINAL_STAGES[self.profile]
+        return (("Scaffold ownership",) + stages) if has_scaffold_changes(self.files) else stages
 
     def to_payload(self, tier: str) -> dict[str, object]:
         return {
@@ -152,11 +152,14 @@ class LocalCiDecision:
             "files": list(self.files),
             "release_notes_changed": self.release_notes_changed,
             "classification_failed": self.classification_failed,
+            "scaffold_changed": has_scaffold_changes(self.files),
             "stages": list(self.stages_for(tier)),
         }
 
 
 def _domain_for(path: str) -> str | None:
+    if is_docs_or_release_asset(path):
+        return None
     if is_frontend_path(path):
         return "frontend"
     if is_rust_path(path):
@@ -272,6 +275,7 @@ def print_text(payload: dict[str, object]) -> None:
         print("domains=")
     print(f"release_notes_changed={'true' if payload['release_notes_changed'] else 'false'}")
     print(f"classification_failed={'true' if payload['classification_failed'] else 'false'}")
+    print(f"scaffold_changed={'true' if payload['scaffold_changed'] else 'false'}")
     print(f"reason={payload['reason']}")
     stages = payload["stages"]
     if stages:

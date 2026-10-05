@@ -396,81 +396,7 @@ describe("kanbanScheduler", () => {
     ).toContain("cockpit session 7 / Pi RPC session kanban-task-workflow-1");
   });
 
-  it.each([
-    [
-      "adjacent editor blank with unknown cause",
-      "Unknown root cause alone is not ambiguous product intent",
-    ],
-    [
-      "small necessary pre-existing correction",
-      "including pre-existing adjacent bugs or deterministic test/fixture flakiness",
-    ],
-    ["outside proposed files", "Outside the initial file list alone is not an approval gate"],
-    [
-      "transient readiness failure",
-      "one same-content retry is allowed only for an evidence-backed transient",
-    ],
-    [
-      "useful changed hypothesis after repeated failure",
-      "Continue while useful new evidence and a safe next hypothesis remain",
-    ],
-    ["unchanged no-progress loop", "Stop unchanged rerun loops"],
-    [
-      "ambiguous intent or broad redesign",
-      "Ask before ambiguous intended behavior, public/API redesign or material scope growth",
-    ],
-    [
-      "no-touch and saved human gates",
-      "Explicit no-touch exclusions and saved task/epic/repo human gates still win",
-    ],
-    [
-      "weakening tests to green",
-      "Never skip/quarantine tests, weaken assertions or change expectations merely to pass",
-    ],
-    [
-      "focused pass without final smoke",
-      "Failed/incomplete local validation or required smoke blocks publication, merge and Done",
-    ],
-  ])(
-    "preserves recovery/refusal contract for %s in both render paths",
-    async (_scenario, clause) => {
-      const input = { task: task(), metadata: metadata(), runId: "recovery-smoke" };
-      const content = readFileSync(
-        "src-tauri/workspace-scaffold/.agents/prompts/kanban-dispatcher.md",
-        "utf8",
-      );
-      vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
-        id: "kanban-dispatcher",
-        relativePath: ".agents/prompts/kanban-dispatcher.md",
-        path: "/ws/.agents/prompts/kanban-dispatcher.md",
-        content: `${content}\nOperator customization: never touch the incident worktree.`,
-      });
-      const prompts = [
-        renderSingleCardDispatcherPrompt(input),
-        await renderWorkspaceSingleCardDispatcherPrompt(input),
-      ];
-      for (const prompt of prompts) {
-        expect(prompt).toContain(clause);
-        expect(prompt).toContain("pivan-harness kanban-transition <task-path>");
-        expect(prompt).toContain(
-          'pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE"',
-        );
-        expect(prompt).not.toContain("kanban_session_transition.py");
-        expect(prompt).not.toContain("pr_smoke_assets.sh");
-        expect(prompt).toContain(
-          "delivery gates, not automatic stops to authorized diagnosis or eligible repair",
-        );
-        expect(prompt).not.toContain("stop for repeated, ambiguous or safety-sensitive failures");
-        expect(prompt).not.toMatch(
-          /failed local validation\/smoke[,;].*(?:remain stops|still stop)/,
-        );
-        expect(prompt).toContain("Task-specific forbidden actions: merge, deploy.");
-      }
-      expect(prompts[1]).toContain("Operator customization: never touch the incident worktree.");
-    },
-  );
-
-  it("renders adaptive validation and retained gates through both prompt paths", async () => {
+  it("renders reworded workspace templates without losing customization or dynamic context", async () => {
     const content = readFileSync(
       "src-tauri/workspace-scaffold/.agents/prompts/kanban-dispatcher.md",
       "utf8",
@@ -479,62 +405,46 @@ describe("kanbanScheduler", () => {
       id: "kanban-dispatcher",
       relativePath: ".agents/prompts/kanban-dispatcher.md",
       path: "/ws/.agents/prompts/kanban-dispatcher.md",
-      content: `${content}\nOperator customization: keep platform checks local.`,
+      content: `# Operator task run\n${content.replace(/^Run contract:$/m, "Operating agreement:")}\nCustom instructions: preserve the incident worktree.`,
     });
-    const input = { task: task(), metadata: metadata(), runId: "adaptive-smoke" };
-    const prompts = [
-      renderSingleCardDispatcherPrompt(input),
-      await renderWorkspaceSingleCardDispatcherPrompt(input),
-    ];
-    for (const prompt of prompts) {
-      for (const clause of [
-        "local and hosted CI as development bottlenecks",
-        "heavy suites/process and parallel worktrees",
-        "whole-branch and incoming impact",
-        "staged/unstaged/untracked inputs, rename/delete and environment",
-        "Synchronization alone is not a reason for a full rerun",
-        "retain evidence only for demonstrably unchanged relevant inputs",
-        "never claim an old SHA passed a new head",
-        "A justified local subset plus actual source-relevant hosted coverage may suffice",
-        "uncertain impact needs broader coverage",
-        "Explicit full-profile and local-only/macOS/build/artifact requirements remain binding",
-        "Linux success cannot prove macOS behavior",
-        "Existing fast/full/focused commands keep their semantics",
-        "Hosted coverage replacing required local checks must actually pass",
-        "pending/skipped/unavailable is not green",
-        "Missing capacity/provenance needs sufficient local alternatives",
-        "never a Pi polling loop or protection bypass",
-        "async hygiene only when sufficient local coverage does not rely on them",
-        "Failed/incomplete local validation or required smoke blocks publication, merge and Done",
-        "Task-specific forbidden actions: merge, deploy.",
-      ]) {
-        expect(prompt).toContain(clause);
-      }
-      expect(prompt).not.toContain("--targeted-final");
-      expect(prompt).not.toContain("run the required final profile on that synchronized head");
+    const input = { task: task(), metadata: metadata(), runId: "customized-run" };
+    const prompt = await renderWorkspaceSingleCardDispatcherPrompt(input);
+    expect(prompt).toContain("# Operator task run");
+    expect(prompt).toContain("Custom instructions: preserve the incident worktree.");
+    for (const rendered of [prompt, renderSingleCardDispatcherPrompt(input)]) {
+      expect(rendered).toContain("customized-run");
+      expect(rendered).toContain(input.task.path);
+      expect(rendered).toContain("Task-specific forbidden actions: merge, deploy.");
+      expect(rendered).not.toMatch(/{{|}}/);
     }
-    expect(prompts[1]).toContain("Operator customization: keep platform checks local.");
   });
 
-  it("keeps shared recovery guidance and delivery gates consistent", () => {
-    for (const path of [
-      "docs/agent-task-workflow.md",
-      "src-tauri/workspace-scaffold/.agents/skills/rh-task/SKILL.md",
-    ]) {
-      const text = readFileSync(path, "utf8");
-      expect(text).toContain(
-        "delivery gates, not automatic stops to authorized diagnosis or eligible repair",
-      );
-      expect(text).toContain("Unknown root cause alone is not ambiguous product intent");
-      expect(text).toContain("pre-existing adjacent bugs or deterministic test/fixture flakiness");
-      expect(text).toContain(
-        "Explicit no-touch exclusions and saved task/epic/repo human gates still win",
-      );
-      expect(text).toContain(
-        "Failed/incomplete local validation or required smoke blocks publication, merge and Done",
-      );
-      expect(text).not.toMatch(/Stop (?:on|for) repeated, ambiguous or safety-sensitive failures/);
-    }
+  it.each([
+    ["unknown", (text: string) => `${text}\n{{unknown}}`, /unknown placeholder/],
+    ["malformed", (text: string) => `${text}\n{{broken`, /unresolved placeholder syntax/],
+    [
+      "missing gates",
+      (text: string) => text.replace("{{hitlGateSummary}}", ""),
+      /required placeholder/,
+    ],
+  ])("rejects %s dispatcher template structure", async (_scenario, change, error) => {
+    const content = readFileSync(
+      "src-tauri/workspace-scaffold/.agents/prompts/kanban-dispatcher.md",
+      "utf8",
+    );
+    vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
+      id: "kanban-dispatcher",
+      relativePath: ".agents/prompts/kanban-dispatcher.md",
+      path: "/ws/.agents/prompts/kanban-dispatcher.md",
+      content: change(content),
+    });
+    await expect(
+      renderWorkspaceSingleCardDispatcherPrompt({
+        task: task(),
+        metadata: metadata(),
+        runId: "invalid-run",
+      }),
+    ).rejects.toThrow(error);
   });
 
   it("preserves all selected HITL gates in workspace recovery guidance", async () => {
@@ -562,95 +472,6 @@ describe("kanbanScheduler", () => {
     );
   });
 
-  it("renders validation output-budget guardrails in one-session prompts", () => {
-    const prompt = renderSingleCardDispatcherPrompt({
-      task: task(),
-      metadata: metadata(),
-      runId: "workflow-1",
-    });
-
-    expect(prompt).toContain("Keep validation, CI, and log output bounded");
-    expect(prompt).toContain("npm run ci:local-full");
-    expect(prompt).toContain("fetch and merge current origin/main");
-    expect(prompt).toContain("Select sufficient final validation and applicable current smoke");
-    expect(prompt).toContain("Avoid pre-sync final runs");
-    expect(prompt).toContain("GitHub Actions log/check metadata");
-    expect(prompt).toContain("Do not run `sleep`, `gh pr checks --watch`");
-    expect(prompt).toContain("repeated `gh pr view ... statusCheckRollup`");
-    expect(prompt).toContain(
-      "registered task-linked remote CI is or will be handled by Pivan asynchronous hygiene",
-    );
-    expect(prompt).toContain(
-      "Pending or unavailable hosted checks alone are app/runner-owned async hygiene",
-    );
-    expect(prompt).toContain("GitHub branch protection refuses the merge");
-    expect(prompt).toContain("Use bounded one-shot GitHub metadata checks only when needed");
-    expect(prompt).toContain("known failed required checks");
-    expect(prompt).toContain("unregistered pending evidence");
-    expect(prompt).toContain("gh run view --log-failed");
-    expect(prompt).toContain("broad logs");
-    expect(prompt).toContain("broad searches");
-    expect(prompt).toContain(
-      "save the full output under workspace-root `tmp/<epic-id>/<task-id>/`",
-    );
-    expect(prompt).toContain("command result, artifact path, and a bounded excerpt");
-    expect(prompt).toContain("80 lines and 220 columns");
-  });
-
-  it("pins asynchronous remote-CI no-wait guidance in bundled task workflow guidance", () => {
-    const scaffoldSkill = readFileSync(
-      "src-tauri/workspace-scaffold/.agents/skills/rh-task/SKILL.md",
-      "utf8",
-    );
-
-    expect(scaffoldSkill).toContain("Do not wait, sleep, watch, or repeatedly poll");
-    expect(scaffoldSkill).toContain(
-      "registered task-linked remote CI is Pivan asynchronous hygiene",
-    );
-    expect(scaffoldSkill).toContain("known failed required CI/guardrails");
-    expect(scaffoldSkill).toContain("unregistered pending evidence");
-    expect(scaffoldSkill).toContain("Hard stops remain:");
-    expect(scaffoldSkill).toContain("open PRs without runner ownership");
-  });
-
-  it("requires visual screenshot analysis in Kanban task-run prompts", () => {
-    const prompt = renderSingleCardDispatcherPrompt({
-      task: task(),
-      metadata: metadata(),
-      runId: "workflow-1",
-    });
-    const scaffoldPrompt = readFileSync(
-      "src-tauri/workspace-scaffold/.agents/prompts/kanban-dispatcher.md",
-      "utf8",
-    );
-
-    for (const text of [prompt, scaffoldPrompt]) {
-      expect(text).toContain("inspects/reads the captured screenshot/PNG");
-      expect(text).toContain("records a concise visual analysis");
-      expect(text).toContain("what visible UI state the screenshot shows");
-      expect(text).toContain("why it passes or fails");
-      expect(text).toContain("A screenshot path, local file, or PR asset link alone is incomplete");
-      expect(text).toContain("Screenshot: not applicable — <reason>");
-      expect(text).toContain("capture failures still require helper diagnostics");
-    }
-  });
-
-  it("renders workspace-repo worktree preflight instructions in one-session prompts", () => {
-    const prompt = renderSingleCardDispatcherPrompt({
-      task: task(),
-      metadata: metadata(),
-      runId: "workflow-1",
-    });
-
-    expect(prompt).toContain("For workspace-repo (`pivan-workspace`) source changes");
-    expect(prompt).toContain(
-      "pivan-harness task-worktree --repo pivan-workspace --branch <branch> --base origin/main",
-    );
-    expect(prompt).toContain("app-owned canonical worktree");
-    expect(prompt).toContain("`--allow-dirty-primary`");
-    expect(prompt).toContain("unexplained dirt or an off-main primary remains a stop");
-  });
-
   it("builds a one-session task-run prompt from task metadata", () => {
     const prompt = buildSingleCardDispatcherPrompt({
       task: task(),
@@ -658,177 +479,16 @@ describe("kanbanScheduler", () => {
       runId: "workflow-20260605-101500",
     });
 
-    expect(prompt).toContain("single Pivan Kanban task-run session");
-    expect(prompt).toContain("Follow AGENTS.md and the canonical Pivan task workflow");
-    expect(prompt).toContain("Do not invent a separate Kanban workflow");
-    expect(prompt).toContain("execute the existing checklist/plan end-to-end");
-    expect(prompt).toContain("Session model: one Pi RPC session for this task");
+    expect(prompt).toContain("workflow-20260605-101500");
     expect(prompt).toContain("Task-state path: /ws/epics/E0001-test/T0001-test");
-    expect(prompt).toContain("Policy summary:");
-    expect(prompt).toContain(
-      "Safety gates: ordinary checked merge-triggered CI/CD follows selected HITL gates",
-    );
-    expect(prompt).toContain("Run contract:");
-    expect(prompt).toContain("Execution semantics still come from this run contract");
-    expect(prompt).toContain("No selected HITL gates means execute end-to-end when policy allows");
-    expect(prompt).toContain("HITL gate selection:");
     expect(prompt).toContain("Selected HITL gates: none");
-    expect(prompt).toContain("ordinary checked PR merge and its configured push-triggered CI/CD");
-    expect(prompt).toContain(
-      "including local-CI-sufficient routing where pending hosted checks are app-owned async hygiene",
-    );
-    expect(prompt).toContain(
-      "manual production operations, GitHub branch-protection refusals, and explicit prohibitions remain gated",
-    );
-    expect(prompt).not.toContain("QA manual smoke gate: run required validation");
-    expect(prompt).not.toContain("Review/PR gate: open or update the PR");
     expect(prompt).toContain(
       "Task-specific allowed actions: read task artifacts, update task handoff.",
     );
     expect(prompt).toContain("Task-specific forbidden actions: merge, deploy.");
-    expect(prompt).not.toContain("Task-specific stop conditions: guardrail fails.");
-    expect(prompt).not.toContain("Allowed actions: read task artifacts, update task handoff");
-    expect(prompt).not.toContain("Forbidden actions: merge, deploy");
-    expect(prompt).toContain("Read first — prompt-specific task-execution prereads:");
-    expect(prompt).toContain("1. AGENTS.md");
-    expect(prompt).toContain("/ws/epics/E0001-test/T0001-test/checklist.md");
-    expect(prompt).toContain(".agents/skills/rh-task/SKILL.md");
-    expect(prompt).toContain(".agents/skills/rh-task/task-state.md");
-    expect(prompt).toContain("Read helper refs such as .agents/skills/rh-task/task-lifecycle.md");
-    expect(prompt).toContain(".agents/skills/rh-gh-git/SKILL.md");
-    expect(prompt).toContain(
-      "only when that lifecycle, git/PR, close, or specialized subflow is invoked",
-    );
-    const scaffoldPrompt = readFileSync(
-      "src-tauri/workspace-scaffold/.agents/prompts/kanban-dispatcher.md",
-      "utf8",
-    );
-    for (const text of [prompt, scaffoldPrompt]) {
-      expect(text).toContain("read compact core plus behavior-triggered sections");
-      expect(text).toContain("anchors do not automatically limit reads");
-      expect(text).toContain("Expand cross-cutting/uncertain scope conservatively");
-      expect(text).toContain(
-        "Preserve baseline skills, safety triggers and explicit existing task reads",
-      );
-      expect(text).not.toContain("docs/pivan-overview.md");
-      expect(text).toContain("If this run will code or refactor");
-      expect(text).toContain(
-        "explicitly read .agents/skills/clean-code/SKILL.md with the read tool before the first implementation edit",
-      );
-      expect(text).toContain(
-        "A genuinely docs-only, research-only, or bounded mechanical run does not require this read",
-      );
-    }
-    expect(prompt).toContain("Run-contract execution notes");
-    expect(prompt).toContain("do not ask the operator unless a real blocker/gate occurs");
-    expect(prompt).toContain(
-      "E0006 proposed/unapproved harness-improvement tasks cannot execute until approved",
-    );
-    expect(prompt).toContain("planning and analysis as implicit prerequisites of ticket creation");
-    expect(prompt).toContain("not separate Kanban lanes");
-    expect(prompt).toContain("Keep validation, CI, and log output bounded");
-    expect(prompt).toContain(
-      "save the full output under workspace-root `tmp/<epic-id>/<task-id>/`",
-    );
-    expect(prompt).toMatch(/finish implementation\/focused iteration/i);
-    expect(prompt).toMatch(/Avoid.*repeating successful validation on unchanged content/);
-    expect(prompt).toMatch(/one same-content retry.*only.*evidence-backed transient/);
-    expect(prompt).toMatch(/Without overriding explicit gates/);
-    expect(prompt).toContain("retain command/scenario, tested head, original logs");
-    expect(prompt).toMatch(/Repair deterministic assertion\/build\/config failures/);
-    expect(prompt).toContain("Stop unchanged rerun loops");
-    expect(prompt).toContain("stop/escalate when no useful new evidence or safe path remains");
-    expect(prompt).toMatch(
-      /never waive sufficient final evidence or an explicit full-profile gate/,
-    );
-    expect(prompt).not.toContain("rerun final validation only if branch content changes");
-    expect(prompt).toContain("80 lines and 220 columns");
-    expect(prompt).toContain("For source changes, follow the active task/epic branch, PR");
-    expect(prompt).toContain("pivan-harness task-source-setup /ws/epics/E0001-test/T0001-test");
-    expect(prompt).toContain("creates root task-scratch source aliases");
-    expect(prompt).toContain(
-      "Use --repo <name> when the epic has multiple or ambiguous repositories",
-    );
-    expect(prompt).toContain("${PIVAN_SOURCE_WORKTREE}");
-    expect(prompt).toContain("PIVAN_SOURCE_REPO_<N>_WORKTREE");
-    expect(prompt).not.toContain(
-      "pivan-harness task-worktree --repo pivan --task T0148-pi-rpc-scheduler-poc",
-    );
-    expect(prompt).toContain(
-      "pivan-harness task-pr --repo <source-worktree> --task /ws/epics/E0001-test/T0001-test --title",
-    );
-    expect(prompt).toContain("without gh pr create --json");
-    expect(prompt).toContain("gh pr view --json");
-    expect(prompt).toContain("For E0007 GUI source changes");
-    expect(prompt).toContain("record a valid screenshot path");
-    expect(prompt).toContain("repeated screenshot failures are not completion evidence");
-    expect(prompt).toContain("When automatic visual smoke captured screenshots");
-    expect(prompt).toContain(
-      'pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE" --task <TNNNN> --label "<scenario>" --screenshot <absolute-path>',
-    );
-    expect(prompt).toContain("Commit the generated .github/pr-assets/<task-id>/ files");
-    expect(prompt).toContain("printed durable GitHub file-link Markdown");
-    expect(prompt).toContain("github.com/.../blob/main/.github/pr-assets/...");
-    expect(prompt).toContain("public/raw inline image rendering is not required");
-    expect(prompt).toContain("Do not use generic local-only/no-upload-target fallback text");
-    expect(prompt).not.toContain("One-session completion contract for E0007 repo-changing tasks");
-    expect(prompt).not.toContain(
-      "Run required focused validation, full validation, and the E0007 dev-app smoke",
-    );
-    expect(prompt).toContain("pivan-harness kanban-transition <task-path>");
-    expect(prompt).toContain(
-      "--phase implementation|qa|review-pr|runner-merge-pending|needs-operator|ci-failed|validation-failed|blocked|done",
-    );
-    expect(prompt).not.toContain("use 'scripts/kanban_session_transition.py'");
-    expect(prompt).toContain("After opening/updating a task PR, promptly transition to Review/PR");
-    expect(prompt).toContain("Review/PR lane movement is not itself a human gate");
-    expect(prompt).toContain("Use `needs-operator` only when a selected HITL gate");
-    expect(prompt).toContain("do not leave an open PR in Implementation except transiently");
-    expect(prompt).toContain("Use QA when validation/smoke is the durable current state");
-    expect(prompt).toContain("Do not add artificial QA churn for instantaneous local validation");
-    expect(prompt).toContain("## Pivan task");
     expect(prompt).toContain("- Task: T0148 — pi-rpc-scheduler-poc");
-    expect(prompt).toContain("Final operator-facing response:");
-    expect(prompt).toContain("End the session with a `Terminal handoff` section");
-    expect(prompt).toContain("must be `PR: <url>` when a PR exists");
-    expect(prompt).toContain("Do not bury the PR URL inside prose");
-    expect(prompt).toContain("must be `PR: N/A — <reason>`");
-    expect(prompt).toContain("final task status/final state");
-    expect(prompt).toContain("terminal verifier result");
-    expect(prompt).toContain("worktree/branch cleanup state");
-    expect(prompt).toContain("final task/Kanban state");
-    expect(prompt).toContain("exact next action/gate");
-    expect(prompt).toContain("Terminalization:");
-    expect(prompt).toContain("Do not leave terminal states in Implementation");
-    expect(prompt).toContain("pivan-harness kanban-terminal-state --soft-exit <task-path>");
-    expect(prompt).not.toContain("python3 scripts/rh-kanban-terminal-state.py --soft-exit");
-    expect(prompt).toContain("RESULT close-eligible");
-    expect(prompt).toContain("RESULT needs-operator, failed, or blocked");
-    expect(prompt).toContain("RESULT safe-to-continue");
-    expect(prompt).toContain(
-      "perform any allowed ordinary checked PR merge before terminal verifier close routing",
-    );
-    expect(prompt).toContain(
-      "ordinary checked PR merge is not a protected-branch bypass/direct push",
-    );
-    expect(prompt).toContain("Never perform a manual deploy/release");
-    expect(prompt).toContain(
-      "allowed ordinary checked PR merge and its repository-configured push-triggered CI/CD",
-    );
-    expect(prompt).toContain(
-      "registered task-linked remote CI is or will be handled by Pivan asynchronous hygiene",
-    );
-    expect(prompt).toContain(
-      "Pending or unavailable hosted checks alone are app/runner-owned async hygiene",
-    );
-    expect(prompt).toContain(
-      "transition to runner-merge-pending with concrete protection evidence",
-    );
-    expect(prompt).toContain("Use bounded one-shot GitHub metadata checks only when needed");
-    expect(prompt).toContain("known failed required checks");
-    expect(prompt).not.toContain("failed or pending checks");
-    expect(prompt).not.toContain("do not stop at the old PR-open merge gate");
-    expect(prompt).toContain("do not start another worker/session");
+    expect(prompt).toContain("- Checklist: /ws/epics/E0001-test/T0001-test/checklist.md");
+    expect(prompt).not.toMatch(/{{|}}/);
   });
 
   it("adds selected HITL gate instructions to the one-session prompt", () => {

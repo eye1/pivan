@@ -482,6 +482,13 @@ fi
 
 profile="$(json_value profile)"
 applicable="$(json_value applicable)"
+scaffold_changed="$(json_value scaffold_changed)"
+
+# Even neutral prose additions/deletions must preserve manifest enrollment.
+if [ "$scaffold_changed" = "true" ]; then
+  step "Scaffold ownership"
+  python3 scripts/check_workspace_scaffold_drift.py --check-manifest
+fi
 
 if [ "$applicable" != "true" ]; then
   if [ "$profile" = "exempt" ]; then

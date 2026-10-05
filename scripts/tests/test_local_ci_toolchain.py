@@ -48,7 +48,7 @@ if name == "python3":
         profile = os.environ.get("PROFILE", "rust")
         print(json.dumps(dict(tier=args[args.index("--tier") + 1], profile=profile,
             applicable=profile not in ("none", "exempt"), domains=[profile],
-            release_notes_changed=False, classification_failed=False, reason="fixture",
+            release_notes_changed=False, classification_failed=False, scaffold_changed=False, reason="fixture",
             stages=[], files=["fixture"])))
     elif args[:2] == ["-m", "pytest"]:
         if args[2:] == ["--version"]:

@@ -31,6 +31,7 @@ class CiClassification:
             "node_ci": truth(self.node_ci),
             "rust_ci": truth(self.rust_ci),
             "harness_ci": truth(self.harness_ci),
+            "scaffold_changed": truth(has_scaffold_changes(self.files)),
         }
 
 
@@ -52,6 +53,10 @@ def is_docs_or_release_asset(path: str) -> bool:
         or path.startswith("release-notes/")
         or path.startswith(".github/pr-assets/")
     )
+
+
+def has_scaffold_changes(paths: Iterable[str]) -> bool:
+    return any(path.startswith("src-tauri/workspace-scaffold/") for path in paths)
 
 
 def is_frontend_path(path: str) -> bool:
@@ -112,9 +117,11 @@ def classify_paths(paths: Iterable[str]) -> CiClassification:
             reason=reason,
         )
 
-    frontend = [path for path in files if is_frontend_path(path)]
-    rust = [path for path in files if is_rust_path(path)]
-    harness = [path for path in files if is_harness_path(path)]
+    # Neutral inputs never add domains, including when their prefix is source-owned.
+    source_files = [path for path in files if not is_docs_or_release_asset(path)]
+    frontend = [path for path in source_files if is_frontend_path(path)]
+    rust = [path for path in source_files if is_rust_path(path)]
+    harness = [path for path in source_files if is_harness_path(path)]
     recognized = set(frontend + rust + harness)
     ambiguous = [path for path in files if path not in recognized and not is_docs_or_release_asset(path)]
 

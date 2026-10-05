@@ -43,6 +43,21 @@ def assert_before(steps: dict[str, int], earlier: str, later: str):
     assert steps[earlier] < steps[later], f"{earlier} should run before {later}"
 
 
+def test_scaffold_integrity_enrollment_is_independent_of_heavyweight_domains():
+    text = WORKFLOW.read_text()
+    job = text.split("  scaffold-integrity:", 1)[1].split("  release-note-fragments:", 1)[0]
+    assert "needs: classify-changes" in job
+    assert "needs.classify-changes.outputs.scaffold_changed == 'true'" in job
+    assert "python3 scripts/check_workspace_scaffold_drift.py --check-manifest" in job
+    assert "outputs.rust_ci" not in job
+    classification = text.split("  classify-changes:", 1)[1].split("  scaffold-integrity:", 1)[0]
+    for module in ("test_ci_path_classifier", "test_local_full_ci_applicability", "test_scaffold_ownership"):
+        assert f"scripts.tests.{module}" in classification
+    script = LOCAL_FULL_CI.read_text()
+    integrity = script.index('step "Scaffold ownership"')
+    assert integrity < script.index('if [ "$applicable" != "true" ]')
+
+
 def test_pivan_ci_owns_portable_harness_tests():
     text = WORKFLOW.read_text()
 
