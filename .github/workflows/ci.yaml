@@ -217,7 +217,7 @@ jobs:
       - name: Compatible Git for isolated fixtures
         run: bash scripts/prepare-ci-git.sh "$RUNNER_TEMP/pivan-test-git" "$GITHUB_PATH"
       - name: Portable harness tests
-        run: python3 -m pytest tools/pivan-harness/tests -q
+        run: python3 -m pytest tools/pivan-harness/tests -q -n 8
       - name: Native Web Inspector CLI contracts
         run: python3 -m unittest scripts.tests.test_web_inspector_cli
       - name: Shell syntax

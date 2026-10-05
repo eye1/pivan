@@ -137,6 +137,21 @@ PY
   fi
 }
 
+require_pytest_xdist() {
+  local pytest_help
+  if ! pytest_help="$(python3 -m pytest --help 2>&1)" || ! printf '%s\n' "$pytest_help" | grep -q -- '--numprocesses'; then
+    echo "Missing or unusable pytest-xdist plugin: portable harness tests require pytest -n 8." >&2
+    printf 'Selected Python: %s\n' "$(command -v python3)" >&2
+    if [ -n "$local_ci_python" ]; then
+      printf 'Repair the installer-managed Python/pytest runtime with Install Pivan.pkg: %s\n' "$local_ci_python" >&2
+    else
+      echo "Install the pinned closure from scripts/pivan-python-requirements.txt in this checkout's Python environment." >&2
+    fi
+    echo "Then rerun scripts/local-full-ci.sh; parallel support is never silently disabled." >&2
+    exit 1
+  fi
+}
+
 run_isolated_pivan_root_tests() {
   (
     clear_pivan_session_context
@@ -355,7 +370,7 @@ PY
     echo "PIVAN_LOCAL_CI_STACK_SECONDS must be finite and positive (default 120)." >&2
     return 2
   fi
-  run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q \
+  run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q -n 8 \
     -o "faulthandler_timeout=$stack_seconds"
 
   step "Native Web Inspector CLI contracts"
@@ -505,6 +520,7 @@ case "$profile:$TIER" in
     step "Portable harness prerequisites"
     require_command python3
     require_python_module pytest
+    require_pytest_xdist
     ;;
 esac
 
