@@ -39,6 +39,7 @@ import {
 export type NewPiSessionModeDialogStart = {
   mode: NewPiSessionMode;
   overrides?: PiSessionOverrides;
+  implementationOverrides?: PiSessionOverrides;
   epic?: EpicSummary;
   guidedCreateTaskIntake?: GuidedCreateTaskIntake;
   resumeSession?: PiResumeSessionSummary;
@@ -125,11 +126,17 @@ export function NewPiSessionModeDialog({
   const [filterablePickerOpen, setFilterablePickerOpen] = useState(false);
   const createTaskIdeaRef = useRef<HTMLTextAreaElement>(null);
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
+  const implementationOverridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
+  const [planningPickerOpen, setPlanningPickerOpen] = useState(false);
+  const [implementationPickerOpen, setImplementationPickerOpen] = useState(false);
   const handleFilterablePickerOpenChange = useCallback((open: boolean) => {
     setFilterablePickerOpen(open);
   }, []);
 
-  useModalEscapeClose(onCancel, !filterablePickerOpen && !starting);
+  useModalEscapeClose(
+    onCancel,
+    !filterablePickerOpen && !planningPickerOpen && !implementationPickerOpen && !starting,
+  );
 
   useEffect(
     () => () => {
@@ -329,6 +336,10 @@ export function NewPiSessionModeDialog({
       await onStart({
         mode,
         overrides: overridesRef.current?.buildOverrides(),
+        implementationOverrides:
+          mode === "create-task" && autostartImplementation
+            ? implementationOverridesRef.current?.buildOverrides()
+            : undefined,
         epic: mode === "epic-assistant" ? (selectedEpic ?? undefined) : undefined,
         guidedCreateTaskIntake: mode === "create-task" ? createTaskIntake : undefined,
         resumeSession: mode === "resume" ? (selectedResumeSession ?? undefined) : undefined,
@@ -453,6 +464,7 @@ export function NewPiSessionModeDialog({
               ref={overridesRef}
               disabled={starting}
               legend="Optional AI session overrides"
+              onPickerOpenChange={setPlanningPickerOpen}
               modelPickerTitle="Choose session model"
               thinkingPickerTitle="Choose session thinking"
               className="manual-pi-session-overrides compact"
@@ -466,7 +478,12 @@ export function NewPiSessionModeDialog({
             <PiSessionOverridesFieldset
               ref={overridesRef}
               disabled={starting}
-              legend="Optional AI session overrides"
+              legend={
+                mode === "create-task"
+                  ? "Planning session overrides"
+                  : "Optional AI session overrides"
+              }
+              onPickerOpenChange={setPlanningPickerOpen}
               modelPickerTitle={
                 mode === "create-task" ? "Choose Create task model" : "Choose session model"
               }
@@ -482,6 +499,18 @@ export function NewPiSessionModeDialog({
             </p>
           </>
         )}
+
+        {mode === "create-task" ? (
+          <PiSessionOverridesFieldset
+            ref={implementationOverridesRef}
+            disabled={starting || !workspace || !autostartImplementation}
+            legend="Implementation autostart overrides"
+            modelPickerTitle="Choose implementation model"
+            thinkingPickerTitle="Choose implementation thinking"
+            onPickerOpenChange={setImplementationPickerOpen}
+            className="manual-pi-session-overrides"
+          />
+        ) : null}
 
         {epicRequiredError ? (
           <p className="modal-error" role="alert">

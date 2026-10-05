@@ -238,6 +238,8 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         );
         if (ready.status !== "claimed")
           throw new Error(ready.message ?? "Readiness changed before launch.");
+        // Only the live native origin supplies guided preferences, rechecked under exclusion.
+        sessionOverrides = ready.implementationOverrides;
       }
       const automaticOrigin = taskStartClaim ?? successorRequestId;
       if (automaticOrigin) {

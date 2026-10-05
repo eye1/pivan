@@ -57,6 +57,7 @@ pub(crate) struct Channel {
     acknowledged_sequence: u64,
     invalidated: bool,
     ready_consent: Option<bool>,
+    implementation_overrides: Option<ready::ImplementationOverrides>,
 }
 
 fn now() -> u64 {
@@ -162,6 +163,7 @@ impl Channel {
                     acknowledged_sequence,
                     invalidated: false,
                     ready_consent: None,
+                    implementation_overrides: None,
                 }));
             }
         }
@@ -212,6 +214,7 @@ impl Channel {
             acknowledged_sequence: 0,
             invalidated: false,
             ready_consent: None,
+            implementation_overrides: None,
         }))
     }
 

@@ -1,10 +1,25 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 
 export type ReadyRequest = { eventId: string; taskPath: string; workspaceRoot: string };
-export type ReadyOutcome = { status: string; taskPath?: string; message?: string };
+export type ReadyOutcome = {
+  status: string;
+  taskPath?: string;
+  message?: string;
+  implementationOverrides?: PiSessionOverrides;
+};
 
-export function configureTaskAutostart(sessionId: string, enabled: boolean) {
-  return invoke<ReadyOutcome>("pi_rpc_task_ready", { sessionId, operation: "configure", enabled });
+export function configureTaskAutostart(
+  sessionId: string,
+  enabled: boolean,
+  implementationOverrides?: PiSessionOverrides | null,
+) {
+  return invoke<ReadyOutcome>("pi_rpc_task_ready", {
+    sessionId,
+    operation: "configure",
+    enabled,
+    ...(enabled && implementationOverrides ? { implementationOverrides } : {}),
+  });
 }
 
 export function pendingTaskReady(sessionId: string) {

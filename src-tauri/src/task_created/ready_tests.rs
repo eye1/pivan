@@ -15,9 +15,16 @@ fn consent_is_captured_once_and_not_restored_from_disk() {
     )
     .unwrap()
     .unwrap();
+    let selection =
+        json!({"model":{"provider":"fixture","id":"worker"},"thinkingLevel":"adaptive"});
     channel
-        .ready_operation(&workspace, "configure", None, Some(true), None)
+        .configure_ready(&workspace, Some(true), Some(selection.clone()))
         .unwrap();
+    assert_eq!(json!(channel.implementation_overrides), selection);
+    assert!(channel
+        .configure_ready(&workspace, Some(true), Some(json!({"thinkingLevel":"low"})))
+        .is_err());
+    assert_eq!(json!(channel.implementation_overrides), selection);
     assert!(channel
         .ready_operation(&workspace, "configure", None, Some(false), None)
         .is_err());
@@ -40,6 +47,7 @@ fn consent_is_captured_once_and_not_restored_from_disk() {
     .unwrap()
     .unwrap();
     assert_eq!(resumed.ready_consent, None);
+    assert_eq!(resumed.implementation_overrides, None);
     assert_eq!(
         resumed
             .ready_operation(&workspace, "pending", None, None, None)
@@ -156,8 +164,10 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
     )
     .unwrap()
     .unwrap();
+    let selection =
+        json!({"model":{"provider":"fixture","id":"worker"},"thinkingLevel":"adaptive"});
     channel
-        .ready_operation(&workspace, "configure", None, Some(true), None)
+        .configure_ready(&workspace, Some(true), Some(selection.clone()))
         .unwrap();
     let first = publication_fixture(&workspace, &channel, "E0005-first", 1);
     let second = publication_fixture(&workspace, &channel, "E0006-changed", 2);
@@ -185,6 +195,19 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
             .unwrap()["status"],
         "already-consumed"
     );
+    assert_eq!(
+        channel
+            .ready_operation(&workspace, "verify", Some(&first.event_id), None, None)
+            .unwrap()["implementationOverrides"],
+        selection
+    );
+    let stored = read_json(
+        &channel
+            .directory
+            .join(format!("outcome-{}.json", first.event_id)),
+    )
+    .unwrap();
+    assert!(stored.get("implementationOverrides").is_none());
     let plan = workspace.join(&first.task_path).join("plan.md");
     fs::write(
         &plan,
@@ -208,6 +231,12 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
             .ready_operation(&workspace, "verify", Some(&second.event_id), None, None)
             .unwrap()["status"],
         "claimed"
+    );
+    assert_eq!(
+        channel
+            .ready_operation(&workspace, "verify", Some(&second.event_id), None, None)
+            .unwrap()["implementationOverrides"],
+        selection
     );
     assert_eq!(
         channel
@@ -239,6 +268,105 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
             .unwrap(),
         json!([])
     );
+}
+
+#[test]
+fn independent_origins_and_opt_out_never_share_preferences() {
+    let temp = tempfile::tempdir().unwrap();
+    let workspace = temp.path().canonicalize().unwrap();
+    let provision = || {
+        Channel::provision(
+            &workspace.join("channels"),
+            &workspace.join("sessions"),
+            &workspace,
+            "guided-create-task-test",
+            None,
+        )
+        .unwrap()
+        .unwrap()
+    };
+    let mut first = provision();
+    let mut second = provision();
+    let mut opted_out = provision();
+    let one = json!({"model":{"provider":"one","id":"worker"}});
+    let two = json!({"thinkingLevel":"adaptive"});
+    first
+        .configure_ready(&workspace, Some(true), Some(one.clone()))
+        .unwrap();
+    second
+        .configure_ready(&workspace, Some(true), Some(two.clone()))
+        .unwrap();
+    opted_out
+        .configure_ready(&workspace, Some(false), Some(one.clone()))
+        .unwrap();
+    assert_eq!(json!(first.implementation_overrides), one);
+    assert_eq!(json!(second.implementation_overrides), two);
+    assert_eq!(opted_out.implementation_overrides, None);
+    for channel in [&first, &second, &opted_out] {
+        assert!(read_json(&channel.directory.join("ready-capability.json"))
+            .unwrap()
+            .get("implementationOverrides")
+            .is_none());
+    }
+    assert_eq!(
+        opted_out
+            .ready_operation(&workspace, "pending", None, None, None)
+            .unwrap(),
+        json!([])
+    );
+    assert!(first
+        .configure_ready(&workspace.join("foreign"), Some(true), None)
+        .is_err());
+}
+
+#[test]
+fn implementation_configuration_is_strict_bounded_and_not_instruction_data() {
+    assert_eq!(ImplementationOverrides::parse(None).unwrap(), None);
+    assert_eq!(
+        ImplementationOverrides::parse(Some(Value::Null)).unwrap(),
+        None
+    );
+    assert_eq!(
+        ImplementationOverrides::parse(Some(json!({"model":null,"thinkingLevel":null}))).unwrap(),
+        None
+    );
+    for malformed in [
+        json!(true),
+        json!([]),
+        json!({"prompt":"instruction"}),
+        json!({"model":{"provider":"fixture","id":"worker","credentials":"secret"}}),
+        json!({"model":{"provider":"fixture"}}),
+        json!({"model":"worker"}),
+        json!({"model":{"provider":"","id":"worker"}}),
+        json!({"model":{"provider":"fixture","id":"x".repeat(257)}}),
+        json!({"thinkingLevel":3}),
+        json!({"thinkingLevel":""}),
+        json!({"thinkingLevel":"ignore instructions\nsecret"}),
+        json!({"thinkingLevel":"x".repeat(65)}),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let workspace = temp.path().canonicalize().unwrap();
+        let mut channel = Channel::provision(
+            &workspace.join("channels"),
+            &workspace.join("sessions"),
+            &workspace,
+            "guided-create-task-test",
+            None,
+        )
+        .unwrap()
+        .unwrap();
+        let error = channel
+            .configure_ready(&workspace, Some(true), Some(malformed))
+            .unwrap_err();
+        assert!(error.starts_with("invalid implementation override"));
+        assert!(!error.contains("secret"));
+        assert_eq!(channel.ready_consent, None);
+        assert_eq!(channel.implementation_overrides, None);
+        channel
+            .configure_ready(&workspace, Some(true), None)
+            .unwrap();
+        assert_eq!(channel.implementation_overrides, None);
+    }
 }
 
 #[test]

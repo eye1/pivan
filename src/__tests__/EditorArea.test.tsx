@@ -1274,9 +1274,7 @@ describe("EditorArea component", () => {
     expect(
       categoryHelp!.compareDocumentPosition(roughIdeaInput) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(
-      within(dialog).getByRole("group", { name: "Optional AI session overrides" }),
-    ).toBeTruthy();
+    expect(within(dialog).getByRole("group", { name: "Planning session overrides" })).toBeTruthy();
 
     fireEvent.click(taskTypeInput);
     const taskTypeList = await screen.findByRole("listbox", { name: "Task type options" });

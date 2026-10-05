@@ -53,7 +53,7 @@ export type KanbanRunCapabilities = {
       eventId: string,
       operation: "verify" | "finish",
       outcome?: string,
-    ): Promise<AdmissionResult>;
+    ): Promise<AdmissionResult & { implementationOverrides?: KanbanStartSessionOverrides }>;
     successor(
       id: string,
       operation: "verify" | "begin" | "finish",

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { captureSelfScreenshot } from "../lib/captureSelfScreenshot";
@@ -342,10 +342,12 @@ export function useDevBridge() {
   const diffRecordIds = useAppSelector((state) => state.diffRecords.order);
   const diffSessionIndex = useAppSelector((state) => state.diffRecords.bySessionId);
 
-  useEffect(() => {
-    let cancelled = false;
-    let unlisten: (() => void) | null = null;
+  const commandHandler = useRef<
+    ((command: DevBridgeCommand) => Promise<DevBridgeResult | null>) | null
+  >(null);
 
+  // Keep committed snapshot reads current without leaving a native-listener gap on each fact update.
+  useLayoutEffect(() => {
     const handleCommand = async (command: DevBridgeCommand): Promise<DevBridgeResult | null> => {
       switch (command.type) {
         case "dispatch": {
@@ -695,8 +697,27 @@ export function useDevBridge() {
       }
     };
 
+    commandHandler.current = handleCommand;
+  }, [
+    activeTabId,
+    cockpitSessionRecords,
+    cockpitVisible,
+    diffRecordIds,
+    diffSessionIndex,
+    dispatch,
+    harnessSessionActivity,
+    openTabs,
+    piRpcSessions,
+    registeredCockpitSessionIds,
+    selectedDiffPath,
+  ]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
     void onDevBridgeCommand((command) => {
-      if (cancelled) return;
+      const handleCommand = commandHandler.current;
+      if (cancelled || !handleCommand) return;
       void handleCommand(command)
         .then((result) => {
           if (result === null) return;
@@ -712,22 +733,9 @@ export function useDevBridge() {
       if (cancelled) fn();
       else unlisten = fn;
     });
-
     return () => {
       cancelled = true;
       unlisten?.();
     };
-  }, [
-    activeTabId,
-    cockpitSessionRecords,
-    cockpitVisible,
-    diffRecordIds,
-    diffSessionIndex,
-    dispatch,
-    harnessSessionActivity,
-    openTabs,
-    piRpcSessions,
-    registeredCockpitSessionIds,
-    selectedDiffPath,
-  ]);
+  }, []);
 }

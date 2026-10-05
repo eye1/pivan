@@ -834,6 +834,7 @@ pub(crate) async fn pi_rpc_task_ready(
     event_id: Option<String>,
     enabled: Option<bool>,
     outcome: Option<String>,
+    implementation_overrides: Option<serde_json::Value>,
     state: State<'_, RpcGlobalState>,
 ) -> Result<serde_json::Value, String> {
     let sessions = state.0.clone();
@@ -847,13 +848,18 @@ pub(crate) async fn pi_rpc_task_ready(
             .task_created_channel
             .clone()
             .ok_or("task-ready capability unavailable")?;
-        let result = channel.lock().map_err(|e| e.to_string())?.ready_operation(
-            &workspace,
-            &operation,
-            event_id.as_deref(),
-            enabled,
-            outcome.as_deref(),
-        );
+        let mut channel = channel.lock().map_err(|e| e.to_string())?;
+        let result = if operation == "configure" {
+            channel.configure_ready(&workspace, enabled, implementation_overrides)
+        } else {
+            channel.ready_operation(
+                &workspace,
+                &operation,
+                event_id.as_deref(),
+                enabled,
+                outcome.as_deref(),
+            )
+        };
         result
     })
     .await
