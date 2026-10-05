@@ -3,9 +3,81 @@ import {
   deriveLargestExactFileReads,
   deriveLargestExactToolResults,
   deriveLongestLastingToolCalls,
+  sortContextLoadsByReadSize,
 } from "../features/cockpit/domain/cockpitGeneral";
 import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
+import { deriveAiSessionContext } from "../shared/aiSessionContext";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+
+describe("sortContextLoadsByReadSize", () => {
+  const read = (path: string, bytes: number | null, ts: number): PiRpcActivityEntry => ({
+    type: "tool-result",
+    toolUseId: `read-${ts}`,
+    toolName: "read",
+    filePath: path,
+    content: "",
+    isError: false,
+    ...(bytes === null ? {} : { readSize: { lines: 1, chars: bytes, bytes, label: `${bytes} B` } }),
+    ts,
+  });
+  it("preserves categories, stable ties, zero, partial/unavailable sizes without mutation or a cap", () => {
+    const skill = "/ws/.agents/skills/repeated/SKILL.md";
+    const command = "/ws/.agents/commands/single.md";
+    const context = deriveAiSessionContext([
+      read(skill, 700, 1),
+      read(skill, 700, 2),
+      read(command, 1200, 3),
+      ...Array.from({ length: 10 }, (_, i) =>
+        read(`/ws/epics/E0005-pivan/T${2000 + i}-fixture/plan.md`, 100, i + 4),
+      ),
+      read("/ws/AGENTS.md", 0, 14),
+      read("/ws/.agents/commands/unknown.md", null, 15),
+      read(command, null, 16),
+      read("/ws/.agents/skills/unknown/SKILL.md", null, 17),
+    ]);
+    const original = structuredClone(context);
+    context.contextLoads.forEach((row) => {
+      Object.freeze(row.size);
+      Object.freeze(row);
+    });
+    Object.freeze(context.contextLoads);
+    const sorted = sortContextLoadsByReadSize(context.contextLoads);
+    expect(sorted).toHaveLength(15);
+    expect(sorted.slice(0, 2).map((row) => [row.path, row.size.bytes])).toEqual([
+      [skill, 1400],
+      [command, 1200],
+    ]);
+    expect(sorted[1].size.label).toBe("1.2 KB · 1 size unavailable");
+    expect(sorted.slice(2, 12)).toEqual(
+      original.contextLoads.filter((row) => row.kind === "pivan file"),
+    );
+    expect(sorted.slice(12).map((row) => row.size.label)).toEqual([
+      "0 B",
+      "size unavailable",
+      "size unavailable",
+    ]);
+    expect(sorted.slice(-2)).toEqual(
+      original.contextLoads.filter((row) => row.size.availableReads === 0),
+    );
+    expect(new Set(sorted)).toEqual(new Set(context.contextLoads));
+    expect(context).toEqual(original);
+  });
+  it("sorts numeric bytes rather than rounded labels and handles empty/single input", () => {
+    expect(sortContextLoadsByReadSize([])).toEqual([]);
+    const context = deriveAiSessionContext([
+      read("/ws/.agents/commands/larger.md", 1401, 1),
+      read("/ws/.agents/commands/smaller.md", 1400, 2),
+    ]);
+    expect(context.contextLoads.map((row) => row.size.label)).toEqual(["1.4 KB", "1.4 KB"]);
+    expect(sortContextLoadsByReadSize(context.contextLoads).map((row) => row.name)).toEqual([
+      "larger",
+      "smaller",
+    ]);
+    const single = context.contextLoads.slice(0, 1);
+    expect(sortContextLoadsByReadSize(single)).toEqual(single);
+    expect(sortContextLoadsByReadSize(single)).not.toBe(single);
+  });
+});
 
 describe("deriveLongestLastingToolCalls", () => {
   it("ranks completed successful, failed, and read-equivalent calls by reliable duration", () => {

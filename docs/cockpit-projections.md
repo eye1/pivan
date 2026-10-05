@@ -42,12 +42,15 @@ failure except Tech Spec, whose failed read clears its content. Empty content is
 readable, distinct from missing content. No read operation has a file-write or
 navigation capability.
 
-Separate per-session load/refresh generations preserve the existing contract.
-Late loads check task identity; late refreshes check all captured artifact paths.
-Absent sessions cannot receive publication. A later refresh notification advances its
-generation even if it touches no current path, as before. These are frontend
-publication checks, not cancellation of already-running native reads. This task does
-not claim a new unified load/refresh transaction or an ABA-proof session identity.
+Load and refresh share per-session, per-artifact publication tokens. A newer read
+supersedes older results only for its touched artifacts; unrelated notifications and
+disjoint reads do not discard useful work. Accepted results merge into the latest
+cache, never a captured pre-read snapshot. Late completions reject changed task,
+RPC mapping or registration, and refreshes also reject changed artifact paths.
+Absent sessions cannot receive publication. These are frontend publication checks,
+not native IO cancellation or an ABA-proof session identity. Watcher notifications
+refresh loaded path-matched artifacts in all registered sessions, plus the existing
+live-session fallback, without changing selection, tabs or cockpit visibility.
 
 Activation resolves explicit numeric provenance or the sole registered live session
 for watcher-only evidence. Conflicting watcher Kanban context is ignored; explicit
@@ -66,6 +69,12 @@ select another record. Only Latest follows the live stream. Redux `uiPrefs` keep
 single pin; hooks do not mirror it. User commands retain their existing UI intent and
 transport/error behavior, including compact hydration's existing no-reference no-op.
 Session dock mounting remains stable across Cockpit tab switches.
+
+General's context-read list sorts by aggregate numeric bytes: available sizes first,
+with recency retained for ties and wholly unavailable sizes. A single tool-result
+presentation builder supplies full/compact size and duration rows; correlation order,
+metric-specific name precedence, thresholds, measurements, compact identities and
+bounded preview/detail policies remain independent and unchanged.
 
 ## Protected evidence boundaries
 

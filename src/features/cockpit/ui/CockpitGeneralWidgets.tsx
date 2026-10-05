@@ -8,6 +8,7 @@ import {
   deriveLargestExactFileReads,
   deriveLargestExactToolResults,
   deriveLongestLastingToolCalls,
+  sortContextLoadsByReadSize,
   type LargestFileReadRow,
 } from "../domain/cockpitGeneral";
 import { CockpitGeneralSessionStatusRow } from "./CockpitGeneralSessionStatusRow";
@@ -48,7 +49,7 @@ export function CockpitGeneralWidgets({
   const largestToolResults = deriveLargestExactToolResults(piRpcActivityLog, 10);
   const failedToolCalls = aiSessionContext.failedToolCalls;
   const sessionElapsed = deriveSessionElapsed(piRpcActivityLog);
-  const contextLoads = aiSessionContext.contextLoads;
+  const contextLoads = sortContextLoadsByReadSize(aiSessionContext.contextLoads);
   const contextLoadTotalSize = aiSessionContext.contextLoadTotalSize;
   const longestToolCallsShownLabel = formatLongestToolCallsShownLabel(
     longestToolCalls.rows.length,

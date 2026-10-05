@@ -311,16 +311,16 @@ Rust emits `file-changed`, `directory-changed`, and `git-metadata-changed` event
 
 Current frontend routes include:
 
-| Event/match                                                                                                           | Data action                                                                                    |
-| --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Workspace file change eligible for native Pi git sync                                                                 | mark pending git sync path and schedule harness cleanup                                        |
-| `.git` metadata while diff surface is live                                                                            | debounced `loadAllGitStatus({ background: true })` and selected diff reload                    |
-| Open clean tab's file changed                                                                                         | refresh tab content from disk                                                                  |
-| Task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`, optional `tech-spec.md`, `kanban.json`) changed | refresh workspace summary / loaded live or path-matched guided Create cockpit artifact content |
-| Selected-workspace file changed while diff surface is live                                                            | debounced git status and selected diff reload                                                  |
-| External canonical repository/worktree `.git` metadata changed while diff surface is live                             | debounced git status and selected diff reload                                                  |
-| Directory changed under expanded project tree                                                                         | reload the affected directory                                                                  |
-| `.lock` changed for live registered Pi RPC session                                                                    | remember/activate the task for that live session unless explicit Kanban context conflicts      |
+| Event/match                                                                                                           | Data action                                                                                 |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Workspace file change eligible for native Pi git sync                                                                 | mark pending git sync path and schedule harness cleanup                                     |
+| `.git` metadata while diff surface is live                                                                            | debounced `loadAllGitStatus({ background: true })` and selected diff reload                 |
+| Open clean tab's file changed                                                                                         | refresh tab content from disk                                                               |
+| Task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`, optional `tech-spec.md`, `kanban.json`) changed | refresh workspace summary / loaded live or path-matched registered cockpit artifact content |
+| Selected-workspace file changed while diff surface is live                                                            | debounced git status and selected diff reload                                               |
+| External canonical repository/worktree `.git` metadata changed while diff surface is live                             | debounced git status and selected diff reload                                               |
+| Directory changed under expanded project tree                                                                         | reload the affected directory                                                               |
+| `.lock` changed for live registered Pi RPC session                                                                    | remember/activate the task for that live session unless explicit Kanban context conflicts   |
 
 A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent. Canonical repository/worktree source-file churn is intentionally not a watcher route; those roots are kept fresh through non-recursive listing observation, narrow `.git` metadata events, and explicit Git/Diff refresh paths.
 
@@ -334,7 +334,7 @@ late Git completion and new receipt follow-up effects without cancelling native 
 
 `usePiRpcEvents.ts` subscribes to typed Pi RPC events through service wrappers. It writes Pi runtime facts, harness session activity, diff records, cockpit content, and git-sync outcomes. It may notify users about git-sync issues. It must not open/close/activate tabs or cockpit; Pi session row clicks and cockpit controls are user gestures.
 
-Successful Pi `edit`/`write` completion rereads matching task artifacts through the numeric originating cockpit session, including optional `tech-spec.md`, while watcher-only writes use the bounded live/path-matched guided Create fallback. Both routes write session facts only and retain stale-read rejection; neither may change live-session or other UI intent.
+Successful Pi `edit`/`write` completion rereads matching task artifacts through the numeric originating cockpit session, including optional `tech-spec.md`, while watcher-only writes use bounded loaded-path matching for all registered sessions and the live-session fallback. Both routes write session facts only and retain stale-read rejection; neither may change live-session or other UI intent.
 
 Cockpit task assignment is also session fact, not UI intent. `sessionsSlice.byId[sessionId].taskPath` is the current rendered assignment for that cockpit session; explicit Kanban session context is a launch-time fallback and scheduler metadata source, not a permanent override after the same session emits explicit task-switch evidence. Initial artifact loads and later artifact refreshes must both reject stale reads when a newer assignment has replaced the task.
 
