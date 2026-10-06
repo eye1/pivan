@@ -81,6 +81,14 @@ original text and performs no IO; only explicit activation opens/reuses a transi
 tab keyed by owner workspace and admitted canonical path. The tab has no Monaco
 buffer, autosave, ordinary-file refresh, Sources watcher, or system-open fallback.
 
+Bash inputs recognize complete simple ordinary operands ending in `.log`, including
+quoted paths, proven originating-call PIVAN values, straight-line aliases and cwd.
+Command names, attached options, assignments, embedded programs, directories and
+diagnostic file:line references are not ordinary operands. Redirect/tee destinations
+and printed output keep their existing non-`.log` simple-file recognition. Unknown
+or invalidated origin facts remain inert; recognition never consults current shell
+state or probes files, and incomplete streaming operands wait for a terminator.
+
 `workspace_ops/log_tail.rs` authorizes each read against the current selected
 workspace, concrete catalog Git checkouts, registered app-owned worktrees and
 concrete platform temporary roots. It opens a regular file through no-follow,

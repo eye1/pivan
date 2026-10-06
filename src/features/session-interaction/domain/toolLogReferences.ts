@@ -60,6 +60,9 @@ function words(text: string): Word[] {
   }
   return result;
 }
+function isOperand(word: Word | undefined): word is Word {
+  return !!word && !word.operator;
+}
 function normalize(path: string): string | undefined {
   if (!path.startsWith("/") || Array.from(path).some((char) => char.charCodeAt(0) < 32))
     return undefined;
@@ -116,6 +119,18 @@ function isSimpleFilePath(path: string): boolean {
   const basename = path.slice(path.lastIndexOf("/") + 1);
   const dot = basename.lastIndexOf(".");
   return dot > 0 && dot < basename.length - 1;
+}
+function isOrdinaryLogOperand(raw: string, values: Record<string, string>): boolean {
+  // Classify whole operands, never substrings inside options, assignments or programs.
+  // Unknown expansion can retain an unresolved span only with a visible .log suffix;
+  // proven aliases such as "$LOG" are classified by their expanded value instead.
+  const path = expand(raw, values) ?? raw.replace(/^["']|["']$/g, "");
+  return (
+    path.endsWith(".log") &&
+    isSimpleFilePath(path) &&
+    !/^(?:-|[A-Za-z_][A-Za-z0-9_]*=|[A-Za-z][A-Za-z0-9+.-]*:|\/\/)/.test(path) &&
+    !/[<>;|&`*?[\]()]/.test(path)
+  );
 }
 function resolve(raw: string, values: Record<string, string>, cwd?: string): string | undefined {
   const path = expand(raw, values);
@@ -217,8 +232,13 @@ export function toolLogReferences(
     const word = tokens[i];
     if (/^(?:\d*>>?|&>>?)$/.test(word.raw)) {
       const next = tokens[i + 1];
-      if (next && !next.operator) add(next);
+      if (isOperand(next)) add(next);
       i += next?.raw === "&" ? 2 : 1;
+      continue;
+    }
+    if (/^\d*<$/.test(word.raw)) {
+      // An input-redirection target is not an ordinary command operand.
+      if (isOperand(tokens[i + 1])) i++;
       continue;
     }
     if (word.operator) {
@@ -258,7 +278,7 @@ export function toolLogReferences(
       tee = word.raw === "tee";
       continue;
     }
-    if (tee && !word.raw.startsWith("-")) add(word);
+    if ((tee && !word.raw.startsWith("-")) || isOrdinaryLogOperand(word.raw, values)) add(word);
   }
   return result;
 }

@@ -96,7 +96,6 @@ describe("tool log references", () => {
     expect(rebuilt + text.slice(offset)).toBe(text);
   });
   it.each([
-    "echo /tmp/no.log",
     "command < /tmp/no.log",
     "command 2>&1",
     "command # > /tmp/no.log",
@@ -109,8 +108,103 @@ describe("tool log references", () => {
     'f() { LOG=/tmp/no.log; }; f; command > "$LOG"',
     'IFS=:; command > "$PIVAN_TASK_SCRATCH/out.log"',
     "cd /tmp | command > relative.log",
-  ])("does not link non-destinations: %s", (text) => {
+  ])("does not link excluded shell expressions: %s", (text) => {
     expect(toolLogReferences(text, "input", origin)).toEqual([]);
+  });
+  it.each([
+    ["tail -n 65 /tmp/remaining-validation.log", ["/tmp/remaining-validation.log"]],
+    [
+      'rg --max-columns 180 passed "$PIVAN_TASK_SCRATCH/run.log"',
+      ["/workspace/tmp/E0005/T1185/run.log"],
+    ],
+    [
+      "tail ./validation.log validation.log",
+      ["/workspace/repo/validation.log", "/workspace/repo/validation.log"],
+    ],
+    ['tail "/tmp/a directory/日本語.log"', ["/tmp/a directory/日本語.log"]],
+    ["tail /tmp/a\\ directory/run.log", ["/tmp/a directory/run.log"]],
+    [
+      'LOG="${PIVAN_TASK_SCRATCH}/validation.log"; tail "$LOG"',
+      ["/workspace/tmp/E0005/T1185/validation.log"],
+    ],
+    [
+      'cd "$PIVAN_SOURCE_WORKTREE" && tail ./validation.log',
+      ["/worktrees/pivan/task/validation.log"],
+    ],
+    ['tail "${PIVAN_SOURCE_REPO_1_WORKTREE}/run.log"', ["/worktrees/one/task/run.log"]],
+    [
+      "tail /tmp/run.log > /tmp/output.txt 2>> /tmp/errors.jsonl",
+      ["/tmp/run.log", "/tmp/output.txt", "/tmp/errors.jsonl"],
+    ],
+    ["command | tee /tmp/run.log /tmp/output.txt", ["/tmp/run.log", "/tmp/output.txt"]],
+    ["echo /tmp/run.log", ["/tmp/run.log"]],
+  ])("resolves complete ordinary .log operands without changing text: %s", (text, targets) => {
+    const refs = toolLogReferences(text, "input", origin);
+    expect(refs.map((ref) => ref.target)).toEqual(targets);
+    let end = 0;
+    for (const ref of refs) {
+      expect(ref.start).toBeGreaterThanOrEqual(end);
+      expect(text.slice(ref.start, ref.end)).not.toBe("");
+      end = ref.end;
+    }
+    expect(refs.map((ref) => ref.start)).toEqual([...new Set(refs.map((ref) => ref.start))]);
+  });
+  it.each([
+    "tail /tmp/run.txt /tmp/run.py /tmp/run.jsonl /tmp/run.log.gz",
+    "tail /tmp/folder.log/ /tmp/.log /tmp/run.log:265:8",
+    '/tmp/command.log --output=/tmp/run.log "--file=/tmp/run.log"',
+    "LOG=/tmp/run.log command OTHER=/tmp/other.log",
+    "tail https://example.com/run.log file:/tmp/run.log //host/run.log",
+    "tail /tmp/*.log /tmp/a?.log",
+    "rg '.* /tmp/run.log' /tmp/run.txt",
+    "python -c 'print(\"/tmp/run.log\")'",
+    "python -c 'x > /tmp/run.log'",
+    "command # tail /tmp/run.log",
+    'tail "/tmp/run.log":265',
+  ])("does not enroll non-log, non-operand or embedded-program text: %s", (text) => {
+    expect(toolLogReferences(text, "input", origin)).toEqual([]);
+  });
+  it("keeps unproven ordinary operands inert and freezes alias/context proof", () => {
+    for (const text of [
+      "tail relative.log",
+      'tail "$PIVAN_TASK_SCRATCH/run.log"',
+      'tail "${UNKNOWN:-/tmp}/run.log"',
+      'LOG=/tmp/run.log tail "$LOG"',
+      'mutator; tail "$PIVAN_TASK_SCRATCH/run.log"',
+      "cd /missing; tail relative.log",
+      'LOG=/tmp/run.log | command; tail "$LOG"',
+      'tail "../run.log"',
+    ]) {
+      const refs = toolLogReferences(text, "input");
+      expect(refs.every((ref) => ref.target === undefined)).toBe(true);
+    }
+    const bound = { ...origin, pathAliases: { "/source-alias": "/physical/original" } };
+    expect(toolLogReferences("tail /source-alias/run.log", "input", bound)[0].target).toBe(
+      "/physical/original/run.log",
+    );
+    expect(
+      toolLogReferences("mutator; tail /source-alias/run.log", "input", bound)[0].target,
+    ).toBeUndefined();
+    expect(
+      toolLogReferences('mutator; tail "$PIVAN_TASK_SCRATCH/run.log"', "input", origin)[0].target,
+    ).toBeUndefined();
+    expect(
+      toolLogReferences("cd /missing; tail relative.log", "input", origin)[0].target,
+    ).toBeUndefined();
+    expect(toolLogReferences("tail /tmp/run.log", "input")[0].target).toBe("/tmp/run.log");
+  });
+  it("keeps ordinary streaming and scan/reference budgets bounded", () => {
+    for (const text of ["tail /tmp/run.log", 'tail "/tmp/run.log', 'tail "$PIVAN_TASK_SCR'])
+      expect(toolLogReferences(text, "input", origin, true)).toEqual([]);
+    expect(toolLogReferences("tail /tmp/run.log ", "input", origin, true)[0].target).toBe(
+      "/tmp/run.log",
+    );
+    expect(toolLogReferences("tail " + "/tmp/a.log ".repeat(10000), "input", origin)).toHaveLength(
+      128,
+    );
+    expect(
+      toolLogReferences("tail " + " ".repeat(65520) + "/tmp/longer.log-more", "input", origin),
+    ).toEqual([]);
   });
   it.each([
     "command > '$PIVAN_TASK_SCRATCH/out'",
