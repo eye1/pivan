@@ -515,7 +515,7 @@ describe("TaskCockpitPane — smoke", () => {
 
   it("renders Smoke with a decorative camera and selects the existing smoke tab ID", () => {
     const { store } = renderCockpit();
-    const smokeTab = screen.getByRole("button", { name: "Smoke", exact: true });
+    const smokeTab = screen.getByRole("button", { name: "Smoke" });
     expect(smokeTab.querySelector('[aria-hidden="true"]')).toHaveTextContent("📷");
     expect(screen.queryByRole("button", { name: "Smoke Screenshots" })).toBeNull();
 
