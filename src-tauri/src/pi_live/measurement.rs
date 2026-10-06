@@ -16,7 +16,6 @@ pub(super) struct ReceiptMeasurements {
     tools: HashSet<String>,
     compacting: bool,
     tools_overflowed: bool,
-    last_publish: Option<u64>,
 }
 
 fn identity(message: &Value) -> Option<String> {
@@ -39,7 +38,6 @@ fn identity(message: &Value) -> Option<String> {
 impl ReceiptMeasurements {
     pub(super) fn observe(&mut self, value: &Value, now: u64) -> Option<Snapshot> {
         let event = value["type"].as_str()?;
-        let mut boundary = true;
         match event {
             "turn_start" if self.tools.is_empty() && !self.compacting && !self.tools_overflowed => {
                 if !matches!(self.measurements.phase(), Phase::Waiting | Phase::Streaming) {
@@ -85,7 +83,6 @@ impl ReceiptMeasurements {
                 } else {
                     self.measurements.output_without_estimate(now);
                 }
-                boundary = false;
             }
             "message_end" | "turn_end" if value["message"]["role"] == "assistant" => {
                 let message = &value["message"];
@@ -182,14 +179,6 @@ impl ReceiptMeasurements {
             }
             _ => return None,
         }
-        if !boundary
-            && self
-                .last_publish
-                .is_some_and(|last| now.saturating_sub(last) < 100)
-        {
-            return None;
-        }
-        self.last_publish = Some(now);
         Some(self.measurements.snapshot(now))
     }
 }
@@ -215,6 +204,15 @@ mod tests {
         assert!(m.observe(&end, 6000).is_none());
         m.observe(&json!({"type":"turn_start"}), 7000);
         assert!(m.observe(&end, 8000).is_none());
+    }
+
+    #[test]
+    fn a_trailing_burst_delta_is_observable_even_without_another_packet() {
+        let mut m = ReceiptMeasurements::default();
+        m.observe(&json!({"type":"turn_start"}), 0);
+        let update = json!({"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"hello"}});
+        assert_eq!(m.observe(&update, 10).unwrap().last_ms, Some(10));
+        assert_eq!(m.observe(&update, 11).unwrap().last_ms, Some(11));
     }
 
     #[test]

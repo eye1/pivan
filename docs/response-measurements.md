@@ -45,8 +45,10 @@ forward output text or arbitrary provider metadata. Duplicate finals cannot chan
 elapsed duration; a correlated late final usage may fill a missing count once.
 Error/aborted/incomplete attempts never replace the last completed result.
 
-Measurement facts travel as additive `response_measurement` progress payloads,
-limited to ten output snapshots/second with immediate boundaries. Session event
+Measurement facts travel as additive `response_measurement` progress payloads.
+Streaming snapshots are latest-only in the existing frontend frame/16ms buffer,
+with original receipt calibration and immediate boundary flushes. Every native
+countable delta is observed, including a trailing burst packet before silence. Session event
 routing publishes one measurement action without setting run phase or settling.
 Redux owns one transient observation per connected session; history/clear cannot
 create measurements, reconnect/removal/identity replacement discard them. Sequence

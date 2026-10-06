@@ -310,14 +310,14 @@ export function createPiRpcEventRouter(
       });
     },
 
-    handleProgress(payload: PiRpcProgressPayload) {
+    handleProgress(payload: PiRpcProgressPayload, receivedAt = clock.now()) {
       if (!shouldHandle(payload.sessionId)) return;
       if (payload.eventType === "response_measurement") {
         if (payload.measurement)
           facts.responseMeasurementReceived({
             sessionId: payload.sessionId,
             measurement: payload.measurement,
-            receivedAt: clock.now(),
+            receivedAt,
           });
         return; // Measurement is not a phase, liveness or settlement instruction.
       }
