@@ -493,9 +493,9 @@ describe("TaskCockpitPane — smoke", () => {
     expect(diffTab.textContent).toContain("🔺");
     expect(diffTab.textContent).not.toContain("Δ");
     expect(screen.getByRole("button", { name: /Git/i })).toBeTruthy();
-    const debugTab = screen.getByRole("button", { name: "Debug", exact: true });
+    const debugTab = screen.getByRole("button", { name: "Debug" });
     expect(debugTab.querySelector('[aria-hidden="true"]')).toHaveTextContent("💬");
-    expect(screen.queryByRole("button", { name: "AI Trace", exact: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: "AI Trace" })).toBeNull();
     expect(screen.getByRole("button", { name: /Details/i })).toBeTruthy();
     expect(cockpitTabLabels()).toEqual([
       "Session",
@@ -2324,7 +2324,7 @@ describe("TaskCockpitPane — with data", () => {
       "chars",
     );
 
-    const debugTab = screen.getByRole("button", { name: "Debug", exact: true });
+    const debugTab = screen.getByRole("button", { name: "Debug" });
     fireEvent.click(debugTab);
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("ai");
     expect(debugTab).toHaveAttribute("aria-pressed", "true");
@@ -2616,7 +2616,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "text", delta: "Latest assistant answer", ts: 2000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
     const counts = screen.getByLabelText("AI message counts");
     expect(counts.textContent).toContain("Assistant 2");
     expect(counts.textContent).toContain("Thinking 1");
@@ -2630,7 +2630,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "text", delta: "Second assistant answer", ts: 2000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
     const counts = screen.getByLabelText("AI message counts");
     expect(counts.textContent).toContain("Assistant 2");
     expect(counts.textContent).toContain("Thinking 0");
@@ -2644,7 +2644,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "text", delta: "Newest assistant answer", ts: 3000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
     expect(screen.getByText(/Newest assistant answer/)).toBeTruthy();
     expect(screen.getByText("Pinned to latest")).toBeTruthy();
     expect(screen.getByText("Message 1 of 3")).toBeTruthy();
@@ -2695,7 +2695,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "text", delta: "Latest assistant answer", ts: 2000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
     fireEvent.click(screen.getByRole("button", { name: "Previous AI message" }));
     expect(screen.getByText(/Older assistant answer/)).toBeTruthy();
     expect(screen.getByText("Browsing history")).toBeTruthy();
@@ -2739,7 +2739,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
     expect(document.querySelector(".task-cockpit-ai-message-plain")?.textContent).toContain(
       "Streaming **plain** assistant",
     );
@@ -2763,7 +2763,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "thinking", delta: "Latest thinking fallback", complete: true, ts: 2000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
     const counts = screen.getByLabelText("AI message counts");
     expect(counts.textContent).toContain("Assistant 0");
     expect(counts.textContent).toContain("Thinking 2");
@@ -2789,7 +2789,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "thinking", delta: "Latest thinking fallback", complete: true, ts: 2000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
     fireEvent.click(screen.getByLabelText("Thinking 2"));
     expect(screen.getByText(/Latest thinking fallback/)).toBeTruthy();
 
@@ -2816,7 +2816,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
     fireEvent.click(screen.getByLabelText("Tool Calls 1"));
 
     const card = document.querySelector(".task-cockpit-ai-message-card");
@@ -2844,7 +2844,7 @@ describe("TaskCockpitPane — with data", () => {
       { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
     fireEvent.click(screen.getByRole("button", { name: "external" }));
 
     await waitFor(() => expect(openUrl).toHaveBeenCalledWith("https://example.com"));
@@ -2859,7 +2859,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
     const rawUrl = screen.getByRole("button", {
       name: "https://github.com/OWNER/repohub-gui/pull/64",
     });
@@ -2887,7 +2887,7 @@ describe("TaskCockpitPane — with data", () => {
       { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
     fireEvent.click(screen.getByRole("button", { name: "workspace" }));
     fireEvent.click(screen.getByRole("button", { name: "file" }));
 
@@ -2907,7 +2907,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug" }));
     const unsafe = screen.getByText("unsafe");
     expect(unsafe.tagName).toBe("SPAN");
     expect(screen.queryByRole("button", { name: "unsafe" })).toBeNull();
