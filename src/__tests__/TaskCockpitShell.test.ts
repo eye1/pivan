@@ -17,7 +17,7 @@ describe("Task Cockpit shell helpers", () => {
       "Smoke",
       "Diff",
       "Git",
-      "AI Trace",
+      "Debug",
       "Details",
     ]);
     expect(resolveActiveCockpitTab("tech-spec", false)).toBe("session");
@@ -37,6 +37,17 @@ describe("Task Cockpit shell helpers", () => {
       expect(resolveActiveCockpitTab("smoke-screenshots", hasReadableTechSpec)).toBe(
         "smoke-screenshots",
       );
+    },
+  );
+
+  it.each([false, true])(
+    "preserves Debug identity, icon, order and selection with readable Tech Spec: %s",
+    (hasReadableTechSpec) => {
+      const tabs = visibleCockpitTabs(hasReadableTechSpec);
+      const gitIndex = tabs.findIndex((tab) => tab.id === "git");
+      expect(tabs[gitIndex + 1]).toEqual({ id: "ai", label: "Debug", icon: "💬" });
+      expect(tabs[gitIndex + 2].id).toBe("details");
+      expect(resolveActiveCockpitTab("ai", hasReadableTechSpec)).toBe("ai");
     },
   );
 
