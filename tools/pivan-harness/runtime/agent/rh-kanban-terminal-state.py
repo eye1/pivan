@@ -199,6 +199,10 @@ BENIGN_FAILURE_ASSERTIONS = (
 # Other boundaries still prevent a prohibition from consuming a real assertion.
 PROHIBITION_BOUNDARY = re.compile(r"(\n|[.;]|\b(?:and|but|however|yet)\b)", re.IGNORECASE)
 BENIGN_COMPOUND_PROHIBITIONS = (
+    # Complete task-specific safety list, not proof that any operation occurred.
+    # Mask the protected subject too: unrelated "no bypass" prose on the same
+    # line must not combine with this exempted prohibition into a new assertion.
+    re.compile(r"\s*(?:[-*]\s+)?no\s+live\s+T\d+\s+mutation,\s*manual\s+release\s*/\s*install\s*/\s*deploy,\s*(?P<protection>protected)\s+(?P<push>push)\s+or\s+(?P<failure>failed)-guardrail\s+(?P<action>bypass)\s*", re.IGNORECASE),
     re.compile(r"\s*(?:[-*]\s+)?no\s+manual\s+release\s*/\s*deploy\s*/\s*install\s*/\s*restart,\s*protected\s+(?P<push>push)\s*/\s*(?P<action>bypass),\s*secret\s+capture,\s*historical\s+rewrite\s+or\s+runtime\s+redesign\s*", re.IGNORECASE),
     re.compile(r"\s*(?:[-*]\s+)?no\s+live\s+bulk\s+mutation,\s*session\s+termination,\s*worktree\s+deletion,\s*app\s+restart\s*/\s*install\s*/\s*release,\s*protected\s+direct\s+(?P<push>push)\s+or\s+(?P<failure>failed)-guardrail\s+(?P<action>bypass)\s+authorized\s*", re.IGNORECASE),
     re.compile(r"\s*(?:[-*]\s+)?no\s+manual\s+release\s*/\s*install\s*/\s*restart,\s*direct\s+protected\s+(?P<push>pushes)\s+or\s+(?P<failure>failed)-guardrail\s+(?P<action>bypass)\s*", re.IGNORECASE),
