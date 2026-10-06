@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record or read-only validate draft terminal evidence; never change readiness."""
+"""Record/validate declarations or explicitly select/assess compatible consumers; never grant operation authority."""
 from __future__ import annotations
 
 import argparse
@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 import terminal_evidence as evidence
+import terminal_readiness as readiness
 from task_resource_fence import AdmissionBusy, admission
 from task_scratch import task_workspace
 
@@ -17,17 +18,20 @@ from task_scratch import task_workspace
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("capabilities", help="Print supported draft protocol; no activation capability")
-    for name in ("record", "validate"):
+    commands.add_parser("capabilities", help="Print producer and opt-in consumer capabilities")
+    for name in ("record", "validate", "activate", "assess"):
         command = commands.add_parser(name)
         command.add_argument("task", help="Canonical task directory in selected workspace")
         command.add_argument("--source", action="append", required=True, help="name=/absolute/Git/worktree; repeat for each repository")
         if name == "record":
             command.add_argument("--input", required=True, help="Workspace-relative candidate JSON under this task or its scratch")
-            command.add_argument("--expect", required=True, help="absent for creation, otherwise current file SHA-256")
+        if name in ("record", "activate"):
+            command.add_argument("--expect", required=True, help="absent for creation, otherwise current evidence file SHA-256")
+        if name == "activate":
+            command.add_argument("--capabilities", required=True, help="Workspace-relative JSON capability report from the selected compatible runtime")
     args = parser.parse_args(argv)
     if args.command == "capabilities":
-        print(json.dumps(evidence.CAPABILITIES, sort_keys=True))
+        print(json.dumps({**evidence.CAPABILITIES, "consumerCapability": readiness.CAPABILITY}, sort_keys=True))
         return 0
     try:
         workspace = Path(os.path.abspath(os.environ["PIVAN_WORKSPACE_ROOT"]))
@@ -35,6 +39,18 @@ def main(argv=None):
         task_workspace(task, workspace)
         with admission(workspace):
             snapshots = evidence.source_snapshots(args.source)
+            if args.command == "activate":
+                report = evidence.parse(evidence.confined_bytes(workspace, args.capabilities, evidence.MAX_JSON))
+                selection = readiness.activate(workspace, task, snapshots, args.expect, report.get("consumerCapability") if isinstance(report, dict) else None)
+                print(json.dumps({"status": "activated", "readiness": False, "selection": selection, "diagnostics": []}, sort_keys=True))
+                return 0
+            if args.command == "assess":
+                evidence.require(readiness.selected(task), "mode", readiness.SELECTOR, "Explicitly activate compatible consumers first; assessment never selects mode.")
+                assessment = readiness.assess(task, snapshots)
+                print(json.dumps({"status": "sufficient" if assessment.sufficient else "unresolved", "mode": assessment.mode,
+                                  "version": assessment.version, "readiness": False, "evidenceSufficient": assessment.sufficient, "diagnostics": assessment.findings,
+                                  "omissions": assessment.omissions, "authority": False}, sort_keys=True))
+                return 0 if assessment.sufficient else 2
             if args.command == "record":
                 path = evidence.relative(args.input, "--input")
                 allowed = (task.relative_to(workspace), evidence.task_scratch_path(task, workspace).relative_to(workspace))

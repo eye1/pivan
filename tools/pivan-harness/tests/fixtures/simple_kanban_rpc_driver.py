@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Provider-free transport for the disposable T1131 old-flow smoke only."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -42,6 +43,46 @@ def run():
         append(root / "helpers.jsonl", {"argv": args, "code": result.returncode, "stdout": result.stdout, "stderr": result.stderr})
         if result.returncode:
             raise RuntimeError(f"Fixture helper {args[0]} failed")
+        return result.stdout
+
+    def structured_evidence():
+        # Only the marked disposable fixture; actual controller assertions above
+        # are session reports, not helper-observed semantic proof or consent.
+        sys.path.insert(0, str(REPO / "tools/pivan-harness/runtime/agent"))
+        import terminal_evidence
+        source = root / "declaration-source"
+        source.mkdir()
+        for args in (["init", "-q"], ["config", "user.name", "fixture"], ["config", "user.email", "fixture@example.invalid"],
+                     ["remote", "add", "origin", "https://example.invalid/disposable.git"]):
+            subprocess.run(["git", "-C", str(source), *args], check=True, capture_output=True)
+        (source / "README.md").write_text("Disposable declaration identity; not production source.\n")
+        subprocess.run(["git", "-C", str(source), "add", "."], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(source), "commit", "-qm", "fixture"], check=True, capture_output=True)
+        scratch = workspace / "tmp/E9999/T0001"
+        scratch.mkdir(parents=True, exist_ok=True)
+        proof = scratch / "proof.txt"
+        proof.write_bytes((root / "structured-proof.txt").read_bytes())
+        sources = terminal_evidence.source_snapshots(["fixture=" + str(source)])
+        identity = str(task.relative_to(workspace))
+        receipt = {"id": "proof", "task": identity, "source": "fixture", "revision": sources["fixture"]["revision"],
+            "observedAt": datetime.now(timezone.utc).isoformat(), "producer": {"kind": "session-report", "id": "disposable-app-fixture"},
+            "reference": {"root": "scratch", "path": "proof.txt", "sha256": hashlib.sha256(proof.read_bytes()).hexdigest()},
+            "summary": "Controller observed fixture Start/QA/Resume and byte assertions; not live provider or installed adoption proof.", "localSmoke": None}
+        declarations = [{"id": kind, "kind": kind, "source": "fixture", "applicability": "not-applicable" if kind == "release-notes" else "required",
+            "requirementRef": "checklist.md#phases", "rationale": "Disposable fixture state assertions only; no shipped source delivery or release.",
+            "result": "not-applicable" if kind == "release-notes" else "passed", "role": "final", "description": "Actual controller fixture assertions",
+            "receipts": [] if kind == "release-notes" else ["proof"], "smokeKind": "nonvisual" if kind == "smoke" else None}
+            for kind in ("validation", "smoke", "release-notes")]
+        payload = {"schemaVersion": 1, "mode": "draft", "workspace": str(workspace), "task": identity, "declarationId": "disposable", "revision": 1,
+            "sources": [{**sources["fixture"], "qualification": None}], "declarations": declarations, "receipts": [receipt],
+            "operational": {"version": 1, "facts": [], "authorities": [], "pullRequests": [{"source": "fixture", "applicability": "not-applicable", "reason": "Disposable no-delivery fixture", "references": []}], "hosted": []}}
+        candidate = scratch / "candidate.json"
+        candidate.write_text(json.dumps(payload))
+        capability = scratch / "capabilities.json"
+        capability.write_text(helper("terminal-evidence", "capabilities"))
+        recorded = json.loads(helper("terminal-evidence", "record", str(task), "--source", "fixture=" + str(source), "--input", str(candidate.relative_to(workspace)), "--expect", "absent"))
+        helper("terminal-evidence", "activate", str(task), "--source", "fixture=" + str(source), "--expect", recorded["sha256"], "--capabilities", str(capability.relative_to(workspace)))
+        helper("terminal-evidence", "assess", str(task), "--source", "fixture=" + str(source))
 
     def declare(phase, action):
         checklist = task / "checklist.md"
@@ -91,6 +132,12 @@ def run():
             metadata["handoffEvidence"] = "PR: N/A — disposable docs fixture. Local validation passed; final smoke passed for this isolated fixture. Screenshot: not applicable — text-only fixture bookkeeping. Release notes: not required — isolated fixture."
             metadata["scheduler"]["lastOutcome"] = metadata["handoffEvidence"]
             metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
+            if (root / "structured-proof.txt").exists():
+                structured_evidence()
+                # Adversarial narrative is explanatory after explicit activation.
+                metadata["handoffEvidence"] = 'Quoted hypothetical runtime error; PR open; non-visual temporary local artifacts.'
+                metadata["scheduler"]["lastOutcome"] = metadata["handoffEvidence"]
+                metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
             helper("task-finalize", str(task), "--close-authorized")
             (root / "finished").touch()
             running.clear()

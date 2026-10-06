@@ -1156,15 +1156,23 @@ def validate_delegation_evidence(path: Path, metadata: dict[str, Any], request: 
     policy = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = policy
     spec.loader.exec_module(policy)
+    structured = policy.terminal_readiness.selected(path.parent)
+    if structured:
+        assessment = policy.terminal_readiness.assess(path.parent)
+        if not assessment.sufficient:
+            raise RuntimeError("delegated merge refused: structured declarations/gates unresolved: " + json.dumps(assessment.findings, sort_keys=True))
+        binding = policy.terminal_readiness.provider_bindings(assessment, [policy.parse_pr_item(pr)], single=True)
+        if binding:
+            raise RuntimeError("delegated merge refused: " + "; ".join(binding))
     checklist = path.with_name("checklist.md")
     checklist_text = checklist.read_text() if checklist.is_file() else ""
     evidence = "\n".join(str(metadata.get(key) or "") for key in ("handoffEvidence", "handoffNextAction"))
     scheduler = metadata.get("scheduler") or {}
     evidence += "\n" + str(scheduler.get("lastOutcome") or "")
     trace = path.with_name("trace.md")
-    if trace.is_file():
+    if trace.is_file() and not structured:
         evidence += "\n" + trace.read_text()
-    if not policy.local_ci_sufficient_close_evidence(metadata, evidence, checklist_text, ignore_hosted_ci_gate=True, kanban_path=path):
+    if not structured and not policy.local_ci_sufficient_close_evidence(metadata, evidence, checklist_text, ignore_hosted_ci_gate=True, kanban_path=path):
         raise RuntimeError("delegated merge refused: local validation, final smoke or task-scoped omission, and release-note evidence are required")
     if policy.kanban_requires_hosted_ci_gate(metadata):
         checks = check_items(pr)

@@ -1,11 +1,12 @@
 # Draft terminal evidence declarations (v1)
 
-`pivan-harness terminal-evidence` records explicit session reports without changing
+`pivan-harness terminal-evidence record|validate` handles explicit session reports without changing
 readiness. It does **not** run tests, interpret explanation text, select a readiness
 mode, change Kanban, clear failures, grant consent, merge or close a task. Existing
-legacy consumers ignore the draft, including damaged drafts. Later structured
-activation must require compatible consumers and must not silently fall back to
-prose; this command provides no activation mechanism.
+legacy consumers ignore the draft, including damaged drafts. Explicit opt-in
+activation and supported consumer assessment are described under
+[Structured consumer admission](#structured-consumer-admission-t1206). Recording
+alone never selects readiness or causes a lifecycle operation.
 
 ## Commands and capability boundary
 
@@ -33,7 +34,12 @@ This is identity checking, not a network fetch or approval of that origin.
   "storage": "terminal-evidence.json",
   "modes": ["draft"],
   "readiness": false,
-  "extensions": ["gate-facts/1"]
+  "extensions": ["gate-facts/1"],
+  "consumerCapability": {
+    "protocol": "pivan-terminal-readiness",
+    "version": 1,
+    "consumers": ["terminal-verifier/1", "task-finalizer/1", "delegated-merge/1", "app-handoff/1"]
+  }
 }
 ```
 
@@ -53,17 +59,17 @@ are nonempty and bounded to 8192 characters; ids use `[A-Za-z0-9][A-Za-z0-9._-]{
 The input has these fields (all required), plus optional `operational` as specified
 under [Operational facts and references](#operational-facts-and-references-gate-facts1):
 
-| Field | Meaning |
-| --- | --- |
-| `schemaVersion` | Integer `1` |
-| `mode` | Exactly `draft`; `active` is unsupported |
-| `workspace` | Canonical absolute selected workspace root |
-| `task` | Full workspace-relative `epics/Edddd-slug/Tdddd-slug` identity |
-| `declarationId` | Stable id preserved by updates |
-| `revision` | Integer `1` on creation; previous revision + 1 on update |
-| `sources` | Nonempty array of the exact selected source snapshots |
-| `declarations` | Explicit validation, smoke and release-note entries |
-| `receipts` | Referenced session-reported evidence, never authority |
+| Field           | Meaning                                                        |
+| --------------- | -------------------------------------------------------------- |
+| `schemaVersion` | Integer `1`                                                    |
+| `mode`          | Exactly `draft`; `active` is unsupported                       |
+| `workspace`     | Canonical absolute selected workspace root                     |
+| `task`          | Full workspace-relative `epics/Edddd-slug/Tdddd-slug` identity |
+| `declarationId` | Stable id preserved by updates                                 |
+| `revision`      | Integer `1` on creation; previous revision + 1 on update       |
+| `sources`       | Nonempty array of the exact selected source snapshots          |
+| `declarations`  | Explicit validation, smoke and release-note entries            |
+| `receipts`      | Referenced session-reported evidence, never authority          |
 
 Each source has exactly `name`, `root`, `repository`, `revision`, `dirty`,
 `qualification`. `root` is canonical absolute, `repository` is the exact origin
@@ -102,15 +108,15 @@ consistency, **not the correctness of a session's applicability judgment**.
 
 Each receipt has exactly:
 
-| Field | Meaning |
-| --- | --- |
-| `id` | Unique receipt id; every receipt must be referenced |
-| `task`, `source`, `revision` | Exact owning task and selected source snapshot |
-| `observedAt` | ISO-8601 with timezone, not in the future |
-| `producer` | `{ "kind": "session-report", "id": "<producer session/report identity>" }` |
-| `reference` | `{ "root": "task|scratch|source", "path": "relative/file", "sha256": "<64 lowercase hex>" }` |
-| `summary` | Durable interpretation of actual evidence; no secrets/raw log dump |
-| `localSmoke` | Complete existing `Local smoke evidence` object for visual receipts; otherwise JSON null |
+| Field                        | Meaning                                                                                  |
+| ---------------------------- | ---------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------- |
+| `id`                         | Unique receipt id; every receipt must be referenced                                      |
+| `task`, `source`, `revision` | Exact owning task and selected source snapshot                                           |
+| `observedAt`                 | ISO-8601 with timezone, not in the future                                                |
+| `producer`                   | `{ "kind": "session-report", "id": "<producer session/report identity>" }`               |
+| `reference`                  | `{ "root": "task                                                                         | scratch | source", "path": "relative/file", "sha256": "<64 lowercase hex>" }` |
+| `summary`                    | Durable interpretation of actual evidence; no secrets/raw log dump                       |
+| `localSmoke`                 | Complete existing `Local smoke evidence` object for visual receipts; otherwise JSON null |
 
 Receipt roots are the owning task, its canonical `tmp/Edddd/Tdddd/`, or the
 selected source for that receipt. URL references, absolute/traversal paths, symlink
@@ -196,25 +202,25 @@ legacy behavior. These fixtures are the runnable wire examples for later batches
 
 Principal accepted/rejected examples:
 
-| Candidate/update | Result |
-| --- | --- |
-| Complete bound final textual declarations | Recorded; validate valid, readiness false |
-| Inspected matching local screenshot, later expired | Recorded; retained record validates without image |
-| Explicit release-note non-applicability | Valid, not a release-note pass |
-| Required unknown/failed/skipped or diagnostic-only | Record retained; validate unresolved |
-| Quoted failure/prohibition in rationale with unchanged explicit result | Same outcome; no prose inference |
-| Foreign task/root/origin/HEAD or unqualified dirty inputs | Source/identity/schema refusal |
-| Claimed helper producer, input observations, missing proof | Provenance/schema/receipt refusal |
-| Pass plus unresolved failed entry, release-only success | Contradiction/missing-category refusal |
-| Visual path without inspection, nonvisual screenshot receipt | Visual/receipt refusal |
-| Symlink/traversal/URL, oversized/nonregular/missing receipt | Confined access/path/receipt refusal |
-| Stale expected hash, wrong revision/id, simultaneous writer | Conflict refusal; existing bytes retained |
-| Unsupported version/active mode/damaged existing draft | Refusal; no fallback or activation |
+| Candidate/update                                                       | Result                                            |
+| ---------------------------------------------------------------------- | ------------------------------------------------- |
+| Complete bound final textual declarations                              | Recorded; validate valid, readiness false         |
+| Inspected matching local screenshot, later expired                     | Recorded; retained record validates without image |
+| Explicit release-note non-applicability                                | Valid, not a release-note pass                    |
+| Required unknown/failed/skipped or diagnostic-only                     | Record retained; validate unresolved              |
+| Quoted failure/prohibition in rationale with unchanged explicit result | Same outcome; no prose inference                  |
+| Foreign task/root/origin/HEAD or unqualified dirty inputs              | Source/identity/schema refusal                    |
+| Claimed helper producer, input observations, missing proof             | Provenance/schema/receipt refusal                 |
+| Pass plus unresolved failed entry, release-only success                | Contradiction/missing-category refusal            |
+| Visual path without inspection, nonvisual screenshot receipt           | Visual/receipt refusal                            |
+| Symlink/traversal/URL, oversized/nonregular/missing receipt            | Confined access/path/receipt refusal              |
+| Stale expected hash, wrong revision/id, simultaneous writer            | Conflict refusal; existing bytes retained         |
+| Unsupported version/active mode/damaged existing draft                 | Refusal; no fallback or activation                |
 
-T1205 adds the optional draft extension below. T1206 supplies opt-in readiness
-consumers; T1207 supplies future-task producer/default adoption. Neither consumer
-nor default activation is implemented by draft recording. Mixed-runtime activation
-and installation remain separately authorized work.
+T1205 adds the optional draft extension below. T1206 supplies explicit opt-in
+consumers; T1207 owns future-task producer/default adoption. Draft recording
+alone activates neither. Mixed-runtime installation and live-task adoption remain
+separately authorized work.
 
 ## Operational facts and references (gate-facts/1)
 
@@ -233,18 +239,22 @@ Minimal no-facts fixture extension (each selected source needs PR applicability)
   "version": 1,
   "facts": [],
   "authorities": [],
-  "pullRequests": [{
-    "source": "repo",
-    "applicability": "not-applicable",
-    "reason": "Disposable fixture; no source delivery",
-    "references": []
-  }],
+  "pullRequests": [
+    {
+      "source": "repo",
+      "applicability": "not-applicable",
+      "reason": "Disposable fixture; no source delivery",
+      "references": []
+    }
+  ],
   "hosted": []
 }
 ```
 
-The extension requires a schema-valid canonical `kanban.json`, read through the
-existing validator without local-check relaxation. Recording changes neither it
+When Kanban exists, the extension requires schema-valid canonical `kanban.json`,
+read through the existing validator without local-check relaxation. Non-Kanban
+scope supports explicit no-PR applicability and no hosted references only; it does
+not create Kanban or a provider owner. Recording changes neither it
 nor any grant, provider, scheduler, lane or lifecycle state. The session must
 truthfully declare genuine runtime/failure/gate facts; explanatory failure words,
 hypotheticals and policy prohibitions are not scanned. An empty fact list or a
@@ -259,15 +269,15 @@ the original adverse result. `reason` is explanation only. `disposition` is
 `unknown`, `unresolved`, or `resolved`. Unknown/unresolved require null resolution
 and produce unresolved diagnostics, even alongside a passing declaration.
 
-| Kind | Meaning / canonical precedence | Session resolution |
-| --- | --- | --- |
-| `local-validation` | Actual local check/build/required-artifact failure; final success does not erase it | Later exact-requirement final validation receipt |
-| `smoke` | Actual required smoke failure, not a scenario called “error” | Later exact-requirement final smoke receipt, never omission |
-| `runtime` | Actual execution error, not a quoted log label | Later exact-requirement final validation receipt |
-| `protected-action-incident` | A performed prohibited operation, not a prohibition sentence | Unavailable; remains an independent gate |
-| `credentials`, `network` | Unresolved execution access/environment gate | Unavailable; owning mechanism must resolve |
-| `session`, `ownership`, `question` | Unresolved session/admission or operator question | Unavailable; no new session/answer authority |
-| `human`, `scope`, `protection`, `deploy`, `release` | Explicit unresolved operational/human/safety gate | Unavailable; existing owner/policy remains binding |
+| Kind                                                | Meaning / canonical precedence                                                      | Session resolution                                          |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `local-validation`                                  | Actual local check/build/required-artifact failure; final success does not erase it | Later exact-requirement final validation receipt            |
+| `smoke`                                             | Actual required smoke failure, not a scenario called “error”                        | Later exact-requirement final smoke receipt, never omission |
+| `runtime`                                           | Actual execution error, not a quoted log label                                      | Later exact-requirement final validation receipt            |
+| `protected-action-incident`                         | A performed prohibited operation, not a prohibition sentence                        | Unavailable; remains an independent gate                    |
+| `credentials`, `network`                            | Unresolved execution access/environment gate                                        | Unavailable; owning mechanism must resolve                  |
+| `session`, `ownership`, `question`                  | Unresolved session/admission or operator question                                   | Unavailable; no new session/answer authority                |
+| `human`, `scope`, `protection`, `deploy`, `release` | Explicit unresolved operational/human/safety gate                                   | Unavailable; existing owner/policy remains binding          |
 
 Resolved failure facts retain their original fields and receipt. `resolution` has
 exactly `fact` (this fact ID), `declaration`, `receipt`. The referenced declaration
@@ -353,17 +363,17 @@ whitespace, and unescaped Unicode (`object_digest` in the implementation). Suppo
 origin spellings are HTTPS with/without `.git`, `git@github.com:owner/name.git`, and
 `ssh://git@github.com/owner/name.git`. Other identities are unavailable, not guessed.
 
-| Existing owner | Draft behavior / precedence |
-| --- | --- |
-| Scheduler failed/blocked/needs-operator/cancelled | Unresolved regardless of passing declarations; no scheduler rewrite |
-| Scheduler Stop/Pause and selected HITL | Always unresolved; no session resolution/authority substitute |
-| Guardrail not passed/not-required/skipped | Unresolved; malformed canonical shape refuses |
-| Nonempty stopConditions/forbiddenActions | Binding policy, conservatively unresolved; no new policy language classifier |
-| Canonical PR records | Current identity/hash required; `owner-evaluation-required` regardless of copied state text |
-| Remote active requests/run history | Retained independent `owner-evaluation-required`, including red/pending; no new CI coverage/reconciliation owner |
-| Original declared adverse fact | Remains unresolved unless the narrow fact-specific resolution succeeds; canonical gates still win |
-| Scoped omission report | Only omitted requirement represented; remains skipped; never gate mutation or consent |
-| Unknown kind/protocol/authority | Invalid/unavailable, never permissive or prose fallback |
+| Existing owner                                    | Draft behavior / precedence                                                                                      |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Scheduler failed/blocked/needs-operator/cancelled | Unresolved regardless of passing declarations; no scheduler rewrite                                              |
+| Scheduler Stop/Pause and selected HITL            | Always unresolved; no session resolution/authority substitute                                                    |
+| Guardrail not passed/not-required/skipped         | Unresolved; malformed canonical shape refuses                                                                    |
+| Nonempty stopConditions/forbiddenActions          | Binding policy, conservatively unresolved; no new policy language classifier                                     |
+| Canonical PR records                              | Current identity/hash required; `owner-evaluation-required` regardless of copied state text                      |
+| Remote active requests/run history                | Retained independent `owner-evaluation-required`, including red/pending; no new CI coverage/reconciliation owner |
+| Original declared adverse fact                    | Remains unresolved unless the narrow fact-specific resolution succeeds; canonical gates still win                |
+| Scoped omission report                            | Only omitted requirement represented; remains skipped; never gate mutation or consent                            |
+| Unknown kind/protocol/authority                   | Invalid/unavailable, never permissive or prose fallback                                                          |
 
 All provider/check/CI-only reconciliation decisions stay with existing owners.
 This conservative draft diagnostic matrix is **not** a second lifecycle evaluator.
@@ -372,6 +382,91 @@ than treating `validate` exit 0/2 or a hash as permission or independent test pr
 
 Executable accepted/refused extension and public CLI fixtures are in
 [`test_terminal_gate_facts.py`](../tools/pivan-harness/tests/agent/test_terminal_gate_facts.py).
-The legacy verifier, delegated readiness and finalizer remain unchanged. Source
-validation does not prove installed capability; release/install/adoption remains
-separately authorized.
+Unselected legacy consumers remain unchanged. Source validation does not prove
+installed capability; release/install/adoption remains separately authorized.
+
+## Structured consumer admission (T1206)
+
+The single evidence envelope remains `mode: draft`. A separate **mode selector**,
+not another evidence record or scheduler, is exactly `<task>/terminal-readiness.json`.
+Absence selects legacy. A present damaged/unknown/foreign selector refuses with no
+legacy or prose retry; a selected task with missing/damaged evidence likewise refuses.
+All three consumers use `terminal_readiness.assess` for applicable declarations,
+finite adverse facts, receipts/source freshness and scoped authority. They retain
+independent operation authority and canonical provider/CI decisions.
+
+Explicit activation requires a complete bound final envelope including gate-facts/1,
+no unresolved declaration/control, and the exact consumer capability report from the
+runtime **selected for this task**. Do not use source capability output to claim an
+older installed app has been upgraded. Older consumers ignore selectors; mixed-runtime
+operation on selected tasks is unsupported. Select the compatible source runtime only
+for disposable contributor fixtures, or obtain a separately authorized installation
+before adopting a real task. The capability file is a caller-supplied compatibility
+report, not authentication, semantic proof or approval.
+
+```bash
+pivan-harness --workspace "$WORKSPACE" terminal-evidence capabilities > "$CAPABILITIES"
+# Validate first; use its exact evidence-file sha256 for the CAS.
+pivan-harness --workspace "$WORKSPACE" terminal-evidence validate "$TASK" --source "pivan=$SOURCE"
+pivan-harness --workspace "$WORKSPACE" terminal-evidence activate "$TASK" \
+  --source "pivan=$SOURCE" --expect "$EVIDENCE_SHA256" \
+  --capabilities tmp/E0005/T1206/capabilities.json
+pivan-harness --workspace "$WORKSPACE" terminal-evidence assess "$TASK" --source "pivan=$SOURCE"
+```
+
+`--capabilities` is a confined workspace-relative JSON file containing the public
+`consumerCapability` above. Activation writes only the selector and normal retention
+metadata after complete admission/CAS checks. It does not change the draft, saved
+Kanban/authority/lifecycle, execute checks, merge or close. Already-selected or malformed
+selectors are not overwritten; no automatic adoption/reversal exists. The original
+unselected mode is legacy; independent adverse reports survive selection. Reversal or
+runtime rollback needs explicit owner review and must retain adverse records and gates,
+not delete evidence to make a legacy path pass. T1207 owns the finished producer/default
+adoption experience, not another activation implementation.
+
+The selector has exactly `protocol`, integer `version`, `consumers` (the exact ordered
+list above), `mode: structured`, canonical `workspace`, and workspace-relative `task`.
+Unknown consumers/versions refuse. Successful activation returns `status: activated`
+and `readiness: false`. Read-only `assess` exits 0/2 for sufficient/unresolved **local
+structured evidence**, reports `evidenceSufficient`, deterministic diagnostics and
+skipped omission IDs, always `readiness: false` and `authority: false`. Representation,
+capability and access refusals retain exit 1. Provider checks and operation gates are
+not established by this local assessment report.
+
+Structured `kanban-terminal-state` retains strict/soft exit and `RESULT` routing, and
+prints `Readiness mode: structured/1; authority: none`. Required PR scope needs supplied
+current `--pr-json` provider metadata matching every declared canonical PR URL/number
+and selected source HEAD; saved state/CI descriptions or PR-body text cannot prove merge
+or checks. Extra/foreign/missing provider metadata refuses. Pending and registered
+post-merge red use canonical task/repository/workflow/head/check provenance only, not
+legacy handoff-text registration. Failed required checks before merge and explicit
+hosted/replacement coverage remain gates. Canonical finalizer consumes the typed result,
+retains its separate close authorization/lock/checklist gates and alone writes Done or
+reconciles eligible CI-only scheduler failure with history. Non-Kanban no-PR tasks use
+the same declaration assessment without invoking Kanban consistency checks or creating
+Kanban. Delegated merge rechecks the same local assessment/current provider binding,
+then its existing saved authority, required checks, head match and operation lock.
+
+Custom `allowedActions`/`forbiddenActions` and non-hosted `stopConditions` have no safely
+supported finite mapping and refuse activation/assessment as `unsupported-policy`;
+existing hosted-CI tokens retain their owner. Selected HITL, Stop/Pause, unresolved
+guardrails and scheduler gates remain independent. No hosted exception authority is
+invented; gate-facts/1's unavailable case remains a refusal. Ordinary explanation text
+in checklist/trace/outcome/PR body, or receipt analysis/rationale, is not scanned for
+success, failure, screenshot kind or authority. Genuine adverse results must be reported
+explicitly and cannot be erased by a later arbitrary pass.
+
+Frontend `buildKanbanSchedulerFiles` accepts exact persisted `terminalReadinessContent`
+for explicit model/codec handoffs. In that mode it records the requested pre-final
+handoff without the legacy magic PR sentence or narrative rerouting; it does **not**
+assess readiness or grant effects. Done/Complete remains finalizer-owned. Current
+Start/Resume application calls are nonterminal; there is no live succeeded frontend
+caller to migrate or new UI/IO/launch policy. T1207 producers must propagate this
+persisted selector explicitly rather than guessing selection from prose.
+
+Executable shared consumer/adverse/provider/authority/byte-preservation and real strict/
+soft CLI fixtures: `test_terminal_readiness.py`. Typed codec parity: `kanbanScheduler.test.ts`.
+The compatible disposable real-app smoke is `scripts/smoke_simple_kanban.py --structured`
+(with its normal scratch/instance/port flags); only provider transport is substituted,
+source public activation/assessment and authorized finalization are real. It certifies
+neither installed adoption nor live GitHub provider outcomes.

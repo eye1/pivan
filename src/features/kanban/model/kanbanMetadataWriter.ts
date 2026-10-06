@@ -154,6 +154,31 @@ function hasPrUrlOrNoPrRationale(signal: string) {
   );
 }
 
+function structuredHandoffSelected(content: string | null | undefined, task: TaskSummary) {
+  if (content === null || content === undefined) return false;
+  const raw: unknown = JSON.parse(content);
+  if (!raw || typeof raw !== "object") throw new Error("Unsupported terminal readiness selector.");
+  const selector = raw as Record<string, unknown>;
+  const consumers = [
+    "terminal-verifier/1",
+    "task-finalizer/1",
+    "delegated-merge/1",
+    "app-handoff/1",
+  ];
+  if (
+    Object.keys(selector).sort().join(",") !== "consumers,mode,protocol,task,version,workspace" ||
+    selector.protocol !== "pivan-terminal-readiness" ||
+    selector.version !== 1 ||
+    selector.mode !== "structured" ||
+    JSON.stringify(selector.consumers) !== JSON.stringify(consumers) ||
+    typeof selector.workspace !== "string" ||
+    typeof selector.task !== "string" ||
+    `${selector.workspace}/${selector.task}` !== task.path
+  )
+    throw new Error("Unsupported or foreign terminal readiness selector; no legacy fallback.");
+  return true;
+}
+
 function assertSucceededTerminalHandoffPrEvidence(request: EffectiveSchedulerRequest) {
   if (request.runState !== "succeeded") return;
   const signal = succeededTerminalHandoffSignal(request);
@@ -299,6 +324,7 @@ export function buildKanbanSchedulerFiles({
   task,
   existingKanbanContent,
   existingTraceContent,
+  terminalReadinessContent,
   request,
   timestamp,
 }: BuildKanbanSchedulerFilesInput): BuiltKanbanSchedulerFiles {
@@ -311,7 +337,10 @@ export function buildKanbanSchedulerFiles({
   if (!normalizeSingleLine(request.resumePrompt)) throw new Error("Resume prompt is required.");
   if (!normalizeSingleLine(request.traceSummary)) throw new Error("Trace summary is required.");
 
-  const effectiveRequest = effectiveSchedulerRequest(request);
+  const structured = structuredHandoffSelected(terminalReadinessContent, task);
+  // This serializer only records a pre-final handoff. The canonical assessment
+  // and finalizer still check provider facts, declarations and independent gates.
+  const effectiveRequest = structured ? request : effectiveSchedulerRequest(request);
   if (
     effectiveRequest.implementationStartedAt !== undefined &&
     effectiveRequest.runState === "running" &&
@@ -319,7 +348,7 @@ export function buildKanbanSchedulerFiles({
   ) {
     throw new Error("Implementation-start invariant requires a valid timestamp with timezone.");
   }
-  assertSucceededTerminalHandoffPrEvidence(effectiveRequest);
+  if (!structured) assertSucceededTerminalHandoffPrEvidence(effectiveRequest);
   const metadata = ensureKanbanMetadata(task, existingKanbanContent, timestamp);
   metadata.modeType = "Dispatcher-managed";
   metadata.autonomyLevel = "A3";

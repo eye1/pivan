@@ -167,7 +167,7 @@ def check_authorities(values, declarations, task, task_relative, *, live=True):
         evidence.require(reference["sha256"] == evidence.digest(plan), "authority-stale", aid, "Reassess changed/revoked canonical grant provenance; do not reuse a stale reference.")
         legacy = owner("rh-kanban-terminal-state")
         checklist = evidence.confined_bytes(task, "checklist.md", evidence.MAX_JSON).decode("utf-8")
-        reason = legacy.scoped_smoke_omission(task / "kanban.json", "Smoke: skipped — explicit operator override in plan.md", checklist)
+        reason = legacy.canonical_plan_smoke_omission(task, checklist)
         evidence.require(reason is not None and authority["quote"] == reason, "authority-unavailable", aid,
                          "The existing finite canonical-plan owner must recognize this exact unconditional same-task grant; a pointer alone is not consent.")
     return scoped
@@ -253,9 +253,12 @@ def validate(payload, receipts, snapshots, task, *, live=True):
     # Grants describe omitted work only; no fact (including failure) is removed.
     for did in scoped:
         findings.append(diagnostic(did, "Supported scope/provenance only: smoke remains skipped, never passed; all independent gates remain.", "authorized-omission"))
-    raw = metadata(task) if live else None
+    raw = metadata(task) if live and (task / "kanban.json").exists() else None
     if raw is not None:
         findings.extend(owner_gates(raw))
+    if live and raw is None:
+        evidence.require(not extension["hosted"] and all(item.get("applicability") == "not-applicable" for item in extension["pullRequests"]),
+                         "unsupported-owner", "operational", "Non-Kanban scope requires explicit no-PR applicability; no canonical PR/CI owner exists.")
     findings.extend(check_references(extension, raw, snapshots, task))
     return findings, used
 

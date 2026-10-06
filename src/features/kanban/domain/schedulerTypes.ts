@@ -60,6 +60,8 @@ export type BuildKanbanSchedulerFilesInput = {
   task: TaskSummary;
   existingKanbanContent: string | null;
   existingTraceContent: string;
+  /** Exact persisted opt-in selector; not an assessment or close authority. */
+  terminalReadinessContent?: string | null;
   request: KanbanSchedulerUpdateRequest;
   timestamp: string;
 };
