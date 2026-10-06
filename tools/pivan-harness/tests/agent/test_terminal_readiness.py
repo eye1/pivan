@@ -260,6 +260,25 @@ def test_structured_visual_receipts_and_expiration(operational, damage):
         assert verify(task).outcome == "failed"
 
 
+def test_compatible_disposable_app_fixture_has_no_retired_prompt_dependency(tmp_path, monkeypatch):
+    import importlib.util
+    path = PACKAGE / "tests/fixtures/task_created_rpc_driver.py"
+    spec = importlib.util.spec_from_file_location("structured_app_fixture_prepare", path)
+    fixture = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fixture)
+    # No source scaffold exists at this deliberately chosen repo root. Preparation
+    # uses current compiled prompt authority, not an old workspace seed.
+    monkeypatch.setattr(fixture, "REPO", tmp_path / "missing-scaffold-repo")
+    for key in ("PIVAN_WORKSPACE_ROOT", "PIVAN_HARNESS_RUNTIME_ROOT", "PIVAN_HARNESS_PYTHON"):
+        monkeypatch.setenv(key, "fixture")  # restore prepare's existing env scrub
+    root = tmp_path / "app-fixture"
+    fixture.prepare(root)
+    workspace = root / "scenario/ws"
+    assert (workspace / ".agents/skills").is_dir()
+    assert not (workspace / ".agents/prompts").exists()
+    assert (root / "bin/pi").is_symlink()
+
+
 def test_real_cli_strict_soft_assessment_and_refusal_preservation(operational):
     workspace, task, scratch, source, _, payload = operational
     close_ready(task)
