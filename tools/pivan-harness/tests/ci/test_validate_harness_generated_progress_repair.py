@@ -307,6 +307,14 @@ def test_scoped_validation_demotes_out_of_scope_task_lock(tmp_path):
     ("🟡 In progress", "needs-operator", "PR open"),
     ("🔴 Blocked", "needs-operator", "Needs operator"),
     ("🔴 Blocked", "needs-operator", "PR open"),
+    ("🟡 In progress", "failed", "Blocked"),
+    ("🔴 Blocked", "failed", "Blocked"),
+    ("🔴 Blocked", "running", "Running"),
+    ("🟡 In progress", "blocked", "Blocked"),
+    ("🔴 Blocked", "timeout", "Blocked"),
+    ("🟡 In progress", "cancelled", "Blocked"),
+    ("🔴 Blocked", "succeeded", "Blocked"),
+    ("🟡 In progress", None, "Blocked"),
 ])
 def test_validation_accepts_normal_locks_without_task_mutation(tmp_path, noise_policy, scoped, status, run_state, substate):
     ws = prepare_workspace(tmp_path)
@@ -336,14 +344,16 @@ def test_validation_accepts_normal_locks_without_task_mutation(tmp_path, noise_p
 
 @pytest.mark.parametrize("noise_policy", [False, True])
 @pytest.mark.parametrize("scoped", [False, True])
-@pytest.mark.parametrize("status,run_state,malformed", [
-    ("🟡 In progress", "failed", False),
-    ("🟡 In progress", "running", True),
-    ("🔴 Blocked", "failed", False),
-    ("🔴 Blocked", "running", False),
-    ("🔴 Blocked", "needs-operator", True),
+@pytest.mark.parametrize("status,case,diagnostic", [
+    ("🟡 In progress", "malformed", "malformed task lock"),
+    ("🔴 Blocked", "malformed", "malformed task lock"),
+    ("🟡 Not started", "status", "unsafe active task lock"),
+    ("🟡 In progress", "unknown-run-state", "scheduler.runState"),
+    ("🔴 Blocked", "missing-run-state", "scheduler schema drift"),
+    ("🔴 Blocked", "blocked-schema", "repositories[0] schema drift"),
+    ("🟡 In progress", "done-lane", "unsafe active task lock"),
 ])
-def test_validation_preserves_rejected_lock_guards(tmp_path, noise_policy, scoped, status, run_state, malformed):
+def test_validation_preserves_rejected_lock_guards(tmp_path, noise_policy, scoped, status, case, diagnostic):
     ws = prepare_workspace(tmp_path)
     task = ws / "epics/E9999-test-epic/T0001-one"
     write_checklist(task.parent, task.name, task.parent.name, status, bar(10))
@@ -355,8 +365,18 @@ def test_validation_preserves_rejected_lock_guards(tmp_path, noise_policy, scope
         ws / "epics/E9998-other-epic",
         [f"| T0001 | [other](T0001-other/checklist.md) | {bar(10)} | {YELLOW} In progress |"],
     )
-    write_kanban(task, lane="Review/PR", run_state=run_state, substate="Needs operator")
-    task.joinpath(".lock").write_text("{bad json}" if malformed else '{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
+    write_kanban(task, lane="Review/PR", run_state="failed", substate="Blocked")
+    value = json.loads(task.joinpath("kanban.json").read_text())
+    if case == "unknown-run-state":
+        value["scheduler"]["runState"] = "unknown"
+    elif case == "missing-run-state":
+        del value["scheduler"]["runState"]
+    elif case == "blocked-schema":
+        value["repositories"] = [{"name": "pivan", "baseBranch": "main", "featureBranch": "task", "deployTarget": None, "pullRequests": [], "worktreePath": "/worktree"}]
+    elif case == "done-lane":
+        value["currentLane"] = "Done"
+    task.joinpath("kanban.json").write_text(json.dumps(value, indent=2) + "\n")
+    task.joinpath(".lock").write_text("{bad json}" if case == "malformed" else '{"owner":"tester","started":"2026-07-16T13:45:00Z"}\n')
     before = {p.name: p.read_bytes() for p in task.iterdir()}
     args = ["bash", "scripts/ci/validate-harness.sh"]
     if noise_policy:
@@ -367,7 +387,7 @@ def test_validation_preserves_rejected_lock_guards(tmp_path, noise_policy, scope
     result = run(args, cwd=ws)
 
     assert result.returncode == 1, result.stdout + result.stderr
-    assert ("malformed task lock" if malformed else "unsafe active task lock") in result.stdout
+    assert diagnostic in result.stdout
     assert {p.name: p.read_bytes() for p in task.iterdir()} == before
 
 

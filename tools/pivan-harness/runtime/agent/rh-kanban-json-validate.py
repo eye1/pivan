@@ -608,7 +608,6 @@ def lock_details(lock_path: Path) -> tuple[str, str]:
     return owner.strip(), started.strip()
 
 
-ACTIVE_LOCK_RUN_STATES = {"queued", "preflight", "starting", "running", "pausing", "stopping", "handoff-writing", "needs-operator"}
 ACTIVE_LOCK_LANES = {"Intake", "Coding", "QA", "Review/PR", "Integrate"}
 
 
@@ -668,17 +667,17 @@ def lock_lifecycle_diagnostics(
         finding_text = "; ".join(f"{finding.severity}: {finding.message}" for finding in terminal.findings) or terminal.outcome
         raise ValidationError(f"unsafe Done evidence pending task lock at {lock_path}: terminal verifier returned {terminal.outcome} ({finding_text})")
 
-    executing_or_waiting = (
-        profile == "active"
-        and status == "🟡 In progress"
-        and run_state in ACTIVE_LOCK_RUN_STATES
+    # Retained ownership is independent of execution outcome. Schema validation
+    # and terminal evidence checks remain separate prerequisites in run().
+    retained_ownership = (
+        (profile == "active" and status == "🟡 In progress")
+        or status == "🔴 Blocked"
     )
-    blocked_operator_wait = status == "🔴 Blocked" and run_state == "needs-operator"
-    if lane in ACTIVE_LOCK_LANES and (executing_or_waiting or blocked_operator_wait):
+    if lane in ACTIVE_LOCK_LANES and retained_ownership:
         return [
             f"active-task-lock-warning: {label} owner={owner} started={started} "
             f"status={status} lane={display_lane(lane)} substate={substate or 'missing'} runState={run_state}; "
-            "normal retained task activity (execution or operator wait); no lock action required; terminal validation remains strict"
+            "normal retained task ownership; no lock action required; terminal validation remains strict"
         ]
 
     raise ValidationError(
