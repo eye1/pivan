@@ -40,7 +40,8 @@ Resolve built-in .agents/skills/<name> references below against the advertised n
 
 Clarification behavior:
 
-- Clarify every material gap/ambiguity. For grouped questions, send only a Pivan questionnaire protocol block in a normal assistant message, with a brief requirement-summary title; stop for the answer.
+- Clarify every material gap/ambiguity. For one or more clarifying questions, including a single simple question, send only a Pivan questionnaire protocol block in a normal assistant message, with a brief requirement-summary title; stop for the answer.
+- Use concrete options and Other for free-text needs. A single question uses an ordinary questionnaire, not confirmation style. If no clarification is needed, do not emit a questionnaire.
 - Protocol block shape:
 
 ```json
@@ -60,7 +61,7 @@ Clarification behavior:
 ```
 
 - After emitting a protocol block, wait for a "Questionnaire answers:" user message before continuing; do not duplicate those same questions inline unless the operator asks for a different path.
-- Use RPC-supported input/select/confirm or plain questions for single simple clarifications.
+- Use a different input path only when the operator explicitly requests it; question count alone never permits RPC-supported input/select/confirm or plain questions.
 - Keep questions concrete and avoid assuming implementation details before reading relevant context.
 
 Ticket creation behavior:

@@ -240,6 +240,48 @@ it("routes future packets by section in fallback and real customized workspace r
   }
 });
 
+it("requires ordinary questionnaires for even one clarification in default and scaffold rendering", async () => {
+  vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+    id: "guided-create-task",
+    relativePath: ".agents/prompts/guided-create-task.md",
+    path: "/workspace/.agents/prompts/guided-create-task.md",
+    content: guidedCreatePromptSeed,
+  });
+  const input = {
+    workspace,
+    intake: {
+      idea: "Clarify a single scope choice",
+      category: "general" as const,
+      target: { mode: "existing" as const, epicId: "E0007" },
+    },
+  };
+  for (const prompt of [
+    buildGuidedCreateTaskPrompt(input),
+    await buildWorkspaceGuidedCreateTaskPrompt(input),
+  ]) {
+    const clarification = prompt
+      .split("Clarification behavior:")[1]
+      .split("Ticket creation behavior:")[0];
+    expect(clarification).toMatch(
+      /one or more clarifying questions, including a single simple question/,
+    );
+    expect(clarification).toContain("only a Pivan questionnaire protocol block");
+    expect(clarification).toContain("normal assistant message");
+    expect(clarification).toContain("brief requirement-summary title");
+    expect(clarification).toContain("concrete options and Other for free-text needs");
+    expect(clarification).toContain("ordinary questionnaire, not confirmation style");
+    expect(clarification).toContain("If no clarification is needed, do not emit a questionnaire");
+    expect(clarification).toContain('wait for a "Questionnaire answers:" user message');
+    expect(clarification).toContain("do not duplicate those same questions inline");
+    expect(clarification).toContain("only when the operator explicitly requests it");
+    expect(clarification).toContain("question count alone never permits");
+    expect(clarification).not.toContain("For grouped");
+    expect(clarification).not.toContain("Use RPC-supported");
+    expect(clarification).not.toContain('"style":"confirmation"');
+    expect(prompt).toContain("Do not ask for a separate final approval");
+  }
+});
+
 // Independent semantic checks: parity alone would accept a shared but incomplete policy.
 function expectBoundedChainFixAuthority(prompt: string) {
   expect(prompt.split("For future chain tickets only")).toHaveLength(2);
@@ -799,7 +841,7 @@ describe("guided task creation prompt", () => {
     ]);
   });
 
-  it("builds a friction-scan prompt with canonical reads, bounded lookback, and questionnaire fallback", () => {
+  it("builds a friction-scan prompt with canonical reads, bounded lookback, and questionnaire clarifications", () => {
     const prompt = buildGuidedCreateTaskPrompt({
       workspace,
       now: new Date("2026-06-15T12:20:00.000Z"),
@@ -839,7 +881,10 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("brief requirement-summary title");
     expect(prompt).toContain('"type":"pivan-questionnaire"');
     expect(prompt).toContain('"title":"Clarify task scope for <brief user requirement>"');
-    expect(prompt).toContain("Use RPC-supported input/select/confirm or plain questions");
+    expect(prompt).toContain(
+      "one or more clarifying questions, including a single simple question",
+    );
+    expect(prompt).not.toContain("Use RPC-supported input/select/confirm or plain questions");
     expect(prompt).toContain('wait for a "Questionnaire answers:" user message');
     expect(prompt).not.toContain("Final ticket confirmation protocol");
     expect(prompt).not.toContain('"style":"confirmation"');
