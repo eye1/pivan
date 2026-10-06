@@ -1,0 +1,34 @@
+import type { PayloadAction } from "@reduxjs/toolkit";
+import {
+  validResponseMeasurement,
+  type PiResponseObservation,
+} from "../../../shared/piResponseMeasurement";
+import type { PiRpcState, PiRpcSessionState } from "./piRpcSlice";
+
+export function receiveResponseMeasurement(
+  state: PiRpcState,
+  action: PayloadAction<{ sessionId: string } & PiResponseObservation>,
+) {
+  const { sessionId, measurement, receivedAt } = action.payload;
+  const session = state.sessions[sessionId];
+  if (
+    !session?.isConnected ||
+    !Number.isFinite(receivedAt) ||
+    !validResponseMeasurement(measurement)
+  )
+    return;
+  if (
+    session.responseMeasurement &&
+    measurement.sequence <= session.responseMeasurement.measurement.sequence
+  )
+    return;
+  session.responseMeasurement = { measurement, receivedAt };
+}
+
+export function endResponseMeasurement(session: PiRpcSessionState): void {
+  if (!session.responseMeasurement) return;
+  session.responseMeasurement.measurement.phase = "idle";
+  session.responseMeasurement.measurement.samples = [];
+  session.responseMeasurement.measurement.firstMs = null;
+  session.responseMeasurement.measurement.lastMs = null;
+}

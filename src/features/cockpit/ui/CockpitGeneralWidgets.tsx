@@ -1,3 +1,4 @@
+import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import type { AiSessionContext } from "../../../shared/aiSessionContext";
 import {
@@ -32,6 +33,7 @@ function formatLongestToolCallsShownLabel(
 export function CockpitGeneralWidgets({
   piRpcActivityLog,
   piSessionStatusSnapshot,
+  responseMeasurement,
   aiSessionContext,
   workspaceRoot,
   onOpenReadFile,
@@ -39,6 +41,7 @@ export function CockpitGeneralWidgets({
 }: {
   piRpcActivityLog: PiRpcActivityEntry[];
   piSessionStatusSnapshot: PiSessionStatusSnapshot;
+  responseMeasurement?: PiResponseObservation | null;
   aiSessionContext: AiSessionContext;
   workspaceRoot: string | null;
   onOpenReadFile: (path: string) => void;
@@ -66,7 +69,11 @@ export function CockpitGeneralWidgets({
 
   return (
     <div className="task-cockpit-general-stack" aria-label="General tab session overview">
-      <CockpitGeneralSessionStatusRow snapshot={piSessionStatusSnapshot} elapsed={sessionElapsed} />
+      <CockpitGeneralSessionStatusRow
+        snapshot={piSessionStatusSnapshot}
+        elapsed={sessionElapsed}
+        measurement={responseMeasurement}
+      />
       <div className="task-cockpit-general-grid" aria-label="General tab grouped session overview">
         <div
           className="task-cockpit-general-column task-cockpit-general-tools-column"

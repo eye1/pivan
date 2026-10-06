@@ -2,6 +2,11 @@ import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 
 /** Facts owned by existing state adapters, never navigation commands. */
 export interface SessionFacts {
+  responseMeasurementReceived(payload: {
+    sessionId: string;
+    measurement: import("../../../shared/piResponseMeasurement").PiResponseMeasurement;
+    receivedAt: number;
+  }): void;
   compactionEnded(payload: {
     sessionId: string;
     reason: string;

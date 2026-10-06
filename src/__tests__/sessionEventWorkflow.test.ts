@@ -132,6 +132,7 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
     turnIdle: record("turnIdle"),
     turnRunning: record("turnRunning"),
     responsePhaseChanged: record("responsePhaseChanged"),
+    responseMeasurementReceived: record("responseMeasurementReceived"),
     agentBusy: record("agentBusy"),
     agentIdle: record("agentIdle"),
     fileEditing: record("fileEditing"),
@@ -181,6 +182,23 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
 }
 
 describe("session event application workflow", () => {
+  it("routes measurement facts without phase/settlement effects and rejects foreign/disposed facts", async () => {
+    const { measurementFixture } = await import("./fixtures/piResponseMeasurement");
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    const payload = {
+      sessionId: "s1",
+      eventType: "response_measurement",
+      measurement: measurementFixture(),
+    };
+    f.handlers.handleProgress!(payload);
+    expect(f.published.map((e) => e.kind)).toEqual(["responseMeasurementReceived"]);
+    f.handlers.handleProgress!({ ...payload, sessionId: "foreign" });
+    workflow.dispose();
+    f.retained.handleProgress!(payload);
+    expect(f.published).toHaveLength(1);
+  });
   it("flushes ordered streams before finalization and settles once; foreign/late input publishes nothing", async () => {
     const f = fixture();
     const workflow = f.start();

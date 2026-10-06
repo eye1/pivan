@@ -244,6 +244,29 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
   return { ...result, store };
 }
 
+it("forwards session-owned response measurements through the connected General wrappers", async () => {
+  const { responseMeasurementReceived } =
+    await import("../features/session-interaction/state/piRpcSlice");
+  const { measurementFixture } = await import("./fixtures/piResponseMeasurement");
+  const { store } = renderCockpitWithAiActivity([]);
+  act(() =>
+    store.dispatch(
+      responseMeasurementReceived({
+        sessionId: "rpc-1",
+        measurement: measurementFixture({ phase: "tools" }),
+        receivedAt: Date.now(),
+      }),
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "General" }));
+  const status = screen.getByLabelText("Live AI session status");
+  expect(status.textContent).toContain("Last 20 tok/s");
+  expect(status.textContent).toContain("Tools running");
+  fireEvent.click(screen.getByRole("button", { name: /^Session/ }));
+  fireEvent.click(screen.getByRole("button", { name: "General" }));
+  expect(screen.getByLabelText("Live AI session status").textContent).toContain("Last 20 tok/s");
+});
+
 function cockpitTabLabels() {
   return Array.from(document.querySelectorAll(".task-cockpit-tab")).map((tab) =>
     tab.textContent?.replace(/^[^A-Za-z]+/, ""),

@@ -312,6 +312,15 @@ export function createPiRpcEventRouter(
 
     handleProgress(payload: PiRpcProgressPayload) {
       if (!shouldHandle(payload.sessionId)) return;
+      if (payload.eventType === "response_measurement") {
+        if (payload.measurement)
+          facts.responseMeasurementReceived({
+            sessionId: payload.sessionId,
+            measurement: payload.measurement,
+            receivedAt: clock.now(),
+          });
+        return; // Measurement is not a phase, liveness or settlement instruction.
+      }
       const diagnosticOnly =
         payload.eventType === "extension_error" ||
         payload.eventType === "extension_ui_request" ||
