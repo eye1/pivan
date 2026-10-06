@@ -1,4 +1,5 @@
 import type { EditRecord } from "./cockpitFacts";
+import type { LogTailSnapshot, LogPreviewView } from "./logTail";
 
 export type MarkdownMode = "source" | "preview";
 export const LIVE_COCKPIT_TAB_ID = "task-cockpit:live";
@@ -48,7 +49,24 @@ export type AgentDiffTab = BaseTab & {
   agentDiffWindowStart: number;
 };
 
-export type OpenTab = ProjectFileTab | TaskArtifactTab | LiveCockpitTab | GitDiffTab | AgentDiffTab;
+export type LogPreviewTab = BaseTab & {
+  kind: "log-preview";
+  workspace: string;
+  lifetime: string;
+  autoRefresh: boolean;
+  refreshRequest: number;
+  refreshSettled: number;
+  snapshot: LogTailSnapshot;
+  view?: LogPreviewView;
+};
+
+export type OpenTab =
+  | ProjectFileTab
+  | TaskArtifactTab
+  | LiveCockpitTab
+  | GitDiffTab
+  | AgentDiffTab
+  | LogPreviewTab;
 
 type TabEditorPosition = {
   lineNumber: number;

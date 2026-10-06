@@ -9,6 +9,7 @@ import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageI
 import { MessageTraceControl } from "../../../components/MessageTraceControl";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { PiToolOutput } from "./PiToolOutput";
+import { ToolLogText } from "./ToolLogText";
 import { ActivityEntry, PiTextBody } from "./PiActivityEntry";
 import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
 import type { PiMarkdownLinkHandler } from "./PiActivityEntry";
@@ -272,15 +273,12 @@ export function ActivityFeed({
 
     // ── Tool-use + tool-result pairing ──
     if (entry.type === "tool-use" && "id" in entry) {
-      const tu = entry as PiRpcActivityEntry & {
-        id: string;
-        name: string;
-        input: unknown;
-      };
+      const tu = entry;
       const resultIdx = renderPlan.pairedResultIndexByToolUseIndex.get(i);
       if (resultIdx !== undefined && !skip.has(resultIdx)) {
         skip.add(resultIdx);
         const tr = activityLog[resultIdx] as Extract<PiRpcActivityEntry, { type: "tool-result" }>;
+        const origin = tr.origin ?? tu.origin;
         const isEditTool = tu.name === "edit";
         const isWriteTool = tu.name === "write";
         const isReadTool = isReadEquivalentTool(tu.name);
@@ -406,17 +404,28 @@ export function ActivityFeed({
                 <PiStaticDiffViewer input={tu.input} filePath={toolFilePath} />
               ) : isBashTool ? (
                 <div className="pi-bash-result">
-                  {toolDetail && <pre className="pi-bash-command">$ {toolDetail}</pre>}
+                  {toolDetail && (
+                    <pre className="pi-bash-command">
+                      $ <ToolLogText text={toolDetail} mode="input" origin={origin} />
+                    </pre>
+                  )}
                   <div className="pi-tool-result-label">Result · {resultMeta}</div>
                   <PiToolOutput
                     key={tu.id}
                     content={tr.content}
+                    origin={origin}
                     toolName={tu.name}
                     sessionPreview
                   />
                 </div>
               ) : (
-                <PiToolOutput key={tu.id} content={tr.content} toolName={tu.name} sessionPreview />
+                <PiToolOutput
+                  key={tu.id}
+                  content={tr.content}
+                  origin={origin}
+                  toolName={tu.name}
+                  sessionPreview
+                />
               )}
             </div>
           </LazyActivityDetails>,

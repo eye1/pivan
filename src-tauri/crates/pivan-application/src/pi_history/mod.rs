@@ -14,6 +14,11 @@ pub trait HistoryCursor {
     fn advance(&mut self) -> Option<(usize, Option<String>)>;
     fn project(&mut self) -> Vec<Value>;
     fn index_tool_calls(&mut self);
+    /// Optional additive facts following a call's stored message. Legacy cursors
+    /// need no new storage/schema; native lookup consumes only the remaining file.
+    fn origin_for(&mut self, _tool_call_id: &str) -> Option<Value> {
+        None
+    }
 }
 pub trait HistoryRead {
     type Cursor: HistoryCursor;
@@ -36,6 +41,7 @@ pub fn load_session_activity(
             break;
         }
     }
+    let entries = pivan_domain::pi_history::origin::attach_origins(entries);
     let edit_entries = if max_entries == 0 {
         Vec::new()
     } else {
@@ -60,11 +66,20 @@ pub fn hydrate_session_activity_entry(
                 .as_ref()
                 .is_some_and(|id| message_id.as_ref() == Some(id))
         {
-            if let Some(entry) = cursor
+            if let Some(mut entry) = cursor
                 .project()
                 .into_iter()
                 .find(|entry| hydrated_entry_matches(entry, reference, original_type))
             {
+                if let Some(id) = entry["id"]
+                    .as_str()
+                    .or_else(|| entry["toolUseId"].as_str())
+                    .map(str::to_string)
+                {
+                    if let Some(origin) = cursor.origin_for(&id) {
+                        entry["origin"] = origin;
+                    }
+                }
                 return Ok(
                     serde_json::json!({"sessionPath": path.to_string_lossy(), "entry":entry}),
                 );

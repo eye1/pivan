@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
+import { ToolLogText } from "./ToolLogText";
 import { useSessionOutputFollow } from "../hooks/useSessionOutputFollow";
 import { isReadEquivalentTool } from "../../../shared/pi";
 import { sessionToolOutputPreview } from "../domain/sessionToolOutputPreview";
@@ -8,10 +10,14 @@ export function PiToolOutput({
   content,
   toolName,
   sessionPreview = false,
+  origin,
+  streaming = false,
 }: {
   content: string;
   toolName?: string;
   sessionPreview?: boolean;
+  origin?: ToolLogOrigin;
+  streaming?: boolean;
 }) {
   const eligible =
     sessionPreview &&
@@ -19,13 +25,23 @@ export function PiToolOutput({
     toolName !== "edit" &&
     !isReadEquivalentTool(toolName);
   return eligible ? (
-    <SessionToolOutput content={content} />
+    <SessionToolOutput content={content} origin={origin} streaming={streaming} />
   ) : (
-    <pre className="pi-entry-pre">{content}</pre>
+    <pre className="pi-entry-pre">
+      <ToolLogText text={content} mode="output" origin={origin} streaming={streaming} />
+    </pre>
   );
 }
 
-function SessionToolOutput({ content }: { content: string }) {
+function SessionToolOutput({
+  content,
+  origin,
+  streaming,
+}: {
+  content: string;
+  origin?: ToolLogOrigin;
+  streaming: boolean;
+}) {
   const { preview, omittedLineCount } = useMemo(() => sessionToolOutputPreview(content), [content]);
   const { viewportRef, contentRef, handleScroll } = useSessionOutputFollow(
     preview,
@@ -47,7 +63,12 @@ function SessionToolOutput({ content }: { content: string }) {
         <pre className="pi-entry-pre" ref={contentRef}>
           {lines.map((line, index) => (
             <span key={omittedLineCount + index} data-output-line={omittedLineCount + index}>
-              {line}
+              <ToolLogText
+                text={line}
+                mode="output"
+                origin={origin}
+                streaming={streaming && index === lines.length - 1}
+              />
             </span>
           ))}
         </pre>

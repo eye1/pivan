@@ -28,6 +28,7 @@ import { resolveTabMarkdownMode } from "../features/editor/domain/tabView";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
 import { TabEditorPane } from "../features/editor/ui/TabEditorPane";
+import { LogPreview, LogPreviewToolbar } from "../features/editor/ui/LogPreview";
 import { KanbanVelocityDialog } from "../features/kanban/ui/KanbanVelocityDialog";
 import { AboutDialog } from "../features/preferences/ui/AboutDialog";
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
@@ -261,6 +262,9 @@ export function EditorArea() {
         ) : null}
 
         <div className="editor-toolbar-actions" aria-label="Editor toolbar actions">
+          {!showKanbanBoard && activeTab?.kind === "log-preview" && (
+            <LogPreviewToolbar tab={activeTab} />
+          )}
           {showRefreshButton ? (
             <div className="editor-toolbar-group">
               <button className="tab" onClick={handleRefreshTab} title="Refresh content">
@@ -452,6 +456,8 @@ export function EditorArea() {
                 isLoadingDiff={isLoadingDiff}
                 isActive
               />
+            ) : activeTab.kind === "log-preview" ? (
+              <LogPreview key={activeTab.lifetime} tab={activeTab} />
             ) : activeTab.kind === "live-cockpit" ? (
               <TaskCockpitPane />
             ) : activeTab.isImage ? (

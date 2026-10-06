@@ -71,6 +71,45 @@ The existing explicit active-Markdown refresh path and open-request timing are p
 they are not claimed to acquire the bulk-refresh generation contract. No broad concurrency
 or native atomicity claim follows from this extraction.
 
+## Read-only tool log previews (T1185)
+
+Tool-input/output path buttons in Cockpit Session and Debug (formerly AI Trace)
+use `userOpenLogPreview` in the public editor commands. Recognition preserves the
+original text and performs no IO; only explicit activation opens/reuses a transient
+tab keyed by owner workspace and admitted canonical path. The tab has no Monaco
+buffer, autosave, ordinary-file refresh, Sources watcher, or system-open fallback.
+
+`workspace_ops/log_tail.rs` authorizes each read against the current selected
+workspace, concrete catalog Git checkouts, registered app-owned worktrees and
+concrete platform temporary roots. It opens a regular file through no-follow,
+nonblocking descriptor traversal after canonical admission and rechecks selection.
+A 512-byte header sample and at most 64 KiB recent tail are classified as text;
+this is bounded sampling, not certification of every unobserved byte. Missing,
+nontext, rejected and unavailable outcomes stay in the preview. The UI displays
+at most 1000 lines and discloses omitted history rather than counting the file.
+
+New/reopened tabs start **Auto-refresh: Off**. Explicit Refresh reads once; On
+reads immediately while visible, then one second after each completion. The
+controller serializes reads across effect disposal/remount. Hidden tabs suspend;
+On resumes on revisit, while Off keeps its snapshot. Canceled explicit requests
+are consumed rather than silently replayed on return. Lifetime, request and owner
+identity guards reject late results, and changed canonical targets are not shown.
+
+The view retains horizontal position and a byte/line reading anchor. Appends
+follow only when already at the bottom. Observed shrink/inode replacement or
+anchor eviction restores the closest retained position without enabling Follow;
+the limited-history notice explains the reset. Closing destroys the transient
+setting, while ordinary tab switches retain it.
+
+Connected `toolLogPreview.test.tsx` covers real event/fact/reducer/render/editor
+command collaborators, final-only provenance, streaming tokens and view lifecycle;
+only native transport, time and DOM geometry are replaced. Native filesystem and
+offline SDK tests supply separate authority/capture evidence. Run the production
+SDK fixture with `npm run smoke:tool-log-origin -- <fresh-task-scratch-child>`;
+optionally append an explicit installed SDK package root when the prepared source
+bundle is unavailable. It uses a private home/settings and no provider call.
+Actual dev-app smoke is still required for delivery.
+
 ## Protected evidence
 
 Baseline `fefe537d`: six existing suites, 132 passing tests. Before extraction the new
