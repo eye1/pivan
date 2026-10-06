@@ -324,7 +324,13 @@ class TestTaskFinalize(unittest.TestCase):
                 for provider_fault in ("unavailable", "required-failure"):
                     gh.write_text("#!/usr/bin/env python3\nimport sys\nsys.exit(1)\n" if provider_fault == "unavailable" else original_provider.replace(
                         "{'jobs': []}", "{'jobs': [{'name': 'Lint / Format / TS Build', 'status': 'completed', 'conclusion': 'failure', 'url': None}]}"))
+                    # Registered failures/history are default async ownership, not green replacement proof.
+                    self.assertIn("RESULT: close-eligible", command("rh-kanban-terminal-state.py", "--soft-exit", task, "--pr-json", pr), provider_fault)
+                    explicit = json.loads(before)
+                    explicit["stopConditions"] = ["hosted-ci"]
+                    (task / "kanban.json").write_text(json.dumps(explicit))
                     self.assertIn("RESULT: failed", command("rh-kanban-terminal-state.py", "--soft-exit", task, "--pr-json", pr), provider_fault)
+                    (task / "kanban.json").write_bytes(before)
                 gh.write_text(original_provider)
                 independent = json.loads(pr.read_text())
                 independent["statusCheckRollup"].append({"name": "Independent check", "status": "COMPLETED", "conclusion": "FAILURE"})

@@ -47,6 +47,75 @@ print(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,resu
 }
 
 #[test]
+fn native_source_observer_keeps_remote_red_after_canonical_close_and_resolves_coverage() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let bin = root.path().join(".test-bin");
+    std::fs::create_dir(&bin).unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tools/pivan-harness/tests/fixtures/async_ci_native.py");
+    let wrapper = bin.join("pivan-harness");
+    std::fs::write(
+        &wrapper,
+        format!("#!/bin/sh\nexec python3 '{}' \"$@\"\n", fixture.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let observe = || {
+        let result = run_remote_ci_observer(root.path(), None).unwrap();
+        serde_json::from_slice::<Value>(&result.stdout).unwrap()
+    };
+    let before = observe();
+    assert_eq!(before["failed"], 1);
+    let finalize = Command::new("python3")
+        .arg(&fixture)
+        .arg("finalize")
+        .arg(root.path())
+        .output()
+        .unwrap();
+    assert!(
+        finalize.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&finalize.stdout),
+        String::from_utf8_lossy(&finalize.stderr)
+    );
+    assert!(String::from_utf8_lossy(&finalize.stdout).contains("RESULT: finalized"));
+    // A fresh native observation after close is still red, with no launch/repair.
+    assert_eq!(observe()["failed"], 2);
+    let task = root.path().join("epics/E9999-fixture/T0999-fixture");
+    let closed: Value =
+        serde_json::from_slice(&std::fs::read(task.join("kanban.json")).unwrap()).unwrap();
+    assert_eq!(closed["scheduler"]["runState"], "succeeded");
+    assert_eq!(closed["currentLane"], "Done");
+    assert!(!task.join(".lock").exists());
+    assert!(!closed["historicalExecutionEvidence"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    std::fs::write(
+        root.path().join("provider-green"),
+        "provider fixture success",
+    )
+    .unwrap();
+    let resolved = observe();
+    assert_eq!(resolved["failed"], 0);
+    assert_eq!(resolved["active"], 0);
+    let retained: Value =
+        serde_json::from_slice(&std::fs::read(task.join("kanban.json")).unwrap()).unwrap();
+    let history = retained["remoteCi"]["runHistory"].as_array().unwrap();
+    assert!(history.iter().any(|run| run["conclusion"] == "failure"));
+    assert!(history.iter().any(|run| run["conclusion"] == "success"));
+    let verify = Command::new("python3")
+        .arg(&fixture)
+        .arg("verify")
+        .arg(root.path())
+        .output()
+        .unwrap();
+    assert!(verify.status.success());
+    assert!(String::from_utf8_lossy(&verify.stdout).contains("RESULT: close-eligible"));
+}
+
+#[test]
 fn scheduler_replacement_revokes_old_workspace_operation() {
     let mut scheduler = RemoteCiMonitorScheduler::default();
     let (first, _) = scheduler_channel();

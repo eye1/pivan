@@ -72,13 +72,51 @@ terminal verifier reuses the observer rule through a bounded one-shot provider
 query (at most 20 runs per relevant pending request) before suppressing attributed
 cancelled history or converting a stale cancellation-only PR rollup to pending.
 Unavailable/evicted order evidence, unrelated identities, non-cancellation failures,
-or missing check attribution retain the gate. Same-run retries are conservative:
+or missing check attribution cannot establish successful replacement. Default
+registered async ownership below is distinct from green effective coverage. Same-run retries are conservative:
 v1 cannot establish the previous attempt. Explicit hosted-CI requirements still
 wait for real completion; local-sufficient authorized close leaves pending hygiene
-with the existing native monitor. Stop/Pause and already-failed schedulers are not
-cleared, and no polling, automatic task recovery or session resume is introduced.
+with the existing native monitor. Stop/Pause is not cleared. CI-only lifecycle
+reconciliation uses the authorized finalizer below, never polling, notification-
+driven task recovery or session resume.
 
 Source delivery does not update installed tooling or repair historical live tasks.
+
+## Registered asynchronous failure lifecycle (T1192)
+
+Foreground lifecycle and hosted CI are independent facts. After an ordinary checked
+merge, sufficient independent local validation/build, smoke and release-note evidence
+allows default local-sufficient tasks to close while registered hosted failures and
+history remain red, visible and enrolled. The read-only verifier matches each failed
+PR/check and request to canonical task/repository/workflow/head/check provenance;
+a foreign, malformed or merely unrelated registration confers no exemption. Legacy
+pending-only text provenance does not authorize failure exemption.
+
+Only the already-authorized canonical finalizer may reconcile Review/PR + CI failed
+when delivered PRs are merged and CI-only evidence is covered. It retains the old
+scheduler in historicalExecutionEvidence and does not clear Stop/Pause, independent
+failures, questions, ownership/session admission or human gates. No native notification
+or observer launches repair, reopens tasks or creates/resumes foreground work.
+Explicit hosted gates and required remote replacement coverage still need applicable
+success; failed local validation/smoke, independent guardrails, unregistered failures,
+open PRs and protection/review/safety gates remain blocking. Record reliance on hosted
+coverage with the existing hosted-ci stopCondition/guardrail, never a new green flag.
+
+Base registration retains failed feature enrollment. Observed successful coverage
+may relate the matching merged feature contract using existing requestIds, preserving
+both raw failure and success receipts in append order. Replacement of an actual
+failure requires distinct provider runs with creation order, matching repository/
+workflow/branch, exact or compare-confirmed inclusion and passed required jobs.
+Missing/evicted order, same-run attempt ambiguity, pending/cancelled/unavailable or
+mismatched evidence never becomes success. A later failure cannot borrow an earlier
+success receipt. Base success must cover the matching PR's required check contract,
+not unrelated main history. No new schema, timer, merge bypass or repair consent.
+
+Canonical Done, restart and source worktree cleanup retain activeRequests/runHistory
+in task state. Native observation continues scanning Done tasks and reports real red
+counts independently of scheduler success; exact-history notification admission is
+unchanged. Source delivery does not patch installed tooling or live historical tasks.
+Compatible installation is separately authorized.
 
 ## Remote failure notifications (T1041)
 
