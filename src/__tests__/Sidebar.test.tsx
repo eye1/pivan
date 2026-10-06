@@ -250,9 +250,11 @@ describe("Sidebar", () => {
     store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("project"));
     renderSidebar(store);
 
+    const searchClass = screen.getByRole("button", { name: "Search files" }).className;
+    fireEvent.click(screen.getByRole("tab", { name: "Sources" }));
     const refresh = screen.getByRole("button", { name: "Refresh Sources" });
-    const search = screen.getByRole("button", { name: "Search files" });
-    expect(refresh.className).toBe(search.className);
+    expect(screen.queryByRole("button", { name: "Search files" })).toBeNull();
+    expect(refresh.className).toBe(searchClass);
     expect(refresh).toHaveClass("secondary-button", "compact-button", "icon-button");
     expect(refresh).toHaveAttribute("title", "On demand · no background scans");
     expect(refresh.textContent).toBe("");
@@ -274,11 +276,50 @@ describe("Sidebar", () => {
 
     expect(refreshSources).not.toHaveBeenCalled();
     expect(refreshActiveTab).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("tab", { name: "Sources" }));
+    expect(refreshSources).not.toHaveBeenCalled();
+    expect(refreshActiveTab).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Refresh Sources" }));
     expect(refreshSources).toHaveBeenCalledTimes(1);
     expect(refreshActiveTab).toHaveBeenCalledTimes(1);
     expect(dispatch).toHaveBeenCalledWith({ type: "sourceBrowser/refresh/mock" });
     expect(dispatch).toHaveBeenCalledWith({ type: "tabs/refreshActiveTab/mock" });
+  });
+
+  it("keeps Files selection and search session-local across keyboard and main-tab round trips", () => {
+    const store = createStore();
+    store.dispatch(workspaceSlice.actions.workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("project"));
+    renderSidebar(store, { isFileSearchVisible: true, fileSearchQuery: "plan" });
+    const workspace = screen.getByRole("tab", { name: "Workspace" });
+    const sources = screen.getByRole("tab", { name: "Sources" });
+    expect(workspace).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveAttribute("id", "files-workspace-pane");
+    workspace.focus();
+    fireEvent.keyDown(workspace, { key: "ArrowRight" });
+    expect(sources).toHaveFocus();
+    expect(sources).toHaveAttribute("aria-selected", "true");
+    expect(workspace.tabIndex).toBe(-1);
+    expect(screen.queryByRole("textbox", { name: "Search filenames" })).toBeNull();
+    expect(screen.getByRole("tabpanel")).toHaveAttribute(
+      "id",
+      sources.getAttribute("aria-controls"),
+    );
+    for (const name of ["Epics (⌘1)", "Diff (⌘3)", "AI Sessions (⌘4)"]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+      expect(screen.queryByRole("tablist")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Files (⌘2)" }));
+      expect(sources).toHaveAttribute("aria-selected", "true");
+    }
+    fireEvent.keyDown(sources, { key: "Home" });
+    expect(workspace).toHaveFocus();
+    expect(screen.getByLabelText("Search filenames")).toHaveValue("plan");
+    fireEvent.keyDown(workspace, { key: "End" });
+    expect(sources).toHaveFocus();
+    fireEvent.keyDown(sources, { key: "ArrowLeft" });
+    expect(workspace).toHaveFocus();
+    expect(refreshSources).not.toHaveBeenCalled();
+    expect(refreshActiveTab).not.toHaveBeenCalled();
   });
 
   it("shows a project-unavailable empty state when Files is selected without a workspace", () => {
@@ -427,6 +468,7 @@ describe("Sidebar", () => {
     const store = createStore();
     store.dispatch(workspaceSlice.actions.workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
     store.dispatch(workspaceSlice.actions.directoryLoaded({ path: "/ws", entries: [] }));
+    store.dispatch(uiPrefsSlice.actions.filesSubtabChanged("sources"));
     store.dispatch({ type: "uiPrefs/sidebarViewChanged", payload: "diff" });
     store.dispatch(
       gitSlice.actions.allReposGitStatusLoaded([
@@ -443,6 +485,7 @@ describe("Sidebar", () => {
       expect(store.getState().workspace.projectSelectedPath).toBe("/ws/README.md"),
     );
     expect(store.getState().uiPrefs.sidebarView).toBe("project");
+    expect(screen.getByRole("tab", { name: "Workspace" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("keeps loaded diff content visible while a background refresh is running", () => {

@@ -7,6 +7,7 @@
 @import "./styles/50-task-cockpit.css";
 @import "./styles/60-editor-markdown.css";
 @import "./styles/70-pi-session-shell.css";
+@import "./styles/72-log-preview.css";
 @import "./styles/80-pickers.css";
 @import "./styles/90-pi-panel.css";
 @import "./styles/100-kanban.css";

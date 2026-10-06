@@ -1,0 +1,44 @@
+.log-preview {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.log-preview-status {
+  padding: 8px 12px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--border);
+}
+.log-preview-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 12px;
+}
+.log-preview-viewport pre {
+  margin: 0;
+  white-space: pre;
+  font-family: monospace;
+  font-size: 12px;
+  line-height: 20px;
+}
+.tool-log-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  white-space: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.tool-log-link:focus-visible {
+  outline: 2px solid currentColor;
+}
+.tool-log-unresolved {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}

@@ -18,6 +18,7 @@ use crate::workspace_ops::current_workspace_root;
 use crate::harness_runtime::{INSTALLED_HARNESS_PYTHON, INSTALLED_HARNESS_RUNTIME};
 const PIVAN_TOOL_BOUNDARY_GUARD_SOURCE: &str =
     include_str!("../../src/piExtensions/pivanToolBoundaryGuard.ts");
+const PIVAN_LOG_ORIGIN_SOURCE: &str = include_str!("../../src/piExtensions/pivanLogOrigin.mjs");
 
 // ── Public types ──
 
@@ -687,6 +688,11 @@ fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Vec<String> {
         // additions do not; no executable extension lives in this package.
         "--extension".to_string(),
         skill_package.to_string_lossy().to_string(),
+        "--extension".to_string(),
+        guard_path
+            .with_file_name("pivan-log-origin.mjs")
+            .to_string_lossy()
+            .to_string(),
         "--append-system-prompt".to_string(),
         skill_package
             .join("pivan-skill-context.txt")
@@ -715,6 +721,11 @@ fn materialize_pivan_tool_boundary_guard() -> Result<PathBuf, String> {
             guard_dir.display()
         )
     })?;
+    let origin_path = guard_dir.join("pivan-log-origin.mjs");
+    if fs::read_to_string(&origin_path).ok().as_deref() != Some(PIVAN_LOG_ORIGIN_SOURCE) {
+        fs::write(&origin_path, PIVAN_LOG_ORIGIN_SOURCE)
+            .map_err(|e| format!("Failed to materialize Pivan origin observer: {e}"))?;
+    }
     let guard_path = guard_dir.join("pivan-tool-boundary-guard.ts");
     match fs::read_to_string(&guard_path) {
         Ok(existing) if existing == PIVAN_TOOL_BOUNDARY_GUARD_SOURCE => return Ok(guard_path),
@@ -952,10 +963,54 @@ fn render_pi_rpc_shell_context_with_harness_python(
         }
     }
     push_source_context_loader(&mut lines);
+    lines.push(LOG_ORIGIN_CAPTURE.to_string());
 
     lines.push(String::new());
     lines.join("\n")
 }
+
+// Invoked after Pi's configured command prefix and before the unchanged user
+// command. The observation cannot change exit status or contaminate stdout.
+const LOG_ORIGIN_CAPTURE: &str = r#"
+{
+if [ -n "${PIVAN_LOG_ORIGIN_RECEIPT:-}" ]; then
+__pivan_capture_log_origin() {
+  local __pivan_log_status="${1:-0}"
+  if [ -n "${PIVAN_LOG_ORIGIN_RECEIPT:-}" ] && [ -x "${PIVAN_HARNESS_PYTHON:-}" ] && [ "$(builtin type -t cd)" = builtin ] && [ -z "${CDPATH:-}" ]; then
+    "$PIVAN_HARNESS_PYTHON" - <<'PIVAN_ORIGIN_PY' >/dev/null 2>&1
+import json, os, re
+try:
+    names = re.compile(r'^(?:PIVAN_(?:WORKSPACE_ROOT|TASK_PATH|TASK_SCRATCH|EPIC_PATH|REPO_PATH|REPOSITORIES_ROOT|WORKTREE_ROOT|SOURCE_WORKTREE|EPIC_ID|REPO_NAME)|PIVAN_SOURCE_REPO_[0-9]+_WORKTREE)$')
+    values = {}
+    aliases = {}
+    for name in sorted(os.environ):
+        if not names.fullmatch(name):
+            continue
+        value = os.environ[name]
+        if not value or len(value) > 8192 or any(c in value for c in '\x00\n\r'):
+            continue
+        values[name] = os.path.realpath(value) if value.startswith('/') else value
+        if value.startswith('/') and values[name] != value:
+            aliases[value.rstrip('/')] = values[name]
+    receipt = {'workspaceRoot': os.environ['PIVAN_LOG_OWNER_WORKSPACE'], 'cwd': os.getcwd(), 'values': values, 'pathAliases': aliases,
+        'toolCallId': os.environ['PIVAN_LOG_ORIGIN_CALL'], 'invocationId': os.environ['PIVAN_LOG_ORIGIN_INVOCATION'],
+        'sessionId': os.environ['PIVAN_LOG_ORIGIN_SESSION']}
+    encoded = json.dumps(receipt, ensure_ascii=False).encode('utf-8')
+    if len(encoded) <= 65536:
+        fd = os.open(os.environ['PIVAN_LOG_ORIGIN_RECEIPT'], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as output:
+            output.write(encoded)
+except (OSError, KeyError, ValueError):
+    pass
+PIVAN_ORIGIN_PY
+  fi
+  unset PIVAN_LOG_ORIGIN_RECEIPT PIVAN_LOG_ORIGIN_CALL PIVAN_LOG_ORIGIN_INVOCATION PIVAN_LOG_ORIGIN_SESSION PIVAN_LOG_OWNER_WORKSPACE
+  unset -f __pivan_capture_log_origin
+  return "$__pivan_log_status"
+}
+fi
+} >/dev/null 2>&1
+"#;
 
 fn push_source_context_loader(lines: &mut Vec<String>) {
     lines.push("# Source repository/worktree facts are derived per Bash call from task-local Kanban metadata.".to_string());
@@ -1859,6 +1914,8 @@ mod tests {
                 "/pivan/guard.ts".to_string(),
                 "--extension".to_string(),
                 "/pivan/skill package".to_string(),
+                "--extension".to_string(),
+                "/pivan/pivan-log-origin.mjs".to_string(),
                 "--append-system-prompt".to_string(),
                 "/pivan/skill package/pivan-skill-context.txt".to_string(),
             ]
@@ -2078,6 +2135,89 @@ mod tests {
         assert_eq!(inspect(), "0|unset|unset");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn tool_log_origin_captures_actual_late_source_context_and_freezes_aliases() {
+        use std::os::unix::fs::symlink;
+        let fixture = tempdir().unwrap();
+        let workspace = fixture.path().canonicalize().unwrap();
+        let task = workspace.join("epics/E0005-pivan/T0825-origin fixture");
+        let scratch = test_task_scratch(&task);
+        let old_tree = workspace.join("old-tree");
+        let new_tree = workspace.join("new-tree");
+        fs::create_dir(&old_tree).unwrap();
+        fs::create_dir(&new_tree).unwrap();
+        let alias = scratch.join("source-worktree");
+        symlink(&old_tree, &alias).unwrap();
+        write_kanban(
+            &task,
+            serde_json::json!([{"name":"pivan","baseBranch":"main","featureBranch":"fixture","pullRequests":[]} ]),
+        );
+        let context = scratch.join("context.sh");
+        fs::write(
+            &context,
+            render_pi_rpc_shell_context_with_harness_python(
+                &workspace,
+                &workspace.join("repos"),
+                &workspace.join("trees"),
+                Some(&PiRpcShellContextInput {
+                    task_path: Some(task.to_string_lossy().into_owned()),
+                    ..Default::default()
+                }),
+                &test_python3_path(),
+            ),
+        )
+        .unwrap();
+        let capture = |call: &str| {
+            let receipt = scratch.join(format!("{call}.json"));
+            let output = Command::new("/bin/bash")
+                .current_dir(&workspace)
+                .args(["-c", "__pivan_capture_log_origin; printf unchanged"])
+                .env("BASH_ENV", &context)
+                .env("PIVAN_LOG_ORIGIN_RECEIPT", &receipt)
+                .env("PIVAN_LOG_OWNER_WORKSPACE", &workspace)
+                .env("PIVAN_LOG_ORIGIN_CALL", call)
+                .env("PIVAN_LOG_ORIGIN_INVOCATION", format!("opaque-{call}"))
+                .env("PIVAN_LOG_ORIGIN_SESSION", "actual-pi-session")
+                .env("PI_SESSION_ID", "external-rpc-session")
+                .env("SYNTHETIC_SECRET", "never-retain")
+                .output()
+                .unwrap();
+            assert!(output.status.success());
+            assert_eq!(output.stdout, b"unchanged");
+            assert!(output.stderr.is_empty());
+            let raw = fs::read(&receipt).unwrap();
+            assert!(raw.len() <= 65536);
+            let value: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+            assert_eq!(value["toolCallId"], call);
+            assert_eq!(value["sessionId"], "actual-pi-session");
+            assert_eq!(value["invocationId"], format!("opaque-{call}"));
+            assert!(!String::from_utf8(raw).unwrap().contains("never-retain"));
+            value
+        };
+        let before = capture("before");
+        assert_eq!(
+            before["values"]["PIVAN_SOURCE_WORKTREE"],
+            old_tree.to_string_lossy().as_ref()
+        );
+        assert_eq!(
+            before["pathAliases"][alias.to_str().unwrap()],
+            old_tree.to_string_lossy().as_ref()
+        );
+        fs::remove_file(&alias).unwrap();
+        symlink(&new_tree, &alias).unwrap();
+        let after = capture("after");
+        assert_eq!(
+            after["values"]["PIVAN_SOURCE_WORKTREE"],
+            new_tree.to_string_lossy().as_ref()
+        );
+        assert_eq!(
+            before["values"]["PIVAN_SOURCE_WORKTREE"],
+            old_tree.to_string_lossy().as_ref()
+        );
+        fs::write(task.join("kanban.json"), "invalid metadata").unwrap();
+        assert!(capture("unproven")["values"]["PIVAN_SOURCE_WORKTREE"].is_null());
+    }
     #[test]
     fn pi_rpc_shell_context_exports_one_repo_default_and_indexed_source_context() {
         let dir = tempdir().unwrap();

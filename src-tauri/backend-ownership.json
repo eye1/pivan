@@ -221,6 +221,7 @@
       "paths": [
         "src/pi_attachments/guided_tests.rs",
         "src/pi_history/story_tests.rs",
+        "src/pi_history/log_origin_tests.rs",
         "src/pi_history/tests.rs"
       ]
     },
@@ -279,6 +280,7 @@
         "crates/pivan-domain/src/pi_history/attachments.rs",
         "crates/pivan-domain/src/pi_history/diff.rs",
         "crates/pivan-domain/src/pi_history/mod.rs",
+        "crates/pivan-domain/src/pi_history/origin.rs",
         "crates/pivan-domain/src/pi_history/settings.rs"
       ]
     },
@@ -516,6 +518,7 @@
       "role": "Framework-free capability values/policy and associated pure tests.",
       "paths": [
         "crates/pivan-domain/src/workspace/files.rs",
+        "crates/pivan-domain/src/workspace/log_tail.rs",
         "crates/pivan-domain/src/workspace/lifecycle.rs",
         "crates/pivan-domain/src/workspace/mod.rs",
         "crates/pivan-domain/src/workspace/task_templates.rs"
@@ -529,6 +532,7 @@
         "src/epic_task_template_ops.rs",
         "src/prompt_template_ops.rs",
         "src/workspace_ops/adapters.rs",
+        "src/workspace_ops/log_tail.rs",
         "src/workspace_ops/screenshots.rs",
         "src/workspace_ops.rs",
         "src/workspace_scan.rs",
@@ -628,6 +632,12 @@
     }
   },
   "capabilityEdges": {
+    "src/workspace_ops/log_tail.rs": {
+      "crates/pivan-domain/src/workspace/log_tail.rs": {
+        "owner": "domain:workspace",
+        "reason": "Consume dedicated read-only snapshot DTOs and hard tail byte limit; descriptor IO stays native."
+      }
+    },
     "crates/pivan-domain/src/ci_notification.rs": {
       "crates/pivan-domain/src/task/identity.rs": {
         "owner": "domain:task",
@@ -731,6 +741,10 @@
       }
     },
     "crates/pivan-application/src/pi_history/mod.rs": {
+      "crates/pivan-domain/src/pi_history/origin.rs": {
+        "owner": "domain:pi_history",
+        "reason": "Associate additive invocation facts in record order before bounded activity projection; no live execution authority."
+      },
       "crates/pivan-domain/src/pi_history/mod.rs": {
         "owner": "domain:pi_history",
         "reason": "Consume pure pi_history values/policy at their domain owner; no native effect authority flows inward."
@@ -1183,6 +1197,10 @@
       }
     },
     "src/pi_history.rs": {
+      "crates/pivan-domain/src/pi_history/origin.rs": {
+        "owner": "domain:pi_history",
+        "reason": "Validate bounded non-secret invocation facts while reading compatible custom entries without transcript rewriting."
+      },
       "crates/pivan-application/src/pi_history/mod.rs": {
         "owner": "application:pi_history",
         "reason": "Native adapter implements/delegates the pi_history use-case contract; effects remain outer."
@@ -1207,6 +1225,10 @@
       }
     },
     "src/pi_live/events.rs": {
+      "crates/pivan-domain/src/pi_history/origin.rs": {
+        "owner": "domain:pi_history",
+        "reason": "Share pure exact-call origin validation for the optional final-result fact; retain native live lifecycle ownership."
+      },
       "crates/pivan-domain/src/pi_history/diff.rs": {
         "owner": "domain:pi_history",
         "reason": "Consume pure pi_history values/policy at their domain owner; no native effect authority flows inward."
@@ -1593,6 +1615,14 @@
       }
     },
     "src/transport.rs": {
+      "src/workspace_ops/log_tail.rs": {
+        "owner": "outer:workspace",
+        "reason": "Delegate only the dedicated authorized bounded read-only log capability."
+      },
+      "crates/pivan-domain/src/workspace/log_tail.rs": {
+        "owner": "domain:workspace",
+        "reason": "Import the dedicated typed log-tail request/snapshot contract without widening ordinary file APIs."
+      },
       "src/ci_notifications.rs": {
         "owner": "outer:ci-notifications",
         "reason": "Compose observed CI and explicit user readiness into notification-only delivery."

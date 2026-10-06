@@ -20,6 +20,7 @@ export interface PiRpcMessageEndPayload {
 }
 
 import type { PiRpcDiffPayload } from "./piRpcDiff";
+import type { ToolLogOrigin } from "../shared/toolLogOrigin";
 
 export interface PiRpcToolUsePayload {
   sessionId: string;
@@ -36,6 +37,7 @@ export interface PiRpcToolResultPayload {
   content: string;
   isError: boolean;
   diffPayload?: PiRpcDiffPayload;
+  origin?: ToolLogOrigin;
 }
 
 export interface PiRpcFileEditingPayload {
