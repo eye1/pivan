@@ -21,6 +21,8 @@ describe("pivanToolBoundaryGuard", () => {
   });
 
   it("resolves selected workspace and Pivan-owned roots from the launch environment", () => {
+    // Launch roots must not inherit the running app's bundled skill generation.
+    vi.stubEnv("PIVAN_BUILTIN_SKILLS_ROOT", undefined);
     vi.stubEnv("HOME", "/Users/eyeone");
     vi.stubEnv("PIVAN_WORKSPACE_ROOT", "/Users/eyeone/IdeaProjects/km-repo-tasks");
     vi.stubEnv(

@@ -136,13 +136,14 @@ ${GUIDED_CREATE_TASK_DEVIATION_CONTRACT.map((item) => `- ${item}`).join("\n")}
 
 Clarification behavior:
 - Ask follow-up questions whenever any material detail is missing or ambiguous.
-- For grouped clarifying questions, send a normal assistant message containing only a Pivan questionnaire protocol block with a brief requirement-summary title, then stop and wait for the operator's answer message.
+- For one or more clarifying questions, including a single simple question, send a normal assistant message containing only a Pivan questionnaire protocol block with a brief requirement-summary title, then stop and wait for the operator's answer message.
+- Use concrete options and Other for free-text needs. A single question uses an ordinary questionnaire, not confirmation style. If no clarification is needed, do not emit a questionnaire.
 - Protocol block shape:
 ~~~json
 {"type":"pivan-questionnaire","title":"Clarify task scope for <brief user requirement>","questions":[{"id":"scope","label":"Scope","prompt":"What should this task cover?","options":[{"value":"minimal","label":"Minimal implementation"}],"allowOther":true}]}
 ~~~
 - After emitting a protocol block, wait for a "Questionnaire answers:" user message before continuing; do not duplicate those same questions inline unless the operator asks for a different path.
-- Use RPC-supported input/select/confirm or plain questions for single simple clarifications.
+- Use a different input path only when the operator explicitly requests it; question count alone never permits RPC-supported input/select/confirm or plain questions.
 - Keep questions concrete and avoid assuming implementation details before reading relevant context.
 
 Ticket creation behavior:

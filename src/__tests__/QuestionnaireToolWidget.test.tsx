@@ -84,6 +84,54 @@ describe("QuestionnaireToolWidget", () => {
     expect(screen.getByRole("button", { name: "Answers sent" })).toBeDisabled();
   });
 
+  it.each(["choice", "other"])(
+    "submits a single yes/no clarification as ordinary answers once (%s)",
+    (answer) => {
+      const onSubmitAnswers = vi.fn();
+      render(
+        <QuestionnaireToolWidget
+          input={{
+            type: "pivan-questionnaire",
+            title: "Clarify analytics scope",
+            questions: [
+              {
+                id: "scope",
+                label: "Scope",
+                prompt: "Use retained timestamps for analytics only?",
+                options: [
+                  { value: "analytics_only", label: "Yes — analytics only" },
+                  { value: "revise", label: "No — revise the scope" },
+                ],
+                allowOther: true,
+              },
+            ],
+          }}
+          onSubmitAnswers={onSubmitAnswers}
+        />,
+      );
+      expect(screen.queryByLabelText("Confirmation")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Additional comments (optional)")).toBeInTheDocument();
+      const send = screen.getByRole("button", { name: "Send answers to Pi" });
+      expect(send).toBeDisabled();
+      fireEvent.click(screen.getByLabelText("Other"));
+      expect(send).toBeDisabled();
+      fireEvent.change(screen.getByLabelText("Other answer for Scope"), {
+        target: { value: "Keep safeguards unchanged" },
+      });
+      if (answer === "choice") {
+        fireEvent.click(screen.getByLabelText("Yes — analytics only"));
+      }
+      fireEvent.click(send);
+      fireEvent.click(screen.getByRole("button", { name: "Answers sent" }));
+      expect(onSubmitAnswers).toHaveBeenCalledExactlyOnceWith(
+        answer === "choice"
+          ? "Questionnaire answers:\n- Scope (scope): user selected: Yes — analytics only [analytics_only]"
+          : "Questionnaire answers:\n- Scope (scope): user wrote: Keep safeguards unchanged [Keep safeguards unchanged]",
+      );
+      expect(screen.getByRole("button", { name: "Answers sent" })).toBeDisabled();
+    },
+  );
+
   it.each([false, true])(
     "sends optional comments once with required answers (controlled=%s)",
     (controlled) => {
