@@ -134,7 +134,7 @@ def revisions(workspace, task, *, scoped=False):
                 with os.fdopen(fd, "rb") as stream:
                     identity = os.fstat(stream.fileno())
                     raw = stream.read()
-                value = json.loads(raw)
+                value = json.loads(raw.decode("utf-8"))
                 if not isinstance(value, dict) or set(value) != {"at", "token"} or not isinstance(value["token"], str):
                     raise ValueError("corrupt resource admission generation")
                 if scoped:

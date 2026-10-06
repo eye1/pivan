@@ -13,7 +13,7 @@ import source_worktree_lifecycle as lifecycle
 import task_manual_settlement as settlement
 from task_scratch import task_scratch_path
 import task_worktree_owner as ownership
-from task_resource_fence import invalidate
+from task_resource_fence import invalidate, revisions
 
 
 def t0994(resources):
@@ -143,6 +143,31 @@ def test_scoped_generations_bind_confirmation_and_final_effect(resources, monkey
     result = check(resources, token)
     assert result["state"] != "removed" and path.exists(), result
     assert preserved(resources, task) == before
+
+
+@pytest.mark.parametrize("scoped", [False, True])
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-8-sig"])
+def test_generation_reader_preserves_utf8_json_contract(workspace, scoped, encoding):
+    root, task, _ = workspace
+    invalidate(root)
+    path = root / "tmp/.pivan-maintenance/workspace-generation.json"
+    path.write_bytes(path.read_text().encode(encoding))
+    with pytest.raises((UnicodeError, ValueError)):
+        revisions(root, task, scoped=scoped)
+
+
+def test_scoped_view_keeps_automatic_values_but_binds_original_bytes(workspace):
+    root, task, _ = workspace
+    invalidate(root)
+    invalidate(root, task)
+    values = revisions(root, task)
+    observed = revisions(root, task, scoped=True)
+    assert [entry["value"] for entry in observed] == values
+    assert [entry["scope"] for entry in observed] == ["workspace", "task"]
+    path = root / "tmp/.pivan-maintenance/workspace-generation.json"
+    path.write_bytes(path.read_bytes() + b"\n")
+    assert revisions(root, task) == values
+    assert revisions(root, task, scoped=True) != observed
 
 
 def test_task_specific_admission_protects_plain_supported_settlement(resources):
