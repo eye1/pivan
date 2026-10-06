@@ -1119,8 +1119,8 @@ def validate_delegation_evidence(path: Path, metadata: dict[str, Any], request: 
     trace = path.with_name("trace.md")
     if trace.is_file():
         evidence += "\n" + trace.read_text()
-    if not policy.local_ci_sufficient_close_evidence(metadata, evidence, checklist_text, ignore_hosted_ci_gate=True):
-        raise RuntimeError("delegated merge refused: local validation, final smoke and release-note evidence are required")
+    if not policy.local_ci_sufficient_close_evidence(metadata, evidence, checklist_text, ignore_hosted_ci_gate=True, kanban_path=path):
+        raise RuntimeError("delegated merge refused: local validation, final smoke or task-scoped omission, and release-note evidence are required")
     if policy.kanban_requires_hosted_ci_gate(metadata):
         checks = check_items(pr)
         seen = {first_nonempty(item.get("name"), item.get("context")) for item in checks}

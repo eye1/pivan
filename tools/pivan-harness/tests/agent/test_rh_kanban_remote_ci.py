@@ -75,6 +75,31 @@ class RemoteCiRegistrationTests(unittest.TestCase):
         (task / "kanban.json").write_text(json.dumps(canonical(), indent=2) + "\n")
         return task
 
+    def test_delegated_readiness_consumes_same_task_scoped_omission(self):
+        plan = (HARNESS_ROOT / "tests/fixtures/t1186-smoke-override-plan.md").read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            task = self.make_task(Path(tmp))
+            (task / "checklist.md").write_text("# Task T0679 — Fixture\n\n## Status: 🟡 In progress\n")
+            metadata = canonical()
+            metadata["handoffEvidence"] = "Local validation passed; Release notes: fragment added.\nSmoke: skipped — explicit operator override in plan.md"
+            path = task / "kanban.json"
+            with self.assertRaisesRegex(RuntimeError, "task-scoped omission"):
+                mod.validate_delegation_evidence(path, metadata, {}, {})
+            (task / "plan.md").write_text(plan)
+            mod.validate_delegation_evidence(path, metadata, {}, {})
+            for suffix in ["\nFinal smoke failed.", "\nLocal validation failed.", "\nAdmin bypass performed."]:
+                with self.subTest(suffix=suffix), self.assertRaises(RuntimeError):
+                    mod.validate_delegation_evidence(path, {**metadata, "handoffEvidence": metadata["handoffEvidence"] + suffix}, {}, {})
+            for policy in [{"hitlGates": {"qaManualSmoke": True}}, {"remoteCi": {"activeRequests": [{"state": "failed"}]}}, {"stopConditions": ["hosted-ci"]}]:
+                with self.subTest(policy=policy), self.assertRaises(RuntimeError):
+                    mod.validate_delegation_evidence(path, {**metadata, **policy}, {}, {})
+            for gate in [{"hitlGates": {"reviewPr": True}}, {"scheduler": {"stopRequested": True}}, {"scheduler": {"pauseRequested": True}}]:
+                with self.subTest(gate=gate), self.assertRaises(RuntimeError):
+                    mod.validate_delegation_authority({**metadata, **gate})
+            (task / "plan.md").write_text(plan.replace("this ticket", "T1186"))
+            with self.assertRaises(RuntimeError):
+                mod.validate_delegation_evidence(path, metadata, {}, {})
+
     def register_args(self, task: Path):
         return [
             "register",
