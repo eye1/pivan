@@ -18,6 +18,7 @@ from pathlib import Path
 
 from task_ids import validate_epic_ids
 from checklist_progress import derived_progress_percent, task_status
+from checklist_dependencies import blocker_refs, status_with_blockers
 
 ROOT = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 EPICS = ROOT / "epics"
@@ -40,11 +41,12 @@ class ExpectedTask:
     slug: str
     slug_link: str
     progress_bar: str
-    status: str
+    status: str  # Canonical lifecycle value for severity decisions.
+    display_status: str
 
     @property
     def row(self) -> str:
-        return f"| {self.task_id} | {self.slug_link} | {self.progress_bar} | {self.status} |"
+        return f"| {self.task_id} | {self.slug_link} | {self.progress_bar} | {self.display_status} |"
 
 
 @dataclass(frozen=True)
@@ -103,14 +105,16 @@ def clean_status(status: str) -> str:
     return f"{emoji} {keyword}"
 
 
-def read_checklist_state(checklist: Path) -> tuple[str, int]:
+def read_checklist_state(checklist: Path) -> tuple[str, str, int]:
+    """Return canonical lifecycle status, dependency-aware display and progress."""
     content = checklist.read_text()
     status = task_status(content)
     pct = derived_progress_percent(content)
     if not status:
         raise AuditError(f"{checklist}: missing Status line")
     status = clean_status(status)
-    return status, pct
+    display_status = status_with_blockers(status, blocker_refs(content.splitlines()))
+    return status, display_status, pct
 
 
 
@@ -128,7 +132,7 @@ def expected_task(task_dir: Path) -> ExpectedTask | None:
         return None
 
     task_id = match.group(1)
-    status, pct = read_checklist_state(checklist)
+    status, display_status, pct = read_checklist_state(checklist)
     progress_bar = make_progress_bar(pct)
     slug = task_dir.name.split("-", 1)[1] if "-" in task_dir.name else task_dir.name
     checklist_href = f"{task_dir.name}/checklist.md"
@@ -139,6 +143,7 @@ def expected_task(task_dir: Path) -> ExpectedTask | None:
         slug_link=f"[{slug}]({checklist_href})",
         progress_bar=progress_bar,
         status=status,
+        display_status=display_status,
     )
 
 
@@ -277,13 +282,13 @@ def audit_epic(
                     fatal=task.status != "🟡 In progress",
                 )
             )
-        if row.status_cell != task.status:
+        if row.status_cell != task.display_status:
             issues.append(
                 Issue(
                     "STATUS_MISMATCH",
                     epic_dir.name,
                     task_id,
-                    f"found={row.status_cell!r} expected={task.status!r}",
+                    f"found={row.status_cell!r} expected={task.display_status!r}",
                 )
             )
 
