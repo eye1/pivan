@@ -4,9 +4,8 @@ use pivan_domain::pi_live::measurement::{Measurements, Phase, Snapshot};
 use serde_json::Value;
 use std::{collections::HashSet, sync::LazyLock};
 
-static TOKENIZER: LazyLock<tiktoken_rs::CoreBPE> = LazyLock::new(|| {
-    tiktoken_rs::cl100k_base().expect("embedded cl100k BPE vocabulary must be valid")
-});
+static TOKENIZER: LazyLock<Option<tiktoken_rs::CoreBPE>> =
+    LazyLock::new(|| tiktoken_rs::cl100k_base().ok());
 
 #[derive(Default)]
 pub(super) struct ReceiptMeasurements {
@@ -80,8 +79,12 @@ impl ReceiptMeasurements {
                 if delta.is_empty() {
                     return None;
                 }
-                self.measurements
-                    .output(now, delta, |text| TOKENIZER.encode_ordinary(text).len());
+                if let Some(tokenizer) = TOKENIZER.as_ref() {
+                    self.measurements
+                        .output(now, delta, |text| tokenizer.encode_ordinary(text).len());
+                } else {
+                    self.measurements.output_without_estimate(now);
+                }
                 boundary = false;
             }
             "message_end" | "turn_end" if value["message"]["role"] == "assistant" => {
@@ -269,12 +272,14 @@ mod tests {
         let text = "hello 世界🙂 tool arguments";
         let mut whole = Measurements::default();
         whole.start(0);
-        whole.output(100, text, |s| TOKENIZER.encode_ordinary(s).len());
+        whole.output(100, text, |s| {
+            TOKENIZER.as_ref().unwrap().encode_ordinary(s).len()
+        });
         let mut split = Measurements::default();
         split.start(0);
         for (i, c) in text.chars().enumerate() {
             split.output(i as u64 + 1, &c.to_string(), |s| {
-                TOKENIZER.encode_ordinary(s).len()
+                TOKENIZER.as_ref().unwrap().encode_ordinary(s).len()
             });
         }
         assert_eq!(

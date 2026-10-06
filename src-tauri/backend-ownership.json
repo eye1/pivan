@@ -234,6 +234,7 @@
         "src/pi_live/notification.rs",
         "src/pi_live/ownership.rs",
         "src/pi_live/events.rs",
+        "src/pi_live/measurement.rs",
         "src/pi_live/wire.rs",
         "src/pi_rpc_ops.rs",
         "src/session_id_ops.rs",
@@ -297,7 +298,10 @@
       "capability": "pi_live",
       "layer": "domain",
       "role": "Framework-free capability values/policy and associated pure tests.",
-      "paths": ["crates/pivan-domain/src/pi_live/mod.rs"]
+      "paths": [
+        "crates/pivan-domain/src/pi_live/mod.rs",
+        "crates/pivan-domain/src/pi_live/measurement.rs"
+      ]
     },
     {
       "capability": "readiness",
@@ -1225,6 +1229,10 @@
       }
     },
     "src/pi_live/events.rs": {
+      "crates/pivan-domain/src/pi_live/measurement.rs": {
+        "owner": "domain:pi_live",
+        "reason": "Serialize bounded pure response observation values; no raw output or clocks enter the DTO."
+      },
       "crates/pivan-domain/src/pi_history/origin.rs": {
         "owner": "domain:pi_history",
         "reason": "Share pure exact-call origin validation for the optional final-result fact; retain native live lifecycle ownership."
@@ -1244,6 +1252,16 @@
       "src/pi_rpc_diff.rs": {
         "owner": "outer:pi-history",
         "reason": "Decode native tool arguments before pure domain diff projection."
+      }
+    },
+    "src/pi_live/measurement.rs": {
+      "crates/pivan-domain/src/pi_live/measurement.rs": {
+        "owner": "domain:pi_live",
+        "reason": "Supply raw-receipt times and offline tokenization to pure bounded measurement policy."
+      },
+      "src/pi_protocol.rs": {
+        "owner": "outer:pi-history",
+        "reason": "Reuse the existing explicit provider rate-limit diagnostic classifier, without raw metadata projection."
       }
     },
     "src/pi_live/wire.rs": {

@@ -167,6 +167,20 @@ impl Measurements {
         }
     }
 
+    pub fn output_without_estimate(&mut self, now: u64) {
+        let Some(start) = self.start else {
+            return;
+        };
+        if now < self.latest_time {
+            return;
+        }
+        self.latest_time = now;
+        self.first.get_or_insert(now - start);
+        self.last = Some(now - start);
+        self.phase = Phase::Streaming;
+        self.samples.clear();
+    }
+
     pub fn finish(&mut self, now: u64, output: Option<f64>, successful: bool) {
         let Some(start) = self.start else {
             return;
@@ -262,6 +276,21 @@ mod tests {
         assert_eq!(
             m.snapshot(13000).completed.unwrap().output_tokens,
             Some(0.0)
+        );
+    }
+
+    #[test]
+    fn unavailable_tokenizer_preserves_timing_without_fake_zero_estimate() {
+        let mut m = Measurements::default();
+        m.start(0);
+        m.output_without_estimate(2000);
+        let s = m.snapshot(2500);
+        assert_eq!(s.first_ms, Some(2000));
+        assert!(s.samples.is_empty());
+        m.finish(5000, Some(100.0), true);
+        assert_eq!(
+            m.snapshot(5000).completed.unwrap().output_tokens,
+            Some(100.0)
         );
     }
 
