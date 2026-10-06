@@ -502,13 +502,25 @@ describe("TaskCockpitPane — smoke", () => {
       "Checklist",
       "Trace",
       "Friction",
-      "Smoke Screenshots",
+      "Smoke",
       "Diff",
       "Git",
       "AI Trace",
       "Details",
     ]);
     expect(screen.queryByRole("button", { name: /Review/i })).toBeNull();
+  });
+
+  it("renders Smoke with a decorative camera and selects the existing smoke tab ID", () => {
+    const { store } = renderCockpit();
+    const smokeTab = screen.getByRole("button", { name: "Smoke", exact: true });
+    expect(smokeTab.querySelector('[aria-hidden="true"]')).toHaveTextContent("📷");
+    expect(screen.queryByRole("button", { name: "Smoke Screenshots" })).toBeNull();
+
+    fireEvent.click(smokeTab);
+
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("smoke-screenshots");
+    expect(smokeTab).toHaveAttribute("aria-pressed", "true");
   });
 
   it.each([1, 2])(
@@ -1200,7 +1212,7 @@ describe("TaskCockpitPane — with data", () => {
       "Checklist",
       "Trace",
       "Friction",
-      "Smoke Screenshots",
+      "Smoke",
       "Diff",
       "Git",
       "AI Trace",
@@ -1252,7 +1264,7 @@ describe("TaskCockpitPane — with data", () => {
       "Checklist",
       "Trace",
       "Friction",
-      "Smoke Screenshots",
+      "Smoke",
       "Diff",
       "Git",
       "AI Trace",

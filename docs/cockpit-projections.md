@@ -78,7 +78,7 @@ bounded preview/detail policies remain independent and unchanged.
 
 ## Local smoke screenshot projection (T1180)
 
-Smoke Screenshots is always available after Friction, including for empty tasks.
+Smoke is always available after Friction, including for empty tasks.
 It projects the Cockpit task identity, not Sidebar selection. A context-keyed,
 single-surface hook owns transient list/selection/selected bytes; no persisted
 image cache or Session lifecycle change. A serialized 2-second refresh runs only

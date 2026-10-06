@@ -14,7 +14,7 @@ describe("Task Cockpit shell helpers", () => {
       "Checklist",
       "Trace",
       "Friction",
-      "Smoke Screenshots",
+      "Smoke",
       "Diff",
       "Git",
       "AI Trace",
@@ -22,6 +22,23 @@ describe("Task Cockpit shell helpers", () => {
     ]);
     expect(resolveActiveCockpitTab("tech-spec", false)).toBe("session");
   });
+
+  it.each([false, true])(
+    "preserves Smoke identity, icon, order and selection with readable Tech Spec: %s",
+    (hasReadableTechSpec) => {
+      const tabs = visibleCockpitTabs(hasReadableTechSpec);
+      const frictionIndex = tabs.findIndex((tab) => tab.id === "friction");
+      expect(tabs[frictionIndex + 1]).toEqual({
+        id: "smoke-screenshots",
+        label: "Smoke",
+        icon: "📷",
+      });
+      expect(tabs[frictionIndex + 2].id).toBe("diff");
+      expect(resolveActiveCockpitTab("smoke-screenshots", hasReadableTechSpec)).toBe(
+        "smoke-screenshots",
+      );
+    },
+  );
 
   it("preserves the artifact OpenTab shape used by cockpit markdown panes", () => {
     expect(
