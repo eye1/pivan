@@ -1,4 +1,5 @@
 import type { PiRpcDiffPayload } from "../types/piRpcDiff";
+import type { ToolLogOrigin } from "./toolLogOrigin";
 
 export interface ReadResultSizeMetadata {
   lines: number;
@@ -41,6 +42,7 @@ export type PiRpcHydratableActivityEntry =
     }
   | {
       type: "tool-use";
+      origin?: ToolLogOrigin;
       id: string;
       name: string;
       input: unknown;
@@ -50,6 +52,7 @@ export type PiRpcHydratableActivityEntry =
     }
   | {
       type: "tool-result";
+      origin?: ToolLogOrigin;
       toolUseId: string;
       toolName?: string;
       filePath?: string;
@@ -81,6 +84,7 @@ export type PiRpcActivityEntry =
   | { type: "status"; status: string; ts: number }
   | {
       type: "tool-call-streaming";
+      origin?: ToolLogOrigin;
       id: string;
       name: string;
       partialArgs: string;
@@ -89,6 +93,7 @@ export type PiRpcActivityEntry =
     }
   | {
       type: "tool-output-streaming";
+      origin?: ToolLogOrigin;
       toolUseId: string;
       toolName?: string;
       content: string;
@@ -100,6 +105,7 @@ export type PiRpcActivityEntry =
     }
   | {
       type: "compact";
+      origin?: ToolLogOrigin;
       traceId?: string;
       id: string;
       title: string;

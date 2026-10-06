@@ -30,6 +30,8 @@ pub(crate) struct PiRpcEventPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) is_error: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) origin: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) method: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) title: Option<String>,
@@ -434,6 +436,12 @@ impl<R: Runtime> EventLoopEmitter<R> {
         details: Option<serde_json::Value>,
         pending_file_edits: &mut PendingFileEditMap,
     ) {
+        let origin = details.as_ref().and_then(|details| {
+            pivan_domain::pi_history::origin::validated_origin(
+                &details["pivanOrigin"],
+                &tool_use_id,
+            )
+        });
         let mut diff_payload_for_tool_result = None;
         if let Some(pending) = pending_file_edits.remove(&tool_use_id) {
             if !is_error {
@@ -464,6 +472,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 tool_use_id: Some(tool_use_id),
                 content: Some(content),
                 is_error: Some(is_error),
+                origin,
                 diff_payload: diff_payload_for_tool_result,
                 ..Default::default()
             },

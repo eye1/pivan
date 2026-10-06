@@ -1,0 +1,643 @@
+import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderWithProviders } from "./test-utils";
+import { createTestStore } from "./factories/store";
+import { makeWorkspaceSummary } from "./factories/workspace";
+import { createPiRpcEventRouter } from "./factories/sessionEventAdapterHarness";
+import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
+import { ActivityEntry } from "../features/session-interaction/ui/PiActivityEntry";
+import { StreamingToolCallCard } from "../features/session-interaction/ui/StreamingToolCallCard";
+import { sessionConnecting } from "../features/session-interaction/state/piRpcSlice";
+import { userOpenLogPreview } from "../features/editor/commands";
+import {
+  logPreviewOpened,
+  logSnapshotReceived,
+  userTabClosed,
+  userTabActivated,
+  logAutoRefreshChanged,
+} from "../features/editor/state/tabsSlice";
+import { LogPreview, LogPreviewToolbar } from "../features/editor/ui/LogPreview";
+import { selectActiveTab } from "../features/editor/state/tabsSelectors";
+import { useAppSelector } from "../store/hooks";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import type { ToolLogOrigin } from "../shared/toolLogOrigin";
+import type { LogTailSnapshot } from "../shared/logTail";
+import type { PiRpcEventSetters } from "../features/session-events/index";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+const origin: ToolLogOrigin = {
+  workspaceRoot: "/ws",
+  cwd: "/repos/project",
+  values: { PIVAN_TASK_SCRATCH: "/ws/tmp/E0005/T1185" },
+  sessionId: "actual-pi-session",
+  toolCallId: "call",
+};
+const snapshot = (text = "first\nlast", path = "/ws/tmp/E0005/T1185/log"): LogTailSnapshot => ({
+  state: "ready",
+  message: null,
+  path,
+  text,
+  size: new TextEncoder().encode(text).length,
+  start: 0,
+  version: "device:inode",
+  omittedPrefix: false,
+});
+function store() {
+  const result = createTestStore();
+  result.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
+  return result;
+}
+function PreviewHost() {
+  const tab = useAppSelector(selectActiveTab);
+  return tab?.kind === "log-preview" ? (
+    <>
+      <LogPreviewToolbar tab={tab} />
+      <LogPreview key={tab.lifetime} tab={tab} />
+    </>
+  ) : (
+    <div>No preview</div>
+  );
+}
+function router(result: ReturnType<typeof store>) {
+  const setters: PiRpcEventSetters = {
+    setCurrentModel: vi.fn(),
+    setCurrentThinkingLevel: vi.fn(),
+    setContextPct: vi.fn(),
+    setSessionCost: vi.fn(),
+    setTurnCount: vi.fn(),
+    setAvailableModels: vi.fn(),
+    setAllCommands: vi.fn(),
+    setResumeSessions: vi.fn(),
+    setInputText: vi.fn(),
+    setSettingsData: vi.fn(),
+    setTreeEntries: vi.fn(),
+    setIsCompacting: vi.fn(),
+    setCompactionLabel: vi.fn(),
+    setConfirmedSessionName: vi.fn(),
+    prepareSessionNameChange: vi.fn(),
+    inputRef: { current: null },
+  };
+  result.dispatch(sessionConnecting("rpc"));
+  return createPiRpcEventRouter({
+    sessionId: "rpc",
+    cockpitSessionId: null,
+    workspaceRoot: "/ws",
+    isCancelled: () => false,
+    pendingPromptPreviewRef: { current: null },
+    dispatch: result.dispatch,
+    setters,
+    runGitSync: vi.fn(),
+    setRpcCommands: vi.fn(),
+    setWorkspaceCommands: vi.fn(),
+  });
+}
+const flush = async () => {
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+};
+beforeEach(() => {
+  invoke.mockReset();
+  invoke.mockImplementation(async (command: string) => {
+    if (command === "pi_rpc_send_raw") return undefined;
+    if (command !== "read_log_tail") throw new Error(`Unexpected IO: ${command}`);
+    return snapshot();
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("production tool event → shared rendering → editor command", () => {
+  it.each(["Session", "AI Trace"] as const)(
+    "%s renders frozen variable input and independent output links without modifying text",
+    async (surface) => {
+      const result = store(),
+        events = router(result);
+      const command = 'test > "$PIVAN_TASK_SCRATCH/log" 2>&1';
+      events.handleToolUse({ sessionId: "rpc", id: "call", name: "bash", input: { command } });
+      events.handleToolOutputUpdate({
+        sessionId: "rpc",
+        toolUseId: "call",
+        partialResult: {
+          content: [{ type: "text", text: "Full output: /tmp/independent\n" }],
+          details: { pivanOrigin: origin },
+        },
+      });
+      const log = result.getState().piRpc.sessions.rpc.activityLog;
+      const { container, rerender } = renderWithProviders(
+        surface === "Session" ? (
+          <ActivityFeed activityLog={log} isRunning />
+        ) : (
+          <>
+            {log.map((entry, i) => (
+              <ActivityEntry key={i} entry={entry} isStreaming={false} />
+            ))}
+          </>
+        ),
+        { store: result },
+      );
+      expect(container.querySelector(".pi-bash-command")?.textContent).toBe(`$ ${command}`);
+      expect(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log"' })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "/tmp/independent" })).toBeTruthy();
+      expect(result.getState().tabs.order).toHaveLength(0);
+      expect(invoke).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log"' }));
+      await act(flush);
+      expect(invoke).toHaveBeenCalledWith("read_log_tail", {
+        request: { workspace: "/ws", path: "/ws/tmp/E0005/T1185/log" },
+      });
+      const tab = selectActiveTab(result.getState());
+      expect(tab).toMatchObject({
+        kind: "log-preview",
+        autoRefresh: false,
+        isReadOnly: true,
+        isDirty: false,
+        content: "",
+      });
+      events.handleToolResult({
+        sessionId: "rpc",
+        toolUseId: "call",
+        content: "Full output: /tmp/independent",
+        isError: false,
+      });
+      const completed = result.getState().piRpc.sessions.rpc.activityLog;
+      rerender(
+        surface === "Session" ? (
+          <ActivityFeed activityLog={completed} isRunning={false} />
+        ) : (
+          <>
+            {completed.map((entry, i) => (
+              <ActivityEntry key={i} entry={entry} isStreaming={false} />
+            ))}
+          </>
+        ),
+      );
+      expect(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log"' })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "/tmp/independent" })).toBeTruthy();
+      await act(async () => {
+        await result.dispatch(
+          userOpenLogPreview({ workspace: "/ws", path: "/ws/tmp/E0005/T1185/log" }),
+        );
+      });
+      expect(result.getState().tabs.order).toHaveLength(1);
+      expect(invoke.mock.calls).toEqual([
+        ["read_log_tail", { request: { workspace: "/ws", path: "/ws/tmp/E0005/T1185/log" } }],
+        ["pi_rpc_send_raw", { sessionId: "rpc", json: '{"type":"get_session_stats"}' }],
+      ]);
+    },
+  );
+  it("publishes origin-only facts without inventing output rows or replacing real output", () => {
+    const result = store(),
+      events = router(result);
+    events.handleToolUse({
+      sessionId: "rpc",
+      id: "call",
+      name: "bash",
+      input: { command: 'command > "$PIVAN_TASK_SCRATCH/log"' },
+    });
+    const metadata = { content: [], details: { pivanOrigin: origin, pivanOriginOnly: true } };
+    events.handleToolOutputUpdate({ sessionId: "rpc", toolUseId: "call", partialResult: metadata });
+    expect(result.getState().piRpc.sessions.rpc.activityLog).toHaveLength(1);
+    expect(result.getState().piRpc.sessions.rpc.activityLog[0]).toMatchObject({ origin });
+    events.handleToolOutputUpdate({
+      sessionId: "rpc",
+      toolUseId: "call",
+      partialResult: { content: [{ type: "text", text: "real output" }] },
+    });
+    events.handleToolOutputUpdate({ sessionId: "rpc", toolUseId: "call", partialResult: metadata });
+    expect(result.getState().piRpc.sessions.rpc.activityLog).toHaveLength(2);
+    expect(result.getState().piRpc.sessions.rpc.activityLog[1]).toMatchObject({
+      content: "real output",
+      origin,
+    });
+    events.handleToolOutputUpdate({
+      sessionId: "rpc",
+      toolUseId: "call",
+      partialResult: { content: [] },
+    });
+    expect(result.getState().piRpc.sessions.rpc.activityLog[1]).toMatchObject({
+      content: JSON.stringify({ content: [] }, null, 2),
+      sessionContent: "real output",
+      origin,
+    });
+  });
+  it("ignores foreign-call metadata and leaves unsupported/legacy variables unresolved", () => {
+    const result = store(),
+      events = router(result);
+    events.handleToolUse({
+      sessionId: "rpc",
+      id: "call",
+      name: "bash",
+      input: { command: 'test > "$PIVAN_TASK_SCRATCH/log"' },
+    });
+    events.handleToolOutputUpdate({
+      sessionId: "rpc",
+      toolUseId: "call",
+      partialResult: { content: [], details: { pivanOrigin: { ...origin, toolCallId: "other" } } },
+    });
+    renderWithProviders(
+      <ActivityFeed activityLog={result.getState().piRpc.sessions.rpc.activityLog} isRunning />,
+      { store: result },
+    );
+    expect(screen.queryByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log"' })).toBeNull();
+    expect(screen.getByText('"$PIVAN_TASK_SCRATCH/log"').getAttribute("title")).toMatch(
+      /unavailable/,
+    );
+  });
+  it("retains final-result-only origin through real event routing and standalone result rendering", () => {
+    const result = store(),
+      events = router(result);
+    events.handleToolUse({
+      sessionId: "rpc",
+      id: "call",
+      name: "bash",
+      input: { command: 'test > "$PIVAN_TASK_SCRATCH/log"' },
+    });
+    events.handleToolResult({
+      sessionId: "rpc",
+      toolUseId: "call",
+      content: 'Saved to "$PIVAN_TASK_SCRATCH/final"',
+      isError: false,
+      origin,
+    });
+    const log = result.getState().piRpc.sessions.rpc.activityLog;
+    const input = log.find((entry) => entry.type === "tool-use");
+    const output = log.find((entry) => entry.type === "tool-result")!;
+    expect(input).toMatchObject({ origin });
+    expect(output).toMatchObject({ origin });
+    renderWithProviders(<ActivityEntry entry={output} isStreaming={false} />, { store: result });
+    expect(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/final"' })).toBeTruthy();
+    expect(invoke.mock.calls.every(([command]) => command === "pi_rpc_send_raw")).toBe(true);
+  });
+  it("keeps partial streaming input plain until the destination is complete", () => {
+    const result = store();
+    const { rerender, container } = renderWithProviders(
+      <StreamingToolCallCard
+        name="bash"
+        partialArgs={JSON.stringify({ command: "test > /tmp/partial" })}
+        liveTimer={null}
+      />,
+      { store: result },
+    );
+    expect(screen.queryByRole("button", { name: "/tmp/partial" })).toBeNull();
+    rerender(
+      <StreamingToolCallCard
+        name="bash"
+        partialArgs={JSON.stringify({ command: "test > /tmp/complete " })}
+        liveTimer={null}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "/tmp/complete" })).toBeTruthy();
+    expect(container.querySelector(".pi-bash-command")?.textContent).toBe(
+      "$ test > /tmp/complete ",
+    );
+    expect(invoke).not.toHaveBeenCalled();
+  });
+  it("disables a foreign-workspace reference with a visible reason without retargeting it", () => {
+    const result = store();
+    renderWithProviders(
+      <ActivityEntry
+        entry={{
+          type: "tool-use",
+          id: "call",
+          name: "bash",
+          input: { command: 'command > "$PIVAN_TASK_SCRATCH/log"' },
+          origin,
+          ts: 1,
+        }}
+        isStreaming={false}
+      />,
+      { store: result },
+    );
+    const link = screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log"' });
+    expect(link).not.toBeDisabled();
+    act(() => {
+      result.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/other" })));
+    });
+    expect(link).toBeDisabled();
+    expect(link.getAttribute("title")).toBe("Origin workspace is no longer selected");
+    fireEvent.click(link);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(result.getState().tabs.order).toHaveLength(0);
+  });
+  it("retains exact-call facts through compaction and hydrated rendering", () => {
+    const use: PiRpcActivityEntry = {
+      type: "tool-use",
+      id: "call",
+      name: "bash",
+      input: { command: 'test > "$PIVAN_TASK_SCRATCH/log"' },
+      origin,
+      ts: 1,
+    };
+    const compact = trimAndCompactActivity([
+      use,
+      ...Array.from(
+        { length: 201 },
+        (_, ts): PiRpcActivityEntry => ({ type: "text", delta: "later", ts }),
+      ),
+    ])[0];
+    expect(compact).toMatchObject({ type: "compact", origin });
+    if (compact.type !== "compact") throw new Error("Expected compaction");
+    renderWithProviders(
+      <ActivityEntry entry={{ ...compact, hydratedEntry: use }} isStreaming={false} />,
+      { store: store() },
+    );
+    expect(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log"' })).toBeTruthy();
+  });
+});
+
+describe("read-only preview lifecycle", () => {
+  it("keeps owner/path identity unambiguous when paths contain separator punctuation", () => {
+    const result = store();
+    result.dispatch(
+      logPreviewOpened({ workspace: "/ws:/x", lifetime: "a", snapshot: snapshot("a", "/y") }),
+    );
+    result.dispatch(
+      logPreviewOpened({ workspace: "/ws", lifetime: "b", snapshot: snapshot("b", "/x:/y") }),
+    );
+    expect(result.getState().tabs.order).toHaveLength(2);
+    expect(selectActiveTab(result.getState())).toMatchObject({
+      workspace: "/ws",
+      snapshot: { text: "b" },
+    });
+  });
+  it("disposes browser timers with a valid Window receiver on Off, hide and close", async () => {
+    vi.useFakeTimers();
+    const nativeCancel = window.clearTimeout;
+    const cancel = vi.spyOn(window, "clearTimeout").mockImplementation(function (
+      this: unknown,
+      timer,
+    ) {
+      if (this !== undefined && this !== window)
+        throw new TypeError("Can only call Window.clearTimeout on instances of Window");
+      nativeCancel(timer);
+    });
+    try {
+      const result = store();
+      await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+      const rendered = renderWithProviders(<PreviewHost />, { store: result });
+      fireEvent.click(screen.getByRole("button", { name: "Auto-refresh: Off" }));
+      await act(flush);
+      fireEvent.click(screen.getByRole("button", { name: "Auto-refresh: On" }));
+      expect(cancel).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole("button", { name: "Auto-refresh: Off" }));
+      await act(flush);
+      const id = result.getState().tabs.activeTabId!;
+      await act(async () => result.dispatch(userTabActivated(null)));
+      expect(cancel).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        result.dispatch(userTabActivated(id));
+        await flush();
+      });
+      await act(async () => result.dispatch(userTabClosed(id)));
+      expect(cancel).toHaveBeenCalledTimes(3);
+      rendered.unmount();
+    } finally {
+      cancel.mockRestore();
+    }
+  });
+  it("opens Off, does no background IO, explicitly refreshes once, serializes On and cancels Off/hidden/closed reads", async () => {
+    vi.useFakeTimers();
+    const result = store();
+    await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    renderWithProviders(<PreviewHost />, { store: result });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(invoke).toHaveBeenCalledTimes(1);
+    invoke.mockResolvedValue(snapshot("explicit"));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await act(flush);
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("explicit");
+    let finish!: (value: LogTailSnapshot) => void;
+    invoke.mockImplementation(
+      () =>
+        new Promise<LogTailSnapshot>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Auto-refresh: Off" }));
+    await act(flush);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(invoke).toHaveBeenCalledTimes(3);
+    fireEvent.click(screen.getByRole("button", { name: "Auto-refresh: On" }));
+    await act(async () => {
+      finish(snapshot("stale"));
+      await flush();
+    });
+    expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("explicit");
+    invoke.mockResolvedValue(snapshot("live"));
+    fireEvent.click(screen.getByRole("button", { name: "Auto-refresh: Off" }));
+    await act(flush);
+    expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("live");
+    const id = result.getState().tabs.activeTabId!;
+    await act(async () => {
+      result.dispatch(userTabActivated(null));
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    const hiddenReads = invoke.mock.calls.length;
+    await act(async () => {
+      result.dispatch(userTabActivated(id));
+      await flush();
+    });
+    expect(invoke).toHaveBeenCalledTimes(hiddenReads + 1);
+    expect(screen.getByRole("button", { name: "Auto-refresh: On" })).toBeTruthy();
+    await act(async () => {
+      result.dispatch(userTabClosed(id));
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(invoke).toHaveBeenCalledTimes(hiddenReads + 1);
+    await act(async () => {
+      await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    });
+    expect(screen.getByRole("button", { name: "Auto-refresh: Off" })).toBeTruthy();
+  });
+  it("rejects old lifetimes, hidden tabs, older explicit generations and owner-switch responses", async () => {
+    const result = store();
+    result.dispatch(logPreviewOpened({ workspace: "/ws", lifetime: "one", snapshot: snapshot() }));
+    const id = result.getState().tabs.activeTabId!;
+    result.dispatch(logAutoRefreshChanged({ tabId: id, enabled: true }));
+    result.dispatch(userTabClosed(id));
+    result.dispatch(
+      logPreviewOpened({ workspace: "/ws", lifetime: "two", snapshot: snapshot("new") }),
+    );
+    result.dispatch(
+      logSnapshotReceived({
+        tabId: id,
+        lifetime: "one",
+        request: 0,
+        automatic: false,
+        snapshot: snapshot("stale"),
+      }),
+    );
+    expect(selectActiveTab(result.getState())).toMatchObject({
+      snapshot: { text: "new" },
+      autoRefresh: false,
+    });
+    let finish!: (value: LogTailSnapshot) => void;
+    invoke.mockImplementation(
+      () =>
+        new Promise<LogTailSnapshot>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const open = result.dispatch(userOpenLogPreview({ workspace: "/ws", path: "/tmp/other" }));
+    await flush();
+    result.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/other" })));
+    result.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
+    finish(snapshot("stale", "/tmp/other"));
+    await open;
+    expect(result.getState().tabs.order).toHaveLength(1);
+  });
+  it("serializes explicit generations and never publishes the superseded result", async () => {
+    const result = store();
+    await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    renderWithProviders(<PreviewHost />, { store: result });
+    const pending: ((value: LogTailSnapshot) => void)[] = [];
+    invoke.mockImplementation(
+      () => new Promise<LogTailSnapshot>((resolve) => pending.push(resolve)),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await act(flush);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await act(flush);
+    expect(pending).toHaveLength(1);
+    await act(async () => {
+      pending[0](snapshot("superseded"));
+      await flush();
+    });
+    expect(pending).toHaveLength(2);
+    expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("first\nlast");
+    await act(async () => {
+      pending[1](snapshot("latest"));
+      await flush();
+    });
+    expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("latest");
+  });
+  it.each(["hidden", "owner"] as const)(
+    "cancels an explicit read on %s change without silently refreshing a paused return",
+    async (change) => {
+      const result = store();
+      await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+      renderWithProviders(<PreviewHost />, { store: result });
+      const id = result.getState().tabs.activeTabId!;
+      let finish!: (value: LogTailSnapshot) => void;
+      invoke.mockImplementation(
+        () =>
+          new Promise<LogTailSnapshot>((resolve) => {
+            finish = resolve;
+          }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+      await act(flush);
+      act(() => {
+        if (change === "hidden") result.dispatch(userTabActivated(null));
+        else result.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/other" })));
+      });
+      await act(async () => {
+        finish(snapshot("cancelled"));
+        await flush();
+      });
+      act(() => {
+        if (change === "hidden") result.dispatch(userTabActivated(id));
+        else result.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
+      });
+      await act(flush);
+      expect(invoke).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("first\nlast");
+      expect(screen.getByRole("button", { name: "Auto-refresh: Off" })).toBeTruthy();
+    },
+  );
+  it("preserves Follow, byte anchors and horizontal position across append, hide, eviction, truncation and recreation", async () => {
+    const result = store();
+    const lines = (from: number, to: number) =>
+      Array.from(
+        { length: to - from },
+        (_, i) => `line ${String(i + from).padStart(2, "0")}\n`,
+      ).join("");
+    invoke.mockResolvedValue(snapshot(lines(0, 30)));
+    await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    renderWithProviders(<PreviewHost />, { store: result });
+    let viewport = screen.getByRole("region", { name: "Log text" });
+    const geometry = () =>
+      Object.defineProperties(viewport, {
+        clientHeight: { configurable: true, value: 100 },
+        scrollHeight: {
+          configurable: true,
+          get: () => viewport.querySelectorAll("[data-log-offset]").length * 20,
+        },
+      });
+    geometry();
+    const refresh = async (next: LogTailSnapshot) => {
+      invoke.mockResolvedValue(next);
+      fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+      await act(flush);
+    };
+    await refresh(snapshot(lines(0, 35)));
+    expect(viewport.scrollTop).toBe(viewport.scrollHeight);
+    fireEvent.scroll(viewport, { target: { scrollTop: 200, scrollLeft: 27 } });
+    await refresh(snapshot(lines(0, 40)));
+    expect(viewport.scrollTop).toBe(200);
+    expect(viewport.scrollLeft).toBe(27);
+    const id = result.getState().tabs.activeTabId!;
+    act(() => {
+      result.dispatch(userTabActivated(null));
+    });
+    expect(result.getState().tabs.byId[id]).toMatchObject({
+      view: { follow: false, anchorOffset: 80, scrollLeft: 27 },
+    });
+    act(() => {
+      result.dispatch(userTabActivated(id));
+    });
+    viewport = screen.getByRole("region", { name: "Log text" });
+    geometry();
+    expect(viewport.scrollTop).toBe(200);
+    expect(viewport.scrollLeft).toBe(27);
+    await refresh({ ...snapshot(lines(20, 50)), start: 160, size: 400, omittedPrefix: true });
+    expect(viewport.scrollTop).toBe(0);
+    expect(screen.getByText(/Follow remains Off/)).toBeTruthy();
+    await refresh(snapshot("short\n"));
+    expect(viewport.scrollTop).toBe(0);
+    await refresh({ ...snapshot(lines(0, 40)), version: "device:replacement" });
+    expect(viewport.scrollTop).toBe(0);
+    expect(screen.getByText(/Follow remains Off/)).toBeTruthy();
+    fireEvent.scroll(viewport, {
+      target: { scrollTop: viewport.scrollHeight - viewport.clientHeight },
+    });
+    expect(screen.queryByText(/Follow remains Off/)).toBeNull();
+    await refresh({ ...snapshot(lines(0, 45)), version: "device:replacement" });
+    expect(viewport.scrollTop).toBe(viewport.scrollHeight);
+  });
+  it("rejects a changed canonical target rather than displaying retargeted content", async () => {
+    const result = store();
+    await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    renderWithProviders(<PreviewHost />, { store: result });
+    invoke.mockResolvedValue(snapshot("retargeted content", "/tmp/other-target"));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await act(flush);
+    expect(screen.getByText(/Canonical target changed/)).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("");
+  });
+  it("bounds display lines, retains no editor buffer, and shows errors without external fallback", async () => {
+    const result = store();
+    invoke.mockResolvedValue(
+      snapshot(Array.from({ length: 1500 }, (_, i) => `line ${i}\n`).join("")),
+    );
+    await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    renderWithProviders(<PreviewHost />, { store: result });
+    const text = screen.getByRole("region", { name: "Log text" }).textContent!;
+    expect(text.startsWith("line 500\n")).toBe(true);
+    expect(text.endsWith("line 1499\n")).toBe(true);
+    expect(screen.getByText(/earlier bytes\/lines omitted/)).toBeTruthy();
+    invoke.mockRejectedValue(new Error("permission denied"));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await act(flush);
+    expect(screen.getByText(/permission denied/)).toBeTruthy();
+    expect(invoke.mock.calls.every(([command]) => command === "read_log_tail")).toBe(true);
+  });
+});

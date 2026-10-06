@@ -7,6 +7,7 @@ import { PiReadFileReference } from "./PiReadFileReference";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { formatToolResultMeta, getToolDisplayInfo, isReadEquivalentTool } from "../../../shared/pi";
 import { PiToolOutput } from "./PiToolOutput";
+import { ToolLogText } from "./ToolLogText";
 import { StreamingToolCallCard } from "./StreamingToolCallCard";
 import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
 import { PiTextBody, type PiMarkdownLinkHandler } from "./PiMarkdown";
@@ -244,7 +245,9 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           </summary>
           <div className="pi-entry-body pi-tool-body">
             {entry.name === "bash" && toolDisplay.detail ? (
-              <pre className="pi-bash-command">$ {toolDisplay.detail}</pre>
+              <pre className="pi-bash-command">
+                $ <ToolLogText text={toolDisplay.detail} mode="input" origin={entry.origin} />
+              </pre>
             ) : (
               <pre className="pi-entry-pre">{JSON.stringify(entry.input, null, 2)}</pre>
             )}
@@ -309,6 +312,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
               <PiToolOutput
                 key={entry.toolUseId}
                 content={entry.content}
+                origin={entry.origin}
                 toolName={entry.toolName}
                 sessionPreview={sessionOutputPreview}
               />
@@ -380,6 +384,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           key={entry.id}
           name={entry.name}
           partialArgs={entry.partialArgs}
+          origin={entry.origin}
           onInspect={onInspect}
           autoFollow={autoFollowToolContent}
           isRunning={isRunning}
@@ -523,6 +528,8 @@ function StreamingToolOutputEntry({
           <PiToolOutput
             key={entry.toolUseId}
             content={content}
+            origin={entry.origin}
+            streaming
             toolName={entry.toolName}
             sessionPreview={sessionOutputPreview}
           />

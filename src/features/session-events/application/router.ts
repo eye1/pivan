@@ -1,4 +1,5 @@
 import { assistantOutcome, sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
+import { parseToolLogOrigin } from "../../../shared/toolLogOrigin";
 import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import type {
   PiRpcCompactionEndPayload,
@@ -367,7 +368,13 @@ export function createPiRpcEventRouter(
         name: payload.name ?? "tool",
         input: payload.input,
       });
+      const partial = payload.partialResult as
+        | { details?: { pivanOrigin?: unknown; pivanOriginOnly?: boolean } }
+        | undefined;
+      const origin = parseToolLogOrigin(partial?.details?.pivanOrigin, payload.toolUseId);
+      if (partial?.details?.pivanOriginOnly && !origin) return;
       facts.toolOutputUpdated({
+        ...(origin ? { origin, originOnly: partial?.details?.pivanOriginOnly === true } : {}),
         sessionId: payload.sessionId,
         toolUseId: payload.toolUseId,
         toolName: payload.name,
@@ -389,7 +396,9 @@ export function createPiRpcEventRouter(
               payload.diffPayload,
             )
           : undefined;
+      const origin = parseToolLogOrigin(payload.origin, payload.toolUseId);
       facts.toolUseEnded({
+        ...(origin ? { origin } : {}),
         sessionId: payload.sessionId,
         toolUseId: payload.toolUseId,
         content: payload.content,

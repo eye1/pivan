@@ -46,6 +46,8 @@ export interface SessionFacts {
     content: string;
     toolName?: string;
     emptyPartial?: boolean;
+    originOnly?: boolean;
+    origin?: import("../../../shared/toolLogOrigin").ToolLogOrigin;
   }): void;
   toolUseEnded(payload: {
     sessionId: string;
@@ -56,6 +58,7 @@ export interface SessionFacts {
     filePath?: string;
     diffRecordId?: string;
     diffPayload?: PiRpcDiffPayload;
+    origin?: import("../../../shared/toolLogOrigin").ToolLogOrigin;
   }): void;
   toolUseStarted(payload: { sessionId: string; id: string; name: string; input: unknown }): void;
   responsePhaseChanged(payload: {

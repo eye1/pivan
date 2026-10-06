@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { LogTailSnapshot, LogPreviewView } from "../../../shared/logTail";
 import type {
   MarkdownMode,
   OpenTab,
@@ -56,6 +57,105 @@ export const tabsSlice = createSlice({
       state.activeTabId = tab.id;
     },
 
+    logPreviewOpened(
+      state,
+      action: PayloadAction<{ workspace: string; lifetime: string; snapshot: LogTailSnapshot }>,
+    ) {
+      const { workspace, snapshot, lifetime } = action.payload;
+      const id = `log-preview:${JSON.stringify([workspace, snapshot.path])}`;
+      if (!state.byId[id]) {
+        state.order.push(id);
+        state.byId[id] = {
+          id,
+          path: snapshot.path,
+          name: `${snapshot.path.split("/").pop() ?? snapshot.path} (log)`,
+          content: "",
+          savedContent: "",
+          isDirty: false,
+          language: "plaintext",
+          isMarkdown: false,
+          isImage: false,
+          imageUrl: null,
+          isReadOnly: true,
+          kind: "log-preview",
+          workspace,
+          lifetime,
+          snapshot,
+          autoRefresh: false,
+          refreshRequest: 0,
+          refreshSettled: 0,
+        };
+      }
+      state.previousActiveTabId = state.activeTabId;
+      state.activeTabId = id;
+    },
+    logAutoRefreshChanged(state, action: PayloadAction<{ tabId: string; enabled: boolean }>) {
+      const tab = state.byId[action.payload.tabId];
+      if (tab?.kind === "log-preview") tab.autoRefresh = action.payload.enabled;
+    },
+    logRefreshRequested(state, action: PayloadAction<string>) {
+      const tab = state.byId[action.payload];
+      if (tab?.kind === "log-preview") tab.refreshRequest++;
+    },
+    logRefreshCancelled(
+      state,
+      action: PayloadAction<{ tabId: string; lifetime: string; request: number }>,
+    ) {
+      const { tabId, lifetime, request } = action.payload;
+      const tab = state.byId[tabId];
+      if (
+        tab?.kind === "log-preview" &&
+        tab.lifetime === lifetime &&
+        tab.refreshRequest === request
+      )
+        tab.refreshSettled = request;
+    },
+    logSnapshotReceived(
+      state,
+      action: PayloadAction<{
+        tabId: string;
+        lifetime: string;
+        request: number;
+        automatic: boolean;
+        snapshot: LogTailSnapshot;
+      }>,
+    ) {
+      const { tabId, lifetime, request, automatic, snapshot } = action.payload;
+      const tab = state.byId[tabId];
+      if (
+        tab?.kind !== "log-preview" ||
+        tab.lifetime !== lifetime ||
+        tab.refreshRequest !== request ||
+        (automatic && !tab.autoRefresh) ||
+        (!automatic && request <= tab.refreshSettled) ||
+        state.activeTabId !== tabId
+      )
+        return;
+      tab.snapshot =
+        snapshot.path === tab.path
+          ? snapshot
+          : {
+              state: "rejected",
+              path: tab.path,
+              text: "",
+              size: 0,
+              start: 0,
+              version: "",
+              omittedPrefix: false,
+              message:
+                "Canonical target changed; activate the original reference again to inspect the new target",
+            };
+      tab.refreshSettled = request;
+    },
+    logViewCaptured(
+      state,
+      action: PayloadAction<{ tabId: string; lifetime: string; view: LogPreviewView }>,
+    ) {
+      const tab = state.byId[action.payload.tabId];
+      if (tab?.kind === "log-preview" && tab.lifetime === action.payload.lifetime)
+        tab.view = action.payload.view;
+    },
+
     /** Close a tab. If it was active, restore the previously-active tab. */
     tabClosed(state, action: PayloadAction<string>) {
       const tabId = action.payload;
@@ -84,7 +184,7 @@ export const tabsSlice = createSlice({
      *  component-local useState; only the dirty flag needs to be in Redux. */
     tabContentDirtied(state, action: PayloadAction<{ tabId: string }>) {
       const tab = state.byId[action.payload.tabId];
-      if (!tab) return;
+      if (!tab || tab.isReadOnly) return;
       tab.isDirty = true;
       state.editRevisionByTabId[action.payload.tabId] =
         (state.editRevisionByTabId[action.payload.tabId] ?? 0) + 1;
@@ -242,6 +342,12 @@ export const tabsSlice = createSlice({
 
 export const {
   tabOpened,
+  logPreviewOpened,
+  logAutoRefreshChanged,
+  logRefreshRequested,
+  logRefreshCancelled,
+  logSnapshotReceived,
+  logViewCaptured,
   tabClosed: userTabClosed,
   tabActivated: userTabActivated,
   tabContentDirtied,

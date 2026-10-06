@@ -115,7 +115,9 @@ function hydratableEntryRef(entry: PiRpcActivityEntry): PiRpcActivityHydrateRef 
 
 function compactHydrationFields(entry: PiRpcActivityEntry) {
   const hydrateRef = hydratableEntryRef(entry);
-  return hydrateRef ? { hydrateRef } : {};
+  const origin =
+    entry.type === "tool-use" || entry.type === "tool-result" ? entry.origin : undefined;
+  return { ...(hydrateRef ? { hydrateRef } : {}), ...(origin ? { origin } : {}) };
 }
 
 function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {

@@ -1,5 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import type { LogTailSnapshot } from "../shared/logTail";
+
+export function readLogTail(workspace: string, path: string) {
+  return invoke<LogTailSnapshot>("read_log_tail", { request: { workspace, path } });
+}
 import type {
   FileSearchResult,
   FileTreeEntry,
