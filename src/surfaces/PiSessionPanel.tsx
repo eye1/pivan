@@ -413,6 +413,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
               session: resumeSession!,
               workspace: workspaceSummary ?? null,
               workspaceRoot,
+              isCurrent: responseReadiness.isCurrent,
             }),
           sendRaw: (json) => piRpcSendRaw(sid, json),
           running: () => dispatch(turnRunning(sid)),
