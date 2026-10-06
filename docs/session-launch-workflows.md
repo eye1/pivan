@@ -30,8 +30,12 @@ launch, not native admission/process ownership, Kanban execution, or transcript/
 
 Thin Redux thunks remain adapters at their current paths. Selected resume history
 loading retains its existing cockpit inference/artifact/diff owners; launch awaits
-it through a capability rather than importing Redux into the workflow. Event listener
-readiness still comes from T0991's real event subscription through the panel callback.
+it through a capability rather than importing Redux into the workflow. Selected
+history publishes recorded activity/diffs before awaiting inferred-task artifact IO,
+so pending task reads cannot withhold valid historical edits. A cancelled launch
+rejects late history publication; activation keeps its own originating-session guards
+and error propagation. Event listener readiness still comes from T0991's real event
+subscription through the panel callback.
 
 T1019 tightens cross-owner admission without changing these internal APIs. Application
 workflows, the preference-composition index, presentation parts, guided thunk and

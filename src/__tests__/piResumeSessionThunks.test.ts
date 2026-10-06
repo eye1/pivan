@@ -160,7 +160,7 @@ describe("loadSelectedResumeSessionState", () => {
     },
   );
 
-  it("awaits matched task activation before restoring cockpit activity and exact diff records", async () => {
+  it("publishes recorded cockpit activity and exact diffs before awaiting matched task activation", async () => {
     const activation = deferred<void>();
     const activationStarted = deferred<void>();
     unwrapActivation.mockImplementation(() => {
@@ -181,8 +181,12 @@ describe("loadSelectedResumeSessionState", () => {
       taskPath: inferredTask.taskPath,
     });
     expect(unwrapActivation).toHaveBeenCalledTimes(1);
-    expect(dispatched()).toEqual([historyAction, activationThunk]);
-    expect(deriveState).not.toHaveBeenCalled();
+    expect(dispatched()).toEqual([
+      historyAction,
+      sessionActivityLoaded({ sessionId: 42, activity: resumed.activity }),
+      diffRecordsUpserted(resumed.diffRecords),
+      activationThunk,
+    ]);
 
     activation.resolve();
     await loading;
@@ -195,9 +199,9 @@ describe("loadSelectedResumeSessionState", () => {
     });
     expect(dispatched()).toEqual([
       historyAction,
-      activationThunk,
       sessionActivityLoaded({ sessionId: 42, activity: resumed.activity }),
       diffRecordsUpserted(resumed.diffRecords),
+      activationThunk,
     ]);
   });
 
@@ -205,11 +209,11 @@ describe("loadSelectedResumeSessionState", () => {
     { cockpitSessionId: 42, workspaceRoot: null },
     { cockpitSessionId: 0, workspaceRoot: undefined },
   ])(
-    "clears unmatched cockpit $cockpitSessionId before restoring activity without diffs",
+    "restores activity without diffs and clears unmatched task context for cockpit $cockpitSessionId",
     async ({ cockpitSessionId, workspaceRoot }) => {
       inferTask.mockReturnValue(null);
       deriveState.mockImplementation(() => {
-        expect(dispatched()).toEqual([historyAction, sessionCleared(cockpitSessionId)]);
+        expect(dispatched()).toEqual([historyAction]);
         return { activity: resumed.activity, diffRecords: [] };
       });
 
@@ -235,8 +239,8 @@ describe("loadSelectedResumeSessionState", () => {
       });
       expect(dispatched()).toEqual([
         historyAction,
-        sessionCleared(cockpitSessionId),
         sessionActivityLoaded({ sessionId: cockpitSessionId, activity: resumed.activity }),
+        sessionCleared(cockpitSessionId),
       ]);
     },
   );
@@ -252,14 +256,31 @@ describe("loadSelectedResumeSessionState", () => {
     expectNoCockpitWork();
   });
 
-  it("propagates activation rejection, retaining RPC history without clearing or publishing cockpit state", async () => {
+  it("propagates activation rejection while retaining independently published recorded edit facts", async () => {
     const error = new Error("Task activation failed");
     unwrapActivation.mockRejectedValue(error);
 
     await expect(loadSelectedResumeSessionState(input)).rejects.toBe(error);
 
     expect(unwrapActivation).toHaveBeenCalledTimes(1);
-    expect(dispatched()).toEqual([historyAction, activationThunk]);
-    expect(deriveState).not.toHaveBeenCalled();
+    expect(dispatched()).toEqual([
+      historyAction,
+      sessionActivityLoaded({ sessionId: 42, activity: resumed.activity }),
+      diffRecordsUpserted(resumed.diffRecords),
+      activationThunk,
+    ]);
+    expect(deriveState).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a late history completion after the originating launch lifetime is cancelled", async () => {
+    const pending = deferred<typeof history>();
+    loadHistory.mockReturnValue(pending.promise);
+    let current = true;
+    const loading = loadSelectedResumeSessionState({ ...input, isCurrent: () => current });
+    current = false;
+    pending.resolve(history);
+    await loading;
+    expect(dispatched()).toEqual([]);
+    expectNoCockpitWork();
   });
 });
