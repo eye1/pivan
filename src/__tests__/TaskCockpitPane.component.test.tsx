@@ -458,11 +458,11 @@ describe("TaskCockpitPane — smoke", () => {
     },
   );
 
-  it("keeps the Session portal destination mounted across AI Trace and General round trips", () => {
+  it("keeps the Session portal destination mounted across Debug and General round trips", () => {
     renderCockpit();
     const dock = screen.getByTestId("pi-session-harness-dock");
     const panel = dock.closest(".tab-session")!;
-    for (const name of [/AI Trace/i, /General/i]) {
+    for (const name of [/^Debug$/, /General/i]) {
       fireEvent.click(screen.getByRole("button", { name }));
       expect(screen.getByTestId("pi-session-harness-dock")).toBe(dock);
       expect(panel).not.toBeVisible();
@@ -493,7 +493,9 @@ describe("TaskCockpitPane — smoke", () => {
     expect(diffTab.textContent).toContain("🔺");
     expect(diffTab.textContent).not.toContain("Δ");
     expect(screen.getByRole("button", { name: /Git/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /AI Trace/i })).toBeTruthy();
+    const debugTab = screen.getByRole("button", { name: "Debug", exact: true });
+    expect(debugTab.querySelector('[aria-hidden="true"]')).toHaveTextContent("💬");
+    expect(screen.queryByRole("button", { name: "AI Trace", exact: true })).toBeNull();
     expect(screen.getByRole("button", { name: /Details/i })).toBeTruthy();
     expect(cockpitTabLabels()).toEqual([
       "Session",
@@ -505,7 +507,7 @@ describe("TaskCockpitPane — smoke", () => {
       "Smoke",
       "Diff",
       "Git",
-      "AI Trace",
+      "Debug",
       "Details",
     ]);
     expect(screen.queryByRole("button", { name: /Review/i })).toBeNull();
@@ -1215,7 +1217,7 @@ describe("TaskCockpitPane — with data", () => {
       "Smoke",
       "Diff",
       "Git",
-      "AI Trace",
+      "Debug",
       "Details",
     ]);
 
@@ -1267,7 +1269,7 @@ describe("TaskCockpitPane — with data", () => {
       "Smoke",
       "Diff",
       "Git",
-      "AI Trace",
+      "Debug",
       "Details",
     ]);
     expect(screen.queryByText("Tech spec unavailable")).toBeNull();
@@ -2104,7 +2106,7 @@ describe("TaskCockpitPane — with data", () => {
   });
 
   it("surfaces largest file reads, failed tools, skills, and commands in General and moves AI message to its own tab", () => {
-    renderCockpit({
+    const { store } = renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
         piRpcSessionIdByCockpitId: { 1: "rpc-1" },
@@ -2322,7 +2324,10 @@ describe("TaskCockpitPane — with data", () => {
       "chars",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /^AI Trace/i }));
+    const debugTab = screen.getByRole("button", { name: "Debug", exact: true });
+    fireEvent.click(debugTab);
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("ai");
+    expect(debugTab).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { name: /^AI Trace$/ })).toBeTruthy();
     const richLatestAi = document.querySelector(".task-cockpit-ai-message-rich");
     expect(richLatestAi?.textContent).toContain("Here is the latest assistant answer");
@@ -2611,7 +2616,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "text", delta: "Latest assistant answer", ts: 2000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
     const counts = screen.getByLabelText("AI message counts");
     expect(counts.textContent).toContain("Assistant 2");
     expect(counts.textContent).toContain("Thinking 1");
@@ -2625,7 +2630,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "text", delta: "Second assistant answer", ts: 2000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
     const counts = screen.getByLabelText("AI message counts");
     expect(counts.textContent).toContain("Assistant 2");
     expect(counts.textContent).toContain("Thinking 0");
@@ -2639,7 +2644,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "text", delta: "Newest assistant answer", ts: 3000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
     expect(screen.getByText(/Newest assistant answer/)).toBeTruthy();
     expect(screen.getByText("Pinned to latest")).toBeTruthy();
     expect(screen.getByText("Message 1 of 3")).toBeTruthy();
@@ -2690,7 +2695,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "text", delta: "Latest assistant answer", ts: 2000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
     fireEvent.click(screen.getByRole("button", { name: "Previous AI message" }));
     expect(screen.getByText(/Older assistant answer/)).toBeTruthy();
     expect(screen.getByText("Browsing history")).toBeTruthy();
@@ -2734,7 +2739,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
     expect(document.querySelector(".task-cockpit-ai-message-plain")?.textContent).toContain(
       "Streaming **plain** assistant",
     );
@@ -2758,7 +2763,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "thinking", delta: "Latest thinking fallback", complete: true, ts: 2000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
     const counts = screen.getByLabelText("AI message counts");
     expect(counts.textContent).toContain("Assistant 0");
     expect(counts.textContent).toContain("Thinking 2");
@@ -2784,7 +2789,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "thinking", delta: "Latest thinking fallback", complete: true, ts: 2000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
     fireEvent.click(screen.getByLabelText("Thinking 2"));
     expect(screen.getByText(/Latest thinking fallback/)).toBeTruthy();
 
@@ -2811,7 +2816,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
     fireEvent.click(screen.getByLabelText("Tool Calls 1"));
 
     const card = document.querySelector(".task-cockpit-ai-message-card");
@@ -2839,7 +2844,7 @@ describe("TaskCockpitPane — with data", () => {
       { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
     fireEvent.click(screen.getByRole("button", { name: "external" }));
 
     await waitFor(() => expect(openUrl).toHaveBeenCalledWith("https://example.com"));
@@ -2854,7 +2859,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
     const rawUrl = screen.getByRole("button", {
       name: "https://github.com/OWNER/repohub-gui/pull/64",
     });
@@ -2882,7 +2887,7 @@ describe("TaskCockpitPane — with data", () => {
       { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
     fireEvent.click(screen.getByRole("button", { name: "workspace" }));
     fireEvent.click(screen.getByRole("button", { name: "file" }));
 
@@ -2902,7 +2907,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Debug", exact: true }));
     const unsafe = screen.getByText("unsafe");
     expect(unsafe.tagName).toBe("SPAN");
     expect(screen.queryByRole("button", { name: "unsafe" })).toBeNull();
