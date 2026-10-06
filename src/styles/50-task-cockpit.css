@@ -494,9 +494,7 @@ button.task-inline-link {
 }
 
 .task-cockpit-tabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  min-width: 0;
   padding: 4px;
   border: 1px solid #393b40;
   border-radius: 9px;
@@ -505,7 +503,21 @@ button.task-inline-link {
   flex-shrink: 0;
 }
 
+/* Measured row/offset placement caps wrapping at two rows without moving
+   keyed buttons. Intrinsic grid width retains horizontal overflow access. */
+.task-cockpit-tab-rail {
+  display: grid;
+  grid-template-columns: max-content;
+  align-items: center;
+  row-gap: 4px;
+  width: max-content;
+  min-width: 100%;
+}
+
 .task-cockpit-tab {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
   display: inline-flex;
   align-items: center;
   justify-content: center;

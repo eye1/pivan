@@ -1,4 +1,6 @@
+import { useLayoutEffect, useRef } from "react";
 import { visibleCockpitTabs, type CockpitTabId } from "../domain/taskCockpitShell";
+import { packCockpitTabs } from "./cockpitTabLayout";
 import type { EpicSummary, TaskSummary } from "../../../types";
 import { TaskStatusCockpitMeta } from "../../../shared/ui/StructuredChecklistPane";
 
@@ -50,35 +52,70 @@ export function TaskCockpitTabs({
   checklistProgress: { total: number; checked: number } | null;
   onSelectTab: (tabId: CockpitTabId) => void;
 }) {
+  const navRef = useRef<HTMLElement>(null);
+  // Keep buttons under one stable parent: moving them between row wrappers
+  // would remount them and discard keyboard focus on resize.
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const rail = nav?.firstElementChild;
+    if (!nav || !(rail instanceof HTMLElement)) return;
+    const buttons = Array.from(rail.querySelectorAll<HTMLButtonElement>(".task-cockpit-tab"));
+    const repack = () => {
+      const navStyle = getComputedStyle(nav);
+      const availableWidth =
+        nav.clientWidth -
+        (parseFloat(navStyle.paddingLeft) || 0) -
+        (parseFloat(navStyle.paddingRight) || 0);
+      const gap = parseFloat(getComputedStyle(rail).rowGap) || 0;
+      const placements = packCockpitTabs(
+        buttons.map((button) => button.getBoundingClientRect().width),
+        availableWidth,
+        gap,
+      );
+      buttons.forEach((button, index) => {
+        button.style.gridRow = String(placements[index].row);
+        button.style.marginLeft = `${placements[index].offset}px`;
+      });
+    };
+    repack();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(repack);
+    observer.observe(nav);
+    buttons.forEach((button) => observer.observe(button));
+    return () => observer.disconnect();
+  });
+
   return (
-    <nav className="task-cockpit-tabs" aria-label="Cockpit task tabs">
-      {visibleCockpitTabs(hasReadableTechSpec).map((tab) => {
-        const badge =
-          tab.id === "diff" && diffBadgeCount > 0
-            ? String(diffBadgeCount)
-            : tab.id === "git" && gitBadgeCount > 0
-              ? String(gitBadgeCount)
-              : tab.id === "friction" && frictionBadgeCount > 0
-                ? String(frictionBadgeCount)
-                : tab.id === "smoke-screenshots" && smokeBadgeCount > 0
-                  ? String(smokeBadgeCount)
-                  : tab.id === "checklist" && checklistProgress && checklistProgress.total > 0
-                    ? `${checklistProgress.checked}/${checklistProgress.total}`
-                    : null;
-        return (
-          <button
-            key={tab.id}
-            type="button"
-            className={`task-cockpit-tab${activeTab === tab.id ? " active" : ""}`}
-            onClick={() => onSelectTab(tab.id)}
-            aria-pressed={activeTab === tab.id}
-          >
-            <span aria-hidden="true">{tab.icon}</span>
-            <span>{tab.label}</span>
-            {badge ? <span className="task-cockpit-tab-badge">{badge}</span> : null}
-          </button>
-        );
-      })}
+    <nav ref={navRef} className="task-cockpit-tabs" aria-label="Cockpit task tabs">
+      <div className="task-cockpit-tab-rail">
+        {visibleCockpitTabs(hasReadableTechSpec).map((tab) => {
+          const badge =
+            tab.id === "diff" && diffBadgeCount > 0
+              ? String(diffBadgeCount)
+              : tab.id === "git" && gitBadgeCount > 0
+                ? String(gitBadgeCount)
+                : tab.id === "friction" && frictionBadgeCount > 0
+                  ? String(frictionBadgeCount)
+                  : tab.id === "smoke-screenshots" && smokeBadgeCount > 0
+                    ? String(smokeBadgeCount)
+                    : tab.id === "checklist" && checklistProgress && checklistProgress.total > 0
+                      ? `${checklistProgress.checked}/${checklistProgress.total}`
+                      : null;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              className={`task-cockpit-tab${activeTab === tab.id ? " active" : ""}`}
+              onClick={() => onSelectTab(tab.id)}
+              aria-pressed={activeTab === tab.id}
+            >
+              <span aria-hidden="true">{tab.icon}</span>
+              <span>{tab.label}</span>
+              {badge ? <span className="task-cockpit-tab-badge">{badge}</span> : null}
+            </button>
+          );
+        })}
+      </div>
     </nav>
   );
 }

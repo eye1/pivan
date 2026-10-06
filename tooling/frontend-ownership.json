@@ -196,6 +196,7 @@
         "src/features/cockpit/ui/TaskCockpitPane.tsx",
         "src/features/cockpit/ui/SmokeScreenshots.tsx",
         "src/features/cockpit/ui/TaskCockpitShell.tsx",
+        "src/features/cockpit/ui/cockpitTabLayout.ts",
         "src/styles/50-task-cockpit.css"
       ]
     },
