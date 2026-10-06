@@ -190,7 +190,16 @@ Same-owner locks may be parallel/stale; they do not identify this session's acti
 
 ## Checklist shape
 
-Checklists follow the packaged canonical reference. Run `pivan-harness docs path checklist-schema.md`, then read the returned absolute path with the read tool (or use `pivan-harness docs show checklist-schema.md`). Do not assume a workspace-local docs copy. LLMs may edit `checklist.md` directly, but after every edit run:
+Checklists follow the packaged canonical reference. Run `pivan-harness docs path checklist-schema.md`, then read the returned absolute path with the read tool (or use `pivan-harness docs show checklist-schema.md`). Do not assume a workspace-local docs copy. For straightforward checkbox-only completion, inspect current addresses with `list`, then complete a batch with `check`:
+
+```bash
+pivan-harness checklist list <file>
+pivan-harness checklist check <file> 2/2 2/3
+```
+
+Phase tokens are heading labels, not ordinals; item positions are 1-based checkbox positions within that phase, including nested items and parents. Addresses belong to the current snapshot: inspect `list` before selecting. Checking a parent does not complete its children. `check` changes only selected pending states; already-completed selections are idempotent. On failure, inspect the file/list before retrying. See the packaged checklist reference for shape and the source `docs/pivan-harness-cli.md` for the full CLI contract.
+
+Direct edits remain allowed, including mixed prose/status/checkbox updates when simpler. If installed tooling lacks list/check, use direct edits plus verification; do not patch the installation. `check` does not update Notes/status, append trace, declare lanes, sync progress or authorize Done; checkbox completion alone never replaces existing state-sweep and close obligations. After every checklist change, including `check`, run:
 
 ```bash
 pivan-harness checklist verify <path>
