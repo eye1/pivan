@@ -18,6 +18,7 @@ from task_retention_provenance import committed_file, git, snapshot
 from task_scratch import no_symlink_components, path_identity, task_workspace
 
 RECOVERY_REASON = "T0969 reviewed historical start recovery (checklist-created)"
+RECOVERY_0994 = "T0994 reviewed historical start recovery — checklist-created"
 STATUS = r"^(?:## Status:|\*\*Status:\*\*)\s*(.+)$"
 
 
@@ -49,14 +50,17 @@ def recovery_prefix(root, task, checklist, metadata, provenance):
     source document digest/line/time at that commit. Later genuine reopens fail.
     """
     transitions = metadata.get("transitions", [])
-    if not transitions or transitions[-1].get("reason") != RECOVERY_REASON:
+    if not transitions or transitions[-1].get("reason") not in (RECOVERY_REASON, RECOVERY_0994):
         return metadata, None
     if provenance["shallow"]:
         raise ValueError("historical recovery needs complete committed provenance")
     suffix = transitions[-1]
-    fields = {"at", "phase", "fromLane", "toLane", "reason", "evidence", "nextAction"}
-    if (set(suffix) != fields or suffix["phase"] != "implementation"
-            or suffix["fromLane"] is not None or suffix["toLane"] != "Coding"
+    historical_0994 = suffix["reason"] == RECOVERY_0994
+    fields = {"at", "fromLane", "toLane", "reason", "evidence", "nextAction"}
+    if not historical_0994:
+        fields.add("phase")
+    if (set(suffix) != fields or (not historical_0994 and suffix["phase"] != "implementation")
+            or suffix["fromLane"] is not None or suffix["toLane"] != (None if historical_0994 else "Coding")
             or suffix["nextAction"] is not None or metadata.get("implementationStartedAt") != suffix["at"]):
         raise ValueError("unrecognized historical start recovery")
     prefix = {**metadata, "transitions": transitions[:-1]}
@@ -94,13 +98,19 @@ def recovery_prefix(root, task, checklist, metadata, provenance):
         if not isinstance(evidence, list) or len(evidence) != 1:
             raise ValueError("expected one source fact")
         fact = evidence[0]
-        if set(fact) != {"at", "identity", "sha256", "source"} or fact["source"] != "checklist.md":
-            raise ValueError("unknown source fact")
+        expected_fields = {"identity", "sha256", "source"}
+        if not historical_0994:
+            expected_fields.add("at")
+        expected_source = str(task / "checklist.md") if historical_0994 else "checklist.md"
+        if set(fact) != expected_fields or fact["source"] != expected_source:
+            raise ValueError("unknown or foreign source fact")
         match = re.fullmatch(r"Created at line:([1-9][0-9]*)", fact["identity"])
         lines = source.splitlines()
         line = lines[int(match[1]) - 1] if match else ""
         created = re.fullmatch(r"\*\*Created at:\*\* (.+)", line)
-        if (not created or created[1] != suffix["at"] or fact["at"] != suffix["at"]
+        current_created = re.findall(r"^\*\*Created at:\*\* (.+)$", checklist, re.M)
+        if (not created or created[1] != suffix["at"] or current_created != [suffix["at"]]
+                or (not historical_0994 and fact["at"] != suffix["at"])
                 or hashlib.sha256(source.encode()).hexdigest() != fact["sha256"]):
             raise ValueError("source digest/creation fact mismatch")
     except (TypeError, KeyError, IndexError, ValueError) as exc:
@@ -135,9 +145,12 @@ def read_task(root, task):
     now = datetime.now(timezone.utc)
     if metadata and any(instant(item["at"]) > now for item in metadata.get("transitions", []) if item.get("at")):
         raise ValueError("future terminal history")
-    admitted = revisions(root, task)
-    if recovery and admitted and (not generation["terminalAt"]
-            or any(instant(entry["at"]) > instant(generation["terminalAt"]) for entry in admitted)):
+    admitted = revisions(root, task, scoped=True)
+    if any(instant(entry["value"]["at"]) > now for entry in admitted):
+        raise ValueError("future resource admission generation; current scope is uncertain")
+    task_admitted = [entry["value"] for entry in admitted if entry["scope"] == "task"]
+    if task_admitted and (not generation["terminalAt"]
+            or any(instant(entry["at"]) > instant(generation["terminalAt"]) for entry in task_admitted)):
         raise ValueError("resource admission after retained settlement; current inactivity is uncertain")
     reason = protected(task, metadata)
     if reason:

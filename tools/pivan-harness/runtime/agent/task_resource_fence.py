@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
 import fcntl
+import hashlib
 import json
 from datetime import datetime, timezone
 import uuid
@@ -120,7 +121,8 @@ def invalidate(workspace, task=None):
                 pass
 
 
-def revisions(workspace, task):
+def revisions(workspace, task, *, scoped=False):
+    """Default automatic clock values; manual observations additionally bind scope/bytes/inode."""
     values = []
     try:
         with state_directory(workspace) as directory:
@@ -129,11 +131,22 @@ def revisions(workspace, task):
                     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory)
                 except FileNotFoundError:
                     continue
-                with os.fdopen(fd) as stream:
-                    value = json.load(stream)
+                with os.fdopen(fd, "rb") as stream:
+                    identity = os.fstat(stream.fileno())
+                    raw = stream.read()
+                value = json.loads(raw.decode("utf-8"))
                 if not isinstance(value, dict) or set(value) != {"at", "token"} or not isinstance(value["token"], str):
                     raise ValueError("corrupt resource admission generation")
-                values.append(value)
+                if scoped:
+                    from task_retention_policy import instant
+                    instant(value["at"])
+                    if not value["token"]:
+                        raise ValueError("corrupt resource admission generation token")
+                    values.append({"scope": "workspace" if name == revision_name(workspace) else "task",
+                                   "value": value, "identity": [identity.st_dev, identity.st_ino],
+                                   "digest": hashlib.sha256(raw).hexdigest()})
+                else:
+                    values.append(value)
     except FileNotFoundError:
         pass
     return values

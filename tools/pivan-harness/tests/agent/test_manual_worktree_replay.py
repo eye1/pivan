@@ -160,8 +160,11 @@ def test_historical_null_needs_committed_settled_nonownership(resources, conditi
     preserved = (other / 'kanban.json').read_bytes()
     refs = git(primary, 'show-ref')
     result = check(resources)
-    if condition == 'settled':
+    if condition in {'settled', 'legacy'}:
         assert result['state'] == 'eligible', result
+        if condition == 'legacy':
+            # Approved manual-only association; no receipt is adopted.
+            assert not (ownership.registration(path) / ownership.NAME).exists()
         assert check(resources, result['token'])['state'] == 'removed'
         assert preserved == before
     else:
