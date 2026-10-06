@@ -1,5 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 import { TaskCockpitTabs } from "../features/cockpit/ui/TaskCockpitShell";
 
 describe("TaskCockpitTabs presentation", () => {
@@ -39,6 +44,89 @@ describe("TaskCockpitTabs presentation", () => {
       expect(debug).toHaveAttribute("aria-pressed", "true");
     },
   );
+});
+
+describe("TaskCockpitTabs responsive placement", () => {
+  it("observes viewport and badge geometry without replacing focused buttons", () => {
+    let availableWidth = 350;
+    let notifyResize = () => {};
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          notifyResize = callback;
+        }
+        observe = observe;
+        disconnect = disconnect;
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => availableWidth);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return { width: this.textContent?.includes("512") ? 120 : 80 } as DOMRect;
+    });
+    const onSelectTab = vi.fn();
+    const props = {
+      activeTab: "details" as const,
+      hasReadableTechSpec: false,
+      frictionBadgeCount: 0,
+      smokeBadgeCount: 0,
+      diffBadgeCount: 0,
+      gitBadgeCount: 0,
+      checklistProgress: null,
+      onSelectTab,
+    };
+    const { rerender, unmount } = render(<TaskCockpitTabs {...props} />);
+    const nav = screen.getByRole("navigation", { name: "Cockpit task tabs" });
+    // JSDOM does not load the app stylesheet: supply viewport padding/gap.
+    nav.style.padding = "4px";
+    const rail = nav.firstElementChild as HTMLElement;
+    rail.style.rowGap = "4px";
+    notifyResize();
+    const buttons = Array.from(nav.querySelectorAll("button"));
+    expect(buttons.map((button) => button.style.gridRow)).toEqual([
+      "1",
+      "1",
+      "1",
+      "1",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+    ]);
+    expect(observe).toHaveBeenCalledWith(nav);
+    buttons.forEach((button) => expect(observe).toHaveBeenCalledWith(button));
+    const details = screen.getByRole("button", { name: "Details" });
+    details.focus();
+    availableWidth = 1200;
+    notifyResize();
+    expect(buttons.every((button) => button.style.gridRow === "1")).toBe(true);
+    expect(details).toHaveFocus();
+    availableWidth = 100;
+    notifyResize();
+    expect(buttons.slice(1).every((button) => button.style.gridRow === "2")).toBe(true);
+    expect(Number.parseFloat(details.style.marginLeft)).toBeGreaterThan(availableWidth);
+    rerender(<TaskCockpitTabs {...props} hasReadableTechSpec smokeBadgeCount={512} />);
+    expect(screen.getByRole("button", { name: "Details" })).toBe(details);
+    expect(details).toHaveFocus();
+    expect(details).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Smoke/ })).toHaveTextContent("512");
+    fireEvent.click(details);
+    expect(onSelectTab).toHaveBeenCalledWith("details");
+    availableWidth = 2000;
+    notifyResize();
+    expect(
+      Array.from(nav.querySelectorAll("button")).every((button) => button.style.gridRow === "1"),
+    ).toBe(true);
+    unmount();
+    expect(disconnect).toHaveBeenCalled();
+  });
 });
 
 describe("TaskCockpitTabs badges", () => {
