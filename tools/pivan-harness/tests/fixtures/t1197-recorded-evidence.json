@@ -1,0 +1,6 @@
+{
+  "t1185": "- Run contract: dispatcher-managed A3, no selected HITL gates; ordinary checked safe merge allowed. No manual release/deploy/install/restart, protected push/bypass, secret capture, historical rewrite or runtime redesign. Final local/native validation, dev-app smoke, release fragment and verifier/finalizer remain required.",
+  "t1182": "- Run contract: dispatcher-managed A3, no selected HITL gates; packet-specific live-data manifest/archival/coordination approval remains binding. No live bulk mutation, session termination, worktree deletion, app restart/install/release, protected direct push or failed-guardrail bypass authorized.",
+  "t1192": "Registered hosted failures/history after ordinary checked merge are independent asynchronous obligations when sufficient local evidence exists. Preserve red status, exact contract ownership, canonical finalizer-only reconciliation and monitoring. Explicit hosted/remote-coverage requirements, failed local checks/smoke, independent guardrails, Stop/Pause, session/consent and protection/human/production gates remain binding.",
+  "t0186": "validation/smoke and release note passed"
+}

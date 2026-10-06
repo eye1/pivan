@@ -75,6 +75,24 @@ class RemoteCiRegistrationTests(unittest.TestCase):
         (task / "kanban.json").write_text(json.dumps(canonical(), indent=2) + "\n")
         return task
 
+    def test_t1197_delegated_readiness_consumes_finite_recorded_evidence(self):
+        fixtures = json.loads((HARNESS_ROOT / "tests/fixtures/t1197-recorded-evidence.json").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            task = self.make_task(Path(tmp))
+            metadata = canonical()
+            evidence = "Release notes: fragment added.\n" + "\n".join(fixtures.values())
+            metadata["handoffEvidence"] = evidence
+            path = task / "kanban.json"
+            before = {p.name: p.read_bytes() for p in task.iterdir()}
+            mod.validate_delegation_evidence(path, metadata, {}, {})
+            for suffix in ["\nFinal smoke failed.", "\nLocal validation failed.", "\nRuntime error.", "\nAdmin bypass used."]:
+                with self.subTest(suffix=suffix), self.assertRaises(RuntimeError):
+                    mod.validate_delegation_evidence(path, {**metadata, "handoffEvidence": evidence + suffix}, {}, {})
+            for absent in [fixtures["t0186"], "Release notes: fragment added."]:
+                with self.subTest(absent=absent), self.assertRaises(RuntimeError):
+                    mod.validate_delegation_evidence(path, {**metadata, "handoffEvidence": evidence.replace(absent, "")}, {}, {})
+            self.assertEqual(before, {p.name: p.read_bytes() for p in task.iterdir()})
+
     def test_delegated_readiness_consumes_same_task_scoped_omission(self):
         plan = (HARNESS_ROOT / "tests/fixtures/t1186-smoke-override-plan.md").read_text()
         with tempfile.TemporaryDirectory() as tmp:
