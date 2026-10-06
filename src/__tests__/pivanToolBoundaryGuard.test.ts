@@ -21,6 +21,8 @@ describe("pivanToolBoundaryGuard", () => {
   });
 
   it("resolves selected workspace and Pivan-owned roots from the launch environment", () => {
+    // The launch environment may carry the app-owned skills root in real Pi runs.
+    vi.stubEnv("PIVAN_BUILTIN_SKILLS_ROOT", "");
     vi.stubEnv("HOME", "/Users/eyeone");
     vi.stubEnv("PIVAN_WORKSPACE_ROOT", "/Users/eyeone/IdeaProjects/km-repo-tasks");
     vi.stubEnv(
