@@ -57,14 +57,27 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
         payload = {"parentPid": str(os.getppid())}
     if operation.startswith("source-worktree."):
         payload = {"parentPid": str(os.getppid()), "checkout": "/configured/worktrees/demo/task"}
-        if operation.endswith("remove"):
+        if operation.startswith("source-worktree.remove"):
             payload["expected"] = "a" * 64
+        if operation == "source-worktree.remove-destructive":
+            payload["confirmation"] = "discard-worktree"
     domain_result = {"exitCode": 3, "errors": ["partial failure"], "active": 2}
     with patch.object(app, "execute", return_value=domain_result) as execute:
         result = app.respond(request(root, operation, payload), "test")
     assert result["ok"] and result["result"] == domain_result
     assert result["effects"] == effects
     assert execute.call_args.args == (operation, root, payload)
+
+
+@pytest.mark.parametrize("confirmation", [None, "yes", "force", True])
+def test_destructive_remove_requires_exact_intent_before_dispatch(tmp_path, confirmation):
+    root = workspace(tmp_path)
+    payload = dict(parentPid=str(os.getppid()), checkout='/configured/worktrees/demo/task', expected='a' * 64)
+    if confirmation is not None:
+        payload['confirmation'] = confirmation
+    with patch.object(app, 'execute', side_effect=AssertionError('must not execute')):
+        result = app.respond(request(root, 'source-worktree.remove-destructive', payload), 'test')
+    assert not result['ok'] and result['effects'] == []
 
 
 def test_retention_parent_stream_reads_one_frame_without_waiting_for_eof(tmp_path, monkeypatch, capsys):

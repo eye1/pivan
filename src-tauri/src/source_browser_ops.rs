@@ -19,6 +19,13 @@ pub(crate) struct WorktreeRequest {
     checkout: String,
     operation: WorktreeOperation,
     expected: Option<String>,
+    confirmation: Option<DestructiveConfirmation>,
+}
+
+#[derive(serde::Deserialize)]
+enum DestructiveConfirmation {
+    #[serde(rename = "discard-worktree")]
+    DiscardWorktree,
 }
 
 #[derive(serde::Deserialize)]
@@ -26,6 +33,8 @@ pub(crate) struct WorktreeRequest {
 enum WorktreeOperation {
     Inspect,
     Remove,
+    InspectDestructive,
+    RemoveDestructive,
 }
 
 pub(crate) fn cancel_lifecycle() -> Result<(), String> {
@@ -50,11 +59,28 @@ pub(crate) fn worktree(request: WorktreeRequest) -> Result<serde_json::Value, St
     if !pivan_domain::source_browser::checkout_at_depth(&checkout, &worktrees, 2) {
         return Err("Primary clones and synthetic roots cannot be removed".into());
     }
-    let operation = match (&request.operation, request.expected.as_deref()) {
-        (WorktreeOperation::Inspect, None) => {
+    let operation = match (
+        &request.operation,
+        request.expected.as_deref(),
+        &request.confirmation,
+    ) {
+        (WorktreeOperation::InspectDestructive, None, None) => {
+            crate::app_operations::Operation::InspectDestructiveWorktree(&request.checkout)
+        }
+        (
+            WorktreeOperation::RemoveDestructive,
+            Some(expected),
+            Some(DestructiveConfirmation::DiscardWorktree),
+        ) if expected.len() == 64 && expected.bytes().all(|byte| byte.is_ascii_hexdigit()) => {
+            crate::app_operations::Operation::RemoveDestructiveWorktree {
+                checkout: &request.checkout,
+                expected,
+            }
+        }
+        (WorktreeOperation::Inspect, None, None) => {
             crate::app_operations::Operation::InspectSourceWorktree(&request.checkout)
         }
-        (WorktreeOperation::Remove, Some(expected)) if expected.len() == 64 => {
+        (WorktreeOperation::Remove, Some(expected), None) if expected.len() == 64 => {
             crate::app_operations::Operation::RemoveSourceWorktree {
                 checkout: &request.checkout,
                 expected,

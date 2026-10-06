@@ -229,6 +229,18 @@ export const tabsSlice = createSlice({
       Object.assign(tab, action.payload.patch);
     },
 
+    /** User-confirmed disk removal preserves even in-flight-save buffers for recovery. */
+    worktreeBuffersRetained(state, action: PayloadAction<string>) {
+      for (const tab of Object.values(state.byId)) {
+        if (tab.path === action.payload || tab.path.startsWith(`${action.payload}/`)) {
+          tab.isReadOnly = true;
+          // Disk no longer holds this buffer. Protect it from refresh and late save ACKs.
+          tab.isDirty = true;
+          state.editRevisionByTabId[tab.id] = (state.editRevisionByTabId[tab.id] ?? 0) + 1;
+        }
+      }
+    },
+
     /** Refresh all clean tabs from disk (bulk operation). */
     tabsRefreshedFromDisk(state, action: PayloadAction<OpenTab[]>) {
       for (const tab of action.payload) {
@@ -253,4 +265,5 @@ export const {
   agentDiffTabOpened,
   agentDiffTabUpdated,
   tabsRefreshedFromDisk,
+  worktreeBuffersRetained,
 } = tabsSlice.actions;

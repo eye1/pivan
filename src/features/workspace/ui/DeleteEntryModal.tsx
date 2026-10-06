@@ -1,6 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
-import { deleteEntryRequestSet, removeWorktreeRequestSet } from "../state/modalSlice";
+import {
+  deleteEntryRequestSet,
+  removeWorktreeRequestSet,
+  userWorktreeLossConfirmed,
+} from "../state/modalSlice";
 import { deleteEntry, worktreeRemoval } from "../../../app/commands/fileEntryThunks";
 import type { RootState } from "../../../store/store";
 
@@ -20,8 +24,7 @@ function WorktreeRemovalModal() {
   const id = request?.id;
   useEffect(() => {
     if (!id) return;
-    // A native modal dialog makes the editor inert during async admission/removal;
-    // no new keystrokes can race the last dirty-buffer check.
+    // Keep the editor inert while this operation's loss confirmation is visible.
     dialog.current?.showModal();
     void dispatch(worktreeRemoval("inspect"));
   }, [dispatch, id]);
@@ -42,7 +45,7 @@ function WorktreeRemovalModal() {
         Remove worktree?
       </div>
       <p className="modal-copy">
-        Repository: <strong>{request.checkout.repository}</strong>
+        Repository: <strong>{request.result?.repository || request.checkout.repository}</strong>
       </p>
       <p className="modal-copy">
         Branch: <code>{request.result?.branch || "Not yet verified"}</code>
@@ -51,16 +54,32 @@ function WorktreeRemovalModal() {
         <code>{request.checkout.path}</code>
       </p>
       <p className="modal-copy danger-copy">
-        Removes only this Git worktree. Local and remote branches, task documents and scratch
-        evidence stay intact.
+        Permanently deletes modified and untracked files in this worktree, even if a task or session
+        is still using it. Running work may be disrupted; processes are not stopped and may recreate
+        files. This cannot be undone. Branch refs, task documents and scratch stay intact;
+        detached-only commits may become unreachable. Open editor buffers are kept read-only for
+        copying elsewhere, not automatically saved or discarded.
       </p>
       <p className="modal-copy" role="status">
-        {request.busy ? "Checking current safety and Git delivery…" : request.result?.reason}
+        {request.busy
+          ? "Verifying worktree identity / applying confirmed operation…"
+          : request.result?.reason}
       </p>
       {request.error ? (
         <p className="modal-copy danger-copy" role="alert">
           {request.error}
         </p>
+      ) : null}
+      {!removed ? (
+        <label className="modal-copy danger-copy">
+          <input
+            type="checkbox"
+            checked={!!request.confirmedToken && request.confirmedToken === request.result?.token}
+            disabled={request.busy || !!request.error || request.result?.state !== "eligible"}
+            onChange={(event) => dispatch(userWorktreeLossConfirmed(event.target.checked))}
+          />
+          I accept permanent file loss and disruption of running work for this exact worktree.
+        </label>
       ) : null}
       <div className="artifact-actions modal-actions">
         <button className="secondary-button compact-button" disabled={request.busy} onClick={close}>
@@ -78,7 +97,13 @@ function WorktreeRemovalModal() {
         {!removed ? (
           <button
             className="secondary-button compact-button danger-button"
-            disabled={request.busy || !!request.error || request.result?.state !== "eligible"}
+            disabled={
+              request.busy ||
+              !!request.error ||
+              request.result?.state !== "eligible" ||
+              !request.confirmedToken ||
+              request.confirmedToken !== request.result.token
+            }
             onClick={() => void dispatch(worktreeRemoval("remove"))}
           >
             Remove worktree

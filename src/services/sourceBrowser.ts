@@ -20,11 +20,16 @@ export interface SourceWorktreeResult {
 
 export const inspectSourceWorktree = (workspace: string, checkout: string) =>
   invoke<SourceWorktreeResult>("source_worktree", {
-    request: { operation: "inspect", workspace, checkout },
+    request: { operation: "inspectDestructive", workspace, checkout },
   });
-export const removeSourceWorktree = (workspace: string, checkout: string, expected: string) =>
+export const removeSourceWorktree = (
+  workspace: string,
+  checkout: string,
+  expected: string,
+  confirmation: "discard-worktree",
+) =>
   invoke<SourceWorktreeResult>("source_worktree", {
-    request: { operation: "remove", workspace, checkout, expected },
+    request: { operation: "removeDestructive", workspace, checkout, expected, confirmation },
   });
 
 export const readSourceCatalog = () =>
