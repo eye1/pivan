@@ -1,6 +1,9 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // Keep Vitest's timing/order metadata through npm ci, within this checkout.
+  // Every test still executes; this is not a cached-pass or shared build target.
+  cacheDir: ".vitest-cache",
   test: {
     environment: "jsdom",
     setupFiles: ["./src/__tests__/setup.ts"],

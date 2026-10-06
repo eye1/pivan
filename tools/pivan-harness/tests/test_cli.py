@@ -479,7 +479,10 @@ def test_generic_task_worktree_dispatch_uses_app_owned_root(tmp_path: Path):
 
 
 def test_dispatch_exports_selected_python_to_helpers(tmp_path: Path):
-    helper = PACKAGE / "runtime" / "agent" / "print-selected-python.py"
+    # Never mutate PACKAGE: other workers copy it while exercising installed layouts.
+    package = tmp_path / "disposable harness with spaces"
+    shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+    helper = package / "runtime" / "agent" / "print-selected-python.py"
     helper.write_text(
         "import os\n"
         "import sys\n"
@@ -487,14 +490,16 @@ def test_dispatch_exports_selected_python_to_helpers(tmp_path: Path):
         "print(sys.executable)\n",
         encoding="utf-8",
     )
-    try:
-        ws = workspace(tmp_path / "workspace")
-        result = run("--workspace", str(ws), "run", "agent/print-selected-python.py")
-    finally:
-        helper.unlink(missing_ok=True)
+    ws = workspace(tmp_path / "workspace")
+    result = subprocess.run(
+        [sys.executable, str(package / "cli.py"), "--workspace", str(ws),
+         "run", "agent/print-selected-python.py"],
+        capture_output=True, text=True,
+    )
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [sys.executable, sys.executable]
+    assert not (PACKAGE / "runtime" / "agent" / helper.name).exists()
 
 
 @pytest.mark.parametrize("layout", ["source", "installed"])
