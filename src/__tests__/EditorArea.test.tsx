@@ -1011,7 +1011,7 @@ describe("EditorArea component", () => {
     expect(ciButton).toHaveTextContent("CI !");
     expect(ciButton).toHaveClass("workspace-ci-indicator--danger");
     expect(ciButton).not.toHaveAttribute("title");
-    fireEvent.mouseEnter(ciButton);
+    fireEvent.focus(ciButton);
     const navigationDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(navigationDetails?.textContent).toContain(
       "Navigation: Open repository Actions: https://github.com/OWNER/pivan-workspace/actions",
@@ -1920,7 +1920,7 @@ describe("EditorArea component", () => {
       expect(repairButton).toHaveClass("workspace-ci-indicator--danger");
       expect(repairButton).toHaveClass("workspace-ci-indicator--repair");
       expect(repairButton).not.toHaveAttribute("title");
-      fireEvent.mouseEnter(repairButton);
+      fireEvent.focus(repairButton);
       const repairDetails = document.querySelector(".status-details-text") as HTMLElement | null;
       expect(repairDetails?.textContent).toContain("Local harness Check failed");
       expect(repairButton.getAttribute("aria-label")).toContain(
@@ -1928,7 +1928,7 @@ describe("EditorArea component", () => {
       );
       const openRepair = () => {
         if (entry === "tooltip footer") {
-          fireEvent.mouseEnter(repairButton);
+          fireEvent.focus(repairButton);
           fireEvent.click(screen.getByRole("button", { name: "Start repair session…" }));
           expect(screen.queryByRole("dialog", { name: "Status indicator details" })).toBeNull();
         } else {

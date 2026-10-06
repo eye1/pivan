@@ -32,7 +32,7 @@ describe("NetworkAvailabilityIndicator", () => {
     });
     expect(indicator.textContent).toBe("Net offline");
     expect(indicator).not.toHaveAttribute("title");
-    fireEvent.mouseEnter(indicator);
+    fireEvent.click(indicator);
     const details = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(details).toBeTruthy();
     expect(details?.textContent).toContain("scheduled-refresh");
