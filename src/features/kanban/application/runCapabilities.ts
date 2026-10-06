@@ -68,7 +68,10 @@ export type KanbanRunCapabilities = {
   sessions: KanbanSessionOperations & {
     buildPath(taskPath: string, runId: string, attempt: number): Promise<string>;
     resolvePath(path: string | null | undefined): Promise<string | null>;
-    loadActivity(path: string): Promise<{ entries: PiRpcActivityEntry[] }>;
+    loadActivity(path: string): Promise<{
+      entries: PiRpcActivityEntry[];
+      editEntries?: PiRpcActivityEntry[];
+    }>;
     input(sessionId: string, input: string): Promise<void>;
     start(
       sessionId: string,
@@ -153,7 +156,13 @@ export type KanbanRunCapabilities = {
       cockpitSessionId: number;
     }): void;
     running(rpcSessionId: string): void;
-    history(rpcSessionId: string, entries: PiRpcActivityEntry[]): void;
+    history(input: {
+      rpcSessionId: string;
+      cockpitSessionId: number;
+      sessionPath: string;
+      entries: PiRpcActivityEntry[];
+      editEntries?: PiRpcActivityEntry[];
+    }): void;
     userInput(rpcSessionId: string, text: string): void;
     error(message: string | null): void;
   };
