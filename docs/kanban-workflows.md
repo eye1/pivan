@@ -129,6 +129,12 @@ for consumer rationale and repeated protocol/editor probes.
 | Resume strict saved-record read → local path → interrupted prompt → exact-file launch/history/name | Missing/unsupported metadata or missing local history fails before launching. Existing name is retained; legacy unnamed sessions persist Pi N.                                                                                                              |
 | Resume registration/activation → conditional minimal input → metadata/trace write                  | Assistant/question history suppresses auto-input. Otherwise exactly `resume work` follows exact-file launch. Saved gates are preserved (approved correction).                                                                                               |
 
+Resume publishes the preserved transcript plus its successful edit companion through
+the same history fact adapter as selected-picker Resume, after session registration
+and before awaiting task artifacts or sending continuation input. The fresh workspace
+scan supplies relative-path resolution. Kanban keeps its explicit task assignment;
+it does not use picker task inference or reconstruct diffs from current disk/Git.
+
 Fresh Start and explicit Resume are deliberately not a new transactional protocol.
 An interrupted native launch, partial filesystem write or stale cross-process edit
 still requires existing native recovery/operator evidence. Frontend fakes cannot
