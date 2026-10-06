@@ -160,6 +160,8 @@ Do not rely on `PIVAN_SMOKE_BRIDGE=1 open "Pivan.app"`; LaunchServices is not re
 
 ## Command wrapper
 
+For side-effect-free fixed GUI prompt authority smoke, the full development bridge accepts `raw '{"type":"get-bundled-prompt","id":"epic-assistant"}'`. It returns the normal typed/native compatibility DTO with compiled content and logical provenance. Native fixed-ID validation rejects unknown IDs; no workspace file, launch or state mutation is involved. This command is not available in the minimal production bridge.
+
 Use `scripts/dev_bridge.sh` instead of hand-written `curl` for routine work. Run `scripts/dev_bridge.sh help` for the exact current usage.
 
 Core commands by category:

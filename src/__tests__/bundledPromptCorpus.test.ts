@@ -1,0 +1,181 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+import { readWorkspacePromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
+import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
+import { prepareGuidedCreateTaskLaunchPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
+import { buildWorkspaceEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
+import { buildWorkspaceHarnessSyncRepairPrompt } from "../features/session-launch/prompts/harnessSyncRepairPrompt";
+import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../features/monitoring/prompts/localHarnessCheckRepairPrompt";
+import { buildRemoteCiRepairPrompt } from "../features/monitoring/prompts/remoteCiRepairPrompt";
+import { renderWorkspaceSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
+import {
+  buildWorkspaceKanbanPreflightResumePrompt,
+  buildWorkspaceKanbanRunningResumePrompt,
+  buildWorkspaceKanbanCleanSessionResumePrompt,
+  buildWorkspaceKanbanInterruptedResumePrompt,
+} from "../features/kanban/prompts/kanbanHandoffPrompts";
+import { makeTaskSummary } from "./factories/index";
+import type { WorkspaceSummary } from "../types";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+const root = "src-tauri/harness-prompts";
+const ids = [
+  "guided-create-task",
+  "epic-assistant",
+  "harness-sync-repair",
+  "local-harness-check-repair",
+  "remote-ci-repair",
+  "kanban-dispatcher",
+  "kanban-preflight-resume",
+  "kanban-running-resume",
+  "kanban-clean-session-resume",
+  "kanban-interrupted-resume",
+  "kanban-transition-resume",
+] as const;
+function asset(id: string) {
+  return {
+    id: id as PromptTemplateId,
+    relativePath: `harness-prompts/${id}.md`,
+    path: `pivan-bundled://harness-prompts/${id}.md`,
+    content: readFileSync(join(root, `${id}.md`), "utf8"),
+  };
+}
+const epic = {
+  id: "E0005",
+  slug: "fixture",
+  path: "/fixture/epics/E0005-fixture",
+  statusText: "In progress",
+  tasks: [],
+};
+const workspace: WorkspaceSummary = { root: "/fixture", repos: [], epics: [epic] };
+
+beforeEach(() => {
+  vi.mocked(invoke).mockReset();
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    expect(command).toBe("read_workspace_prompt_template");
+    return asset((args as { id: string }).id);
+  });
+});
+
+describe("app-owned prompt corpus", () => {
+  it("enrolls exactly eleven assets, including backend-only transition, with strict single-pass syntax", () => {
+    expect(readdirSync(root).sort()).toEqual(ids.map((id) => `${id}.md`).sort());
+    for (const id of ids) {
+      const template = asset(id);
+      const keys = [
+        ...new Set(
+          [...template.content.matchAll(/{{\s*([A-Za-z0-9_]+)\s*}}/g)].map((match) => match[1]),
+        ),
+      ];
+      const values = Object.fromEntries(keys.map((key) => [key, "literal {{notASecondPass}}"]));
+      const rendered = renderWorkspacePromptTemplate(template, keys, keys, values);
+      expect(rendered).toContain("literal {{notASecondPass}}");
+      expect(template.content.trim()).not.toBe("");
+      expect(Buffer.byteLength(template.content)).toBeLessThanOrEqual(256 * 1024);
+    }
+  });
+
+  it("renders actual initial/repair/dispatcher/resume assets with current workspace context", async () => {
+    const prepared = await prepareGuidedCreateTaskLaunchPrompt({
+      workspace,
+      now: new Date("2026-10-06T00:00:00Z"),
+      intake: {
+        idea: "literal {{notASecondPass}}",
+        category: "general",
+        target: { mode: "existing", epicId: epic.id },
+      },
+    });
+    expect(prepared.prompt).toContain("literal {{notASecondPass}}");
+    expect(prepared.prompt).toContain("advertised native Pi skill location");
+    expect(
+      prepared.withImages([
+        {
+          id: "image",
+          name: "fixture.png",
+          tempPath: "/fixture/image.png",
+          mimeType: "image/png",
+          byteSize: 68,
+        },
+      ]),
+    ).toContain('"sourcePath": "/fixture/image.png"');
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(
+      await buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot: workspace.root }),
+    ).toContain(epic.path);
+    expect(
+      await buildWorkspaceHarnessSyncRepairPrompt({ workspaceRoot: workspace.root }),
+    ).toContain("Workspace root: /fixture");
+    expect(
+      await buildWorkspaceLocalHarnessCheckRepairPrompt({ workspaceRoot: workspace.root }),
+    ).toContain("Workspace root: /fixture");
+    const task = makeTaskSummary({ path: `${epic.path}/T1181-fixture`, id: "T1181" });
+    const dispatcher = await renderWorkspaceSingleCardDispatcherPrompt({
+      task,
+      metadata: null,
+      runId: "fixture-run",
+      hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
+    });
+    expect(dispatcher).toContain(`${task.path}/tech-spec.md`);
+    expect(dispatcher).toContain("keep the recorded source worktree");
+    for (const gate of ["QA manual smoke gate:", "Review/PR gate:", "Deploy/release gate:"]) {
+      expect(dispatcher).toContain(gate);
+    }
+    expect(
+      await buildWorkspaceKanbanPreflightResumePrompt({ taskId: task.id, runId: "fixture-run" }),
+    ).toContain("fixture-run");
+    expect(
+      await buildWorkspaceKanbanRunningResumePrompt({
+        taskId: task.id,
+        runId: "fixture-run",
+        cockpitSessionId: 7,
+        rpcSessionId: "rpc",
+      }),
+    ).toContain("cockpit session 7");
+    const clean = await buildWorkspaceKanbanCleanSessionResumePrompt({
+      taskId: task.id,
+      rpcSessionId: "rpc",
+      sessionPath: "/fixture/history",
+      autoPromptSent: false,
+    });
+    expect(clean).toContain("does not auto-send");
+    expect(
+      await buildWorkspaceKanbanInterruptedResumePrompt({ taskId: task.id, runId: "fixture-run" }),
+    ).toContain("preserved Pi session file");
+  });
+
+  it("strictly validates remote-CI evidence without recursively rendering inserted values or fallback", async () => {
+    const input = {
+      workspaceRoot: "/fixture",
+      task: makeTaskSummary(),
+      request: {
+        requestId: "req",
+        epicId: epic.id,
+        epicPath: epic.path,
+        taskId: "T1181",
+        taskPath: "/fixture/task",
+        repository: { label: "fixture", owner: "fixture", name: "fixture" },
+        kind: "base" as const,
+        workflow: { name: "CI", path: ".github/workflows/ci.yaml", id: null },
+        requiredChecks: [],
+        targetBranch: "main",
+        targetRef: "refs/heads/main",
+        requiredSha: "literal {{notASecondPass}}",
+        registeredAt: "2026-10-06T00:00:00Z",
+        state: "failed" as const,
+        pullRequest: null,
+        lastObservation: null,
+      },
+    };
+    expect(await buildRemoteCiRepairPrompt(input)).toContain("literal {{notASecondPass}}");
+    for (const content of ["{{unknown}}", "missing evidence", "{{ REMOTE_CI_EVIDENCE"]) {
+      vi.mocked(invoke).mockResolvedValueOnce({ ...asset("remote-ci-repair"), content });
+      await expect(buildRemoteCiRepairPrompt(input)).rejects.toThrow(/invalid/);
+    }
+    vi.mocked(invoke).mockRejectedValueOnce(new Error("bundled command failed"));
+    await expect(readWorkspacePromptTemplate("remote-ci-repair")).rejects.toThrow(
+      "bundled command failed",
+    );
+  });
+});

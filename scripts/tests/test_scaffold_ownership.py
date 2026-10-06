@@ -25,6 +25,27 @@ class TestScaffoldOwnership(unittest.TestCase):
     def save(self):
         (self.root / "scaffold-ownership.json").write_text(json.dumps(self.manifest))
 
+    def test_retained_prompt_extras_are_informational_and_preserved(self):
+        workspace = self.root / "live"
+        workspace.mkdir()
+        (workspace / "AGENTS.md").write_bytes((self.root / "AGENTS.md").read_bytes())
+        legacy = workspace / ".agents/prompts/guided-create-task.md"
+        legacy.parent.mkdir(parents=True)
+        legacy.write_bytes(b"legacy customization\xff")
+        # The live tree is separate from scaffold enrollment, as in production.
+        scaffold = self.root / "scaffold"
+        scaffold.mkdir()
+        (scaffold / "AGENTS.md").write_bytes((self.root / "AGENTS.md").read_bytes())
+        (scaffold / "scaffold-ownership.json").write_text(json.dumps(self.manifest))
+        result = subprocess.run([sys.executable, str(ROOT / "scripts/check_workspace_scaffold_drift.py"),
+                                 "--workspace-root", str(workspace), "--scaffold-root", str(scaffold)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("workspace-side extra informational files: 1", result.stdout)
+        self.assertEqual(legacy.read_bytes(), b"legacy customization\xff")
+        self.assertFalse(any(path.startswith(".agents/prompts/")
+                             for path in load_ownership_manifest(ROOT / "src-tauri/workspace-scaffold")))
+
     def test_rewording_and_style_are_not_ownership_contracts(self):
         before = load_ownership_manifest(self.root)
         (self.root / "AGENTS.md").write_text("## A renamed heading\nRephrased **guidance**.\n")

@@ -55,6 +55,7 @@ export type DevBridgeCommand = RequestFields &
     | { type: "get-memory" }
     | { type: "get-dom-stats" }
     | { type: "get-about-info" }
+    | { type: "get-bundled-prompt"; id: string }
     | { type: "open-about" }
     | { type: "memory-diagnostic-export"; limit?: number }
     | { type: "capture-self"; out?: string; outputPath?: string; selector?: string }

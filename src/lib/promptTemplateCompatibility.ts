@@ -14,7 +14,7 @@ import { buildLocalHarnessCheckRepairPrompt } from "../features/monitoring/promp
 import { buildRemoteCiRepairPrompt } from "../features/monitoring/prompts/remoteCiRepairPrompt";
 
 // Legacy synchronous prompt builders remain exported for focused unit tests and
-// diff-stability while runtime call sites use selected-workspace templates.
+// diff-stability while runtime call sites use app-owned compiled templates.
 // Reference them from production entry analysis so dead-code checks do not
 // mistake that compatibility surface for accidental exports.
 void [

@@ -207,7 +207,7 @@ describe("epic template prompt snapshots", () => {
 });
 
 const guidedCreatePromptSeed = readFileSync(
-  "src-tauri/workspace-scaffold/.agents/prompts/guided-create-task.md",
+  "src-tauri/harness-prompts/guided-create-task.md",
   "utf8",
 );
 

@@ -1,5 +1,6 @@
 import type { KanbanRemoteCiRequest, KanbanRemoteCiRunHistory } from "../../../shared/kanban";
 import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
+import { renderWorkspacePromptTemplate } from "../../../lib/workspacePromptRenderer";
 
 export type RemoteCiRepairPromptInput = {
   workspaceRoot: string;
@@ -41,5 +42,7 @@ function evidence(input: RemoteCiRepairPromptInput) {
 
 export async function buildRemoteCiRepairPrompt(input: RemoteCiRepairPromptInput) {
   const template = await readWorkspacePromptTemplate("remote-ci-repair");
-  return template.content.replace("{{REMOTE_CI_EVIDENCE}}", evidence(input));
+  return renderWorkspacePromptTemplate(template, ["REMOTE_CI_EVIDENCE"], ["REMOTE_CI_EVIDENCE"], {
+    REMOTE_CI_EVIDENCE: evidence(input),
+  });
 }

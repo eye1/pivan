@@ -172,9 +172,11 @@ Task runs have no Pivan-imposed wall-clock deadline. Start and explicit Resume a
 
 Schema-v1 `scheduler.deadline` is optional inert legacy input (including malformed values), never an active metadata field. Normal frontend, native and helper metadata serialization omits it; validation does not mutate files. Historical timeout outcomes, traces and execution evidence remain unchanged and readable, and stopped tasks require explicit Resume rather than automatic restart.
 
-The dispatcher renderer removes the exact old stock `Deadline: {{deadline}}` template line in memory while preserving other customization. Other customized deadline instructions fail with an explicit alignment diagnostic instead of being silently deleted or passed to a new run. Align the selected workspace template/schema through the source-first workflow; do not rewrite already-delivered session prompts or bulk migrate tasks. Operators receive packaged behavior through a subsequent app/runtime update.
+The dispatcher renderer rejects obsolete constraints in the app-owned compiled corpus with a source-correction/rebuild diagnostic. It never aligns or edits workspace prompt copies. Already-delivered session prompts and historical tasks remain unchanged; operators receive new corpus bytes through a subsequent app update.
 
 ## Guided Create and questionnaire source routing
+
+Fixed GUI launch/repair/dispatcher/resume prompts are app-owned Markdown in `src-tauri/harness-prompts/`, compiled in the native adapter under pure domain ID policy and served by the compatibility `read_workspace_prompt_template` command. `src/services/promptTemplates.ts` retains compatibility names, but provenance is an app asset identity and `pivan-bundled://` logical URI, never a workspace path. Dev and packaged apps use the same corpus; retained `.agents/prompts` copies cannot override it. Custom Pi prompt discovery and epic-local task guidance are separate and unchanged.
 
 Guided task creation is the **New AI Session → Create task** path. Do not confuse it with `src/features/workspace/ui/CreateEntryModal.tsx`, which owns file/folder creation in the workspace tree.
 

@@ -8,7 +8,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shutil
 import runpy
 import subprocess
 import sys
@@ -35,8 +34,7 @@ def main():
     prepare(root)
     workspace = root / "scenario/ws"
     (workspace / "AGENTS.md").write_text(MARKER)
-    for prompt in (REPO / "src-tauri/workspace-scaffold/.agents/prompts").glob("*.md"):
-        shutil.copyfile(prompt, workspace / ".agents/prompts" / prompt.name)
+    # GUI prompts are compiled; disposable workspaces need no prompt seeds.
     task = finalize(workspace / "epics/E9999-test-epic/T0001-simple-flow")
     newer = finalize(workspace / "epics/E9999-test-epic/T0002-current-record")
     historical = [finalize(workspace / f"epics/E9999-test-epic/T000{version + 1}-completed-schema{version}") for version in (2, 3)]

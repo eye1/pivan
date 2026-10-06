@@ -126,7 +126,7 @@ describe("buildEpicAssistantPrompt", () => {
   it("keeps fallback and scaffold epic-assistant prompt semantics aligned", () => {
     const text = prompt();
     const scaffold = readFileSync(
-      join(process.cwd(), "src-tauri/workspace-scaffold/.agents/prompts/epic-assistant.md"),
+      join(process.cwd(), "src-tauri/harness-prompts/epic-assistant.md"),
       "utf8",
     );
 
