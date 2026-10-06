@@ -689,24 +689,6 @@ def lock_lifecycle_diagnostics(
     )
 
 
-_historical_module: Any | None = None
-
-
-def historical_module() -> Any:
-    """Load only the adjacent read-only contract; no removed execution dependencies."""
-    global _historical_module
-    if _historical_module is None:
-        spec = importlib.util.spec_from_file_location(
-            "historical_kanban_integrity", Path(__file__).with_name("historical_kanban.py")
-        )
-        if spec is None or spec.loader is None:
-            raise ValidationError("historical Kanban integrity contract is unavailable")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        _historical_module = module
-    return _historical_module
-
-
 def run(
     path: Path,
     *,
@@ -716,21 +698,8 @@ def run(
     data = json.loads(path.read_text())
     diagnostics: list[str] = []
     profile = lifecycle_profile(path)
-    validation_data = data
-    if isinstance(data, dict) and type(data.get("schemaVersion")) is int and data["schemaVersion"] in (2, 3):
-        try:
-            validation_data = historical_module().validate_archive(
-                data, status=checklist_status(path),
-                has_lock=path.with_name(".lock").exists() or path.with_name(".lock").is_symlink()
-            )
-        except ValueError as error:
-            raise ValidationError(str(error)) from error
-        diagnostics.append(
-            f"read-only historical integrity: schema{data['schemaVersion']}, Done/Complete, unlocked, no owner; "
-            "retained scheduler/journal/approval facts are archival, not current execution or delivery evidence"
-        )
     validate(
-        validation_data,
+        data,
         profile=profile,
         diagnostics=diagnostics,
         local_check_noise_policy=local_check_noise_policy,

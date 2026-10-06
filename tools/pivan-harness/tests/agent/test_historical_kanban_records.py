@@ -1,4 +1,4 @@
-"""Historical evidence is typed and associated but confers no present authority."""
+"""Archived authority cannot be loaded by the supported-only validator."""
 import copy
 import os
 import shutil
@@ -44,8 +44,8 @@ def test_archived_exceptions_and_overrides_are_not_current_approval(tmp_path, ve
     value["operatorOverrides"] = [override_record()]
     task = historical_task(tmp_path, value)
     before = tree_hashes(tmp_path)
-    result = mod.run(task / "kanban.json")
-    assert "not current execution or delivery evidence" in result.warnings[0]
+    with pytest.raises(mod.ValidationError):
+        mod.run(task / "kanban.json")
     assert tree_hashes(tmp_path) == before
     # The normal execution validator cannot take this archived override as approval.
     with pytest.raises(mod.ValidationError):
@@ -93,16 +93,13 @@ def test_retained_legacy_journal_and_helper_completion_are_associated(tmp_path, 
     journal["observations"].append(terminal)
     task = historical_task(tmp_path, value)
     before = tree_hashes(tmp_path)
-    if corrupt:
-        with pytest.raises(mod.ValidationError, match="contradictory execution completion"):
-            mod.run(task / "kanban.json")
-    else:
+    with pytest.raises(mod.ValidationError):
         mod.run(task / "kanban.json")
     assert tree_hashes(tmp_path) == before
 
 
 @pytest.mark.parametrize("malformed", [False, True])
-def test_copied_shipped_cli_has_archive_dependency_and_negative_refusal(tmp_path, malformed):
+def test_copied_shipped_cli_refuses_legacy_without_archive_dependency(tmp_path, malformed):
     package = tmp_path / "payload"
     shutil.copytree(HARNESS_ROOT, package, ignore=shutil.ignore_patterns("tests", "__pycache__", "*.pyc"))
     workspace = tmp_path / "workspace"
@@ -114,6 +111,7 @@ def test_copied_shipped_cli_has_archive_dependency_and_negative_refusal(tmp_path
     env = {"PATH": os.environ["PATH"], "PIVAN_WORKSPACE_ROOT": str(workspace), "PYTHONDONTWRITEBYTECODE": "1"}
     result = subprocess.run([sys.executable, str(package / "cli.py"), "kanban-json-validate", str(workspace)],
                             cwd=workspace, env=env, text=True, capture_output=True)
-    assert (result.returncode == 0) == (not malformed), result.stdout + result.stderr
-    assert "failures: " + ("1" if malformed else "0") in result.stdout
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "failures: 1" in result.stdout
+    assert not (package / "runtime/agent/historical_kanban.py").exists()
     assert tree_hashes(workspace) == before

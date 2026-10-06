@@ -1,14 +1,13 @@
 """Explicit worktree-only settlement proof. Never an automatic clock or writer API.
 
 Return original metadata alongside committed interpretation evidence so every
-confirmation and last pre-effect check binds archival facts, not a lossy v1 view.
+confirmation and last pre-effect check binds the original supported metadata.
 """
 from __future__ import annotations
 
 from datetime import datetime, timezone
 import hashlib
 import json
-import os
 import re
 
 import task_retention as retention
@@ -34,14 +33,6 @@ def protected(task, metadata):
                 or metadata.get("targetReturnLane")
                 or scheduler.get("stopRequested") or scheduler.get("pauseRequested")):
             return "unresolved Stop/Pause/return/pushback"
-        if metadata.get("schemaVersion") in (2, 3):
-            if os.path.lexists(task / ".lock"):
-                return "execution lock present"
-            if metadata.get("ownerSession"):
-                return "live task owner"
-            if (metadata.get("remoteCi") or {}).get("activeRequests"):
-                return "unresolved Remote CI work"
-            return None  # Archive integrity is checked by read_task, not here.
     return retention.protected(task, metadata)
 
 
@@ -126,13 +117,6 @@ def read_task(root, task):
     metadata = json.loads(path.read_text()) if path.exists() else None
     validator = retention.kanban_validator()
     interpreted = metadata
-    archived = isinstance(metadata, dict) and type(metadata.get("schemaVersion")) is int and metadata["schemaVersion"] in (2, 3)
-    if archived:
-        statuses = re.findall(STATUS, checklist, re.M)
-        if len(statuses) != 1:
-            raise ValueError("ambiguous checklist status")
-        interpreted = validator.historical_module().validate_archive(
-            metadata, status=statuses[0], has_lock=os.path.lexists(task / ".lock"))
     if interpreted is not None:
         validator.validate(interpreted, profile="active")
     provenance = snapshot(root, [task])
@@ -143,7 +127,7 @@ def read_task(root, task):
     if not history:
         raise ValueError("missing committed lifecycle provenance")
     recovery = None
-    if metadata and not archived:
+    if metadata:
         interpreted, recovery = recovery_prefix(root, task, checklist, metadata, provenance)
     generation = terminal_generation(checklist, interpreted, history[0])
     if generation is None:
@@ -152,13 +136,12 @@ def read_task(root, task):
     if metadata and any(instant(item["at"]) > now for item in metadata.get("transitions", []) if item.get("at")):
         raise ValueError("future terminal history")
     admitted = revisions(root, task)
-    if (archived or recovery) and admitted and (not generation["terminalAt"]
+    if recovery and admitted and (not generation["terminalAt"]
             or any(instant(entry["at"]) > instant(generation["terminalAt"]) for entry in admitted)):
         raise ValueError("resource admission after retained settlement; current inactivity is uncertain")
     reason = protected(task, metadata)
     if reason:
         raise ValueError(reason)
-    # Raw metadata is intentionally returned unchanged (including journal,
-    # overrides and scheduler). An assessment is not executable v1 metadata.
+    # Assessment is not authority to mutate the raw metadata or scheduler.
     return checklist, metadata, [path_identity(task), history[0], admitted,
-                                 {"settlement": generation, "recovery": recovery, "archive": archived}]
+                                 {"settlement": generation, "recovery": recovery}]

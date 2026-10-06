@@ -164,39 +164,23 @@ describe("KanbanVelocityDialog", () => {
   });
 
   it.each([4, 5])(
-    "renders mixed schema timing at the %s-sample boundary across Daily/Weekly/navigation",
+    "renders migrated v1 timing at the %s-sample boundary across Daily/Weekly/navigation",
     (count) => {
       const workspace = makeWorkspaceSummary({
         epics: [
           makeEpicSummary({
             tasks: [
-              ...Array.from({ length: count }, (_, index) =>
+              ...Array.from({ length: count }, () =>
                 makeTaskSummary({
                   statusText: "✅ Done",
                   completedAt: "2026-07-21T10:00:00Z",
-                  kanban:
-                    index === 0
-                      ? makeMetadata({ implementationStartedAt: "2026-07-21T09:00:00Z" })
-                      : null,
-                  historicalExecutionTiming:
-                    index === 0
-                      ? null
-                      : {
-                          schemaVersion: index % 2 === 0 ? 2 : 3,
-                          implementationStartedAt: "2026-07-21T09:00:00Z",
-                          completedAt: "2026-07-21T10:00:00Z",
-                        },
+                  kanban: makeMetadata({ implementationStartedAt: "2026-07-21T09:00:00Z" }),
                 }),
               ),
               makeTaskSummary({
                 statusText: "✅ Done",
                 completedAt: "2026-07-21T10:00:00Z",
-                kanban: null,
-                historicalExecutionTiming: {
-                  schemaVersion: 3,
-                  implementationStartedAt: null,
-                  completedAt: "2026-07-21T10:00:00Z",
-                },
+                kanban: makeMetadata({ implementationStartedAt: null }),
               }),
             ],
           }),

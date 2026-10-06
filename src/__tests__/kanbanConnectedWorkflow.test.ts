@@ -289,37 +289,37 @@ describe("connected Kanban workflow baseline", () => {
       expect([...boundary.files]).toEqual(before);
     },
   );
-  it.each([2, 3] as const)(
-    "refuses direct historical Start/Resume despite stale executable fields for schema%s",
-    async (schemaVersion) => {
-      const history = { kind: "completed-read-only" as const, schemaVersion, repositories: [] };
-      const snapshot = { ...task, historicalKanban: history };
-      const before = [...boundary.files];
-      vi.mocked(scanCurrentWorkspace).mockResolvedValueOnce(
-        makeWorkspaceSummary({
-          epics: [makeEpicSummary({ tasks: [snapshot] })],
-        }),
-      );
-      const store = createTestStore();
-      await expect(
-        store.dispatch(startKanbanSchedulerDispatcher({ task })).unwrap(),
-      ).rejects.toContain("read-only");
-      vi.mocked(scanCurrentWorkspace).mockResolvedValueOnce(
-        makeWorkspaceSummary({
-          epics: [makeEpicSummary({ tasks: [snapshot] })],
-        }),
-      );
-      await expect(
-        store.dispatch(resumeKanbanSchedulerDispatcher({ task: snapshot })).unwrap(),
-      ).rejects.toMatchObject({
-        name: "Error",
-        message: "Historical Kanban records are read-only.",
-      });
-      expect(piRpcStartSession).not.toHaveBeenCalled();
-      expect(piRpcSendInput).not.toHaveBeenCalled();
-      expect([...boundary.files]).toEqual(before);
-    },
-  );
+  it("refuses Start/Resume for a completed migrated record despite stale executable fields", async () => {
+    const snapshot = {
+      ...task,
+      statusText: "✅ Done",
+      kanban: makeKanbanMetadata({ currentLane: "Done", substate: "Complete" }),
+    };
+    const before = [...boundary.files];
+    vi.mocked(scanCurrentWorkspace).mockResolvedValueOnce(
+      makeWorkspaceSummary({
+        epics: [makeEpicSummary({ tasks: [snapshot] })],
+      }),
+    );
+    const store = createTestStore();
+    await expect(store.dispatch(startKanbanSchedulerDispatcher({ task })).unwrap()).rejects.toMatch(
+      /Done|finalized|terminal|completed/i,
+    );
+    vi.mocked(scanCurrentWorkspace).mockResolvedValueOnce(
+      makeWorkspaceSummary({
+        epics: [makeEpicSummary({ tasks: [snapshot] })],
+      }),
+    );
+    await expect(
+      store.dispatch(resumeKanbanSchedulerDispatcher({ task: snapshot })).unwrap(),
+    ).rejects.toMatchObject({
+      name: "Error",
+      message: "Task is finalized, cancelled, already live, or has no recorded session to resume.",
+    });
+    expect(piRpcStartSession).not.toHaveBeenCalled();
+    expect(piRpcSendInput).not.toHaveBeenCalled();
+    expect([...boundary.files]).toEqual(before);
+  });
   it("cold UI cannot bypass native ownership, change gates or replay a prompt", async () => {
     const { saved } = await succeededFixture();
     const coldStore = createTestStore();

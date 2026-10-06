@@ -127,8 +127,7 @@ export function KanbanTaskDetailContent({
 }: KanbanTaskDetailContentProps) {
   const task = card.task;
   const metadata = card.metadata;
-  const history = task.historicalKanban;
-  const repositoryDisplay = history ?? metadata;
+  const repositoryDisplay = metadata;
   const { inventory, refresh } = useTaskGitInventory(
     task.path,
     JSON.stringify(repositoryDisplay?.repositories ?? []),
@@ -156,7 +155,7 @@ export function KanbanTaskDetailContent({
     mapping,
   );
   const canResumeTask = Boolean(
-    !history && onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,
+    onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,
   );
   const nextActionText = metadata?.handoffNextAction ?? card.nextAction;
   const evidenceText =
@@ -204,12 +203,6 @@ export function KanbanTaskDetailContent({
               </div>
             ) : null}
           </>
-        ) : null}
-        {history ? (
-          <p role="note">
-            Historical schema{history.schemaVersion} · read-only. Execution and task-state changes
-            are unavailable; original records are preserved.
-          </p>
         ) : null}
         <div className="kanban-card-overlays">
           <CardSignalBadges
@@ -264,7 +257,7 @@ export function KanbanTaskDetailContent({
               Tech Spec
             </button>
           ) : null}
-          {metadata || history ? (
+          {metadata ? (
             <button
               type="button"
               className="secondary-button compact-button"
@@ -386,70 +379,68 @@ export function KanbanTaskDetailContent({
         )}
       </section>
 
-      {!history ? (
-        <section className="kanban-detail-section">
-          <h3>Operator next step</h3>
-          <p className="kanban-next-action-callout">{nextActionText}</p>
-          <dl className="kanban-detail-grid kanban-detail-metadata-grid">
-            <div className="kanban-detail-indicator-group">
-              <DetailField label="Run state">{schedulerState}</DetailField>
-              <DetailField label="Planning cost">
-                {formatSchedulerSessionCost(metadata?.planningSessionCostUsd)}
-              </DetailField>
-              <DetailField label="Implementation cost">
-                {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
-              </DetailField>
-              <DetailField label="Execution time">
-                {formatExecutionTimeDuration(deriveTaskExecutionTimeDurationMs(task))}
-              </DetailField>
-            </div>
-            <DetailField label="Execution model" className="kanban-detail-field-medium">
-              {metadataText(scheduler?.executionModel)}
+      <section className="kanban-detail-section">
+        <h3>Operator next step</h3>
+        <p className="kanban-next-action-callout">{nextActionText}</p>
+        <dl className="kanban-detail-grid kanban-detail-metadata-grid">
+          <div className="kanban-detail-indicator-group">
+            <DetailField label="Run state">{schedulerState}</DetailField>
+            <DetailField label="Planning cost">
+              {formatSchedulerSessionCost(metadata?.planningSessionCostUsd)}
             </DetailField>
-            <DetailField label="Last outcome" className="kanban-detail-field-wide">
-              {metadataText(scheduler?.lastOutcome)}
+            <DetailField label="Implementation cost">
+              {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
             </DetailField>
-            <DetailField label="AI session" className="kanban-detail-field-medium">
-              {metadataText(scheduler?.piSession ?? traceability.reason)}
+            <DetailField label="Execution time">
+              {formatExecutionTimeDuration(deriveTaskExecutionTimeDurationMs(task))}
             </DetailField>
-            <DetailField
-              label="Evidence"
-              className="kanban-detail-field-wide kanban-detail-field-noisy"
+          </div>
+          <DetailField label="Execution model" className="kanban-detail-field-medium">
+            {metadataText(scheduler?.executionModel)}
+          </DetailField>
+          <DetailField label="Last outcome" className="kanban-detail-field-wide">
+            {metadataText(scheduler?.lastOutcome)}
+          </DetailField>
+          <DetailField label="AI session" className="kanban-detail-field-medium">
+            {metadataText(scheduler?.piSession ?? traceability.reason)}
+          </DetailField>
+          <DetailField
+            label="Evidence"
+            className="kanban-detail-field-wide kanban-detail-field-noisy"
+          >
+            {evidenceText}
+          </DetailField>
+          <DetailField label="Last updated">{metadataText(metadata?.lastUpdated)}</DetailField>
+          <DetailField label="Run ID" className="kanban-detail-field-noisy">
+            {metadataText(scheduler?.runId)}
+          </DetailField>
+        </dl>
+        {blockerItems.length > 0 ? (
+          <ul
+            className="kanban-detail-list compact warning"
+            aria-label="Current blockers and gates"
+          >
+            {blockerItems.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="kanban-branch-muted">No explicit blocker or operator gate is recorded.</p>
+        )}
+        {canResumeTask ? (
+          <div className="kanban-detail-actions">
+            <button
+              type="button"
+              className="secondary-button compact-button active-toggle"
+              title={traceability.reason ?? "Start a replacement Pi RPC session for this run."}
+              onClick={() => void onResumeDispatcher?.(task)}
             >
-              {evidenceText}
-            </DetailField>
-            <DetailField label="Last updated">{metadataText(metadata?.lastUpdated)}</DetailField>
-            <DetailField label="Run ID" className="kanban-detail-field-noisy">
-              {metadataText(scheduler?.runId)}
-            </DetailField>
-          </dl>
-          {blockerItems.length > 0 ? (
-            <ul
-              className="kanban-detail-list compact warning"
-              aria-label="Current blockers and gates"
-            >
-              {blockerItems.map((reason) => (
-                <li key={reason}>{reason}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="kanban-branch-muted">No explicit blocker or operator gate is recorded.</p>
-          )}
-          {canResumeTask ? (
-            <div className="kanban-detail-actions">
-              <button
-                type="button"
-                className="secondary-button compact-button active-toggle"
-                title={traceability.reason ?? "Start a replacement Pi RPC session for this run."}
-                onClick={() => void onResumeDispatcher?.(task)}
-              >
-                Resume task run
-              </button>
-            </div>
-          ) : null}
-          {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
-        </section>
-      ) : null}
+              Resume task run
+            </button>
+          </div>
+        ) : null}
+        {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
+      </section>
 
       <section className="kanban-detail-section" aria-label="Workspace context">
         <h3>Workspace context</h3>
@@ -520,11 +511,7 @@ export function KanbanTaskDetailContent({
             })}
           </ul>
         ) : (
-          <p>
-            {history
-              ? "Original transitions and receipts remain in the task files; they are not execution authority in this runtime."
-              : "No raw transition history yet."}
-          </p>
+          <p>No raw transition history yet.</p>
         )}
         {metadata?.warnings.length ? (
           <ul className="kanban-detail-list warning">

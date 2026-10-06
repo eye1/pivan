@@ -20,7 +20,7 @@ function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) 
   return makeMetadata({ implementationStartedAt: overrides.transitions?.[0]?.at, ...overrides });
 }
 
-import historicalFixtures from "../../tooling/fixtures/historical-execution-timing.json";
+import migratedFixtures from "../../tooling/fixtures/migrated-execution-timing.json";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -137,17 +137,13 @@ describe("individual task execution time", () => {
   });
 });
 
-describe("read-only historical execution timing", () => {
+describe("migrated ordinary-v1 execution timing", () => {
   const now = new Date("2026-10-06T18:00:00Z");
-  const tasks = historicalFixtures.map((fixture) =>
+  const tasks = migratedFixtures.map((fixture) =>
     makeTaskSummary({
       statusText: "✅ Done",
       completedAt: fixture.completedAt,
-      kanban: null,
-      historicalExecutionTiming: {
-        ...fixture.timing,
-        schemaVersion: fixture.timing.schemaVersion === 2 ? 2 : 3,
-      },
+      kanban: makeMetadata({ implementationStartedAt: fixture.implementationStartedAt }),
     }),
   );
 
@@ -155,29 +151,16 @@ describe("read-only historical execution timing", () => {
     const before = JSON.stringify(tasks);
     tasks.forEach((task, index) => {
       // The trace-fallback fixture is local wall time, as in the native v1 contract.
-      const expected = task.historicalExecutionTiming!.completedAt
-        ? historicalFixtures[index].durationMs
-        : Date.parse(task.completedAt!) -
-          Date.parse(task.historicalExecutionTiming!.implementationStartedAt!);
+      const expected = migratedFixtures[index].transitions.length
+        ? migratedFixtures[index].durationMs
+        : Date.parse(task.completedAt!) - Date.parse(task.kanban!.implementationStartedAt!);
       expect(deriveTaskExecutionTimeDurationMs(task, now)).toBe(expected);
-      expect(
-        deriveTaskExecutionTimeDurationMs(
-          {
-            ...task,
-            historicalExecutionTiming: null,
-            kanban: makeMetadata({
-              implementationStartedAt: task.historicalExecutionTiming!.implementationStartedAt,
-            }),
-          },
-          now,
-        ),
-      ).toBe(expected);
     });
     expect(JSON.stringify(tasks)).toBe(before);
   });
 
   it.each(["daily", "weekly"] as const)(
-    "includes mixed-schema samples and exclusions in %s and prior periods",
+    "includes migrated samples and exclusions in %s and prior periods",
     (mode) => {
       const valid = [...tasks.slice(0, 2), ...tasks.slice(0, 2), tasks[1]];
       const workspace = makeWorkspaceSummary({
@@ -216,12 +199,8 @@ describe("read-only historical execution timing", () => {
   ])("excludes historical start %s instead of recovering from executable transitions", (start) => {
     const task = {
       ...tasks[1],
-      historicalExecutionTiming: {
-        ...tasks[1].historicalExecutionTiming!,
-        implementationStartedAt: start,
-      },
       kanban: makeMetadata({
-        implementationStartedAt: "2026-10-02T10:00:00Z",
+        implementationStartedAt: start,
         transitions: [entry("2026-10-02T10:00:00Z")],
       }),
     };
@@ -246,7 +225,7 @@ describe("read-only historical execution timing", () => {
     expect(deriveTaskExecutionTimeDurationMs({ ...tasks[1], completedAt: null }, now)).toBeNull();
     expect(
       deriveTaskExecutionTimeDurationMs(
-        { ...tasks[1], completedAt: tasks[1].historicalExecutionTiming!.implementationStartedAt },
+        { ...tasks[1], completedAt: tasks[1].kanban!.implementationStartedAt },
         now,
       ),
     ).toBe(0);

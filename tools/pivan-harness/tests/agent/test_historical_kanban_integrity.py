@@ -1,4 +1,4 @@
-"""Retired metadata can pass integrity without acquiring live task authority."""
+"""Unsupported legacy records are refused; independent v1 coverage stays supported."""
 import copy
 import json
 import subprocess
@@ -55,9 +55,8 @@ def test_historical_integrity_never_adopts_executes_or_writes(tmp_path, version,
     value["hitlGates"]["reviewPr"] = True  # Retained selection is not current approval.
     task = historical_task(tmp_path, value)
     before = tree_hashes(tmp_path)
-    result = mod.run(task / "kanban.json", local_check_noise_policy=noise)
-    assert "read-only historical integrity" in result.warnings[0]
-    assert "not current execution or delivery evidence" in result.warnings[0]
+    with pytest.raises(mod.ValidationError):
+        mod.run(task / "kanban.json", local_check_noise_policy=noise)
     assert tree_hashes(tmp_path) == before
     for profile in ("active", "terminal", "strict", "not-started"):
         with pytest.raises(mod.ValidationError):
@@ -168,6 +167,6 @@ def test_mixed_record_cli_full_and_scoped_are_read_only(tmp_path, noise):
         if noise: args.append("--local-check-noise-policy")
         if scoped: args.extend(["--scope", str(tmp_path / "family2")])
         result = subprocess.run(args, capture_output=True, text=True)
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert "files: 3" in result.stdout and "failures: 0" in result.stdout
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "files: 3" in result.stdout and "failures: 2" in result.stdout
     assert tree_hashes(tmp_path) == before
