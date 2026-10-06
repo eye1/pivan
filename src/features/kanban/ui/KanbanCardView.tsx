@@ -3,7 +3,7 @@ import { useStore } from "react-redux";
 import type { RootState } from "../../../store/store";
 import { PiSessionSelectionContext } from "../../session-launch/hooks/usePiSessionShell";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
-import type { StartDispatcherHandler } from "./kanbanBoardUi";
+import type { ResumeDispatcherHandler, StartDispatcherHandler } from "./kanbanBoardUi";
 import type { KanbanCard } from "../model/kanbanBoard";
 import { deriveKanbanSessionTraceability } from "../model/kanbanScheduler";
 import { deriveSingleCardDispatcherEligibility } from "../index";
@@ -146,6 +146,8 @@ export function KanbanCardView({
   selected,
   onShowDetails,
   onStartDispatcher,
+  onResumeDispatcher,
+  dispatcherSaving = false,
   onReviewProposal,
   liveCockpitSessionIds,
   localResumeSessionPath,
@@ -156,6 +158,8 @@ export function KanbanCardView({
   selected: boolean;
   onShowDetails: (card: KanbanCard) => void;
   onStartDispatcher?: StartDispatcherHandler;
+  onResumeDispatcher?: ResumeDispatcherHandler;
+  dispatcherSaving?: boolean;
   onReviewProposal?: (task: TaskSummary) => void;
   liveCockpitSessionIds?: number[];
   localResumeSessionPath?: string | null;
@@ -163,9 +167,17 @@ export function KanbanCardView({
 }) {
   const task = card.task;
   const metadata = card.metadata;
+  const mapping = useAppSelector((state) => state.harness.piRpcSessionIdByCockpitId);
+  const { resumeAvailable } = deriveKanbanSessionTraceability(
+    task,
+    liveCockpitSessionIds,
+    { localSessionPath: localResumeSessionPath },
+    mapping,
+  );
   const workflowEligibility = deriveStartWorkflowEligibility(task);
   const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
   const canStartTask = Boolean(
+    !resumeAvailable &&
     onStartDispatcher &&
     ((!metadata && workflowEligibility.eligible) ||
       (metadata?.modeType === "Dispatcher-managed" && dispatcherEligibility.eligible)),
@@ -242,11 +254,24 @@ export function KanbanCardView({
               Review proposal
             </button>
           ) : null}
+          {resumeAvailable && onResumeDispatcher ? (
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              title="Continue the existing task run from its preserved AI session"
+              disabled={dispatcherSaving}
+              aria-busy={dispatcherSaving}
+              onClick={() => void onResumeDispatcher(task)}
+            >
+              Resume task
+            </button>
+          ) : null}
           {canStartTask ? (
             <button
               type="button"
               className="secondary-button compact-button"
               title="Start one AI session that tries to complete this task from canonical task files"
+              disabled={dispatcherSaving}
               onClick={() => onStartDispatcher?.(task)}
             >
               Start task

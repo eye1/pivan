@@ -354,6 +354,39 @@ class TestKanbanTerminalState(unittest.TestCase):
                 self.assertFalse(mod.contains_smoke_pass(text))
                 self.assertFalse(mod.local_ci_sufficient_close_evidence({}, text + "; Release notes: fragment added.", ""))
 
+    def test_task_specific_safety_prohibition_is_not_a_bypass_record(self):
+        prohibition = "No live T1206 mutation, manual release/install/deploy, protected push or failed-guardrail bypass"
+        for phrase in [prohibition, prohibition.upper(), "- " + prohibition + ".",
+                       prohibition.replace("T1206", "T0001").replace("/", " / ").replace(", ", ",  "),
+                       "PR open; merge not attempted, no bypass. " + prohibition + ". Source retained."]:
+            with self.subTest(phrase=phrase):
+                self.assertFalse(mod.contains_protected_branch_bypass_signal(phrase))
+                self.assertFalse(mod.contains_validation_failure(phrase))
+                self.assertFalse(mod.contains_smoke_pass(phrase))
+                self.assertFalse(mod.contains_local_ci_sufficient_pass(phrase))
+                with tempfile.TemporaryDirectory() as tmp:
+                    task = make_task(Path(tmp), lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                                     evidence="Local validation passed; final smoke passed; Release notes: fragment added.")
+                    checklist = task / "checklist.md"
+                    with checklist.open("a") as stream:
+                        stream.write("\n## Notes\n\n" + phrase + "\n")
+                    verify = lambda prs=None: mod.verify(task / "kanban.json", checklist, prs)
+                    self.assertEqual(verify().outcome, "close-eligible")
+                    self.assertEqual(verify([mod.PrState(number="12", merged=False, state="OPEN")]).outcome, "needs-operator")
+                    self.assertEqual(verify([mod.PrState(number="12", merged=True, checks_failed=["guardrail"])]).outcome, "failed")
+
+        for violation in ["admin bypass performed", "direct protected push performed", "protected-branch bypass used", "final smoke failed"]:
+            for separator in ["; ", "\n", ", ", " and ", " but ", ". "]:
+                for text in [prohibition + separator + violation, violation + separator + prohibition]:
+                    with self.subTest(text=text):
+                        self.assertTrue(mod.contains_protected_branch_bypass_signal(text) or mod.contains_validation_failure(text))
+                        self.assertEqual(self.verify_task(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                                                         evidence="Local validation passed; final smoke passed; Release notes: fragment added. " + text).outcome, "failed")
+        for text in [prohibition + " maybe", prohibition + "?", "if " + prohibition, "not " + prohibition,
+                     prohibition.replace("No ", ""), prohibition + " was used"]:
+            with self.subTest(text=text):
+                self.assertTrue(mod.contains_protected_branch_bypass_signal(text))
+
     def test_recorded_compound_prohibition_preserves_positive_neighbors(self):
         prohibition = "no manual release/install/restart, direct protected pushes or failed-guardrail bypass"
         for variant in [prohibition, prohibition.upper(), "- " + prohibition + ".", prohibition.replace("/", " / ").replace(", ", ",  ") + ";"]:

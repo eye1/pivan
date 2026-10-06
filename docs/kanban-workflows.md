@@ -169,6 +169,14 @@ share the same policy and registered RPC identity, so an unrelated worker reusin
 a cockpit ID cannot hide Resume. Delayed lookup results are keyed and cancelled;
 remount resolves availability again without modifying task or navigation state.
 
+Resumable card footers offer **Resume task** instead of fresh **Start task**, using
+that same resolved-path traceability even in blocked/QA-failed or unfinished-success
+states. Missing Resume wiring never falls back to Start for a resumable card.
+Card clicks use the existing board Resume workflow without opening Start confirmation
+or opening/retargeting Details. Pending dispatcher submission disables card execution
+and coalesces duplicate gestures; rejection is visible with Details closed. Availability
+and continuation do not clear failed checks or saved gates.
+
 The Resume thunk freshly scans the task before applying this policy and rechecks
 live identity before native launch after asynchronous file lookup. This is frontend
 stale-action protection, not a new cross-process claim/transaction protocol. The
