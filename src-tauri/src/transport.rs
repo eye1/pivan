@@ -334,6 +334,32 @@ pub(crate) async fn source_browser(
 }
 
 #[tauri::command]
+pub(crate) async fn list_task_screenshots(
+    workspace_root: String,
+    task_path: String,
+) -> Result<Vec<pivan_domain::workspace::files::TaskScreenshot>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        workspace_ops::list_task_screenshots(workspace_root, task_path)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn read_task_screenshot(
+    workspace_root: String,
+    task_path: String,
+    name: String,
+    version: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        workspace_ops::read_task_screenshot(workspace_root, task_path, name, version)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub(crate) fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry>, String> {
     workspace_ops::read_workspace_directory(path)
 }

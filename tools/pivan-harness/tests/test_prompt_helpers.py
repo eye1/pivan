@@ -37,6 +37,7 @@ def command(installed, name, *args):
     package, workspace, _ = installed
     env = os.environ.copy()
     env["PIVAN_GUI_PATH"] = str(package / "unavailable-source")
+    env["PIVAN_TASK_PATH"] = str(installed[2])
     return subprocess.run(
         [sys.executable, str(package / "cli.py"), "--workspace", str(workspace), name, *map(str, args)],
         cwd=workspace, env=env, text=True, capture_output=True, check=False,
@@ -147,32 +148,46 @@ def source(tmp_path):
     source.mkdir()
     subprocess.run(["git", "init", "-b", "fixture-head", str(source)], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(source), "remote", "add", "origin", "https://github.com/o/r.git"], check=True)
-    (source / "screen shot.png").write_bytes(b"fixture image")
+    (source / "screen shot.png").write_bytes(b"\x89PNG\r\n\x1a\nfixture image")
+    subprocess.run(["git", "-C", str(source), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(source), "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "-m", "fixture"], check=True, capture_output=True)
     return source
 
 
-def test_packaged_assets_use_explicit_cwd_and_preserve_links(installed, source):
-    result = command(installed, "pr-smoke-assets", "--source-worktree", source,
-                     "--task", "T0999", "--label", "Space label", "--screenshot", "screen shot.png")
-    assert result.returncode == 0, result.stderr
-    assert (source / ".github/pr-assets/T0999/01-space-label.png").read_bytes() == b"fixture image"
+def test_packaged_assets_use_canonical_local_storage_and_unique_runs(installed, source):
+    outputs = []
+    for _ in range(2):
+        result = command(installed, "pr-smoke-assets", "--source-worktree", source,
+                         "--task", "T0999", "--label", "Space label", "--screenshot", "screen shot.png",
+                         "--analysis", "Visible fixture UI passes navigation inspection.")
+        assert result.returncode == 0, result.stderr
+        record = json.loads(next(line.split(": ", 1)[1] for line in result.stdout.splitlines() if line.startswith("Local smoke evidence: ")))
+        image = installed[1] / record["screenshot"]
+        assert image.parent == installed[1] / "tmp/E9999/T0999/screenshots"
+        assert image.read_bytes() == (source / "screen shot.png").read_bytes()
+        assert record["task"] == "epics/E9999-fixture/T0999-fixture"
+        assert record["inspection"] == "passed" and record["sha256"]
+        outputs.append(image)
+    assert outputs[0] != outputs[1]
+    assert not (source / ".github").exists()
     assert not (installed[1] / ".github").exists()
-    assert "https://github.com/o/r/blob/main/.github/pr-assets/T0999/01-space-label.png" in result.stdout
-    assert "https://github.com/o/r/blob/fixture-head/.github/pr-assets/T0999/01-space-label.png" in result.stdout
-    assert "raw.githubusercontent.com" not in result.stdout
+    assert subprocess.check_output(["git", "-C", str(source), "status", "--porcelain"]) == b""
+    assert "not remotely viewable" in result.stdout
 
 
 def test_packaged_assets_dry_run_and_repo_slug(installed, source):
     result = command(installed, "pr-smoke-assets", "--source-worktree", source,
-                     "--task", "T0999", "--screenshot", source / "screen shot.png", "--dry-run", "--repo", "other/repo")
+                     "--task", "T0999", "--label", "Dry run", "--analysis", "Reviewed fixture", "--screenshot", source / "screen shot.png", "--dry-run", "--repo", "other/repo")
     assert result.returncode == 0, result.stderr
-    assert "https://github.com/other/repo/blob/main/" in result.stdout
+    assert "Deprecated remote-ref options ignored" in result.stderr
+    assert "Local smoke evidence:" not in result.stdout
     assert not (source / ".github").exists()
+    assert not (installed[1] / "tmp/E9999/T0999/screenshots").exists()
 
 
 @pytest.mark.parametrize("case", ["unset", "missing", "relative", "nested", "workspace", "bad-id", "missing-image", "extension", "dangling-label"])
 def test_assets_refuse_invalid_context_or_arguments(installed, source, case):
-    args = ["--source-worktree", source, "--task", "T0999", "--screenshot", "screen shot.png"]
+    args = ["--source-worktree", source, "--task", "T0999", "--label", "Fixture", "--analysis", "Reviewed fixture", "--screenshot", "screen shot.png"]
     if case == "unset":
         args = args[2:]
     elif case == "missing":
@@ -191,7 +206,7 @@ def test_assets_refuse_invalid_context_or_arguments(installed, source, case):
     elif case == "extension":
         args[-1] = "image.txt"
     else:
-        args += ["--label", "dangling"]
+        args += ["--label"]
     result = command(installed, "pr-smoke-assets", *args)
     assert result.returncode != 0
     assert not list(source.glob(".github/pr-assets/**/*.*"))
@@ -202,17 +217,18 @@ def test_assets_refuse_invalid_context_or_arguments(installed, source, case):
 def test_assets_refuse_symlink_output(installed, source, tmp_path, redirect):
     outside = tmp_path / "outside"
     outside.mkdir()
+    scratch = installed[1] / "tmp/E9999/T0999"
+    scratch.mkdir(parents=True)
     if redirect == "directory":
-        (source / ".github").symlink_to(outside, target_is_directory=True)
+        (scratch / "screenshots").symlink_to(outside, target_is_directory=True)
     else:
-        assets = source / ".github/pr-assets/T0999"
-        assets.mkdir(parents=True)
         target = outside / "keep.png"
         target.write_bytes(b"untouched")
-        (assets / "01-proof.png").symlink_to(target)
+        (source / "screen shot.png").unlink()
+        (source / "screen shot.png").symlink_to(target)
     before = {p.name: p.read_bytes() for p in outside.iterdir()}
     result = command(installed, "pr-smoke-assets", "--source-worktree", source,
-                     "--task", "T0999", "--label", "proof", "--screenshot", "screen shot.png")
+                     "--task", "T0999", "--label", "proof", "--analysis", "Reviewed fixture", "--screenshot", "screen shot.png")
     assert result.returncode != 0
     assert "symlink" in result.stderr
     assert {p.name: p.read_bytes() for p in outside.iterdir()} == before

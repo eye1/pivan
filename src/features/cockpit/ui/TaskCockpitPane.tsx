@@ -64,6 +64,7 @@ import {
   TaskCockpitTechSpecTab,
   TaskCockpitTraceTab,
 } from "./TaskCockpitArtifactPanes";
+import { SmokeScreenshots } from "./SmokeScreenshots";
 import { TaskCockpitDiffTab } from "./TaskCockpitDiffTab";
 import { TaskCockpitGitStateTab } from "./TaskCockpitGitStateTab";
 import { TaskCockpitHeader, TaskCockpitTabs } from "./TaskCockpitShell";
@@ -414,6 +415,8 @@ export function TaskCockpitPane() {
             onOpenMarkdownLink={handleMarkdownLinkClick}
           />
         );
+      case "smoke-screenshots":
+        return <SmokeScreenshots workspaceRoot={workspaceRoot} taskPath={cockpitTaskPath} />;
       case "diff":
         return (
           <TaskCockpitDiffTab

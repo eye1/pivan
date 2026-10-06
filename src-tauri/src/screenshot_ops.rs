@@ -39,8 +39,23 @@ pub(crate) fn write_self_screenshot(
     if !has_png_signature_bytes(&bytes) {
         return Err("self screenshot payload is not a PNG image".to_string());
     }
-    std::fs::write(path, &bytes)
-        .map_err(|err| format!("failed to write self screenshot {}: {err}", path.display()))?;
+    use std::io::Write;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let mut completed = tempfile::NamedTempFile::new_in(parent).map_err(|err| err.to_string())?;
+    completed.write_all(&bytes).map_err(|err| err.to_string())?;
+    completed
+        .as_file()
+        .sync_all()
+        .map_err(|err| err.to_string())?;
+    completed.persist(path).map_err(|err| {
+        format!(
+            "failed to publish self screenshot {}: {err}",
+            path.display()
+        )
+    })?;
     Ok(ScreenshotCaptureResult {
         ok: true,
         output_path: path.to_string_lossy().to_string(),

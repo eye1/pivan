@@ -125,6 +125,26 @@ export function readWorkspaceFile(path: string) {
   return invoke<string>("read_workspace_file", { path });
 }
 
+export interface TaskScreenshot {
+  name: string;
+  version: string;
+  modifiedMs: number;
+  size: number;
+}
+
+export function listTaskScreenshots(workspaceRoot: string, taskPath: string) {
+  return invoke<TaskScreenshot[]>("list_task_screenshots", { workspaceRoot, taskPath });
+}
+
+export function readTaskScreenshot(
+  workspaceRoot: string,
+  taskPath: string,
+  name: string,
+  version: string,
+) {
+  return invoke<string>("read_task_screenshot", { workspaceRoot, taskPath, name, version });
+}
+
 export function readWorkspaceAssetDataUrl(path: string) {
   return invoke<string>("read_workspace_asset_data_url", { path });
 }

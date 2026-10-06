@@ -37,6 +37,8 @@ import {
   openWorkspacePathInDefaultApp,
   readWorkspaceFile,
   readWorkspaceAssetDataUrl,
+  listTaskScreenshots,
+  readTaskScreenshot,
   writeWorkspaceFile,
 } from "../services/workspace";
 import { runPiReadinessCheck } from "../services/piReadiness";
@@ -69,6 +71,23 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 }));
 
 describe("service invoke wrappers", () => {
+  it("serializes narrow task screenshot identity and selected-image version", async () => {
+    const root = "/workspace Ü with spaces";
+    const task = `${root}/epics/E0005-test/T1180-test`;
+    mockInvoke.mockResolvedValueOnce([]).mockResolvedValueOnce("data:image/png;base64,proof");
+    expect(await listTaskScreenshots(root, task)).toEqual([]);
+    expect(mockInvoke).toHaveBeenCalledWith("list_task_screenshots", {
+      workspaceRoot: root,
+      taskPath: task,
+    });
+    expect(await readTaskScreenshot(root, task, "image Ü.png", "version")).toContain("image/png");
+    expect(mockInvoke).toHaveBeenCalledWith("read_task_screenshot", {
+      workspaceRoot: root,
+      taskPath: task,
+      name: "image Ü.png",
+      version: "version",
+    });
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });

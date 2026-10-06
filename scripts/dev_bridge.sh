@@ -51,7 +51,7 @@ Examples:
   scripts/dev_bridge.sh open-pi-session
   scripts/dev_bridge.sh close-pi-session
   scripts/dev_bridge.sh send-pi-input 'Say smoke ok and stop.'
-  scripts/dev_bridge.sh capture-self tmp/screenshots/self.png
+  scripts/dev_bridge.sh capture-self "$PIVAN_TASK_SCRATCH/screenshots/self-<unique-run>.png"
   scripts/dev_bridge.sh open-git-diff '/abs/path/to/file.ts'
   scripts/dev_bridge.sh assert-selector '.tab-panel-inner.is-active'
   scripts/dev_bridge.sh wait-for-text 'SmokeBridge' 5000

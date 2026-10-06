@@ -1408,3 +1408,22 @@ button.task-inline-link {
     grid-column: 1 / -1;
   }
 }
+
+.smoke-screenshots {
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+}
+
+.smoke-screenshots-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.smoke-screenshots img {
+  display: block;
+  max-width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+}
