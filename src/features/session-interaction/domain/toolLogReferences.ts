@@ -111,6 +111,12 @@ function expand(
   }
   return quote || (value.includes("$") && !value.startsWith("/")) ? undefined : value;
 }
+function isSimpleFilePath(path: string): boolean {
+  if (path.endsWith("/") || /:\d+(?::\d+)?:?$/.test(path)) return false;
+  const basename = path.slice(path.lastIndexOf("/") + 1);
+  const dot = basename.lastIndexOf(".");
+  return dot > 0 && dot < basename.length - 1;
+}
 function resolve(raw: string, values: Record<string, string>, cwd?: string): string | undefined {
   const path = expand(raw, values);
   if (!path) return undefined;
@@ -135,6 +141,10 @@ export function toolLogReferences(
       (streaming && word.end === text.length)
     )
       return;
+    // Check before normalization loses trailing slashes. Unavailable/unsupported
+    // expansion still retains the existing unresolved-origin explanation.
+    const expanded = expand(word.raw, values);
+    if (expanded !== undefined && !isSimpleFilePath(expanded)) return;
     let target = resolve(word.raw, values, cwd);
     if (target) {
       for (const [alias, physical] of Object.entries(origin?.pathAliases ?? {}).sort(
@@ -160,6 +170,14 @@ export function toolLogReferences(
     for (const match of text.slice(0, MAX_SCAN).matchAll(pattern)) {
       const boundary = (match.index ?? 0) + match[0].length;
       if (match[3] && boundary === MAX_SCAN && text.length > MAX_SCAN && !/\s/.test(text[boundary]))
+        continue;
+      // Reject the whole diagnostic reference before punctuation cleanup, including
+      // a line/column suffix outside a quoted filename (never link its prefix).
+      const candidate = match[3] ?? match[2];
+      if (
+        /:\d+(?::\d+)?:?[.,;)]*$/.test(candidate) ||
+        (!match[3] && /^:\d+(?::\d+)?:?(?=$|[\s.,;:)])/.test(text.slice(boundary)))
+      )
         continue;
       const raw = (match[3] ?? match[0]).replace(/[.,;:)]+$/, "");
       const start = (match.index ?? 0) + match[0].indexOf(match[3] ?? match[0]);
