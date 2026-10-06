@@ -6,7 +6,7 @@ const COCKPIT_TABS = [
   { id: "checklist", label: "Checklist", icon: "📋" },
   { id: "trace", label: "Trace", icon: "🕘" },
   { id: "friction", label: "Friction", icon: "⚠️" },
-  { id: "smoke-screenshots", label: "Smoke Screenshots", icon: "📷" },
+  { id: "smoke-screenshots", label: "Smoke", icon: "📷" },
   { id: "diff", label: "Diff", icon: "🔺" },
   { id: "git", label: "Git", icon: "🌿" },
   { id: "ai", label: "AI Trace", icon: "💬" },
