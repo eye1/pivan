@@ -411,13 +411,17 @@ reports the quoted reason and `plan.md` source as **skipped**, never passed.
 Terminal verification, finalizer and delegated readiness share this narrow contract.
 Actual local validation and release-note evidence remain required, as do PR merge/provenance,
 applicable policy and hosted-CI registration. Required-smoke failures, local failures,
-failed hosted/structured/history evidence, Stop/Pause and human/open-PR gates remain stops.
+explicit hosted/remote-coverage failures, independent structured failures, unregistered hosted/history evidence, Stop/Pause and human/open-PR gates remain stops.
 A smoke omission cannot enable the separate hosted-failure override path.
 
 Negation alone supplies no passing validation or smoke evidence. `smoke not passed`,
 `local validation not passed` and `no evidence that smoke passed` do not satisfy requirements. Affirmative failures,
 failed scheduler/request/check/history records, PR/HITL gates, CI provenance and explicit
-hosted-CI override prerequisites remain authoritative. No schema or close-authority change
+hosted-CI override prerequisites remain authoritative. The [registered asynchronous
+failure contract](monitoring-workflows.md#registered-asynchronous-failure-lifecycle-t1192)
+separates truthful hosted red from default local-complete lifecycle: canonical per-contract
+ownership is required, and only an authorized finalizer reconciles CI-only scheduler
+failure while retaining its historical receipt and unresolved remote enrollment. No schema or close-authority change
 is introduced; installed operators receive this runtime behavior through a compatible Pivan
 installer update, not by editing task history.
 

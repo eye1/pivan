@@ -265,6 +265,41 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             self.assertEqual(updated["state"], "failed")
             self.assertEqual(updated["lastObservation"]["runId"], 101)
 
+    def test_successful_replacement_preserves_failure_and_requires_provider_contract(self):
+        cases = ("valid", "missing-order", "same-run", "wrong-workflow", "wrong-repo", "wrong-branch",
+                 "older", "not-covered", "jobs-error", "failed-job", "pending-job", "evicted")
+        for case in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                request = self.make_base_request(self.make_task(Path(tmp)), required_checks=["CI"])
+                runs = self.replacement_runs("main", status="completed")
+                runs[0]["conclusion"] = "failure"
+                runs[1]["conclusion"] = "success"
+                request["lastObservation"] = mod.observation_from_run(request, runs[0], [])
+                if case == "missing-order": runs[1].pop("createdAt")
+                elif case == "same-run": runs[1].update(databaseId=100, url=runs[0]["url"])
+                elif case == "wrong-workflow": runs[1]["workflowName"] = "Other"
+                elif case == "wrong-repo": runs[1]["url"] = "https://github.com/foreign/repo/actions/runs/101"
+                elif case == "wrong-branch": runs[1]["headBranch"] = "other"
+                elif case == "older": runs[1]["createdAt"] = "2026-07-22T11:00:00Z"
+                elif case == "evicted": runs = runs[1:]
+                def jobs(_repo, run, _required):
+                    if case == "jobs-error": raise RuntimeError("provider jobs unavailable")
+                    return [{"name": "CI", "status": "in_progress" if case == "pending-job" else "completed",
+                             "conclusion": "failure" if run["databaseId"] == 100 or case == "failed-job" else
+                             None if case == "pending-job" else "success", "detailsUrl": None}]
+                with patch.object(mod, "candidate_runs", return_value=sorted(runs, key=mod.run_sort_key, reverse=True)), patch.object(
+                    mod, "base_sha_covered", side_effect=lambda _repo, required, head: head == required or case != "not-covered"
+                ), patch.object(mod, "relevant_checks", side_effect=jobs):
+                    action, updated, entries = mod.observe_request(request)
+                if case == "valid":
+                    self.assertEqual(action, "success-cleared")
+                    self.assertIsNone(updated)
+                    self.assertEqual([entry["conclusion"] for entry in entries], ["failure", "success"])
+                    self.assertTrue(all(entry["requestIds"] == [request["requestId"]] for entry in entries))
+                else:
+                    self.assertNotEqual(action, "success-cleared")
+                    self.assertEqual(updated["state"], "failed")
+
     def test_candidate_order_ignores_late_cancellation_update(self):
         with patch.object(mod, "gh_json", return_value=self.replacement_runs("main")):
             request = {"repository": {"owner": "example-org", "name": "repohub-gui"},
@@ -598,7 +633,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                         "status": "completed",
                         "conclusion": "success",
                         "observedAt": "2026-07-22T12:05:00Z",
-                        "requestIds": ["base-request"],
+                        "requestIds": ["base-request", request["requestId"]],
                         "epicId": "E0007",
                         "taskId": "T0679",
                         "checks": [],
@@ -742,10 +777,11 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             self.assertEqual(result["resolved"], 1)
             metadata = json.loads((task / "kanban.json").read_text())
             self.assertEqual(metadata["remoteCi"]["activeRequests"], [])
-            self.assertEqual(len(metadata["remoteCi"]["runHistory"]), 1)
-            self.assertEqual(metadata["remoteCi"]["runHistory"][0]["runId"], 101)
-            self.assertEqual(metadata["remoteCi"]["runHistory"][0]["headSha"], "def456")
-            self.assertEqual(metadata["remoteCi"]["runHistory"][0]["conclusion"], "success")
+            self.assertEqual(len(metadata["remoteCi"]["runHistory"]), 2)
+            self.assertEqual(metadata["remoteCi"]["runHistory"][0]["conclusion"], "cancelled")
+            self.assertEqual(metadata["remoteCi"]["runHistory"][1]["runId"], 101)
+            self.assertEqual(metadata["remoteCi"]["runHistory"][1]["headSha"], "def456")
+            self.assertEqual(metadata["remoteCi"]["runHistory"][1]["conclusion"], "success")
 
     def test_observe_clears_base_cancelled_exact_run_when_later_path_filtered_main_success_covers_sha(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -794,8 +830,9 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             self.assertEqual(result["resolved"], 1)
             metadata = json.loads((task / "kanban.json").read_text())
             self.assertEqual(metadata["remoteCi"]["activeRequests"], [])
-            self.assertEqual(len(metadata["remoteCi"]["runHistory"]), 1)
-            history = metadata["remoteCi"]["runHistory"][0]
+            self.assertEqual(len(metadata["remoteCi"]["runHistory"]), 2)
+            self.assertEqual(metadata["remoteCi"]["runHistory"][0]["conclusion"], "cancelled")
+            history = metadata["remoteCi"]["runHistory"][1]
             self.assertEqual(history["runId"], 101)
             self.assertEqual(history["headSha"], "def456")
             self.assertEqual(history["conclusion"], "success")

@@ -386,13 +386,21 @@ def success_history_supersedes_feature(metadata: dict[str, Any], feature: dict[s
     for entry in history:
         if not isinstance(entry, dict):
             continue
-        if str(entry.get("conclusion") or "").lower() not in SUCCESS_CONCLUSIONS:
+        if (str(entry.get("conclusion") or "").lower() != "success"
+            or entry.get("status") != "completed"
+            or entry.get("epicId") != feature.get("epicId") or entry.get("taskId") != feature.get("taskId")
+            or feature.get("requestId") not in (entry.get("requestIds") or [])):
             continue
         if first_nonempty(entry.get("branch")) != base_branch:
             continue
         if not repository_equal(feature.get("repository"), entry.get("repository")):
             continue
         if not workflow_equal(feature.get("workflow"), entry.get("workflow")):
+            continue
+        checks = entry.get("checks") or []
+        if any(not any(check.get("name") == name and check.get("status") == "completed"
+                       and check.get("conclusion") == "success" for check in checks)
+               for name in feature.get("requiredChecks") or []):
             continue
         return True
     return False
@@ -415,6 +423,12 @@ def remove_superseded_feature_requests(
                 for entry in history or [] if isinstance(entry, dict)
             ):
                 filtered.append(request)
+                continue
+            if request.get("state") == "failed":
+                if history is not None and success_history_supersedes_feature(metadata, request, history):
+                    removed += 1
+                else:
+                    filtered.append(request)
                 continue
             if any(feature_superseded_by_base(request, base) for base in base_requests):
                 removed += 1
@@ -763,6 +777,22 @@ def pending_replaces_cancelled(
         return False
 
 
+def successful_replaces_failure(request: dict[str, Any], failed: dict[str, Any], success: dict[str, Any]) -> bool:
+    """Provider-created order plus already-checked inclusion; v1 cannot prove same-run attempts."""
+    from datetime import datetime
+
+    if not run_terminal_failure(failed) or success.get("conclusion") != "success" or not run_terminal_success(success):
+        return False
+    if run_id(failed) == run_id(success) or not all(replacement_run_matches_request(request, run) for run in (failed, success)):
+        return False
+    try:
+        older = datetime.fromisoformat(str(failed.get("createdAt") or "").replace("Z", "+00:00"))
+        newer = datetime.fromisoformat(str(success.get("createdAt") or "").replace("Z", "+00:00"))
+        return older.utcoffset() is not None and newer.utcoffset() is not None and newer > older
+    except (ValueError, TypeError):
+        return False
+
+
 def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None, dict[str, Any] | list[dict[str, Any]] | None]:
     # Returns action: success-cleared | retained | unchanged, updated request, optional history.
     runs = candidate_runs(request)
@@ -770,6 +800,7 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
     failure_observation = None
     pending_runs = []
     failed_runs = []
+    successful_runs = []
     coverage_errors = []
     checks_unavailable = False
     for run in runs:
@@ -800,19 +831,33 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
             and head_sha
             and head_sha != request.get("requiredSha")
         )
-        if not failed_runs and not checks_unavailable and required_checks_passed(
+        if required_checks_passed(
             checks,
             request.get("requiredChecks") or [],
             run,
             allow_missing_required_checks=allow_missing_required_checks,
         ):
-            observation = observation_from_run(request, run, checks)
-            return "success-cleared", None, history_from_observation(request, observation)
+            successful_runs.append((run, checks))
         if run_terminal_failure(run) or (run_pending(run) and required_check_failed(checks)):
             failed_runs.append((run, checks))
         if run_pending(run) and not required_check_failed(checks):
             pending_runs.append((run, checks))
     previous = request.get("lastObservation") or {}
+    previous_failed = str(previous.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS or required_check_failed(previous.get("checks") or [])
+    for success, checks in sorted(successful_runs, key=lambda pair: run_sort_key(pair[0]), reverse=True):
+        if checks_unavailable:
+            continue
+        if previous_failed and not any(run_id(failed) == previous.get("runId") for failed, _ in failed_runs):
+            continue  # Evicted failure or same-ID attempt lacks older provider provenance.
+        if failed_runs and not all(successful_replaces_failure(request, failed, success) for failed, _ in failed_runs):
+            continue
+        if any(failed.get("conclusion") != "cancelled" for failed, _ in failed_runs) and not required_checks_passed(
+            checks, request.get("requiredChecks") or [], success, allow_missing_required_checks=False
+        ):
+            continue
+        entries = [history_from_observation(request, observation_from_run(request, failed, jobs)) for failed, jobs in failed_runs]
+        entries.append(history_from_observation(request, observation_from_run(request, success, checks)))
+        return "success-cleared", None, entries if len(entries) > 1 else entries[0]
     if request.get("state") == "failed" and (
         str(previous.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS
         or required_check_failed(previous.get("checks") or [])
@@ -1234,6 +1279,15 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
             entry = None
         if entry is not None:
             for observed_entry in entry if isinstance(entry, list) else [entry]:
+                if action == "success-cleared" and request.get("kind") == "base" and observed_entry.get("conclusion") == "success":
+                    for feature in source_active:
+                        if (isinstance(feature, dict) and feature_superseded_by_base(feature, request)
+                            and pr_record_merged(metadata, feature)
+                            and set(feature.get("requiredChecks") or []) <= set(request.get("requiredChecks") or [])
+                            and all(any(check.get("name") == name and check.get("status") == "completed"
+                                        and check.get("conclusion") == "success" for check in observed_entry.get("checks") or [])
+                                    for name in feature.get("requiredChecks") or [])):
+                            observed_entry["requestIds"].append(feature["requestId"])
                 history = dedupe_history(history, observed_entry)
         if action == "success-cleared":
             resolved += 1
@@ -1245,6 +1299,8 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
             continue
         assert updated is not None
         active.append(updated)
+    active, covered_features = remove_superseded_feature_requests(metadata, active, history)
+    resolved += covered_features
     remote_ci["activeRequests"] = active
     remote_ci["runHistory"] = history
     failed = sum(isinstance(item, dict) and item.get("state") == "failed" for item in active)
