@@ -12,6 +12,9 @@ import {
 } from "../features/editor/commands";
 import { createTestStore } from "./factories/store";
 import { renderWithProviders } from "./test-utils";
+import { sourceBrowserSlice } from "../features/workspace/state/sourceBrowserSlice";
+import { removeWorktreeRequestSet } from "../features/workspace/state/modalSlice";
+import { DeleteEntryModal } from "../features/workspace/ui/DeleteEntryModal";
 
 // Real document commands, native service wrappers, Redux and React editor wiring.
 // Only native transport, Monaco's imperative view and time are replaced.
@@ -151,6 +154,112 @@ it("preserves a failed-save buffer against external refresh and rejects read-onl
   });
   expect(files.get(otherPath)).toBe("untouched");
   expect(store.getState().tabs.byId[readonlyId].isReadOnly).toBe(true);
+});
+
+it("requires loss intent on the real wire, pauses saves and retains the live removed buffer", async () => {
+  const checkout = {
+    path: "/worktrees/repo/task",
+    repository: "repo",
+    name: "task",
+    kind: "worktree" as const,
+  };
+  const sourcePath = `${checkout.path}/note.txt`;
+  let diskExists = true;
+  const result = {
+    state: "eligible",
+    workspace: "/fixture",
+    checkout: checkout.path,
+    repository: "repo",
+    branch: "feature",
+    reason: "Physical identity verified",
+    token: "a".repeat(64),
+  };
+  transport.invoke.mockImplementation(
+    async (command: string, args: { request: Record<string, unknown> }) => {
+      if (command === "source_worktree") {
+        if (args.request.operation === "inspectDestructive") return result;
+        expect(args.request).toEqual({
+          operation: "removeDestructive",
+          workspace: "/fixture",
+          checkout: checkout.path,
+          expected: result.token,
+          confirmation: "discard-worktree",
+        });
+        diskExists = false;
+        return { ...result, state: "removed" };
+      }
+      if (command === "source_browser") {
+        if (args.request.operation === "read") return "original";
+        if (args.request.operation === "catalog") return [];
+      }
+      throw new Error(`Unexpected effect ${command}: ${JSON.stringify(args)}`);
+    },
+  );
+  const store = createTestStore({
+    sourceBrowser: {
+      ...sourceBrowserSlice.getInitialState(),
+      workspaceRoot: "/fixture",
+      catalog: [checkout],
+    },
+  });
+  await store.dispatch(
+    openFile({ path: sourcePath, source: "project", sourceCheckout: checkout.path }),
+  );
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
+    configurable: true,
+    value: function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    },
+  });
+  renderWithProviders(
+    <>
+      <ConnectedEditor />
+      <DeleteEntryModal />
+    </>,
+    { store },
+  );
+  const id = store.getState().tabs.activeTabId!;
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "precious unsaved text" } });
+  await act(async () => {
+    store.dispatch(
+      removeWorktreeRequestSet({
+        id: "loss",
+        workspace: "/fixture",
+        checkout,
+        generation: 0,
+        busy: false,
+        result: null,
+        error: null,
+      }),
+    );
+  });
+  await act(() => vi.advanceTimersByTimeAsync(750));
+  expect(diskExists).toBe(true);
+  expect(screen.getByRole("button", { name: "Remove worktree" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox"));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Remove worktree" }));
+  });
+  expect(diskExists).toBe(false);
+  expect(screen.getByRole("textbox")).toHaveValue("precious unsaved text");
+  expect(screen.getByRole("textbox")).toHaveAttribute("readonly");
+  expect(store.getState().tabs.byId[id]).toMatchObject({ isDirty: true, isReadOnly: true });
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await act(async () => {
+    await store.dispatch(
+      saveTabContent({ tabId: id, path: sourcePath, content: "must not recreate" }),
+    );
+    await store.dispatch(refreshOpenCleanTabsFromDisk({ sourcePath }));
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+  expect(screen.getByRole("textbox")).toHaveValue("precious unsaved text");
+  expect(
+    transport.invoke.mock.calls.filter(
+      ([command, args]) =>
+        command === "source_browser" &&
+        (args as { request: { operation: string } }).request.operation === "write",
+    ),
+  ).toEqual([]);
 });
 
 describe("delayed document IO safety baseline", () => {

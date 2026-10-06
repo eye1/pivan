@@ -80,6 +80,7 @@ fn scaffold_copy_failure_retains_prior_files_and_manifest_bytes_match() {
     let target = root.path().join("complete");
     copy_workspace_scaffold(&target).unwrap();
     assert!(!target.join(".agents/prompts").exists());
+    assert!(!target.join(".agents/commands").exists());
     assert!(is_workspace_root(&target));
     for file in WORKSPACE_SCAFFOLD_FILES {
         assert_eq!(fs::read(target.join(file.path)).unwrap(), file.bytes);

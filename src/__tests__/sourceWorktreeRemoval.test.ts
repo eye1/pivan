@@ -3,7 +3,10 @@ import { createTestStore } from "./factories/store";
 import { makeWorkspaceSummary } from "./factories/workspace";
 import { sourceBrowserSlice } from "../features/workspace/state/sourceBrowserSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
-import { removeWorktreeRequestSet } from "../features/workspace/state/modalSlice";
+import {
+  removeWorktreeRequestSet,
+  userWorktreeLossConfirmed,
+} from "../features/workspace/state/modalSlice";
 import { worktreeRemoval } from "../app/commands/fileEntryThunks";
 import * as service from "../services/sourceBrowser";
 vi.mock("../services/sourceBrowser");
@@ -41,6 +44,7 @@ function setup() {
       error: null,
     }),
   );
+  store.dispatch(userWorktreeLossConfirmed(true));
   return store;
 }
 beforeEach(() => vi.resetAllMocks());

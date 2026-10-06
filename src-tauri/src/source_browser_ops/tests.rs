@@ -66,7 +66,8 @@ import json, pathlib, sys
 q = json.loads(sys.stdin.readline())
 pathlib.Path(q['workspace'], 'request.json').write_text(json.dumps(q))
 r = dict(state='refused', workspace=q['workspace'], checkout=q['payload']['checkout'], repository='sample', branch='task', reason='live participant', token='')
-print(json.dumps(dict(version=1, id=q['id'], operation=q['operation'], ok=True, result=r, effects=[], error=None)))
+effects = ['destructive-worktree-only-removal'] if q['operation'] == 'source-worktree.remove-destructive' else []
+print(json.dumps(dict(version=1, id=q['id'], operation=q['operation'], ok=True, result=r, effects=effects, error=None)))
 "#).unwrap();
     fs::set_permissions(&helper, fs::Permissions::from_mode(0o755)).unwrap();
     let request = |workspace: &str, checkout: &str| {
@@ -96,6 +97,26 @@ print(json.dumps(dict(version=1, id=q['id'], operation=q['operation'], ok=True, 
         }))
         .is_err()
     );
+    let destructive = |operation: &str, confirmation: serde_json::Value| {
+        serde_json::from_value::<WorktreeRequest>(serde_json::json!({
+            "workspace": root, "checkout": checkout, "operation": operation,
+            "expected": "a".repeat(64), "confirmation": confirmation
+        }))
+    };
+    assert!(destructive("removeDestructive", serde_json::json!("yes")).is_err());
+    assert!(worktree(destructive("removeDestructive", serde_json::Value::Null).unwrap()).is_err());
+    assert!(worktree(
+        destructive("inspectDestructive", serde_json::json!("discard-worktree")).unwrap()
+    )
+    .is_err());
+    let confirmed =
+        destructive("removeDestructive", serde_json::json!("discard-worktree")).unwrap();
+    assert_eq!(worktree(confirmed).unwrap()["state"], "refused");
+    let wire: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("request.json")).unwrap()).unwrap();
+    assert_eq!(wire["operation"], "source-worktree.remove-destructive");
+    assert_eq!(wire["payload"]["confirmation"], "discard-worktree");
+    assert_eq!(wire["payload"]["expected"], "a".repeat(64));
     assert!(checkout.exists());
     assert_eq!(
         fs::read_to_string(f.checkout.join("file.txt")).unwrap(),

@@ -4,6 +4,7 @@ import { tabsSlice } from "../features/editor/state/tabsSlice";
 import { workspaceSlice, workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { recentsSlice } from "../features/editor/state/recentsSlice";
+import { modalSlice } from "../features/workspace/state/modalSlice";
 import {
   openFile,
   openFileWithSystemApp,
@@ -44,6 +45,7 @@ function createStore(preloadedState?: Partial<Pick<RootState, "tabs" | "uiPrefs"
       workspace: workspaceSlice.reducer,
       uiPrefs: uiPrefsSlice.reducer,
       recents: recentsSlice.reducer,
+      modal: modalSlice.reducer,
     },
     preloadedState: preloadedState as Pick<RootState, "tabs" | "uiPrefs"> | undefined,
   });

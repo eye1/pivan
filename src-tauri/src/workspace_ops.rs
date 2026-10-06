@@ -2756,6 +2756,7 @@ mod tests {
             "live E0001 index",
         )
         .unwrap();
+        fs::create_dir_all(dir.path().join(".agents")).unwrap();
         fs::write(dir.path().join(".agents/local-extra.md"), "local only").unwrap();
         fs::create_dir_all(dir.path().join(".githooks")).unwrap();
         fs::write(dir.path().join(".githooks/pre-push"), "local hook").unwrap();
@@ -2795,6 +2796,7 @@ mod tests {
         write_required_template_files(dir.path());
         fs::remove_file(dir.path().join("AGENTS.md")).unwrap();
         fs::remove_file(dir.path().join(".gitignore")).unwrap();
+        fs::create_dir_all(dir.path().join(".agents/commands")).unwrap();
         fs::write(
             dir.path().join(".agents/commands/rh-hygiene.md"),
             "old command",
@@ -2817,10 +2819,11 @@ mod tests {
             .missing_required_files
             .contains(&".gitignore".to_string()));
         assert_eq!(report.missing_required_files.len(), 2);
-        assert_eq!(report.changed_required_files.len(), 1);
-        assert!(report
-            .changed_required_files
-            .contains(&".agents/commands/rh-hygiene.md".to_string()));
+        assert!(report.changed_required_files.is_empty());
+        assert_eq!(
+            fs::read_to_string(dir.path().join(".agents/commands/rh-hygiene.md")).unwrap(),
+            "old command"
+        );
     }
 
     #[test]
@@ -2831,6 +2834,7 @@ mod tests {
         write_required_template_files(&root);
         fs::write(root.join("README.md"), "mutable index").unwrap();
         // Extras are never traversed, even a symlink loop outside the owned manifest.
+        fs::create_dir_all(root.join(".agents")).unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(root.join(".agents"), root.join(".agents/loop")).unwrap();
         let _runtime = RuntimeWorkspaceRootGuard::set(&root);
@@ -2851,12 +2855,14 @@ mod tests {
         assert!(legacy_only.missing_required_files.is_empty());
         assert!(legacy_only.changed_required_files.is_empty());
         fs::remove_file(root.join(".gitignore")).unwrap();
+        fs::create_dir_all(root.join(".agents/commands")).unwrap();
         fs::write(root.join(".agents/commands/rh-hygiene.md"), "old command").unwrap();
         let drift = check();
         assert_eq!(drift.missing_required_files, [".gitignore"]);
+        assert!(drift.changed_required_files.is_empty());
         assert_eq!(
-            drift.changed_required_files,
-            [".agents/commands/rh-hygiene.md"]
+            fs::read_to_string(root.join(".agents/commands/rh-hygiene.md")).unwrap(),
+            "old command"
         );
         assert_eq!(
             fs::read_to_string(root.join("README.md")).unwrap(),
@@ -2906,7 +2912,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn about_template_check_rejects_owned_symlinks_and_symlinked_parents() {
+    fn about_template_check_rejects_owned_symlinks_and_ignores_unowned_parents() {
         let dir = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
         write_required_template_files(dir.path());
@@ -2922,11 +2928,11 @@ mod tests {
             .contains("symlinked"));
         fs::remove_file(dir.path().join("AGENTS.md")).unwrap();
         fs::write(dir.path().join("AGENTS.md"), b"different").unwrap();
-        fs::rename(dir.path().join(".agents"), dir.path().join("saved-agents")).unwrap();
+        // No owned asset remains under .agents: its legacy/custom parent is not traversed.
         std::os::unix::fs::symlink(outside.path(), dir.path().join(".agents")).unwrap();
-        assert!(check_owned_workspace_template(dir.path())
-            .unwrap_err()
-            .contains("symlinked"));
+        let report = check_owned_workspace_template(dir.path()).unwrap();
+        assert_eq!(report.changed_required_files, ["AGENTS.md"]);
+        assert_eq!(report.checked_required_file_count, 2);
         assert_eq!(
             fs::read_to_string(outside.path().join("AGENTS.md")).unwrap(),
             "outside sentinel"

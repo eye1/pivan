@@ -24,6 +24,11 @@ pub(crate) enum Operation<'a> {
     CleanupSafe,
     RetentionSweep,
     InspectSourceWorktree(&'a str),
+    InspectDestructiveWorktree(&'a str),
+    RemoveDestructiveWorktree {
+        checkout: &'a str,
+        expected: &'a str,
+    },
     RemoveSourceWorktree {
         checkout: &'a str,
         expected: &'a str,
@@ -54,6 +59,17 @@ impl Operation<'_> {
             Self::RemoveSourceWorktree { checkout, expected } => (
                 "source-worktree.remove",
                 json!({"parentPid": std::process::id().to_string(), "checkout": checkout, "expected": expected}),
+                300,
+            ),
+            Self::InspectDestructiveWorktree(checkout) => (
+                "source-worktree.inspect-destructive",
+                json!({"parentPid": std::process::id().to_string(), "checkout": checkout}),
+                180,
+            ),
+            Self::RemoveDestructiveWorktree { checkout, expected } => (
+                "source-worktree.remove-destructive",
+                json!({"parentPid": std::process::id().to_string(), "checkout": checkout,
+                       "expected": expected, "confirmation": "discard-worktree"}),
                 300,
             ),
             Self::RetentionSweep => (
@@ -142,8 +158,9 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
             &[]
         }
         "retention.sweep" => &["task-local-resource-deletion"],
-        "source-worktree.inspect" => &[],
+        "source-worktree.inspect" | "source-worktree.inspect-destructive" => &[],
         "source-worktree.remove" => &["worktree-only-removal"],
+        "source-worktree.remove-destructive" => &["destructive-worktree-only-removal"],
         "workspace.check-and-repair" | "summaries.regenerate" => &["generated-summaries"],
         "remote-ci.observe" => &["local-ci-evidence"],
         "remote-ci.execute-delegation" => &["checked-pr-merge", "local-ci-evidence"],
@@ -191,11 +208,14 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
             && item.get("changed").and_then(Value::as_bool).is_some()
     };
     let valid = match operation {
-        "source-worktree.inspect" | "source-worktree.remove" => {
+        "source-worktree.inspect"
+        | "source-worktree.remove"
+        | "source-worktree.inspect-destructive"
+        | "source-worktree.remove-destructive" => {
             let state = value.get("state").and_then(Value::as_str);
             matches!(state, Some("eligible" | "refused" | "removed" | "failed"))
-                && (operation != "source-worktree.inspect" || state != Some("removed"))
-                && (operation != "source-worktree.remove" || state != Some("eligible"))
+                && (!operation.starts_with("source-worktree.inspect") || state != Some("removed"))
+                && (!operation.starts_with("source-worktree.remove") || state != Some("eligible"))
                 && [
                     "workspace",
                     "checkout",
@@ -523,6 +543,19 @@ mod tests {
         assert!(decode(&serde_json::to_vec(&envelope).unwrap(), "x", name).is_err());
         envelope["effects"] = json!(["worktree-only-removal"]);
         assert!(decode(&serde_json::to_vec(&envelope).unwrap(), "x", name).is_ok());
+        let (destructive, payload, _) = Operation::RemoveDestructiveWorktree {
+            checkout: "/trees/repo/task",
+            expected: "a",
+        }
+        .contract();
+        assert_eq!(payload["confirmation"], "discard-worktree");
+        envelope["operation"] = json!(destructive);
+        assert!(decode(&serde_json::to_vec(&envelope).unwrap(), "x", destructive).is_err());
+        envelope["effects"] = json!(["destructive-worktree-only-removal"]);
+        assert!(decode(&serde_json::to_vec(&envelope).unwrap(), "x", destructive).is_ok());
+        assert!(
+            validate_result("source-worktree.inspect-destructive", &envelope["result"]).is_err()
+        );
     }
 
     #[test]

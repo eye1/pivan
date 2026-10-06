@@ -22,10 +22,6 @@ def write_minimal_core(root: Path) -> None:
     (root / "AGENTS.md").write_text("# rules\n")
     (root / "README.md").write_text("# readme\n")
     (root / ".agents" / "skills").mkdir(parents=True)
-    commands = root / ".agents" / "commands"
-    commands.mkdir(parents=True, exist_ok=True)
-    for rel in mod.EXPECTED_COMMAND_FILES:
-        (commands / rel).write_text(f"# {rel}\n")
 
 
 def write_checklist(
@@ -264,13 +260,21 @@ class TestCoreHarnessFiles(unittest.TestCase):
             self.assertEqual(mod.validate_core_harness_files(root), [])
             self.assertEqual(legacy.read_text(), "customized old bytes")
 
-    def test_rejects_missing_agents_command_doc(self):
+    def test_accepts_absent_commands_and_preserves_custom_and_legacy_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_minimal_core(root)
-            (root / ".agents" / "commands" / "rh-hygiene.md").unlink()
-            violations = mod.validate_core_harness_files(root)
-            self.assertIn(".agents/commands/rh-hygiene.md: missing", violations)
+            self.assertFalse((root / ".agents/commands").exists())
+            self.assertEqual(mod.validate_core_harness_files(root), [])
+            commands = root / ".agents/commands"
+            commands.mkdir()
+            for name in ("rh-hygiene.md", "custom.md"):
+                (commands / name).write_text("customized command bytes")
+            self.assertEqual(mod.validate_core_harness_files(root), [])
+            for name in ("rh-hygiene.md", "custom.md"):
+                self.assertEqual((commands / name).read_text(), "customized command bytes")
+            (root / "AGENTS.md").unlink()
+            self.assertIn("AGENTS.md: missing or empty", mod.validate_core_harness_files(root))
 
 
 if __name__ == "__main__":

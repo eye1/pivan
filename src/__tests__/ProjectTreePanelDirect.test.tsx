@@ -391,7 +391,7 @@ describe("ProjectTreePanel", () => {
     };
     vi.mocked(sourceService.inspectSourceWorktree).mockResolvedValue(result);
     vi.mocked(sourceService.removeSourceWorktree)
-      .mockResolvedValueOnce({ ...result, state: "refused", reason: "live process appeared" })
+      .mockResolvedValueOnce({ ...result, state: "refused", reason: "Git lock appeared" })
       .mockResolvedValueOnce({
         ...result,
         state: "removed",
@@ -410,25 +410,22 @@ describe("ProjectTreePanel", () => {
       fireEvent.click(screen.getByText("Remove worktree…"));
     };
     open();
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Remove worktree" })).not.toBeDisabled(),
-    );
+    await screen.findByText("task-branch");
+    expect(screen.getByRole("button", { name: "Remove worktree" })).toBeDisabled();
     expect(screen.getByText("task-branch")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(sourceService.removeSourceWorktree).not.toHaveBeenCalled();
     expect(store.getState().sourceBrowser.selected).toBe(checkout.path);
     open();
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Remove worktree" })).not.toBeDisabled(),
-    );
+    await screen.findByText("task-branch");
+    fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Remove worktree" }));
-    await screen.findByText("live process appeared");
+    await screen.findByText("Git lock appeared");
     expect(store.getState().sourceBrowser.catalog).toEqual([checkout]);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     open();
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Remove worktree" })).not.toBeDisabled(),
-    );
+    await screen.findByText("task-branch");
+    fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Remove worktree" }));
     await screen.findByText(
       "Worktree was removed, but Sources refresh failed. Refresh Sources to reconcile.",
@@ -437,6 +434,7 @@ describe("ProjectTreePanel", () => {
       "/ws",
       checkout.path,
       result.token,
+      "discard-worktree",
     );
     expect(store.getState().sourceBrowser.catalog).toEqual([]);
     expect(store.getState().sourceBrowser.selected).toBeNull();
@@ -445,7 +443,7 @@ describe("ProjectTreePanel", () => {
     expect(sourceService.deleteSourceEntry).not.toHaveBeenCalled();
   });
 
-  it("preserves dirty source editor work without even inspecting removal", async () => {
+  it("admits dirty source editor work only after loss confirmation and retains the buffer", async () => {
     Object.defineProperty(HTMLDialogElement.prototype, "showModal", {
       configurable: true,
       value: function (this: HTMLDialogElement) {
@@ -470,6 +468,21 @@ describe("ProjectTreePanel", () => {
       },
     });
     vi.mocked(sourceService.readSourceFile).mockResolvedValue("saved");
+    const result: sourceService.SourceWorktreeResult = {
+      state: "eligible",
+      workspace: "/ws",
+      checkout: checkout.path,
+      repository: "app",
+      branch: "dirty-branch",
+      reason: "Physical worktree verified",
+      token: "b".repeat(64),
+    };
+    vi.mocked(sourceService.inspectSourceWorktree).mockResolvedValue(result);
+    vi.mocked(sourceService.removeSourceWorktree).mockResolvedValue({
+      ...result,
+      state: "removed",
+    });
+    vi.mocked(sourceService.readSourceCatalog).mockResolvedValue([]);
     render(
       <Provider store={store}>
         <SourcesTreePanel />
@@ -481,13 +494,19 @@ describe("ProjectTreePanel", () => {
     store.dispatch(tabContentDirtied({ tabId: store.getState().tabs.order[0] }));
     fireEvent.contextMenu(screen.getByText("Worktree · task"));
     fireEvent.click(screen.getByText("Remove worktree…"));
-    await screen.findByText(
-      "Unsaved editor work: save or close dirty buffers before removing this worktree.",
-    );
+    await screen.findByText("dirty-branch");
     expect(screen.getByRole("button", { name: "Remove worktree" })).toBeDisabled();
-    expect(sourceService.inspectSourceWorktree).not.toHaveBeenCalled();
+    expect(sourceService.inspectSourceWorktree).toHaveBeenCalled();
     expect(sourceService.removeSourceWorktree).not.toHaveBeenCalled();
-    expect(store.getState().tabs.byId[store.getState().tabs.order[0]].isDirty).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove worktree" }));
+    await waitFor(() =>
+      expect(store.getState().modal.removeWorktreeRequest?.result?.state).toBe("removed"),
+    );
+    const retained = store.getState().tabs.byId[store.getState().tabs.order[0]];
+    expect(retained.isDirty).toBe(true);
+    expect(retained.isReadOnly).toBe(true);
+    expect(sourceService.writeSourceFile).not.toHaveBeenCalled();
   });
 
   it("protects Sources, repository groups and both checkout roots", () => {
