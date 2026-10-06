@@ -7,7 +7,6 @@ This fixture never creates receipts itself. Only the actual helper can do that.
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import time
@@ -27,9 +26,8 @@ def prepare(root):
     workspace, _remote = init_repo_with_remote(root / "scenario")
     (workspace / "AGENTS.md").write_text("# Disposable task-created smoke workspace\n")
     (workspace / ".agents/skills").mkdir(parents=True, exist_ok=True)
-    prompts = workspace / ".agents/prompts"
-    prompts.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(REPO / "src-tauri/workspace-scaffold/.agents/prompts/guided-create-task.md", prompts / "guided-create-task.md")
+    # GUI prompt authority is compiled; compatible fixtures need no retired
+    # scaffold prompt seed and must not restore a workspace override.
     for directory in ("home", "repositories", "worktrees", "bin", "screenshots"):
         (root / directory).mkdir()
     (root / "bin/pi").symlink_to(Path(__file__).resolve())

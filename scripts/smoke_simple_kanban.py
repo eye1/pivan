@@ -23,6 +23,7 @@ def main():
     parser.add_argument("--instance", required=True)
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--bridge-port", type=int, required=True)
+    parser.add_argument("--structured", action="store_true", help="explicitly activate source structured evidence before disposable finalization")
     parser.add_argument("--retention", action="store_true", help="also prove protected capacity rejection and owned-claim rollback using disposable legacy records")
     args = parser.parse_args()
     root = args.scratch.resolve()
@@ -195,10 +196,17 @@ def main():
         bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
         bridge("capture-self", str(screenshots / "02-resumed-qa.png"))
         assert (newer / "kanban.json").read_bytes() == original
+        if args.structured:
+            (root / "structured-proof.txt").write_text("Actual fixture assertions passed: Start persisted QA, exact-file Resume preserved gates/session path, foreign metadata bytes unchanged.\n")
         (root / "finish").touch()
         wait(lambda: (root / "finished").exists(), "canonical source fixture finalizer", timeout=90)
         assert "## Status: ✅ Done" in (task / "checklist.md").read_text()
         assert state()["currentLane"] == "Done" and state()["substate"] == "Complete"
+        if args.structured:
+            assert json.loads((task / "terminal-readiness.json").read_text())["mode"] == "structured"
+            helpers = [json.loads(line) for line in (root / "helpers.jsonl").read_text().splitlines()]
+            assert any(item["argv"][:2] == ["terminal-evidence", "activate"] and item["code"] == 0 for item in helpers)
+            assert any(item["argv"][:2] == ["terminal-evidence", "assess"] and item["code"] == 0 for item in helpers)
         assert (newer / "kanban.json").read_bytes() == original
         bridge("click-selector", '.kanban-card-main[title*="T0001"]')
         bridge("wait-for-text", "Done", "10000", ".kanban-detail-status-grid")
@@ -209,7 +217,7 @@ def main():
         assert Path(provenance["cli"]).resolve() == REPO / "tools/pivan-harness/cli.py"
         workers = [json.loads(line) for line in (root / "workers.jsonl").read_text().splitlines()]
         assert len(workers) == 2 and workers[0]["session"] == workers[1]["session"]
-        (root / "result.json").write_text(json.dumps({"result": "passed", "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")], "currentRecordBytesPreserved": True, "historicalFilesPreserved": len(historical_bytes), "retentionRejectionAndRecovery": args.retention}, indent=2) + "\n")
+        (root / "result.json").write_text(json.dumps({"result": "passed", "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")], "currentRecordBytesPreserved": True, "historicalFilesPreserved": len(historical_bytes), "retentionRejectionAndRecovery": args.retention, "structuredFinalization": args.structured}, indent=2) + "\n")
         print(f"PASS: isolated Start, QA, exact-file Resume, source finalizer; inspect {screenshots}")
     except Exception:
         for diagnostic in (("get-state",), ("capture-self", str(screenshots / "failure.png"))):

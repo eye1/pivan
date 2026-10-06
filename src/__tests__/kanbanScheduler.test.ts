@@ -697,6 +697,55 @@ describe("kanbanScheduler", () => {
     );
   });
 
+  it("uses explicit structured handoff admission without prose requirements or interpretation", () => {
+    const selectedTask = task();
+    const terminalReadinessContent = JSON.stringify({
+      protocol: "pivan-terminal-readiness",
+      version: 1,
+      mode: "structured",
+      consumers: ["terminal-verifier/1", "task-finalizer/1", "delegated-merge/1", "app-handoff/1"],
+      workspace: "/ws",
+      task: selectedTask.path.slice("/ws/".length),
+    });
+    for (const narrative of [
+      "Explanation only.",
+      "PR open; approval required; hypothetical runtime error; local validation failed.",
+      "nonvisual temporary local artifacts",
+    ]) {
+      const input = {
+        task: selectedTask,
+        existingKanbanContent: JSON.stringify(metadata()),
+        existingTraceContent: "# Trace\n",
+        timestamp: "2026-06-05 11:08",
+        terminalReadinessContent,
+        request: {
+          runState: "succeeded" as const,
+          runId: "structured-1",
+          attempt: 1,
+          controller: "fixture",
+          nextAction: narrative,
+          resumePrompt: narrative,
+          evidence: narrative,
+          traceSummary: narrative,
+          lastOutcome: narrative,
+        },
+      };
+      const saved = JSON.parse(buildKanbanSchedulerFiles(input).kanbanContent) as KanbanMetadata;
+      expect(saved.scheduler?.runState).toBe("succeeded");
+      expect(saved.currentLane).toBe("Review/PR");
+      expect(saved.substate).toBe("Done evidence pending");
+      expect(saved.handoffEvidence).toBe(narrative);
+      expect(() => buildKanbanSchedulerFiles({ ...input, terminalReadinessContent: "{}" })).toThrow(
+        /selector/,
+      );
+      const foreign = JSON.parse(terminalReadinessContent) as Record<string, unknown>;
+      foreign.task = "epics/E9999/T0999";
+      expect(() =>
+        buildKanbanSchedulerFiles({ ...input, terminalReadinessContent: JSON.stringify(foreign) }),
+      ).toThrow(/foreign/);
+    }
+  });
+
   it("rejects finalizer-owned Done/Complete state for scheduler pre-final handoff", () => {
     expect(() =>
       assertKanbanFinalizationState(

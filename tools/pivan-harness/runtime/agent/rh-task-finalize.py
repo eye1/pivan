@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from checklist_progress import has_unchecked_phase_items
+import terminal_readiness
 
 DONE_STATUS = "✅ Done"
 BLOCKED_STATUS = "🔴 Blocked"
@@ -390,6 +391,29 @@ def register_base_remote_ci(ctx: FinalizeContext, pr_json: Path | None, result: 
 
 
 def run_terminal_verifier(ctx: FinalizeContext, pr_json: Path | None, result: FinalizeResult) -> str | None:
+    try:
+        structured = terminal_readiness.selected(ctx.version_dir)
+    except (OSError, ValueError) as error:
+        result.blockers.append(str(error))
+        result.terminal_result = "failed"
+        return "failed"
+    if structured:
+        if ctx.kanban_path is None:
+            assessment = terminal_readiness.assess(ctx.version_dir)
+            if pr_json is not None:
+                policy = terminal_readiness.gates.owner("rh-kanban-terminal-state")
+                bindings = terminal_readiness.provider_bindings(assessment, policy.load_pr_metadata(pr_json)) if assessment.payload else []
+                result.blockers.extend(bindings)
+            terminal = "close-eligible" if assessment.sufficient and not result.blockers else "failed"
+            result.blockers.extend(f'{item["category"]}: {item["field"]}: {item["nextAction"]}' for item in assessment.findings)
+        else:
+            policy = terminal_readiness.gates.owner("rh-kanban-terminal-state")
+            assessed = policy.verify(ctx.kanban_path, ctx.checklist_path, policy.load_pr_metadata(pr_json))
+            terminal = assessed.outcome
+            result.hosted_ci_override_used = assessed.hosted_ci_override_used
+            result.blockers.extend(item.message for item in assessed.findings if item.severity != "warn")
+        result.terminal_result = terminal
+        return terminal
     # The terminal verifier is a Kanban-state consistency check. Non-Kanban
     # finalization must not invoke it merely because optional PR metadata was
     # supplied: there is no kanban.json to reconcile in that path.

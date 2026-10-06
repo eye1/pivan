@@ -26,7 +26,9 @@ MAX_JSON = 1024 * 1024
 MAX_RECEIPT = 16 * 1024 * 1024
 CAPABILITIES = {"protocol": "pivan-terminal-evidence", "versions": [1],
                 "storage": FILENAME, "modes": ["draft"], "readiness": False,
-                "extensions": ["gate-facts/1"]}
+                "extensions": ["gate-facts/1"],
+                "consumerCapability": {"protocol": "pivan-terminal-readiness", "version": 1,
+                    "consumers": ["terminal-verifier/1", "task-finalizer/1", "delegated-merge/1", "app-handoff/1"]}}
 ENVELOPE = {"schemaVersion", "mode", "workspace", "task", "declarationId", "revision",
             "sources", "declarations", "receipts"}
 KINDS = {"validation", "smoke", "release-notes"}

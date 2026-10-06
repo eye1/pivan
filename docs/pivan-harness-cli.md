@@ -430,7 +430,20 @@ It does not activate lifecycle readers or clear any saved controls. See the exac
 Unsupported hosted-exception provenance is explicitly unavailable, never inferred
 from explanatory text or presented as new consent.
 
+## Opt-in structured terminal readiness
+
+`terminal-evidence activate|assess` uses the explicit compatible consumer contract
+and the existing single draft envelope; see [exact admission, results and fixture
+commands](terminal-evidence.md#structured-consumer-admission-t1206). Draft presence
+is never adoption. Selected mode does not scan explanatory narrative and does not
+fall back when data/capability is unsupported. Canonical provider/CI, saved controls,
+merge/close authority and legacy behavior for unselected tasks remain independent.
+Source capability does not prove installed adoption; no release/install is authorized.
+
 ## Terminal failure evidence
+
+This section describes the **legacy, unselected** narrative compatibility path.
+Structured selected tasks use the declaration assessment above, not these sentences.
 
 `kanban-terminal-state` recognizes complete local assertions such as `No failed checks`,
 `no known failed checks`, `offline failure smoke passed`, and `healthy/failure smoke passed`

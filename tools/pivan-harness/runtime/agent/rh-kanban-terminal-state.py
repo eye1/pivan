@@ -27,6 +27,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+import terminal_readiness
+
 _local_spec = importlib.util.spec_from_file_location("local_smoke_evidence", Path(__file__).with_name("local_smoke_evidence.py"))
 local_smoke = importlib.util.module_from_spec(_local_spec)
 _local_spec.loader.exec_module(local_smoke)
@@ -52,6 +54,10 @@ class Finding:
 class Result:
     outcome: str
     findings: list[Finding] = field(default_factory=list)
+    mode: str = "legacy"
+    version: int = 1
+    hosted_ci_override_used: bool = False
+    ci_only_reconciliation: bool = False
 
 
 @dataclass(frozen=True)
@@ -917,7 +923,11 @@ def scoped_smoke_omission(kanban_path: Path | None, evidence_text: str, checklis
         evidence_text,
     ):
         return None
-    task_dir = kanban_path.parent
+    return canonical_plan_smoke_omission(kanban_path.parent, checklist_text)
+
+
+def canonical_plan_smoke_omission(task_dir: Path, checklist_text: str) -> str | None:
+    """Existing finite grant owner, independent of an evidence prose pointer."""
     task_match = re.match(r"^(T[0-9]{4})-", task_dir.name)
     if not task_match or not re.search(r"^# Task " + task_match[1] + r"\s+[—–-]\s", checklist_text, re.MULTILINE):
         return None
@@ -953,13 +963,21 @@ def local_ci_sufficient_close_evidence(
     ignore_hosted_ci_gate: bool = False,
     allow_registered_hosted_failure: bool = False,
     kanban_path: Path | None = None,
+    structured_assessment=None,
 ) -> bool:
+    if structured_assessment is None and kanban_path is not None and terminal_readiness.selected(kanban_path.parent):
+        structured_assessment = terminal_readiness.assess(kanban_path.parent)
+    if structured_assessment is not None and not (structured_assessment.local_evidence_sufficient
+            if allow_registered_hosted_failure else structured_assessment.sufficient):
+        return False
     if not ignore_hosted_ci_gate and kanban_requires_hosted_ci_gate(kanban_raw):
         return False
     if kanban_has_selected_hitl_gate(kanban_raw):
         return False
     if kanban_has_failed_remote_ci_request(kanban_raw) and not allow_registered_hosted_failure:
         return False
+    if structured_assessment is not None:
+        return True
     text = f"{evidence_text}\n{checklist_text}"
     if (contains_validation_failure(text) or contains_protected_branch_bypass_signal(text)
             or text_has(r"\blocal (?:ci|build)\b[^\n.;]{0,100}\b(failed|failure|red)\b", text)):
@@ -1221,6 +1239,17 @@ def add_if(condition: bool, findings: list[Finding], severity: str, message: str
 def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | None = None) -> Result:
     pr_states = pr_states or []
     findings: list[Finding] = []
+    structured = None
+    try:
+        if terminal_readiness.selected(checklist_path.parent):
+            structured = terminal_readiness.assess(checklist_path.parent)
+    except (OSError, ValueError) as error:
+        return Result("failed", [Finding("failed", str(error))], mode="structured")
+    if structured is not None:
+        findings.extend(Finding("needs-operator" if item["category"] in terminal_readiness.gates.GATES else "failed",
+                                f'{item["category"]}: {item["field"]}: {item["nextAction"]}') for item in structured.findings if item["category"] != "scheduler-failure")
+        if structured.payload:
+            findings.extend(Finding("failed", message) for message in terminal_readiness.provider_bindings(structured, pr_states))
 
     if not kanban_path.is_file():
         findings.append(Finding("failed", f"missing kanban.json at {kanban_path}"))
@@ -1228,7 +1257,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     if not checklist_path.is_file():
         findings.append(Finding("failed", f"missing checklist.md at {checklist_path}"))
         return Result("failed", findings)
-    if not pr_states:
+    if not pr_states and structured is None:
         pr_states = load_kanban_pr_metadata(kanban_path)
 
     fields, kanban_text = parse_kanban_fields(kanban_path)
@@ -1250,29 +1279,24 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     evidence_text = f"{evidence}\n{last_outcome}"
     scheduler_text = f"{run_state}\n{lane}\n{substate}\n{last_outcome}\n{stop_reason}\n{evidence}"
     failure_fields = (lane, substate, last_outcome, stop_reason, evidence)
-    validation_failed = any(contains_validation_failure(field) for field in failure_fields)
-    ci_failed = any(contains_ci_failure(field) for field in failure_fields)
+    validation_failed = (not structured.local_evidence_sufficient if structured is not None else any(contains_validation_failure(field) for field in failure_fields))
+    ci_failed = False if structured is not None else any(contains_ci_failure(field) for field in failure_fields)
     kanban_obj = kanban_raw if isinstance(kanban_raw, dict) else {}
-    async_pending_checks_allowed = local_ci_sufficient_async_pending_allowed(
-        kanban_path,
-        kanban_obj,
-        evidence_text,
-        checklist_text,
-    )
+    def local_sufficient(**options):
+        return local_ci_sufficient_close_evidence(kanban_obj, evidence_text, checklist_text,
+            kanban_path=kanban_path, structured_assessment=structured, **options)
+
+    async_pending_checks_allowed = (kanban_has_async_remote_ci_request(kanban_obj) and local_sufficient())
     # Requirements belong to execution work and scheduler state, not retired
     # summaries or historical Notes. Independent gate/failure matching below
     # deliberately retains the full checklist text.
     phase_text = extract_section(checklist_text, r"^##\s+Phases?\b")
     active_requirement_text = f"{scheduler_text}\n{phase_text}"
     override_state_text = f"{evidence_text}\n{checklist_text}"
-    local_override_evidence_sufficient = local_ci_sufficient_close_evidence(
-        kanban_obj,
-        evidence_text,
-        checklist_text,
-        ignore_hosted_ci_gate=True,
-    )
-    hosted_ci_override_recorded = contains_hosted_ci_override_approval(override_state_text)
-    protected_branch_bypass_recorded = contains_protected_branch_bypass_signal(
+    local_override_evidence_sufficient = (local_sufficient(ignore_hosted_ci_gate=True) if structured is not None else
+        local_ci_sufficient_close_evidence(kanban_obj, evidence_text, checklist_text, ignore_hosted_ci_gate=True))
+    hosted_ci_override_recorded = structured is None and contains_hosted_ci_override_approval(override_state_text)
+    protected_branch_bypass_recorded = structured is None and contains_protected_branch_bypass_signal(
         "\n".join((*failure_fields, checklist_text))
     )
     hosted_ci_override_covers_failed_pr = (
@@ -1283,8 +1307,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         and any(pr.merged is True and failed_checks_are_hosted_ci(pr) for pr in pr_states)
     )
     async_failure_by_pr = [
-        local_ci_sufficient_close_evidence(kanban_obj, evidence_text, checklist_text,
-                                          kanban_path=kanban_path, allow_registered_hosted_failure=True)
+        local_sufficient(allow_registered_hosted_failure=True)
         and not any(str(item.get("status") or "").lower() in {"failed", "blocked"}
                     for item in kanban_obj.get("guardrails") or [] if isinstance(item, dict))
         and (registered_async_failure_covers_pr(kanban_path, kanban_obj, pr)
@@ -1293,8 +1316,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         for pr in pr_states
     ]
     proven_success_by_pr = [
-        local_ci_sufficient_close_evidence(kanban_obj, evidence_text, checklist_text,
-            kanban_path=kanban_path, ignore_hosted_ci_gate=True, allow_registered_hosted_failure=True)
+        local_sufficient(ignore_hosted_ci_gate=True, allow_registered_hosted_failure=True)
         and successful_history_covers_failed_checks(kanban_path, kanban_obj, pr)
         for pr in pr_states
     ]
@@ -1309,9 +1331,10 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         and bool(pr_states) and all(pr.merged and not pr.approval_required for pr in pr_states)
         and any(effective_failure_by_pr) and all(not pr.checks_failed or allowed for pr, allowed in zip(pr_states, effective_failure_by_pr))
         and (not failed_requests or async_failed_requests) and not validation_failed
-        and not text_has(r"\b(?:rpc|session|owner|ownership|history|credential|network|local)\b[^\n.;]{0,100}\b(failed|failure|error|unknown|busy|foreign)\b",
+        and (structured is not None or (
+            not text_has(r"\b(?:rpc|session|owner|ownership|history|credential|network|local)\b[^\n.;]{0,100}\b(failed|failure|error|unknown|busy|foreign)\b",
                          f"{last_outcome}\n{stop_reason}\n{evidence}")
-        and not text_has(r"\b(?:question|approval)\b[^\n.;]{0,80}\b(pending|waiting|unanswered|required)\b", stop_reason)
+            and not text_has(r"\b(?:question|approval)\b[^\n.;]{0,80}\b(pending|waiting|unanswered|required)\b", stop_reason)))
     )
     async_ci_failure_allowed = any(effective_failure_by_pr) and (not failed_requests or async_failed_requests)
     if async_ci_failure_allowed:
@@ -1378,16 +1401,11 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         "protected-branch/admin bypass or direct protected-branch push is recorded; terminal close cannot treat this as a hosted-CI override",
     )
 
-    local_close_evidence_sufficient = local_ci_sufficient_close_evidence(
-        kanban_obj,
-        evidence_text,
-        checklist_text,
-        kanban_path=kanban_path,
-    )
-    smoke_omission = scoped_smoke_omission(kanban_path, evidence_text, checklist_text)
+    local_close_evidence_sufficient = local_sufficient()
+    smoke_omission = (", ".join(structured.omissions) if structured is not None else scoped_smoke_omission(kanban_path, evidence_text, checklist_text))
     if smoke_omission:
         findings.append(Finding("warn", f"Smoke: skipped — task-scoped operator override in plan.md: {smoke_omission}; omission is not a smoke pass"))
-        add_if(contains_validation_failure(checklist_text), findings, "failed",
+        add_if(structured is None and contains_validation_failure(checklist_text), findings, "failed",
                "checklist records validation/smoke failure; scoped omission cannot waive it")
     effective_pending_by_pr: list[list[str]] = []
     blocking_failed_by_pr: list[list[str]] = []
@@ -1410,11 +1428,8 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
             local_close_evidence_sufficient
             and not pr.checks_failed
             and (not history_failed_checks or async_failure_by_pr[index])
-            and registered_async_remote_ci_covers_pending_checks(
-                kanban_path,
-                kanban_obj,
-                pr,
-            )
+            and (structured_pending_enrollment(kanban_path, kanban_obj, pr) if structured is not None
+                 else registered_async_remote_ci_covers_pending_checks(kanban_path, kanban_obj, pr))
         )
         stale_pending_checks_allowed = (
             local_close_evidence_sufficient
@@ -1482,7 +1497,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
             "needs-operator",
             f"{label} requires review/merge approval or is draft",
         )
-        if pr.body:
+        if pr.body and structured is None:
             body_has_local_screenshot = contains_local_screenshot_path(pr.body)
             body_has_renderable_screenshot = contains_renderable_screenshot_image(pr.body)
             body_has_concrete_fallback = contains_concrete_screenshot_fallback(pr.body)
@@ -1507,10 +1522,10 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
                 f"{label} PR body records local smoke screenshot evidence without inspected task-confined local evidence, a legacy renderable image or concrete helper/technical fallback reason",
             )
 
-    pr_ref_present = contains_pr_ref(all_text) or bool(pr_states)
+    pr_ref_present = bool(pr_states) or (structured is None and contains_pr_ref(all_text))
     pr_open_unmerged = any(pr.open_unmerged for pr in pr_states) and not runner_merge_pending
     pr_pending = any(effective_pending_by_pr) or (
-        contains_ci_pending(scheduler_text)
+        structured is None and contains_ci_pending(scheduler_text)
         and not (remote_pending_registered or async_pending_checks_allowed or any(async_pending_allowed_by_pr))
     )
     pr_failed = any(blocking_failed_by_pr) or any(failed_history_by_pr) or (
@@ -1520,7 +1535,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     # evidence may still mention a now-merged PR as previously open; do not
     # preserve that stale wording as a human gate after metadata proves merge.
     approval_required = any(pr.approval_required for pr in pr_states) or (
-        not pr_states and contains_operator_gate(scheduler_text)
+        structured is None and not pr_states and contains_operator_gate(scheduler_text)
     )
 
     is_done = checklist_status.startswith("✅ Done")
@@ -1534,7 +1549,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     )
 
     add_if(
-        is_done and pr_ref_present and not (pr_merged_in_text(evidence_text) or any(pr.merged for pr in pr_states)),
+        is_done and pr_ref_present and not ((structured is None and pr_merged_in_text(evidence_text)) or any(pr.merged for pr in pr_states)),
         findings,
         "needs-operator",
         "checklist is ✅ Done but referenced PR is not evidenced as merged",
@@ -1552,7 +1567,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         "Lane Substate is Done evidence pending while CI/checks are pending or failed",
     )
     add_if(
-        (is_done or done_evidence_pending) and contains_required_smoke_signal(active_requirement_text)
+        structured is None and (is_done or done_evidence_pending) and contains_required_smoke_signal(active_requirement_text)
         and not contains_smoke_pass(evidence_text) and not (smoke_omission and local_close_evidence_sufficient),
         findings,
         "failed",
@@ -1600,11 +1615,20 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     else:
         outcome = "safe-to-continue"
 
-    return Result(outcome, findings)
+    return Result(outcome, findings, mode="structured" if structured is not None else "legacy",
+                  hosted_ci_override_used=hosted_ci_override_covers_failed_pr, ci_only_reconciliation=ci_only_reconciliation)
+
+
+def structured_pending_enrollment(path, raw, pr):
+    requests = registered_failure_requests(path, raw, pr)
+    return (bool(requests) and all(any(not request["requiredChecks"] or check in request["requiredChecks"]
+                                     for request in requests) for check in pr.checks_pending)) or pending_history_covers_pending_checks(path, raw, pr)
 
 
 def print_result(result: Result) -> None:
     print(f"RESULT: {result.outcome}")
+    if result.mode == "structured":
+        print(f"Readiness mode: structured/{result.version}; authority: none")
     if not result.findings:
         print("Findings: none")
         return
