@@ -751,7 +751,6 @@ export function kanbanMetadataFromTask(
   task: TaskSummary,
   existingContent: string | null,
 ): KanbanMetadata {
-  if (task.historicalKanban) throw new Error("Historical Kanban records are read-only.");
   if (existingContent) {
     const parsed = parseKanbanJsonContent(existingContent);
     if (!parsed)

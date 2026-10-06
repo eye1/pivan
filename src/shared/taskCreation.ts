@@ -16,12 +16,10 @@ export function isTaskVisibleInKanbanCards(task: {
 
 export function canReviewTaskProposal(task: {
   statusText?: string | null;
-  historicalKanban?: unknown;
   kanban?: { schemaVersion: number; warnings: readonly string[] } | null;
 }) {
   return (
     isProposedTask(task) &&
-    !task.historicalKanban &&
     (!task.kanban || (task.kanban.schemaVersion === 1 && task.kanban.warnings.length === 0))
   );
 }

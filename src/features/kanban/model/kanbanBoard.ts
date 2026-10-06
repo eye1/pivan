@@ -501,7 +501,7 @@ function deriveOverlays({
   return {
     locked: Boolean(task.lock),
     blocked,
-    projectionOnly: !metadata && !task.historicalKanban,
+    projectionOnly: !metadata,
     running,
     needsOperator,
     qaFailed,
@@ -533,9 +533,7 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
           ? `terminal task status overrides stale kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
           : explicitLane
             ? `kanban.json current lane: ${formatKanbanLane(metadata?.currentLane)}`
-            : task.historicalKanban
-              ? "completed historical record · read-only"
-              : derived.reason;
+            : derived.reason;
       const nextAction = proposal
         ? proposedTaskReviewNextAction()
         : (metadata?.handoffNextAction ?? nextActionForLane(laneId));
