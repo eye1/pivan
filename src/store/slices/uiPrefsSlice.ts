@@ -86,6 +86,8 @@ export interface UiPrefsState {
   toolBoundaryGuardApplying: boolean;
   toolBoundaryGuardError: string | null;
   sidebarView: SidebarView;
+  /** Files-local user intent, remembered only during this app session. */
+  filesSubtab: "workspace" | "sources";
   sidebarWidth: number;
   hideDone: boolean;
   activeCockpitRailPanel: CockpitRailPanel;
@@ -157,6 +159,7 @@ const initialState: UiPrefsState = {
   newSessionEpic: null,
   guidedCreateAutostart: false,
   sidebarView: "tasks" as SidebarView, // default to Tasks tab on restart
+  filesSubtab: "workspace",
   sidebarWidth: loadPref<number>("sidebar-width", 310),
   hideDone: loadPref<boolean>("hide-done", false),
   activeCockpitRailPanel: "session",
@@ -246,6 +249,13 @@ export const uiPrefsSlice = createSlice({
     },
     sidebarViewChanged(state, action: PayloadAction<SidebarView>) {
       state.sidebarView = action.payload;
+    },
+    filesSubtabChanged(state, action: PayloadAction<UiPrefsState["filesSubtab"]>) {
+      state.filesSubtab = action.payload;
+    },
+    workspaceBrowserRevealed(state) {
+      state.sidebarView = "project";
+      state.filesSubtab = "workspace";
     },
     sidebarWidthChanged(state, action: PayloadAction<number>) {
       state.sidebarWidth = action.payload;
@@ -386,6 +396,8 @@ export const {
   newSessionEpicChosen,
   guidedCreateAutostartChosen,
   sidebarViewChanged,
+  filesSubtabChanged,
+  workspaceBrowserRevealed,
   sidebarWidthChanged,
   hideDoneToggled,
   cockpitRailPanelSet,

@@ -144,19 +144,74 @@
 .project-tree-panel {
   position: relative;
   flex: 1;
-  min-height: 220px;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .sources-tree-section {
   display: flex;
   flex-direction: column;
   flex: 1;
-  min-height: 240px;
-  border-top: 1px solid var(--border-color);
+  min-height: 0;
 }
 
 .sources-tree-section > .section-title-row {
   justify-content: flex-end;
+}
+
+.files-subtabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.files-subtab {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.files-subtab[aria-selected="true"] {
+  background: var(--bg-surface);
+  border-color: var(--border-strong);
+  color: var(--text-main);
+}
+
+.files-subtab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.files-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.project-tree-section[hidden],
+.files-pane[hidden] {
+  display: none;
+}
+
+.files-workspace-controls {
+  justify-content: flex-end;
+}
+
+.files-workspace-controls .task-filter-row {
+  min-width: 0;
+}
+
+.files-workspace-controls .sidebar-search-input {
+  min-width: 0;
+  flex: 1;
 }
 
 .file-search-results {

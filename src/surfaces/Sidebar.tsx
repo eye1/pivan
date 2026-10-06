@@ -12,7 +12,11 @@ import {
   selectSelectedDiffPath,
   selectReposWithChanges,
 } from "../features/git/state/gitSelectors";
-import { sidebarViewChanged, hideDoneToggled } from "../store/slices/uiPrefsSlice";
+import {
+  sidebarViewChanged,
+  filesSubtabChanged,
+  hideDoneToggled,
+} from "../store/slices/uiPrefsSlice";
 import { epicSelected } from "../features/workspace/state/selectionSlice";
 import { gitDiffPathSelected } from "../features/git/state/gitSlice";
 import { gitDiffTabOpened } from "../features/editor/state/tabsSlice";
@@ -63,6 +67,7 @@ export function Sidebar({
   const [workspaceTreeOpen, setWorkspaceTreeOpen] = useState(true);
 
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
+  const filesSubtab = useAppSelector((s: RootState) => s.uiPrefs.filesSubtab);
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const selectedEpicId = useAppSelector(selectSelectedEpicId);
@@ -312,110 +317,160 @@ export function Sidebar({
 
       <div className="panel-body sidebar-body">
         <div className="sidebar-scroll-section">
-          {sidebarView === "project" ? (
-            hasWorkspace ? (
-              <section className="project-tree-section">
-                <div className="section-title-row">
-                  <div className="section-title no-margin">Files</div>
-                  <div className="task-filter-row">
-                    {isFileSearchVisible ? (
-                      <>
-                        <input
-                          ref={fileSearchInputRef}
-                          className="sidebar-search-input"
-                          value={fileSearchQuery}
-                          onChange={(event) => setFileSearchQuery(event.target.value)}
-                          placeholder="Search workspace filenames"
-                          aria-label="Search filenames"
-                          autoCorrect="off"
-                          autoComplete="off"
-                          spellCheck={false}
-                        />
+          <section
+            className="project-tree-section"
+            hidden={sidebarView !== "project"}
+            inert={sidebarView !== "project"}
+          >
+            <div className="section-title no-margin">Files</div>
+            <div className="files-subtabs" role="tablist" aria-label="Files browser">
+              {(["workspace", "sources"] as const).map((subtab) => (
+                <button
+                  key={subtab}
+                  id={`files-${subtab}-tab`}
+                  role="tab"
+                  aria-selected={filesSubtab === subtab}
+                  aria-controls={`files-${subtab}-pane`}
+                  tabIndex={filesSubtab === subtab ? 0 : -1}
+                  className="files-subtab"
+                  onClick={() => dispatch(filesSubtabChanged(subtab))}
+                  onKeyDown={(event) => {
+                    let next: typeof subtab;
+                    if (event.key === "Home") next = "workspace";
+                    else if (event.key === "End") next = "sources";
+                    else if (event.key === "ArrowLeft" || event.key === "ArrowRight")
+                      next = subtab === "workspace" ? "sources" : "workspace";
+                    else return;
+                    event.preventDefault();
+                    dispatch(filesSubtabChanged(next));
+                    document.getElementById(`files-${next}-tab`)?.focus();
+                  }}
+                >
+                  {subtab === "workspace" ? "Workspace" : "Sources"}
+                </button>
+              ))}
+            </div>
+            <div
+              id="files-workspace-pane"
+              role="tabpanel"
+              aria-labelledby="files-workspace-tab"
+              className="files-pane"
+              hidden={filesSubtab !== "workspace"}
+              inert={filesSubtab !== "workspace"}
+            >
+              {hasWorkspace ? (
+                <>
+                  <div className="section-title-row files-workspace-controls">
+                    <div className="task-filter-row">
+                      {isFileSearchVisible ? (
+                        <>
+                          <input
+                            ref={fileSearchInputRef}
+                            className="sidebar-search-input"
+                            value={fileSearchQuery}
+                            onChange={(event) => setFileSearchQuery(event.target.value)}
+                            placeholder="Search workspace filenames"
+                            aria-label="Search filenames"
+                            autoCorrect="off"
+                            autoComplete="off"
+                            spellCheck={false}
+                          />
+                          <button
+                            className="secondary-button compact-button icon-button"
+                            onClick={() => {
+                              setIsFileSearchVisible(false);
+                              setFileSearchQuery("");
+                            }}
+                            title="Close search"
+                            aria-label="Close search"
+                          >
+                            ×
+                          </button>
+                        </>
+                      ) : (
                         <button
                           className="secondary-button compact-button icon-button"
-                          onClick={() => {
-                            setIsFileSearchVisible(false);
-                            setFileSearchQuery("");
-                          }}
-                          title="Close search"
-                          aria-label="Close search"
+                          onClick={() => setIsFileSearchVisible(true)}
+                          title="Search files"
+                          aria-label="Search files"
                         >
-                          ×
+                          <svg viewBox="0 0 16 16" aria-hidden="true">
+                            <circle
+                              cx="7"
+                              cy="7"
+                              r="4.2"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.4"
+                            />
+                            <path
+                              d="M10.4 10.4 13.2 13.2"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.4"
+                              strokeLinecap="round"
+                            />
+                          </svg>
                         </button>
-                      </>
-                    ) : (
-                      <button
-                        className="secondary-button compact-button icon-button"
-                        onClick={() => setIsFileSearchVisible(true)}
-                        title="Search files"
-                        aria-label="Search files"
-                      >
-                        <svg viewBox="0 0 16 16" aria-hidden="true">
-                          <circle
-                            cx="7"
-                            cy="7"
-                            r="4.2"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.4"
-                          />
-                          <path
-                            d="M10.4 10.4 13.2 13.2"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.4"
-                            strokeLinecap="round"
-                          />
-                        </svg>
-                      </button>
-                    )}
+                      )}
+                    </div>
                   </div>
-                </div>
-                {isFileSearchVisible && fileSearchQuery.trim() ? (
-                  <FileSearchResults
-                    query={fileSearchQuery}
-                    results={fileSearchResults}
-                    isSearching={isSearchingFiles}
-                    onOpenFile={(path) => void handleOpenProjectFile(path)}
-                    fileContextMenuHandlers={fileContextMenuHandlers!}
-                  />
-                ) : (
-                  <>
-                    <button
-                      className="tree-button"
-                      aria-expanded={workspaceTreeOpen}
-                      onClick={() => setWorkspaceTreeOpen((open) => !open)}
-                    >
-                      📁 Workspace
-                    </button>
-                    {workspaceTreeOpen && (
-                      <ProjectTreePanel
-                        treeRef={projectTreeRef}
-                        data={projectTreeData}
-                        rootPath={workspaceRoot!}
-                        expandedPaths={expandedPaths}
-                        loadingDirectories={loadingDirectories}
-                        onToggleDirectory={handleToggleProjectDirectory}
-                        onOpenFile={handleOpenProjectFile}
-                        onOpenWithSystemApp={handleOpenWithSystemApp}
-                        onCreateDirectory={handleCreateDirectory}
-                        onCreateMarkdownFile={handleCreateMarkdownFile}
-                        onCreateTextFile={handleCreateTextFile}
-                        onDeleteEntry={handleDeleteEntry}
-                        projectSelectedPath={treeSelection}
-                      />
-                    )}
-                    <SourcesTreePanel />
-                  </>
-                )}
-              </section>
-            ) : (
-              <EmptyState
-                title="Workspace unavailable"
-                body="The app resolves the Pivan workspace root automatically from its runtime location. If discovery fails, verify it is running from inside the Pivan workspace checkout."
-              />
-            )
-          ) : sidebarView === "tasks" && hasWorkspace ? (
+                  {isFileSearchVisible && fileSearchQuery.trim() ? (
+                    <FileSearchResults
+                      query={fileSearchQuery}
+                      results={fileSearchResults}
+                      isSearching={isSearchingFiles}
+                      onOpenFile={(path) => void handleOpenProjectFile(path)}
+                      fileContextMenuHandlers={fileContextMenuHandlers!}
+                    />
+                  ) : (
+                    <>
+                      <button
+                        className="tree-button"
+                        aria-expanded={workspaceTreeOpen}
+                        onClick={() => setWorkspaceTreeOpen((open) => !open)}
+                      >
+                        📁 Workspace
+                      </button>
+                      {workspaceTreeOpen && (
+                        <ProjectTreePanel
+                          treeRef={projectTreeRef}
+                          data={projectTreeData}
+                          rootPath={workspaceRoot!}
+                          expandedPaths={expandedPaths}
+                          loadingDirectories={loadingDirectories}
+                          onToggleDirectory={handleToggleProjectDirectory}
+                          onOpenFile={handleOpenProjectFile}
+                          onOpenWithSystemApp={handleOpenWithSystemApp}
+                          onCreateDirectory={handleCreateDirectory}
+                          onCreateMarkdownFile={handleCreateMarkdownFile}
+                          onCreateTextFile={handleCreateTextFile}
+                          onDeleteEntry={handleDeleteEntry}
+                          projectSelectedPath={treeSelection}
+                        />
+                      )}
+                    </>
+                  )}
+                </>
+              ) : (
+                <EmptyState
+                  title="Workspace unavailable"
+                  body="The app resolves the Pivan workspace root automatically from its runtime location. If discovery fails, verify it is running from inside the Pivan workspace checkout."
+                />
+              )}
+            </div>
+            <div
+              id="files-sources-pane"
+              role="tabpanel"
+              aria-labelledby="files-sources-tab"
+              className="files-pane"
+              hidden={filesSubtab !== "sources"}
+              inert={filesSubtab !== "sources"}
+            >
+              <SourcesTreePanel />
+            </div>
+          </section>
+          {sidebarView === "project" ? null : sidebarView === "tasks" && hasWorkspace ? (
             <section className="task-surface">
               <div className="section-title-row">
                 <div className="section-title no-margin">Epics</div>

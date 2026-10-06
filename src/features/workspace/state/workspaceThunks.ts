@@ -13,7 +13,7 @@ import {
   projectSelectedPathSet,
 } from "./workspaceSlice";
 import { userSelectionCleared } from "./selectionSlice";
-import { workspaceErrorSet, sidebarViewChanged } from "../../../store/slices/uiPrefsSlice";
+import { workspaceErrorSet, workspaceBrowserRevealed } from "../../../store/slices/uiPrefsSlice";
 import { formatError } from "../../../lib/format";
 
 let workspaceSummaryRefreshGeneration = 0;
@@ -107,7 +107,7 @@ export const revealFileInProjectBrowser = createAsyncThunk<void, { filePath: str
     const workspace = state.workspace.summary;
     if (!workspace) return;
 
-    dispatch(sidebarViewChanged("project"));
+    dispatch(workspaceBrowserRevealed());
 
     const ancestorPaths = buildAncestorPaths(workspace.root, filePath);
     for (const ancestorPath of ancestorPaths.slice(0, -1)) {
