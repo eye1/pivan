@@ -397,6 +397,23 @@ optional bullet and assertion-ending punctuation). Its list is finite: qualifier
 positive actions, adjacent affirmative violations and structured failures remain authoritative.
 A prohibition supplies no passing validation or smoke evidence.
 
+T1197 adds two complete recorded lists:
+
+- `No manual release/deploy/install/restart, protected push/bypass, secret capture, historical rewrite or runtime redesign.`
+- `No live bulk mutation, session termination, worktree deletion, app restart/install/release, protected direct push or failed-guardrail bypass authorized.`
+
+The complete recorded requirement `Explicit hosted/remote-coverage requirements, failed local checks/smoke, independent guardrails, Stop/Pause, session/consent and protection/human/production gates remain binding.`
+is policy, not an observed failure. Only named action/failure words are masked; the rest of each assertion is retained.
+These finite forms support case, surrounding whitespace, bullets, slash spacing and terminal punctuation, not qualifications or arbitrary policy lists.
+Neighboring affirmative violations, local failures, `runtime error` and independent structured failures remain blocking.
+Standalone `runtime error` is explicit execution-failure evidence, even without a nearby validation/smoke label.
+Shared local-sufficient readiness also rejects performed protected/admin bypasses without requiring a smoke-omission declaration.
+
+The complete affirmative `validation/smoke and release note passed` supplies validation and smoke proof.
+Its finite list owns the internal `and`; negated, conditional, uncertain or qualified forms do not supply proof.
+A separate release-note decision/fragment declaration is still required. Contradictory local failure remains authoritative;
+release-only success or an omitted current smoke assertion cannot manufacture smoke proof.
+
 A truthful `Smoke: skipped — explicit operator override in plan.md` assertion can satisfy
 only the omitted smoke portion of local-sufficient readiness. Authority comes exclusively
 from the same task root's non-symlink canonical `plan.md`, with checklist H1 matching the
