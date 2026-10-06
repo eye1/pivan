@@ -20,7 +20,11 @@ import {
 import { normalizeNewFileName } from "../../parsers/path-helpers";
 import { formatError } from "../../lib/format";
 import { workspaceErrorSet } from "../../store/slices/uiPrefsSlice";
-import { userTabClosed, userTabActivated } from "../../features/editor/state/tabsSlice";
+import {
+  userTabClosed,
+  userTabActivated,
+  worktreeBuffersRetained,
+} from "../../features/editor/state/tabsSlice";
 import { gitDiffPathSelected } from "../../features/git/state/gitSlice";
 import {
   createEntryRequestSet,
@@ -70,17 +74,25 @@ export const worktreeRemoval = createAsyncThunk<
     update("Source identity changed. Close this dialog and refresh Sources.");
     return;
   }
-  if (selectOpenTabs(state).some((tab) => matches(tab.path) && tab.isDirty)) {
-    update("Unsaved editor work: save or close dirty buffers before removing this worktree.");
+  if (
+    operation === "remove" &&
+    (request.error ||
+      request.result?.state !== "eligible" ||
+      !request.confirmedToken ||
+      request.confirmedToken !== request.result.token)
+  )
     return;
-  }
-  if (operation === "remove" && (request.error || request.result?.state !== "eligible")) return;
   dispatch(worktreeRequestUpdated({ id, busy: true, error: null, result: null }));
   try {
     const result =
       operation === "inspect"
         ? await inspectSourceWorktree(workspace, checkout.path)
-        : await removeSourceWorktree(workspace, checkout.path, request.result!.token);
+        : await removeSourceWorktree(
+            workspace,
+            checkout.path,
+            request.result!.token,
+            "discard-worktree",
+          );
     if (!current()) return;
     if (result.workspace !== workspace || result.checkout !== checkout.path)
       throw new Error("Unexpected lifecycle result identity; reconcile before retrying.");
@@ -92,9 +104,8 @@ export const worktreeRemoval = createAsyncThunk<
     if (result.state !== "removed") return;
     dispatch(sourceBrowserSlice.actions.worktreeRemoved(checkout.path));
     const latest = getState();
-    for (const tab of selectOpenTabs(latest)) {
-      if (matches(tab.path) && !tab.isDirty) dispatch(userTabClosed(tab.id));
-    }
+    // Preserve every matching buffer, including saves that settled while Git ran.
+    dispatch(worktreeBuffersRetained(checkout.path));
     // Do not activate another workspace/task/session or an unrelated tab.
     if (latest.git.selectedDiffPath && matches(latest.git.selectedDiffPath))
       dispatch(gitDiffPathSelected(""));
