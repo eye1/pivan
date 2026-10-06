@@ -1,170 +1,84 @@
 use super::{identity::*, metadata::*};
 
 #[test]
-fn historical_display_is_separate_bounded_and_conservative() {
-    for version in [2, 3] {
-        let record = serde_json::json!({
-            "schemaVersion": version, "currentLane": "Done", "substate": "Complete",
-            "scheduler": {"runState": "succeeded", "futureWorkerKey": true},
-            "future": {"retain": [1,2,3]},
-            "repositories": [{"name": "pivan", "baseBranch": "main", "extra": true,
-                "pullRequests": [{"number": 352, "url": "https://github.com/eye1/pivan/pull/352", "state": "MERGED", "extra": true},
-                    {"url": "javascript:alert(1)"}, {"url": 123}, {"number": -1}]}]
-        });
-        let content = record.to_string();
-        let display = parse_historical_kanban(&content, Some("✅ Done"), false).unwrap();
-        assert_eq!(display.schema_version, version);
-        assert_eq!(display.kind, "completed-read-only");
-        assert_eq!(display.repositories[0].pull_requests.len(), 1);
-        assert_eq!(display.repositories[0].pull_requests[0].number, Some(352));
-        assert!(
-            serde_json::from_value::<KanbanMetadata>(serde_json::to_value(&display).unwrap())
-                .is_err()
-        );
-        assert!(!parse_kanban_metadata(&content).warnings.is_empty());
-        assert!(parse_historical_kanban(&content, Some("🟡 In progress"), false).is_none());
-        assert!(parse_historical_kanban(&content, Some("✅ Done"), true).is_none());
-        for (key, bad) in [
-            ("schemaVersion", serde_json::json!(4)),
-            ("currentLane", serde_json::json!("QA")),
-            ("substate", serde_json::json!("Stopped")),
-            ("ownerSession", serde_json::json!("worker")),
-            ("scheduler", serde_json::json!({"runState":"running"})),
-            ("scheduler", serde_json::json!({"runState":"blocked"})),
-            (
-                "scheduler",
-                serde_json::json!({"runState":"succeeded","pauseRequested":true}),
-            ),
-            (
-                "scheduler",
-                serde_json::json!({"runState":"succeeded","stopRequested":"timestamp"}),
-            ),
-            ("scheduler", serde_json::json!([])),
-        ] {
-            let mut changed = record.clone();
-            changed[key] = bad;
-            assert!(
-                parse_historical_kanban(&changed.to_string(), Some("✅ Done"), false).is_none(),
-                "{key}: {changed}"
-            );
-        }
-        let mut minimal = record.clone();
-        minimal.as_object_mut().unwrap().remove("scheduler");
-        minimal.as_object_mut().unwrap().remove("repositories");
-        assert!(
-            parse_historical_kanban(&minimal.to_string(), Some("✅ Done"), false)
-                .unwrap()
-                .repositories
-                .is_empty()
-        );
+fn unsupported_kanban_versions_have_no_executable_or_timing_metadata() {
+    for version in [0, 2, 3, 4] {
+        let mut value = serde_json::to_value(KanbanMetadata {
+            current_lane: Some("Done".into()),
+            substate: Some("Complete".into()),
+            implementation_started_at: Some("2026-09-30T07:41:58Z".into()),
+            ..Default::default()
+        })
+        .unwrap();
+        value["schemaVersion"] = serde_json::json!(version);
+        let parsed = parse_kanban_metadata(&value.to_string());
+        assert!(!parsed.warnings.is_empty());
+        assert!(parsed.implementation_started_at.is_none());
+        assert!(parsed.repositories.is_empty());
+        assert!(latest_kanban_done_transition_at(Some(&parsed)).is_none());
     }
     for content in ["malformed", "null", "{}", r#"{"schemaVersion":"3"}"#] {
-        assert!(parse_historical_kanban(content, Some("✅ Done"), false).is_none());
+        assert!(!parse_kanban_metadata(content).warnings.is_empty());
     }
 }
 
 #[test]
-fn historical_timing_is_a_separate_validated_statistical_fact() {
-    let fixtures = serde_json::json!([
-        {"record":{"schemaVersion":2,"currentLane":"Done","substate":"Complete","scheduler":{"runState":"succeeded"},
-            "implementationStartedAt":"2026-09-30T07:41:58Z","transitions":[{"toLane":"Done","at":"2026-09-30T10:39:38Z"}],"opaque":true},
-         "timing":{"schemaVersion":2,"implementationStartedAt":"2026-09-30T07:41:58Z","completedAt":"2026-09-30T10:39:38+00:00"},"displayAdmitted":true},
-        {"record":{"schemaVersion":3,"currentLane":"Done","substate":"Complete","scheduler":{"runState":"running"},
-            "implementationStartedAt":"2026-10-02T10:32:31Z","transitions":[{"toLane":"Done","at":"2026-10-02T11:51:23Z"}],"journal":{"opaque":true}},
-         "timing":{"schemaVersion":3,"implementationStartedAt":"2026-10-02T10:32:31Z","completedAt":"2026-10-02T11:51:23+00:00"},"displayAdmitted":false}
-    ]);
-    for fixture in fixtures.as_array().unwrap() {
-        let content = fixture["record"].to_string();
-        let timing = parse_historical_execution_timing(&content, Some("✅ Done"), false).unwrap();
-        assert_eq!(serde_json::to_value(&timing).unwrap(), fixture["timing"]);
-        assert!(
-            serde_json::from_value::<KanbanMetadata>(serde_json::to_value(&timing).unwrap())
-                .is_err()
-        );
-        assert!(!parse_kanban_metadata(&content).warnings.is_empty());
+fn migrated_v1_keeps_stored_starts_and_latest_done_instants() {
+    for (start, done, duration) in [
+        ("2026-09-30T07:41:58Z", "2026-09-30T10:39:38Z", 10_660),
+        ("2026-10-02T10:32:31Z", "2026-10-02T11:51:23Z", 4_732),
+    ] {
+        let mut value = serde_json::to_value(KanbanMetadata {
+            schema_version: 1,
+            current_lane: Some("Done".into()),
+            substate: Some("Complete".into()),
+            implementation_started_at: Some(start.into()),
+            ..Default::default()
+        })
+        .unwrap();
+        value["transitions"] = serde_json::json!([
+            {"toLane":"Done", "at":done},
+            {"toLane":"Coding", "at":"2026-10-03T00:00:00Z"}
+        ]);
+        let parsed = parse_kanban_metadata(&value.to_string());
+        assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
+        assert_eq!(parsed.implementation_started_at.as_deref(), Some(start));
+        let completed = latest_kanban_done_transition_at(Some(&parsed)).unwrap();
         assert_eq!(
-            parse_historical_kanban(&content, Some("✅ Done"), false).is_some(),
-            fixture["displayAdmitted"] == true
+            (chrono::DateTime::parse_from_rfc3339(&completed).unwrap()
+                - chrono::DateTime::parse_from_rfc3339(start).unwrap())
+            .num_seconds(),
+            duration
         );
-        assert!(parse_historical_execution_timing(&content, Some("✅ Done"), true).is_none());
-        for status in [
-            None,
-            Some("🟡 In progress"),
-            Some("❌ Cancelled"),
-            Some("✅ Done extra"),
-        ] {
-            assert!(parse_historical_execution_timing(&content, status, false).is_none());
-        }
+        // A discriminator-only rewrite cannot admit opaque legacy authority.
+        value["localValidation"] = serde_json::json!({"observations": []});
+        assert!(!parse_kanban_metadata(&value.to_string())
+            .warnings
+            .is_empty());
     }
-    let record = fixtures[1]["record"].clone();
-    for (field, bad) in [
-        ("schemaVersion", serde_json::json!(1)),
-        ("schemaVersion", serde_json::json!(4)),
-        ("schemaVersion", serde_json::json!("3")),
-        ("ownerSession", serde_json::json!("worker")),
-        ("ownerSession", serde_json::json!(false)),
-        ("currentLane", serde_json::json!("QA")),
-        ("substate", serde_json::json!("Stopped")),
-        ("scheduler", serde_json::json!([])),
-        ("scheduler", serde_json::json!({})),
-        ("scheduler", serde_json::json!({"runState":"failed"})),
-        ("scheduler", serde_json::json!({"runState":"blocked"})),
-        ("scheduler", serde_json::json!({"runState":"paused"})),
-        ("scheduler", serde_json::json!({"runState":"stopped"})),
-        (
-            "scheduler",
-            serde_json::json!({"runState":"running","pauseRequested":true}),
-        ),
-        (
-            "scheduler",
-            serde_json::json!({"runState":"succeeded","stopRequested":"timestamp"}),
-        ),
-    ] {
-        let mut changed = record.clone();
-        changed[field] = bad;
-        assert!(
-            parse_historical_execution_timing(&changed.to_string(), Some("✅ Done"), false)
-                .is_none(),
-            "{field}: {changed}"
-        );
-    }
-    for bad in [
-        serde_json::Value::Null,
-        serde_json::json!(42),
-        serde_json::json!("invalid"),
-        serde_json::json!("2026-10-02"),
-        serde_json::json!("2026-10-02T10:00:00"),
-        serde_json::json!("2026-02-30T10:00:00Z"),
-    ] {
-        let mut changed = record.clone();
-        changed["implementationStartedAt"] = bad;
-        let timing =
-            parse_historical_execution_timing(&changed.to_string(), Some("✅ Done"), false)
-                .unwrap();
-        assert_eq!(timing.implementation_started_at, None);
-        assert!(timing.completed_at.is_some());
-    }
-    for content in ["malformed", "null", "{}"] {
-        assert!(parse_historical_execution_timing(content, Some("✅ Done"), false).is_none());
-    }
-    // RFC3339 offsets/DST are compared as instants; malformed later history is ignored.
-    let mut dst = record;
-    dst["implementationStartedAt"] = serde_json::json!("2026-03-29T01:30:00.123+01:00");
-    dst["transitions"] = serde_json::json!([
+    let mut value = serde_json::to_value(KanbanMetadata {
+        schema_version: 1,
+        current_lane: Some("Done".into()),
+        substate: Some("Complete".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    value["implementationStartedAt"] = serde_json::json!("2026-03-29T01:30:00+01:00");
+    value["transitions"] = serde_json::json!([
         {"toLane":"Done","at":"2026-03-29T03:30:00+02:00"},
-        {"toLane":" Done ","at":"2026-03-29T01:45:00Z"},
-        {"toLane":"Done","at":"2026-03-30"}
+        {"toLane":"Done","at":"2026-03-29T01:45:00Z"}
     ]);
-    let timing =
-        parse_historical_execution_timing(&dst.to_string(), Some("✅ Done"), false).unwrap();
+    let parsed = parse_kanban_metadata(&value.to_string());
+    assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
     assert_eq!(
-        timing.implementation_started_at.as_deref(),
-        Some("2026-03-29T01:30:00.123+01:00")
-    );
-    assert_eq!(
-        timing.completed_at.as_deref(),
+        latest_kanban_done_transition_at(Some(&parsed)).as_deref(),
         Some("2026-03-29T01:45:00+00:00")
     );
+    // The existing strict v1 wire timestamp does not admit fractional seconds.
+    value["implementationStartedAt"] = serde_json::json!("2026-03-29T01:30:00.123+01:00");
+    assert!(!parse_kanban_metadata(&value.to_string())
+        .warnings
+        .is_empty());
 }
 
 #[test]

@@ -1,4 +1,4 @@
-import type { HistoricalExecutionTiming, HistoricalKanban, KanbanMetadata } from "./shared/kanban";
+import type { KanbanMetadata } from "./shared/kanban";
 
 export type SidebarView = "project" | "tasks" | "diff" | "pi-sessions";
 
@@ -65,8 +65,6 @@ export type TaskSummary = {
   planSummaryText?: string | null;
   lock: LockInfo | null;
   kanban?: KanbanMetadata | null;
-  historicalKanban?: HistoricalKanban | null;
-  historicalExecutionTiming?: HistoricalExecutionTiming | null;
 };
 
 type RepoSummary = {

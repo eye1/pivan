@@ -1,0 +1,43 @@
+[
+  {
+    "name": "migrated-succeeded",
+    "implementationStartedAt": "2026-09-30T07:41:58Z",
+    "schedulerRunState": "succeeded",
+    "transitions": [
+      { "toLane": "Done", "at": "2026-09-30T10:39:38Z" },
+      { "toLane": "Done", "at": "2026-09-30T11:00:00+02:00" }
+    ],
+    "completedAt": "2026-09-30T10:39:38+00:00",
+    "durationMs": 10660000
+  },
+  {
+    "name": "migrated-retained-running",
+    "implementationStartedAt": "2026-10-02T10:32:31Z",
+    "schedulerRunState": "running",
+    "transitions": [
+      { "toLane": "Done", "at": "2026-10-02T11:51:23Z" },
+      { "toLane": "Coding", "at": "2026-10-03T00:00:00Z" }
+    ],
+    "completedAt": "2026-10-02T11:51:23+00:00",
+    "durationMs": 4732000
+  },
+  {
+    "name": "migrated-missing-start-no-recovery",
+    "implementationStartedAt": null,
+    "schedulerRunState": null,
+    "transitions": [
+      { "toLane": "Coding", "at": "2026-10-02T10:32:31Z" },
+      { "toLane": "Done", "at": "2026-10-02T11:51:23Z" }
+    ],
+    "completedAt": "2026-10-02T11:51:23+00:00",
+    "durationMs": null
+  },
+  {
+    "name": "migrated-trace-fallback",
+    "implementationStartedAt": "2026-10-05T10:00:00Z",
+    "schedulerRunState": "blocked",
+    "transitions": [],
+    "completedAt": "2026-10-05T12:00:00",
+    "durationMs": 7200000
+  }
+]

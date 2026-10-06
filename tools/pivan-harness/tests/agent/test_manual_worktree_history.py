@@ -9,6 +9,7 @@ from test_task_retention import workspace, git, retention  # noqa: F401
 from test_task_retention_worktrees import resources  # noqa: F401
 from test_manual_worktree_replay import isolate, check, commit, other_task  # noqa: F401
 from test_historical_kanban_integrity import historical
+from test_rh_kanban_json_validate import canonical
 from test_historical_kanban_records import override_record
 import source_worktree_lifecycle as lifecycle
 from task_resource_fence import invalidate
@@ -48,6 +49,16 @@ def archived(resources, version=3):
     return task, data
 
 
+def settled_v1(resources):
+    root, task, _, _, _, metadata = resources
+    data = canonical(currentLane="Done", substate="Complete", repositories=metadata["repositories"],
+                     transitions=[copy.deepcopy(CLOSE)])
+    data["scheduler"]["runState"] = "succeeded"
+    (task / "kanban.json").write_text(json.dumps(data))
+    commit(root)
+    return task, data
+
+
 def preserved(resources, task):
     root, _, scratch, primary, path, _ = resources
     return ((task / "checklist.md").read_bytes(), (task / "kanban.json").read_bytes(),
@@ -55,15 +66,15 @@ def preserved(resources, task):
             git(primary, "ls-remote", "--refs", "origin"))
 
 
-@pytest.mark.parametrize("shape", ["recovery", "schema2", "schema3"])
-def test_reported_history_manual_remove_preserves_bytes_refs_and_automatic_strictness(resources, shape):
-    task, data = recovered(resources) if shape == "recovery" else archived(resources, int(shape[-1]))
+@pytest.mark.parametrize("shape", ["recovery", "supported-v1"])
+def test_supported_history_manual_remove_preserves_bytes_refs(resources, shape):
+    task, data = recovered(resources) if shape == "recovery" else settled_v1(resources)
     before = preserved(resources, task)
-    with pytest.raises(ValueError):
-        retention.read_task(resources[0], task)
-    if shape != "recovery":
+    if shape == "recovery":
         with pytest.raises(ValueError):
-            retention.kanban_validator().validate(data)
+            retention.read_task(resources[0], task)
+    else:
+        retention.kanban_validator().validate(data)
     result = check(resources)
     assert result["state"] == "eligible", result
     assert result["branch"] == "t0001-feature"
@@ -109,11 +120,12 @@ def test_recovery_uncertainty_never_removes(resources, monkeypatch, case):
     assert preserved(resources, task) == before
 
 
-@pytest.mark.parametrize("case", ["unknown", "extra", "journal", "override", "owner", "lock", "stop", "pause", "lane", "active-ci", "dirty", "use"])
+@pytest.mark.parametrize("case", ["unchanged", "schema2", "unknown", "extra", "journal", "override", "owner", "lock", "stop", "pause", "lane", "active-ci", "dirty", "use"])
 def test_archive_is_integrity_not_current_deletion_authority(resources, monkeypatch, case):
     root = resources[0]
     task, data = archived(resources)
-    if case == "unknown": data["schemaVersion"] = 4
+    if case == "schema2": data["schemaVersion"] = 2
+    elif case == "unknown": data["schemaVersion"] = 4
     elif case == "extra": data["unknown"] = True
     elif case == "journal": data["localValidation"]["observations"][0]["requirementId"] = "foreign"
     elif case == "override": data["operatorOverrides"][0]["effects"] = ["bypass-protection"]
@@ -133,10 +145,10 @@ def test_archive_is_integrity_not_current_deletion_authority(resources, monkeypa
     assert preserved(resources, task) == before
 
 
-@pytest.mark.parametrize("shape", ["recovery", "schema3"])
+@pytest.mark.parametrize("shape", ["recovery", "supported-v1"])
 @pytest.mark.parametrize("mutation", ["raw", "owner", "scheduler", "claim", "alias", "head", "receipt"])
 def test_compatible_history_is_rechecked_after_slow_proof(resources, monkeypatch, shape, mutation):
-    task, data = recovered(resources) if shape == "recovery" else archived(resources)
+    task, data = recovered(resources) if shape == "recovery" else settled_v1(resources)
     token = check(resources)["token"]
     assert token
     calls = 0
@@ -176,11 +188,11 @@ def test_compatible_history_is_rechecked_after_slow_proof(resources, monkeypatch
     assert result["state"] != "removed" and resources[4].exists(), result
 
 
-@pytest.mark.parametrize("version", [2, 3])
-def test_supported_archive_null_claims_require_exclusive_receipt(resources, version):
+def test_supported_v1_null_claims_require_exclusive_receipt(resources):
     root, _, _, _, path, _ = resources
     other, data = other_task(resources, [], terminal=True)
-    data = historical(version)
+    data = canonical(currentLane="Done", substate="Complete")
+    data["scheduler"]["runState"] = "succeeded"
     data.update(transitions=[copy.deepcopy(CLOSE)], repositories=[{"name": "demo", "featureBranch": None,
         "baseBranch": None, "deployTarget": None, "pullRequests": []}])
     (other / "kanban.json").write_text(json.dumps(data))
@@ -206,8 +218,8 @@ def test_backdated_recovery_without_committed_terminal_predecessor_refuses(resou
     assert result["state"] == "refused" and resources[4].exists(), result
 
 
-def test_archive_cancelled_confirmation_preserves_every_resource(resources, monkeypatch):
-    task, _ = archived(resources)
+def test_supported_v1_cancelled_confirmation_preserves_every_resource(resources, monkeypatch):
+    task, _ = settled_v1(resources)
     token = check(resources)["token"]
     assert token
     before = preserved(resources, task)

@@ -287,11 +287,7 @@ function parseCompletionDate(value: string | null | undefined): Date | null {
 
 function deriveExecutionTimeDurationMs(task: TaskSummary, completedAt: Date): number | null {
   // Recovery belongs to approved backfill/start writers, never rendering.
-  const start = parseImplementationTimestamp(
-    task.historicalExecutionTiming
-      ? task.historicalExecutionTiming.implementationStartedAt
-      : task.kanban?.implementationStartedAt,
-  );
+  const start = parseImplementationTimestamp(task.kanban?.implementationStartedAt);
   if (start === null) return null;
   const durationMs = completedAt.getTime() - start;
   return Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : null;

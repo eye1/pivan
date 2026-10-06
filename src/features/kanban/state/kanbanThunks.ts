@@ -184,7 +184,6 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
         .flatMap((epic) => epic.tasks)
         .find((task) => task.path === input.task.path);
       if (!task) throw new Error("Task is no longer available to resume.");
-      if (task.historicalKanban) throw new Error("Historical Kanban records are read-only.");
       const assertResumable = () => {
         const state = getState() as RootState;
         if (

@@ -13,37 +13,26 @@ transition helper or the existing fields. Same-run running updates preserve an
 explicit lane; checklist percentage is not phase authority. The checklist verifier
 warns when a Kanban task has no complete lane/state/next-action declaration.
 
-Fresh source tasks use schema1. Schema2/3 records are not executable by this
-restored runtime. T1140 adds a separate `historicalKanban` read-only task-summary
-projection for canonical Done checklists with Done/Complete metadata, no task lock
-or owner, and an absent/null or succeeded scheduler without Stop/Pause requests.
-Completed records show ordinary Done details, original-schema provenance and bounded
-repository/PR fields; only validated HTTPS GitHub pull links are clickable. Missing
-optional display data is omitted and harmless extra fields are ignored in memory.
+Tasks use schema1. T1182 converted the selected workspace's 41 completed schema2/3
+records through a separately reviewed, reversible data PR, then removed T1140/T1176
+historical display and timing projections. Converted records use ordinary task
+metadata for Done details, recorded PRs and stored-start analytics. The mapping
+preserves failed CI and retained running/blocked scheduler facts; it grants no
+Start/Resume, cleanup, ownership, passing-check or release authority.
 
-Running, blocked, paused/stopped, conflicting, malformed and future-version records
-retain the conservative metadata-warning fallback. A Done checklist does not prove
-that a retained running claim is stale. No old receipts/journals are executed or
-used as native ownership, validation, cleanup or release authority. Strict v1
-Start/Resume/serialization codecs remain unchanged; stale historical snapshots are
-also rejected. Native task-file mutations reread persisted newer discriminators
-and refuse writes, creation and removal, including nested journals/receipts.
-Original bytes/unknown fields stay on disk; raw files remain readable, not migrated.
-Source delivery does not install the compatibility update or align live guidance.
-Do not run these source helpers on a live newer-profile task, migrate records,
-replace a live worker, or treat source delivery as runtime/guidance adoption.
+Unsupported versions retain metadata warnings and strict codec refusal. Native
+task-file mutations reread persisted unsupported discriminators and refuse writes,
+creation and removal, including nested journals/receipts; raw files stay readable.
+No startup, scan or render migration exists. Byte-exact backups outside task
+discovery are not executable metadata. Source delivery does not install an update,
+replace a worker or authorize another workspace's migration.
+
 Selected HITL gates, Stop/Pause, ownership, actual PR checks and destructive-action
 safeguards remain independent. Native ownership guards reject competing workers
 and Resume opens the exact saved transcript without a second session switch.
-
-T1176 adds a separate optional `historicalExecutionTiming` summary fact for
-read-only execution-time statistics. Canonical Done/Complete schema2/3 records
-with no physical lock/owner or Stop/Pause can contribute stored timing even with a
-retained running scheduler. This does **not** expand T1140 display admission,
-remove its warnings, enable actions/writes or establish lifecycle authority.
-Latest valid Done transition precedes trace fallback in canonical `completedAt`;
-missing/invalid stored starts remain exclusions, with no scan/render recovery or
-historical writes. See [execution-time evidence](execution-time-evidence.md#read-only-historical-analytics-t1176).
+Latest valid v1 Done transition precedes trace fallback; missing/invalid stored
+starts remain exclusions, without scan/render recovery. See
+[execution-time evidence](execution-time-evidence.md#migrated-records-use-ordinary-v1-timing-t1182).
 
 The provider-free real-app regression is `python3 scripts/smoke_simple_kanban.py
 --scratch <fresh-task-scratch-child> --instance <name> --port <vite-port>

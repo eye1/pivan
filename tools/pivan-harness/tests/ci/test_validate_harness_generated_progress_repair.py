@@ -150,7 +150,6 @@ def write_workspace(ws: Path) -> None:
         "rh-validate-harness.py",
         "rh-checklist.py",
         "rh-kanban-json-validate.py",
-        "historical_kanban.py",
     ]:
         shutil.copy2(HARNESS_ROOT / "runtime" / "agent" / name, ws / "scripts" / "agent" / name)
 
@@ -210,8 +209,8 @@ def prepare_workspace(tmp_path: Path) -> Path:
 
 @pytest.mark.parametrize("noise", [False, True])
 @pytest.mark.parametrize("scoped", [False, True])
-@pytest.mark.parametrize("case", ["valid", "nonterminal", "unknown", "lock", "missing-journal"])
-def test_aggregate_historical_integrity_is_read_only(tmp_path, monkeypatch, noise, scoped, case):
+@pytest.mark.parametrize("case", ["migrated-v1", "legacy", "nonterminal", "unknown", "lock", "missing-journal"])
+def test_aggregate_supported_validation_and_legacy_refusal_are_read_only(tmp_path, monkeypatch, noise, scoped, case):
     # Snapshot the entire fixture without incidental interpreter cache writes,
     # matching local CI even when this module runs directly on a hosted runner.
     monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")
@@ -239,10 +238,11 @@ def test_aggregate_historical_integrity_is_read_only(tmp_path, monkeypatch, nois
         write_kanban(task, lane="Done", run_state="running", substate="Complete")
         path = task / "kanban.json"
         value = json.loads(path.read_text())
-        value["schemaVersion"] = version
-        value["localValidation"] = {"version": version - 1, "legacyFailure": None, "requirements": [], "observations": []}
-        if version == 3:
-            value["phaseDeclaredAt"] = "2026-07-16T13:45:00Z"
+        if case != "migrated-v1":
+            value["schemaVersion"] = version
+            value["localValidation"] = {"version": version - 1, "legacyFailure": None, "requirements": [], "observations": []}
+            if version == 3:
+                value["phaseDeclaredAt"] = "2026-07-16T13:45:00Z"
         if version == 2:
             if case == "nonterminal":
                 (task / "checklist.md").write_text((task / "checklist.md").read_text().replace("✅ Done", "🟡 In progress"))
@@ -258,10 +258,16 @@ def test_aggregate_historical_integrity_is_read_only(tmp_path, monkeypatch, nois
     if noise: args.append("--local-check-noise-policy")
     if scoped: args.extend(["--scope", "E9999-test-epic"])
     result = run(args, cwd=ws)
-    assert (result.returncode == 0) == (case == "valid"), result.stdout + result.stderr
-    if case == "valid":
-        assert "read-only historical integrity" in result.stdout
+    assert (result.returncode == 0) == (case == "migrated-v1"), result.stdout + result.stderr
+    if case == "migrated-v1":
         assert "failures: 0" in result.stdout
+    elif case == "nonterminal":
+        assert "STATUS_MISMATCH" in result.stdout
+    else:
+        assert "failures: 2" in result.stdout
+        assert "valid: 1" in result.stdout
+        assert "top-level schema drift" in result.stdout
+    assert "read-only historical integrity" not in result.stdout
     after = {str(p.relative_to(ws)): p.read_bytes() for p in ws.rglob("*") if p.is_file() and ".git" not in p.parts}
     assert after == before
 
