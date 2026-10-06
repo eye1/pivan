@@ -26,6 +26,9 @@ def main():
                     "unlanded", "reset-failed", "same-path", "retry-staged"):
             other = root / "other"
             git("clone", "--branch", "main", git("remote", "get-url", "origin"), str(other))
+            # This publisher is disposable too; housekeeping cannot outlive cleanup.
+            git("config", "gc.autoDetach", "false", cwd=other)
+            git("config", "maintenance.autoDetach", "false", cwd=other)
             git("config", "user.name", "Other User", cwd=other)
             git("config", "user.email", "other@example.com", cwd=other)
             task = other / "epics/E9999-test-epic/T0001-new-task"

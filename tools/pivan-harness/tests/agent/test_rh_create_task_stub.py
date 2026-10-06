@@ -78,6 +78,10 @@ def init_repo_with_remote(tmp: Path) -> tuple[Path, Path]:
     ws.mkdir()
     write_workspace_skeleton(ws)
     git(ws, "init", "-b", "main")
+    # Commit/fetch housekeeping must finish before trace/temp fixtures are removed.
+    # Keep real maintenance enabled, but never detach it beyond fixture ownership.
+    git(ws, "config", "gc.autoDetach", "false")
+    git(ws, "config", "maintenance.autoDetach", "false")
     git(ws, "config", "user.email", "test@example.com")
     git(ws, "config", "user.name", "Test User")
     git(ws, "add", ".")
@@ -412,6 +416,18 @@ def publication_race_environment(root: Path, ws: Path, mode: str = "tip", *, sou
 
 
 class TestCreateTaskStub(unittest.TestCase):
+    def test_fixture_housekeeping_cannot_outlive_publication_roots(self):
+        with tempfile.TemporaryDirectory(prefix="synchronous publication ") as name:
+            root = Path(name)
+            ws, remote = init_repo_with_remote(root)
+            result = create_stub(ws, env=publication_race_environment(root, ws, "descendant"))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for repository in (ws, root / "other"):
+                for key in ("gc.autoDetach", "maintenance.autoDetach"):
+                    self.assertEqual(git(repository, "config", "--get", key).stdout.strip(), "false")
+            self.assertEqual(git(remote, "config", "--get", "receive.autogc").stdout.strip(), "false")
+        self.assertFalse(root.exists())
+
     def test_prefilter_preserves_real_git_argv_status_and_isolation(self):
         with tempfile.TemporaryDirectory(prefix="race 'prefilter ") as name:
             root = Path(name)
