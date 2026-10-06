@@ -27,6 +27,10 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+_local_spec = importlib.util.spec_from_file_location("local_smoke_evidence", Path(__file__).with_name("local_smoke_evidence.py"))
+local_smoke = importlib.util.module_from_spec(_local_spec)
+_local_spec.loader.exec_module(local_smoke)
+
 TERMINAL_RUN_STATES = {"succeeded", "needs-operator", "failed", "blocked"}
 DONE_SUBSTATES = {"done evidence pending", "complete", "closed", "done"}
 REVIEW_LANES = {"review/pr", "review", "pr"}
@@ -276,7 +280,7 @@ def contains_operator_gate(text: str) -> bool:
 
 
 def contains_local_screenshot_path(text: str) -> bool:
-    return text_has(r"(?:^|[\s`(])(?:[\w./-]*/)?tmp/screenshots?/[^\s`)]+|local-only|local artifact|not committed", text)
+    return text_has(r"(?:^|[\s`(])(?:[\w./-]*/)?tmp/(?:E[0-9]{4}/T[0-9]{4}/)?screenshots?/[^\s`)]+|Local smoke evidence:|local-only|local artifact|not committed", text)
 
 
 def contains_renderable_screenshot_image(text: str) -> bool:
@@ -1217,13 +1221,24 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
             body_has_renderable_screenshot = contains_renderable_screenshot_image(pr.body)
             body_has_concrete_fallback = contains_concrete_screenshot_fallback(pr.body)
             body_has_generic_fallback = contains_generic_screenshot_fallback(pr.body)
+            task_dir = checklist_path.parent
+            task_relative = f"epics/{task_dir.parent.name}/{task_dir.name}"
+            local_records = local_smoke.records(pr.body)
+            body_has_local_evidence = local_smoke.accepted(pr.body, task_relative)
+            body_assertions = "\n".join(line for line in pr.body.splitlines() if not line.startswith(local_smoke.PREFIX))
+            contradictory_analysis = any(isinstance(record, dict) and contains_validation_failure(str(record.get("analysis", ""))) for record in local_records)
+            add_if(contains_validation_failure(body_assertions) or contradictory_analysis, findings, "failed",
+                   f"{label} PR body records validation/smoke failure; local evidence cannot waive it")
+            add_if(local_records and not body_has_local_evidence, findings, "failed",
+                   f"{label} PR body has malformed, foreign-task or unsuccessful local smoke evidence")
             add_if(
                 body_has_local_screenshot
                 and not body_has_renderable_screenshot
+                and not body_has_local_evidence
                 and (body_has_generic_fallback or not body_has_concrete_fallback),
                 findings,
                 "failed",
-                f"{label} PR body records local smoke screenshot evidence without a GitHub-renderable image or concrete helper/technical fallback reason",
+                f"{label} PR body records local smoke screenshot evidence without inspected task-confined local evidence, a legacy renderable image or concrete helper/technical fallback reason",
             )
 
     pr_ref_present = contains_pr_ref(all_text) or bool(pr_states)

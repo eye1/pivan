@@ -19,7 +19,7 @@ Implementation changes cannot use this exception. Worktree/PR/protection/publica
 2. **Confirm CI scope** from [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml). Mirror relevant jobs locally where practical; do not claim full CI parity unless you ran equivalent checks.
 3. **Implement only reviewed repo deliverables** on the task branch. Keep the primary checkout under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan` on `main`.
 4. **Review impact after syncing with current `origin/main`**, then complete sufficient final validation, including `git diff --check` and fragment validation when fragments change. Use the supported change-aware profile or a justified check set under [Validation](#validation); synchronization alone does not require a full rerun.
-5. **Run final smoke evidence before the first planned branch publication.** Visual changes need a targeted screenshot path and pre-PR asset promotion when applicable; docs-only/non-visual changes need `Screenshot: not applicable — <reason>` plus alternate evidence.
+5. **Run final smoke evidence before the first planned branch publication.** Visual changes need an inspected canonical local screenshot and durable textual evidence before the PR; docs-only/non-visual changes need `Screenshot: not applicable — <reason>` plus alternate evidence.
 6. **Commit, push once on the normal successful path, and open/update the PR** with the task backlink, summary, validation, smoke evidence, release-note decision, CI/check state, and remaining gates.
 
 ## Scaffold-owned workspace files
@@ -190,8 +190,8 @@ Target one complete feature-branch CI run plus one complete post-merge `main` CI
 2. Fetch and merge current `origin/main` before publication.
 3. Review complete feature and incoming-main impact; complete sufficient final validation using `npm run ci:local-full` or a justified check set under [adaptive validation](#adaptive-validation-and-parallel-worktrees). Avoid pre-sync final runs and repeating successful validation on unchanged relevant inputs. Refresh affected evidence after content/environment changes; preserve original SHAs and explain retained-input relevance. Failed/interrupted runs use the bounded [diagnosis and recovery policy](#isolated-focused-checks-and-failure-recovery).
 4. Run final applicable smoke against the synchronized branch.
-5. For visual smoke, run `pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE"` before the first branch push and review the generated durable links. PR screenshot assets are retention-limited review evidence; remove tracked `.github/pr-assets` files older than 30 days with `python3 scripts/pr_smoke_assets_retention.py --days 30` (dry-run) and `--execute` only when the task explicitly includes cleanup.
-6. Commit all reviewed source, docs, release-note, and smoke-asset deliverables locally.
+5. For visual smoke, inspect canonical task-scratch screenshots and run the local evidence helper below before publication. Copy its textual evidence into task/PR records; explain local expiration and no remote image visibility. Never commit/upload new screenshots. Historical asset cleanup remains explicit scoped work only.
+6. Commit all reviewed source, docs and release-note deliverables locally.
 7. Confirm no reviewed deliverable remains uncommitted, push the feature branch once, and then open/update the PR.
 8. Treat sufficient local validation/build plus required smoke/release-note evidence as the default LLM gate. Hosted coverage relied upon instead of required local checks must pass; incidental hosted hygiene need not gate. Let hosted feature CI run as task-linked asynchronous hygiene unless a structured task/epic policy explicitly opts into hosted-CI gating; if an ordinary protected merge is temporarily refused for pending required checks, transition to runner-owned merge pending instead of waiting in Pi.
 
@@ -222,10 +222,10 @@ Do not launch `src-tauri/target/debug/Pivan` directly; without Vite the webview 
 
 ### Visual changes
 
-Use the current repo-local dev/prod flow; exercise changed behavior and adjacent surfaces. Save a task-ID/timestamp app-window screenshot under `tmp/screenshots/`, inspect it, and record its exact path and visual analysis in task state. For automatic captures, run:
+Use the current repo-local dev/prod flow; exercise changed behavior and adjacent surfaces. Capture unique completed images under canonical task scratch `screenshots/`, inspect them and record visible state plus pass/fail rationale in task state. The capture helper with no output argument derives full task/workspace context, not source CWD. After inspection, run:
 
 ```bash
-pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE" --task T0123 --label "Scenario label" --screenshot "$SCREENSHOT"
+pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE" --task T0123 --task-path "$PIVAN_TASK_PATH" --label "Scenario label" --screenshot "$SCREENSHOT" --analysis "Actual visible state and pass/fail rationale"
 ```
 
 The source-worktree option must identify the explicit absolute Git root; for a
@@ -235,7 +235,7 @@ should be absolute (relative paths resolve in that source worktree). Use
 for task phase/lane updates; it does not finalize or launch a task. Both helpers
 require a compatible app/runtime upgrade; see [CLI commands](pivan-harness-cli.md#gui-prompt-helper-commands).
 
-Commit the generated `.github/pr-assets/<task-id>/` files and include the printed durable GitHub links in the PR body/comment. These tracked assets are retained for current review rather than permanent archival; `scripts/pr_smoke_assets_retention.py` lists/removes tracked assets older than 30 days by each file's last Git commit date.
+The historical helper name now retains local images only and prints `Local smoke evidence: {...}` records. Copy those records verbatim into durable task/PR text: task identity, scenario, source revision, screenshot reference, capture success, actual visual inspection, timestamp/hash/size. Explain that images expire with existing scratch cleanup and are not remotely viewable; no screenshot commits/uploads or fake durable links. Historical assets remain untouched. See [helper contract](pivan-harness-cli.md#gui-prompt-helper-commands).
 
 ### Non-visual or docs-only changes
 
@@ -276,7 +276,7 @@ The PR body should include:
 - Pivan task backlink section;
 - changed-file summary and intent;
 - validation commands/results;
-- smoke evidence and screenshot/asset links or not-applicable rationale;
+- smoke evidence with inspected local records and explicit temporary/not-remotely-viewable explanation, or justified not-applicable rationale;
 - release-note fragment or not-required rationale;
 - CI/check state and unresolved gates.
 

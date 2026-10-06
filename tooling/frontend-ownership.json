@@ -173,6 +173,7 @@
         "src/features/cockpit/domain/taskCockpitShell.ts",
         "src/features/cockpit/hooks/useCockpitAiMessageBrowser.ts",
         "src/features/cockpit/hooks/useCockpitAutoSelect.ts",
+        "src/features/cockpit/hooks/useSmokeScreenshots.ts",
         "src/features/cockpit/hooks/useCockpitCommands.ts",
         "src/features/cockpit/hooks/useCockpitOptimizationToolbarAction.ts",
         "src/features/cockpit/model/cockpitOptimizationSessionPrompt.ts",
@@ -188,6 +189,7 @@
         "src/features/cockpit/ui/TaskCockpitGitDiffPreviewPane.tsx",
         "src/features/cockpit/ui/TaskCockpitGitStateTab.tsx",
         "src/features/cockpit/ui/TaskCockpitPane.tsx",
+        "src/features/cockpit/ui/SmokeScreenshots.tsx",
         "src/features/cockpit/ui/TaskCockpitShell.tsx",
         "src/styles/50-task-cockpit.css"
       ]

@@ -101,16 +101,13 @@ If `gh pr merge --delete-branch` was already run and returned the worktree colli
 
 ## Automatic visual smoke screenshot evidence
 
-When an automatic visual smoke run captures screenshots, make the PR carry that evidence before terminalization. `gh pr edit --body-file` and `gh pr comment --body-file` accept Markdown bodies, but GitHub CLI/REST PR body/comment APIs do not expose the web UI's binary user-attachment upload. Prefer a URL-addressable image and Markdown image link.
+Automatic screenshots belong in canonical task scratch `screenshots/`, never tracked Git assets or remote uploads. Inspect the actual image and record visible state, changed/adjacent behavior and pass/fail rationale.
 
-Recommended automated path:
+Run `pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE" --task <TNNNN> --task-path "$PIVAN_TASK_PATH" --label "<scenario>" --screenshot <absolute-local-path> --analysis "<actual visual inspection result>"`. The compatibility command name now produces local evidence only. Select a concrete indexed source worktree for multi-repo tasks.
 
-1. Copy reviewed smoke screenshots into the feature branch, for example `.github/pr-assets/<task-id>/smoke-<name>.png`. For Pivan tasks, use `scripts/pr_smoke_assets.sh --task <TNNNN> --label "<scenario>" --screenshot <path>` from the source worktree when available.
-2. Commit those assets with the source changes when the screenshots are intended review evidence.
-3. After pushing, add a PR body/comment section with raw GitHub image URLs, for example `![Smoke screenshot](https://raw.githubusercontent.com/<owner>/<repo>/<head-sha-or-branch>/.github/pr-assets/<task-id>/smoke.png)`.
-4. If screenshots cannot be uploaded, committed, or URL-addressed, the PR body/comment must state the explicit skip/fallback reason plus local artifact paths and alternate smoke evidence. Generic "local-only" or "no upload target" text is not enough when a source branch exists and the helper can run.
+Copy its `Local smoke evidence: {...}` records into task/PR text: full task identity, scenario, tested revision, local image reference, capture success, inspection result, timestamp and content hash. Explain that images are temporary, expire with existing scratch cleanup and are not remotely viewable. Durable text survives expiration; a path alone is insufficient evidence. Failed/missing smoke remains a delivery gate. Capture failure needs helper diagnostics and an explicitly accepted fallback/blocker, not a generic local-only claim.
 
-Use comments for additive evidence and `gh pr edit --body-file` when updating a task-owned PR template. Do not rely on local-only task paths as the sole reviewer evidence when a URL-addressable image can be produced.
+Historical GitHub asset links stay readable; do not delete/backfill old assets or rewrite old task packets. Use `gh pr edit --body-file` or `gh pr comment --body-file` for textual evidence.
 
 ## Polling CI runs
 

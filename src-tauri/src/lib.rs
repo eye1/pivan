@@ -147,6 +147,8 @@ pub fn run() {
             pi_auth_ops::pi_auth_respond_prompt,
             pi_auth_ops::pi_auth_cancel_operation,
             pi_auth_ops::pi_auth_logout,
+            transport::list_task_screenshots,
+            transport::read_task_screenshot,
             transport::read_workspace_directory,
             transport::source_browser,
             transport::source_worktree,

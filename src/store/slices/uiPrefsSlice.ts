@@ -20,6 +20,7 @@ export type CockpitRailPanel =
   | "checklist"
   | "trace"
   | "friction"
+  | "smoke-screenshots"
   | "plan"
   | "tech-spec"
   | "diff"

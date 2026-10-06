@@ -72,7 +72,8 @@ Use the explicit disposable launcher when smoke must never select the operator w
 scripts/prepare_dev_checkout.sh
 SCRATCH=$(pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create)
 # Create your compatible disposable fixture at "$SCRATCH/fixture" first.
-# Required markers: README.md, AGENTS.md, epics/. Custom .agents/skills/ is optional.
+# Required markers: README.md, AGENTS.md, epics/, .agents/skills/.
+# The skills directory may be empty; custom skill files are optional.
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
   --scratch "$SCRATCH" --workspace "$SCRATCH/fixture" --instance t0123smoke \
   --port 15123 --hmr-port 15124 --bridge-port 18123 --timeout 180
@@ -124,8 +125,14 @@ retains evidence and reports incomplete cleanup/remaining PIDs rather than using
 broad kill or force-deleting directories. If the supervisor is externally killed,
 inspect the receipt and process ownership manually; a stale receipt is not safe
 kill authority. Do not start Pi/provider workers in this launch-isolation smoke.
+When testing default canonical captures against a fixture task, remove inherited
+`BASH_ENV`/`ENV` from the capture client before overriding `PIVAN_TASK_PATH` and
+`PIVAN_WORKSPACE_ROOT`; otherwise the normal session bootstrap can re-export the
+live session's task context. Verify the returned capture parent is the fixture's
+canonical screenshot folder before claiming live arrival.
 DOM capture proves the targeted fixture UI, not native keyboard/Accessibility/TCC
-certification. Inspect captured PNGs and promote them with `pr_smoke_assets.sh`.
+certification. Inspect captured PNGs and retain local textual evidence with the
+compatibility `pr_smoke_assets.sh` helper; never promote new images into Git.
 
 ### Production build
 
@@ -203,11 +210,11 @@ If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrap
 Use Pivan's in-app self-snapshot bridge for normal task screenshots. It renders the app DOM to a PNG from inside the frontend and asks the Rust backend to write the file, avoiding macOS Screen Recording/TCC, window IDs, and desktop visibility issues.
 
 ```bash
-SCREENSHOT="tmp/screenshots/T0123-window-smoke-$(date +%Y%m%d-%H%M%S).png"
-PIVAN_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh "$SCREENSHOT"
+# PIVAN_TASK_PATH and PIVAN_WORKSPACE_ROOT must identify the captured task.
+SCREENSHOT=$(PIVAN_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh)
 ```
 
-The helper captures the Pivan app instance that owns the selected bridge port. The optional second argument is retained only for backwards compatibility and is ignored; pass a CSS selector as the third argument to capture a specific DOM subtree.
+Without an output argument, the helper creates a unique timestamp/UUID PNG under canonical task scratch `screenshots/`; full task/workspace context is required. Explicit output paths remain supported for generic captures. Native capture publishes a validated hidden temporary with atomic rename so partial files do not appear in the viewer. The helper captures the Pivan app instance that owns the selected bridge port. The optional second argument is retained only for backwards compatibility and is ignored; pass a CSS selector as the third argument to capture a specific DOM subtree.
 
 `capture_app_window.sh`:
 
@@ -223,10 +230,10 @@ If `capture-self` fails, record the helper output. Screen Recording/TCC settings
 
 Every E0007 task needs a final smoke phase before close.
 
-- **Visual UI behavior:** launch the app, exercise the changed behavior end to end and adjacent surfaces likely to regress, save a targeted screenshot under `tmp/screenshots/`, and record the exact path.
+- **Visual UI behavior:** launch the app, exercise the changed behavior end to end and adjacent surfaces likely to regress, save a unique completed screenshot under canonical task scratch `screenshots/`, inspect it and record exact local reference plus visible state and pass/fail rationale.
 - **Non-visual or docs-only behavior:** screenshots can be omitted only when they would not prove the change better than textual evidence. Record `Screenshot: not applicable — <reason>` and alternate evidence such as link checks, grep output, rendered-doc inspection, bridge assertions, DOM snapshots, memory output, or command logs.
 - **Capture failures:** repeated screenshot failure is not completion evidence by itself. Record a valid PNG path or an explicit operator-accepted blocker/fallback with `capture_app_window.sh` and `prod_app_identity.sh` diagnostics.
-- **PR assets:** when automatic visual smoke captured screenshots and a source branch exists, run `scripts/pr_smoke_assets.sh --task <TNNNN> --label "<scenario>" --screenshot <path>`, commit the generated `.github/pr-assets/<task-id>/` files, and include the durable GitHub file links in the PR body/comment. Treat those committed files as 30-day retention-limited review evidence, not permanent archives; `python3 scripts/pr_smoke_assets_retention.py --days 30` dry-runs cleanup by Git last-commit date, and `--execute` performs the tracked-file deletion only for scoped retention tasks.
+- **Local PR evidence:** after inspecting automatic captures, run `scripts/pr_smoke_assets.sh --task <TNNNN> --task-path "$PIVAN_TASK_PATH" --label "<scenario>" --screenshot <absolute-path> --analysis "<actual visual inspection result>"`. Copy printed `Local smoke evidence: {...}` records into durable task/PR text. Images are local-only, temporary, not remotely viewable and expire with unchanged scratch retention; never commit/upload new screenshots. Records preserve scenario, source, task-confined reference, capture/inspection outcomes, analysis and inspection timestamp/hash after expiration. Historical GitHub assets remain unchanged; failure/fallback and unrelated delivery gates still bind.
 
 ## Smoke helpers
 

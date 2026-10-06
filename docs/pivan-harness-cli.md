@@ -231,18 +231,26 @@ metadata and independent gates/stop controls are preserved; newer schemas and
 malformed input refuse without mutation. `done` means Review/PR + Done evidence
 pending, not lifecycle finalization, chain approval or session launch.
 
-`pivan-harness pr-smoke-assets --source-worktree "/absolute/source worktree" --task T0123 --label "Scenario" --screenshot "/absolute/screenshot.png"`
-runs the packaged asset implementation in the explicitly selected Git root, never
-the ordinary control-workspace cwd. The leading `--source-worktree` option is
-required; missing/nonexistent/relative/nested paths and the control workspace are
-rejected. For multiple repositories select a concrete indexed source-worktree
-variable, not an unset or ambiguous default. Relative screenshot paths resolve
-against that source worktree; absolute paths are preferred in prompts. `--repo`
-still means the GitHub `owner/repo`, not a filesystem path. Existing labels, image
-formats, `--head`, `--durable-ref`, `--dry-run`, output and child failure status are
-preserved. Commit the resulting `.github/pr-assets/<TNNNN>/` files for review.
-Authenticated durable post-merge links and source-branch previews remain distinct;
-no public/raw image URL is required. Both commands expose `--help`.
+`pivan-harness pr-smoke-assets --source-worktree "/absolute/source worktree" --task T0123 --task-path "$PIVAN_TASK_PATH" --label "Scenario" --screenshot "$PIVAN_TASK_SCRATCH/screenshots/proof.png" --analysis "Actual inspected UI state and pass/fail rationale"`
+retains inspected **local-only** evidence. The historical command name remains,
+but it never stages, commits or uploads screenshots. Explicit absolute source Git
+root and full canonical task/workspace identity are required; task-ID lookup is
+forbidden. Relative inputs resolve in the source worktree. Inputs must be regular,
+non-symlink PNG/JPEG/WebP/GIF files (16 MiB maximum) inside that worktree or task
+scratch. Noncanonical inputs are copied atomically to unique canonical task scratch
+`screenshots/` filenames; canonical images are reused without overwriting.
+
+Inspect the image before supplying `--analysis`. Copy the printed `Local smoke
+evidence: {...}` records verbatim into durable task/PR text. Records contain full
+workspace-relative task identity, scenario, source revision/dirty fact, local image
+reference, capture/inspection outcomes, visual analysis, inspection timestamp,
+size/hash and temporary-storage declaration. Images are not remotely viewable and
+expire under existing scratch retention; valid recorded inspection evidence does
+not fail retrospectively after expiration. Malformed/foreign/failed evidence and
+contradictory smoke failures still fail terminal verification. Legacy remote assets
+remain readable and untouched. Deprecated `--repo`, `--head`, `--durable-ref` are
+accepted with diagnostics but generate no Git links. `--dry-run` validates inputs
+without writing or emitting success evidence. Both commands expose `--help`.
 
 The package includes both implementations and required imports; neither command
 needs a Pivan source clone. The old source scripts remain compatibility entry

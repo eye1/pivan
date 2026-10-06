@@ -76,6 +76,30 @@ presentation builder supplies full/compact size and duration rows; correlation o
 metric-specific name precedence, thresholds, measurements, compact identities and
 bounded preview/detail policies remain independent and unchanged.
 
+## Local smoke screenshot projection (T1180)
+
+Smoke Screenshots is always available after Friction, including for empty tasks.
+It projects the Cockpit task identity, not Sidebar selection. A context-keyed,
+single-surface hook owns transient list/selection/selected bytes; no persisted
+image cache or Session lifecycle change. A serialized 2-second refresh runs only
+while mounted and document-visible. Filename identity stays selected on arrival;
+mtime/name order, Previous/Next boundaries, unavailable/deleted/error/empty states
+are explicit. Reopening reads fresh facts. Late context/read completions cannot
+publish into a different task, and unchanged versions reuse decoded evidence.
+
+Typed `list_task_screenshots` / `read_task_screenshot` transport runs blocking native
+work off the UI thread. Each request checks the selected workspace and canonical
+`epics/Edddd-slug/Tdddd-slug` identity, validates a regular task checklist and opens
+scratch components/files descriptor-relative with no-follow flags. Only the task's
+`tmp/Edddd/Tdddd/screenshots/` directory is enumerated, never source aliases.
+Missing folder is empty; permission/symlink/invalid roots are errors. Limits fail
+visibly: 512 directory entries, 16 MiB selected bytes, 8192 pixels per dimension,
+40 million pixels and 160 MB native decode allocation. PNG/JPEG/WebP/GIF only;
+hidden temporary files are excluded. Size/inode/nanosecond-mtime versions reject
+changed/replaced/deleted reads; native decoding rejects partial/corrupt payloads.
+Captures publish atomically. Existing cleanup is unchanged and may remove evidence;
+the viewer does not pin, recreate, export or delete screenshots.
+
 ## Protected evidence boundaries
 
 - Baseline on `20da3996`: seven required suites, 149 tests, passed before edits.

@@ -529,6 +529,7 @@
         "src/epic_task_template_ops.rs",
         "src/prompt_template_ops.rs",
         "src/workspace_ops/adapters.rs",
+        "src/workspace_ops/screenshots.rs",
         "src/workspace_ops.rs",
         "src/workspace_scan.rs",
         "src/workspace_selection_diagnostics.rs",
@@ -1343,6 +1344,12 @@
       "src/workspace_ops.rs": {
         "owner": "outer:workspace",
         "reason": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
+      }
+    },
+    "src/workspace_ops/screenshots.rs": {
+      "crates/pivan-domain/src/workspace/files.rs": {
+        "owner": "domain:workspace",
+        "reason": "Consume task screenshot identity, raster limits and wire values; descriptor-relative filesystem effects remain outer."
       }
     },
     "src/prompt_template_ops.rs": {

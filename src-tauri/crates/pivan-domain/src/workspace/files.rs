@@ -18,6 +18,67 @@ pub struct FileSearchResult {
     pub relative_path: String,
 }
 
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskScreenshot {
+    pub name: String,
+    pub version: String,
+    pub modified_ms: u64,
+    pub size: u64,
+}
+
+pub const MAX_SCREENSHOT_BYTES: u64 = 16 * 1024 * 1024;
+pub const MAX_SCREENSHOT_ENTRIES: usize = 512;
+
+/// Exact canonical task identity, never a task-ID-only search or source alias.
+pub fn screenshot_task_parts(root: &Path, task: &Path) -> Result<(String, String), String> {
+    let relative = task
+        .strip_prefix(root)
+        .map_err(|_| "Task is outside selected workspace")?;
+    let parts: Vec<_> = relative.components().collect();
+    if parts.len() != 3
+        || parts
+            .iter()
+            .any(|part| !matches!(part, std::path::Component::Normal(_)))
+    {
+        return Err("Expected canonical epics/Edddd-slug/Tdddd-slug task".into());
+    }
+    let names: Vec<_> = parts
+        .iter()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect();
+    fn identity(name: &str, prefix: char) -> bool {
+        let bytes = name.as_bytes();
+        bytes.len() > 6
+            && bytes[0] == prefix as u8
+            && bytes[1..5].iter().all(u8::is_ascii_digit)
+            && bytes[5] == b'-'
+            && (prefix != 'T' || &name[1..5] != "0000")
+    }
+    if names[0] != "epics" || !identity(&names[1], 'E') || !identity(&names[2], 'T') {
+        return Err("Expected canonical epics/Edddd-slug/Tdddd-slug task".into());
+    }
+    Ok((names[1].to_string(), names[2].to_string()))
+}
+
+pub fn screenshot_mime(name: &str) -> Option<&'static str> {
+    if name.starts_with('.') || name.contains(['/', '\\']) || name == ".." {
+        return None;
+    }
+    match Path::new(name)
+        .extension()?
+        .to_str()?
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        "gif" => Some("image/gif"),
+        _ => None,
+    }
+}
+
 pub const MAX_FILE_SIZE: u64 = 50 * 1024 * 1024; // 50 MB — guard against oversized editor writes
 
 pub const MAX_PREVIEW_FILE_SIZE: u64 = 2 * 1024 * 1024; // 2 MiB — guard internal preview reads over IPC

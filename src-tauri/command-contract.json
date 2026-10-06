@@ -29,6 +29,8 @@
   "pi_auth_respond_prompt": ["registry", "operation_id", "prompt_id", "value"],
   "pi_auth_cancel_operation": ["app", "registry", "operation_id"],
   "pi_auth_logout": ["app", "provider_id"],
+  "list_task_screenshots": ["workspace_root", "task_path"],
+  "read_task_screenshot": ["workspace_root", "task_path", "name", "version"],
   "read_workspace_directory": ["path"],
   "source_browser": ["request"],
   "source_worktree": ["request"],

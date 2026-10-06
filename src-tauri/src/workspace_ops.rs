@@ -1,4 +1,5 @@
 mod adapters;
+mod screenshots;
 use adapters::NativeWorkspace;
 use pivan_application::workspace::{files, lifecycle};
 #[cfg(test)]
@@ -165,6 +166,28 @@ pub(crate) fn clone_workspace(
         &target_path,
         remote.unwrap_or_else(|| DEFAULT_WORKSPACE_REMOTE.to_string()),
         confirmed,
+    )
+}
+
+pub(crate) fn list_task_screenshots(
+    workspace_root: String,
+    task_path: String,
+) -> Result<Vec<pivan_domain::workspace::files::TaskScreenshot>, String> {
+    screenshots::list(&current_workspace_root()?, &workspace_root, &task_path)
+}
+
+pub(crate) fn read_task_screenshot(
+    workspace_root: String,
+    task_path: String,
+    name: String,
+    version: String,
+) -> Result<String, String> {
+    screenshots::read(
+        &current_workspace_root()?,
+        &workspace_root,
+        &task_path,
+        &name,
+        &version,
     )
 }
 

@@ -6,7 +6,7 @@
 set -eu
 
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
-OUT=${1:-/tmp/pivan-window.png}
+OUT=${1:-}
 _SELECTOR_COMPAT=${2:-Pivan}
 SELECTOR=${3:-}
 PORT=${PIVAN_CAPTURE_BRIDGE_PORT:-${PIVAN_PROD_BRIDGE_PORT:-${PIVAN_SMOKE_BRIDGE_PORT:-17654}}}
@@ -16,6 +16,23 @@ HEALTH_URL="http://127.0.0.1:${PORT}/health"
 cd "$ROOT_DIR"
 . "$ROOT_DIR/scripts/python_runtime.sh"
 pivan_select_python || exit $?
+
+# Normal task capture is canonical, unique and independent of source CWD.
+if [ -z "$OUT" ]; then
+  OUT=$("$PYTHON" - "$ROOT_DIR" <<'PY'
+import os, sys, uuid
+from datetime import datetime, timezone
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]) / "tools/pivan-harness/runtime/agent"))
+from task_scratch import task_scratch_path, no_symlink_components
+scratch = task_scratch_path(os.environ["PIVAN_TASK_PATH"], os.environ["PIVAN_WORKSPACE_ROOT"], create=True)
+folder = scratch / "screenshots"
+no_symlink_components(folder, scratch)
+folder.mkdir(exist_ok=True)
+print(folder / (datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ") + "-" + uuid.uuid4().hex + ".png"))
+PY
+  )
+fi
 
 health_payload=$(curl -fsS "$HEALTH_URL" 2>/dev/null || true)
 if [ -z "$health_payload" ]; then

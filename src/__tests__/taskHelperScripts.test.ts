@@ -86,14 +86,33 @@ function worktreeCleanupFixture(prefix: string) {
 
 describe("Pivan task helper scripts", () => {
   it.each(["T001", "T0000", "T10000", "t0001", "T０００１", "T0001\n"])(
-    "rejects noncanonical PR asset task ID %s before staging assets",
+    "rejects noncanonical local evidence task ID %s before writing images",
     (id) => {
-      const result = spawnSync("/bin/bash", [smokeAssetsScript, "--task", id], {
-        cwd: repoRoot,
-        encoding: "utf8",
-      });
+      const workspace = tempHarness("pivan-local-smoke-id-");
+      const task = resolve(workspace, "epics/E9999-fixture/T0999-fixture");
+      mkdirSync(task, { recursive: true });
+      writeFileSync(resolve(task, "checklist.md"), "task");
+      const result = spawnSync(
+        "/bin/bash",
+        [
+          smokeAssetsScript,
+          "--task",
+          id,
+          "--label",
+          "Fixture",
+          "--analysis",
+          "Inspected fixture",
+          "--screenshot",
+          "missing.png",
+        ],
+        {
+          cwd: repoRoot,
+          encoding: "utf8",
+          env: { ...process.env, PIVAN_WORKSPACE_ROOT: workspace, PIVAN_TASK_PATH: task },
+        },
+      );
       expect(result.status).toBe(1);
-      expect(result.stderr).toContain("--task");
+      expect(result.stderr).toContain("task ID/context mismatch");
     },
   );
   it("dry-runs an absolute app-support worktree outside the primary source repo", () => {
@@ -518,41 +537,44 @@ describe("Pivan task helper scripts", () => {
     expect(invalid.stderr).toContain("--days must be greater than zero");
   });
 
-  it("copies smoke screenshots into deterministic PR assets and prints durable Markdown", () => {
+  it("retains inspected screenshots locally without Git asset publication", () => {
     const repoPath = tempHarness("pivan-smoke-assets-");
-    const screenshotDir = resolve(repoPath, "tmp/screenshots");
-    mkdirSync(screenshotDir, { recursive: true });
-    const screenshotPath = resolve(screenshotDir, "General Icon Smoke.PNG");
-    writeFileSync(screenshotPath, "fake png for helper contract\n");
-
+    initGitRepo(repoPath);
+    const workspace = tempHarness("pivan-smoke-workspace-");
+    const task = resolve(workspace, "epics/E9999-fixture/T0256-fixture");
+    mkdirSync(task, { recursive: true });
+    writeFileSync(resolve(task, "checklist.md"), "task");
+    const screenshotPath = resolve(repoPath, "General Icon Smoke.PNG");
+    writeFileSync(screenshotPath, Buffer.from("89504e470d0a1a0a00", "hex"));
     const result = spawnSync(
-      "bash",
+      "/bin/bash",
       [
         smokeAssetsScript,
         "--task",
         "T0256",
-        "--repo",
-        "eye1/pivan",
-        "--head",
-        "e0007-t0256-cockpit-general-tab-icon-polish",
         "--label",
         "General icon smoke",
         "--screenshot",
-        screenshotPath,
+        "General Icon Smoke.PNG",
+        "--analysis",
+        "Inspected fixture UI with navigation controls.",
       ],
-      { cwd: repoPath, encoding: "utf8" },
+      {
+        cwd: repoPath,
+        encoding: "utf8",
+        env: { ...process.env, PIVAN_WORKSPACE_ROOT: workspace, PIVAN_TASK_PATH: task },
+      },
     );
-
-    expect(result.status).toBe(0);
-    const assetPath = resolve(repoPath, ".github/pr-assets/T0256/01-general-icon-smoke.png");
-    expect(existsSync(assetPath)).toBe(true);
-    expect(result.stdout).toContain(".github/pr-assets/T0256/01-general-icon-smoke.png");
-    expect(result.stdout).toContain(
-      "Durable Markdown: [General icon smoke](https://github.com/eye1/pivan/blob/main/.github/pr-assets/T0256/01-general-icon-smoke.png)",
-    );
-    expect(result.stdout).toContain(
-      "Source-branch preview: [General icon smoke preview](https://github.com/eye1/pivan/blob/e0007-t0256-cockpit-general-tab-icon-polish/.github/pr-assets/T0256/01-general-icon-smoke.png)",
-    );
-    expect(result.stdout).not.toContain("raw.githubusercontent.com");
+    expect(result.status, result.stderr).toBe(0);
+    const line = result.stdout
+      .split("\n")
+      .find((value) => value.startsWith("Local smoke evidence: "));
+    expect(line).toBeTruthy();
+    const record = JSON.parse(line!.slice("Local smoke evidence: ".length));
+    expect(record.screenshot).toMatch(/^tmp\/E9999\/T0256\/screenshots\/.*\.png$/);
+    expect(existsSync(resolve(workspace, record.screenshot))).toBe(true);
+    expect(record.analysis).toContain("navigation controls");
+    expect(result.stdout).toContain("not remotely viewable");
+    expect(existsSync(resolve(repoPath, ".github/pr-assets"))).toBe(false);
   });
 });
