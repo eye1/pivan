@@ -258,12 +258,12 @@ it("forwards session-owned response measurements through the connected General w
       }),
     ),
   );
-  fireEvent.click(screen.getByRole("button", { name: "General" }));
+  fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
   const status = screen.getByLabelText("Live AI session status");
   expect(status.textContent).toContain("Last 20 tok/s");
   expect(status.textContent).toContain("Tools running");
   fireEvent.click(screen.getByRole("button", { name: /^Session/ }));
-  fireEvent.click(screen.getByRole("button", { name: "General" }));
+  fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
   expect(screen.getByLabelText("Live AI session status").textContent).toContain("Last 20 tok/s");
 });
 

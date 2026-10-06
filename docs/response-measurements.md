@@ -1,6 +1,7 @@
 # Shared response delivery indicators (T1203)
 
-Both Session's CLI status bar and Cockpit General render `SessionIndicatorSet`.
+Both Session's CLI status bar and Cockpit Indicators (formerly General) render
+`SessionIndicatorSet`. The `general` tab identity and wrapper names are unchanged.
 The wrappers forward `selectPiResponseMeasurementForSession` by RPC session ID;
 Cockpit never ingests or owns measurements. Existing model/settings interactions,
 context/turns/cost and session Elapsed remain separate.
