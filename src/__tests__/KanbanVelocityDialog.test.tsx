@@ -163,6 +163,62 @@ describe("KanbanVelocityDialog", () => {
     ).toBeTruthy();
   });
 
+  it.each([4, 5])(
+    "renders mixed schema timing at the %s-sample boundary across Daily/Weekly/navigation",
+    (count) => {
+      const workspace = makeWorkspaceSummary({
+        epics: [
+          makeEpicSummary({
+            tasks: [
+              ...Array.from({ length: count }, (_, index) =>
+                makeTaskSummary({
+                  statusText: "✅ Done",
+                  completedAt: "2026-07-21T10:00:00Z",
+                  kanban:
+                    index === 0
+                      ? makeMetadata({ implementationStartedAt: "2026-07-21T09:00:00Z" })
+                      : null,
+                  historicalExecutionTiming:
+                    index === 0
+                      ? null
+                      : {
+                          schemaVersion: index % 2 === 0 ? 2 : 3,
+                          implementationStartedAt: "2026-07-21T09:00:00Z",
+                          completedAt: "2026-07-21T10:00:00Z",
+                        },
+                }),
+              ),
+              makeTaskSummary({
+                statusText: "✅ Done",
+                completedAt: "2026-07-21T10:00:00Z",
+                kanban: null,
+                historicalExecutionTiming: {
+                  schemaVersion: 3,
+                  implementationStartedAt: null,
+                  completedAt: "2026-07-21T10:00:00Z",
+                },
+              }),
+            ],
+          }),
+        ],
+      });
+      const before = JSON.stringify(workspace);
+      render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
+      const bucket =
+        count === 5
+          ? /median execution time 60 min \(5 tickets, 1 ticket excluded\)/
+          : /fewer than 5 tickets \(4 tickets, 1 ticket excluded\)/;
+      expect(screen.getByRole("button", { name: bucket })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Weekly" }));
+      expect(screen.getByRole("button", { name: bucket })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: /Previous/ }));
+      expect(screen.queryByRole("button", { name: bucket })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: /Next/ }));
+      expect(screen.getByRole("button", { name: bucket })).toBeTruthy();
+      expect(JSON.stringify(workspace)).toBe(before);
+    },
+  );
+
   it("switches to weekly buckets without losing grouped totals or median samples", () => {
     render(<KanbanVelocityDialog workspace={velocityWorkspace()} onClose={vi.fn()} />);
 

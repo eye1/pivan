@@ -129,6 +129,68 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
 }
 
 #[test]
+fn scan_projects_historical_timing_without_authority_or_writes() {
+    let fixtures = serde_json::json!([
+        {"name":"schema2-succeeded","record":{"schemaVersion":2,"currentLane":"Done","substate":"Complete","scheduler":{"runState":"succeeded"},
+            "implementationStartedAt":"2026-09-30T07:41:58Z","transitions":[{"toLane":"Done","at":"2026-09-30T10:39:38Z"},{"toLane":"Done","at":"invalid"}],"opaque":true},
+         "timing":{"schemaVersion":2,"implementationStartedAt":"2026-09-30T07:41:58Z","completedAt":"2026-09-30T10:39:38+00:00"},"completedAt":"2026-09-30T10:39:38+00:00","displayAdmitted":true},
+        {"name":"schema3-retained-running","record":{"schemaVersion":3,"currentLane":"Done","substate":"Complete","scheduler":{"runState":"running"},
+            "implementationStartedAt":"2026-10-02T10:32:31Z","transitions":[{"toLane":"Done","at":"2026-10-02T11:51:23Z"}]},
+         "timing":{"schemaVersion":3,"implementationStartedAt":"2026-10-02T10:32:31Z","completedAt":"2026-10-02T11:51:23+00:00"},"completedAt":"2026-10-02T11:51:23+00:00","displayAdmitted":false},
+        {"name":"no-start-no-recovery","record":{"schemaVersion":3,"currentLane":"Done","substate":"Complete","transitions":[{"toLane":"Coding","at":"2026-10-02T10:32:31Z"},{"toLane":"Done","at":"2026-10-02T11:51:23Z"}]},
+         "timing":{"schemaVersion":3,"implementationStartedAt":null,"completedAt":"2026-10-02T11:51:23+00:00"},"completedAt":"2026-10-02T11:51:23+00:00","displayAdmitted":true},
+        {"name":"trace-fallback","record":{"schemaVersion":2,"currentLane":"Done","substate":"Complete","implementationStartedAt":"2026-10-05T10:00:00Z","transitions":[]},
+         "timing":{"schemaVersion":2,"implementationStartedAt":"2026-10-05T10:00:00Z","completedAt":null},"completedAt":"2026-10-05T12:00:00","displayAdmitted":true}
+    ]);
+    for fixture in fixtures.as_array().unwrap() {
+        let mut catalog = Catalog::default();
+        for path in [
+            "/ws",
+            "/ws/epics",
+            "/ws/epics/E0001-example",
+            "/ws/epics/E0001-example/T0001-example",
+        ] {
+            catalog.directory(path);
+        }
+        catalog.file(
+            "/ws/epics/E0001-example/T0001-example/checklist.md",
+            "## Status: ✅ Done",
+        );
+        catalog.file(
+            "/ws/epics/E0001-example/T0001-example/kanban.json",
+            &fixture["record"].to_string(),
+        );
+        // A later bookkeeping trace must not override a valid stored Done instant.
+        catalog.file(
+            "/ws/epics/E0001-example/T0001-example/trace.md",
+            "### 2026-10-05 12:00 — bookkeeping",
+        );
+        let before = catalog.files.clone();
+        let summary = scan_workspace(&catalog, PathBuf::from("/ws"), Path::new("/repos")).unwrap();
+        let task = serde_json::to_value(&summary.epics[0].tasks[0]).unwrap();
+        assert_eq!(
+            task["completedAt"], fixture["completedAt"],
+            "{}",
+            fixture["name"]
+        );
+        assert_eq!(task["historicalExecutionTiming"], fixture["timing"]);
+        if fixture["displayAdmitted"] == true {
+            assert_eq!(task["kanban"], serde_json::Value::Null);
+            assert_eq!(task["historicalKanban"]["kind"], "completed-read-only");
+        } else {
+            assert!(task.get("historicalKanban").is_none());
+            assert_eq!(
+                task["kanban"]["implementationStartedAt"],
+                serde_json::Value::Null
+            );
+            assert!(!task["kanban"]["warnings"].as_array().unwrap().is_empty());
+            assert_eq!(task["kanban"]["scheduler"], serde_json::Value::Null);
+        }
+        assert_eq!(catalog.files, before);
+    }
+}
+
+#[test]
 fn scan_preserves_refusals_and_partial_error_behavior() {
     let mut catalog = Catalog::default();
     assert_eq!(
@@ -195,6 +257,7 @@ fn creation_and_completion_short_circuit_unnecessary_reads() {
             &ChecklistOnly,
             Path::new("/task"),
             Some("❌ Cancelled"),
+            None,
             None
         ),
         None
@@ -212,7 +275,8 @@ fn creation_and_completion_short_circuit_unnecessary_reads() {
             &ChecklistOnly,
             Path::new("/task"),
             Some("✅ Done"),
-            Some(&kanban)
+            Some(&kanban),
+            None
         ),
         Some("2026-09-22T10:00:00+00:00".into())
     );

@@ -63,6 +63,8 @@ pub struct TaskSummary {
     pub kanban: Option<crate::task::metadata::KanbanMetadata>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub historical_kanban: Option<crate::task::metadata::HistoricalKanban>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub historical_execution_timing: Option<crate::task::metadata::HistoricalExecutionTiming>,
 }
 
 #[derive(Serialize)]

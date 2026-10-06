@@ -18,6 +18,25 @@ import { renderWithProviders } from "./test-utils";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => []) }));
 
+it("retained-running timing does not remove metadata warnings or enable execution/serialization", () => {
+  const task = makeTaskSummary({
+    statusText: "✅ Done",
+    completedAt: "2026-10-02T11:51:23Z",
+    kanban: makeKanbanMetadata({ warnings: ["unsupported schemaVersion 3"] }),
+    historicalExecutionTiming: {
+      schemaVersion: 3,
+      implementationStartedAt: "2026-10-02T10:32:31Z",
+      completedAt: "2026-10-02T11:51:23Z",
+    },
+  });
+  const before = JSON.stringify(task);
+  expect(deriveSingleCardDispatcherEligibility(task).eligible).toBe(false);
+  const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
+  expect(card.metadata?.warnings).toEqual(["unsupported schemaVersion 3"]);
+  expect(parseKanbanJsonContent(JSON.stringify(task.historicalExecutionTiming))).toBeNull();
+  expect(JSON.stringify(task)).toBe(before);
+});
+
 describe.each([2, 3] as const)("schema%s historical display", (schemaVersion) => {
   const history: HistoricalKanban = {
     kind: "completed-read-only",
@@ -46,6 +65,12 @@ describe.each([2, 3] as const)("schema%s historical display", (schemaVersion) =>
       progressPercent: 100,
       kanban: null,
       historicalKanban: history,
+      historicalExecutionTiming: {
+        schemaVersion,
+        implementationStartedAt: "2026-10-02T10:00:00Z",
+        completedAt: "2026-10-02T12:00:00Z",
+      },
+      completedAt: "2026-10-02T12:00:00Z",
     });
     const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
     expect(card.laneId).toBe("done");
@@ -84,6 +109,15 @@ describe.each([2, 3] as const)("schema%s historical display", (schemaVersion) =>
       kanbanMetadataFromTask(task, stringifyKanbanMetadata(makeKanbanMetadata())),
     ).toThrow(/read-only/);
     expect(parseKanbanJsonContent(JSON.stringify(history))).toBeNull();
+    expect(
+      parseKanbanJsonContent(
+        JSON.stringify({
+          schemaVersion,
+          implementationStartedAt: "2026-10-02T10:00:00Z",
+          completedAt: "2026-10-02T12:00:00Z",
+        }),
+      ),
+    ).toBeNull();
     expect(
       parseKanbanJsonContent(
         JSON.stringify({ ...makeKanbanMetadata(), schemaVersion, extra: true }),

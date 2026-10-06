@@ -142,12 +142,13 @@ fn scan_tasks(
             .as_ref()
             .and_then(|path| read_optional_section(catalog, path, "Approach"));
         let lock = read_task_lock(catalog, &task_path.join(".lock"));
-        let (kanban, historical_kanban) = metadata::read_task_kanban_display(
-            catalog,
-            &task_path,
-            status_text.as_deref(),
-            catalog.path_exists(&task_path.join(".lock")),
-        );
+        let (kanban, historical_kanban, historical_execution_timing) =
+            metadata::read_task_kanban_display(
+                catalog,
+                &task_path,
+                status_text.as_deref(),
+                catalog.path_exists(&task_path.join(".lock")),
+            );
         let task_creation_state =
             read_task_creation_state(catalog, &checklist_path, plan_path.as_deref());
         let created_by = if has_checklist {
@@ -160,8 +161,13 @@ fn scan_tasks(
         } else {
             None
         };
-        let completed_at =
-            derive_task_completed_at(catalog, &task_path, status_text.as_deref(), kanban.as_ref());
+        let completed_at = derive_task_completed_at(
+            catalog,
+            &task_path,
+            status_text.as_deref(),
+            kanban.as_ref(),
+            historical_execution_timing.as_ref(),
+        );
 
         tasks.push(TaskSummary {
             id,
@@ -184,6 +190,7 @@ fn scan_tasks(
             lock,
             kanban,
             historical_kanban,
+            historical_execution_timing,
         });
     }
 
