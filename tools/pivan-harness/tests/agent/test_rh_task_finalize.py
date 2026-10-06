@@ -440,6 +440,28 @@ class TestTaskFinalize(unittest.TestCase):
                     self.assertEqual(result.terminal_result, "close-eligible")
                     validate_mod.validate(json.loads((task / "kanban.json").read_text()))
 
+    def test_t1197_recorded_evidence_finalization_preserves_close_gates(self):
+        fixtures = json.loads((HARNESS_ROOT / "tests/fixtures/t1197-recorded-evidence.json").read_text())
+        evidence = "PR #12 merged; Release notes: fragment added.\n" + "\n".join(fixtures.values())
+        for authorized, suffix, phase_box, expected in [
+            (True, "", "x", "finalized"), (False, "", "x", "needs-operator"),
+            (True, "\nFinal smoke failed.", "x", "failed"),
+            (True, "\nRuntime error.", "x", "failed"),
+            (True, "\nAdmin bypass used.", "x", "failed"),
+            (True, "", " ", "needs-operator"),
+        ]:
+            with self.subTest(authorized=authorized, suffix=suffix, phase=phase_box), tempfile.TemporaryDirectory() as tmp:
+                task = make_workspace(Path(tmp), evidence=evidence + suffix, phase_box=phase_box)
+                before = {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
+                result = mod.finalize(mod.resolve_context(task), close_authorized=authorized, current_owner="tester")
+                self.assertEqual(result.outcome, expected, result.blockers)
+                self.assertEqual("## Status: ✅ Done" in (task / "checklist.md").read_text(), expected == "finalized")
+                if expected != "finalized":
+                    self.assertEqual(before, {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()})
+                else:
+                    self.assertEqual(result.terminal_result, "close-eligible")
+                    validate_mod.validate(json.loads((task / "kanban.json").read_text()))
+
     def test_scoped_omission_finalization_preserves_authority_and_failure_gates(self):
         evidence = (
             "PR #12 merged; local validation passed; Release notes: fragment added.\n"
