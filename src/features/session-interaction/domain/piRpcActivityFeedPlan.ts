@@ -18,6 +18,7 @@ const ROUTINE_EXACT_STATUSES = new Set([
   "connected",
   "idle",
   "pi run started",
+  "pi is compacting",
   "pi low-level run ended; awaiting settlement",
   "pi low-level run ended; retrying",
   "turn ended; awaiting pi settlement",
