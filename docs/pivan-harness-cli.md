@@ -396,6 +396,19 @@ Use repeated `--bullet` values for simple single-line text. For Markdown contain
 
 The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, or body-file lines fail without mutation. Workspace agent guidance must adopt this command only after a normal Pivan release containing it is published and installed.
 
+## Draft terminal evidence declarations
+
+`pivan-harness terminal-evidence capabilities|record|validate` exposes additive
+protocol-v1 draft recording at `<task>/terminal-evidence.json`. It never selects
+readiness or changes Kanban/lifecycle authority. The writer binds session reports
+to selected Git/source identity and actual confined receipt bytes, rejects stale
+updates, and distinguishes reports from helper byte observations. Read-only
+validation retains failed/unknown/skipped outcomes as unresolved and never parses
+explanation text for success. See the [wire/CLI contract and executable fixtures](terminal-evidence.md)
+for exact keys, update tokens, exit codes, local screenshot retention and capability
+boundaries. Existing legacy tasks/consumers remain unchanged; source delivery is
+not installed adoption.
+
 ## Terminal failure evidence
 
 `kanban-terminal-state` recognizes complete local assertions such as `No failed checks`,
