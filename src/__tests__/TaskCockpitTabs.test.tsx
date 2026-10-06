@@ -3,6 +3,32 @@ import { describe, expect, it, vi } from "vitest";
 import { TaskCockpitTabs } from "../features/cockpit/ui/TaskCockpitShell";
 
 describe("TaskCockpitTabs badges", () => {
+  it.each([0, 1, 12, 512])(
+    "shows only a positive Smoke total (%i) using existing badge styling",
+    (count) => {
+      const onSelectTab = vi.fn();
+      render(
+        <TaskCockpitTabs
+          activeTab="plan"
+          hasReadableTechSpec={false}
+          frictionBadgeCount={2}
+          smokeBadgeCount={count}
+          diffBadgeCount={3}
+          gitBadgeCount={4}
+          checklistProgress={{ checked: 1, total: 5 }}
+          onSelectTab={onSelectTab}
+        />,
+      );
+      const smoke = screen.getByRole("button", { name: /^Smoke/ });
+      expect(smoke.querySelector(".task-cockpit-tab-badge")?.textContent ?? null).toBe(
+        count > 0 ? String(count) : null,
+      );
+      expect(smoke.querySelector('[aria-hidden="true"]')).toHaveTextContent("📷");
+      expect(smoke).toHaveAttribute("aria-pressed", "false");
+      fireEvent.click(smoke);
+      expect(onSelectTab).toHaveBeenCalledWith("smoke-screenshots");
+    },
+  );
   it.each([
     [{ checked: 7, total: 12 }, "7/12"],
     [{ checked: 0, total: 12 }, "0/12"],
@@ -17,6 +43,7 @@ describe("TaskCockpitTabs badges", () => {
         hasReadableTechSpec={true}
         checklistProgress={progress}
         frictionBadgeCount={2}
+        smokeBadgeCount={0}
         diffBadgeCount={3}
         gitBadgeCount={4}
         onSelectTab={onSelectTab}
@@ -46,6 +73,7 @@ describe("TaskCockpitTabs badges", () => {
       activeTab: "plan" as const,
       hasReadableTechSpec: false,
       frictionBadgeCount: 12,
+      smokeBadgeCount: 0,
       diffBadgeCount: 3,
       gitBadgeCount: 4,
       checklistProgress: null,
