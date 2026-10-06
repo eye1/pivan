@@ -2,10 +2,6 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": ".agents/commands/rh-hygiene.md",
-      "ownership": "scaffold-owned"
-    },
-    {
       "path": ".agents/skills/plugins.json",
       "ownership": "workspace-mutable-seed"
     },

@@ -32,10 +32,13 @@ def test_retired_docs_absent_or_customized_are_not_required_drift(tmp_path):
     skill = workspace / ".agents/skills/rh-task/SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text("old customized guidance")
+    assert not (workspace / ".agents/commands").exists()
+    (workspace / ".agents/commands").mkdir()
     (workspace / ".agents/commands/rh-hygiene.md").write_text("old retained command")
     result = drift(workspace)
     assert result.returncode != 0
     assert "AGENTS.md" in result.stdout
-    assert ".agents/commands/rh-hygiene.md" in result.stdout
+    assert "Changed scaffold-owned files:" not in result.stdout
+    assert (workspace / ".agents/commands/rh-hygiene.md").read_text() == "old retained command"
     assert skill.read_text() == "old customized guidance"
     assert not (workspace / ".agents/skills/bash-cli").exists()
