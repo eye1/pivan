@@ -247,7 +247,7 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
 it("forwards session-owned response measurements through the connected General wrappers", async () => {
   const { responseMeasurementReceived } =
     await import("../features/session-interaction/state/piRpcSlice");
-  const { measurementFixture } = await import("./fixtures/piResponseMeasurement");
+  const { measurementFixture } = await import("./factories/piResponseMeasurement");
   const { store } = renderCockpitWithAiActivity([]);
   act(() =>
     store.dispatch(

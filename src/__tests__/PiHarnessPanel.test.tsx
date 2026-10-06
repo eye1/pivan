@@ -238,7 +238,7 @@ describe("connected response measurements", () => {
   it("delivers session-owned measurements to the actual status bar without foreign leakage", async () => {
     const { responseMeasurementReceived } =
       await import("../features/session-interaction/state/piRpcSlice");
-    const { measurementFixture } = await import("./fixtures/piResponseMeasurement");
+    const { measurementFixture } = await import("./factories/piResponseMeasurement");
     const { store } = renderPanel({ sessionStatus: "running", isRunning: true });
     act(() =>
       store.dispatch(

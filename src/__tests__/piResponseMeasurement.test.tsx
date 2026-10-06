@@ -17,7 +17,7 @@ import {
 } from "../features/session-interaction/state/piRpcSlice";
 import { SessionIndicatorSet } from "../features/session-interaction/ui/SessionIndicatorSet";
 
-import { measurementFixture } from "./fixtures/piResponseMeasurement";
+import { measurementFixture } from "./factories/piResponseMeasurement";
 const texts = (measurement: PiResponseMeasurement, now = 1000) =>
   responseMeasurementLabels({ measurement, receivedAt: 1000 }, now).map((s) => s.text);
 afterEach(() => {

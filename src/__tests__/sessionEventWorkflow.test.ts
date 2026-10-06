@@ -183,7 +183,7 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
 
 describe("session event application workflow", () => {
   it("routes measurement facts without phase/settlement effects and rejects foreign/disposed facts", async () => {
-    const { measurementFixture } = await import("./fixtures/piResponseMeasurement");
+    const { measurementFixture } = await import("./factories/piResponseMeasurement");
     const f = fixture();
     const workflow = f.start();
     await workflow.ready;
