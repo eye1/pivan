@@ -505,16 +505,17 @@ class ValidationTests(unittest.TestCase):
             self.assertIn("unscoped validation remains strict", result.stdout)
             self.assertIn("failures: 0", result.stdout)
 
-    def test_scoped_run_preserves_in_scope_failed_task_lock_failure(self):
+    def test_scoped_run_accepts_in_scope_failed_task_lock_read_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             task = root / "epics/E0001-fixture/T0003-active"
             task.mkdir(parents=True)
-            value = canonical()
+            value = canonical(currentLane="Review/PR", substate="Blocked")
             value["scheduler"]["runState"] = "failed"
             (task / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
             (task / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
             (task / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
+            before = task_bytes(task)
 
             result = subprocess.run(
                 [sys.executable, str(VALIDATOR), str(root), "--scope", "epics/E0001-fixture/T0003-active"],
@@ -524,9 +525,10 @@ class ValidationTests(unittest.TestCase):
                 check=False,
             )
 
-            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-            self.assertIn("failures: 1", result.stdout)
-            self.assertIn("unsafe active task lock", result.stdout)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("failures: 0", result.stdout)
+            self.assertIn("active-task-lock-warning", result.stdout)
+            self.assertEqual(task_bytes(task), before)
 
     def test_local_check_policy_warns_for_normal_active_task_lock(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -641,13 +643,13 @@ def task_bytes(task):
 
 @pytest.mark.parametrize("noise_policy", [False, True])
 @pytest.mark.parametrize("lane", ["Intake", "Coding", "QA", "Review/PR", "Integrate"])
-@pytest.mark.parametrize("run_state", [
-    "queued", "preflight", "starting", "running", "pausing", "stopping", "handoff-writing", "needs-operator",
-])
-def test_normal_retained_lock_matrix_is_read_only(tmp_path, noise_policy, lane, run_state):
-    value = canonical(currentLane=lane, substate="Needs operator" if run_state == "needs-operator" else "Running")
+@pytest.mark.parametrize("status", ["🟡 In progress", "🔴 Blocked"])
+@pytest.mark.parametrize("run_state", sorted(mod.SCHEDULER_STATES, key=lambda state: state or ""))
+def test_normal_retained_lock_matrix_is_read_only(tmp_path, noise_policy, lane, status, run_state):
+    # Change only runState: the exact reported failed/Blocked shape is included.
+    value = canonical(currentLane=lane, substate="Blocked")
     value["scheduler"]["runState"] = run_state
-    task = locked_task(tmp_path, value)
+    task = locked_task(tmp_path, value, status=status)
     before = task_bytes(task)
 
     result = mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
@@ -655,6 +657,7 @@ def test_normal_retained_lock_matrix_is_read_only(tmp_path, noise_policy, lane, 
     assert len(result.warnings) == 1
     assert "active-task-lock-warning" in result.warnings[0]
     assert "no lock action required" in result.warnings[0]
+    assert "normal retained task ownership" in result.warnings[0]
     assert "terminal validation remains strict" in result.warnings[0]
     assert task_bytes(task) == before
 
@@ -681,29 +684,16 @@ def test_blocked_operator_wait_lock_is_read_only(tmp_path, noise_policy, lane, s
 
 
 @pytest.mark.parametrize("noise_policy", [False, True])
-@pytest.mark.parametrize("run_state", [
-    None, "idle", "succeeded", "failed", "blocked", "timeout", "cancelled",
-    "queued", "preflight", "starting", "running", "pausing", "stopping", "handoff-writing", "unknown",
-])
-def test_other_blocked_run_states_still_reject_locks(tmp_path, noise_policy, run_state):
-    value = canonical(currentLane="Review/PR", substate="Needs operator")
-    value["scheduler"]["runState"] = run_state
-    task = locked_task(tmp_path, value, status="🔴 Blocked")
+@pytest.mark.parametrize("lane", ["Intake", "Coding", "QA", "Review/PR", "Integrate"])
+@pytest.mark.parametrize("status", ["🟡 In progress", "🔴 Blocked"])
+def test_null_scheduler_retains_ownership_read_only(tmp_path, noise_policy, lane, status):
+    value = canonical(currentLane=lane, substate="Blocked", scheduler=None)
+    task = locked_task(tmp_path, value, status=status)
     before = task_bytes(task)
-    with pytest.raises(mod.ValidationError):
-        mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
-    assert task_bytes(task) == before
-
-
-@pytest.mark.parametrize("noise_policy", [False, True])
-@pytest.mark.parametrize("run_state", [None, "idle", "succeeded", "failed", "blocked", "timeout", "cancelled"])
-def test_non_active_run_states_still_reject_locks(tmp_path, noise_policy, run_state):
-    value = canonical()
-    value["scheduler"]["runState"] = run_state
-    task = locked_task(tmp_path, value)
-    before = task_bytes(task)
-    with pytest.raises(mod.ValidationError, match="unsafe active task lock"):
-        mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
+    result = mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
+    assert len(result.warnings) == 1
+    assert "active-task-lock-warning" in result.warnings[0]
+    assert "no lock action required" in result.warnings[0]
     assert task_bytes(task) == before
 
 
@@ -738,25 +728,34 @@ def test_malformed_active_locks_still_fail_read_only(tmp_path, noise_policy, loc
 
 
 @pytest.mark.parametrize("noise_policy", [False, True])
-@pytest.mark.parametrize("case", ["missing-checklist", "missing-scheduler", "missing-run-state", "schema", "invalid-lane", "done-lane", "done-evidence", "strict-schema"])
+@pytest.mark.parametrize("case", ["missing-checklist", "missing-scheduler", "missing-run-state", "unknown-run-state", "schema", "invalid-lane", "done-lane", "done-evidence", "failed-terminal-evidence", "strict-schema", "blocked-schema"])
 @pytest.mark.parametrize("status", ["🟡 In progress", "🔴 Blocked"])
 def test_active_lock_does_not_bypass_other_guards(tmp_path, noise_policy, case, status):
     value = canonical(currentLane="Review/PR", substate="Needs operator")
     value["scheduler"]["runState"] = "needs-operator"
     if case == "missing-scheduler":
-        value["scheduler"] = None
+        del value["scheduler"]
     elif case == "missing-run-state":
         del value["scheduler"]["runState"]
+    elif case == "unknown-run-state":
+        value["scheduler"]["runState"] = "unknown"
     elif case == "schema":
         value["unexpected"] = True
     elif case == "invalid-lane":
         value["currentLane"] = "Unknown"
     elif case == "done-lane":
         value["currentLane"] = "Done"
-    elif case == "done-evidence":
+    elif case in {"done-evidence", "failed-terminal-evidence"}:
         value["substate"] = "Done evidence pending"
-    elif case == "strict-schema":
+        if case == "failed-terminal-evidence":
+            value["repositories"] = []
+            value["scheduler"]["runState"] = "failed"
+            value["guardrails"][0]["status"] = "failed"
+            value["guardrails"][0]["evidence"] = "local validation failed"
+    elif case in {"strict-schema", "blocked-schema"}:
         value["repositories"][0]["worktreePath"] = "/worktree"
+        if case == "blocked-schema":
+            status = "🔴 Blocked"
     task = locked_task(tmp_path, value, status=status)
     if case == "missing-checklist":
         (task / "checklist.md").unlink()
@@ -766,9 +765,21 @@ def test_active_lock_does_not_bypass_other_guards(tmp_path, noise_policy, case, 
             mod.validate(value, profile="strict", local_check_noise_policy=noise_policy)
         else:
             mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
-    if case == "done-evidence":
+    if case in {"done-evidence", "failed-terminal-evidence"}:
         assert "unsafe Done evidence pending task lock" in str(error.value)
     assert {p.name: p.read_bytes() for p in task.iterdir()} == before
+
+
+@pytest.mark.parametrize("noise_policy", [False, True])
+def test_scope_exclusion_does_not_hide_schema_errors(tmp_path, noise_policy):
+    value = canonical()
+    value["scheduler"]["runState"] = "unknown"
+    task = locked_task(tmp_path, value)
+    before = task_bytes(task)
+    with pytest.raises(mod.ValidationError, match="scheduler.runState"):
+        mod.run(task / "kanban.json", local_check_noise_policy=noise_policy,
+                scope_roots=[tmp_path / "epics/E0001-fixture/T0001-selected"])
+    assert task_bytes(task) == before
 
 
 @pytest.mark.parametrize("noise_policy", [False, True])
