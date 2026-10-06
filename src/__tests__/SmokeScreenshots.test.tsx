@@ -1,6 +1,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SmokeScreenshots } from "../features/cockpit/ui/SmokeScreenshots";
+import { SmokeScreenshots as ScreenshotViewer } from "../features/cockpit/ui/SmokeScreenshots";
+import { useSmokeScreenshotList } from "../features/cockpit/hooks/useSmokeScreenshotList";
+
+function SmokeScreenshots(props: { workspaceRoot: string | null; taskPath: string | null }) {
+  const metadata = useSmokeScreenshotList(props.workspaceRoot, props.taskPath);
+  return <ScreenshotViewer {...props} metadata={metadata} />;
+}
 import { listTaskScreenshots, readTaskScreenshot } from "../services/workspace";
 
 vi.mock("../services/workspace", () => ({
@@ -180,6 +186,40 @@ describe("local Smoke Screenshots", () => {
     render(<SmokeScreenshots {...props} />);
     await tick();
     expect(listTaskScreenshots).toHaveBeenCalledTimes(3);
+  });
+
+  it("invalidates changed versions and discards pending bytes across hide/return", async () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    let resolveOld!: (data: string) => void;
+    vi.mocked(listTaskScreenshots).mockResolvedValue([image("a.png")]);
+    vi.mocked(readTaskScreenshot).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveOld = resolve;
+      }),
+    );
+    render(<SmokeScreenshots {...props} />);
+    await tick();
+    visibility.mockReturnValue("hidden");
+    fireEvent(document, new Event("visibilitychange"));
+    await tick();
+    visibility.mockReturnValue("visible");
+    fireEvent(document, new Event("visibilitychange"));
+    await tick();
+    expect(readTaskScreenshot).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      resolveOld("data:image/png;base64,old");
+    });
+    expect(screen.getByRole("img")).toHaveAttribute("src", "data:image/png;base64,proof");
+    vi.mocked(listTaskScreenshots).mockResolvedValue([image("a.png", "2")]);
+    vi.mocked(readTaskScreenshot).mockResolvedValue("data:image/png;base64,new");
+    await tick(2000);
+    expect(readTaskScreenshot).toHaveBeenLastCalledWith(
+      props.workspaceRoot,
+      props.taskPath,
+      "a.png",
+      "2",
+    );
+    expect(screen.getByRole("img")).toHaveAttribute("src", "data:image/png;base64,new");
   });
 
   it("exposes listing/read/decode errors without stale evidence and recovers", async () => {

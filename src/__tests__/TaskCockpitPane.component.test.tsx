@@ -4,7 +4,8 @@
  * Covers: render without crash in empty state, with checklist/trace data,
  * and basic UI structure.
  */
-import { beforeEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import { listTaskScreenshots, readTaskScreenshot } from "../services/workspace";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
@@ -72,7 +73,15 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn(() => Promise.resolve()),
 }));
 
-vi.mock("../services/workspace", () => workspace.mocks);
+vi.mock("../services/workspace", () => ({
+  ...workspace.mocks,
+  listTaskScreenshots: vi.fn<typeof import("../services/workspace").listTaskScreenshots>(
+    async () => [],
+  ),
+  readTaskScreenshot: vi.fn<typeof import("../services/workspace").readTaskScreenshot>(
+    async () => "data:image/png;base64,proof",
+  ),
+}));
 
 vi.mock("../services/git", () => ({
   listAllGitChanges: () => gitServiceMocks.listAllGitChanges(),
@@ -338,6 +347,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   workspace.reset();
   shell.reset();
+  vi.mocked(listTaskScreenshots).mockReset().mockResolvedValue([]);
+  vi.mocked(readTaskScreenshot).mockReset().mockResolvedValue("data:image/png;base64,proof");
   gitServiceMocks.listAllGitChanges.mockResolvedValue([]);
   gitServiceMocks.readGitHeadFile.mockImplementation(async (path: string) => `head:${path}`);
   gitServiceMocks.readGitWorkingTreeFile.mockImplementation(
@@ -350,7 +361,54 @@ beforeEach(() => {
   gitServiceMocks.syncWorkspaceHarnessChanges.mockResolvedValue("synced");
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("TaskCockpitPane — smoke", () => {
+  it("shares live Smoke totals across Session and General without hidden bytes or dock remounts", async () => {
+    vi.useFakeTimers();
+    const task = makeTaskSummary({ id: "T1195", slug: "smoke-counter" });
+    const { store } = renderCockpit({
+      workspace: { summary: makePivanWorkspaceWithTasks([task]) },
+      harness: { liveCockpitSessionId: 1 },
+      sessions: { byId: { 1: { taskPath: task.path, cockpitFollowLatest: true } } },
+    });
+    const dock = screen.getByTestId("pi-session-harness-dock");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    const smoke = screen.getByRole("button", { name: "Smoke" });
+    expect(smoke.querySelector(".task-cockpit-tab-badge")).toBeNull();
+    vi.mocked(listTaskScreenshots).mockResolvedValue([
+      { name: "a.png", version: "1", size: 10, modifiedMs: 1 },
+      { name: "b.png", version: "1", size: 10, modifiedMs: 1 },
+    ]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(smoke.querySelector(".task-cockpit-tab-badge")).toHaveTextContent("2");
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
+    expect(listTaskScreenshots).toHaveBeenLastCalledWith("/ws", task.path);
+    expect(readTaskScreenshot).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "General" }));
+    fireEvent.click(smoke);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText("1 / 2")).toBeTruthy();
+    expect(listTaskScreenshots).toHaveBeenCalledTimes(2);
+    expect(readTaskScreenshot).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Plan" }));
+    vi.mocked(listTaskScreenshots).mockResolvedValue([]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(smoke.querySelector(".task-cockpit-tab-badge")).toBeNull();
+    expect(readTaskScreenshot).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("pi-session-harness-dock")).toBe(dock);
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("plan");
+  });
   it("renders without crash in empty state (no task selected, no session)", () => {
     renderCockpit();
     // Should render something — at least the outer container

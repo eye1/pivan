@@ -80,9 +80,13 @@ bounded preview/detail policies remain independent and unchanged.
 
 Smoke is always available after Friction, including for empty tasks.
 It projects the Cockpit task identity, not Sidebar selection. A context-keyed,
-single-surface hook owns transient list/selection/selected bytes; no persisted
-image cache or Session lifecycle change. A serialized 2-second refresh runs only
-while mounted and document-visible. Filename identity stays selected on arrival;
+viewer owns transient selection/selected bytes; a single Cockpit-local metadata
+hook supplies both the positive-only Smoke total badge and the viewer (T1195).
+Serialized discovery refreshes 2 seconds after settlement across selected tabs
+while the Cockpit is mounted and document-visible. Missing/changed context,
+listing failure and hiding clear the count; late or hidden results are rejected.
+Only active Smoke mounts the image reader/viewer; background counts never read
+or decode image bytes. No persisted image cache or Session lifecycle change. Filename identity stays selected on arrival;
 mtime/name order, Previous/Next boundaries, unavailable/deleted/error/empty states
 are explicit. Reopening reads fresh facts. Late context/read completions cannot
 publish into a different task, and unchanged versions reuse decoded evidence.

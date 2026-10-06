@@ -1,145 +1,96 @@
 import { useEffect, useRef, useState } from "react";
-import { listTaskScreenshots, readTaskScreenshot } from "../../../services/workspace";
+import { readTaskScreenshot } from "../../../services/workspace";
 import type { TaskScreenshot } from "../../../services/workspace";
 
-// Read current browser visibility after awaits; TypeScript must not narrow a mutable external fact.
-function documentVisible() {
-  return document.visibilityState !== "hidden";
-}
-
-// Single-surface, transient evidence: never persisted or shared with Session.
-export function useSmokeScreenshots(workspaceRoot: string, taskPath: string) {
-  const [files, setFiles] = useState<TaskScreenshot[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
+// Mounted only for active Smoke; the Cockpit owns metadata across all tabs.
+export function useSmokeScreenshots(
+  workspaceRoot: string,
+  taskPath: string,
+  metadata: { files: TaskScreenshot[]; error: string | null },
+) {
+  const { files } = metadata;
+  const [selection, setSelection] = useState({ files, name: files[0]?.name ?? null });
   const [image, setImage] = useState<{
-    context: string;
-    name: string;
-    version: string;
-    data: string;
+    request: string;
+    files: TaskScreenshot[];
+    data: string | null;
+    error: string | null;
   } | null>(null);
-  const loadedRequest = useRef<string | null>(null);
   const pendingRead = useRef<{ request: string; promise: Promise<string> } | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const context = `${workspaceRoot}\n${taskPath}`;
-  const current = files.find((file) => file.name === selected) ?? files[0] ?? null;
 
-  useEffect(() => {
-    let disposed = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let busy = false;
-    async function refresh() {
-      if (busy || !documentVisible()) return;
-      busy = true;
-      try {
-        const next = await listTaskScreenshots(workspaceRoot, taskPath);
-        if (disposed || !documentVisible()) return;
-        setFiles([...next]);
-        if (
-          !next.some(
-            (file) => loadedRequest.current === `${context}\n${file.name}\n${file.version}`,
-          )
-        )
-          loadedRequest.current = null;
-        setImage((old) =>
-          old && next.some((file) => file.name === old.name && file.version === old.version)
-            ? old
-            : null,
-        );
-        if (next.length === 0) setError(null);
-        setSelected((old) =>
-          next.some((file) => file.name === old) ? old : (next[0]?.name ?? null),
-        );
-      } catch (cause) {
-        if (disposed) return;
-        setFiles([]);
-        loadedRequest.current = null;
-        setImage(null);
-        setError(String(cause));
-      } finally {
-        busy = false;
-        if (!disposed && documentVisible()) timer = setTimeout(refresh, 2000);
-      }
-    }
-    function visibilityChanged() {
-      if (timer) clearTimeout(timer);
-      if (document.visibilityState === "hidden") {
-        loadedRequest.current = null;
-        setImage(null);
-        setFiles([]);
-        return;
-      }
-      void refresh();
-    }
-    // The context-keyed viewer initializes state; this effect only owns external work.
-    void refresh();
-    document.addEventListener("visibilitychange", visibilityChanged);
-    return () => {
-      disposed = true;
-      if (timer) clearTimeout(timer);
-      document.removeEventListener("visibilitychange", visibilityChanged);
-    };
-  }, [workspaceRoot, taskPath, context]);
-
+  // Adjust local selection/resources to changed metadata before rendering stale evidence.
+  if (selection.files !== files) {
+    setSelection({
+      files,
+      name: files.some((file) => file.name === selection.name)
+        ? selection.name
+        : (files[0]?.name ?? null),
+    });
+    if (
+      image &&
+      !files.some((file) => image.request === `${context}\n${file.name}\n${file.version}`)
+    )
+      setImage(null);
+  }
+  const current = files.find((file) => file.name === selection.name) ?? files[0] ?? null;
   const name = current?.name ?? null;
   const version = current?.version ?? null;
+  const request = `${context}\n${name}\n${version}`;
+  const loaded = image?.request === request && image.data !== null;
+
   useEffect(() => {
     let disposed = false;
-    const request = `${context}\n${name}\n${version}`;
-    if (loadedRequest.current === request) return;
-    if (name && version && document.visibilityState !== "hidden") {
-      const promise =
-        pendingRead.current?.request === request
-          ? pendingRead.current.promise
-          : readTaskScreenshot(workspaceRoot, taskPath, name, version);
-      pendingRead.current = { request, promise };
-      void promise
-        .then(
-          (data) => {
-            if (!disposed && document.visibilityState !== "hidden") {
-              loadedRequest.current = request;
-              setImage({ context, name, version, data });
-              setError(null);
-            }
-          },
-          (cause) => {
-            if (!disposed) {
-              setImage(null);
-              setError(String(cause));
-            }
-          },
-        )
-        .finally(() => {
-          if (pendingRead.current?.promise === promise) pendingRead.current = null;
-        });
+    if (!name || !version || document.visibilityState === "hidden") {
+      pendingRead.current = null;
+      return;
     }
+    if (image?.request === request && (image.data !== null || image.files === files)) return;
+    const promise =
+      pendingRead.current?.request === request
+        ? pendingRead.current.promise
+        : readTaskScreenshot(workspaceRoot, taskPath, name, version);
+    pendingRead.current = { request, promise };
+    void promise
+      .then(
+        (data) => {
+          if (!disposed && document.visibilityState !== "hidden")
+            setImage({ request, files, data, error: null });
+        },
+        (cause) => {
+          if (!disposed && document.visibilityState !== "hidden")
+            setImage({ request, files, data: null, error: String(cause) });
+        },
+      )
+      .finally(() => {
+        if (pendingRead.current?.promise === promise) pendingRead.current = null;
+      });
     return () => {
       disposed = true;
     };
-  }, [workspaceRoot, taskPath, context, name, version, files]);
+  }, [workspaceRoot, taskPath, name, version, request, files, image]);
 
   const index = current ? files.indexOf(current) : -1;
   return {
     files,
     current,
     index,
-    error,
-    data:
-      image?.context === context && image.name === name && image.version === version
-        ? image.data
-        : null,
+    error: metadata.error ?? (image?.request === request ? image.error : null),
+    data: loaded ? image.data : null,
     navigate: (offset: number) => {
       const next = files[index + offset];
       if (next) {
-        loadedRequest.current = null;
         setImage(null);
-        setError(null);
-        setSelected(next.name);
+        setSelection({ files, name: next.name });
       }
     },
     decodeFailed: () => {
-      loadedRequest.current = null;
-      setImage(null);
-      setError("Screenshot unavailable: image could not be decoded.");
+      setImage({
+        request,
+        files,
+        data: null,
+        error: "Screenshot unavailable: image could not be decoded.",
+      });
     },
   };
 }

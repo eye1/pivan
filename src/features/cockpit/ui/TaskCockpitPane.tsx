@@ -65,6 +65,7 @@ import {
   TaskCockpitTraceTab,
 } from "./TaskCockpitArtifactPanes";
 import { SmokeScreenshots } from "./SmokeScreenshots";
+import { useSmokeScreenshotList } from "../hooks/useSmokeScreenshotList";
 import { TaskCockpitDiffTab } from "./TaskCockpitDiffTab";
 import { TaskCockpitGitStateTab } from "./TaskCockpitGitStateTab";
 import { TaskCockpitHeader, TaskCockpitTabs } from "./TaskCockpitShell";
@@ -184,6 +185,7 @@ export function TaskCockpitPane() {
   const [dispatcherSaving, setDispatcherSaving] = useState(false);
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
   const workspaceRoot = workspace?.root ?? null;
+  const smokeMetadata = useSmokeScreenshotList(workspaceRoot, cockpitTaskPath);
   const cockpitSessionFiles = includeHarnessDiffFiles
     ? cockpitSessionFilesIncludingHarness
     : defaultCockpitSessionFiles;
@@ -416,7 +418,13 @@ export function TaskCockpitPane() {
           />
         );
       case "smoke-screenshots":
-        return <SmokeScreenshots workspaceRoot={workspaceRoot} taskPath={cockpitTaskPath} />;
+        return (
+          <SmokeScreenshots
+            workspaceRoot={workspaceRoot}
+            taskPath={cockpitTaskPath}
+            metadata={smokeMetadata}
+          />
+        );
       case "diff":
         return (
           <TaskCockpitDiffTab
@@ -471,6 +479,7 @@ export function TaskCockpitPane() {
         activeTab={activeCockpitTab}
         hasReadableTechSpec={hasReadableTechSpec}
         frictionBadgeCount={frictionEntryCount}
+        smokeBadgeCount={smokeMetadata.files.length}
         checklistProgress={checklistProgress}
         diffBadgeCount={diffEditCount}
         gitBadgeCount={taskGitStateView.changedFileCount}
