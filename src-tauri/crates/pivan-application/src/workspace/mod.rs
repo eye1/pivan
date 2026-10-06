@@ -155,12 +155,8 @@ fn scan_tasks(
         } else {
             None
         };
-        let completed_at = derive_task_completed_at(
-            catalog,
-            &task_path,
-            status_text.as_deref(),
-            kanban.as_ref(),
-        );
+        let completed_at =
+            derive_task_completed_at(catalog, &task_path, status_text.as_deref(), kanban.as_ref());
 
         tasks.push(TaskSummary {
             id,

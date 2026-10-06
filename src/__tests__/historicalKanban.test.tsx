@@ -80,7 +80,7 @@ describe.each([2, 3, 4])("unsupported schema%s", (schemaVersion) => {
     const bytes = JSON.stringify({ ...task.kanban, schemaVersion });
     expect(parseKanbanJsonContent(bytes)).toBeNull();
     expect(() => kanbanMetadataFromTask(task, bytes)).toThrow(/not valid schemaVersion 1/);
-    expect(() => stringifyKanbanMetadata({ ...task.kanban!, schemaVersion })).toThrow();
+    expect(() => stringifyKanbanMetadata(JSON.parse(bytes))).toThrow();
     expect(parseKanbanJsonContent(stringifyKanbanMetadata(task.kanban!))?.schemaVersion).toBe(1);
   });
 });

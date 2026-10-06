@@ -131,9 +131,21 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
 #[test]
 fn scan_ordinary_v1_timing_without_recovery_or_writes() {
     for (start, done, expected) in [
-        (Some("2026-09-30T07:41:58Z"), Some("2026-09-30T10:39:38Z"), "2026-09-30T10:39:38+00:00"),
-        (Some("2026-10-02T10:32:31Z"), Some("2026-10-02T11:51:23Z"), "2026-10-02T11:51:23+00:00"),
-        (None, Some("2026-10-02T11:51:23Z"), "2026-10-02T11:51:23+00:00"),
+        (
+            Some("2026-09-30T07:41:58Z"),
+            Some("2026-09-30T10:39:38Z"),
+            "2026-09-30T10:39:38+00:00",
+        ),
+        (
+            Some("2026-10-02T10:32:31Z"),
+            Some("2026-10-02T11:51:23Z"),
+            "2026-10-02T11:51:23+00:00",
+        ),
+        (
+            None,
+            Some("2026-10-02T11:51:23Z"),
+            "2026-10-02T11:51:23+00:00",
+        ),
         (Some("2026-10-05T10:00:00Z"), None, "2026-10-05T12:00:00"),
     ] {
         let record = KanbanMetadata {
@@ -141,9 +153,14 @@ fn scan_ordinary_v1_timing_without_recovery_or_writes() {
             current_lane: Some("Done".into()),
             substate: Some("Complete".into()),
             implementation_started_at: start.map(str::to_string),
-            transitions: done.into_iter().map(|at| KanbanTransition {
-                to_lane: Some("Done".into()), at: Some(at.into()), ..Default::default()
-            }).collect(),
+            transitions: done
+                .into_iter()
+                .map(|at| KanbanTransition {
+                    to_lane: Some("Done".into()),
+                    at: Some(at.into()),
+                    ..Default::default()
+                })
+                .collect(),
             ..Default::default()
         };
         let mut catalog = Catalog::default();
@@ -172,7 +189,10 @@ fn scan_ordinary_v1_timing_without_recovery_or_writes() {
         let summary = scan_workspace(&catalog, PathBuf::from("/ws"), Path::new("/repos")).unwrap();
         let task = serde_json::to_value(&summary.epics[0].tasks[0]).unwrap();
         assert_eq!(task["completedAt"], expected);
-        assert_eq!(task["kanban"]["implementationStartedAt"], serde_json::json!(start));
+        assert_eq!(
+            task["kanban"]["implementationStartedAt"],
+            serde_json::json!(start)
+        );
         assert!(task["kanban"]["warnings"].as_array().unwrap().is_empty());
         assert!(task.get("historicalKanban").is_none());
         assert!(task.get("historicalExecutionTiming").is_none());

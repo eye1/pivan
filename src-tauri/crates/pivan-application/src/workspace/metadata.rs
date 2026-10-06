@@ -83,11 +83,11 @@ pub fn derive_task_completed_at(
         return None;
     }
     latest_kanban_done_transition_at(kanban).or_else(|| {
-            reader
-                .read_text(&task_path.join("trace.md"))
-                .as_deref()
-                .and_then(latest_trace_heading_completed_at)
-        })
+        reader
+            .read_text(&task_path.join("trace.md"))
+            .as_deref()
+            .and_then(latest_trace_heading_completed_at)
+    })
 }
 
 pub fn read_optional_section(reader: &impl TaskRead, path: &Path, heading: &str) -> Option<String> {

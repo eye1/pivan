@@ -8,7 +8,8 @@ fn unsupported_kanban_versions_have_no_executable_or_timing_metadata() {
             substate: Some("Complete".into()),
             implementation_started_at: Some("2026-09-30T07:41:58Z".into()),
             ..Default::default()
-        }).unwrap();
+        })
+        .unwrap();
         value["schemaVersion"] = serde_json::json!(version);
         let parsed = parse_kanban_metadata(&value.to_string());
         assert!(!parsed.warnings.is_empty());
@@ -33,7 +34,8 @@ fn migrated_v1_keeps_stored_starts_and_latest_done_instants() {
             substate: Some("Complete".into()),
             implementation_started_at: Some(start.into()),
             ..Default::default()
-        }).unwrap();
+        })
+        .unwrap();
         value["transitions"] = serde_json::json!([
             {"toLane":"Done", "at":done},
             {"toLane":"Coding", "at":"2026-10-03T00:00:00Z"}
@@ -42,16 +44,25 @@ fn migrated_v1_keeps_stored_starts_and_latest_done_instants() {
         assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
         assert_eq!(parsed.implementation_started_at.as_deref(), Some(start));
         let completed = latest_kanban_done_transition_at(Some(&parsed)).unwrap();
-        assert_eq!((chrono::DateTime::parse_from_rfc3339(&completed).unwrap()
-            - chrono::DateTime::parse_from_rfc3339(start).unwrap()).num_seconds(), duration);
+        assert_eq!(
+            (chrono::DateTime::parse_from_rfc3339(&completed).unwrap()
+                - chrono::DateTime::parse_from_rfc3339(start).unwrap())
+            .num_seconds(),
+            duration
+        );
         // A discriminator-only rewrite cannot admit opaque legacy authority.
         value["localValidation"] = serde_json::json!({"observations": []});
-        assert!(!parse_kanban_metadata(&value.to_string()).warnings.is_empty());
+        assert!(!parse_kanban_metadata(&value.to_string())
+            .warnings
+            .is_empty());
     }
     let mut value = serde_json::to_value(KanbanMetadata {
-        schema_version: 1, current_lane: Some("Done".into()), substate: Some("Complete".into()),
+        schema_version: 1,
+        current_lane: Some("Done".into()),
+        substate: Some("Complete".into()),
         ..Default::default()
-    }).unwrap();
+    })
+    .unwrap();
     value["implementationStartedAt"] = serde_json::json!("2026-03-29T01:30:00+01:00");
     value["transitions"] = serde_json::json!([
         {"toLane":"Done","at":"2026-03-29T03:30:00+02:00"},
@@ -59,10 +70,15 @@ fn migrated_v1_keeps_stored_starts_and_latest_done_instants() {
     ]);
     let parsed = parse_kanban_metadata(&value.to_string());
     assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
-    assert_eq!(latest_kanban_done_transition_at(Some(&parsed)).as_deref(), Some("2026-03-29T01:45:00+00:00"));
+    assert_eq!(
+        latest_kanban_done_transition_at(Some(&parsed)).as_deref(),
+        Some("2026-03-29T01:45:00+00:00")
+    );
     // The existing strict v1 wire timestamp does not admit fractional seconds.
     value["implementationStartedAt"] = serde_json::json!("2026-03-29T01:30:00.123+01:00");
-    assert!(!parse_kanban_metadata(&value.to_string()).warnings.is_empty());
+    assert!(!parse_kanban_metadata(&value.to_string())
+        .warnings
+        .is_empty());
 }
 
 #[test]

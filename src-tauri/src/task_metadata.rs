@@ -47,7 +47,6 @@ pub(crate) fn derive_task_completed_at(
         task_path,
         status_text,
         kanban,
-        None,
     )
 }
 
