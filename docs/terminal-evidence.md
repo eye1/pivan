@@ -32,7 +32,8 @@ This is identity checking, not a network fetch or approval of that origin.
   "versions": [1],
   "storage": "terminal-evidence.json",
   "modes": ["draft"],
-  "readiness": false
+  "readiness": false,
+  "extensions": ["gate-facts/1"]
 }
 ```
 
@@ -49,7 +50,8 @@ ids, booleans in integer fields and oversized inputs refuse. The envelope is at
 most 1 MiB; declaration and receipt arrays each allow at most 128 entries. Strings
 are nonempty and bounded to 8192 characters; ids use `[A-Za-z0-9][A-Za-z0-9._-]{0,127}`.
 
-The input has these fields (all required):
+The input has these fields (all required), plus optional `operational` as specified
+under [Operational facts and references](#operational-facts-and-references-gate-facts1):
 
 | Field | Meaning |
 | --- | --- |
@@ -90,8 +92,9 @@ Each declaration has exactly:
 Every selected source needs all three categories, including explicit
 not-applicable entries where justified. Not-applicable requires the matching result,
 rationale and requirement reference, with an empty receipt list; it is not a pass
-or authorized waiver. Skipped required work remains unresolved: this version has
-no exception/authority protocol. Diagnostic-only categories cannot substitute for
+or authorized waiver. Skipped required work remains unresolved. The optional
+operational extension can validate an existing scoped omission reference, never
+turn omitted work into a pass. Diagnostic-only categories cannot substitute for
 final evidence. Passed plus failed outcomes in the same source/category, or mixed
 not-applicable/applicable outcomes, refuse as contradictions. A release-only pass
 cannot supply smoke or validation. These checks validate the declaration's internal
@@ -208,7 +211,167 @@ Principal accepted/rejected examples:
 | Stale expected hash, wrong revision/id, simultaneous writer | Conflict refusal; existing bytes retained |
 | Unsupported version/active mode/damaged existing draft | Refusal; no fallback or activation |
 
-T1205 supplies operational gate facts/authority references. T1206 supplies opt-in
-readiness consumers. T1207 supplies future-task producer/default adoption. None is
-implemented or implicitly activated by v1 draft recording. Mixed-runtime activation
+T1205 adds the optional draft extension below. T1206 supplies opt-in readiness
+consumers; T1207 supplies future-task producer/default adoption. Neither consumer
+nor default activation is implemented by draft recording. Mixed-runtime activation
 and installation remain separately authorized work.
+
+## Operational facts and references (gate-facts/1)
+
+The same `record`/`validate` commands accept an optional `operational` envelope
+member with **exactly** `version` (integer `1`), `facts`, `authorities`,
+`pullRequests`, and `hosted`. These are bounded arrays (at most 128 entries), not
+another record, authority database or journal. Capabilities advertise `gate-facts/1`.
+Old v1 drafts without it retain their previous semantics; old strict readers reject
+this additional member. No live task is upgraded automatically. Absence is not a
+claim of no operational failures. Existing lifecycle readers still ignore drafts.
+
+Minimal no-facts fixture extension (each selected source needs PR applicability):
+
+```json
+{
+  "version": 1,
+  "facts": [],
+  "authorities": [],
+  "pullRequests": [{
+    "source": "repo",
+    "applicability": "not-applicable",
+    "reason": "Disposable fixture; no source delivery",
+    "references": []
+  }],
+  "hosted": []
+}
+```
+
+The extension requires a schema-valid canonical `kanban.json`, read through the
+existing validator without local-check relaxation. Recording changes neither it
+nor any grant, provider, scheduler, lane or lifecycle state. The session must
+truthfully declare genuine runtime/failure/gate facts; explanatory failure words,
+hypotheticals and policy prohibitions are not scanned. An empty fact list or a
+passing declaration **cannot clear canonical controls**.
+
+### Exact adverse fact and resolution contract
+
+Each fact has exactly `id`, `kind`, `source`, `requirementRef`, `reason`, `receipt`,
+`disposition`, `resolution`. IDs/source/requirement paths follow the base protocol.
+`receipt` names an existing same-task/source **textual session-report** receipt of
+the original adverse result. `reason` is explanation only. `disposition` is
+`unknown`, `unresolved`, or `resolved`. Unknown/unresolved require null resolution
+and produce unresolved diagnostics, even alongside a passing declaration.
+
+| Kind | Meaning / canonical precedence | Session resolution |
+| --- | --- | --- |
+| `local-validation` | Actual local check/build/required-artifact failure; final success does not erase it | Later exact-requirement final validation receipt |
+| `smoke` | Actual required smoke failure, not a scenario called “error” | Later exact-requirement final smoke receipt, never omission |
+| `runtime` | Actual execution error, not a quoted log label | Later exact-requirement final validation receipt |
+| `protected-action-incident` | A performed prohibited operation, not a prohibition sentence | Unavailable; remains an independent gate |
+| `credentials`, `network` | Unresolved execution access/environment gate | Unavailable; owning mechanism must resolve |
+| `session`, `ownership`, `question` | Unresolved session/admission or operator question | Unavailable; no new session/answer authority |
+| `human`, `scope`, `protection`, `deploy`, `release` | Explicit unresolved operational/human/safety gate | Unavailable; existing owner/policy remains binding |
+
+Resolved failure facts retain their original fields and receipt. `resolution` has
+exactly `fact` (this fact ID), `declaration`, `receipt`. The referenced declaration
+must be required, final, passed, same source and **exact same requirementRef**;
+kind is `smoke` for smoke facts, `validation` otherwise. Its receipt must belong to
+that declaration, match the current source revision and have a strictly later
+observation timestamp than the original. This checks the reported relationship,
+not semantic truth of arbitrary test output. The session remains responsible for
+whether the later check really proves repair. A release-only/diagnostic/unrelated
+pass, same-time receipt, omission or broad authority cannot resolve a fact.
+
+Original adverse receipts may retain an earlier full revision; they cannot supply
+current positive declarations. Updates must retain each original fact (all fields
+except disposition/resolution) and original receipt exactly. Removing the extension,
+rewriting history, changing an adverse source's root/repository identity, or saying
+“no other failures” refuses. New receipt observations
+still require actual bytes when recording; retained read-only validation tolerates
+expired receipt artifacts as in the base contract. This is a bounded record of
+original facts and current resolutions, not a global append-only event log.
+
+With the extension, every `failed` declaration must have a corresponding fact with
+matching source/requirement and one of its original receipts (`smoke` for smoke,
+`local-validation` otherwise). Explicitly adding this extension to an old draft
+must likewise retain any old failed declaration's original proof as an adverse
+fact. Legacy records are never silently converted.
+
+### Scoped authority references, not approvals
+
+Each authority has exactly `id`, `kind`, `task`, `declaration`, `requirementRef`,
+`source`, `quote`, `grant`, `established`, `producer`, `reason`:
+
+- Only `kind: smoke-omission` is supported. `task` is this full canonical task
+  identity; `declaration` identifies one distinct required/final/**skipped** smoke
+  entry; `requirementRef` must exactly match it. One grant per declaration.
+- `source` is exactly `{ "path": "plan.md", "sha256": "<current file hash>" }`.
+  The canonical same-task non-symlink plan must still exist with unchanged bytes.
+- `quote` must equal the instruction recognized by the **existing** finite
+  [canonical-plan smoke-omission owner](pivan-harness-cli.md#terminal-failure-evidence).
+  No new language classifier is added. This is a compatibility reference to
+  already recorded consent, not a mechanism to create it. Foreign, conditional,
+  ambiguous, hypothetical, absent or revoked/unrecognized provenance refuses.
+- `grant: unconditional`, `established: true`, and a nonempty reason are required.
+  Those assertions alone do not establish provenance. `producer` is exactly
+  `{ "kind": "session-report", "id": "<report identity>" }`; native/provider
+  authenticated approval claims refuse.
+- Validation reports `authorized-omission` **and retains skipped**, so exit 2
+  remains truthful for the draft. It does not clear failed smoke/runtime/local
+  facts, hosted failures, selected human gates, Stop/Pause, open PRs or any other
+  independent restriction. A pointer to a plan/PR alone is never consent.
+
+`hosted-ci-exception` and all other authority kinds explicitly return
+`authority-unavailable`. The existing legacy hosted approval predicate has no
+machine-checkable scoped grant source; treating an arbitrary quote as one would
+manufacture authority. This batch does not add that service or change the legacy
+path. T1206 must refuse structured exception-dependent readiness for this case,
+not infer it or silently fall back. Ordinary canonical asynchronous CI ownership
+remains available to its existing consumers independently of exceptions.
+
+Stale references fail read-only validation. An explicit CAS update may refresh or
+remove a revoked authority/reference after reassessment: the old record is checked
+for retained structure/provenance, the candidate against current owners. Removing
+a grant never removes an adverse fact or makes skipped evidence passing.
+
+### PR/hosted references and authoritative-owner matrix
+
+Each `pullRequests` item has exactly `source`, `applicability`, `reason`,
+`references`. Applicability is `required` or `not-applicable`, once per selected
+source. Not-applicable requires empty references **and no canonical PRs** for that
+source. Required references include every canonical PR, each exactly
+`{ "number": 12, "sha256": "<canonical PR object hash>" }`. Distinct positive
+numbers, matching canonical repository and recognized GitHub origin are required;
+no declaration owns merge/review/protection/check results.
+
+Each `hosted` item has exactly `id`, `source`, `requestId`, `sha256`. It references
+one current `remoteCi.activeRequests` object, with matching deterministic owner ID,
+full task identity, repository and current required SHA. Workflow/check identity is
+bound by both the canonical request ID and object hash. Required-coverage policy
+stays in canonical stopConditions/guardrails, not a new green boolean. An unrelated,
+foreign, stale or modified enrollment refuses. References are not remote success.
+
+Object hashes use SHA-256 of UTF-8 JSON rendered with sorted keys, no separator
+whitespace, and unescaped Unicode (`object_digest` in the implementation). Supported
+origin spellings are HTTPS with/without `.git`, `git@github.com:owner/name.git`, and
+`ssh://git@github.com/owner/name.git`. Other identities are unavailable, not guessed.
+
+| Existing owner | Draft behavior / precedence |
+| --- | --- |
+| Scheduler failed/blocked/needs-operator/cancelled | Unresolved regardless of passing declarations; no scheduler rewrite |
+| Scheduler Stop/Pause and selected HITL | Always unresolved; no session resolution/authority substitute |
+| Guardrail not passed/not-required/skipped | Unresolved; malformed canonical shape refuses |
+| Nonempty stopConditions/forbiddenActions | Binding policy, conservatively unresolved; no new policy language classifier |
+| Canonical PR records | Current identity/hash required; `owner-evaluation-required` regardless of copied state text |
+| Remote active requests/run history | Retained independent `owner-evaluation-required`, including red/pending; no new CI coverage/reconciliation owner |
+| Original declared adverse fact | Remains unresolved unless the narrow fact-specific resolution succeeds; canonical gates still win |
+| Scoped omission report | Only omitted requirement represented; remains skipped; never gate mutation or consent |
+| Unknown kind/protocol/authority | Invalid/unavailable, never permissive or prose fallback |
+
+All provider/check/CI-only reconciliation decisions stay with existing owners.
+This conservative draft diagnostic matrix is **not** a second lifecycle evaluator.
+T1206 must combine supported structured reports with those canonical owners rather
+than treating `validate` exit 0/2 or a hash as permission or independent test proof.
+
+Executable accepted/refused extension and public CLI fixtures are in
+[`test_terminal_gate_facts.py`](../tools/pivan-harness/tests/agent/test_terminal_gate_facts.py).
+The legacy verifier, delegated readiness and finalizer remain unchanged. Source
+validation does not prove installed capability; release/install/adoption remains
+separately authorized.

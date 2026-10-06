@@ -423,6 +423,13 @@ for exact keys, update tokens, exit codes, local screenshot retention and capabi
 boundaries. Existing legacy tasks/consumers remain unchanged; source delivery is
 not installed adoption.
 
+The optional `gate-facts/1` capability extends that same draft with finite adverse
+facts, scoped existing smoke-omission reports and canonical PR/hosted references.
+It does not activate lifecycle readers or clear any saved controls. See the exact
+[kind/precedence/authority matrix](terminal-evidence.md#operational-facts-and-references-gate-facts1).
+Unsupported hosted-exception provenance is explicitly unavailable, never inferred
+from explanatory text or presented as new consent.
+
 ## Terminal failure evidence
 
 `kanban-terminal-state` recognizes complete local assertions such as `No failed checks`,

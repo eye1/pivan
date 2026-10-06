@@ -25,7 +25,8 @@ FILENAME = "terminal-evidence.json"
 MAX_JSON = 1024 * 1024
 MAX_RECEIPT = 16 * 1024 * 1024
 CAPABILITIES = {"protocol": "pivan-terminal-evidence", "versions": [1],
-                "storage": FILENAME, "modes": ["draft"], "readiness": False}
+                "storage": FILENAME, "modes": ["draft"], "readiness": False,
+                "extensions": ["gate-facts/1"]}
 ENVELOPE = {"schemaVersion", "mode", "workspace", "task", "declarationId", "revision",
             "sources", "declarations", "receipts"}
 KINDS = {"validation", "smoke", "release-notes"}
@@ -195,14 +196,17 @@ def check_sources(values, snapshots):
             require(value["qualification"] is None, "schema", name + ".qualification", "Use null for clean inputs.")
 
 
-def check_receipts(values, snapshots, task_relative):
+def check_receipts(values, snapshots, task_relative, historical=()):
     receipts = indexed(values, "receipts")
     for rid, receipt in receipts.items():
         keys(receipt, {"id", "task", "source", "revision", "observedAt", "producer", "reference", "summary", "localSmoke"}, rid)
         require(receipt["task"] == task_relative, "identity", rid + ".task", "Bind the receipt to this task.")
         source = receipt["source"]
         require(isinstance(source, str) and source in snapshots, "source", rid, "Reference a selected repository.")
-        require(receipt["revision"] == snapshots[source]["revision"], "source", rid + ".revision", "Supply evidence from the declared source revision.")
+        require(receipt["revision"] == snapshots[source]["revision"]
+                or (rid in historical and isinstance(receipt["revision"], str)
+                    and re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", receipt["revision"])),
+                "source", rid + ".revision", "Use the current revision, or retain the original adverse fact's explicit historical revision.")
         timestamp(receipt["observedAt"], rid + ".observedAt")
         keys(receipt["producer"], {"kind", "id"}, rid + ".producer")
         require(receipt["producer"]["kind"] == "session-report", "provenance", rid + ".producer.kind",
@@ -229,12 +233,12 @@ def check_receipts(values, snapshots, task_relative):
     return receipts
 
 
-def check_declarations(values, receipts, snapshots, task):
+def check_declarations(values, receipts, snapshots, task, fact_receipts=()):
     declarations = indexed(values, "declarations")
     require(bool(declarations), "missing", "declarations", "Supply explicit validation, smoke and release-note declarations.")
     unresolved = []
     groups = {}
-    used = set()
+    used = set(fact_receipts)
     for did, declaration in declarations.items():
         keys(declaration, {"id", "kind", "source", "applicability", "requirementRef", "rationale", "result",
                            "role", "description", "receipts", "smokeKind"}, did)
@@ -252,7 +256,8 @@ def check_declarations(values, receipts, snapshots, task):
         require(isinstance(ids, list) and all(isinstance(rid, str) for rid in ids)
                 and len(ids) == len(set(ids)) and all(rid in receipts for rid in ids),
                 "receipt", did, "Reference distinct existing receipt ids.")
-        require(all(receipts[rid]["source"] == source for rid in ids), "source", did, "Use receipts for this declaration's source.")
+        require(all(receipts[rid]["source"] == source and receipts[rid]["revision"] == snapshots[source]["revision"] for rid in ids),
+                "source", did, "Use current-revision receipts for this declaration's source; historical adverse proof cannot supply a current pass.")
         used.update(ids)
         require((applicability == "not-applicable") == (result == "not-applicable"), "applicability", did,
                 "Not-applicable is distinct from passing or skipping a required check; no waiver is supported.")
@@ -277,7 +282,7 @@ def check_declarations(values, receipts, snapshots, task):
                     "receipt", did, "Reference the source Markdown release fragment(s).")
         groups.setdefault((source, kind), []).append(declaration)
         if applicability == "required" and result not in ("passed",):
-            unresolved.append({"category": result, "field": did, "nextAction": "Resolve the reported outcome; no exception authority is implemented."})
+            unresolved.append({"category": result, "field": did, "nextAction": "Resolve the reported outcome; a declaration/reference is not passing evidence or permission."})
     require(used == set(receipts), "receipt", "receipts", "Remove unreferenced receipts; every receipt needs a declaration owner.")
     for source in snapshots:
         for kind in sorted(KINDS):
@@ -293,8 +298,10 @@ def check_declarations(values, receipts, snapshots, task):
     return unresolved
 
 
-def validate_payload(payload, workspace, task, snapshots, *, stored=False):
-    keys(payload, ENVELOPE | ({"recordedAt", "observations"} if stored else set()), "$")
+def validate_payload(payload, workspace, task, snapshots, *, stored=False, live_operational=True):
+    import terminal_gate_facts
+    extra = {"operational"} if isinstance(payload, dict) and "operational" in payload else set()
+    keys(payload, ENVELOPE | extra | ({"recordedAt", "observations"} if stored else set()), "$")
     require(type(payload["schemaVersion"]) is int and payload["schemaVersion"] == 1,
             "version", "schemaVersion", "Use supported protocol v1; do not fall back to prose.")
     require(payload["mode"] == "draft", "mode", "mode", "Only non-active draft records are supported; recording never selects readiness.")
@@ -304,8 +311,12 @@ def validate_payload(payload, workspace, task, snapshots, *, stored=False):
     identifier(payload["declarationId"], "declarationId")
     require(type(payload["revision"]) is int and payload["revision"] >= 1, "schema", "revision", "Use a positive integer revision.")
     check_sources(payload["sources"], snapshots)
-    receipts = check_receipts(payload["receipts"], snapshots, task_relative)
-    unresolved = check_declarations(payload["declarations"], receipts, snapshots, task)
+    historical = terminal_gate_facts.original_receipts(payload)
+    receipts = check_receipts(payload["receipts"], snapshots, task_relative, historical)
+    unresolved = check_declarations(payload["declarations"], receipts, snapshots, task, historical)
+    if extra:
+        operational, _ = terminal_gate_facts.validate(payload, receipts, snapshots, task, live=live_operational)
+        unresolved.extend(operational)
     if stored:
         recorded = timestamp(payload["recordedAt"], "recordedAt")
         observations = payload["observations"]
@@ -375,9 +386,11 @@ def record(workspace, task, candidate, snapshots, expected):
                     and all(isinstance(s, dict) and isinstance(s.get("name"), str) for s in old["sources"]),
                     "schema", FILENAME, "Inspect malformed existing evidence; do not overwrite it.")
             old_snapshots = {s["name"]: {k: v for k, v in s.items() if k != "qualification"} for s in old["sources"]}
-            validate_payload(old, workspace, task, old_snapshots, stored=True)
+            validate_payload(old, workspace, task, old_snapshots, stored=True, live_operational=False)
             require(candidate["declarationId"] == old["declarationId"] and candidate["revision"] == old["revision"] + 1,
                     "conflict", "declarationId/revision", "Preserve identity and increment the current revision by one.")
+            import terminal_gate_facts
+            terminal_gate_facts.preserve_facts(old, candidate)
         saved = observe(candidate, workspace, task, snapshots)
         unresolved = validate_payload(saved, workspace, task, snapshots, stored=True)
         data = (json.dumps(saved, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode()
