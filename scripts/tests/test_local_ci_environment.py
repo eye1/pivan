@@ -143,7 +143,7 @@ class TestLocalCiEnvironment(unittest.TestCase):
         self.assertEqual(len(probes), 3)
         self.assertEqual([probe["args"][2:] for probe in probes], [
             ["--version"], ["--help"],
-            ["tools/pivan-harness/tests", "-q", "-n", "8", "-o", "faulthandler_timeout=120"],
+            ["tools/pivan-harness/tests", "-q", "-n", "8", "--dist=worksteal", "-o", "faulthandler_timeout=120"],
         ])
         self.assertTrue(all(probe["python"] == probes[0]["python"] for probe in probes))
         self.assertTrue(all(not c["routing"] for c in self.commands()))
@@ -194,7 +194,7 @@ if args == ["scripts/collect_release_note_fragments.py", "--check"]:
         commands = self.commands()
         probes = [c for c in commands if c["args"][:2] == ["-m", "pytest"]]
         self.assertEqual([c["args"][2:] for c in probes],
-                         [["--version"], ["--help"], ["tools/pivan-harness/tests", "-q", "-n", "8", "-o", "faulthandler_timeout=120"]])
+                         [["--version"], ["--help"], ["tools/pivan-harness/tests", "-q", "-n", "8", "--dist=worksteal", "-o", "faulthandler_timeout=120"]])
         self.assertEqual(probes[0]["python"], probes[1]["python"])
         for command in commands:
             self.assertFalse(set(ROUTING_KEYS) & set(command["routing"]))

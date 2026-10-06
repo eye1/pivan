@@ -370,7 +370,7 @@ PY
     echo "PIVAN_LOCAL_CI_STACK_SECONDS must be finite and positive (default 120)." >&2
     return 2
   fi
-  run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q -n 8 \
+  run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal \
     -o "faulthandler_timeout=$stack_seconds"
 
   step "Native Web Inspector CLI contracts"

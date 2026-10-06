@@ -63,7 +63,7 @@ def test_pivan_ci_owns_portable_harness_tests():
 
     assert "harness-tooling:" in text
     assert "Harness tooling (Linux)" in text
-    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8" in text
+    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal" in text
     assert "find tools/pivan-harness/runtime" in text
     assert "scripts/ci/run-script-tests.sh" not in text
 
@@ -208,7 +208,7 @@ def test_local_full_ci_profile_matches_routine_push_ci_without_local_coverage():
         "python3 scripts/collect_release_note_fragments.py --check",
         "require_python_module pytest",
         "require_pytest_xdist",
-        "run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q -n 8",
+        "run_isolated_pivan_root_tests python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal",
         "/bin/bash --version",
         "xargs -0 /bin/bash -n",
         "python3 tools/pivan-harness/cli.py --version",
@@ -276,10 +276,10 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
         assert final.index("run_rust_fast_checks") < final.index("run_rust_final_only_checks")
 
     harness_final = local.split("run_harness_final_checks() {", 1)[1].split("\n}", 1)[0]
-    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8" in harness_final
-    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8" in hosted.split("  harness-tooling:", 1)[1].split("  rust-checks:", 1)[0]
+    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal" in harness_final
+    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal" in hosted.split("  harness-tooling:", 1)[1].split("  rust-checks:", 1)[0]
     nightly = (ROOT / ".github/workflows/nightly-macos-validation.yaml").read_text()
-    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8" in nightly
+    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal" in nightly
     # Prove real pytest discovery includes every portable wrapper safety case.
     collected = subprocess.run(
         [sys.executable, "-m", "pytest", "tools/pivan-harness/tests/test_task_worktree_wrapper.py", "--collect-only", "-q"],
@@ -357,20 +357,40 @@ CHILD
     subprocess.run(["/bin/bash", str(probe)], check=True, env=env)
 
 
-def test_local_ci_applicability_regressions():
-    # Keep the real Git/entry-point regressions in both hosted and local CI.
+@pytest.mark.parametrize("module", [
+    "scripts.tests.test_local_full_ci_applicability",
+    "scripts.tests.test_local_ci_toolchain",
+    "scripts.tests.test_local_ci_environment",
+    "scripts.tests.test_local_ci_focused",
+    "scripts.tests.test_installer_python",
+    "scripts.tests.test_local_ci_scratch",
+    "scripts.tests.test_ci_path_classifier",
+])
+def test_local_ci_applicability_regressions(module):
+    # Separate independent temporary-root modules so existing xdist workers can
+    # distribute them. Keep every real Git/entry-point regression enrolled.
     result = subprocess.run(
-        [sys.executable, "-B", "-m", "unittest",
-         "scripts.tests.test_local_full_ci_applicability",
-         "scripts.tests.test_local_ci_toolchain",
-         "scripts.tests.test_local_ci_environment",
-         "scripts.tests.test_local_ci_focused",
-         "scripts.tests.test_installer_python",
-         "scripts.tests.test_local_ci_scratch",
-         "scripts.tests.test_ci_path_classifier"],
+        [sys.executable, "-B", "-m", "unittest", module],
         cwd=ROOT, text=True, capture_output=True,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("status", [0, 17])
+def test_local_ci_module_child_status_and_diagnostics(monkeypatch, status):
+    module = "scripts.tests.test_local_ci_scratch"
+
+    def child(argv, **kwargs):
+        assert argv == [sys.executable, "-B", "-m", "unittest", module]
+        assert kwargs == dict(cwd=ROOT, text=True, capture_output=True)
+        return subprocess.CompletedProcess(argv, status, "child stdout", "child stderr")
+
+    monkeypatch.setattr(subprocess, "run", child)
+    if status:
+        with pytest.raises(AssertionError, match="child stdoutchild stderr"):
+            test_local_ci_applicability_regressions(module)
+    else:
+        test_local_ci_applicability_regressions(module)
 
 
 def test_local_full_ci_applicability_rule():
