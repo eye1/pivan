@@ -1952,6 +1952,44 @@ mod tests {
     // -----------------------------------------------------------------------
 
     #[test]
+    fn test_shared_historical_timing_fixture_wire_parity_and_input_bytes() {
+        let fixtures: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tooling/fixtures/historical-execution-timing.json"
+        ))
+        .unwrap();
+        for fixture in fixtures.as_array().unwrap() {
+            let dir = tempfile::tempdir().unwrap();
+            let task = dir.path().join("epics/E0001-example/T0001-example");
+            fs::create_dir_all(&task).unwrap();
+            let content = fixture["record"].to_string();
+            fs::write(task.join("checklist.md"), "## Status: ✅ Done").unwrap();
+            fs::write(task.join("kanban.json"), &content).unwrap();
+            fs::write(task.join("trace.md"), "### 2026-10-05 12:00 — bookkeeping").unwrap();
+            let before: Vec<_> = ["checklist.md", "kanban.json", "trace.md"]
+                .iter()
+                .map(|name| fs::read(task.join(name)).unwrap())
+                .collect();
+            let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
+            let item = &summary.epics[0].tasks[0];
+            let json = serde_json::to_value(item).unwrap();
+            assert_eq!(json["historicalExecutionTiming"], fixture["timing"]);
+            assert_eq!(json["completedAt"], fixture["completedAt"]);
+            assert_eq!(
+                item.historical_kanban.is_some(),
+                fixture["displayAdmitted"] == true
+            );
+            assert!(item.kanban.as_ref().is_none_or(
+                |metadata| metadata.scheduler.is_none() && !metadata.warnings.is_empty()
+            ));
+            let after: Vec<_> = ["checklist.md", "kanban.json", "trace.md"]
+                .iter()
+                .map(|name| fs::read(task.join(name)).unwrap())
+                .collect();
+            assert_eq!(before, after);
+        }
+    }
+
+    #[test]
     fn test_historical_scan_and_refused_mutations_preserve_all_files() {
         let _guard = crate::test_support::env_guard();
         let dir = tempfile::tempdir().unwrap();

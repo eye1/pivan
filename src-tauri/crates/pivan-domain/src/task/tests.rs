@@ -65,10 +65,14 @@ fn historical_display_is_separate_bounded_and_conservative() {
 
 #[test]
 fn historical_timing_is_a_separate_validated_statistical_fact() {
-    let fixtures: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../../../tooling/fixtures/historical-execution-timing.json"
-    ))
-    .unwrap();
+    let fixtures = serde_json::json!([
+        {"record":{"schemaVersion":2,"currentLane":"Done","substate":"Complete","scheduler":{"runState":"succeeded"},
+            "implementationStartedAt":"2026-09-30T07:41:58Z","transitions":[{"toLane":"Done","at":"2026-09-30T10:39:38Z"}],"opaque":true},
+         "timing":{"schemaVersion":2,"implementationStartedAt":"2026-09-30T07:41:58Z","completedAt":"2026-09-30T10:39:38+00:00"},"displayAdmitted":true},
+        {"record":{"schemaVersion":3,"currentLane":"Done","substate":"Complete","scheduler":{"runState":"running"},
+            "implementationStartedAt":"2026-10-02T10:32:31Z","transitions":[{"toLane":"Done","at":"2026-10-02T11:51:23Z"}],"journal":{"opaque":true}},
+         "timing":{"schemaVersion":3,"implementationStartedAt":"2026-10-02T10:32:31Z","completedAt":"2026-10-02T11:51:23+00:00"},"displayAdmitted":false}
+    ]);
     for fixture in fixtures.as_array().unwrap() {
         let content = fixture["record"].to_string();
         let timing = parse_historical_execution_timing(&content, Some("✅ Done"), false).unwrap();

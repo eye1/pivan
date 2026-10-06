@@ -130,10 +130,18 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
 
 #[test]
 fn scan_projects_historical_timing_without_authority_or_writes() {
-    let fixtures: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../../../tooling/fixtures/historical-execution-timing.json"
-    ))
-    .unwrap();
+    let fixtures = serde_json::json!([
+        {"name":"schema2-succeeded","record":{"schemaVersion":2,"currentLane":"Done","substate":"Complete","scheduler":{"runState":"succeeded"},
+            "implementationStartedAt":"2026-09-30T07:41:58Z","transitions":[{"toLane":"Done","at":"2026-09-30T10:39:38Z"},{"toLane":"Done","at":"invalid"}],"opaque":true},
+         "timing":{"schemaVersion":2,"implementationStartedAt":"2026-09-30T07:41:58Z","completedAt":"2026-09-30T10:39:38+00:00"},"completedAt":"2026-09-30T10:39:38+00:00","displayAdmitted":true},
+        {"name":"schema3-retained-running","record":{"schemaVersion":3,"currentLane":"Done","substate":"Complete","scheduler":{"runState":"running"},
+            "implementationStartedAt":"2026-10-02T10:32:31Z","transitions":[{"toLane":"Done","at":"2026-10-02T11:51:23Z"}]},
+         "timing":{"schemaVersion":3,"implementationStartedAt":"2026-10-02T10:32:31Z","completedAt":"2026-10-02T11:51:23+00:00"},"completedAt":"2026-10-02T11:51:23+00:00","displayAdmitted":false},
+        {"name":"no-start-no-recovery","record":{"schemaVersion":3,"currentLane":"Done","substate":"Complete","transitions":[{"toLane":"Coding","at":"2026-10-02T10:32:31Z"},{"toLane":"Done","at":"2026-10-02T11:51:23Z"}]},
+         "timing":{"schemaVersion":3,"implementationStartedAt":null,"completedAt":"2026-10-02T11:51:23+00:00"},"completedAt":"2026-10-02T11:51:23+00:00","displayAdmitted":true},
+        {"name":"trace-fallback","record":{"schemaVersion":2,"currentLane":"Done","substate":"Complete","implementationStartedAt":"2026-10-05T10:00:00Z","transitions":[]},
+         "timing":{"schemaVersion":2,"implementationStartedAt":"2026-10-05T10:00:00Z","completedAt":null},"completedAt":"2026-10-05T12:00:00","displayAdmitted":true}
+    ]);
     for fixture in fixtures.as_array().unwrap() {
         let mut catalog = Catalog::default();
         for path in [
