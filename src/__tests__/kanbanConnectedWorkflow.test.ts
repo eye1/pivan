@@ -17,13 +17,19 @@ import {
   piRpcResolveSessionPath,
   piRpcLoadSessionActivity,
 } from "../services/piRpc";
-import { scanCurrentWorkspace } from "../services/workspace";
+import { scanCurrentWorkspace, readWorkspaceFile } from "../services/workspace";
+import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
 import {
   agentBusy,
   harnessSessionEnded,
   piRpcSessionRegistered,
 } from "../store/slices/harnessSlice";
 import type { KanbanMetadata } from "../shared/kanban";
+import type { PiRpcActivityEntry } from "../shared/piActivity";
+import {
+  selectCockpitSessionFiles,
+  selectCockpitSessionFilesIncludingHarness,
+} from "../features/cockpit/state/cockpitSelectors";
 
 // Real workflows, semantic session adapter, policy, codecs, preferences, activation and reducers.
 // Only native/RPC/filesystem/template transport is replaced. This is NOT disk evidence.
@@ -189,6 +195,174 @@ describe("connected Kanban workflow baseline", () => {
         ["set_session_name", "get_state", "resume_session", "input"].includes(event),
       ),
     ).toEqual(["set_session_name", "get_state", "input", "get_state", "input"]);
+  });
+  it("restores recorded source-alias diffs on the incident's clean-shell Kanban Resume route", async () => {
+    const store = createTestStore();
+    await store.dispatch(startKanbanSchedulerDispatcher({ task })).unwrap();
+    const running = persisted();
+    store.dispatch(harnessSessionEnded({ sessionId: 12 }));
+    const editEntries: PiRpcActivityEntry[] = [
+      { type: "user-input", text: `Work on ${task.path}`, ts: 1 },
+      {
+        type: "tool-use",
+        id: "edit",
+        name: "edit",
+        input: {
+          path: "tmp/E0005/T0995/source-worktree/src/example.ts",
+          edits: [{ oldText: "old", newText: "new" }],
+        },
+        ts: 2,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "edit",
+        toolName: "edit",
+        content: "ok",
+        isError: false,
+        ts: 3,
+        diffPayload: { before: "exact old", after: "exact new", source: "pi-rpc-tool-result-diff" },
+      },
+      {
+        type: "tool-use",
+        id: "write",
+        name: "write",
+        input: {
+          path: "tmp/E0005/T0995/source-worktrees/pivan/src/created.ts",
+          content: "created",
+        },
+        ts: 4,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "write",
+        toolName: "write",
+        content: "ok",
+        isError: false,
+        ts: 5,
+      },
+      {
+        type: "tool-use",
+        id: "task",
+        name: "edit",
+        input: {
+          path: `${task.path}/checklist.md`,
+          edits: [{ oldText: "pending", newText: "complete" }],
+        },
+        ts: 6,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "task",
+        toolName: "edit",
+        content: "ok",
+        isError: false,
+        ts: 7,
+      },
+    ];
+    vi.mocked(piRpcLoadSessionActivity).mockResolvedValueOnce({
+      sessionPath: "/fixture/session.jsonl",
+      entries: [{ type: "text", delta: "Recent assistant output", ts: 1000 }],
+      editEntries,
+    });
+    vi.mocked(piRpcSendInput).mockClear();
+    await store
+      .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: running } }))
+      .unwrap();
+    expect(piRpcSendInput).not.toHaveBeenCalled();
+    const files = selectCockpitSessionFiles(store.getState());
+    expect(files.map((file) => file.path).sort()).toEqual([
+      "/ws/tmp/E0005/T0995/source-worktree/src/example.ts",
+      "/ws/tmp/E0005/T0995/source-worktrees/pivan/src/created.ts",
+    ]);
+    expect(selectCockpitSessionFilesIncludingHarness(store.getState())).toHaveLength(3);
+    expect(files.find((file) => file.path.endsWith("example.ts"))?.edits[0]).toMatchObject({
+      before: "exact old",
+      after: "exact new",
+    });
+    const records = Object.values(store.getState().diffRecords.byId);
+    expect(records).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          source: "pi-rpc-tool-result-diff",
+          before: "exact old",
+          after: "exact new",
+        }),
+        expect.objectContaining({ source: "pi-rpc-input-preview", before: "", after: "created" }),
+      ]),
+    );
+    const rpcId = persisted().scheduler!.piSession!.split(" ")[0];
+    expect(store.getState().piRpc.sessions[rpcId]?.activeSessionPath).toBe(
+      "/fixture/session.jsonl",
+    );
+    expect(store.getState().sessions.byId[12]?.taskPath).toBe(task.path);
+    await store
+      .dispatch(
+        processPiRpcFileEdited({
+          sessionId: 12,
+          rpcSessionId: rpcId,
+          filePath: "/ws/tmp/E0005/T0995/source-worktree/src/example.ts",
+          toolCallId: "live",
+          toolName: "edit",
+          diffPayload: {
+            before: "exact new",
+            after: "live new",
+            source: "pi-rpc-tool-result-diff",
+          },
+        }),
+      )
+      .unwrap();
+    expect(
+      selectCockpitSessionFiles(store.getState()).find((file) => file.path.endsWith("example.ts"))
+        ?.editCount,
+    ).toBe(2);
+  });
+  it("publishes legacy history before pending task artifact IO and before continuation input", async () => {
+    const store = createTestStore();
+    await store.dispatch(startKanbanSchedulerDispatcher({ task })).unwrap();
+    const running = persisted();
+    store.dispatch(harnessSessionEnded({ sessionId: 12 }));
+    vi.mocked(piRpcLoadSessionActivity).mockResolvedValueOnce({
+      sessionPath: "/fixture/session.jsonl",
+      entries: [
+        {
+          type: "tool-use",
+          id: "write",
+          name: "write",
+          input: { path: "src/example.ts", content: "restored" },
+          ts: 1,
+        },
+        {
+          type: "tool-result",
+          toolUseId: "write",
+          toolName: "write",
+          content: "ok",
+          isError: false,
+          ts: 2,
+        },
+      ],
+    });
+    const read = vi.mocked(readWorkspaceFile).getMockImplementation()!;
+    let release!: (text: string) => void;
+    const pending = new Promise<string>((resolve) => {
+      release = resolve;
+    });
+    vi.mocked(readWorkspaceFile).mockImplementation((path) =>
+      path.endsWith("checklist.md") ? pending : read(path),
+    );
+    vi.mocked(piRpcSendInput).mockClear();
+    const resumed = store
+      .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: running } }))
+      .unwrap();
+    try {
+      await vi.waitFor(() => expect(selectCockpitSessionFiles(store.getState())).toHaveLength(1));
+      expect(piRpcSendInput).not.toHaveBeenCalled();
+      expect(selectCockpitSessionFiles(store.getState())[0].path).toBe("/ws/src/example.ts");
+    } finally {
+      release("# checklist\n");
+      await resumed;
+      vi.mocked(readWorkspaceFile).mockImplementation(read);
+    }
+    expect(piRpcSendInput).toHaveBeenCalledWith(expect.any(String), "resume work");
   });
   it.each(
     Array.from({ length: 8 }, (_, mask) => ({

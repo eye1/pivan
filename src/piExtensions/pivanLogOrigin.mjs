@@ -1,0 +1,155 @@
+// Loaded explicitly by native Pivan, never by resource discovery. The configured
+// built-in delegate retains Pi's schema, prompt, renderers, truncation and lifecycle.
+import {
+  createBashToolDefinition,
+  SettingsManager,
+  getAgentDir,
+} from "@earendil-works/pi-coding-agent";
+import { mkdtemp, open, rm } from "node:fs/promises";
+import { constants } from "node:fs";
+import process from "node:process";
+import { Buffer } from "node:buffer";
+import { setInterval, clearInterval } from "node:timers";
+import { tmpdir } from "node:os";
+import { join, basename } from "node:path";
+import { randomUUID } from "node:crypto";
+
+const OBSERVE_RECEIPT_MS = 50;
+const MAX_ORIGIN_BYTES = 64 * 1024;
+const capturePrefix = '{ __pivan_capture_log_origin "$?"; } >/dev/null 2>&1';
+
+export default function pivanLogOrigin(pi) {
+  let settings;
+  const configure = (_event, ctx) => {
+    // Same public merger and trust policy used by Pi. This snapshot configures the
+    // sole active Bash delegate; no settings/preferences are written or retained.
+    settings = SettingsManager.create(ctx.cwd, getAgentDir(), {
+      projectTrusted: ctx.isProjectTrusted(),
+    });
+  };
+  pi.on("session_start", configure);
+  pi.on("session_switch", configure);
+  pi.registerTool({
+    ...createBashToolDefinition(process.cwd()),
+    async execute(toolCallId, args, signal, onUpdate, ctx) {
+      configure(undefined, ctx);
+      const prefix = settings.getShellCommandPrefix();
+      const shellPath = settings.getShellPath();
+      // These configurations cannot admit an observationally quiet Bash hook.
+      // Delegate unchanged rather than alter a custom shell/debug program or
+      // invent facts. The UI leaves their unproven relative/variable paths plain.
+      if (
+        (shellPath && !/^bash(?:\.exe)?$/.test(basename(shellPath))) ||
+        process.env.SHELLOPTS?.split(":").includes("errexit") ||
+        /\bset\b[^;\n]*(?:-[A-Za-z]*e[A-Za-z]*|\berrexit\b)/.test(prefix ?? "") ||
+        /BASH_XTRACEFD|\b(?:trap|source|eval|declare|typeset|readonly|function|alias|shopt)\b|\b[A-Za-z_][A-Za-z_0-9]*\s*\(\)\s*\{/.test(
+          prefix ?? "",
+        )
+      ) {
+        return createBashToolDefinition(ctx.cwd, { shellPath, commandPrefix: prefix }).execute(
+          toolCallId,
+          args,
+          signal,
+          onUpdate,
+          ctx,
+        );
+      }
+      const directory = await mkdtemp(join(tmpdir(), "pivan-tool-origin-"));
+      const receipt = join(directory, "origin.json");
+      const invocationId = randomUUID();
+      const sessionId = ctx.sessionManager.getSessionId();
+      let origin;
+      let last = { content: [], details: undefined };
+      let observation;
+      let disposed = false;
+      const observe = () => {
+        if (origin || disposed) return Promise.resolve();
+        if (observation) return observation;
+        observation = (async () => {
+          try {
+            const file = await open(
+              receipt,
+              constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+            );
+            try {
+              const metadata = await file.stat();
+              const size = metadata.size;
+              if (!metadata.isFile() || size > MAX_ORIGIN_BYTES) return;
+              const buffer = Buffer.alloc(size);
+              const { bytesRead } = await file.read(buffer, 0, size, 0);
+              const value = JSON.parse(buffer.subarray(0, bytesRead).toString("utf8"));
+              if (
+                disposed ||
+                value.invocationId !== invocationId ||
+                value.toolCallId !== toolCallId ||
+                value.sessionId !== sessionId ||
+                !value.workspaceRoot ||
+                !value.cwd
+              )
+                return;
+              origin = {
+                workspaceRoot: value.workspaceRoot,
+                cwd: value.cwd,
+                values: value.values,
+                pathAliases: value.pathAliases,
+                sessionId,
+                toolCallId,
+              };
+              // A compatible additive entry, excluded from provider context. One per
+              // invocation; no output, complete environment or per-tick history.
+              pi.appendEntry("pivan-tool-origin", { schemaVersion: 1, ...origin });
+              onUpdate?.({
+                ...last,
+                details: { ...last.details, pivanOrigin: origin, pivanOriginOnly: true },
+              });
+            } finally {
+              await file.close();
+            }
+          } catch {
+            /* Missing/partial/unavailable receipt means unproven context. */
+          }
+        })().finally(() => {
+          observation = undefined;
+        });
+        return observation;
+      };
+      const timer = setInterval(() => {
+        void observe();
+      }, OBSERVE_RECEIPT_MS);
+      const delegate = createBashToolDefinition(ctx.cwd, {
+        shellPath,
+        commandPrefix: prefix ? `${prefix}\n${capturePrefix}` : capturePrefix,
+        spawnHook: (context) => ({
+          ...context,
+          env: {
+            ...context.env,
+            PIVAN_LOG_ORIGIN_RECEIPT: receipt,
+            PIVAN_LOG_ORIGIN_CALL: toolCallId,
+            PIVAN_LOG_ORIGIN_INVOCATION: invocationId,
+            PIVAN_LOG_ORIGIN_SESSION: sessionId,
+            PIVAN_LOG_OWNER_WORKSPACE: process.env.PIVAN_WORKSPACE_ROOT || ctx.cwd,
+          },
+        }),
+      });
+      try {
+        const result = await delegate.execute(
+          toolCallId,
+          args,
+          signal,
+          (update) => {
+            last = update;
+            onUpdate?.(update);
+          },
+          ctx,
+        );
+        await observe();
+        return origin ? { ...result, details: { ...result.details, pivanOrigin: origin } } : result;
+      } finally {
+        clearInterval(timer);
+        await observe();
+        disposed = true;
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  });
+}

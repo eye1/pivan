@@ -365,6 +365,15 @@ pub(crate) fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry
 }
 
 #[tauri::command]
+pub(crate) async fn read_log_tail(
+    request: pivan_domain::workspace::log_tail::LogTailRequest,
+) -> Result<pivan_domain::workspace::log_tail::LogTailSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || workspace_ops::log_tail::read(request))
+        .await
+        .map_err(|error| format!("Log snapshot task failed: {error}"))?
+}
+
+#[tauri::command]
 pub(crate) fn read_workspace_file(path: String) -> Result<String, String> {
     workspace_ops::read_workspace_file(path)
 }

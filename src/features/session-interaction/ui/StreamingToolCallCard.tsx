@@ -1,4 +1,6 @@
 import type React from "react";
+import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
+import { ToolLogText } from "./ToolLogText";
 import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { getToolDisplayInfo } from "../../../shared/pi";
@@ -7,6 +9,7 @@ import { parseStreamingToolArgs } from "../../../lib/piStreamingToolArgs";
 interface StreamingToolCallCardProps {
   name: string;
   partialArgs: string;
+  origin?: ToolLogOrigin;
   isRunning?: boolean;
   liveTimer: React.ReactNode;
   onInspect?: () => void;
@@ -21,6 +24,7 @@ function compactPreview(text: string): string {
 export function StreamingToolCallCard({
   name,
   partialArgs,
+  origin,
   isRunning,
   liveTimer,
   onInspect,
@@ -48,7 +52,15 @@ export function StreamingToolCallCard({
       </summary>
       <div className="pi-entry-body pi-tool-body">
         {summary.kind === "bash" ? (
-          <pre className="pi-bash-command">$ {summary.command || summary.preview}</pre>
+          <pre className="pi-bash-command">
+            ${" "}
+            <ToolLogText
+              text={summary.command || summary.preview}
+              mode="input"
+              origin={origin}
+              streaming
+            />
+          </pre>
         ) : summary.kind === "write" ? (
           summary.content ? (
             <PiCodePreview

@@ -1,13 +1,14 @@
 {
   "name": "pivan",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "bundled-pi:prepare": "bash scripts/prepare-bundled-pi-cli.sh",
     "smoke:bundled-skills": "node scripts/smoke-bundled-harness-skills.mjs",
+    "smoke:tool-log-origin": "node scripts/test-tool-log-origin.mjs",
     "preview": "vite preview",
     "tauri": "tauri",
     "dev-process:audit": "node scripts/dev_process_audit.mjs",

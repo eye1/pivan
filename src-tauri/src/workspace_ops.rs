@@ -1,4 +1,5 @@
 mod adapters;
+pub(crate) mod log_tail;
 mod screenshots;
 use adapters::NativeWorkspace;
 use pivan_application::workspace::{files, lifecycle};

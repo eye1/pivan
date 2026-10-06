@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
+import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
 import type { PiSessionStatusSnapshot } from "../../../shared/piSessionStatus";
 import { finalizeAssistantMessage } from "../../../lib/piRpcAssistantMessage";
 import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
@@ -408,13 +409,37 @@ export const piRpcSlice = createSlice({
         content: string;
         toolName?: string;
         emptyPartial?: boolean;
+        originOnly?: boolean;
+        origin?: ToolLogOrigin;
       }>,
     ) {
-      const { sessionId: sid, toolUseId, content, toolName, emptyPartial } = action.payload;
+      const {
+        sessionId: sid,
+        toolUseId,
+        content,
+        toolName,
+        emptyPartial,
+        originOnly,
+      } = action.payload;
+      let origin = action.payload.origin;
       const session = state.sessions[sid];
       if (!session || !session.isRunning) return;
       if (session.liveResponse && session.liveResponse.tools[toolUseId] !== "completed") {
         session.liveResponse.tools[toolUseId] = "executing";
+      }
+      for (let i = session.activityLog.length - 1; i >= 0; i--) {
+        const entry = session.activityLog[i];
+        if (
+          ((entry.type === "tool-use" || entry.type === "tool-call-streaming") &&
+            entry.id === toolUseId) ||
+          (entry.type === "compact" &&
+            entry.originalType === "tool-use" &&
+            entry.toolUseId === toolUseId)
+        ) {
+          if (origin) entry.origin = origin;
+          else origin = entry.origin;
+          break;
+        }
       }
       const previewContent =
         content.length > STREAMING_TOOL_OUTPUT_PREVIEW_CHARS
@@ -428,6 +453,10 @@ export const piRpcSlice = createSlice({
           break;
         }
       }
+      if (origin && originOnly) {
+        if (existing) existing.origin = origin;
+        return;
+      }
       if (existing) {
         if (emptyPartial) {
           existing.sessionContent = existing.sessionContent ?? existing.content;
@@ -435,12 +464,14 @@ export const piRpcSlice = createSlice({
           delete existing.sessionContent;
         }
         existing.content = previewContent;
+        if (origin) existing.origin = origin;
         existing.toolName = toolName ?? existing.toolName;
         existing.ts = Date.now();
       } else {
         const startedAt = Date.now();
         addActivity(session, {
           type: "tool-output-streaming",
+          ...(origin ? { origin } : {}),
           toolUseId,
           ...(toolName ? { toolName } : {}),
           content: previewContent,
@@ -513,6 +544,7 @@ export const piRpcSlice = createSlice({
         filePath?: string;
         diffRecordId?: string;
         diffPayload?: PiRpcDiffPayload;
+        origin?: ToolLogOrigin;
       }>,
     ) {
       const {
@@ -524,6 +556,7 @@ export const piRpcSlice = createSlice({
         filePath,
         diffRecordId,
         diffPayload,
+        origin,
       } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
@@ -540,10 +573,13 @@ export const piRpcSlice = createSlice({
           session.activityLog.splice(i, 1);
         }
       }
-      const matchingToolUse = session.activityLog.find(
-        (entry): entry is Extract<PiRpcActivityEntry, { type: "tool-use" }> =>
-          entry.type === "tool-use" && entry.id === toolUseId,
-      );
+      const matchingToolUse = [...session.activityLog]
+        .reverse()
+        .find(
+          (entry): entry is Extract<PiRpcActivityEntry, { type: "tool-use" }> =>
+            entry.type === "tool-use" && entry.id === toolUseId,
+        );
+      if (matchingToolUse && origin) matchingToolUse.origin = origin;
       const resolvedToolName = toolName ?? matchingToolUse?.name;
       const resolvedFilePath = filePath ?? toolInputPath(matchingToolUse?.input);
       const omitReadContent = resolvedToolName === "read" && Boolean(resolvedFilePath) && !isError;
@@ -558,6 +594,9 @@ export const piRpcSlice = createSlice({
           : null;
       addActivity(session, {
         type: "tool-result",
+        ...((origin ?? matchingToolUse?.origin)
+          ? { origin: origin ?? matchingToolUse?.origin }
+          : {}),
         toolUseId,
         content: omitReadContent ? "" : content,
         isError,

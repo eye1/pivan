@@ -33,7 +33,6 @@ import {
 } from "../../../services/piRpc";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../../../store/slices/harnessSlice";
 import {
-  activityLoaded,
   initialPromptSent,
   sessionConnected,
   sessionConnecting,
@@ -48,6 +47,7 @@ import {
   workspaceErrorSet,
 } from "../../../store/slices/uiPrefsSlice";
 import { processTaskActivatedForLivePiRpcSession } from "../../../store/thunks/harnessThunks";
+import { publishResumedSessionHistory } from "../../../store/thunks/piResumeSessionThunks";
 import { refreshWorkspaceSummary } from "../../workspace";
 import type { RootState } from "../../../store/store";
 
@@ -77,6 +77,7 @@ function createRunCapabilities(
   dispatch: AppDispatch,
   getState: () => RootState,
   stayInKanban: boolean,
+  workspaceRoot = getState().workspace.summary?.root,
 ): KanbanRunCapabilities {
   return {
     files: {
@@ -139,8 +140,14 @@ function createRunCapabilities(
       running: (id) => {
         dispatch(turnRunning(id));
       },
-      history: (sessionId, entries) => {
-        dispatch(activityLoaded({ sessionId, entries }));
+      history: ({ rpcSessionId, cockpitSessionId, ...history }) => {
+        publishResumedSessionHistory({
+          dispatch,
+          rpcSessionId,
+          cockpitSessionId,
+          workspaceRoot,
+          history,
+        });
       },
       userInput: (sessionId, text) => {
         dispatch(userInputSent({ sessionId, text }));
@@ -206,6 +213,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
         dispatch as AppDispatch,
         () => getState() as RootState,
         false,
+        workspace.root,
       );
       const start = capabilities.sessions.start;
       capabilities.sessions.start = (...args) => {

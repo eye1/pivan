@@ -12,7 +12,7 @@ use pivan_domain::pi_history::settings::frontend_to_settings_key;
 use pivan_domain::pi_history::settings::parse_settings_response;
 use pivan_domain::pi_history::PiRpcActivityHydrateRef;
 use serde_json::Value as JsonValue;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -332,6 +332,8 @@ struct NativeHistoryCursor {
     current: JsonValue,
     line_number: usize,
     tool_calls: HashMap<String, (String, JsonValue)>,
+    origins: HashMap<String, JsonValue>,
+    pending_origins: HashSet<String>,
 }
 impl pivan_application::pi_history::HistoryRead for NativeHistory {
     type Cursor = NativeHistoryCursor;
@@ -344,23 +346,78 @@ impl pivan_application::pi_history::HistoryRead for NativeHistory {
             current: JsonValue::Null,
             line_number: 0,
             tool_calls: HashMap::new(),
+            origins: HashMap::new(),
+            pending_origins: HashSet::new(),
         })
     }
 }
 impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
     fn advance(&mut self) -> Option<(usize, Option<String>)> {
+        if self.current["message"]["role"] == "toolResult" {
+            if let Some(call) = self.current["message"]["toolCallId"].as_str() {
+                self.origins.remove(call);
+            }
+        }
         for (line_index, line) in self.lines.by_ref() {
             let Some(val) = parse_session_activity_line(line) else {
                 continue;
             };
             self.line_number = line_index + 1;
             let id = val.get("id").and_then(|v| v.as_str()).map(str::to_string);
+            if val["message"]["role"] == "assistant" {
+                if let Some(blocks) = val["message"]["content"].as_array() {
+                    for block in blocks {
+                        if is_tool_call_block(block) {
+                            let call = tool_call_block_id(block);
+                            self.origins.remove(call);
+                            self.pending_origins.insert(call.to_string());
+                        }
+                    }
+                }
+            }
+            if val["message"]["role"] == "toolResult" {
+                if let Some(call) = val["message"]["toolCallId"].as_str() {
+                    self.pending_origins.remove(call);
+                }
+            }
+            if val["type"] == "custom"
+                && val["customType"] == "pivan-tool-origin"
+                && val["data"]["schemaVersion"] == 1
+            {
+                if let Some(call) = val["data"]["toolCallId"].as_str() {
+                    if let Some(origin) =
+                        pivan_domain::pi_history::origin::validated_origin(&val["data"], call)
+                    {
+                        if self.pending_origins.contains(call) {
+                            self.origins.insert(call.to_string(), origin);
+                        }
+                    }
+                }
+            }
             self.current = val;
             return Some((self.line_number, id));
         }
         None
     }
     fn project(&mut self) -> Vec<JsonValue> {
+        if self.current["type"] == "custom" && self.current["customType"] == "pivan-tool-origin" {
+            if self.current["data"]["schemaVersion"] == 1 {
+                if let Some(origin) = self.current["data"]["toolCallId"].as_str().and_then(|id| {
+                    self.pending_origins
+                        .contains(id)
+                        .then(|| {
+                            pivan_domain::pi_history::origin::validated_origin(
+                                &self.current["data"],
+                                id,
+                            )
+                        })
+                        .flatten()
+                }) {
+                    return vec![serde_json::json!({"type":"tool-log-origin", "origin":origin})];
+                }
+            }
+            return Vec::new();
+        }
         let mut entries = Vec::new();
         append_session_activity_entries(
             &mut entries,
@@ -373,6 +430,33 @@ impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
     }
     fn index_tool_calls(&mut self) {
         index_session_activity_tool_calls(&mut self.tool_calls, &self.current);
+    }
+    fn origin_for(&mut self, call: &str) -> Option<JsonValue> {
+        if let Some(origin) = self.origins.get(call) {
+            return Some(origin.clone());
+        }
+        if self.current["message"]["role"] == "toolResult" {
+            return None;
+        }
+        while self.advance().is_some() {
+            if self.current["message"]["toolCallId"].as_str() == Some(call) {
+                return None;
+            }
+            if self.current["message"]["content"]
+                .as_array()
+                .is_some_and(|blocks| {
+                    blocks
+                        .iter()
+                        .any(|block| is_tool_call_block(block) && tool_call_block_id(block) == call)
+                })
+            {
+                return None;
+            }
+            if let Some(origin) = self.origins.get(call) {
+                return Some(origin.clone());
+            }
+        }
+        None
     }
 }
 pub(crate) fn load_session_activity(
@@ -428,11 +512,14 @@ fn index_session_activity_tool_calls(
 fn parse_session_activity_line(line: std::io::Result<String>) -> Option<JsonValue> {
     let raw = line.ok()?;
     let val: JsonValue = serde_json::from_str(&raw).ok()?;
-    matches!(
+    let activity = matches!(
         val.get("type").and_then(|v| v.as_str()),
         Some("message" | "error" | "extension_error")
-    )
-    .then_some(val)
+    );
+    let origin = val["type"] == "custom"
+        && val["customType"] == "pivan-tool-origin"
+        && val["data"]["schemaVersion"] == 1;
+    (activity || origin).then_some(val)
 }
 
 fn append_session_activity_entries(
@@ -778,6 +865,8 @@ pub(crate) fn scan_agent_commands(workspace_root: &Path) -> Vec<serde_json::Valu
     cmds
 }
 
+#[cfg(test)]
+mod log_origin_tests;
 #[cfg(test)]
 mod story_tests;
 #[cfg(test)]
