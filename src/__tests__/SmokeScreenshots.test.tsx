@@ -26,6 +26,69 @@ afterEach(() => {
 });
 
 describe("local Smoke Screenshots", () => {
+  it("does not read screenshots without a Cockpit task", async () => {
+    render(<SmokeScreenshots {...props} taskPath={null} />);
+    await tick();
+    expect(screen.getByText("Select a Cockpit task to view smoke screenshots.")).toBeTruthy();
+    expect(listTaskScreenshots).not.toHaveBeenCalled();
+  });
+
+  it("groups compact navigation, count and discoverable filename in one header", async () => {
+    const longName = `${"long-unbroken-filename-".repeat(12)}.png`;
+    vi.mocked(listTaskScreenshots).mockResolvedValue([
+      image("first.png"),
+      image(longName),
+      image("last.png"),
+    ]);
+    render(<SmokeScreenshots {...props} />);
+    await tick();
+    const previous = screen.getByRole("button", { name: "Previous" });
+    const next = screen.getByRole("button", { name: "Next" });
+    const header = previous.closest(".smoke-screenshots-controls");
+    for (const button of [previous, next]) {
+      expect(button.classList.contains("secondary-button")).toBe(true);
+      expect(button.classList.contains("compact-button")).toBe(true);
+      expect(button.getAttribute("type")).toBe("button");
+      expect(header?.contains(button)).toBe(true);
+    }
+    expect(header?.contains(screen.getByText("1 / 3"))).toBe(true);
+    expect(header?.contains(screen.getByText("first.png"))).toBe(true);
+    expect(previous.hasAttribute("disabled")).toBe(true);
+    expect(next.hasAttribute("disabled")).toBe(false);
+    expect(screen.queryByText(/Local smoke evidence is temporary/)).toBeNull();
+
+    fireEvent.click(next);
+    await tick();
+    expect(header?.contains(screen.getByText("2 / 3"))).toBe(true);
+    expect(header?.contains(screen.getByTitle(longName))).toBe(true);
+    expect(screen.getByTitle(longName).textContent).toBe(longName);
+    expect(screen.getByRole("img").getAttribute("alt")).toBe(longName);
+    expect(previous.hasAttribute("disabled")).toBe(false);
+    expect(next.hasAttribute("disabled")).toBe(false);
+
+    fireEvent.click(next);
+    await tick();
+    expect(header?.contains(screen.getByText("3 / 3"))).toBe(true);
+    expect(header?.contains(screen.getByTitle("last.png"))).toBe(true);
+    expect(next.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(previous);
+    await tick();
+    expect(screen.getByText("2 / 3")).toBeTruthy();
+  });
+
+  it("keeps a single-image header and loading state truthful", async () => {
+    vi.mocked(listTaskScreenshots).mockResolvedValue([image("single.png")]);
+    vi.mocked(readTaskScreenshot).mockReturnValue(new Promise(() => {}));
+    render(<SmokeScreenshots {...props} />);
+    await tick();
+    expect(screen.getByText("1 / 1")).toBeTruthy();
+    expect(screen.getByTitle("single.png")).toBeTruthy();
+    expect(screen.getByText("Loading screenshot…")).toBeTruthy();
+    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByRole("button", { name: "Previous" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled")).toBe(true);
+  });
+
   it("discovers arrivals from empty, preserves selection and navigates boundaries", async () => {
     render(<SmokeScreenshots {...props} />);
     await tick();

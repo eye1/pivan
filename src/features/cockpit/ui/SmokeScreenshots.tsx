@@ -27,7 +27,6 @@ function ScreenshotViewer({
   const view = useSmokeScreenshots(workspaceRoot, taskPath);
   return (
     <div className="smoke-screenshots">
-      <p>Local smoke evidence is temporary and expires with task scratch cleanup.</p>
       {view.error && <p role="alert">Screenshot unavailable: {view.error}</p>}
       {!view.current && !view.error && (
         <p>No smoke screenshots yet. Completed captures appear here automatically.</p>
@@ -35,26 +34,38 @@ function ScreenshotViewer({
       {view.current && (
         <>
           <div className="smoke-screenshots-controls">
-            <button type="button" disabled={view.index <= 0} onClick={() => view.navigate(-1)}>
-              Previous
-            </button>
-            <span>
-              {view.index + 1} / {view.files.length}
+            <div className="smoke-screenshots-navigation">
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                disabled={view.index <= 0}
+                onClick={() => view.navigate(-1)}
+              >
+                Previous
+              </button>
+              <span>
+                {view.index + 1} / {view.files.length}
+              </span>
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                disabled={view.index >= view.files.length - 1}
+                onClick={() => view.navigate(1)}
+              >
+                Next
+              </button>
+            </div>
+            <span className="smoke-screenshots-filename" title={view.current.name}>
+              {view.current.name}
             </span>
-            <button
-              type="button"
-              disabled={view.index >= view.files.length - 1}
-              onClick={() => view.navigate(1)}
-            >
-              Next
-            </button>
           </div>
-          <p>{view.current.name}</p>
-          {view.data ? (
-            <img src={view.data} alt={view.current.name} onError={view.decodeFailed} />
-          ) : (
-            !view.error && <p>Loading screenshot…</p>
-          )}
+          <div className="smoke-screenshots-image">
+            {view.data ? (
+              <img src={view.data} alt={view.current.name} onError={view.decodeFailed} />
+            ) : (
+              !view.error && <p>Loading screenshot…</p>
+            )}
+          </div>
         </>
       )}
     </div>
