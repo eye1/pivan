@@ -306,6 +306,12 @@ def set_kanban_done(path: Path, *, hosted_ci_override_used: bool = False) -> boo
         )
         metadata["lastUpdated"] = now
         scheduler["lastHeartbeat"] = now
+    if scheduler.get("runState") == "failed":
+        receipt = {"field": "scheduler", "value": dict(scheduler),
+                   "reason": "Registered asynchronous hosted CI-only failure reconciled by authorized canonical finalizer; remote obligations retained."}
+        history = metadata.setdefault("historicalExecutionEvidence", [])
+        if receipt not in history:
+            history.append(receipt)
     metadata["currentLane"] = "Done"
     metadata["substate"] = "Complete"
     metadata["handoffNextAction"] = "Task closed; no further action."
