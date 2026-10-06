@@ -136,6 +136,19 @@ class AsyncFailureLifecycle(unittest.TestCase):
                 (task / "kanban.json").write_text(json.dumps(metadata))
                 self.assertEqual(self.verify(task, pr).outcome, "close-eligible" if fault is None else "failed")
 
+    def test_initial_workflow_enrollment_requires_observed_check_attribution(self):
+        for attributed in (True, False):
+            with self.subTest(attributed=attributed), TemporaryDirectory() as tmp:
+                task, metadata, pr, _ = fixture(Path(tmp))
+                request = metadata["remoteCi"]["activeRequests"][0]
+                request["requiredChecks"] = []  # PR publication may precede check enumeration.
+                request["requestId"] = remote.mod.deterministic_request_id(request)
+                if not attributed:
+                    request["lastObservation"]["checks"] = []
+                metadata["remoteCi"]["runHistory"] = [remote.mod.history_from_observation(request, request["lastObservation"])]
+                (task / "kanban.json").write_text(json.dumps(metadata))
+                self.assertEqual(self.verify(task, pr).outcome, "close-eligible" if attributed else "failed")
+
     def test_base_red_after_close_stays_independent_of_lifecycle(self):
         with TemporaryDirectory() as tmp:
             task, metadata, pr, _ = fixture(Path(tmp))

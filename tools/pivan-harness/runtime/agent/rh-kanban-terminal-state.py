@@ -1008,7 +1008,7 @@ def registered_async_failure_covers_pr(kanban_path: Path, raw: dict[str, Any], p
     for check in references:
         covered = False
         for request in requests:
-            if check.name not in request["requiredChecks"]:
+            if request["requiredChecks"] and check.name not in request["requiredChecks"]:
                 continue
             observations = [request.get("lastObservation") or {}] + [
                 item for item in history if isinstance(item, dict)
@@ -1019,6 +1019,7 @@ def registered_async_failure_covers_pr(kanban_path: Path, raw: dict[str, Any], p
             if any(str(item.get("runId")) == check.run_id
                    and item.get("branch") == request["targetBranch"]
                    and item.get("headSha") == request["requiredSha"]
+                   and (bool(request["requiredChecks"]) or any(job.get("name") == check.name for job in item.get("checks") or []))
                    for item in observations):
                 covered = True
                 break
