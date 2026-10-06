@@ -391,8 +391,31 @@ same rules above. Unknown labels or qualifiers are not exempt. Only `error` is m
 `final smoke failed` remain failures. Missing, conditional, negated or uncertain passing-list
 assertions do not establish success; a scenario list never supplies validation or release evidence.
 
-Negation alone supplies no passing validation or smoke evidence. `smoke not passed` and
-`no evidence that smoke passed` do not satisfy smoke requirements. Affirmative failures,
+The complete prohibition `no manual release/install/restart, direct protected pushes or
+failed-guardrail bypass` is also recognized (case-insensitive, with surrounding whitespace,
+optional bullet and assertion-ending punctuation). Its list is finite: qualifiers, mixed
+positive actions, adjacent affirmative violations and structured failures remain authoritative.
+A prohibition supplies no passing validation or smoke evidence.
+
+A truthful `Smoke: skipped — explicit operator override in plan.md` assertion can satisfy
+only the omitted smoke portion of local-sufficient readiness. Authority comes exclusively
+from the same task root's non-symlink canonical `plan.md`, with checklist H1 matching the
+directory task ID. Under `## Constraints and explicit operator override`, the verifier
+recognizes the retained sentence `The operator explicitly says “<instruction>”; this ticket
+records that scoped Pivan-process override:`. The quoted instruction must contain an
+unconditional `skip smoke` clause; foreign task IDs, conditional/uncertain instructions,
+missing/malformed authority and arbitrary PR/trace/document prose cannot authorize omission.
+This verifies existing recorded operator consent; helpers never create it. The verifier
+reports the quoted reason and `plan.md` source as **skipped**, never passed.
+
+Terminal verification, finalizer and delegated readiness share this narrow contract.
+Actual local validation and release-note evidence remain required, as do PR merge/provenance,
+applicable policy and hosted-CI registration. Required-smoke failures, local failures,
+failed hosted/structured/history evidence, Stop/Pause and human/open-PR gates remain stops.
+A smoke omission cannot enable the separate hosted-failure override path.
+
+Negation alone supplies no passing validation or smoke evidence. `smoke not passed`,
+`local validation not passed` and `no evidence that smoke passed` do not satisfy requirements. Affirmative failures,
 failed scheduler/request/check/history records, PR/HITL gates, CI provenance and explicit
 hosted-CI override prerequisites remain authoritative. No schema or close-authority change
 is introduced; installed operators receive this runtime behavior through a compatible Pivan

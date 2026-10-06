@@ -187,10 +187,11 @@ BENIGN_FAILURE_ASSERTIONS = (
 )
 
 
-# Commas belong to these two recorded lists, not arbitrary negated prose.
+# Commas belong to these recorded lists, not arbitrary negated prose.
 # Other boundaries still prevent a prohibition from consuming a real assertion.
 PROHIBITION_BOUNDARY = re.compile(r"(\n|[.;]|\b(?:and|but|however|yet)\b)", re.IGNORECASE)
 BENIGN_COMPOUND_PROHIBITIONS = (
+    re.compile(r"\s*(?:[-*]\s+)?no\s+manual\s+release\s*/\s*install\s*/\s*restart,\s*direct\s+protected\s+(?P<push>pushes)\s+or\s+(?P<failure>failed)-guardrail\s+(?P<action>bypass)\s*", re.IGNORECASE),
     re.compile(r"\s*(?:[-*]\s+)?no\s+manual\s+release/deploy,\s*protected-branch\s+or\s+(?P<failure>failed)-check\s+(?P<action>bypasses)\s*", re.IGNORECASE),
     re.compile(r"\s*(?:[-*]\s+)?no\s+manual\s+release/install,\s*protected\s+(?P<push>push)\s+or\s+guardrail\s+(?P<action>bypass)\s*", re.IGNORECASE),
 )
@@ -269,6 +270,8 @@ def contains_protected_branch_bypass_signal(text: str) -> bool:
     for raw_line in text.splitlines():
         line = raw_line.lower()
         if "bypass" in line and ("protected" in line or "admin" in line):
+            return True
+        if re.search(r"\bdirect\s+protected\s+push(?:es)?\b", line):
             return True
         if "direct push" in line and ("protected" in line or " main" in line or " base" in line):
             return True
@@ -578,10 +581,15 @@ def failed_checks_are_hosted_ci(pr: PrState) -> bool:
 
 
 def contains_local_ci_sufficient_pass(text: str) -> bool:
-    return text_has(
-        r"\b(ci:local-full|local[- ]full|local ci|local validation|local build|npm\s+run\s+validate|build|validation)\b[^\n.;]{0,140}\b(pass(?:ed)?|succeed(?:ed)?|green|successful)\b|\b(pass(?:ed)?|succeed(?:ed)?|green|successful)\b[^\n.;]{0,140}\b(ci:local-full|local[- ]full|local ci|local validation|local build|npm\s+run\s+validate|build|validation)\b",
-        text,
-    )
+    for assertion in ASSERTION_BOUNDARY.split(text)[::2]:
+        if text_has(r"\b(no|not|never|without|if|whether)\b|\?", assertion) or contains_validation_failure(assertion):
+            continue
+        if text_has(
+            r"\b(ci:local-full|local[- ]full|local ci|local validation|local build|npm\s+run\s+validate|build|validation)\b[^\n.;]{0,140}\b(pass(?:ed)?|succeed(?:ed)?|green|successful)\b|\b(pass(?:ed)?|succeed(?:ed)?|green|successful)\b[^\n.;]{0,140}\b(ci:local-full|local[- ]full|local ci|local validation|local build|npm\s+run\s+validate|build|validation)\b",
+            assertion,
+        ):
+            return True
+    return False
 
 
 def contains_release_note_decision(text: str) -> bool:
@@ -871,12 +879,52 @@ def kanban_requires_hosted_ci_gate(raw: dict[str, Any]) -> bool:
     return False
 
 
+def scoped_smoke_omission(kanban_path: Path | None, evidence_text: str, checklist_text: str) -> str | None:
+    """Verify the finite, already-recorded canonical plan override; never grant consent.
+
+    Evidence merely points to authority. PR bodies, trace and arbitrary documents
+    cannot supply it. Unknown/foreign/conditional forms fail closed.
+    """
+    if kanban_path is None or not text_has(
+        r"(?m)^\s*(?:[-*]\s+)?Smoke:\s*skipped\s*[—–-]\s*explicit operator override in plan\.md[^\S\n]*(?:[.;]|$)",
+        evidence_text,
+    ):
+        return None
+    task_dir = kanban_path.parent
+    task_match = re.match(r"^(T[0-9]{4})-", task_dir.name)
+    if not task_match or not re.search(r"^# Task " + task_match[1] + r"\s+[—–-]\s", checklist_text, re.MULTILINE):
+        return None
+    plan = task_dir / "plan.md"
+    if plan.is_symlink() or not plan.is_file():
+        return None
+    section = extract_section(plan.read_text(), r"^## Constraints and explicit operator override\s*$")
+    if any(task_id != task_match[1] for task_id in re.findall(r"\bT[0-9]{4}\b", section)):
+        return None
+    # Same complete sentence as the captured T1186 plan. The quoted instruction
+    # and task-scoping clause must be adjacent, not assembled from unrelated prose.
+    approval = re.search(
+        r'(?:^|\n|[.!?]\s+)The operator explicitly says [“"](?P<reason>[^”"\n]+)[”"]; '
+        r'this ticket records that scoped Pivan-process override:',
+        section,
+        re.IGNORECASE,
+    )
+    if not approval:
+        return None
+    reason = approval["reason"]
+    if text_has(r"\b(if|unless|maybe|might|not|never|whether)\b|\?", reason):
+        return None
+    if not re.search(r"(?:^|[,;.]\s*)skip smoke(?:[.;]|$)", reason, re.IGNORECASE):
+        return None
+    return reason
+
+
 def local_ci_sufficient_close_evidence(
     kanban_raw: dict[str, Any],
     evidence_text: str,
     checklist_text: str,
     *,
     ignore_hosted_ci_gate: bool = False,
+    kanban_path: Path | None = None,
 ) -> bool:
     if not ignore_hosted_ci_gate and kanban_requires_hosted_ci_gate(kanban_raw):
         return False
@@ -885,9 +933,13 @@ def local_ci_sufficient_close_evidence(
     if kanban_has_failed_remote_ci_request(kanban_raw):
         return False
     text = f"{evidence_text}\n{checklist_text}"
+    omission = scoped_smoke_omission(kanban_path, evidence_text, checklist_text)
+    if omission and (contains_validation_failure(text) or contains_ci_failure(text)
+                     or contains_protected_branch_bypass_signal(text)):
+        return False
     return (
         contains_local_ci_sufficient_pass(text)
-        and contains_smoke_pass(text)
+        and (contains_smoke_pass(text) or omission is not None)
         and contains_release_note_decision(text)
     )
 
@@ -898,11 +950,11 @@ def local_ci_sufficient_async_pending_allowed(
     evidence_text: str,
     checklist_text: str,
 ) -> bool:
-    del kanban_path
     return kanban_has_async_remote_ci_request(kanban_raw) and local_ci_sufficient_close_evidence(
         kanban_raw,
         evidence_text,
         checklist_text,
+        kanban_path=kanban_path,
     )
 
 
@@ -1127,7 +1179,13 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         kanban_obj,
         evidence_text,
         checklist_text,
+        kanban_path=kanban_path,
     )
+    smoke_omission = scoped_smoke_omission(kanban_path, evidence_text, checklist_text)
+    if smoke_omission:
+        findings.append(Finding("warn", f"Smoke: skipped — task-scoped operator override in plan.md: {smoke_omission}; omission is not a smoke pass"))
+        add_if(contains_validation_failure(checklist_text), findings, "failed",
+               "checklist records validation/smoke failure; scoped omission cannot waive it")
     effective_pending_by_pr: list[list[str]] = []
     blocking_failed_by_pr: list[list[str]] = []
     failed_history_by_pr: list[list[str]] = []
@@ -1286,10 +1344,11 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         "Lane Substate is Done evidence pending while CI/checks are pending or failed",
     )
     add_if(
-        (is_done or done_evidence_pending) and contains_required_smoke_signal(active_requirement_text) and not contains_smoke_pass(evidence_text),
+        (is_done or done_evidence_pending) and contains_required_smoke_signal(active_requirement_text)
+        and not contains_smoke_pass(evidence_text) and not (smoke_omission and local_close_evidence_sufficient),
         findings,
         "failed",
-        "required/final smoke is referenced but no passing smoke evidence is recorded in Kanban Evidence/Last outcome",
+        "required/final smoke is referenced but no passing smoke evidence or sufficient task-scoped omission is recorded in Kanban Evidence/Last outcome",
     )
     add_if(
         is_done and lane_norm != "done",
