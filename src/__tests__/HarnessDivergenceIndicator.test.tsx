@@ -8,7 +8,7 @@ import { renderWithProviders } from "./test-utils";
 import { describe, expect, it, vi } from "vitest";
 
 function openStatusDetails(trigger: HTMLElement): HTMLElement {
-  fireEvent.mouseEnter(trigger);
+  fireEvent.focus(trigger);
   const details = document.querySelector(".status-details-text") as HTMLElement | null;
   expect(details).toBeTruthy();
   return details as HTMLElement;
@@ -78,6 +78,7 @@ describe("HarnessDivergenceIndicator", () => {
 
     fireEvent.click(button);
     expect(onRequestRepairSession).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("renders behind-only divergence and clears when counts return to zero", () => {
