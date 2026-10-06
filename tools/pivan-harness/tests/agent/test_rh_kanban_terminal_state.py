@@ -25,6 +25,7 @@ RECORDED_SCENARIO_SMOKE = (
 
 
 RECORDED_COMPOUND_NEGATIONS = [
+    "no manual release/install/restart, direct protected pushes or failed-guardrail bypass",
     "No manual release/deploy, protected-branch or failed-check bypasses.",
     "no manual release/install, protected push or guardrail bypass.",
     "smoke passed; hosted checks pending without known failure",
@@ -196,6 +197,106 @@ class TestKanbanTerminalState(unittest.TestCase):
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             code = mod.main(argv)
         return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_scoped_omission_uses_only_canonical_plan_authority(self):
+        plan = (HARNESS_ROOT / "tests/fixtures/t1186-smoke-override-plan.md").read_text()
+        skipped = "Smoke: skipped — explicit operator override in plan.md"
+        evidence = "Local validation passed; Release notes: fragment added.\n" + skipped
+        with tempfile.TemporaryDirectory() as tmp:
+            task = make_task(Path(tmp), evidence=evidence)
+            path = task / "kanban.json"
+            checklist = (task / "checklist.md").read_text()
+            self.assertFalse(mod.contains_smoke_pass(skipped))
+            self.assertFalse(mod.local_ci_sufficient_close_evidence({}, evidence, checklist, kanban_path=path))
+            (task / "plan.md").write_text(plan)
+            self.assertIn("skip smoke", mod.scoped_smoke_omission(path, evidence, checklist))
+            self.assertTrue(mod.local_ci_sufficient_close_evidence({}, evidence, checklist, kanban_path=path))
+            self.assertFalse(mod.local_ci_sufficient_close_evidence({}, evidence, checklist))
+            for unproven in ["Local validation not passed", "No evidence local validation passed", "Local validation passed?", "If local validation passed"]:
+                self.assertFalse(mod.local_ci_sufficient_close_evidence({}, evidence.replace("Local validation passed", unproven), checklist, kanban_path=path))
+            for bad_plan in [
+                plan.replace("skip smoke", "if appropriate skip smoke"),
+                plan.replace("skip smoke", "skip hosted CI"),
+                plan.replace("explicitly says", "might say"),
+                plan.replace("this ticket", "another ticket"),
+                plan.replace("this ticket records", "T1186 records"),
+                plan.replace("## Constraints and explicit operator override", "## Arbitrary notes"),
+                plan + "\nT1186 approval only.\n",
+            ]:
+                with self.subTest(plan=bad_plan):
+                    (task / "plan.md").write_text(bad_plan)
+                    self.assertIsNone(mod.scoped_smoke_omission(path, evidence, checklist))
+            (task / "plan.md").write_text(plan)
+            for bad_evidence in ["Smoke: skipped", "Smoke: N/A", "skip smoke", "Smoke: skipped — operator-approved hosted-CI override", "Smoke: skipped — explicit operator override in other.md"]:
+                self.assertIsNone(mod.scoped_smoke_omission(path, bad_evidence, checklist))
+            self.assertIsNone(mod.scoped_smoke_omission(path, evidence, checklist.replace("T0999", "T1186")))
+            (task / "plan.md").unlink()
+            foreign = Path(tmp) / "foreign.md"
+            foreign.write_text(plan)
+            (task / "plan.md").symlink_to(foreign)
+            self.assertIsNone(mod.scoped_smoke_omission(path, evidence, checklist))
+
+    def test_scoped_omission_preserves_failures_and_independent_gates(self):
+        plan = (HARNESS_ROOT / "tests/fixtures/t1186-smoke-override-plan.md").read_text()
+        evidence = "PR #12 merged; Local validation passed; Release notes: fragment added.\nSmoke: skipped — explicit operator override in plan.md"
+        with tempfile.TemporaryDirectory() as tmp:
+            task = make_task(Path(tmp) / "epics/E0007-fixture", lane="Review/PR", substate="Done evidence pending", run_state="succeeded", evidence=evidence,
+                             repositories=[{"name": "fixture", "baseBranch": "main", "featureBranch": "feature", "pullRequests": [{"number": 12, "url": "https://github.com/example/fixture/pull/12", "state": "MERGED", "ci": "hosted CI pending as registered async hygiene", "taskLink": "E0007/T0999"}]}])
+            path = task / "kanban.json"
+            baseline = json.loads(path.read_text())
+            (task / "plan.md").write_text(plan)
+            checklist_path = task / "checklist.md"
+            checklist = checklist_path.read_text() + "\n## Phases\n\n### Phase 1\n- [x] Required final dev-app smoke.\n"
+            checklist_path.write_text(checklist)
+            pr = mod.PrState(number="12", state="MERGED", merged=True, url="https://github.com/example/fixture/pull/12", head_ref_name="feature", checks_pending=["CI"])
+            result = mod.verify(path, checklist_path, [pr])
+            self.assertEqual(result.outcome, "close-eligible", result.findings)
+            self.assertTrue(any("Smoke: skipped" in f.message and "not a smoke pass" in f.message for f in result.findings))
+            for field, value, expected in [
+                ("handoffEvidence", evidence + "\nFinal smoke failed.", "failed"),
+                ("handoffEvidence", evidence + "\nLocal validation failed.", "failed"),
+                ("handoffEvidence", evidence + "\nAdmin bypass performed.", "failed"),
+                ("handoffEvidence", "Release notes: fragment added.\nSmoke: skipped — explicit operator override in plan.md", "failed"),
+                ("hitlGates", {"qaManualSmoke": True}, "failed"),
+                ("stopConditions", ["hosted-ci"], "failed"),
+                ("remoteCi", {"activeRequests": [{"state": "failed"}]}, "failed"),
+                ("scheduler", {"runState": "failed"}, "failed"),
+                ("scheduler", {"runState": "succeeded", "stopRequested": True}, "needs-operator"),
+                ("scheduler", {"runState": "succeeded", "pauseRequested": True}, "needs-operator"),
+            ]:
+                with self.subTest(field=field, value=value):
+                    path.write_text(json.dumps({**baseline, field: value}))
+                    self.assertEqual(mod.verify(path, checklist_path, [pr]).outcome, expected)
+            path.write_text(json.dumps(baseline))
+            checklist_path.write_text(checklist + "\nRequired smoke failed.\n")
+            self.assertEqual(mod.verify(path, checklist_path, [pr]).outcome, "failed")
+            checklist_path.write_text(checklist)
+            for gated_pr, expected in [
+                (mod.PrState(number="12", merged=False, state="OPEN"), "needs-operator"),
+                (mod.PrState(number="12", merged=True, draft=True), "needs-operator"),
+                (mod.PrState(number="12", merged=True, checks_failed=["CI"]), "failed"),
+                (mod.PrState(number="13", merged=True, checks_pending=["unregistered"]), "needs-operator"),
+                (mod.PrState(number="12", merged=True, body="Final smoke failed."), "failed"),
+            ]:
+                with self.subTest(pr=gated_pr):
+                    self.assertEqual(mod.verify(path, checklist_path, [gated_pr]).outcome, expected)
+            # Smoke omission cannot enable the separate hosted-failure exception.
+            baseline["handoffEvidence"] += "\nOperator-approved override hosted CI."
+            path.write_text(json.dumps(baseline))
+            self.assertEqual(mod.verify(path, checklist_path, [mod.PrState(number="12", merged=True, checks_failed=["CI"])]).outcome, "failed")
+
+    def test_recorded_compound_prohibition_preserves_positive_neighbors(self):
+        prohibition = "no manual release/install/restart, direct protected pushes or failed-guardrail bypass"
+        for variant in [prohibition, prohibition.upper(), "- " + prohibition + ".", prohibition.replace("/", " / ").replace(", ", ",  ") + ";"]:
+            self.assertFalse(mod.contains_protected_branch_bypass_signal(variant))
+            self.assertFalse(mod.contains_smoke_pass(variant))
+            self.assertFalse(mod.contains_local_ci_sufficient_pass(variant))
+            for separator in ["; ", "\n", " and ", " but ", ", "]:
+                for violation in ["admin bypass performed", "direct protected pushes performed", "final smoke failed"]:
+                    joined = variant + separator + violation
+                    self.assertTrue(mod.contains_protected_branch_bypass_signal(joined) or mod.contains_validation_failure(joined))
+        for unknown in [prohibition + " maybe", prohibition.replace("no ", ""), "not " + prohibition, prohibition.replace("no ", "if no ")]:
+            self.assertTrue(mod.contains_protected_branch_bypass_signal(unknown))
 
     def test_passing_scenario_lists_supply_only_bounded_smoke_evidence(self):
         for phrase in [
