@@ -28,7 +28,7 @@ def test_shared_parity_and_read_only_consumers(case, tmp_path):
     checklist.write_bytes(content.encode())
     if '## Status:' in content:
         assert load('rh-sync-progress').parse_checklist(checklist)[2] == case['percent']
-        assert load('rh-index-audit').read_checklist_state(checklist)[1] == case['percent']
+        assert load('rh-index-audit').read_checklist_state(checklist)[2] == case['percent']
     assert checklist.read_bytes() == content.encode()
 
 
