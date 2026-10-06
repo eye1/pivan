@@ -1985,6 +1985,188 @@ describe("KanbanBoardPane", () => {
     },
   );
 
+  it.each(["blocked QA", "closed running", "succeeded unfinished"])(
+    "offers card Resume instead of Start for %s without opening Details",
+    async (scenario) => {
+      const task = makeTaskSummary({
+        slug: "card-continuation",
+        statusText: "🟡 In progress",
+        kanban: kanbanMetadata({
+          modeType: "Dispatcher-managed",
+          currentLane: scenario === "closed running" ? "Coding" : "Review/PR",
+          substate: scenario === "blocked QA" ? "QA failed" : "Done evidence pending",
+          scheduler: schedulerMetadata({
+            runState:
+              scenario === "blocked QA"
+                ? "blocked"
+                : scenario === "closed running"
+                  ? "running"
+                  : "succeeded",
+            piSession: "recorded-rpc cockpit:7",
+            piSessionPath: "/fixture/card.jsonl",
+          }),
+        }),
+      });
+      renderWithProviders(
+        <KanbanBoardPane
+          workspace={makePivanWorkspaceWithTasks([task])}
+          selectedTaskPath={null}
+          onOpenTask={onOpenTask}
+          onOpenArtifact={onOpenArtifact}
+          onStartDispatcher={onStartDispatcher}
+          onResumeDispatcher={onResumeDispatcher}
+        />,
+      );
+      const card = screen.getByText("card-continuation").closest("article")!;
+      await waitFor(() =>
+        expect(within(card).getByRole("button", { name: "Resume task" })).toBeEnabled(),
+      );
+      expect(within(card).queryByRole("button", { name: "Start task" })).toBeNull();
+      if (scenario === "blocked QA") {
+        expect(within(card).getByText("blocked")).toBeDefined();
+        expect(within(card).getByText("QA failed")).toBeDefined();
+      }
+      fireEvent.click(within(card).getByRole("button", { name: "Resume task" }));
+      expect(onResumeDispatcher).toHaveBeenCalledExactlyOnceWith(task);
+      expect(onStartDispatcher).not.toHaveBeenCalled();
+      expect(onOpenTask).not.toHaveBeenCalled();
+      expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+    },
+  );
+
+  it("keeps pending card Resume duplicate-safe and reports rejection with Details closed", async () => {
+    let rejectResume!: (error: Error) => void;
+    const resume = vi.fn(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectResume = reject;
+        }),
+    );
+    const task = makeTaskSummary({
+      slug: "pending-card",
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        scheduler: schedulerMetadata({
+          runState: "blocked",
+          piSession: "recorded-rpc cockpit:7",
+          piSessionPath: "/fixture/card.jsonl",
+        }),
+      }),
+    });
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={makePivanWorkspaceWithTasks([task])}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={onStartDispatcher}
+        onResumeDispatcher={resume}
+      />,
+    );
+    const card = screen.getByText("pending-card").closest("article")!;
+    const button = await within(card).findByRole("button", { name: "Resume task" });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    expect(resume).toHaveBeenCalledExactlyOnceWith(task);
+    expect(button).toBeDisabled();
+    expect(within(card).queryByRole("button", { name: "Start task" })).toBeNull();
+    await act(async () => rejectResume(new Error("Resume admission refused")));
+    expect(screen.getByRole("alert").textContent).toContain("Resume admission refused");
+    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
+    expect(button).toBeEnabled();
+    expect(resume).toHaveBeenCalledTimes(1);
+    resume.mockImplementationOnce(() => Promise.resolve());
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(resume).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(onStartDispatcher).not.toHaveBeenCalled();
+  });
+
+  it("suppresses fresh Start for a resumable card even without a Resume callback", async () => {
+    const task = makeTaskSummary({
+      slug: "missing-resume-callback",
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        scheduler: schedulerMetadata({
+          runState: "blocked",
+          piSession: "recorded-rpc cockpit:7",
+          piSessionPath: "/fixture/card.jsonl",
+        }),
+      }),
+    });
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={makePivanWorkspaceWithTasks([task])}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={onStartDispatcher}
+      />,
+    );
+    const card = screen.getByText("missing-resume-callback").closest("article")!;
+    await waitFor(() => expect(within(card).getByText("resume available")).toBeDefined());
+    expect(within(card).queryByRole("button", { name: "Start task" })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Resume task" })).toBeNull();
+  });
+
+  it.each([
+    "done",
+    "cancelled lifecycle",
+    "cancelled run",
+    "proposed",
+    "live",
+    "missing file",
+    "lookup error",
+    "missing linkage",
+  ])("does not expose card Resume for %s", async (scenario) => {
+    const store = createTestStore();
+    if (scenario === "live")
+      store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "recorded-rpc" }));
+    if (scenario === "missing file") vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
+    if (scenario === "lookup error")
+      vi.mocked(piRpcResolveSessionPath).mockRejectedValueOnce(new Error("missing"));
+    const task = makeTaskSummary({
+      slug: "negative-card",
+      statusText:
+        scenario === "done"
+          ? "✅ Done"
+          : scenario === "cancelled lifecycle"
+            ? "❌ Cancelled"
+            : scenario === "proposed"
+              ? "🔵 Proposed"
+              : "🟡 In progress",
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        scheduler: schedulerMetadata({
+          runState: scenario === "cancelled run" ? "cancelled" : "blocked",
+          piSession: scenario === "missing linkage" ? null : "recorded-rpc cockpit:7",
+          piSessionPath: "/fixture/card.jsonl",
+        }),
+      }),
+    });
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={makePivanWorkspaceWithTasks([task])}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={onStartDispatcher}
+        onResumeDispatcher={onResumeDispatcher}
+        liveCockpitSessionIds={scenario === "live" ? [7] : []}
+      />,
+      { store },
+    );
+    await act(async () => {});
+    const card = screen.getByText("negative-card").closest("article")!;
+    expect(within(card).queryByRole("button", { name: "Resume task" })).toBeNull();
+    expect(within(card).queryByText("resume available")).toBeNull();
+    expect(onResumeDispatcher).not.toHaveBeenCalled();
+  });
+
   it("rejects stale path results and resolves again after a cold remount", async () => {
     let finishOld!: (path: string | null) => void;
     let finishNew!: (path: string | null) => void;
@@ -2019,6 +2201,7 @@ describe("KanbanBoardPane", () => {
         selectedTaskPath={null}
         onOpenTask={onOpenTask}
         onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={onStartDispatcher}
         onResumeDispatcher={onResumeDispatcher}
       />
     );
@@ -2028,8 +2211,11 @@ describe("KanbanBoardPane", () => {
     await waitFor(() => expect(piRpcResolveSessionPath).toHaveBeenCalledWith("/fixture/new.jsonl"));
     await act(async () => finishOld("/fixture/old.jsonl"));
     expect(screen.queryByText("resume available")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Resume task" })).toBeNull();
     await act(async () => finishNew("/fixture/new.jsonl"));
     await waitFor(() => expect(screen.getByText("resume available")).toBeDefined());
+    expect(screen.getByRole("button", { name: "Resume task" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Start task" })).toBeNull();
     view.unmount();
     vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
     renderWithProviders(board("/fixture/new.jsonl"));

@@ -82,7 +82,7 @@ export function KanbanBoardPane({
   const defaultStayInKanban = useAppSelector((state) =>
     workspace?.root ? state.uiPrefs.kanbanStayInKanbanByWorkspace[workspace.root] === true : false,
   );
-  const startPendingRef = useRef(false);
+  const dispatcherPendingRef = useRef(false);
   const persistedFilters = useMemo(() => loadKanbanFilterPrefs(), []);
   const [selectedEpicIds, setSelectedEpicIds] = useState<string[]>(
     () => persistedFilters.selectedEpicIds ?? [],
@@ -290,8 +290,8 @@ export function KanbanBoardPane({
     sessionOverrides?: KanbanStartSessionOverrides,
     navigation?: KanbanStartNavigationOptions,
   ) {
-    if (!onStartDispatcher || startPendingRef.current) return;
-    startPendingRef.current = true;
+    if (!onStartDispatcher || dispatcherPendingRef.current) return;
+    dispatcherPendingRef.current = true;
     const workspaceRoot = workspace?.root;
     const stayInKanban = navigation?.stayInKanban === true;
     setDispatcherSaving(true);
@@ -311,13 +311,14 @@ export function KanbanBoardPane({
     } catch (error) {
       setDispatcherError(error instanceof Error ? error.message : String(error));
     } finally {
-      startPendingRef.current = false;
+      dispatcherPendingRef.current = false;
       setDispatcherSaving(false);
     }
   }
 
   async function resumeDispatcher(task: TaskSummary) {
-    if (!onResumeDispatcher) return;
+    if (!onResumeDispatcher || dispatcherPendingRef.current) return;
+    dispatcherPendingRef.current = true;
     setDispatcherSaving(true);
     setDispatcherError(null);
     try {
@@ -325,6 +326,7 @@ export function KanbanBoardPane({
     } catch (error) {
       setDispatcherError(error instanceof Error ? error.message : String(error));
     } finally {
+      dispatcherPendingRef.current = false;
       setDispatcherSaving(false);
     }
   }
@@ -525,6 +527,8 @@ export function KanbanBoardPane({
                         onStartDispatcher={
                           onStartDispatcher ? (task) => openStartDialog(task) : undefined
                         }
+                        onResumeDispatcher={onResumeDispatcher ? resumeDispatcher : undefined}
+                        dispatcherSaving={dispatcherSaving}
                         liveCockpitSessionIds={liveCockpitSessionIds}
                         localResumeSessionPath={localResumeSessionPathForTask(card.task.path)}
                         ciMonitorRecord={ciMonitorRecordsByTaskPath[card.task.path]}
@@ -559,6 +563,9 @@ export function KanbanBoardPane({
                 : undefined
             }
           />
+        ) : null}
+        {dispatcherError && !detailCard && !startDialogCard ? (
+          <p role="alert">{dispatcherError}</p>
         ) : null}
         {reviewError ? <p role="alert">{reviewError}</p> : null}
         {startDialogCard && onStartDispatcher ? (
