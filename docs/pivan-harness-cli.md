@@ -224,12 +224,35 @@ through a later released installer upgrade/repair, not an app-only rebuild.
 ## GUI prompt helper commands
 
 `pivan-harness kanban-transition <task-path> --phase <phase> --next-action "..." --evidence "..."`
-forwards the existing phase aliases, repository/PR flags, timestamps and same-lane
-reaffirmations. It admits the selected workspace and refuses targets in another
-workspace (select the matching global `--workspace`). Supported schema-v1 optional
-metadata and independent gates/stop controls are preserved; newer schemas and
-malformed input refuse without mutation. `done` means Review/PR + Done evidence
-pending, not lifecycle finalization, chain approval or session launch.
+forwards the existing execution phase aliases, repository/PR flags and timestamps.
+Manual execution requires all of `--lane`, `--substate` and a canonical `--run-state`;
+omitting run-state or supplying unsupported `pending` refuses rather than guessing
+or creating invalid state. Phase/manual execution still updates scheduler facts.
+
+For descriptive creator bookkeeping, explicitly select:
+
+```bash
+pivan-harness kanban-transition <task-path> --bookkeeping --next-action "Packet ready." --evidence "Packet inspected."
+```
+
+This requires an existing valid schema-v1 record. Optional `--lane` and `--substate`
+must exactly reaffirm its current values; neither lane movement nor terminalization
+is permitted. Only `lastUpdated`, `handoffNextAction`, `handoffEvidence` and an
+appended typed same-lane transition may change (`--timestamp` and
+`--transition-note` customize descriptive history). Scheduler and owner remain
+unchanged, including null scheduler and inert legacy deadline. Bookkeeping cannot
+combine with phase/run-state, outcome/resume-prompt, repository or PR controls.
+It grants no execution, launch, consent, migration or close authority.
+
+Both modes admit the selected workspace and refuse targets in another workspace
+(select the matching global `--workspace`). Existing input and complete candidate
+are checked by the canonical validator with the sibling checklist's lifecycle
+profile, without local-check-only relaxation, before resource-generation
+invalidation or writes. Supported optional metadata and independent gates/Stop/Pause
+controls are preserved; missing records, newer schemas, malformed input and invalid
+candidates refuse without changing task/index bytes or admission-generation evidence.
+`done` means Review/PR + Done evidence pending, not lifecycle finalization, chain
+approval or session launch.
 
 `pivan-harness pr-smoke-assets --source-worktree "/absolute/source worktree" --task T0123 --task-path "$PIVAN_TASK_PATH" --label "Scenario" --screenshot "$PIVAN_TASK_SCRATCH/screenshots/proof.png" --analysis "Actual inspected UI state and pass/fail rationale"`
 retains inspected **local-only** evidence. The historical command name remains,
@@ -396,6 +419,23 @@ failed-guardrail bypass` is also recognized (case-insensitive, with surrounding 
 optional bullet and assertion-ending punctuation). Its list is finite: qualifiers, mixed
 positive actions, adjacent affirmative violations and structured failures remain authoritative.
 A prohibition supplies no passing validation or smoke evidence.
+
+T1197 adds two complete recorded lists:
+
+- `No manual release/deploy/install/restart, protected push/bypass, secret capture, historical rewrite or runtime redesign.`
+- `No live bulk mutation, session termination, worktree deletion, app restart/install/release, protected direct push or failed-guardrail bypass authorized.`
+
+The complete recorded requirement `Explicit hosted/remote-coverage requirements, failed local checks/smoke, independent guardrails, Stop/Pause, session/consent and protection/human/production gates remain binding.`
+is policy, not an observed failure. Only named action/failure words are masked; the rest of each assertion is retained.
+These finite forms support case, surrounding whitespace, bullets, slash spacing and terminal punctuation, not qualifications or arbitrary policy lists.
+Neighboring affirmative violations, local failures, `runtime error` and independent structured failures remain blocking.
+Standalone `runtime error` is explicit execution-failure evidence, even without a nearby validation/smoke label.
+Shared local-sufficient readiness also rejects performed protected/admin bypasses without requiring a smoke-omission declaration.
+
+The complete affirmative `validation/smoke and release note passed` supplies validation and smoke proof.
+Its finite list owns the internal `and`; negated, conditional, uncertain or qualified forms do not supply proof.
+A separate release-note decision/fragment declaration is still required. Contradictory local failure remains authoritative;
+release-only success or an omitted current smoke assertion cannot manufacture smoke proof.
 
 A truthful `Smoke: skipped — explicit operator override in plan.md` assertion can satisfy
 only the omitted smoke portion of local-sufficient readiness. Authority comes exclusively

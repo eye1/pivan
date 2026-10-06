@@ -1,11 +1,16 @@
 import { useSmokeScreenshots } from "../hooks/useSmokeScreenshots";
+import type { useSmokeScreenshotList } from "../hooks/useSmokeScreenshotList";
+
+type ScreenshotMetadata = ReturnType<typeof useSmokeScreenshotList>;
 
 export function SmokeScreenshots({
   workspaceRoot,
   taskPath,
+  metadata,
 }: {
   workspaceRoot: string | null;
   taskPath: string | null;
+  metadata: ScreenshotMetadata;
 }) {
   if (!workspaceRoot || !taskPath) return <p>Select a Cockpit task to view smoke screenshots.</p>;
   return (
@@ -13,6 +18,7 @@ export function SmokeScreenshots({
       key={`${workspaceRoot}\n${taskPath}`}
       workspaceRoot={workspaceRoot}
       taskPath={taskPath}
+      metadata={metadata}
     />
   );
 }
@@ -20,11 +26,13 @@ export function SmokeScreenshots({
 function ScreenshotViewer({
   workspaceRoot,
   taskPath,
+  metadata,
 }: {
   workspaceRoot: string;
   taskPath: string;
+  metadata: ScreenshotMetadata;
 }) {
-  const view = useSmokeScreenshots(workspaceRoot, taskPath);
+  const view = useSmokeScreenshots(workspaceRoot, taskPath, metadata);
   return (
     <div className="smoke-screenshots">
       {view.error && <p role="alert">Screenshot unavailable: {view.error}</p>}

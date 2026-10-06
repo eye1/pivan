@@ -193,6 +193,8 @@ BENIGN_FAILURE_ASSERTIONS = (
 # Other boundaries still prevent a prohibition from consuming a real assertion.
 PROHIBITION_BOUNDARY = re.compile(r"(\n|[.;]|\b(?:and|but|however|yet)\b)", re.IGNORECASE)
 BENIGN_COMPOUND_PROHIBITIONS = (
+    re.compile(r"\s*(?:[-*]\s+)?no\s+manual\s+release\s*/\s*deploy\s*/\s*install\s*/\s*restart,\s*protected\s+(?P<push>push)\s*/\s*(?P<action>bypass),\s*secret\s+capture,\s*historical\s+rewrite\s+or\s+runtime\s+redesign\s*", re.IGNORECASE),
+    re.compile(r"\s*(?:[-*]\s+)?no\s+live\s+bulk\s+mutation,\s*session\s+termination,\s*worktree\s+deletion,\s*app\s+restart\s*/\s*install\s*/\s*release,\s*protected\s+direct\s+(?P<push>push)\s+or\s+(?P<failure>failed)-guardrail\s+(?P<action>bypass)\s+authorized\s*", re.IGNORECASE),
     re.compile(r"\s*(?:[-*]\s+)?no\s+manual\s+release\s*/\s*install\s*/\s*restart,\s*direct\s+protected\s+(?P<push>pushes)\s+or\s+(?P<failure>failed)-guardrail\s+(?P<action>bypass)\s*", re.IGNORECASE),
     re.compile(r"\s*(?:[-*]\s+)?no\s+manual\s+release/deploy,\s*protected-branch\s+or\s+(?P<failure>failed)-check\s+(?P<action>bypasses)\s*", re.IGNORECASE),
     re.compile(r"\s*(?:[-*]\s+)?no\s+manual\s+release/install,\s*protected\s+(?P<push>push)\s+or\s+guardrail\s+(?P<action>bypass)\s*", re.IGNORECASE),
@@ -201,6 +203,17 @@ BENIGN_BYPASS_ASSERTIONS = (
     re.compile(r"\s*(?:[-*]\s+)?(?:no|without|not\s+a)\s+(?:protected[- ]branch|admin)\s+(?P<action>bypass(?:es)?)\s*", re.IGNORECASE),
     re.compile(r"\s*(?:[-*]\s+)?ordinary\s+PR\s+merge\s+completed\s+without\s+protected-branch\s+(?P<action>bypass)\s*", re.IGNORECASE),
     re.compile(r"\s*(?:[-*]\s+)?no\s+(?P<action>direct\s+push)\s+to\s+(?:main|base|(?:a\s+)?protected[- ]branch)\s*", re.IGNORECASE),
+)
+
+
+# These finite lists contain their own comma/and separators. Full matching is
+# still mandatory: qualifications or appended actions cannot inherit an exemption.
+RECORDED_LIST_BOUNDARY = re.compile(r"(\n|[.;]|\b(?:but|however|yet)\b)", re.IGNORECASE)
+BENIGN_RECORDED_REQUIREMENTS = (
+    re.compile(r"\s*(?:[-*]\s+)?explicit\s+hosted\s*/\s*remote-coverage\s+requirements,\s*(?P<failure>failed)\s+local\s+checks\s*/\s*smoke,\s*independent\s+guardrails,\s*Stop\s*/\s*Pause,\s*session\s*/\s*consent\s+and\s+protection\s*/\s*human\s*/\s*production\s+gates\s+remain\s+binding\s*", re.IGNORECASE),
+)
+RECORDED_COMBINED_SUCCESS = re.compile(
+    r"\s*(?:[-*]\s+)?validation\s*/\s*smoke\s+and\s+release\s+note\s+passed\s*", re.IGNORECASE
 )
 
 
@@ -226,10 +239,20 @@ def mask_benign_failure_words(text: str) -> str:
     Unsupported qualifications (e.g. 'not passed' or 'passed?') are not exempt.
     """
     text = mask_assertion_words(text, BENIGN_COMPOUND_PROHIBITIONS, PROHIBITION_BOUNDARY)
+    text = mask_assertion_words(text, BENIGN_RECORDED_REQUIREMENTS, RECORDED_LIST_BOUNDARY)
     return mask_assertion_words(text, BENIGN_FAILURE_ASSERTIONS, ASSERTION_BOUNDARY)
 
 
+def contains_recorded_combined_success(text: str) -> bool:
+    return not contains_validation_failure(text) and any(
+        RECORDED_COMBINED_SUCCESS.fullmatch(assertion)
+        for assertion in RECORDED_LIST_BOUNDARY.split(text)[::2]
+    )
+
+
 def contains_smoke_pass(evidence_text: str) -> bool:
+    if contains_recorded_combined_success(evidence_text):
+        return True
     for assertion in ASSERTION_BOUNDARY.split(evidence_text)[::2]:
         # A negated/uncertain success is not positive evidence. Another explicit
         # passing assertion can still supply evidence, but cannot erase failure.
@@ -242,7 +265,7 @@ def contains_smoke_pass(evidence_text: str) -> bool:
 
 def contains_validation_failure(text: str) -> bool:
     text = mask_benign_failure_words(text)
-    return text_has(r"\b(validation|smoke)\b[^\n]{0,80}\b(fail(?:ed|ure|ing)?|error)\b|\b(fail(?:ed|ure|ing)?)\b[^\n]{0,80}\b(validation|smoke)\b", text)
+    return text_has(r"\b(validation|smoke)\b[^\n]{0,80}\b(fail(?:ed|ure|ing)?|error)\b|\b(fail(?:ed|ure|ing)?)\b[^\n]{0,80}\b(validation|smoke)\b|\bruntime\s+error\b", text)
 
 
 def contains_ci_failure(text: str) -> bool:
@@ -583,6 +606,8 @@ def failed_checks_are_hosted_ci(pr: PrState) -> bool:
 
 
 def contains_local_ci_sufficient_pass(text: str) -> bool:
+    if contains_recorded_combined_success(text):
+        return True
     for assertion in ASSERTION_BOUNDARY.split(text)[::2]:
         if text_has(r"\b(no|not|never|without|if|whether)\b|\?", assertion) or contains_validation_failure(assertion):
             continue
@@ -936,7 +961,8 @@ def local_ci_sufficient_close_evidence(
     if kanban_has_failed_remote_ci_request(kanban_raw) and not allow_registered_hosted_failure:
         return False
     text = f"{evidence_text}\n{checklist_text}"
-    if contains_validation_failure(text) or text_has(r"\blocal (?:ci|build)\b[^\n.;]{0,100}\b(failed|failure|red)\b", text):
+    if (contains_validation_failure(text) or contains_protected_branch_bypass_signal(text)
+            or text_has(r"\blocal (?:ci|build)\b[^\n.;]{0,100}\b(failed|failure|red)\b", text)):
         return False
     omission = scoped_smoke_omission(kanban_path, evidence_text, checklist_text)
     if omission and (contains_validation_failure(text) or contains_ci_failure(text)

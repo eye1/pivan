@@ -90,6 +90,170 @@ def test_checklist_item_operations_route_through_source_and_copied_package(tmp_p
         assert checklist.read_text() == content.replace("- [ ] Second", "- [x] Second")
 
 
+@pytest.mark.parametrize("copied_package", [False, True])
+def test_bookkeeping_and_prewrite_refusal_public_cli(tmp_path: Path, copied_package: bool):
+    package = PACKAGE
+    if copied_package:
+        package = tmp_path / "copied package"
+        shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+    ws = workspace(tmp_path / "selected workspace")
+    task = ws / "epics/E9999-fixture/T0999-fixture"
+    task.mkdir(parents=True)
+    for name, text in (("checklist.md", "## Status: 🟡 Not started\n"), ("plan.md", "# Plan\n"), ("trace.md", "# Trace\n")):
+        (task / name).write_text(text)
+    (task.parent / "INDEX.md").write_text("# Fixture index\n")
+    state = ws / "tmp/.pivan-maintenance"
+    state.mkdir(parents=True)
+    for name in ("workspace-generation.json", "E9999-T0999-generation.json"):
+        (state / name).write_text(json.dumps({"at": "2026-10-06T10:00:00Z", "token": name}))
+    path = task / "kanban.json"
+    record = json.loads((PACKAGE.parents[1] / "src/__tests__/fixtures/task-run-legacy.json").read_text())
+    record.update(currentLane="Intake", substate="Ready", scheduler=None, transitions=[])
+    record["planningSessionCostUsd"] = 0.2
+    record["successor"] = "epics/E9999-fixture/T0998-successor"
+    remote_repo = {"label": "fixture", "owner": "example", "name": "fixture"}
+    workflow = {"name": "CI", "path": ".github/workflows/ci.yaml", "id": None}
+    observation = {"runId": 1, "runUrl": "https://github.com/example/fixture/actions/runs/1",
+                   "branch": "feature", "headSha": "abc", "status": "completed", "conclusion": "failure",
+                   "observedAt": "2026-10-06T10:00:00Z", "error": None,
+                   "checks": [{"name": "Tests", "status": "completed", "conclusion": "failure", "detailsUrl": None}]}
+    record["remoteCi"] = {"activeRequests": [{
+        "requestId": "feature-abc", "epicId": "E9999", "epicPath": "epics/E9999-fixture",
+        "taskId": "T0999", "taskPath": "epics/E9999-fixture/T0999-fixture", "repository": remote_repo,
+        "kind": "feature", "workflow": workflow, "requiredChecks": ["Tests"], "targetBranch": "feature",
+        "targetRef": "feature", "requiredSha": "abc", "pullRequest": {"number": 1, "url": "https://github.com/example/fixture/pull/1"},
+        "registeredAt": "2026-10-06T10:00:00Z", "state": "failed", "lastObservation": observation,
+    }], "runHistory": [{
+        "runId": 1, "attempt": 1, "runUrl": observation["runUrl"], "repository": remote_repo, "workflow": workflow,
+        "branch": "feature", "headSha": "abc", "status": "completed", "conclusion": "failure",
+        "observedAt": "2026-10-06T10:00:00Z", "requestIds": ["feature-abc"], "epicId": "E9999", "taskId": "T0999",
+        "checks": observation["checks"],
+    }]}
+    record["warnings"] = ["Retain failed remote evidence."]
+    record["guardrails"] = [{"label": "Smoke", "checked": False, "status": "failed", "group": "validation",
+                             "evidence": "Original failure", "reason": "Needs diagnosis", "command": "fixture smoke"}]
+    record["pushback"] = {key: "Retained" for key in ("failedCheck", "observed", "expected", "repro", "evidence", "returnCriteria")}
+
+    def invoke(*args, selected=ws):
+        return subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(selected),
+                               "kanban-transition", str(task), "--next-action", "Packet ready.",
+                               "--evidence", "Packet inspected.", "--timestamp", "2026-10-06T10:05:00+02:00", *args],
+                              capture_output=True, text=True)
+
+    def snapshot():
+        return {str(p.relative_to(ws)): (p.read_bytes(), p.stat().st_ino, p.stat().st_mtime_ns)
+                for p in ws.rglob("*") if p.is_file()}
+
+    # Only four descriptive fields may change, including with live independent controls.
+    for populated in (False, True):
+        if populated:
+            (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+            record["hitlGates"]["customApproval"] = True  # Canonical active-profile compatibility, not local-check relaxation.
+            record["scheduler"] = json.loads((PACKAGE.parents[1] / "src/__tests__/fixtures/task-run-legacy.json").read_text())["scheduler"]
+            record["scheduler"].update(pauseRequested=True, stopRequested=True, sessionCostUsd=0.3)
+            record["ownerSession"] = "independent-owner"
+            record["implementationStartedAt"] = "2026-09-20T09:00:00Z"
+            record["repositories"] = [{"name": "fixture", "baseBranch": "main", "featureBranch": "feature",
+                "deployTarget": None, "pullRequests": [{"number": 1, "url": "https://github.com/example/fixture/pull/1",
+                    "state": "open", "ci": "pending", "taskLink": "checklist.md"}]}]
+        path.write_text(json.dumps(record))
+        before = snapshot()
+        result = invoke("--bookkeeping", "--lane", "Intake", "--substate", "Ready")
+        assert result.returncode == 0, result.stderr
+        saved = json.loads(path.read_text())
+        assert {key for key in saved if saved[key] != record[key]} == {
+            "lastUpdated", "handoffNextAction", "handoffEvidence", "transitions"}
+        assert saved["transitions"][-1]["fromLane"] == saved["transitions"][-1]["toLane"] == "Intake"
+        after = snapshot()
+        assert {key for key in after if after[key] != before[key]} == {
+            str(path.relative_to(ws)), "tmp/.pivan-maintenance/E9999-T0999-generation.json"}
+
+    for flags in (
+        ("--lane", "Intake", "--substate", "Ready", "--run-state", "pending"),
+        ("--lane", "Intake", "--substate", "Ready"),
+        ("--lane", "invalid", "--substate", "Ready", "--run-state", "idle"),
+        ("--lane", "Intake", "--substate", "", "--run-state", "idle"),
+        ("--bookkeeping", "--phase", "qa"),
+        ("--bookkeeping", "--run-state", "running"),
+        ("--bookkeeping", "--lane", "Coding"),
+        ("--bookkeeping", "--substate", "Running"),
+        ("--bookkeeping", "--resume-prompt", "changed"),
+        ("--bookkeeping", "--repo", "new-repo"),
+        ("--bookkeeping", "--last-outcome", "changed"),
+        ("--bookkeeping", "--substate", ""),
+        ("--bookkeeping", "--base-branch", "main"),
+        ("--bookkeeping", "--feature-branch", "feature"),
+        ("--bookkeeping", "--deploy-target", "test"),
+        ("--bookkeeping", "--pr-number", "0"),
+        ("--bookkeeping", "--pr-url", "https://github.com/example/fixture/pull/1"),
+        ("--bookkeeping", "--pr-state", "open"),
+        ("--bookkeeping", "--pr-ci", "pending"),
+        ("--bookkeeping", "--pr-task-link", "checklist.md"),
+        ("--bookkeeping", "--repository-json", "{}"),
+        ("--bookkeeping", "--pull-request-json", "{}"),
+        ("--phase", "qa", "--repo", "fixture", "--pr-number", "0"),
+        ("--phase", "qa", "--pull-request-json", "{malformed"),
+        ("--phase", "qa", "--repository-json", json.dumps({"name": "fixture", "baseBranch": "main",
+            "featureBranch": "feature", "deployTarget": None, "pullRequests": [
+                {"number": True, "url": None, "state": "open", "ci": "pending", "taskLink": None}]})),
+    ):
+        before = snapshot()
+        result = invoke(*flags)
+        assert result.returncode != 0, flags
+        assert snapshot() == before, (flags, result.stderr)
+
+    for invalid in ({"schemaVersion": 1}, {**record, "allowedActions": 42},
+                    {**record, "scheduler": {**record["scheduler"], "runState": "pending"}},
+                    {**record, "hitlGates": {"qaManualSmoke": "yes", "reviewPr": False}},
+                    {**record, "currentLane": ["Intake"]}, {**record, "substate": ""},
+                    {**record, "scheduler": {**record["scheduler"], "stopRequested": "yes"}},
+                    {**record, "remoteCi": {"activeRequests": [{}], "runHistory": []}},
+                    {**record, "schemaVersion": 2}, {**record, "schemaVersion": 3}):
+        path.write_text(json.dumps(invalid))
+        before = snapshot()
+        result = invoke("--bookkeeping")
+        assert result.returncode != 0, invalid
+        assert snapshot() == before
+    path.write_text("{malformed")
+    before = snapshot()
+    assert invoke("--bookkeeping").returncode != 0
+    assert snapshot() == before
+    path.unlink()
+    before = snapshot()
+    assert invoke("--bookkeeping").returncode != 0
+    assert snapshot() == before
+    path.write_text(json.dumps(record))
+    other = workspace(tmp_path / "other workspace")
+    before = snapshot()
+    assert invoke("--bookkeeping", selected=other).returncode != 0
+    assert snapshot() == before
+    for lane, substate in (("Done", "Complete"), ("Cancelled", "Cancelled"), ("Review/PR", "Done evidence pending")):
+        path.write_text(json.dumps({**record, "currentLane": lane, "substate": substate}))
+        before = snapshot()
+        assert invoke("--bookkeeping").returncode != 0
+        assert snapshot() == before
+    path.write_text(json.dumps(record))
+    before = snapshot()
+    result = invoke("--bookkeeping", "--timestamp", "2026-10-06 10:05")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(path.read_text())["lastUpdated"] == "2026-10-06T10:05:00Z"
+    assert json.loads(path.read_text())["scheduler"] == record["scheduler"]
+    for name in ("checklist.md", "plan.md", "trace.md"):
+        assert snapshot()[str((task / name).relative_to(ws))] == before[str((task / name).relative_to(ws))]
+    assert invoke("--phase", "qa").returncode == 0
+    saved = json.loads(path.read_text())
+    assert (saved["currentLane"], saved["substate"], saved["scheduler"]["runState"]) == ("QA", "Running", "running")
+    assert "deadline" not in saved["scheduler"]  # Normal execution retains existing inert-field cutover.
+    path.write_text(json.dumps({**record, "scheduler": None, "currentLane": "Intake", "substate": "Ready"}))
+    result = invoke("--lane", "Intake", "--substate", "Ready", "--run-state", "idle")
+    assert result.returncode == 0, result.stderr
+    assert json.loads(path.read_text())["scheduler"]["runState"] == "idle"
+    result = subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(ws),
+                             "kanban-transition", "--help"], capture_output=True, text=True)
+    assert result.returncode == 0
+    assert "--bookkeeping" in result.stdout and "required" in result.stdout
+
+
 def test_explicit_workspace_wins_over_environment(tmp_path: Path):
     explicit = workspace(tmp_path / "explicit")
     other = workspace(tmp_path / "other")

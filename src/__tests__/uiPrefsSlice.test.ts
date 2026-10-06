@@ -13,6 +13,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     toolBoundaryGuardApplying: false,
     toolBoundaryGuardError: null,
     sidebarView: "tasks",
+    filesSubtab: "workspace",
     sidebarWidth: 310,
     hideDone: false,
     activeCockpitRailPanel: "checklist",
@@ -48,6 +49,28 @@ beforeEach(() => {
     removeItem: vi.fn((key: string) => {
       delete storage[key];
     }),
+  });
+});
+
+describe("Files session-only intent", () => {
+  it("defaults to Workspace without reading or persisting subtab intent", () => {
+    storage["pivan.files-subtab"] = '"sources"';
+    let state = reducer(undefined, { type: "@@INIT" });
+    expect(state.sidebarView).toBe("tasks");
+    expect(state.filesSubtab).toBe("workspace");
+    vi.mocked(localStorage.getItem).mockClear();
+    state = reducer(state, actions.filesSubtabChanged("sources"));
+    state = reducer(state, actions.sidebarViewChanged("diff"));
+    state = reducer(state, actions.sidebarViewChanged("project"));
+    state = reducer(state, workspaceLoaded(makeWorkspaceSummary()));
+    expect(state.filesSubtab).toBe("sources");
+    expect(localStorage.getItem).not.toHaveBeenCalled();
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+    expect(reducer(undefined, { type: "@@INIT" }).filesSubtab).toBe("workspace");
+    expect(reducer(state, actions.workspaceBrowserRevealed())).toMatchObject({
+      sidebarView: "project",
+      filesSubtab: "workspace",
+    });
   });
 });
 

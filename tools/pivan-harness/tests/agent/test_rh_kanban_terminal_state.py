@@ -18,6 +18,9 @@ sys.modules[spec.name] = mod
 spec.loader.exec_module(mod)
 
 
+RECORDED_T1197 = json.loads((HARNESS_ROOT / "tests/fixtures/t1197-recorded-evidence.json").read_text())
+
+
 RECORDED_SCENARIO_SMOKE = (
     "Final smoke passed: isolated Tauri normal/narrow/wrapped/error and adjacent About; "
     "five screenshots inspected and committed."
@@ -284,6 +287,72 @@ class TestKanbanTerminalState(unittest.TestCase):
             baseline["handoffEvidence"] += "\nOperator-approved override hosted CI."
             path.write_text(json.dumps(baseline))
             self.assertEqual(mod.verify(path, checklist_path, [mod.PrState(number="12", merged=True, checks_failed=["CI"])]).outcome, "failed")
+
+    def test_t1197_recorded_policies_supply_no_failure_or_positive_proof(self):
+        for key in ["t1185", "t1182", "t1192"]:
+            context = RECORDED_T1197[key]
+            clause = context.split(". ")[-2 if key == "t1185" else -1]
+            for phrase in [context, clause, clause.upper(), "- " + clause, "  " + clause + "  ", clause.replace("/", " / ").replace(", ", ",  ")]:
+                with self.subTest(key=key, phrase=phrase):
+                    self.assertFalse(mod.contains_validation_failure(phrase))
+                    self.assertFalse(mod.contains_ci_failure(phrase))
+                    self.assertFalse(mod.contains_protected_branch_bypass_signal(phrase))
+                    self.assertFalse(mod.contains_smoke_pass(phrase))
+                    self.assertFalse(mod.contains_local_ci_sufficient_pass(phrase))
+                    for field in ["evidence", "last_outcome", "stop_reason"]:
+                        kwargs = dict(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                                      evidence="Local validation passed; final smoke passed; Release notes: fragment added.")
+                        kwargs[field] = kwargs.get(field, "") + "\n" + phrase
+                        self.assertEqual(self.verify_task(**kwargs).outcome, "close-eligible")
+                    for violation in ["final smoke failed", "local validation failed", "CI failed", "runtime error",
+                                      "protected-branch bypass used", "direct push to main"]:
+                        for separator in ["; ", "\n", ", ", " and ", " but "]:
+                            for text in [phrase + separator + violation, violation + separator + phrase]:
+                                self.assertEqual(self.verify_task(lane="Review/PR", substate="Done evidence pending",
+                                                                 run_state="succeeded", evidence=text).outcome, "failed", text)
+
+    def test_t1197_qualified_policies_and_independent_failures_stay_visible(self):
+        for key in ["t1185", "t1182", "t1192"]:
+            context = RECORDED_T1197[key]
+            clause = context.split(". ")[-2 if key == "t1185" else -1].rstrip(".")
+            for phrase in ["if " + clause, "not " + clause, clause + " maybe", clause + "?",
+                           clause.replace("No ", ""), clause.replace("remain binding", "were observed")]:
+                if phrase == clause:
+                    continue
+                with self.subTest(phrase=phrase):
+                    self.assertEqual(mod.mask_benign_failure_words(phrase), phrase)
+                    self.assertTrue(mod.contains_validation_failure(phrase) or mod.contains_protected_branch_bypass_signal(phrase))
+            baseline = dict(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                            evidence="Local validation passed; final smoke passed; Release notes: fragment added.\n" + context)
+            for field in ["last_outcome", "stop_reason", "substate"]:
+                self.assertEqual(self.verify_task(**{**baseline, field: "final smoke failed"}).outcome, "failed")
+            for adverse in [dict(run_state="failed"), dict(remote_ci={"activeRequests": [{"state": "failed"}]}),
+                            dict(repositories=[{"name": "fixture", "pullRequests": [{"number": 12, "state": "merged", "ci": "failed"}]}])]:
+                self.assertEqual(self.verify_task(**{**baseline, **adverse}).outcome, "failed")
+            with tempfile.TemporaryDirectory() as tmp:
+                task = make_task(Path(tmp), **baseline, whats_left=context)
+                verify = lambda prs=None: mod.verify(task / "kanban.json", task / "checklist.md", prs)
+                self.assertEqual(verify().outcome, "close-eligible")
+                for pr, outcome in [(mod.PrState(number="12", merged=True, checks_failed=["guardrail"]), "failed"),
+                                    (mod.PrState(number="12", merged=False, state="OPEN"), "needs-operator")]:
+                    self.assertEqual(verify([pr]).outcome, outcome)
+
+    def test_t1197_combined_success_asserts_only_validation_and_smoke(self):
+        phrase = RECORDED_T1197["t0186"]
+        for text in [phrase, phrase.upper(), "- " + phrase + ".", phrase.replace("/", " / "), "  " + phrase + ";"]:
+            with self.subTest(text=text):
+                self.assertTrue(mod.contains_smoke_pass(text))
+                self.assertTrue(mod.contains_local_ci_sufficient_pass(text))
+                self.assertFalse(mod.local_ci_sufficient_close_evidence({}, text, ""))  # release decision independent
+                self.assertTrue(mod.local_ci_sufficient_close_evidence({}, text + "; Release notes: fragment added.", ""))
+                self.assertEqual(self.verify_task(lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
+                                                 evidence=text + "; Release notes: fragment added.").outcome, "close-eligible")
+        for text in [phrase.replace("passed", "not passed"), "if " + phrase, "whether " + phrase,
+                     "maybe " + phrase, phrase + "?", phrase + " maybe", phrase + " but smoke failed",
+                     "release note passed", "validation and release note passed"]:
+            with self.subTest(text=text):
+                self.assertFalse(mod.contains_smoke_pass(text))
+                self.assertFalse(mod.local_ci_sufficient_close_evidence({}, text + "; Release notes: fragment added.", ""))
 
     def test_recorded_compound_prohibition_preserves_positive_neighbors(self):
         prohibition = "no manual release/install/restart, direct protected pushes or failed-guardrail bypass"

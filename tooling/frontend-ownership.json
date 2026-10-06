@@ -176,6 +176,7 @@
         "src/features/cockpit/hooks/useCockpitAiMessageBrowser.ts",
         "src/features/cockpit/hooks/useCockpitAutoSelect.ts",
         "src/features/cockpit/hooks/useSmokeScreenshots.ts",
+        "src/features/cockpit/hooks/useSmokeScreenshotList.ts",
         "src/features/cockpit/hooks/useCockpitCommands.ts",
         "src/features/cockpit/hooks/useCockpitOptimizationToolbarAction.ts",
         "src/features/cockpit/model/cockpitOptimizationSessionPrompt.ts",
