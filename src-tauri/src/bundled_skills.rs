@@ -1,4 +1,4 @@
-//! Readable, immutable native Pi skill-only packages. Never edits workspace copies.
+//! Readable, immutable native Pi resource packages. Never edits workspace copies.
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::fs;
@@ -8,6 +8,10 @@ const ASSETS: &[(&str, &[u8])] = &[
     (
         "package.json",
         include_bytes!("../harness-skills/package.json"),
+    ),
+    (
+        "prompts/rh-hygiene.md",
+        include_bytes!("../harness-skills/prompts/rh-hygiene.md"),
     ),
     (
         ".agents/skills/bash-cli/SKILL.md",
@@ -306,10 +310,35 @@ mod tests {
         let manifest: serde_json::Value =
             serde_json::from_slice(&fs::read(root.join("package.json")).unwrap()).unwrap();
         assert_eq!(manifest["pi"]["extensions"], serde_json::json!([]));
+        assert_eq!(manifest["pi"]["themes"], serde_json::json!([]));
+        assert_eq!(
+            manifest["pi"]["prompts"],
+            serde_json::json!(["./prompts/rh-hygiene.md"])
+        );
+        assert_eq!(
+            fs::read(root.join("prompts/rh-hygiene.md")).unwrap(),
+            ASSETS
+                .iter()
+                .find(|(path, _)| *path == "prompts/rh-hygiene.md")
+                .unwrap()
+                .1
+        );
         assert_eq!(
             manifest["pi"]["skills"],
             serde_json::json!(["./.agents/skills"])
         );
+    }
+
+    #[test]
+    fn compiled_inventory_covers_every_source_asset() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("harness-skills");
+        let mut actual = BTreeSet::new();
+        asset_paths(&source, &source, &mut actual).unwrap();
+        let expected = ASSETS.iter().map(|(path, _)| path.to_string()).collect();
+        assert_eq!(actual, expected);
+        for (path, bytes) in ASSETS {
+            assert_eq!(fs::read(source.join(path)).unwrap(), *bytes);
+        }
     }
 
     #[test]
@@ -350,6 +379,36 @@ mod tests {
         assert_eq!(fs::read_to_string(&skill).unwrap(), "custom bytes");
         fs::remove_file(&skill).unwrap();
         assert!(materialize(support.path()).is_err());
+    }
+
+    #[test]
+    fn prompt_inventory_rejects_damage_without_mutating_retained_generations() {
+        for relative in ["prompts/rh-hygiene.md", "prompts/unexpected.md"] {
+            let support = tempfile::tempdir().unwrap();
+            let retained = support
+                .path()
+                .join("harness-skills/retained-generation/prompts");
+            fs::create_dir_all(&retained).unwrap();
+            fs::write(retained.join("rh-hygiene.md"), "retained session bytes").unwrap();
+            let root = materialize(support.path()).unwrap();
+            let prompt = root.join(relative);
+            fs::write(&prompt, "custom bytes").unwrap();
+            assert!(materialize(support.path()).is_err());
+            assert_eq!(fs::read_to_string(&prompt).unwrap(), "custom bytes");
+            assert_eq!(
+                fs::read_to_string(retained.join("rh-hygiene.md")).unwrap(),
+                "retained session bytes"
+            );
+            fs::remove_file(&prompt).unwrap();
+            if relative == "prompts/rh-hygiene.md" {
+                assert!(materialize(support.path()).is_err());
+                #[cfg(unix)]
+                {
+                    std::os::unix::fs::symlink(retained.join("rh-hygiene.md"), &prompt).unwrap();
+                    assert!(materialize(support.path()).is_err());
+                }
+            }
+        }
     }
 
     #[test]

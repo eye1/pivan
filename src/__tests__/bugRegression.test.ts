@@ -377,6 +377,32 @@ describe("mergeCommands", () => {
     expect(names1).toEqual(names2);
   });
 
+  it.each(["agent-command", "claude-command"])(
+    "keeps native hygiene metadata over retained %s docs without mutating them",
+    (source) => {
+      const native = {
+        name: "rh-hygiene",
+        description: "Audit; approval required",
+        source: "prompt",
+      };
+      const legacy = { name: "rh-hygiene", description: "Customized cleanup", source };
+      const before = { ...legacy };
+      expect(mergeCommands(builtins, [native], [legacy])).toContainEqual(native);
+      expect(legacy).toEqual(before);
+    },
+  );
+
+  it("retains hygiene docs when an older runtime has no native prompt", () => {
+    const legacy = { name: "rh-hygiene", description: "Legacy", source: "agent-command" };
+    expect(mergeCommands(builtins, [], [legacy])).toContainEqual(legacy);
+  });
+
+  it("keeps existing workspace priority for unrelated native prompts", () => {
+    const native = { name: "custom", description: "Native", source: "prompt" };
+    const legacy = { name: "custom", description: "Workspace", source: "agent-command" };
+    expect(mergeCommands(builtins, [native], [legacy])).toContainEqual(legacy);
+  });
+
   it("sorts output alphabetically", () => {
     const rpc = [{ name: "zzz", description: "z", source: "rpc" }];
     const agent = [{ name: "aaa", description: "a", source: "agent-command" }];
