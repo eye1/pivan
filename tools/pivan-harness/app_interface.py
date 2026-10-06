@@ -217,7 +217,9 @@ def respond(request: object, version: str, parent_stream=None) -> dict:
                     os.environ.clear()
                     os.environ.update(env)
                     os.chdir(workspace)
-                    if operation not in ("processes.cleanup-safe", "task.ready-verify"):
+                    # Explicit physical worktree removal has no task-catalog prerequisite.
+                    if operation not in ("processes.cleanup-safe", "task.ready-verify",
+                                         "source-worktree.inspect-destructive", "source-worktree.remove-destructive"):
                         sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
                         from task_ids import validate_workspace_ids
                         validate_workspace_ids(workspace)

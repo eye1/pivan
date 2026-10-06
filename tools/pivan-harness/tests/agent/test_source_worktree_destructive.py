@@ -1,6 +1,9 @@
 """Real Git loss acceptance is separate from conservative/manual legacy retention."""
 import json
+import os
+from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 
@@ -77,6 +80,33 @@ def test_explicit_loss_acceptance_ignores_task_history_and_preserves_resources(r
     assert {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()} == task_bytes
     assert (scratch / 'evidence.log').exists() and (scratch / 'source-worktree').is_symlink()
     assert remove(resources, result['token'])['state'] == 'refused'
+
+
+def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_paths(resources):
+    root, task, _, _, path, _ = resources
+    (root / 'AGENTS.md').write_text('# Packaged operation fixture\n')
+    (root / 'README.md').write_text('# Workspace\n')
+    (task / 'kanban.json').write_text('{malformed historical task}')
+    duplicate = task.with_name(task.name[:5] + '-duplicate-history')
+    duplicate.mkdir()
+    (duplicate / 'checklist.md').write_text('invalid unrelated history')
+    (path / 'untracked.txt').write_text('explicitly discarded')
+    cli = Path(__file__).resolve().parents[2] / 'cli.py'
+    env = {key: value for key, value in os.environ.items() if key != 'PYTHONPATH'}
+    def call(operation, **intent):
+        request = dict(version=1, id='fresh-process', operation=operation, workspace=str(root),
+                       payload=dict(parentPid=str(os.getpid()), checkout=str(path), **intent))
+        result = subprocess.run([sys.executable, '-E', '-s', '-B', str(cli), 'app'], input=json.dumps(request),
+                                env=env, text=True, capture_output=True, timeout=30)
+        assert result.returncode == 0, result.stderr + result.stdout
+        return json.loads(result.stdout)
+    inspected = call('source-worktree.inspect-destructive')
+    assert inspected['result']['state'] == 'eligible', inspected
+    removed = call('source-worktree.remove-destructive', expected=inspected['result']['token'],
+                   confirmation='discard-worktree')
+    assert removed['result']['state'] == 'removed', removed
+    assert removed['effects'] == ['destructive-worktree-only-removal']
+    assert not path.exists()
 
 
 def test_legacy_caller_stays_conservative(resources, monkeypatch):

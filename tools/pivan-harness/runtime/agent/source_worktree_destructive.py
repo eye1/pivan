@@ -6,6 +6,10 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
+
+# App dispatch imports an agent module directly; do not rely on test/CLI path setup.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import task_retention as retention
 from repository_paths import canonical_root as repositories_root
