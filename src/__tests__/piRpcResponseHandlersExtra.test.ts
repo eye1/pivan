@@ -4,6 +4,7 @@ import {
   sessionError,
   sessionDiagnostic,
   turnIdle,
+  statusReceived,
 } from "../features/session-interaction/state/piRpcSlice";
 import { handlePiRpcResponse } from "./factories/sessionEventAdapterHarness";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
@@ -119,6 +120,27 @@ describe("handlePiRpcResponse extra branches", () => {
     expect(dispatch).not.toHaveBeenCalledWith(
       sessionError({ sessionId: "sid-1", message: "state probe failed" }),
     );
+  });
+
+  it("preserves the routine compaction status and active runtime fact from get_state", () => {
+    const dispatch = vi.fn();
+    handlePiRpcResponse({
+      payload: {
+        sessionId: "sid-1",
+        command: "get_state",
+        success: true,
+        data: { isStreaming: false, isCompacting: true, pendingMessageCount: 0 },
+      },
+      sessionId: "sid-1",
+      dispatch,
+      setters: makeSetters(),
+      setRpcCommands: vi.fn(),
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(
+      statusReceived({ sessionId: "sid-1", status: "Pi is compacting", running: true }),
+    );
+    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
   });
 
   it("maps get_state and set_model data into model/cost/context setters", () => {

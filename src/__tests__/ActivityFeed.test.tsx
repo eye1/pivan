@@ -296,6 +296,55 @@ describe("ActivityFeed", () => {
     ]);
   });
 
+  it.each(["Pi is compacting", "  pI IS cOmPaCtInG\n"])(
+    "hides only status representations of %j without rewriting activity",
+    (status) => {
+      const log: PiRpcActivityEntry[] = [
+        { type: "status", status, ts: 1 },
+        {
+          type: "compact",
+          id: "detail",
+          title: "Status",
+          detail: status,
+          originalType: "status",
+          ts: 2,
+        },
+        { type: "compact", id: "fallback", title: status, originalType: "status", ts: 3 },
+        { type: "text", delta: status, ts: 4 },
+        { type: "user-input", text: status, ts: 5 },
+        { type: "tool-use", id: "tool", name: "bash", input: { command: "echo ok" }, ts: 6 },
+        { type: "status", status: "Pi is compacting: failed", ts: 7 },
+        {
+          type: "tool-result",
+          toolUseId: "tool",
+          toolName: "bash",
+          content: status,
+          isError: false,
+          ts: 8,
+        },
+        { type: "compact", id: "text", title: status, originalType: "text", ts: 9 },
+        { type: "status", status: "Compaction failed; manual recovery required", ts: 10 },
+        { type: "status", status: "Pi is compacting with provider diagnostics", ts: 11 },
+        {
+          type: "compact",
+          id: "error",
+          title: status,
+          detail: "Compaction aborted",
+          originalType: "status",
+          ts: 12,
+        },
+      ];
+      const original = structuredClone(log);
+
+      const plan = buildActivityFeedRenderPlan(log);
+
+      expect([...plan.hiddenStatusIndexes]).toEqual([0, 1, 2]);
+      expect(plan.pairedResultIndexByToolUseIndex.get(5)).toBe(7);
+      expect(plan.latestUserInputIdx).toBe(4);
+      expect(log).toEqual(original);
+    },
+  );
+
   it("precomputes large-log tool pairing, streaming suppression, and hidden status rows in one render plan", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "tool-call-streaming", id: "tool-1", name: "bash", partialArgs: "{", ts: 0 },
@@ -487,6 +536,77 @@ describe("ActivityFeed", () => {
     expect(container.textContent).not.toContain("12 pending");
     expect(container.textContent).not.toContain("Turn ended; awaiting Pi settlement");
     expect(container.textContent).not.toContain("Pi low-level run ended; awaiting settlement");
+  });
+
+  it.each(["Pi is compacting", "  pI IS cOmPaCtInG\n"])(
+    "hides live and retained %j statuses in the real feed while preserving diagnostics",
+    (status) => {
+      const log: PiRpcActivityEntry[] = [
+        { type: "status", status, ts: 1 },
+        {
+          type: "compact",
+          id: "detail",
+          title: "Status",
+          detail: status,
+          originalType: "status",
+          ts: 2,
+        },
+        { type: "compact", id: "fallback", title: status, originalType: "status", ts: 3 },
+        { type: "text", delta: "Visible assistant reply", ts: 4 },
+        { type: "tool-use", id: "tool", name: "bash", input: { command: "echo ok" }, ts: 5 },
+        { type: "status", status, ts: 6 },
+        {
+          type: "tool-result",
+          toolUseId: "tool",
+          toolName: "bash",
+          content: "ok",
+          isError: false,
+          ts: 7,
+        },
+        { type: "status", status: "Pi is compacting: failed", ts: 8 },
+        { type: "status", status: "Compaction failed; manual recovery required", ts: 9 },
+        { type: "status", status: "Provider returned a new diagnostic status", ts: 10 },
+      ];
+
+      const { container } = renderFeed(log);
+
+      expect(screen.queryByText(status.trim(), { exact: true })).toBeNull();
+      expect(container.querySelectorAll(".pi-entry-compact")).toHaveLength(0);
+      expect(container.textContent).toContain("Visible assistant reply");
+      expect(container.querySelectorAll("details.pi-tool-entry")).toHaveLength(1);
+      expect(container.textContent).toContain("echo ok");
+      expect(container.textContent).toContain("Pi is compacting: failed");
+      expect(container.textContent).toContain("Compaction failed; manual recovery required");
+      expect(container.textContent).toContain("Provider returned a new diagnostic status");
+    },
+  );
+
+  it("preserves the exact compaction phrase in non-status transcript content", () => {
+    const { container } = renderFeed([
+      { type: "user-input", text: "Pi is compacting", ts: 1 },
+      { type: "text", delta: "Pi is compacting", ts: 2 },
+      {
+        type: "compact",
+        id: "retained-text",
+        title: "Pi is compacting",
+        originalType: "text",
+        ts: 3,
+      },
+      { type: "tool-use", id: "tool", name: "bash", input: { command: "echo compaction" }, ts: 4 },
+      {
+        type: "tool-result",
+        toolUseId: "tool",
+        toolName: "bash",
+        content: "Pi is compacting",
+        isError: false,
+        ts: 5,
+      },
+    ]);
+
+    expect(container.querySelector(".pi-entry-user")).toHaveTextContent("Pi is compacting");
+    expect(container.querySelector(".pi-entry-assistant")).toHaveTextContent("Pi is compacting");
+    expect(container.querySelector(".pi-entry-compact")).toHaveTextContent("Pi is compacting");
+    expect(container.querySelector(".pi-bash-result")).toHaveTextContent("Pi is compacting");
   });
 
   it("hides the proactive quiet check while keeping actionable and unknown statuses visible", () => {
