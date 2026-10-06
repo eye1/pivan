@@ -57,7 +57,11 @@ other-package prompts. Native collision diagnostics name winner/loser paths;
 `get_commands` reports the actual package prompt path/source. Same-name copies
 cannot redirect this command. Non-colliding custom prompts retain normal discovery
 and project trust. `.agents/commands` legacy files are not native Pi prompt discovery
-roots and are neither read nor mutated by the new entry point.
+roots and are neither read nor mutated by the new entry point. GUI autocomplete
+keeps native hygiene prompt metadata authoritative over retained workspace command
+documentation, regardless of event arrival order. Older runtimes without that native
+prompt retain the workspace-documentation fallback; unrelated collision rules stay
+unchanged.
 
 ## Reads and optional plugins
 
