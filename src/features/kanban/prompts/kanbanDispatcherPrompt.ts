@@ -102,11 +102,11 @@ export async function renderWorkspaceSingleCardDispatcherPrompt(input: {
   hitlGates?: Partial<KanbanStartHitlGates> | null;
 }) {
   const template = await readWorkspacePromptTemplate("kanban-dispatcher");
-  // Upgrade the exact old scaffold field in memory without rewriting custom content.
+  // Fail closed on obsolete constraints in the compiled corpus; never repair workspace files.
   const content = template.content.replace(/^Deadline: {{\s*deadline\s*}}\r?\n/gm, "");
   if (/\bdeadline\b/i.test(content)) {
     throw new PromptTemplateRenderError(
-      "custom deadline instructions require explicit workspace template alignment; remove the obsolete task-run constraint",
+      "obsolete deadline instructions in the bundled asset require a Pivan source correction and rebuild",
       template.id,
       template.relativePath,
     );

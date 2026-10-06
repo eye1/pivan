@@ -594,9 +594,7 @@
     "src/prerequisite_ops.rs": {
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
-    "src/prompt_template_ops.rs": {
-      "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
-    },
+    "src/prompt_template_ops.rs": {},
     "src/source_browser_ops.rs": {
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },

@@ -8,7 +8,7 @@ Goal: diagnose and resolve the harness/control checkout sync drift on a best-eff
 
 1. Treat the GUI diagnostics above as a bounded snapshot only; re-check live git/workspace state before changing anything.
 2. Preserve user/source work. Do not discard, overwrite, force-push, or reset local changes unless the operator explicitly approves the exact action.
-3. Keep repair scope to the harness/control workspace checkout. Do not modify reviewed deliverable repos under repos/** unless the operator creates/activates an appropriate task for that repo work.
+3. Keep repair scope to the harness/control workspace checkout. Do not modify reviewed deliverable repos under repos/\*\* unless the operator creates/activates an appropriate task for that repo work.
 4. Prefer safe native/ordinary git operations that bring the primary harness checkout back in sync with origin/main while respecting protected-branch and task-state rules.
 5. If you find conflicts, unsafe branch state, missing credentials/network, failed guardrails needing judgment, or any protected-branch/deploy/bypass gate, stop and report the blocker instead of forcing a repair.
 6. Keep diagnostics bounded: summarize status, changed paths/counts, commands, and outcomes; do not paste file contents, diffs, secrets, or unbounded logs into the conversation.

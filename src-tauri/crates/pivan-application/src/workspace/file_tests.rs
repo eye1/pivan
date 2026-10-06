@@ -3,56 +3,51 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 struct Prompts {
-    size: u64,
-    content: Result<String, String>,
+    calls: RefCell<Vec<String>>,
+    content: Result<&'static str, String>,
 }
 impl PromptRead for Prompts {
-    fn selected_root(&self) -> Result<PathBuf, String> {
-        Ok("/workspace".into())
-    }
-    fn resolve_inside_workspace(&self, path: &Path, _: &Path) -> Result<PathBuf, String> {
-        Ok(path.into())
-    }
-    fn resolve_prompt_folder(&self, path: &Path) -> Result<PathBuf, String> {
-        Ok(path.into())
-    }
-    fn prompt_is_file(&self, _: &Path) -> bool {
-        true
-    }
-    fn prompt_size(&self, _: &Path, _: &str, _: &str) -> Result<u64, String> {
-        Ok(self.size)
-    }
-    fn read_prompt(&self, _: &Path, _: &str, _: &str) -> Result<String, String> {
+    fn bundled_content(&self, path: &str) -> Result<&'static str, String> {
+        self.calls.borrow_mut().push(path.to_string());
         self.content.clone()
     }
 }
 
 #[test]
-fn fixed_prompt_identity_limit_and_read_failure_are_application_outcomes() {
+fn fixed_prompt_identity_and_rejection_need_no_workspace_port() {
     let mut io = Prompts {
-        size: 256 * 1024,
-        content: Ok("exact bytes".into()),
+        calls: RefCell::new(Vec::new()),
+        content: Ok("compiled bytes"),
     };
     let result = read_prompt(&io, "guided-create-task".into()).unwrap();
-    assert_eq!(result.content, "exact bytes");
+    assert!(!result.content.is_empty());
     assert_eq!(
         result.relative_path,
-        ".agents/prompts/guided-create-task.md"
+        "harness-prompts/guided-create-task.md"
     );
-    assert!(read_prompt(&io, "../escape".into())
-        .err()
-        .unwrap()
-        .starts_with("Unknown Pivan"));
-    io.size += 1;
-    assert!(read_prompt(&io, "guided-create-task".into())
-        .err()
-        .unwrap()
-        .contains("too large"));
-    io.size = 0;
-    io.content = Err("missing prompt read".into());
+    assert_eq!(
+        result.path,
+        "pivan-bundled://harness-prompts/guided-create-task.md"
+    );
+    for id in [
+        "../escape",
+        "",
+        "guided-create-task.md",
+        "GUIDED-CREATE-TASK",
+    ] {
+        assert!(read_prompt(&io, id.into())
+            .err()
+            .unwrap()
+            .starts_with("Unknown Pivan bundled"));
+    }
+    assert_eq!(
+        *io.calls.borrow(),
+        vec!["harness-prompts/guided-create-task.md"]
+    );
+    io.content = Err("asset not enrolled; rebuild Pivan".into());
     assert_eq!(
         read_prompt(&io, "guided-create-task".into()).err().unwrap(),
-        "missing prompt read"
+        "asset not enrolled; rebuild Pivan"
     );
 }
 

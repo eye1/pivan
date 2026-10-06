@@ -396,11 +396,8 @@ describe("kanbanScheduler", () => {
     ).toContain("cockpit session 7 / Pi RPC session kanban-task-workflow-1");
   });
 
-  it("renders reworded workspace templates without losing customization or dynamic context", async () => {
-    const content = readFileSync(
-      "src-tauri/workspace-scaffold/.agents/prompts/kanban-dispatcher.md",
-      "utf8",
-    );
+  it("renders reworded bundled templates without losing dynamic context", async () => {
+    const content = readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8");
     vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
       id: "kanban-dispatcher",
       relativePath: ".agents/prompts/kanban-dispatcher.md",
@@ -435,10 +432,7 @@ describe("kanbanScheduler", () => {
       /required placeholder/,
     ],
   ])("rejects %s dispatcher template structure", async (_scenario, change, error) => {
-    const content = readFileSync(
-      "src-tauri/workspace-scaffold/.agents/prompts/kanban-dispatcher.md",
-      "utf8",
-    );
+    const content = readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8");
     vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
       id: "kanban-dispatcher",
       relativePath: ".agents/prompts/kanban-dispatcher.md",
@@ -459,10 +453,7 @@ describe("kanbanScheduler", () => {
       id: "kanban-dispatcher",
       relativePath: ".agents/prompts/kanban-dispatcher.md",
       path: "/ws/.agents/prompts/kanban-dispatcher.md",
-      content: readFileSync(
-        "src-tauri/workspace-scaffold/.agents/prompts/kanban-dispatcher.md",
-        "utf8",
-      ),
+      content: readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8"),
     });
     const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
       task: task(),

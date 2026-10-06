@@ -10,11 +10,16 @@ export type PromptTemplateId =
   | "kanban-preflight-resume"
   | "kanban-running-resume"
   | "kanban-clean-session-resume"
-  | "kanban-interrupted-resume";
+  | "kanban-interrupted-resume"
+  | "kanban-transition-resume";
 
+// Compatibility names/IPC are retained. These are app-owned compiled templates,
+// never selected-workspace files or editable overrides.
 export type WorkspacePromptTemplate = {
   id: PromptTemplateId;
+  /** App asset identity, e.g. harness-prompts/epic-assistant.md. */
   relativePath: string;
+  /** Logical pivan-bundled:// identity, not a canonical filesystem path. */
   path: string;
   content: string;
 };

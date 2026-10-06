@@ -152,7 +152,7 @@ port adds real indirection, but not another policy copy or service locator.
 
 Static wiring remains `lib.rs` → `workspace_ops` / `prompt_template_ops` →
 application `workspace::{lifecycle, files}` → `workspace_ops/adapters.rs` /
-`NativePromptRead`. Domain owns shared wire values and lexical rules; there are
+the compiled prompt inventory. Domain owns shared wire values and lexical rules; there are
 no duplicate DTOs. The scan capability above is reused by lifecycle selection.
 
 - `Selection` exposes runtime, persisted and optional environment roots plus
@@ -181,9 +181,13 @@ no duplicate DTOs. The scan capability above is reused by lifecycle selection.
   1–500 result cap and final sorting. Root read errors fail; child errors log and
   retain partial results. The synchronous backend never had cancellation tokens:
   `useFileSearch` generations continue to reject stale/cancelled results unchanged.
-- `PromptRead` validates fixed GUI IDs before selected-root lookup, checks canonical
-  workspace and prompt-folder containment, then file kind, 256 KiB bound and UTF-8.
-  No arbitrary prompt paths, extra permissions or new error formatting are exposed.
+- Fixed GUI prompt resolution uses the pure domain ID/asset policy with compiled text from
+  `src-tauri/harness-prompts/` through the native asset adapter. `include_str!` and const assertions reject missing,
+  non-UTF-8, empty or oversized (256 KiB) assets at build time. Application validates
+  allowlisted IDs before its compiled-content-only port; native retains the compatibility command.
+  DTO names remain stable, with honest `harness-prompts/` asset identity and a
+  `pivan-bundled://` logical URI. No selected-root lookup, filesystem fallback,
+  workspace override or legacy-file mutation occurs in either dev or packaged apps.
 
 `workspace_selection_diagnostics.rs` remains outer-only: actual filesystem read
 outcomes, OS errors, bounded process-local snapshots and legacy restoration are
@@ -199,7 +203,7 @@ All pre-existing native workspace/prompt/diagnostic tests remain. Added native
 `workspace_ops/lifecycle_tests.rs` characterizes selection/create/write/read/clear/
 reselect/delete, rejected outside/stale writes, unrelated bytes and unknown fields,
 persist-before-scan failure, every scaffold byte and retained collision artifacts,
-fixed prompt limits/UTF-8/symlink errors, and real Git clone with a local-only URL
+compiled prompt inventory/provenance and ignored hostile legacy bytes/symlinks, and real Git clone with a local-only URL
 rewrite (including unchanged selection on clone failure). Core lifecycle tests
 prove failed storage/process outcomes and partial effects; core file tests prove
 prompt and search results. These supplement rather than replace native fixtures.
@@ -229,7 +233,7 @@ comparison, canonical containment, non-symlink file checks and capped UTF-8 read
 parsing, limits and the serialized catalog values. The async Tauri command is
 thin; it delegates blocking discovery without changing workspace or task state.
 No application-layer port is needed for this read-only adapter plus pure parser.
-The existing fixed workspace prompt reader remains unchanged. Native temporary
+Epic-local guidance remains distinct from app-owned compiled fixed GUI prompts. Native temporary
 filesystem tests and pure parser tests supplement frontend snapshot/race tests;
 see [authoring and diagnostics](epic-task-templates.md) for the supported format.
 

@@ -12,6 +12,16 @@ function template(content: string): WorkspacePromptTemplate {
 }
 
 describe("renderWorkspacePromptTemplate", () => {
+  it("preserves scalar conversion and null/undefined empty values", () => {
+    expect(
+      renderWorkspacePromptTemplate(
+        template("{{number}}/{{boolean}}/{{nil}}/{{absent}}"),
+        ["number", "boolean", "nil", "absent"],
+        [],
+        { number: 42, boolean: false, nil: null, absent: undefined },
+      ),
+    ).toBe("42/false//");
+  });
   it("renders repeated placeholders without interpreting inserted braces", () => {
     const rendered = renderWorkspacePromptTemplate(
       template("Hello {{name}} {{name}} {{body}}"),
@@ -44,6 +54,10 @@ describe("renderWorkspacePromptTemplate", () => {
         name: "Pivan",
       }),
     ).toThrow(/missing required value/);
+
+    expect(() =>
+      renderWorkspacePromptTemplate(template("Hello"), ["name"], ["name"], { name: "Pivan" }),
+    ).toThrow(/required placeholder .* is not present/);
 
     expect(() =>
       renderWorkspacePromptTemplate(template("Hello {{ name"), ["name"], [], { name: "Pivan" }),

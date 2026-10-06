@@ -106,10 +106,7 @@ describe("inert task deadline compatibility", () => {
   it.each([false, true])(
     "renders current and stale scaffold templates preserving customization (legacy=%s)",
     async (stale) => {
-      let content = readFileSync(
-        "src-tauri/workspace-scaffold/.agents/prompts/kanban-dispatcher.md",
-        "utf8",
-      );
+      let content = readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8");
       if (stale) content += "\nDeadline: {{deadline}}\n";
       content += "\nCustom review convention: inspect adjacent surfaces.\n";
       vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
@@ -147,6 +144,6 @@ describe("inert task deadline compatibility", () => {
         metadata: null,
         runId: "new-run",
       }),
-    ).rejects.toThrow("explicit workspace template alignment");
+    ).rejects.toThrow("Pivan source correction and rebuild");
   });
 });

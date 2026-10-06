@@ -5,8 +5,7 @@
 use pivan_domain::workspace::files::{
     infer_asset_mime_type, preview_size_error, prompt_relative_path, should_skip_search_directory,
     validate_new_entry_name, workspace_relative_display_path, FileSearchResult, FileTreeEntry,
-    WorkspacePromptTemplate, MAX_FILE_SIZE, MAX_PREVIEW_FILE_SIZE, PROMPT_ROOT,
-    PROMPT_TEMPLATE_MAX_BYTES,
+    WorkspacePromptTemplate, MAX_FILE_SIZE, MAX_PREVIEW_FILE_SIZE,
 };
 use std::path::{Path, PathBuf};
 
@@ -249,43 +248,21 @@ fn collect_search(
     Ok(())
 }
 
+/// Fixed compiled assets only. This port has no workspace or filesystem methods.
 pub trait PromptRead {
-    fn selected_root(&self) -> Result<PathBuf, String>;
-    fn resolve_inside_workspace(&self, path: &Path, root: &Path) -> Result<PathBuf, String>;
-    fn resolve_prompt_folder(&self, path: &Path) -> Result<PathBuf, String>;
-    fn prompt_is_file(&self, path: &Path) -> bool;
-    fn prompt_size(&self, path: &Path, id: &str, relative: &str) -> Result<u64, String>;
-    fn read_prompt(&self, path: &Path, id: &str, relative: &str) -> Result<String, String>;
+    fn bundled_content(&self, relative_path: &str) -> Result<&'static str, String>;
 }
 
+/// Compatibility DTO/command naming is retained; authority is exclusively compiled.
 pub fn read_prompt(io: &impl PromptRead, id: String) -> Result<WorkspacePromptTemplate, String> {
     let relative_path = prompt_relative_path(&id).ok_or_else(|| {
-        format!("Unknown Pivan prompt template id {id:?}; use a fixed GUI-owned prompt id")
+        format!("Unknown Pivan bundled prompt template id {id:?}; use a fixed GUI-owned prompt id")
     })?;
-    let root = io.selected_root()?;
-    let path = root.join(relative_path);
-    let canonical = io.resolve_inside_workspace(&path, &root)?;
-    let prompt_root = io.resolve_prompt_folder(&root.join(PROMPT_ROOT))?;
-    if !canonical.starts_with(&prompt_root) {
-        return Err(format!(
-            "Prompt template {id} must live under {PROMPT_ROOT}: {}",
-            path.display()
-        ));
-    }
-    if !io.prompt_is_file(&canonical) {
-        return Err(format!(
-            "Prompt template {id} is missing at {relative_path}; restore the file and retry"
-        ));
-    }
-    let size = io.prompt_size(&canonical, &id, relative_path)?;
-    if size > PROMPT_TEMPLATE_MAX_BYTES {
-        return Err(format!("Prompt template {id} at {relative_path} is too large ({size} bytes; limit {PROMPT_TEMPLATE_MAX_BYTES})"));
-    }
-    let content = io.read_prompt(&canonical, &id, relative_path)?;
+    let content = io.bundled_content(relative_path)?;
     Ok(WorkspacePromptTemplate {
         id,
         relative_path: relative_path.to_string(),
-        path: canonical.display().to_string(),
-        content,
+        path: format!("pivan-bundled://{relative_path}"),
+        content: content.to_string(),
     })
 }

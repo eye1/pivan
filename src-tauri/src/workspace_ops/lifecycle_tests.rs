@@ -3,7 +3,6 @@ use super::*;
 fn fixture(root: &Path) {
     fs::create_dir_all(root.join("epics")).unwrap();
     fs::create_dir_all(root.join(".agents/skills")).unwrap();
-    fs::create_dir_all(root.join(".agents/prompts")).unwrap();
     fs::write(root.join("AGENTS.md"), "instructions").unwrap();
     fs::write(root.join("README.md"), "workspace").unwrap();
 }
@@ -80,6 +79,8 @@ fn scaffold_copy_failure_retains_prior_files_and_manifest_bytes_match() {
     let root = tempfile::tempdir().unwrap();
     let target = root.path().join("complete");
     copy_workspace_scaffold(&target).unwrap();
+    assert!(!target.join(".agents/prompts").exists());
+    assert!(is_workspace_root(&target));
     for file in WORKSPACE_SCAFFOLD_FILES {
         assert_eq!(fs::read(target.join(file.path)).unwrap(), file.bytes);
     }
@@ -101,44 +102,53 @@ fn scaffold_copy_failure_retains_prior_files_and_manifest_bytes_match() {
 }
 
 #[test]
-fn prompt_connected_read_rejects_unknown_missing_large_and_escape() {
+fn prompt_connected_read_ignores_missing_colliding_and_hostile_legacy_files() {
     let _environment = crate::test_support::env_guard();
     let home = tempfile::tempdir().unwrap();
     let _home = crate::test_support::HomeGuard::set(home.path());
     let root = home.path().join("workspace");
     fixture(&root);
-    let _runtime = RuntimeWorkspaceRootGuard::set(&root);
     let read = crate::prompt_template_ops::read_workspace_prompt_template;
+    let _runtime = RuntimeWorkspaceRootGuard::clear();
+    let baseline = read("guided-create-task".into()).unwrap().content;
     assert!(read("../unknown".into())
         .err()
         .unwrap()
         .contains("Unknown Pivan"));
-    assert!(read("guided-create-task".into()).is_err());
+    let _selected = RuntimeWorkspaceRootGuard::set(&root);
+    assert_eq!(read("guided-create-task".into()).unwrap().content, baseline);
+    assert!(!root.join(".agents/prompts").exists());
     let path = root.join(".agents/prompts/guided-create-task.md");
-    fs::write(&path, "prompt bytes").unwrap();
-    let value = serde_json::to_value(read("guided-create-task".into()).unwrap()).unwrap();
-    assert_eq!(value["content"], "prompt bytes");
-    fs::write(&path, vec![b'a'; 256 * 1024 + 1]).unwrap();
-    assert!(read("guided-create-task".into())
-        .err()
-        .unwrap()
-        .contains("too large"));
-    fs::write(&path, [0xff]).unwrap();
-    assert!(read("guided-create-task".into())
-        .err()
-        .unwrap()
-        .contains("UTF-8"));
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let custom = root.join(".agents/prompts/custom.md");
+    fs::write(&custom, "custom preserved").unwrap();
+    for bytes in [
+        b"legacy override".to_vec(),
+        vec![b'a'; 256 * 1024 + 1],
+        vec![0xff],
+    ] {
+        fs::write(&path, &bytes).unwrap();
+        assert_eq!(read("guided-create-task".into()).unwrap().content, baseline);
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+    assert!(is_workspace_root(&root));
+    assert_eq!(fs::read_to_string(custom).unwrap(), "custom preserved");
     #[cfg(unix)]
     {
         fs::remove_file(&path).unwrap();
         let outside = home.path().join("secret");
         fs::write(&outside, "untouched").unwrap();
         std::os::unix::fs::symlink(&outside, &path).unwrap();
-        assert!(read("guided-create-task".into())
-            .err()
+        assert_eq!(read("guided-create-task".into()).unwrap().content, baseline);
+        assert_eq!(fs::read_link(&path).unwrap(), outside);
+        assert_eq!(fs::read_to_string(&outside).unwrap(), "untouched");
+        fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink(home.path().join("missing"), &path).unwrap();
+        assert_eq!(read("guided-create-task".into()).unwrap().content, baseline);
+        assert!(fs::symlink_metadata(&path)
             .unwrap()
-            .contains("escapes"));
-        assert_eq!(fs::read_to_string(outside).unwrap(), "untouched");
+            .file_type()
+            .is_symlink());
     }
 }
 

@@ -6,50 +6,6 @@
       "ownership": "scaffold-owned"
     },
     {
-      "path": ".agents/prompts/epic-assistant.md",
-      "ownership": "workspace-mutable-seed"
-    },
-    {
-      "path": ".agents/prompts/guided-create-task.md",
-      "ownership": "workspace-mutable-seed"
-    },
-    {
-      "path": ".agents/prompts/harness-sync-repair.md",
-      "ownership": "workspace-mutable-seed"
-    },
-    {
-      "path": ".agents/prompts/kanban-clean-session-resume.md",
-      "ownership": "workspace-mutable-seed"
-    },
-    {
-      "path": ".agents/prompts/kanban-dispatcher.md",
-      "ownership": "workspace-mutable-seed"
-    },
-    {
-      "path": ".agents/prompts/kanban-interrupted-resume.md",
-      "ownership": "workspace-mutable-seed"
-    },
-    {
-      "path": ".agents/prompts/kanban-preflight-resume.md",
-      "ownership": "workspace-mutable-seed"
-    },
-    {
-      "path": ".agents/prompts/kanban-running-resume.md",
-      "ownership": "workspace-mutable-seed"
-    },
-    {
-      "path": ".agents/prompts/kanban-transition-resume.md",
-      "ownership": "workspace-mutable-seed"
-    },
-    {
-      "path": ".agents/prompts/local-harness-check-repair.md",
-      "ownership": "workspace-mutable-seed"
-    },
-    {
-      "path": ".agents/prompts/remote-ci-repair.md",
-      "ownership": "workspace-mutable-seed"
-    },
-    {
       "path": ".agents/skills/plugins.json",
       "ownership": "workspace-mutable-seed"
     },

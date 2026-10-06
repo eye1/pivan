@@ -157,22 +157,20 @@ pub struct WorkspacePromptTemplate {
     pub content: String,
 }
 
+/// Fixed app asset identities, not selected-workspace paths.
 pub fn prompt_relative_path(id: &str) -> Option<&'static str> {
     match id {
-        "guided-create-task" => Some(".agents/prompts/guided-create-task.md"),
-        "epic-assistant" => Some(".agents/prompts/epic-assistant.md"),
-        "harness-sync-repair" => Some(".agents/prompts/harness-sync-repair.md"),
-        "local-harness-check-repair" => Some(".agents/prompts/local-harness-check-repair.md"),
-        "remote-ci-repair" => Some(".agents/prompts/remote-ci-repair.md"),
-        "kanban-dispatcher" => Some(".agents/prompts/kanban-dispatcher.md"),
-        "kanban-preflight-resume" => Some(".agents/prompts/kanban-preflight-resume.md"),
-        "kanban-running-resume" => Some(".agents/prompts/kanban-running-resume.md"),
-        "kanban-clean-session-resume" => Some(".agents/prompts/kanban-clean-session-resume.md"),
-        "kanban-interrupted-resume" => Some(".agents/prompts/kanban-interrupted-resume.md"),
-        "kanban-transition-resume" => Some(".agents/prompts/kanban-transition-resume.md"),
+        "guided-create-task" => Some("harness-prompts/guided-create-task.md"),
+        "epic-assistant" => Some("harness-prompts/epic-assistant.md"),
+        "harness-sync-repair" => Some("harness-prompts/harness-sync-repair.md"),
+        "local-harness-check-repair" => Some("harness-prompts/local-harness-check-repair.md"),
+        "remote-ci-repair" => Some("harness-prompts/remote-ci-repair.md"),
+        "kanban-dispatcher" => Some("harness-prompts/kanban-dispatcher.md"),
+        "kanban-preflight-resume" => Some("harness-prompts/kanban-preflight-resume.md"),
+        "kanban-running-resume" => Some("harness-prompts/kanban-running-resume.md"),
+        "kanban-clean-session-resume" => Some("harness-prompts/kanban-clean-session-resume.md"),
+        "kanban-interrupted-resume" => Some("harness-prompts/kanban-interrupted-resume.md"),
+        "kanban-transition-resume" => Some("harness-prompts/kanban-transition-resume.md"),
         _ => None,
     }
 }
-
-pub const PROMPT_TEMPLATE_MAX_BYTES: u64 = 256 * 1024;
-pub const PROMPT_ROOT: &str = ".agents/prompts";

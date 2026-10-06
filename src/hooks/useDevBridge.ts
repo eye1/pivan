@@ -9,6 +9,7 @@ import {
   type DevBridgeResult,
 } from "../services/devBridgeEvents";
 import { getAboutInfo } from "../services/about";
+import { readWorkspacePromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
 import { getMemorySnapshot } from "../services/workspace";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type {
@@ -575,6 +576,12 @@ export function useDevBridge() {
           };
         case "get-about-info":
           return { ok: true, about: await getAboutInfo() };
+        case "get-bundled-prompt":
+          // Full bridge only; fixed-ID native validation, no context or launch effects.
+          return {
+            ok: true,
+            template: await readWorkspacePromptTemplate(command.id as PromptTemplateId),
+          };
         case "open-about":
           window.dispatchEvent(new CustomEvent("pivan-dev-bridge-open-about"));
           return { ok: true, opened: "about" };

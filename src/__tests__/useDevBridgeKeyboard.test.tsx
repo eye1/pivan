@@ -2,6 +2,8 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { onDevBridgeCommand, type DevBridgeCommand } from "../services/devBridgeEvents";
 import { useDevBridge } from "../hooks/useDevBridge";
+import { readWorkspacePromptTemplate } from "../services/promptTemplates";
+vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
 
 const bridge = vi.hoisted(() => ({
   handler: null as ((command: DevBridgeCommand) => void) | null,
@@ -46,6 +48,28 @@ afterEach(() => {
 });
 
 describe("full bridge keyboard commands", () => {
+  it("observes bundled fixed-ID prompts without launching or changing state and fails closed", async () => {
+    const template = {
+      id: "epic-assistant",
+      content: "compiled",
+      relativePath: "harness-prompts/epic-assistant.md",
+      path: "pivan-bundled://harness-prompts/epic-assistant.md",
+    };
+    vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce(template);
+    bridge.dispatch.mockClear();
+    expect(await command({ type: "get-bundled-prompt", id: "epic-assistant" })).toMatchObject({
+      ok: true,
+      template,
+    });
+    expect(bridge.dispatch).not.toHaveBeenCalled();
+    vi.mocked(readWorkspacePromptTemplate).mockRejectedValueOnce(
+      new Error("Unknown Pivan bundled prompt"),
+    );
+    expect(await command({ type: "get-bundled-prompt", id: "../escape" })).toMatchObject({
+      ok: false,
+    });
+    expect(bridge.dispatch).not.toHaveBeenCalled();
+  });
   it("keeps one native subscription across fact changes while reading the latest committed snapshot", async () => {
     cleanup();
     vi.mocked(onDevBridgeCommand).mockClear();
