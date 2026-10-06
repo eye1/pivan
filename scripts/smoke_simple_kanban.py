@@ -131,10 +131,10 @@ def main():
             task_id = f"T000{version + 1}"
             bridge("wait-for-selector", f'.kanban-lane[aria-label="Done lane"] .kanban-card-main[title*="{task_id}"]', "10000")
             bridge("click-selector", f'.kanban-card-main[title*="{task_id}"]')
-            bridge("wait-for-text", f"Historical schema{version} · read-only", "10000", ".kanban-task-brief")
-            bridge("assert-selector", '.kanban-pr-link[href="https://github.com/eye1/pivan/pull/352"]')
-            bridge("assert-selector", '.kanban-detail-content:not(:has(.kanban-next-action-callout)):not(:has([aria-label="Current blockers and gates"]))')
-            bridge("capture-self", str(screenshots / f"00-history-schema{version}.png"))
+            bridge("wait-for-text", "metadata warning", "10000", ".kanban-task-brief")
+            bridge("assert-selector", '.kanban-detail-content:not(:has(.kanban-pr-link[href="https://github.com/eye1/pivan/pull/352"]))')
+            bridge("assert-selector", '.kanban-detail-section:has(.kanban-next-action-callout):not(:has(.kanban-detail-actions))')
+            bridge("capture-self", str(screenshots / f"00-unsupported-schema{version}.png"))
         for task_id in ("T0002", "T0005", "T0006"):
             selector = f'.kanban-card:has(.kanban-card-main[title*="{task_id}"])'
             bridge("assert-text", "metadata warning", selector)
