@@ -64,7 +64,7 @@ Omit `--note` if unnecessary. For rich Markdown/backticks/variables/pipes/quotes
 ## 2. Sync `checklist.md` to reality
 
 - Notes next action: current concrete action, with exact PR/branch/commit facts when relevant.
-- Phase bodies reflect actual work; a completed phase has no unchecked items. Do not create or synchronize legacy What's left summaries.
+- Phase bodies reflect actual work; a completed phase has no unchecked items. For checkbox-only/batch completion, use `checklist list` then `checklist check <file> <phase>/<item> [...]` as described in `SKILL.md` → Checklist shape. Direct edits, including mixed updates, remain allowed; completion does not replace verification, Notes/trace/lane upkeep, progress sync or close gates. Do not create or synchronize legacy What's left summaries.
 - Status/work items/blockers/outputs reflect reality. Progress is derived, never maintained metadata. Historical detail belongs below `## Notes`.
 
 After **every** checklist or Kanban edit, declare or reaffirm `Lane/state: <lane> / <state>. Next action: <action>` in checklist Notes and trace, even when the lane did not change. Use the existing transition helper for saved Kanban lane/state; do not invent scheduler state for non-Kanban work. Declarations describe work, never grant action permission.

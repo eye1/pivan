@@ -82,7 +82,7 @@ Exact `## Outputs`, followed by path/result checkboxes, e.g. `- [x] src/Componen
 
 ## Notes (optional — free-form)
 
-Exact `## Notes` must be last. Everything below is free-form/unparsed (including tables and checkboxes), preserved verbatim. Edit Notes directly; the supported checklist CLI is read-only verification.
+Exact `## Notes` must be last. Everything below is free-form/unparsed (including tables and checkboxes), preserved verbatim. Edit Notes directly; Notes have no phase-item addresses. `pivan-harness checklist list <file>` discovers current phase-item addresses; `checklist check <file> <phase>/<item> [...]` completes selected pending items only. Direct checklist edits remain allowed, including mixed updates. `checklist verify <file>` is read-only validation; neither checking nor verification updates Notes/status, maintains other task state or authorizes Done.
 
 ## Validation rules (enforced by `pivan-harness checklist verify`)
 
