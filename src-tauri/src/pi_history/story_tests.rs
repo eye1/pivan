@@ -1,4 +1,42 @@
 //! Connected non-live story; real filesystem and protocol projection throughout.
+
+#[test]
+fn resumed_edit_history_survives_the_activity_tail_without_rewriting_transcript() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("saved.jsonl");
+    let mut transcript = concat!(
+        "{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"Edit source\"}}\n",
+        "{\"type\":\"message\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"toolCall\",\"id\":\"edit\",\"name\":\"edit\",\"arguments\":{\"path\":\"/fixture/src.rs\",\"oldText\":\"old\",\"newText\":\"new\"}}]}}\n",
+        "{\"type\":\"message\",\"message\":{\"role\":\"toolResult\",\"toolCallId\":\"edit\",\"content\":\"ok\",\"details\":{\"diff\":\"-1 old\\n+1 new\"}}}\n",
+        "{\"type\":\"message\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"toolCall\",\"id\":\"write\",\"name\":\"write\",\"arguments\":{\"path\":\"/fixture/new.rs\",\"content\":\"created\"}}]}}\n",
+        "{\"type\":\"message\",\"message\":{\"role\":\"toolResult\",\"toolCallId\":\"write\",\"content\":\"ok\"}}\n"
+    ).to_string();
+    for _ in 0..401 {
+        transcript.push_str("{\"type\":\"message\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"later non-edit activity\"}]}}\n");
+    }
+    std::fs::write(&path, &transcript).unwrap();
+    let history = load_session_activity(&path, 400, None).unwrap();
+    let recent = history["entries"].as_array().unwrap();
+    assert_eq!(recent.len(), 400);
+    assert!(recent.iter().all(|entry| entry["type"] == "text"));
+    let edits = history["editEntries"]
+        .as_array()
+        .expect("resumed edit history must not be dropped by transcript tail bounding");
+    assert_eq!(edits.len(), 5);
+    assert_eq!(edits[2]["diffPayload"]["before"], "old");
+    assert_eq!(edits[4]["toolUseId"], "write");
+    assert!(
+        load_session_activity(&path, 0, None).unwrap()["editEntries"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    // Stop before either result: no incomplete call becomes a restored edit.
+    let stopped = load_session_activity(&path, 400, Some("")).unwrap();
+    assert!(stopped["editEntries"].as_array().unwrap().is_empty());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), transcript);
+}
+
 use super::*;
 use crate::pi_attachments::{create_temp_image_attachment, delete_temp_image_attachment};
 use crate::test_support::{env_guard, HomeGuard};

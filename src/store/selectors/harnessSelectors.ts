@@ -39,6 +39,7 @@ function hydrateEditFromRecord(
     ...edit,
     before: record.before,
     after: record.after,
+    notice: record.meta?.notice ?? edit.notice,
     source: edit.source ?? editSourceFromDiffRecordSource(record.source),
     toolCallId: edit.toolCallId ?? record.toolCallId,
     toolName: edit.toolName ?? record.toolName,

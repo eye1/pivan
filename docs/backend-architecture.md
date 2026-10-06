@@ -595,7 +595,13 @@ module. Shared serde values retain their original fields, nulls and omissions.
   tool ID and optional block index. A stale line may win over a different ID;
   this is existing behavior, not a newly strengthened identity guarantee. Open
   errors propagate; missing/unsupported target errors and zero-entry bounds stay
-  exact. There is no event emitter, live state, process or sync capability.
+  exact. The additive `editEntries` reply companion preserves successful correlated
+  edit/write pairs and their original prompt context independently of the transcript
+  tail for selected-resume Cockpit reconstruction. It uses the same normalized facts
+  and stop-message boundary, excludes failed/unfinished calls and unrelated bodies,
+  and never reads today's files/Git as historical evidence. It is not a second store
+  or an unbounded transcript view. There is no event emitter, live state, process or
+  sync capability.
 - `SessionCatalog` returns native paths in descending filesystem-mtime/path order.
   Application takes at most 30 before metadata reads and then sorts that bounded
   set by transcript timestamp/path. Native recursion, filesystem failures, label
