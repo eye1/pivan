@@ -2,6 +2,45 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { TaskCockpitTabs } from "../features/cockpit/ui/TaskCockpitShell";
 
+describe("TaskCockpitTabs presentation", () => {
+  it.each([false, true])(
+    "keeps caption-only names, decorative icons and stable selection with readable Tech Spec: %s",
+    (hasReadableTechSpec) => {
+      const onSelectTab = vi.fn();
+      const props = {
+        activeTab: "general" as const,
+        hasReadableTechSpec,
+        frictionBadgeCount: 0,
+        smokeBadgeCount: 0,
+        diffBadgeCount: 0,
+        gitBadgeCount: 0,
+        checklistProgress: null,
+        onSelectTab,
+      };
+      const { rerender } = render(<TaskCockpitTabs {...props} />);
+      const indicators = screen.getByRole("button", { name: "Indicators" });
+      const debug = screen.getByRole("button", { name: "Debug" });
+      expect(indicators.querySelector('[aria-hidden="true"]')).toHaveTextContent("📊");
+      expect(debug.querySelector('[aria-hidden="true"]')).toHaveTextContent("🔍");
+      expect(
+        screen.getByRole("button", { name: "Trace" }).querySelector('[aria-hidden="true"]'),
+      ).toHaveTextContent("🕘");
+      expect(screen.queryByRole("button", { name: "General" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Tech Spec" }) !== null).toBe(
+        hasReadableTechSpec,
+      );
+      expect(indicators).toHaveAttribute("aria-pressed", "true");
+      expect(debug).toHaveAttribute("aria-pressed", "false");
+      fireEvent.click(indicators);
+      fireEvent.click(debug);
+      expect(onSelectTab.mock.calls).toEqual([["general"], ["ai"]]);
+      rerender(<TaskCockpitTabs {...props} activeTab="ai" />);
+      expect(indicators).toHaveAttribute("aria-pressed", "false");
+      expect(debug).toHaveAttribute("aria-pressed", "true");
+    },
+  );
+});
+
 describe("TaskCockpitTabs badges", () => {
   it.each([0, 1, 12, 512])(
     "shows only a positive Smoke total (%i) using existing badge styling",

@@ -391,7 +391,7 @@ describe("TaskCockpitPane — smoke", () => {
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
     expect(listTaskScreenshots).toHaveBeenLastCalledWith("/ws", task.path);
     expect(readTaskScreenshot).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "General" }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
     fireEvent.click(smoke);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
@@ -498,7 +498,7 @@ describe("TaskCockpitPane — smoke", () => {
         expect(within(header).queryByRole("button")).toBeNull();
         expect(header.textContent).not.toContain(path);
         expect(header.querySelector(".task-cockpit-title-block")?.children).toHaveLength(1);
-        if (tab.textContent?.includes("General")) {
+        if (tab.textContent?.includes("Indicators")) {
           const metrics = screen.getByLabelText("Live AI session status");
           expect(metrics.textContent).toContain("openai/gpt-5.5");
           expect(metrics.textContent).toContain("42%");
@@ -520,7 +520,7 @@ describe("TaskCockpitPane — smoke", () => {
     renderCockpit();
     const dock = screen.getByTestId("pi-session-harness-dock");
     const panel = dock.closest(".tab-session")!;
-    for (const name of [/^Debug$/, /General/i]) {
+    for (const name of [/^Debug$/, /^Indicators$/]) {
       fireEvent.click(screen.getByRole("button", { name }));
       expect(screen.getByTestId("pi-session-harness-dock")).toBe(dock);
       expect(panel).not.toBeVisible();
@@ -539,9 +539,9 @@ describe("TaskCockpitPane — smoke", () => {
     expect(sessionTab.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByTestId("pi-session-harness-dock")).toBeTruthy();
 
-    const generalTab = screen.getByRole("button", { name: /General/i });
+    const generalTab = screen.getByRole("button", { name: "Indicators" });
     expect(generalTab).toBeTruthy();
-    expect(generalTab.textContent).toContain("🧭");
+    expect(generalTab.textContent).toContain("📊");
     expect(generalTab.textContent).not.toContain("⌁");
     expect(screen.getByRole("button", { name: /Checklist/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Trace" })).toBeTruthy();
@@ -552,12 +552,12 @@ describe("TaskCockpitPane — smoke", () => {
     expect(diffTab.textContent).not.toContain("Δ");
     expect(screen.getByRole("button", { name: /Git/i })).toBeTruthy();
     const debugTab = screen.getByRole("button", { name: "Debug" });
-    expect(debugTab.querySelector('[aria-hidden="true"]')).toHaveTextContent("💬");
+    expect(debugTab.querySelector('[aria-hidden="true"]')).toHaveTextContent("🔍");
     expect(screen.queryByRole("button", { name: "AI Trace" })).toBeNull();
     expect(screen.getByRole("button", { name: /Details/i })).toBeTruthy();
     expect(cockpitTabLabels()).toEqual([
       "Session",
-      "General",
+      "Indicators",
       "Plan",
       "Checklist",
       "Trace",
@@ -1266,7 +1266,7 @@ describe("TaskCockpitPane — with data", () => {
 
     expect(cockpitTabLabels()).toEqual([
       "Session",
-      "General",
+      "Indicators",
       "Plan",
       "Tech Spec",
       "Checklist",
@@ -1319,7 +1319,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.queryByRole("button", { name: /Tech Spec/i })).toBeNull();
     expect(cockpitTabLabels()).toEqual([
       "Session",
-      "General",
+      "Indicators",
       "Plan",
       "Checklist",
       "Trace",
@@ -1482,7 +1482,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     // Longest tool calls: below-threshold hint
     const longestWidget = document.querySelector(".task-cockpit-longest-tools-widget");
@@ -1571,7 +1571,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const longestTotals = screen.getByLabelText("Longest lasting tool call totals").textContent;
     expect(longestTotals).toContain("1 of 2 timed shown");
@@ -1694,7 +1694,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     expect(screen.getByText("Longest lasting tool calls")).toBeTruthy();
     const longestToolWidget = document.querySelector(".task-cockpit-longest-tools-widget");
@@ -1728,7 +1728,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-ai-tool-call-browser")?.textContent).toContain(
       "npm test",
     );
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     expect(screen.queryByText("Files read")).toBeNull();
     expect(screen.queryByText("Files touched")).toBeNull();
@@ -1782,7 +1782,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const row = screen.getByLabelText("Live AI session status");
     expect(row.textContent).toContain("Idle");
@@ -1800,7 +1800,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(row.textContent).toContain("openai/gpt-5.5");
     expect(row.querySelector(".pi-status-dot")).toHaveClass("running");
     fireEvent.click(screen.getByRole("button", { name: /^Session$/i }));
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
     expect(screen.getByLabelText("Live AI session status").textContent).toContain(
       "Waiting for model…",
     );
@@ -1844,7 +1844,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const row = screen.getByLabelText("Live AI session status");
     expect(row.textContent).toContain("Connected");
@@ -1919,7 +1919,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const toolsColumn = document.querySelector(".task-cockpit-general-tools-column") as HTMLElement;
     const readsColumn = document.querySelector(".task-cockpit-general-reads-column") as HTMLElement;
@@ -1969,7 +1969,7 @@ describe("TaskCockpitPane — with data", () => {
       { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
     const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
     expect(largestFilesWidget).toBeTruthy();
     const largestFileRow = largestFilesWidget!.querySelector(
@@ -2030,7 +2030,7 @@ describe("TaskCockpitPane — with data", () => {
     const { store } = renderCockpitWithAiActivity(activity, {
       workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
     });
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
     const rows = () =>
       Array.from(document.querySelectorAll(".task-cockpit-skills-widget .task-cockpit-skill-row"));
     const names = () =>
@@ -2093,7 +2093,7 @@ describe("TaskCockpitPane — with data", () => {
       { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
     const skillsWidget = document.querySelector(".task-cockpit-skills-widget");
     expect(skillsWidget).toBeTruthy();
     const commandRow = skillsWidget!.querySelector(".cockpit-read-file-row") as HTMLElement;
@@ -2143,7 +2143,7 @@ describe("TaskCockpitPane — with data", () => {
       { workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) } },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
     const skillsWidget = document.querySelector(".task-cockpit-skills-widget") as HTMLElement;
     const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
     expect(within(skillsWidget).getByText("kanban.json")).toBeTruthy();
@@ -2301,7 +2301,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     expect(screen.queryByRole("heading", { name: /^AI Trace$/ })).toBeNull();
     expect(screen.queryByText(/Here is the \*\*latest\*\* assistant answer/)).toBeNull();
@@ -2421,7 +2421,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const failedRow = document.querySelector(".task-cockpit-failed-tool-call") as HTMLElement;
     expect(failedRow).toBeTruthy();
@@ -2465,7 +2465,7 @@ describe("TaskCockpitPane — with data", () => {
 
     renderCockpitWithAiActivity(failedActivity);
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     expect(screen.getByText("8 failed")).toBeTruthy();
     const failedToolRows = document.querySelectorAll(
@@ -2489,7 +2489,7 @@ describe("TaskCockpitPane — with data", () => {
 
     renderCockpitWithAiActivity(toolActivity);
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const largestToolTotals = screen.getByLabelText("Largest tool result totals").textContent;
     expect(largestToolTotals).toContain("10 of 12 exact shown");
@@ -2562,7 +2562,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
     expect(largestFilesTotals).toContain("2 exact shown");
@@ -2612,7 +2612,7 @@ describe("TaskCockpitPane — with data", () => {
 
     renderCockpitWithAiActivity(readActivity);
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
     expect(largestFilesTotals).toContain("10 of 12 exact shown");
@@ -2657,7 +2657,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const largestToolWidget = document.querySelector(".task-cockpit-largest-results-widget");
     expect(largestToolWidget?.textContent).toContain("1 exact shown");
