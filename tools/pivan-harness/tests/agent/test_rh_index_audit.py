@@ -16,6 +16,11 @@ spec = importlib.util.spec_from_file_location(
 mod = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = mod
 spec.loader.exec_module(mod)
+sync_spec = importlib.util.spec_from_file_location(
+    "index_audit_sync_contract", HARNESS_ROOT / "runtime" / "agent" / "rh-sync-progress.py"
+)
+sync = importlib.util.module_from_spec(sync_spec)
+sync_spec.loader.exec_module(sync)
 
 
 def write_checklist(task_dir: Path, _version: str, status: str, progress: int) -> None:
@@ -41,6 +46,98 @@ def write_index(epic: Path, rows: list[str]) -> None:
 
 
 class TestRhIndexAudit(unittest.TestCase):
+    def test_dependency_status_matches_generator_and_repair_without_input_changes(self):
+        blocker_cases = [
+            ("", ""),
+            ("Blocked by: E0005/T1204 — declaration\n", " — ⛔ E0005/T1204"),
+            (
+                "Blocked by: E0005/T1204 — declaration\n"
+                "## Phases\n### Phase 1\n"
+                "Blocked by: E0001/T0001 – phase dependency\n"
+                "Blocked by: E0005/T1204 - repeated\n",
+                " — ⛔ E0005/T1204, E0001/T0001",
+            ),
+            ("- Blocked by: E0005/T1204 — prose\n", ""),
+            # Retain current whole-file recognition, not a new Markdown parser.
+            ("## Notes\n```text\nBlocked by: E0005/T1206 — example\n```\n", " — ⛔ E0005/T1206"),
+        ]
+        for status in ("🟡 Not started", "🟡 In progress", "✅ Done", "❌ Cancelled", "🔴 Blocked"):
+            for blockers, suffix in blocker_cases:
+                with self.subTest(status=status, blockers=blockers), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    epic = root / "epics" / "E0005-demo"
+                    task = epic / "T1205-dependent"
+                    write_checklist(task, "v1", status, 50)
+                    checklist = task / "checklist.md"
+                    checklist.write_text(checklist.read_text() + blockers)
+                    original = checklist.read_bytes()
+                    generated_status, bar, _ = sync.parse_checklist(checklist)
+                    self.assertEqual(generated_status, status + suffix)
+                    row = sync.format_task_index_row(task, "T1205", bar, generated_status)
+                    write_index(epic, [row])
+                    correct_index = (epic / "INDEX.md").read_bytes()
+                    self.assertEqual(mod.audit(root), [])
+                    self.assertEqual((epic / "INDEX.md").read_bytes(), correct_index)
+                    self.assertEqual(mod.repair(root), [])
+                    write_index(epic, [row.replace(f" | {generated_status} |", " | ❓ stale |")])
+                    self.assertEqual(mod.repair(root), [epic.name])
+                    self.assertEqual(mod.audit(root), [])
+                    self.assertEqual(mod.repair(root), [])
+                    self.assertEqual((epic / "INDEX.md").read_bytes(), correct_index)
+                    self.assertEqual(mod.expected_task(task).row, row)
+                    self.assertEqual(checklist.read_bytes(), original)
+
+    def test_dependency_drift_is_fatal_and_scoped_audit_remains_strict(self):
+        correct = "🟡 Not started — ⛔ E0005/T1204, E0001/T0001"
+        incorrect = [
+            "✅ Done — ⛔ E0005/T1204, E0001/T0001",  # base status
+            "🟡 Not started",  # missing suffix
+            "🟡 Not started — ⛔ E0005/T1204",  # missing reference
+            correct + ", E0005/T1206",  # extra reference
+            "🟡 Not started — ⛔ E0005/T1206, E0001/T0001",  # wrong reference
+            "🟡 Not started — ⛔ E0001/T0001, E0005/T1204",  # order drift
+            correct + " — arbitrary suffix",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            epic = root / "epics" / "E0005-demo"
+            task = epic / "T1205-dependent"
+            write_checklist(task, "v1", "🟡 Not started", 0)
+            checklist = task / "checklist.md"
+            checklist.write_text(checklist.read_text() + "Blocked by: E0005/T1204 — first\nBlocked by: E0001/T0001 — second\n")
+            other = epic / "T1206-other"
+            write_checklist(other, "v1", "🟡 Not started", 0)
+            for status in incorrect:
+                with self.subTest(status=status):
+                    write_index(epic, [
+                        f"| T1205 | [dependent](T1205-dependent/checklist.md) | □□□□□□□□□□   0% | {status} |",
+                        "| T1206 | [other](T1206-other/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started |",
+                    ])
+                    snapshot = {path: path.read_bytes() for path in root.rglob("*.md")}
+                    issues = mod.audit(root, scope=[str(task)])
+                    self.assertEqual([issue.kind for issue in issues], ["STATUS_MISMATCH"])
+                    self.assertTrue(issues[0].fatal)
+                    self.assertEqual(mod.audit(root, scope=[str(other)]), [])
+                    self.assertEqual(mod.audit(root), issues)
+                    self.assertEqual({path: path.read_bytes() for path in snapshot}, snapshot)
+
+    def test_dependency_suffix_does_not_change_progress_mismatch_severity(self):
+        for status, progress, fatal in (("🟡 In progress", 40, False), ("🟡 Not started", 0, True), ("✅ Done", 100, True)):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                epic = root / "epics" / "E0005-demo"
+                task = epic / "T1205-dependent"
+                write_checklist(task, "v1", status, progress)
+                checklist = task / "checklist.md"
+                checklist.write_text(checklist.read_text() + "Blocked by: E0005/T1204 — dependency\n")
+                write_index(epic, [f"| T1205 | [dependent](T1205-dependent/checklist.md) | ■□□□□□□□□□  10% | {status} — ⛔ E0005/T1204 |"])
+                issues = mod.audit(root)
+                self.assertEqual([issue.kind for issue in issues], ["PROGRESS_MISMATCH"])
+                self.assertEqual(issues[0].fatal, fatal)
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(mod.main(["--root", str(root)]), int(fatal))
+                    self.assertEqual(mod.main(["--root", str(root), "--strict-active-progress"]), 1)
+
     def test_audit_detects_missing_status_progress_version_and_orphan_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

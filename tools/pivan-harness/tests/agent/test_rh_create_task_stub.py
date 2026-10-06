@@ -22,6 +22,7 @@ SCRIPT_NAMES = [
     "rh-reserve-task-id.py",
     "task_ids.py",
     "checklist_progress.py",
+    "checklist_dependencies.py",
     "rh-checklist.py",
     "rh-sync-progress.py",
 ]

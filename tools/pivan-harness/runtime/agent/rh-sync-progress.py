@@ -20,6 +20,7 @@ from typing import Optional
 
 from task_ids import normalize_selector, validate_epic_ids
 from checklist_progress import derived_progress_percent, task_status
+from checklist_dependencies import blocker_refs, status_with_blockers
 
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = WORKSPACE / "README.md"
@@ -38,7 +39,6 @@ TASK_TABLE_HEADER_RE = re.compile(
 )
 TASK_TABLE_SEPARATOR_RE = re.compile(r"^\|\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*){3,4}\|\s*$")
 TASK_ROW_RE = re.compile(r"^\|\s*(T(?!0000)[0-9]{4})\s*\|")
-BLOCKED_BY_LINE_RE = re.compile(r"^Blocked by:\s+(E\d{4})/(T(?!0000)[0-9]{4})\s+[—–-]\s+.+$")
 
 
 class DuplicateTaskIdError(ValueError):
@@ -147,27 +147,6 @@ def clean_status(status: str) -> str:
             cut = idx
     keyword = NORMALIZE.get(rest[:cut].strip(), rest[:cut].strip())
     return f"{emoji} {keyword}"
-
-
-def blocker_refs(lines: list[str]) -> list[str]:
-    """Return canonical Blocked by refs in file order with duplicates removed."""
-    refs: list[str] = []
-    seen: set[str] = set()
-    for line in lines:
-        match = BLOCKED_BY_LINE_RE.match(line)
-        if not match:
-            continue
-        ref = f"{match.group(1)}/{match.group(2)}"
-        if ref not in seen:
-            seen.add(ref)
-            refs.append(ref)
-    return refs
-
-
-def status_with_blockers(status: str, refs: list[str]) -> str:
-    if not refs:
-        return status
-    return f"{status} — ⛔ {', '.join(refs)}"
 
 
 def parse_checklist(checklist: Path) -> tuple[str, str, int]:

@@ -34,7 +34,7 @@ const origin: ToolLogOrigin = {
   sessionId: "actual-pi-session",
   toolCallId: "call",
 };
-const snapshot = (text = "first\nlast", path = "/ws/tmp/E0005/T1185/log"): LogTailSnapshot => ({
+const snapshot = (text = "first\nlast", path = "/ws/tmp/E0005/T1185/log.txt"): LogTailSnapshot => ({
   state: "ready",
   message: null,
   path,
@@ -110,18 +110,18 @@ afterEach(() => {
 });
 
 describe("production tool event → shared rendering → editor command", () => {
-  it.each(["Session", "AI Trace"] as const)(
+  it.each(["Session", "Debug"] as const)(
     "%s renders frozen variable input and independent output links without modifying text",
     async (surface) => {
       const result = store(),
         events = router(result);
-      const command = 'test > "$PIVAN_TASK_SCRATCH/log" 2>&1';
+      const command = 'test > "$PIVAN_TASK_SCRATCH/log.txt" 2>&1';
       events.handleToolUse({ sessionId: "rpc", id: "call", name: "bash", input: { command } });
       events.handleToolOutputUpdate({
         sessionId: "rpc",
         toolUseId: "call",
         partialResult: {
-          content: [{ type: "text", text: "Full output: /tmp/independent\n" }],
+          content: [{ type: "text", text: "Full output: /tmp/independent.log\n" }],
           details: { pivanOrigin: origin },
         },
       });
@@ -139,14 +139,14 @@ describe("production tool event → shared rendering → editor command", () => 
         { store: result },
       );
       expect(container.querySelector(".pi-bash-command")?.textContent).toBe(`$ ${command}`);
-      expect(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log"' })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "/tmp/independent" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log.txt"' })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "/tmp/independent.log" })).toBeTruthy();
       expect(result.getState().tabs.order).toHaveLength(0);
       expect(invoke).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log"' }));
+      fireEvent.click(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log.txt"' }));
       await act(flush);
       expect(invoke).toHaveBeenCalledWith("read_log_tail", {
-        request: { workspace: "/ws", path: "/ws/tmp/E0005/T1185/log" },
+        request: { workspace: "/ws", path: "/ws/tmp/E0005/T1185/log.txt" },
       });
       const tab = selectActiveTab(result.getState());
       expect(tab).toMatchObject({
@@ -159,7 +159,7 @@ describe("production tool event → shared rendering → editor command", () => 
       events.handleToolResult({
         sessionId: "rpc",
         toolUseId: "call",
-        content: "Full output: /tmp/independent",
+        content: "Full output: /tmp/independent.log",
         isError: false,
       });
       const completed = result.getState().piRpc.sessions.rpc.activityLog;
@@ -174,18 +174,53 @@ describe("production tool event → shared rendering → editor command", () => 
           </>
         ),
       );
-      expect(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log"' })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "/tmp/independent" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log.txt"' })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "/tmp/independent.log" })).toBeTruthy();
       await act(async () => {
         await result.dispatch(
-          userOpenLogPreview({ workspace: "/ws", path: "/ws/tmp/E0005/T1185/log" }),
+          userOpenLogPreview({ workspace: "/ws", path: "/ws/tmp/E0005/T1185/log.txt" }),
         );
       });
       expect(result.getState().tabs.order).toHaveLength(1);
       expect(invoke.mock.calls).toEqual([
-        ["read_log_tail", { request: { workspace: "/ws", path: "/ws/tmp/E0005/T1185/log" } }],
+        ["read_log_tail", { request: { workspace: "/ws", path: "/ws/tmp/E0005/T1185/log.txt" } }],
         ["pi_rpc_send_raw", { sessionId: "rpc", json: '{"type":"get_session_stats"}' }],
       ]);
+    },
+  );
+  it.each(["Session", "Debug"] as const)(
+    "%s keeps rejected references plain with no preview or native read",
+    async (surface) => {
+      const result = store();
+      const command = 'command > "$PIVAN_TASK_SCRATCH/pivan" | tee /tmp/dotted.folder/';
+      const content = [
+        "/Users/eye1/work/pivan-workspace/tmp/E0005/T1200/source-worktrees/pivan/tools/pivan-harness/runtime/agent/rh-task-finalize.py:265:",
+        "'/Users/eye1/Library/Application Support/com.pivan.app/repositories/pivan'",
+        '/tmp/file.py:265:8: "/tmp/file.py":265:',
+        "/tmp/parent.dot/pivan /tmp/.env /tmp/name. /tmp/folder/",
+      ].join("\n");
+      const log: PiRpcActivityEntry[] = [
+        { type: "tool-use", id: "call", name: "bash", input: { command }, origin, ts: 1 },
+        { type: "tool-result", toolUseId: "call", content, isError: false, origin, ts: 2 },
+      ];
+      const { container } = renderWithProviders(
+        surface === "Session" ? (
+          <ActivityFeed activityLog={log} isRunning={false} />
+        ) : (
+          <>
+            {log.map((entry, i) => (
+              <ActivityEntry key={i} entry={entry} isStreaming={false} />
+            ))}
+          </>
+        ),
+        { store: result },
+      );
+      expect(container.querySelector(".pi-bash-command")?.textContent).toBe(`$ ${command}`);
+      expect(container.querySelector(".pi-entry-pre")?.textContent).toBe(content);
+      expect(container.querySelectorAll(".tool-log-link, .tool-log-unresolved")).toHaveLength(0);
+      await act(flush);
+      expect(result.getState().tabs.order).toHaveLength(0);
+      expect(invoke).not.toHaveBeenCalled();
     },
   );
   it("publishes origin-only facts without inventing output rows or replacing real output", () => {
@@ -230,7 +265,7 @@ describe("production tool event → shared rendering → editor command", () => 
       sessionId: "rpc",
       id: "call",
       name: "bash",
-      input: { command: 'test > "$PIVAN_TASK_SCRATCH/log"' },
+      input: { command: 'test > "$PIVAN_TASK_SCRATCH/log.txt"' },
     });
     events.handleToolOutputUpdate({
       sessionId: "rpc",
@@ -241,8 +276,8 @@ describe("production tool event → shared rendering → editor command", () => 
       <ActivityFeed activityLog={result.getState().piRpc.sessions.rpc.activityLog} isRunning />,
       { store: result },
     );
-    expect(screen.queryByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log"' })).toBeNull();
-    expect(screen.getByText('"$PIVAN_TASK_SCRATCH/log"').getAttribute("title")).toMatch(
+    expect(screen.queryByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log.txt"' })).toBeNull();
+    expect(screen.getByText('"$PIVAN_TASK_SCRATCH/log.txt"').getAttribute("title")).toMatch(
       /unavailable/,
     );
   });
@@ -253,12 +288,12 @@ describe("production tool event → shared rendering → editor command", () => 
       sessionId: "rpc",
       id: "call",
       name: "bash",
-      input: { command: 'test > "$PIVAN_TASK_SCRATCH/log"' },
+      input: { command: 'test > "$PIVAN_TASK_SCRATCH/log.txt"' },
     });
     events.handleToolResult({
       sessionId: "rpc",
       toolUseId: "call",
-      content: 'Saved to "$PIVAN_TASK_SCRATCH/final"',
+      content: 'Saved to "$PIVAN_TASK_SCRATCH/final.log"',
       isError: false,
       origin,
     });
@@ -268,7 +303,7 @@ describe("production tool event → shared rendering → editor command", () => 
     expect(input).toMatchObject({ origin });
     expect(output).toMatchObject({ origin });
     renderWithProviders(<ActivityEntry entry={output} isStreaming={false} />, { store: result });
-    expect(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/final"' })).toBeTruthy();
+    expect(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/final.log"' })).toBeTruthy();
     expect(invoke.mock.calls.every(([command]) => command === "pi_rpc_send_raw")).toBe(true);
   });
   it("keeps partial streaming input plain until the destination is complete", () => {
@@ -276,22 +311,22 @@ describe("production tool event → shared rendering → editor command", () => 
     const { rerender, container } = renderWithProviders(
       <StreamingToolCallCard
         name="bash"
-        partialArgs={JSON.stringify({ command: "test > /tmp/partial" })}
+        partialArgs={JSON.stringify({ command: "test > /tmp/partial.log" })}
         liveTimer={null}
       />,
       { store: result },
     );
-    expect(screen.queryByRole("button", { name: "/tmp/partial" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "/tmp/partial.log" })).toBeNull();
     rerender(
       <StreamingToolCallCard
         name="bash"
-        partialArgs={JSON.stringify({ command: "test > /tmp/complete " })}
+        partialArgs={JSON.stringify({ command: "test > /tmp/complete.log " })}
         liveTimer={null}
       />,
     );
-    expect(screen.getByRole("button", { name: "/tmp/complete" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "/tmp/complete.log" })).toBeTruthy();
     expect(container.querySelector(".pi-bash-command")?.textContent).toBe(
-      "$ test > /tmp/complete ",
+      "$ test > /tmp/complete.log ",
     );
     expect(invoke).not.toHaveBeenCalled();
   });
@@ -303,7 +338,7 @@ describe("production tool event → shared rendering → editor command", () => 
           type: "tool-use",
           id: "call",
           name: "bash",
-          input: { command: 'command > "$PIVAN_TASK_SCRATCH/log"' },
+          input: { command: 'command > "$PIVAN_TASK_SCRATCH/log.txt"' },
           origin,
           ts: 1,
         }}
@@ -311,7 +346,7 @@ describe("production tool event → shared rendering → editor command", () => 
       />,
       { store: result },
     );
-    const link = screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log"' });
+    const link = screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log.txt"' });
     expect(link).not.toBeDisabled();
     act(() => {
       result.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/other" })));
@@ -327,7 +362,7 @@ describe("production tool event → shared rendering → editor command", () => 
       type: "tool-use",
       id: "call",
       name: "bash",
-      input: { command: 'test > "$PIVAN_TASK_SCRATCH/log"' },
+      input: { command: 'test > "$PIVAN_TASK_SCRATCH/log.txt"' },
       origin,
       ts: 1,
     };
@@ -344,7 +379,7 @@ describe("production tool event → shared rendering → editor command", () => 
       <ActivityEntry entry={{ ...compact, hydratedEntry: use }} isStreaming={false} />,
       { store: store() },
     );
-    expect(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log"' })).toBeTruthy();
+    expect(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log.txt"' })).toBeTruthy();
   });
 });
 

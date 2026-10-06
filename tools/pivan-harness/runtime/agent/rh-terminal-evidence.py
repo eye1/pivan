@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Record or read-only validate draft terminal evidence; never change readiness."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import terminal_evidence as evidence
+from task_resource_fence import AdmissionBusy, admission
+from task_scratch import task_workspace
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("capabilities", help="Print supported draft protocol; no activation capability")
+    for name in ("record", "validate"):
+        command = commands.add_parser(name)
+        command.add_argument("task", help="Canonical task directory in selected workspace")
+        command.add_argument("--source", action="append", required=True, help="name=/absolute/Git/worktree; repeat for each repository")
+        if name == "record":
+            command.add_argument("--input", required=True, help="Workspace-relative candidate JSON under this task or its scratch")
+            command.add_argument("--expect", required=True, help="absent for creation, otherwise current file SHA-256")
+    args = parser.parse_args(argv)
+    if args.command == "capabilities":
+        print(json.dumps(evidence.CAPABILITIES, sort_keys=True))
+        return 0
+    try:
+        workspace = Path(os.path.abspath(os.environ["PIVAN_WORKSPACE_ROOT"]))
+        task = Path(os.path.abspath(args.task))
+        task_workspace(task, workspace)
+        with admission(workspace):
+            snapshots = evidence.source_snapshots(args.source)
+            if args.command == "record":
+                path = evidence.relative(args.input, "--input")
+                allowed = (task.relative_to(workspace), evidence.task_scratch_path(task, workspace).relative_to(workspace))
+                evidence.require(any(path.is_relative_to(root) for root in allowed), "path", "--input",
+                                 "Put candidate JSON inside this task or canonical task scratch.")
+                candidate = evidence.parse(evidence.confined_bytes(workspace, str(path), evidence.MAX_JSON))
+                data, unresolved = evidence.record(workspace, task, candidate, snapshots, args.expect)
+                status = "recorded"
+            else:
+                with evidence.directory(workspace, task.relative_to(workspace).parts) as fd:
+                    data = evidence.current_bytes(fd)
+                evidence.require(data is not None, "missing", evidence.FILENAME, "Record an explicit draft; absence is not success.")
+                unresolved = evidence.validate_payload(evidence.parse(data), workspace, task, snapshots, stored=True)
+                status = "unresolved" if unresolved else "valid"
+            print(json.dumps({"status": status, "mode": "draft", "readiness": False,
+                              "sha256": evidence.digest(data), "diagnostics": unresolved,
+                              "provenance": "Session-reported outcomes; helper observes only receipt bytes and source identity."}, sort_keys=True))
+            return 2 if args.command == "validate" and unresolved else 0
+    except evidence.Invalid as error:
+        diagnostic = error.diagnostic
+    except (OSError, ValueError, KeyError, AdmissionBusy, subprocess.TimeoutExpired) as error:
+        diagnostic = {"category": "access", "field": "task/source/receipt",
+                      "nextAction": "Select existing confined non-symlink inputs and available source/admission; " + str(error)}
+    print(json.dumps({"status": "invalid", "readiness": False, "diagnostics": [diagnostic]}, sort_keys=True))
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -109,6 +109,20 @@ without changing historical raw Markdown. Independent phase/evidence gates remai
 Even 100% does not authorize task close. The command never updates task state. Invalid
 or unreadable inputs emit failure diagnostics without the success summary.
 
+## Dependency-aware INDEX audit and repair
+
+`sync-progress` and `index-audit` derive the complete INDEX status cell from the
+root checklist lifecycle status plus canonical `Blocked by: E000N/TNNNN — reason`
+lines. References keep first-occurrence order with duplicates removed. Audit
+compares that entire rendered cell: missing, extra, wrong or reordered references
+remain status mismatches. Explicit `index-audit --repair` uses the same rendering;
+it changes generated INDEX rows, not checklist status or blocker lines.
+
+Dependency decoration does not change lifecycle-based severity: In progress
+progress drift remains warning-only unless `--strict-active-progress` is selected.
+Use disposable fixtures for repair smoke; source validation does not update
+installed tooling or authorize broad live repair.
+
 ## Task PR selection and remote-CI outcomes
 
 `task-pr --repo <worktree>` scopes publication to that worktree's GitHub repository,
@@ -395,6 +409,19 @@ Cockpit Trace and editor trace preview recognize both named and timestamp-only h
 Use repeated `--bullet` values for simple single-line text. For Markdown containing backticks, shell variables, pipes, or other shell-sensitive text, prefer a UTF-8 `--body-file`; every nonblank line in that file must already be a nonempty canonical `- ` bullet. The two body modes are mutually exclusive.
 
 The helper validates only the target and new entry. It preserves existing bytes, does not parse or repair historical content, and appends the actual current local minute even when an older clock value follows a later historical timestamp. Invalid paths, notes, modes, bullets, or body-file lines fail without mutation. Workspace agent guidance must adopt this command only after a normal Pivan release containing it is published and installed.
+
+## Draft terminal evidence declarations
+
+`pivan-harness terminal-evidence capabilities|record|validate` exposes additive
+protocol-v1 draft recording at `<task>/terminal-evidence.json`. It never selects
+readiness or changes Kanban/lifecycle authority. The writer binds session reports
+to selected Git/source identity and actual confined receipt bytes, rejects stale
+updates, and distinguishes reports from helper byte observations. Read-only
+validation retains failed/unknown/skipped outcomes as unresolved and never parses
+explanation text for success. See the [wire/CLI contract and executable fixtures](terminal-evidence.md)
+for exact keys, update tokens, exit codes, local screenshot retention and capability
+boundaries. Existing legacy tasks/consumers remain unchanged; source delivery is
+not installed adoption.
 
 ## Terminal failure evidence
 
