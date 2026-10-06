@@ -1963,6 +1963,8 @@ mod tests {
             let task = root.join(format!("epics/E0001-example/T000{version}-history"));
             fs::create_dir_all(task.join("state")).unwrap();
             let metadata = serde_json::json!({"schemaVersion":version,"currentLane":"Done","substate":"Complete",
+                "implementationStartedAt":"2026-10-02T10:32:31Z",
+                "transitions":[{"toLane":"Done","at":"2026-10-02T11:51:23Z"}],
                 "scheduler":{"runState":"succeeded"},"future":{"opaque":true}}).to_string();
             let files = [
                 ("checklist.md", "## Status: ✅ Done\n"),
@@ -1989,6 +1991,18 @@ mod tests {
                     version
                 );
                 assert_eq!(item.progress_percent, Some(100));
+                assert_eq!(
+                    item.completed_at.as_deref(),
+                    Some("2026-10-02T11:51:23+00:00")
+                );
+                assert_eq!(
+                    item.historical_execution_timing
+                        .as_ref()
+                        .unwrap()
+                        .implementation_started_at
+                        .as_deref(),
+                    Some("2026-10-02T10:32:31Z")
+                );
                 for (name, text) in &files {
                     let path = task.join(name).display().to_string();
                     assert_eq!(read_workspace_file(path.clone()).unwrap(), *text);
@@ -2032,6 +2046,18 @@ mod tests {
                 .unwrap();
             assert!(item.historical_kanban.is_none());
             assert!(!item.kanban.as_ref().unwrap().warnings.is_empty());
+            assert_eq!(
+                item.completed_at.as_deref(),
+                Some("2026-10-02T11:51:23+00:00")
+            );
+            assert_eq!(
+                item.historical_execution_timing
+                    .as_ref()
+                    .unwrap()
+                    .schema_version,
+                version
+            );
+            assert!(item.kanban.as_ref().unwrap().scheduler.is_none());
             assert!(write_workspace_file(
                 task.join("kanban.json").display().to_string(),
                 "{\"schemaVersion\":1}".into(),
@@ -2039,6 +2065,20 @@ mod tests {
             )
             .unwrap_err()
             .contains("read-only"));
+            assert_eq!(
+                fs::read_to_string(task.join("kanban.json")).unwrap(),
+                changed
+            );
+            // Even an unreadable/malformed physical lock rejects analytics admission.
+            fs::write(task.join(".lock"), "malformed").unwrap();
+            let summary = scan_current_workspace().unwrap();
+            let item = summary
+                .epics
+                .iter()
+                .flat_map(|e| &e.tasks)
+                .find(|t| t.path == task.display().to_string())
+                .unwrap();
+            assert!(item.historical_execution_timing.is_none());
             assert_eq!(
                 fs::read_to_string(task.join("kanban.json")).unwrap(),
                 changed

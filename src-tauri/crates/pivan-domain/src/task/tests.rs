@@ -64,6 +64,106 @@ fn historical_display_is_separate_bounded_and_conservative() {
 }
 
 #[test]
+fn historical_timing_is_a_separate_validated_statistical_fact() {
+    let fixtures: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../tooling/fixtures/historical-execution-timing.json"
+    ))
+    .unwrap();
+    for fixture in fixtures.as_array().unwrap() {
+        let content = fixture["record"].to_string();
+        let timing = parse_historical_execution_timing(&content, Some("✅ Done"), false).unwrap();
+        assert_eq!(serde_json::to_value(&timing).unwrap(), fixture["timing"]);
+        assert!(
+            serde_json::from_value::<KanbanMetadata>(serde_json::to_value(&timing).unwrap())
+                .is_err()
+        );
+        assert!(!parse_kanban_metadata(&content).warnings.is_empty());
+        assert_eq!(
+            parse_historical_kanban(&content, Some("✅ Done"), false).is_some(),
+            fixture["displayAdmitted"] == true
+        );
+        assert!(parse_historical_execution_timing(&content, Some("✅ Done"), true).is_none());
+        for status in [
+            None,
+            Some("🟡 In progress"),
+            Some("❌ Cancelled"),
+            Some("✅ Done extra"),
+        ] {
+            assert!(parse_historical_execution_timing(&content, status, false).is_none());
+        }
+    }
+    let record = fixtures[1]["record"].clone();
+    for (field, bad) in [
+        ("schemaVersion", serde_json::json!(1)),
+        ("schemaVersion", serde_json::json!(4)),
+        ("schemaVersion", serde_json::json!("3")),
+        ("ownerSession", serde_json::json!("worker")),
+        ("ownerSession", serde_json::json!(false)),
+        ("currentLane", serde_json::json!("QA")),
+        ("substate", serde_json::json!("Stopped")),
+        ("scheduler", serde_json::json!([])),
+        ("scheduler", serde_json::json!({})),
+        ("scheduler", serde_json::json!({"runState":"failed"})),
+        ("scheduler", serde_json::json!({"runState":"blocked"})),
+        ("scheduler", serde_json::json!({"runState":"paused"})),
+        ("scheduler", serde_json::json!({"runState":"stopped"})),
+        (
+            "scheduler",
+            serde_json::json!({"runState":"running","pauseRequested":true}),
+        ),
+        (
+            "scheduler",
+            serde_json::json!({"runState":"succeeded","stopRequested":"timestamp"}),
+        ),
+    ] {
+        let mut changed = record.clone();
+        changed[field] = bad;
+        assert!(
+            parse_historical_execution_timing(&changed.to_string(), Some("✅ Done"), false)
+                .is_none(),
+            "{field}: {changed}"
+        );
+    }
+    for bad in [
+        serde_json::Value::Null,
+        serde_json::json!(42),
+        serde_json::json!("invalid"),
+        serde_json::json!("2026-10-02"),
+        serde_json::json!("2026-10-02T10:00:00"),
+        serde_json::json!("2026-02-30T10:00:00Z"),
+    ] {
+        let mut changed = record.clone();
+        changed["implementationStartedAt"] = bad;
+        let timing =
+            parse_historical_execution_timing(&changed.to_string(), Some("✅ Done"), false)
+                .unwrap();
+        assert_eq!(timing.implementation_started_at, None);
+        assert!(timing.completed_at.is_some());
+    }
+    for content in ["malformed", "null", "{}"] {
+        assert!(parse_historical_execution_timing(content, Some("✅ Done"), false).is_none());
+    }
+    // RFC3339 offsets/DST are compared as instants; malformed later history is ignored.
+    let mut dst = record;
+    dst["implementationStartedAt"] = serde_json::json!("2026-03-29T01:30:00.123+01:00");
+    dst["transitions"] = serde_json::json!([
+        {"toLane":"Done","at":"2026-03-29T03:30:00+02:00"},
+        {"toLane":" Done ","at":"2026-03-29T01:45:00Z"},
+        {"toLane":"Done","at":"2026-03-30"}
+    ]);
+    let timing =
+        parse_historical_execution_timing(&dst.to_string(), Some("✅ Done"), false).unwrap();
+    assert_eq!(
+        timing.implementation_started_at.as_deref(),
+        Some("2026-03-29T01:30:00.123+01:00")
+    );
+    assert_eq!(
+        timing.completed_at.as_deref(),
+        Some("2026-03-29T01:45:00+00:00")
+    );
+}
+
+#[test]
 fn cancelled_parent_keeps_independent_children_and_terminal_counts() {
     let content = "## Status: ✅ Done\n## Phases\n- [-] Parent\n  - [x] Done\n  - [ ] Pending\n- [-] Removed\n";
     assert_eq!(super::progress::summarize_phase_leaves(content), (1, 2));

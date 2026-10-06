@@ -20,6 +20,8 @@ function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) 
   return makeMetadata({ implementationStartedAt: overrides.transitions?.[0]?.at, ...overrides });
 }
 
+import historicalFixtures from "../../tooling/fixtures/historical-execution-timing.json";
+
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -132,6 +134,122 @@ describe("individual task execution time", () => {
     expect(velocity.executionTime.includedCount).toBe(1);
     expect(formatExecutionTimeDuration(duration)).toBe(expected);
     expect(JSON.stringify(task)).toBe(before);
+  });
+});
+
+describe("read-only historical execution timing", () => {
+  const now = new Date("2026-10-06T18:00:00Z");
+  const tasks = historicalFixtures.map((fixture) =>
+    makeTaskSummary({
+      statusText: "✅ Done",
+      completedAt: fixture.completedAt,
+      kanban: null,
+      historicalExecutionTiming: {
+        ...fixture.timing,
+        schemaVersion: fixture.timing.schemaVersion === 2 ? 2 : 3,
+      },
+    }),
+  );
+
+  it("matches shared native projections and v1 per-task durations without mutation", () => {
+    const before = JSON.stringify(tasks);
+    tasks.forEach((task, index) => {
+      // The trace-fallback fixture is local wall time, as in the native v1 contract.
+      const expected = task.historicalExecutionTiming!.completedAt
+        ? historicalFixtures[index].durationMs
+        : Date.parse(task.completedAt!) -
+          Date.parse(task.historicalExecutionTiming!.implementationStartedAt!);
+      expect(deriveTaskExecutionTimeDurationMs(task, now)).toBe(expected);
+      expect(
+        deriveTaskExecutionTimeDurationMs(
+          {
+            ...task,
+            historicalExecutionTiming: null,
+            kanban: makeMetadata({
+              implementationStartedAt: task.historicalExecutionTiming!.implementationStartedAt,
+            }),
+          },
+          now,
+        ),
+      ).toBe(expected);
+    });
+    expect(JSON.stringify(tasks)).toBe(before);
+  });
+
+  it.each(["daily", "weekly"] as const)(
+    "includes mixed-schema samples and exclusions in %s and prior periods",
+    (mode) => {
+      const valid = [...tasks.slice(0, 2), ...tasks.slice(0, 2), tasks[1]];
+      const workspace = makeWorkspaceSummary({
+        epics: [makeEpicSummary({ tasks: [...valid, tasks[2]] })],
+      });
+      const before = JSON.stringify(workspace);
+      const model = deriveKanbanVelocity(workspace, mode, now);
+      expect(model.grandTotal).toBe(6);
+      expect(model.executionTime).toEqual({
+        includedCount: 5,
+        excludedCount: 1,
+        medianMs: 4732000,
+      });
+      expect(
+        model.buckets.reduce((sum, bucket) => sum + bucket.executionTime.includedCount, 0),
+      ).toBe(5);
+      expect(
+        model.buckets.reduce((sum, bucket) => sum + bucket.executionTime.excludedCount, 0),
+      ).toBe(1);
+      expect(deriveKanbanVelocity(workspace, mode, now, 1).grandTotal).toBe(0);
+      const futureReference = new Date(now.getTime() + (mode === "daily" ? 30 : 84) * DAY_MS);
+      expect(deriveKanbanVelocity(workspace, mode, futureReference, 1).executionTime).toEqual(
+        model.executionTime,
+      );
+      expect(JSON.stringify(workspace)).toBe(before);
+    },
+  );
+
+  it.each([
+    null,
+    "invalid",
+    "2026-10-02",
+    "2026-10-02T10:00:00",
+    "2026-02-30T10:00:00Z",
+    "2026-10-03T10:00:00Z",
+  ])("excludes historical start %s instead of recovering from executable transitions", (start) => {
+    const task = {
+      ...tasks[1],
+      historicalExecutionTiming: {
+        ...tasks[1].historicalExecutionTiming!,
+        implementationStartedAt: start,
+      },
+      kanban: makeMetadata({
+        implementationStartedAt: "2026-10-02T10:00:00Z",
+        transitions: [entry("2026-10-02T10:00:00Z")],
+      }),
+    };
+    expect(deriveTaskExecutionTimeDurationMs(task, now)).toBeNull();
+    const model = deriveKanbanVelocity(
+      makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] }),
+      "daily",
+      now,
+    );
+    expect(model.grandTotal).toBe(1);
+    expect(model.executionTime).toEqual({ includedCount: 0, excludedCount: 1, medianMs: null });
+  });
+
+  it("retains completed/future/clock guards and genuine zero duration", () => {
+    expect(
+      deriveTaskExecutionTimeDurationMs({ ...tasks[1], statusText: "🟡 In progress" }, now),
+    ).toBeNull();
+    expect(deriveTaskExecutionTimeDurationMs(tasks[1], new Date("invalid"))).toBeNull();
+    expect(
+      deriveTaskExecutionTimeDurationMs(tasks[1], new Date("2026-10-01T00:00:00Z")),
+    ).toBeNull();
+    expect(deriveTaskExecutionTimeDurationMs({ ...tasks[1], completedAt: null }, now)).toBeNull();
+    expect(
+      deriveTaskExecutionTimeDurationMs(
+        { ...tasks[1], completedAt: tasks[1].historicalExecutionTiming!.implementationStartedAt },
+        now,
+      ),
+    ).toBe(0);
   });
 });
 

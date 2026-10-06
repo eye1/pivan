@@ -541,21 +541,20 @@ pub fn is_successful_done_status(status_text: Option<&str>) -> bool {
 }
 
 pub fn latest_kanban_done_transition_at(kanban: Option<&KanbanMetadata>) -> Option<String> {
-    let latest = kanban?
-        .transitions
-        .iter()
-        .filter(|transition| {
-            transition
-                .to_lane
-                .as_deref()
-                .is_some_and(|lane| lane.trim() == "Done")
-        })
-        .filter_map(|transition| {
-            transition
-                .at
-                .as_deref()
-                .and_then(|value| DateTime::parse_from_rfc3339(value.trim()).ok())
-        })
+    latest_done_transition_at(
+        kanban?
+            .transitions
+            .iter()
+            .map(|transition| (transition.to_lane.as_deref(), transition.at.as_deref())),
+    )
+}
+
+fn latest_done_transition_at<'a>(
+    transitions: impl Iterator<Item = (Option<&'a str>, Option<&'a str>)>,
+) -> Option<String> {
+    let latest = transitions
+        .filter(|(lane, _)| lane.is_some_and(|lane| lane.trim() == "Done"))
+        .filter_map(|(_, at)| at.and_then(|at| DateTime::parse_from_rfc3339(at.trim()).ok()))
         .max()?;
     Some(latest.to_rfc3339())
 }
@@ -640,6 +639,83 @@ pub struct HistoricalKanban {
     pub kind: &'static str,
     pub schema_version: u32,
     pub repositories: Vec<KanbanRepository>,
+}
+
+/// Statistical facts only: never executable metadata or lifecycle authority.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoricalExecutionTiming {
+    pub schema_version: u32,
+    pub implementation_started_at: Option<String>,
+    pub completed_at: Option<String>,
+}
+
+/// Analytics intentionally admits a retained running claim, unlike display admission.
+/// Actual ownership, Stop/Pause and contradictory terminal claims still exclude it.
+pub fn parse_historical_execution_timing(
+    content: &str,
+    status: Option<&str>,
+    has_lock: bool,
+) -> Option<HistoricalExecutionTiming> {
+    if status != Some("✅ Done") || has_lock {
+        return None;
+    }
+    let value: serde_json::Value = serde_json::from_str(content).ok()?;
+    let schema_version = match value.get("schemaVersion")?.as_u64()? {
+        2 => 2,
+        3 => 3,
+        _ => return None,
+    };
+    if value.get("currentLane")?.as_str()? != "Done"
+        || value.get("substate")?.as_str()? != "Complete"
+        || !value
+            .get("ownerSession")
+            .is_none_or(serde_json::Value::is_null)
+    {
+        return None;
+    }
+    if let Some(scheduler) = value.get("scheduler").filter(|v| !v.is_null()) {
+        if !scheduler.is_object()
+            || !matches!(
+                scheduler.get("runState")?.as_str()?,
+                "succeeded" | "running"
+            )
+        {
+            return None;
+        }
+        for field in ["pauseRequested", "stopRequested"] {
+            if !scheduler
+                .get(field)
+                .is_none_or(|v| v.is_null() || v == false)
+            {
+                return None;
+            }
+        }
+    }
+    let implementation_started_at = value
+        .get("implementationStartedAt")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|v| DateTime::parse_from_rfc3339(v).is_ok())
+        .map(str::to_string);
+    let completed_at = latest_done_transition_at(
+        value
+            .get("transitions")
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+            .map(|transition| {
+                (
+                    transition.get("toLane").and_then(|v| v.as_str()),
+                    transition.get("at").and_then(|v| v.as_str()),
+                )
+            }),
+    );
+    Some(HistoricalExecutionTiming {
+        schema_version,
+        implementation_started_at,
+        completed_at,
+    })
 }
 
 fn historical_text(value: &serde_json::Value, key: &str) -> Option<String> {

@@ -59,6 +59,13 @@ export type HistoricalKanban = {
   repositories: KanbanRepository[];
 };
 
+/** Read-only statistical input; not persisted Kanban or execution authority. */
+export type HistoricalExecutionTiming = {
+  schemaVersion: 2 | 3;
+  implementationStartedAt: string | null;
+  completedAt: string | null;
+};
+
 export type KanbanRemoteCiCheck = {
   name: string;
   status: string | null;

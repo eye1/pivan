@@ -36,6 +36,15 @@ Selected HITL gates, Stop/Pause, ownership, actual PR checks and destructive-act
 safeguards remain independent. Native ownership guards reject competing workers
 and Resume opens the exact saved transcript without a second session switch.
 
+T1176 adds a separate optional `historicalExecutionTiming` summary fact for
+read-only execution-time statistics. Canonical Done/Complete schema2/3 records
+with no physical lock/owner or Stop/Pause can contribute stored timing even with a
+retained running scheduler. This does **not** expand T1140 display admission,
+remove its warnings, enable actions/writes or establish lifecycle authority.
+Latest valid Done transition precedes trace fallback in canonical `completedAt`;
+missing/invalid stored starts remain exclusions, with no scan/render recovery or
+historical writes. See [execution-time evidence](execution-time-evidence.md#read-only-historical-analytics-t1176).
+
 The provider-free real-app regression is `python3 scripts/smoke_simple_kanban.py
 --scratch <fresh-task-scratch-child> --instance <name> --port <vite-port>
 --bridge-port <bridge-port>`. It uses only its marked disposable workspace, explicitly
@@ -118,18 +127,18 @@ for consumer rationale and repeated protocol/editor probes.
 
 ## Await and failure contract
 
-| Stage                                                                                              | Preserved outcome / authority                                                                                                                                 |
-| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Native exclusion claim → fresh scan → eligibility                                                  | Refusal precedes file mutation and worker creation. UI refresh coalescing never substitutes for the transactional scan.                                       |
-| Guided/automatic verification                                                                      | Native claimed result and exact task identity remain required; automatic runs use saved gates. Guided ready uses live-origin implementation overrides from fresh native verification (never planning choices); other automatic origins remain default-only.                                               |
-| Optional metadata + required trace read → deterministic path + preflight template                  | Optional metadata read retains the existing missing/unreadable fallback. Other failures release only an acquired prelaunch claim.                             |
-| Metadata write → trace write → refresh → dispatcher template                                       | Partial writes remain partial; there is no invented rollback or atomicity.                                                                                    |
-| Successor begin → connecting → native launch                                                       | Revocation prevents launch. Once launch is attempted, errors are uncertain: retain the exclusion claim, never retry automatically.                            |
-| Numeric link write → refresh → name → model/thinking                                               | Link is durable before prompt acceptance; model/thinking fallback warnings remain nonfatal and precede the initial prompt.                                    |
-| Connected/registered facts → user landing → task activation → initial prompt/running facts → input | Original publication order remains. Only the outer user adapter translates landing; background reconciliation retains navigation.                             |
-| Latest metadata/trace read → running template/write → persistence assertion → refresh → release    | Startup is not reported complete without its existing persistence invariant. Release failure keeps the existing rejection behavior.                           |
-| Resume strict saved-record read → local path → interrupted prompt → exact-file launch/history/name | Missing/unsupported metadata or missing local history fails before launching. Existing name is retained; legacy unnamed sessions persist Pi N.                |
-| Resume registration/activation → conditional minimal input → metadata/trace write                  | Assistant/question history suppresses auto-input. Otherwise exactly `resume work` follows exact-file launch. Saved gates are preserved (approved correction). |
+| Stage                                                                                              | Preserved outcome / authority                                                                                                                                                                                                                               |
+| -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native exclusion claim → fresh scan → eligibility                                                  | Refusal precedes file mutation and worker creation. UI refresh coalescing never substitutes for the transactional scan.                                                                                                                                     |
+| Guided/automatic verification                                                                      | Native claimed result and exact task identity remain required; automatic runs use saved gates. Guided ready uses live-origin implementation overrides from fresh native verification (never planning choices); other automatic origins remain default-only. |
+| Optional metadata + required trace read → deterministic path + preflight template                  | Optional metadata read retains the existing missing/unreadable fallback. Other failures release only an acquired prelaunch claim.                                                                                                                           |
+| Metadata write → trace write → refresh → dispatcher template                                       | Partial writes remain partial; there is no invented rollback or atomicity.                                                                                                                                                                                  |
+| Successor begin → connecting → native launch                                                       | Revocation prevents launch. Once launch is attempted, errors are uncertain: retain the exclusion claim, never retry automatically.                                                                                                                          |
+| Numeric link write → refresh → name → model/thinking                                               | Link is durable before prompt acceptance; model/thinking fallback warnings remain nonfatal and precede the initial prompt.                                                                                                                                  |
+| Connected/registered facts → user landing → task activation → initial prompt/running facts → input | Original publication order remains. Only the outer user adapter translates landing; background reconciliation retains navigation.                                                                                                                           |
+| Latest metadata/trace read → running template/write → persistence assertion → refresh → release    | Startup is not reported complete without its existing persistence invariant. Release failure keeps the existing rejection behavior.                                                                                                                         |
+| Resume strict saved-record read → local path → interrupted prompt → exact-file launch/history/name | Missing/unsupported metadata or missing local history fails before launching. Existing name is retained; legacy unnamed sessions persist Pi N.                                                                                                              |
+| Resume registration/activation → conditional minimal input → metadata/trace write                  | Assistant/question history suppresses auto-input. Otherwise exactly `resume work` follows exact-file launch. Saved gates are preserved (approved correction).                                                                                               |
 
 Fresh Start and explicit Resume are deliberately not a new transactional protocol.
 An interrupted native launch, partial filesystem write or stale cross-process edit

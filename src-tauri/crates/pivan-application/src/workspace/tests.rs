@@ -129,6 +129,60 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
 }
 
 #[test]
+fn scan_projects_historical_timing_without_authority_or_writes() {
+    let fixtures: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../tooling/fixtures/historical-execution-timing.json"
+    ))
+    .unwrap();
+    for fixture in fixtures.as_array().unwrap() {
+        let mut catalog = Catalog::default();
+        for path in [
+            "/ws",
+            "/ws/epics",
+            "/ws/epics/E0001-example",
+            "/ws/epics/E0001-example/T0001-example",
+        ] {
+            catalog.directory(path);
+        }
+        catalog.file(
+            "/ws/epics/E0001-example/T0001-example/checklist.md",
+            "## Status: ✅ Done",
+        );
+        catalog.file(
+            "/ws/epics/E0001-example/T0001-example/kanban.json",
+            &fixture["record"].to_string(),
+        );
+        // A later bookkeeping trace must not override a valid stored Done instant.
+        catalog.file(
+            "/ws/epics/E0001-example/T0001-example/trace.md",
+            "### 2026-10-05 12:00 — bookkeeping",
+        );
+        let before = catalog.files.clone();
+        let summary = scan_workspace(&catalog, PathBuf::from("/ws"), Path::new("/repos")).unwrap();
+        let task = serde_json::to_value(&summary.epics[0].tasks[0]).unwrap();
+        assert_eq!(
+            task["completedAt"], fixture["completedAt"],
+            "{}",
+            fixture["name"]
+        );
+        assert_eq!(task["historicalExecutionTiming"], fixture["timing"]);
+        if fixture["displayAdmitted"] == true {
+            assert_eq!(task["kanban"], serde_json::Value::Null);
+            assert_eq!(task["historicalKanban"]["kind"], "completed-read-only");
+        } else {
+            assert!(task.get("historicalKanban").is_none());
+            assert_eq!(
+                task["kanban"]["implementationStartedAt"],
+                serde_json::Value::Null
+            );
+            assert!(!task["kanban"]["warnings"].as_array().unwrap().is_empty());
+            assert_eq!(task["kanban"]["scheduler"], serde_json::Value::Null);
+        }
+        assert_eq!(catalog.files, before);
+    }
+}
+
+#[test]
 fn scan_preserves_refusals_and_partial_error_behavior() {
     let mut catalog = Catalog::default();
     assert_eq!(
@@ -195,6 +249,7 @@ fn creation_and_completion_short_circuit_unnecessary_reads() {
             &ChecklistOnly,
             Path::new("/task"),
             Some("❌ Cancelled"),
+            None,
             None
         ),
         None
@@ -212,7 +267,8 @@ fn creation_and_completion_short_circuit_unnecessary_reads() {
             &ChecklistOnly,
             Path::new("/task"),
             Some("✅ Done"),
-            Some(&kanban)
+            Some(&kanban),
+            None
         ),
         Some("2026-09-22T10:00:00+00:00".into())
     );

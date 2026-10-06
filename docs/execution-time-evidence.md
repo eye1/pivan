@@ -10,6 +10,27 @@ The chart never resolves transitions, reads session stores or filesystem dates,
 or writes a migration. Exact and approved estimated timestamps are displayed
 identically; provenance is retained separately for review.
 
+## Read-only historical analytics (T1176)
+
+Native scanning projects `historicalExecutionTiming` separately from executable
+Kanban and the stricter `historicalKanban` display DTO. Only schema2/3 records with
+canonical `✅ Done` checklist status, Done/Complete metadata, no physical task lock
+or owner, and absent/null or succeeded/running scheduler without Stop/Pause requests
+qualify. A retained running claim is admitted **only for statistics**; its existing
+metadata warning and execution/mutation refusal remain unchanged.
+
+The projection reads only the stored top-level start, never reconstructing it.
+Its completion uses the latest valid Done transition by RFC3339 instant, before
+existing lazy trace fallback, just like v1. This can correct a historical task's
+completion bucket when later trace bookkeeping previously determined its date.
+Missing/invalid/inverted starts remain exclusions; completion bars, future-date
+checks, units and the five-sample display floor are unchanged. Shared per-task
+execution-time readers use the same derivation. No historical file, unknown field,
+receipt, journal or scheduler is rewritten or replayed; timing is not validation,
+closure, ownership, launch or release authority. Unsupported/conflicting records
+stay conservative. Receive the change through a separately authorized compatible
+app update; source delivery does not certify installed-app behavior.
+
 ## Writers and compatibility
 
 New manual and guided automatic launches persist a timezone-aware first-start
