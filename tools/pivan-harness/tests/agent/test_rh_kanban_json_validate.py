@@ -112,6 +112,20 @@ def canonical(**overrides):
 
 
 class ValidationTests(unittest.TestCase):
+    def test_writer_choices_share_canonical_schema_enums(self):
+        for profile in mod.VALIDATION_PROFILES:
+            for lane in mod.CURRENT_LANES:
+                mod.validate(canonical(currentLane=lane), profile=profile)
+            for state in mod.SCHEDULER_STATES:
+                data = canonical()
+                data["scheduler"]["runState"] = state
+                mod.validate(data, profile=profile)
+            data = canonical()
+            data["scheduler"]["runState"] = "pending"
+            with self.assertRaisesRegex(mod.ValidationError, "scheduler.runState"):
+                mod.validate(data, profile=profile)
+            mod.validate(canonical(currentLane="Intake", substate="Ready", scheduler=None, ownerSession=None), profile=profile)
+
     def test_optional_implementation_start_is_validated_without_mutation(self):
         for start in (None, "2026-07-10T08:00:00Z", "2026-07-10T10:00:00+02:00"):
             data = canonical(implementationStartedAt=start)

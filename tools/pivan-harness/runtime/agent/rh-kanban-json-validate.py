@@ -39,6 +39,11 @@ TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\
 VALIDATION_PROFILES = {"active", "not-started", "terminal", "strict"}
 CORE_HITL_GATES = {"qaManualSmoke", "reviewPr"}
 OPTIONAL_HITL_GATES = {"deployRelease"}
+CURRENT_LANES = {"Intake", "Coding", "QA", "Review/PR", "Integrate", "Done", "Cancelled"}
+SCHEDULER_STATES = {
+    None, "idle", "queued", "preflight", "starting", "running", "pausing", "stopping",
+    "handoff-writing", "succeeded", "needs-operator", "failed", "blocked", "timeout", "cancelled",
+}
 
 
 class ValidationError(ValueError):
@@ -290,9 +295,7 @@ def validate(
     nullable_timestamp(data["lastUpdated"], "lastUpdated")
     for key in ("allowedActions", "forbiddenActions", "stopConditions", "warnings"):
         string_array(data[key], key)
-    if data["currentLane"] not in {
-        "Intake", "Coding", "QA", "Review/PR", "Integrate", "Done", "Cancelled",
-    }:
+    if data["currentLane"] not in CURRENT_LANES:
         raise ValidationError(f"unsupported currentLane: {data['currentLane']!r}")
     if not isinstance(data["substate"], str) or not data["substate"]:
         raise ValidationError("substate must be a non-empty string")
@@ -450,17 +453,12 @@ def validate(
         "started", "lastHeartbeat", "pauseRequested", "stopRequested", "stopReason",
         "lastOutcome",
     }
-    scheduler_states = {
-        None, "idle", "queued", "preflight", "starting", "running", "pausing", "stopping",
-        "handoff-writing", "succeeded", "needs-operator", "failed", "blocked", "timeout",
-        "cancelled",
-    }
     if scheduler is not None:
         # Legacy task deadlines accept any JSON value but never affect validation or execution.
         if isinstance(scheduler, dict):
             scheduler = {key: value for key, value in scheduler.items() if key != "deadline"}
         scheduler = exact_object(scheduler, scheduler_keys, "scheduler")
-        if scheduler["runState"] not in scheduler_states:
+        if scheduler["runState"] not in SCHEDULER_STATES:
             raise ValidationError("scheduler.runState is invalid")
         for key in (
             "runId", "controller", "taskPath", "version", "piSession", "piSessionName",

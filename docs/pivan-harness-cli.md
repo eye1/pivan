@@ -224,12 +224,35 @@ through a later released installer upgrade/repair, not an app-only rebuild.
 ## GUI prompt helper commands
 
 `pivan-harness kanban-transition <task-path> --phase <phase> --next-action "..." --evidence "..."`
-forwards the existing phase aliases, repository/PR flags, timestamps and same-lane
-reaffirmations. It admits the selected workspace and refuses targets in another
-workspace (select the matching global `--workspace`). Supported schema-v1 optional
-metadata and independent gates/stop controls are preserved; newer schemas and
-malformed input refuse without mutation. `done` means Review/PR + Done evidence
-pending, not lifecycle finalization, chain approval or session launch.
+forwards the existing execution phase aliases, repository/PR flags and timestamps.
+Manual execution requires all of `--lane`, `--substate` and a canonical `--run-state`;
+omitting run-state or supplying unsupported `pending` refuses rather than guessing
+or creating invalid state. Phase/manual execution still updates scheduler facts.
+
+For descriptive creator bookkeeping, explicitly select:
+
+```bash
+pivan-harness kanban-transition <task-path> --bookkeeping --next-action "Packet ready." --evidence "Packet inspected."
+```
+
+This requires an existing valid schema-v1 record. Optional `--lane` and `--substate`
+must exactly reaffirm its current values; neither lane movement nor terminalization
+is permitted. Only `lastUpdated`, `handoffNextAction`, `handoffEvidence` and an
+appended typed same-lane transition may change (`--timestamp` and
+`--transition-note` customize descriptive history). Scheduler and owner remain
+unchanged, including null scheduler and inert legacy deadline. Bookkeeping cannot
+combine with phase/run-state, outcome/resume-prompt, repository or PR controls.
+It grants no execution, launch, consent, migration or close authority.
+
+Both modes admit the selected workspace and refuse targets in another workspace
+(select the matching global `--workspace`). Existing input and complete candidate
+are checked by the canonical validator with the sibling checklist's lifecycle
+profile, without local-check-only relaxation, before resource-generation
+invalidation or writes. Supported optional metadata and independent gates/Stop/Pause
+controls are preserved; missing records, newer schemas, malformed input and invalid
+candidates refuse without changing task/index bytes or admission-generation evidence.
+`done` means Review/PR + Done evidence pending, not lifecycle finalization, chain
+approval or session launch.
 
 `pivan-harness pr-smoke-assets --source-worktree "/absolute/source worktree" --task T0123 --task-path "$PIVAN_TASK_PATH" --label "Scenario" --screenshot "$PIVAN_TASK_SCRATCH/screenshots/proof.png" --analysis "Actual inspected UI state and pass/fail rationale"`
 retains inspected **local-only** evidence. The historical command name remains,
