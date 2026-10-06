@@ -434,6 +434,40 @@ class TestTaskFinalize(unittest.TestCase):
                     self.assertEqual(result.terminal_result, "close-eligible")
                     validate_mod.validate(json.loads((task / "kanban.json").read_text()))
 
+    def test_scoped_omission_finalization_preserves_authority_and_failure_gates(self):
+        evidence = (
+            "PR #12 merged; local validation passed; Release notes: fragment added.\n"
+            "no manual release/install/restart, direct protected pushes or failed-guardrail bypass.\n"
+            "Smoke: skipped — explicit operator override in plan.md"
+        )
+        plan = (HARNESS_ROOT / "tests/fixtures/t1186-smoke-override-plan.md").read_text()
+        for authorized, plan_present, suffix, phase_box, expected in [
+            (True, True, "", "x", "finalized"),
+            (False, True, "", "x", "needs-operator"),
+            (True, False, "", "x", "failed"),
+            (True, True, "\nFinal smoke failed.", "x", "failed"),
+            (True, True, "\nCI failed.", "x", "failed"),
+            (True, True, "\nAdmin bypass performed.", "x", "failed"),
+            (True, True, "", " ", "needs-operator"),
+        ]:
+            with self.subTest(authorized=authorized, plan=plan_present, suffix=suffix, phase=phase_box), tempfile.TemporaryDirectory() as tmp:
+                task = make_workspace(Path(tmp), evidence=evidence + suffix, phase_box=phase_box)
+                checklist = task / "checklist.md"
+                checklist.write_text(checklist.read_text().replace("Fixture work complete.", "Required final smoke omitted by recorded authority."))
+                if plan_present:
+                    (task / "plan.md").write_text(plan)
+                result = mod.finalize(mod.resolve_context(task), close_authorized=authorized, current_owner="tester")
+                self.assertEqual(result.outcome, expected, result.blockers)
+                self.assertEqual((task / ".lock").exists(), expected != "finalized")
+                self.assertEqual("## Status: ✅ Done" in checklist.read_text(), expected == "finalized")
+                if expected == "finalized":
+                    self.assertEqual(result.terminal_result, "close-eligible")
+                    kanban = json.loads((task / "kanban.json").read_text())
+                    self.assertIn("Smoke: skipped", kanban["handoffEvidence"])
+                    self.assertNotIn("smoke passed", kanban["handoffEvidence"].lower())
+                    self.assertFalse(result.hosted_ci_override_used)
+                    validate_mod.validate(kanban)
+
     def test_scenario_list_finalization_preserves_close_gates(self):
         evidence = (
             "PR #12 merged; local CI/build validation passed; Release notes: fragment added. "
