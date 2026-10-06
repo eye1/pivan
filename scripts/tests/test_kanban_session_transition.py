@@ -58,6 +58,49 @@ def canonical_kanban():
 
 
 class TestKanbanSessionTransition(unittest.TestCase):
+    def test_creator_bookkeeping_preserves_null_scheduler(self):
+        with tempfile.TemporaryDirectory() as root:
+            task = self.make_workspace(Path(root))
+            record = canonical_kanban()
+            record.update(currentLane="Intake", substate="Ready", scheduler=None)
+            path = task / "kanban.json"
+            path.write_text(json.dumps(record))
+            (task / "checklist.md").write_text("## Status: 🟡 Not started\n")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(task), "--bookkeeping",
+                 "--lane", "Intake", "--substate", "Ready", "--next-action", "Create packet.",
+                 "--evidence", "Packet read.", "--timestamp", "2026-06-24T10:05:00Z"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            saved = json.loads(path.read_text())
+            changed = {key for key in saved if saved[key] != record[key]}
+            self.assertEqual(changed, {"lastUpdated", "handoffNextAction", "handoffEvidence", "transitions"})
+            self.assertEqual(saved["transitions"][-1]["fromLane"], "Intake")
+            self.assertEqual(saved["transitions"][-1]["toLane"], "Intake")
+
+    def test_invalid_candidate_refuses_before_invalidation_callback(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("transition_under_test", SCRIPT.parents[1] / "tools/pivan-harness/runtime/agent/kanban_transition.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as root:
+            task = self.make_workspace(Path(root))
+            path = task / "kanban.json"
+            before = path.read_bytes()
+            args = module.build_parser().parse_args([
+                str(task), "--phase", "qa", "--next-action", "Continue.", "--evidence", "Read.",
+                "--repository-json", json.dumps({"name": "fixture", "baseBranch": "main",
+                    "featureBranch": "feature", "deployTarget": None, "pullRequests": [
+                        {"number": 1, "url": None, "state": "open", "ci": {"invalid": True}, "taskLink": None}]}),
+            ])
+            invalidations = []
+            with self.assertRaises(SystemExit):
+                module.apply_transition(args, path, before_write=lambda: invalidations.append(True))
+            self.assertEqual(invalidations, [])
+            self.assertEqual(path.read_bytes(), before)
+
     def test_newer_records_refuse_without_field_loss(self):
         for version in (2, 3):
             with self.subTest(version=version), tempfile.TemporaryDirectory() as root:
@@ -82,8 +125,9 @@ class TestKanbanSessionTransition(unittest.TestCase):
             record = canonical_kanban()
             record["currentLane"] = "QA"
             record["hitlGates"] = {"qaManualSmoke": True, "reviewPr": True, "deployRelease": True}
-            record["guardrails"] = [{"label": "Smoke", "checked": False, "status": "failed"}]
-            record["scheduler"]["stopRequested"] = "2026-10-04T10:00:00Z"
+            record["guardrails"] = [{"label": "Smoke", "checked": False, "status": "failed",
+                                     "group": "validation", "evidence": None, "reason": None, "command": None}]
+            record["scheduler"]["stopRequested"] = True
             path = task / "kanban.json"
             path.write_text(json.dumps(record))
             result = self.run_transition(task, "qa")
@@ -94,6 +138,17 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertEqual(saved["hitlGates"], record["hitlGates"])
             self.assertEqual(saved["guardrails"], record["guardrails"])
             self.assertEqual(saved["scheduler"]["stopRequested"], record["scheduler"]["stopRequested"])
+
+    def remote_request(self, kind):
+        return {
+            "requestId": kind, "epicId": "E9999", "epicPath": "epics/E9999-fixture",
+            "taskId": "T0999", "taskPath": "epics/E9999-fixture/T0999-fixture",
+            "repository": {"label": "fixture", "owner": "example", "name": "fixture"},
+            "kind": kind, "workflow": {"name": "CI", "path": None, "id": None},
+            "requiredChecks": [], "targetBranch": "main", "targetRef": "main", "requiredSha": "abc",
+            "pullRequest": None, "registeredAt": "2026-06-24T10:00:00Z", "state": "pending",
+            "lastObservation": None,
+        }
 
     def make_workspace(self, root: Path) -> Path:
         (root / "AGENTS.md").write_text("# Fixture policy\n")
@@ -167,7 +222,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
             path = task / "kanban.json"
             metadata = canonical_kanban()
             metadata["transitions"] = [
-                {"at": "2026-06-24T08:00:00Z", "toLane": "Done"},
+                {"at": "2026-06-24T08:00:00Z", "fromLane": "Review/PR", "toLane": "Done", "reason": "Closed"},
                 {"at": "2026-06-24T09:00:00Z", "fromLane": "Done", "toLane": "Coding", "reason": "Operator reopened"},
             ]
             path.write_text(json.dumps(metadata))
@@ -183,8 +238,8 @@ class TestKanbanSessionTransition(unittest.TestCase):
             path = task / "kanban.json"
             metadata = canonical_kanban()
             metadata["transitions"] = [
-                {"at": "2026-06-24T09:00:00Z", "fromLane": "Done", "toLane": "Coding"},
-                {"at": "2026-06-24T08:00:00Z", "fromLane": "Done", "toLane": "Done"},
+                {"at": "2026-06-24T09:00:00Z", "fromLane": "Done", "toLane": "Coding", "reason": "Reopened"},
+                {"at": "2026-06-24T08:00:00Z", "fromLane": "Done", "toLane": "Done", "reason": "Closed"},
                 {"at": "2026-06-24T08:00:00Z", "phase": "implementation", "toLane": "Coding"},
             ]
             path.write_text(json.dumps(metadata))
@@ -281,8 +336,8 @@ class TestKanbanSessionTransition(unittest.TestCase):
             metadata = json.loads(kanban_path.read_text())
             metadata["remoteCi"] = {
                 "activeRequests": [
-                    {"kind": "feature", "state": "pending"},
-                    {"kind": "base", "state": "pending"},
+                    self.remote_request("feature"),
+                    self.remote_request("base"),
                 ],
                 "runHistory": [],
             }

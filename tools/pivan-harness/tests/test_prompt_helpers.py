@@ -74,12 +74,14 @@ def test_same_lane_preserves_metadata_and_upserts_pr(installed):
     path = installed[2] / "kanban.json"
     record = json.loads(path.read_text())
     record.update(currentLane="QA", planningSessionCostUsd=1.2,
-                  successor="epics/E9999-fixture/T1000-next", remoteCi={"activeRequests": []},
+                  successor="epics/E9999-fixture/T1000-next", remoteCi={"activeRequests": [], "runHistory": []},
                   implementationStartedAt="2026-06-24T10:00:00Z")
     record["hitlGates"] = {"qaManualSmoke": True, "reviewPr": True, "deployRelease": True}
-    record["guardrails"] = [{"label": "Smoke", "checked": False, "status": "failed"}]
-    record["scheduler"].update(stopRequested="2026-06-24T10:01:00Z", pauseRequested=True,
-                               sessionCostUsd=2.3)
+    record["guardrails"] = [{"label": "Smoke", "checked": False, "status": "failed",
+                             "group": "validation", "evidence": None, "reason": None, "command": None}]
+    record["scheduler"].update(stopRequested=True, pauseRequested=True, sessionCostUsd=2.3)
+    validate = runpy.run_path(str(installed[0] / "runtime/agent/rh-kanban-json-validate.py"))["validate"]
+    validate(record, profile="active")
     path.write_text(json.dumps(record))
     result = transition(installed, "qa", "--repo", "sample", "--base-branch", "main",
                         "--feature-branch", "task/T0999", "--pr-url", "https://github.com/o/r/pull/9",
