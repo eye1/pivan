@@ -3,7 +3,10 @@ import { Provider } from "react-redux";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { worktreeRemoval } from "../app/commands/fileEntryThunks";
 import { DeleteEntryModal } from "../features/workspace/ui/DeleteEntryModal";
-import { removeWorktreeRequestSet } from "../features/workspace/state/modalSlice";
+import {
+  removeWorktreeRequestSet,
+  userWorktreeLossConfirmed,
+} from "../features/workspace/state/modalSlice";
 import { sourceBrowserSlice } from "../features/workspace/state/sourceBrowserSlice";
 import * as sourceService from "../services/sourceBrowser";
 import { createTestStore } from "./factories/store";
@@ -96,6 +99,8 @@ describe("selected worktree removal recheck", () => {
     expect(store.getState().modal.removeWorktreeRequest?.result).toBeNull();
     expect(sourceService.inspectSourceWorktree).toHaveBeenCalledTimes(2);
     await act(async () => pending.resolve(eligible));
+    expect(remove).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox"));
     expect(remove).not.toBeDisabled();
     fireEvent.click(recheck);
     await screen.findByText(/helper unavailable/);
@@ -104,7 +109,8 @@ describe("selected worktree removal recheck", () => {
     await store.dispatch(worktreeRemoval("remove"));
     expect(sourceService.removeSourceWorktree).not.toHaveBeenCalled();
     fireEvent.click(recheck);
-    await waitFor(() => expect(remove).not.toBeDisabled());
+    await waitFor(() => expect(screen.getByRole("checkbox")).not.toBeDisabled());
+    expect(remove).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(store.getState().modal.removeWorktreeRequest).toBeNull();
     expect(store.getState().sourceBrowser.selected).toBe(checkout.path);
@@ -120,6 +126,9 @@ describe("selected worktree removal recheck", () => {
     expect(sourceService.inspectSourceWorktree).toHaveBeenCalledTimes(1);
     pending.resolve(eligible);
     await checking;
+    await store.dispatch(worktreeRemoval("remove"));
+    expect(sourceService.removeSourceWorktree).not.toHaveBeenCalled();
+    store.dispatch(userWorktreeLossConfirmed(true));
     const removal = deferred<sourceService.SourceWorktreeResult>();
     vi.mocked(sourceService.removeSourceWorktree).mockReturnValue(removal.promise);
     const removing = store.dispatch(worktreeRemoval("remove"));
@@ -130,6 +139,7 @@ describe("selected worktree removal recheck", () => {
       "/ws",
       checkout.path,
       eligible.token,
+      "discard-worktree",
     );
     removal.resolve(refused);
     await removing;

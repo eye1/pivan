@@ -31,11 +31,15 @@ OPERATIONS = {
     "retention.sweep": ["task-local-resource-deletion"],
     "source-worktree.inspect": [],
     "source-worktree.remove": ["worktree-only-removal"],
+    "source-worktree.inspect-destructive": [],
+    "source-worktree.remove-destructive": ["destructive-worktree-only-removal"],
 }
 PAYLOAD_KEYS = {
     "retention.sweep": {"parentPid"},
     "source-worktree.inspect": {"parentPid", "checkout"},
     "source-worktree.remove": {"parentPid", "checkout", "expected"},
+    "source-worktree.inspect-destructive": {"parentPid", "checkout"},
+    "source-worktree.remove-destructive": {"parentPid", "checkout", "expected", "confirmation"},
     "task.ready-verify": {"taskPath"},
     "task.ready-inspect": {"taskPath"},
     "summaries.regenerate": {"epic", "task"},
@@ -96,7 +100,9 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
         raise ContractError("invalid-request", "Unexpected or missing operation payload fields")
     if any(not isinstance(value, str) or not value or len(value) > 4096 for value in payload.values()):
         raise ContractError("invalid-request", "Operation identity fields must be bounded nonempty strings")
-    if operation in ("retention.sweep", "source-worktree.inspect", "source-worktree.remove") and (not payload["parentPid"].isdigit()
+    if operation == "source-worktree.remove-destructive" and payload["confirmation"] != "discard-worktree":
+        raise ContractError("invalid-request", "Explicit discard-worktree confirmation required")
+    if (operation == "retention.sweep" or operation.startswith("source-worktree.")) and (not payload["parentPid"].isdigit()
             or int(payload["parentPid"]) <= 1 or not parent_owns_request(int(payload["parentPid"]))):
         raise ContractError("invalid-request", "Retention parent process identity changed; no automatic work after app exit")
     if operation == "capabilities":
@@ -139,11 +145,13 @@ def validation_pipeline(workspace: Path, repair: bool) -> dict:
 
 def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) -> dict:
     if operation.startswith("source-worktree."):
-        domain = load_domain("agent/source_worktree_lifecycle.py")
+        destructive = operation.endswith("-destructive")
+        domain = load_domain("agent/source_worktree_destructive.py" if destructive else "agent/source_worktree_lifecycle.py")
         previous = signal.signal(signal.SIGTERM, domain.retention.cancel)
         try:
+            intent = {"confirmation": payload.get("confirmation")} if destructive else {}
             return domain.execute(workspace, payload["checkout"], expected=payload.get("expected"),
-                                  app_pid=int(payload["parentPid"]), parent_stream=parent_stream)
+                                  app_pid=int(payload["parentPid"]), parent_stream=parent_stream, **intent)
         finally:
             signal.signal(signal.SIGTERM, previous)
     if operation.startswith("retention."):
@@ -209,7 +217,9 @@ def respond(request: object, version: str, parent_stream=None) -> dict:
                     os.environ.clear()
                     os.environ.update(env)
                     os.chdir(workspace)
-                    if operation not in ("processes.cleanup-safe", "task.ready-verify"):
+                    # Explicit physical worktree removal has no task-catalog prerequisite.
+                    if operation not in ("processes.cleanup-safe", "task.ready-verify",
+                                         "source-worktree.inspect-destructive", "source-worktree.remove-destructive"):
                         sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
                         from task_ids import validate_workspace_ids
                         validate_workspace_ids(workspace)
@@ -246,7 +256,8 @@ def main(args: list[str], version: str) -> int:
             raise ValueError("app request exceeds 1 MiB")
         request = json.loads(raw)
         if streaming and (not isinstance(request, dict) or request.get("operation") not in (
-                "retention.sweep", "source-worktree.inspect", "source-worktree.remove")):
+                "retention.sweep", "source-worktree.inspect", "source-worktree.remove",
+                "source-worktree.inspect-destructive", "source-worktree.remove-destructive")):
             raise ValueError("parent stream is reserved for retention/worktree lifecycle operations")
         response = respond(request, version, parent_stream=sys.stdin.fileno() if streaming else None)
     except (ValueError, OSError) as exc:
