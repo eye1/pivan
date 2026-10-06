@@ -232,6 +232,8 @@ impl RpcGlobalState {
 mod commands;
 #[path = "pi_live/events.rs"]
 mod events;
+#[path = "pi_live/measurement.rs"]
+mod measurement;
 #[path = "pi_live/notification.rs"]
 pub(crate) mod notification;
 #[path = "pi_live/ownership.rs"]
@@ -1571,6 +1573,8 @@ fn run_stdout_event_loop<R: Runtime>(
         emitter,
         state,
         line: String::new(),
+        measurement_clock: std::time::Instant::now(),
+        measurements: Default::default(),
         tool_call_acc: HashMap::new(),
         pending_file_edits: HashMap::new(),
     });
@@ -1582,6 +1586,8 @@ struct NativeLiveStream<'a, R: Runtime, B: BufRead> {
     emitter: EventLoopEmitter<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     line: String,
+    measurement_clock: std::time::Instant,
+    measurements: measurement::ReceiptMeasurements,
     tool_call_acc: ToolCallAccumulator,
     pending_file_edits: PendingFileEditMap,
 }
@@ -1602,7 +1608,19 @@ impl<R: Runtime, B: BufRead> LiveStream for NativeLiveStream<'_, R, B> {
         match self.reader.read_line(&mut self.line) {
             Ok(0) => Ok(StreamItem::Eof),
             Ok(_) => {
+                let received_ms = self.measurement_clock.elapsed().as_millis() as u64;
                 if let Ok(value) = serde_json::from_str::<JsonValue>(&self.line) {
+                    if let Some(measurement) = self.measurements.observe(&value, received_ms) {
+                        self.emitter.emit(
+                            "pi-rpc:progress",
+                            events::PiRpcEventPayload {
+                                session_id: self.emitter.sid.clone(),
+                                event_type: Some("response_measurement".into()),
+                                measurement: Some(measurement),
+                                ..Default::default()
+                            },
+                        );
+                    }
                     if let Ok(mut sessions) = self.state.lock() {
                         if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
                             if value["type"] == "response"

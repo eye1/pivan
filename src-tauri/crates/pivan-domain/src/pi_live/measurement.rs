@@ -1,0 +1,314 @@
+//! Transient response delivery observations. Times and tokenization are supplied by adapters.
+use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+
+pub const WINDOW_MS: u64 = 5_000;
+const BUCKET_MS: u64 = 100;
+const BLOCK_BYTES: usize = 4096;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Phase {
+    #[default]
+    Idle,
+    Waiting,
+    Streaming,
+    Tools,
+    Retrying,
+    Compacting,
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sample {
+    pub at_ms: u64,
+    pub tokens: usize,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Completed {
+    pub attempt: u64,
+    pub duration_ms: u64,
+    pub output_tokens: Option<f64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub sequence: u64,
+    pub attempt: u64,
+    pub phase: Phase,
+    pub elapsed_ms: u64,
+    pub first_ms: Option<u64>,
+    pub last_ms: Option<u64>,
+    pub samples: Vec<Sample>,
+    pub completed: Option<Completed>,
+    pub retry_attempt: Option<u64>,
+    pub retry_delay_ms: Option<u64>,
+    pub rate_limited: bool,
+}
+
+#[derive(Default)]
+pub struct Measurements {
+    phase: Phase,
+    start: Option<u64>,
+    attempt: u64,
+    sequence: u64,
+    first: Option<u64>,
+    last: Option<u64>,
+    samples: VecDeque<Sample>,
+    block: String,
+    sealed_tokens: usize,
+    completed: Option<Completed>,
+    retry_attempt: Option<u64>,
+    retry_delay_ms: Option<u64>,
+    rate_limited: bool,
+    latest_time: u64,
+}
+
+impl Measurements {
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+
+    pub fn reset(&mut self) {
+        let sequence = self.sequence;
+        *self = Self::default();
+        self.sequence = sequence;
+    }
+
+    pub fn start(&mut self, now: u64) {
+        if self.start.is_some() || now < self.latest_time {
+            return;
+        }
+        self.pause(Phase::Waiting);
+        self.attempt += 1;
+        self.start = Some(now);
+        self.latest_time = now;
+        self.retry_attempt = None;
+        self.retry_delay_ms = None;
+        self.rate_limited = false;
+        self.samples.push_back(Sample {
+            at_ms: 0,
+            tokens: 0,
+        });
+    }
+
+    pub fn pause(&mut self, phase: Phase) {
+        self.phase = phase;
+        self.start = None;
+        self.first = None;
+        self.last = None;
+        self.samples.clear();
+        self.block.clear();
+        self.sealed_tokens = 0;
+        if phase != Phase::Retrying {
+            self.retry_attempt = None;
+            self.retry_delay_ms = None;
+            self.rate_limited = false;
+        }
+    }
+
+    pub fn retry(&mut self, attempt: Option<u64>, delay: Option<u64>, rate_limited: bool) {
+        self.pause(Phase::Retrying);
+        self.retry_attempt = attempt;
+        self.retry_delay_ms = delay;
+        self.rate_limited = rate_limited;
+    }
+
+    pub fn output(&mut self, now: u64, mut delta: &str, tokenize: impl Fn(&str) -> usize) {
+        let Some(start) = self.start else {
+            return;
+        };
+        if delta.is_empty() || now < self.latest_time {
+            return;
+        }
+        self.latest_time = now;
+        let elapsed = now - start;
+        self.first.get_or_insert(elapsed);
+        self.last = Some(elapsed);
+        self.phase = Phase::Streaming;
+        // Fixed UTF-8-safe blocks make the approximation independent of RPC chunk splits.
+        // Only one block is retained/re-tokenized; model-specific counts remain approximate.
+        while !delta.is_empty() {
+            let mut take = delta.len().min(BLOCK_BYTES - self.block.len());
+            while !delta.is_char_boundary(take) {
+                take -= 1;
+            }
+            if take == 0 {
+                self.sealed_tokens += tokenize(&self.block);
+                self.block.clear();
+                continue;
+            }
+            self.block.push_str(&delta[..take]);
+            delta = &delta[take..];
+            if self.block.len() == BLOCK_BYTES {
+                self.sealed_tokens += tokenize(&self.block);
+                self.block.clear();
+            }
+        }
+        let sample = Sample {
+            at_ms: elapsed,
+            tokens: self.sealed_tokens + tokenize(&self.block),
+        };
+        if self.samples.len() > 1
+            && self
+                .samples
+                .back()
+                .is_some_and(|s| s.at_ms / BUCKET_MS == elapsed / BUCKET_MS)
+        {
+            self.samples.pop_back();
+        }
+        self.samples.push_back(sample);
+        while self.samples.len() > 2 && self.samples[1].at_ms < elapsed.saturating_sub(WINDOW_MS) {
+            self.samples.pop_front();
+        }
+    }
+
+    pub fn output_without_estimate(&mut self, now: u64) {
+        let Some(start) = self.start else {
+            return;
+        };
+        if now < self.latest_time {
+            return;
+        }
+        self.latest_time = now;
+        self.first.get_or_insert(now - start);
+        self.last = Some(now - start);
+        self.phase = Phase::Streaming;
+        self.samples.clear();
+    }
+
+    pub fn finish(&mut self, now: u64, output: Option<f64>, successful: bool) {
+        let Some(start) = self.start else {
+            return;
+        };
+        if now < self.latest_time {
+            return;
+        }
+        if successful {
+            self.completed = Some(Completed {
+                attempt: self.attempt,
+                duration_ms: now - start,
+                output_tokens: output.filter(|n| n.is_finite() && *n >= 0.0),
+            });
+        }
+        self.latest_time = now;
+        self.pause(Phase::Unavailable);
+    }
+
+    pub fn late_usage(&mut self, output: Option<f64>) -> bool {
+        let Some(completed) = self.completed.as_mut() else {
+            return false;
+        };
+        if completed.output_tokens.is_some() {
+            return false;
+        }
+        completed.output_tokens = output.filter(|n| n.is_finite() && *n >= 0.0);
+        completed.output_tokens.is_some()
+    }
+
+    pub fn snapshot(&mut self, now: u64) -> Snapshot {
+        self.sequence += 1;
+        Snapshot {
+            sequence: self.sequence,
+            attempt: self.attempt,
+            phase: self.phase,
+            elapsed_ms: self.start.map_or(0, |s| now.saturating_sub(s)),
+            first_ms: self.first,
+            last_ms: self.last,
+            samples: self.samples.iter().cloned().collect(),
+            completed: self.completed.clone(),
+            retry_attempt: self.retry_attempt,
+            retry_delay_ms: self.retry_delay_ms,
+            rate_limited: self.rate_limited,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn response_average_includes_wait_and_excludes_following_tools() {
+        let mut m = Measurements::default();
+        m.start(0);
+        m.output(2000, "hello", |_| 1);
+        m.start(3000); // duplicate does not reset
+        m.output(4000, " world", |_| 2);
+        let s = m.snapshot(4500);
+        assert_eq!(s.first_ms, Some(2000));
+        assert_eq!(s.elapsed_ms - s.last_ms.unwrap(), 500);
+        m.finish(5000, Some(100.0), true);
+        m.pause(Phase::Tools);
+        let s = m.snapshot(15000);
+        let last = s.completed.unwrap();
+        assert_eq!(
+            last.output_tokens.unwrap() / (last.duration_ms as f64 / 1000.0),
+            20.0
+        );
+        assert!(s.samples.is_empty());
+        assert_eq!(s.phase, Phase::Tools);
+    }
+
+    #[test]
+    fn retries_and_invalid_or_hidden_usage_never_join_attempts() {
+        let mut m = Measurements::default();
+        m.start(0);
+        m.output(2000, "partial", |_| 2);
+        m.retry(Some(1), Some(1000), true);
+        m.finish(4000, Some(200.0), true);
+        assert!(m.snapshot(4000).completed.is_none());
+        m.start(5000);
+        m.finish(10000, Some(100.0), true); // hidden reasoning, no visible output
+        let s = m.snapshot(10000);
+        assert_eq!(s.completed.unwrap().duration_ms, 5000);
+        assert_eq!(s.first_ms, None);
+        assert!(!s.rate_limited);
+        m.start(11000);
+        m.finish(11000, Some(f64::NAN), true);
+        assert!(m.snapshot(11000).completed.unwrap().output_tokens.is_none());
+        m.start(12000);
+        m.finish(13000, Some(0.0), true);
+        assert_eq!(
+            m.snapshot(13000).completed.unwrap().output_tokens,
+            Some(0.0)
+        );
+    }
+
+    #[test]
+    fn unavailable_tokenizer_preserves_timing_without_fake_zero_estimate() {
+        let mut m = Measurements::default();
+        m.start(0);
+        m.output_without_estimate(2000);
+        let s = m.snapshot(2500);
+        assert_eq!(s.first_ms, Some(2000));
+        assert!(s.samples.is_empty());
+        m.finish(5000, Some(100.0), true);
+        assert_eq!(
+            m.snapshot(5000).completed.unwrap().output_tokens,
+            Some(100.0)
+        );
+    }
+
+    #[test]
+    fn bounded_samples_content_and_out_of_order_clock() {
+        let mut m = Measurements::default();
+        m.start(0);
+        m.output(1, "", str::len);
+        assert_eq!(m.snapshot(1).first_ms, None);
+        for now in 2..20000 {
+            m.output(now, "世界🙂", str::len);
+        }
+        assert!(m.block.len() <= BLOCK_BYTES);
+        assert!(m.samples.len() <= 53);
+        let last = m.last;
+        m.output(100, "old", str::len);
+        assert_eq!(m.last, last);
+        m.finish(20000, Some(9.0), false);
+        assert!(m.snapshot(20000).completed.is_none());
+    }
+}

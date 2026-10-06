@@ -112,6 +112,7 @@ export interface PiRpcToolOutputUpdatePayload {
 
 export interface PiRpcProgressPayload {
   sessionId: string;
+  measurement?: import("../shared/piResponseMeasurement").PiResponseMeasurement;
   eventType?: string;
   message?: string;
   steeringCount?: number;

@@ -51,6 +51,15 @@ Pi session naming follows the RPC state contract: `set_session_name` persists a 
 | `pi-rpc:file-editing`                                                                                          | `tool_execution_start` for `edit` / `write`                                    | Sets cockpit `editingNowPath` for the numeric Pi RPC cockpit session.                                                                                                                                                                                               |
 | `pi-rpc:file-edited`                                                                                           | `tool_execution_end` for successful `edit` / `write`                           | Records deterministic before/after diff models plus hunk metadata, refreshes touched open tabs, and rereads matching task artifacts for the exact originating cockpit session.                                                                                      |
 
+### Response delivery measurements (T1203)
+
+The native raw-receipt adapter emits bounded additive `response_measurement`
+progress facts before preview/frame coalescing. Session Redux and the sibling
+measurement selector supply the same shared General/Session indicators without
+changing run liveness, wait projection or settlement. Final output usage is
+correlated independently of transcript projection; incremental usage is not a
+live token count. See [measurement definitions and limits](response-measurements.md).
+
 ### Live model-wait projection (T1162)
 
 The existing `pi-rpc:agent-start` event preserves an additive `eventType` of

@@ -7,6 +7,10 @@ import {
 } from "../../../shared/piSessionStatus";
 import type { PiRpcActivityEntry } from "./piRpcSlice";
 
+export function selectPiResponseMeasurementForSession(state: RootState, sessionId: string | null) {
+  return sessionId ? (state.piRpc.sessions[sessionId]?.responseMeasurement ?? null) : null;
+}
+
 const selectPiRpcSessions = (s: RootState) => s.piRpc.sessions;
 const EMPTY_ACTIVITY_LOG: PiRpcActivityEntry[] = [];
 

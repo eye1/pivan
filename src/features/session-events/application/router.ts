@@ -310,8 +310,17 @@ export function createPiRpcEventRouter(
       });
     },
 
-    handleProgress(payload: PiRpcProgressPayload) {
+    handleProgress(payload: PiRpcProgressPayload, receivedAt = clock.now()) {
       if (!shouldHandle(payload.sessionId)) return;
+      if (payload.eventType === "response_measurement") {
+        if (payload.measurement)
+          facts.responseMeasurementReceived({
+            sessionId: payload.sessionId,
+            measurement: payload.measurement,
+            receivedAt,
+          });
+        return; // Measurement is not a phase, liveness or settlement instruction.
+      }
       const diagnosticOnly =
         payload.eventType === "extension_error" ||
         payload.eventType === "extension_ui_request" ||

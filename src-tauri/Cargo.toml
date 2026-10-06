@@ -47,6 +47,7 @@ notify-debouncer-mini = "0.7"
 rayon = "1"
 tempfile = "3"
 tauri-plugin-dialog = "2"
+tiktoken-rs = "0.7"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

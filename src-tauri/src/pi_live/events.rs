@@ -14,6 +14,8 @@ use tauri::{AppHandle, Emitter, Runtime};
 pub(crate) struct PiRpcEventPayload {
     pub(crate) session_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) measurement: Option<pivan_domain::pi_live::measurement::Snapshot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) cockpit_session_id: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) delta: Option<String>,

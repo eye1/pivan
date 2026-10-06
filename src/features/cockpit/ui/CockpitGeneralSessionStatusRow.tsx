@@ -1,3 +1,4 @@
+import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import {
   MODEL_WAIT_LABEL,
   type PiSessionStatusSnapshot,
@@ -12,9 +13,11 @@ function statusLabel(status: PiSessionStatusSnapshot["status"]): string {
 export function CockpitGeneralSessionStatusRow({
   snapshot,
   elapsed,
+  measurement,
 }: {
   snapshot: PiSessionStatusSnapshot;
   elapsed: PiSessionElapsed | null;
+  measurement?: PiResponseObservation | null;
 }) {
   return (
     <section className="cockpit-general-session-status-row" aria-label="Live AI session status">
@@ -33,6 +36,7 @@ export function CockpitGeneralSessionStatusRow({
           turnCount={snapshot.turnCount}
           sessionCost={snapshot.sessionCost}
           elapsed={elapsed}
+          measurement={measurement}
           variant="general-row"
         />
       </div>
