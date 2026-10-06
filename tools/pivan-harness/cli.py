@@ -33,6 +33,7 @@ COMMANDS = {
     "pr-smoke-assets": "agent/rh-pr-smoke-assets.py",
     "kanban-remote-ci": "agent/rh-kanban-remote-ci.py",
     "kanban-terminal-state": "agent/rh-kanban-terminal-state.py",
+    "terminal-evidence": "agent/rh-terminal-evidence.py",
     "lock": "agent/rh-lock.py",
     "pi-session-friction-scan": "agent/rh-pi-session-friction-scan.py",
     "plan-checklist-lint": "agent/rh-plan-checklist-lint.py",

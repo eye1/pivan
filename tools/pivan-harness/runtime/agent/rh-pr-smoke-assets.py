@@ -16,18 +16,8 @@ import sys
 import tempfile
 import uuid
 
-from local_smoke_evidence import PREFIX
+from local_smoke_evidence import PREFIX, raster
 from task_scratch import no_symlink_components, task_scratch_path
-
-
-def raster(data, extension):
-    return {
-        ".png": data.startswith(b"\x89PNG\r\n\x1a\n"),
-        ".jpg": data.startswith(b"\xff\xd8\xff"),
-        ".jpeg": data.startswith(b"\xff\xd8\xff"),
-        ".gif": data.startswith((b"GIF87a", b"GIF89a")),
-        ".webp": data.startswith(b"RIFF") and data[8:12] == b"WEBP",
-    }.get(extension, False)
 
 
 def git(source, *args):
