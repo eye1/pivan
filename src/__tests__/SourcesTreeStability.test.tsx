@@ -1,6 +1,6 @@
 import { createRef } from "react";
 import { Provider } from "react-redux";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "../surfaces/Sidebar";
 import { createTestStore } from "./factories/store";
@@ -11,6 +11,7 @@ import { gitDiffPathSelected } from "../features/git/state/gitSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import * as sourceService from "../services/sourceBrowser";
+import { tabsSlice } from "../features/editor/state/tabsSlice";
 
 vi.mock("../services/sourceBrowser");
 vi.mock("../services/workspace");
@@ -80,6 +81,7 @@ function fixture(expanded: boolean) {
       <Sidebar {...props} />
     </Provider>,
   );
+  fireEvent.click(screen.getByRole("tab", { name: "Sources" }));
   const burst = () => {
     for (let tick = 0; tick < 20; tick++) {
       act(() => {
@@ -108,8 +110,9 @@ describe("Sources in connected Sidebar with real react-arborist", () => {
     async (expanded) => {
       const { store, container, burst } = fixture(expanded);
       const name = expanded ? "note.txt" : "Sources";
-      const row = (await screen.findByText(name)).closest("button")!;
-      const workspaceRow = screen.getByRole("button", { name: /workspace.txt/ });
+      const pane = within(screen.getByRole("tabpanel"));
+      const row = (await pane.findByText(name)).closest("button")!;
+      const workspaceRow = screen.getByRole("button", { name: /workspace.txt/, hidden: true });
       const state = store.getState().sourceBrowser;
       const scroller = container.querySelector<HTMLElement>(
         ".sources-tree-section .project-arborist > div",
@@ -117,8 +120,10 @@ describe("Sources in connected Sidebar with real react-arborist", () => {
       scroller.scrollTop = 19;
       row.focus();
       burst();
-      expect(screen.getByText(name).closest("button")).toBe(row);
-      expect(screen.getByRole("button", { name: /workspace.txt/ })).toBe(workspaceRow);
+      expect(pane.getByText(name).closest("button")).toBe(row);
+      expect(screen.getByRole("button", { name: /workspace.txt/, hidden: true })).toBe(
+        workspaceRow,
+      );
       expect(document.activeElement).toBe(row);
       expect(scroller.scrollTop).toBe(19);
       expect(store.getState().sourceBrowser).toBe(state);
@@ -134,6 +139,58 @@ describe("Sources in connected Sidebar with real react-arborist", () => {
       );
     },
   );
+
+  it("retains both real trees and dirty source buffers through hidden-pane and main-tab round trips", async () => {
+    const { store, container, burst, settle } = fixture(true);
+    const sourceRow = await screen.findByRole("button", { name: /note.txt/ });
+    fireEvent.click(sourceRow);
+    await waitFor(() => expect(store.getState().tabs.order).toHaveLength(1));
+    const tabId = store.getState().tabs.order[0];
+    act(() =>
+      store.dispatch(
+        tabsSlice.actions.tabEditorSnapshotCaptured({
+          tabId,
+          content: "dirty note",
+          viewState: null,
+        }),
+      ),
+    );
+    const sourceState = store.getState().sourceBrowser;
+    const scroller = container.querySelector<HTMLElement>(
+      ".sources-tree-section .project-arborist > div",
+    )!;
+    scroller.scrollTop = 19;
+    const workspaceRow = screen.getByRole("button", { name: /workspace.txt/, hidden: true });
+    vi.clearAllMocks();
+    for (let round = 0; round < 3; round++) {
+      fireEvent.click(screen.getByRole("tab", { name: "Workspace" }));
+      expect(screen.queryByRole("button", { name: /note.txt/ })).toBeNull();
+      expect(screen.getByRole("button", { name: /workspace.txt/ })).toBe(workspaceRow);
+      expect(container.querySelector("#files-sources-pane")).toHaveAttribute("inert");
+      for (const name of ["Epics (⌘1)", "Diff (⌘3)", "AI Sessions (⌘4)"]) {
+        fireEvent.click(screen.getByRole("button", { name }));
+        fireEvent.click(screen.getByRole("button", { name: "Files (⌘2)" }));
+      }
+      fireEvent.click(screen.getByRole("tab", { name: "Sources" }));
+      expect(screen.getByRole("button", { name: /note.txt/ })).toBe(sourceRow);
+      expect(scroller.scrollTop).toBe(19);
+    }
+    burst();
+    expect(store.getState().sourceBrowser).toBe(sourceState);
+    expect(store.getState().tabs.byId[tabId]).toMatchObject({
+      content: "dirty note",
+      isDirty: true,
+    });
+    expect(sourceService.readSourceCatalog).not.toHaveBeenCalled();
+    expect(sourceService.readSourceDirectory).not.toHaveBeenCalled();
+    expect(sourceService.readSourceFile).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("tab", { name: "Workspace" }));
+    act(() => settle(checkout, { entries: [entry(`${checkout}/fresh.txt`)] }));
+    expect(screen.queryByRole("button", { name: /fresh.txt/ })).toBeNull();
+    expect(store.getState().uiPrefs.filesSubtab).toBe("workspace");
+    fireEvent.click(screen.getByRole("tab", { name: "Sources" }));
+    expect(await screen.findByRole("button", { name: /fresh.txt/ })).toBeVisible();
+  });
 
   it("keeps a child context menu usable through bursts and uses the current catalog after replacement", async () => {
     const { store, burst, settle } = fixture(true);

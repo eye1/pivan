@@ -1,6 +1,8 @@
 # Files: Workspace and Sources
 
-Files has independently expandable **Workspace** and **Sources** roots. Filename search is workspace-only. Sources groups primary clones and managed task worktrees by repository; the physical checkout identity is retained even when filenames match across checkouts.
+Files has **Workspace** and **Sources** subtabs below the four main sidebar tabs. Only the selected pane uses the Files body height. Workspace is selected on a fresh app launch; the choice is remembered only during the app session, including main-tab round trips and sidebar hide/show. Use Left/Right or Home/End on the subtab strip to select a pane. Each tree retains its independently expandable root, expansion and selection; switching does not refresh Sources or reset open/dirty editor buffers.
+
+Filename search and its retained query are Workspace-only; Sources remains available during a Workspace search. Refresh Sources appears only in Sources. Explicit reveal-in-Workspace selects Workspace; ordinary data/session updates do not change the chosen pane. Sources groups primary clones and managed task worktrees by repository; the physical checkout identity is retained even when filenames match across checkouts.
 
 Expand Sources to discover checkouts, then expand a checkout or directory to read its immediate children. Re-expansion rereads that directory. **Refresh Sources** refreshes the catalog and visible expanded directories and refreshes the active clean source file. Collapsed descendants are not scanned. Source changes do not appear automatically: no source watchers, polling, indexing or background search are added.
 
