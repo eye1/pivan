@@ -1,4 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
+import { receiveResponseMeasurement, endResponseMeasurement } from "./piResponseMeasurementState";
 import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
 import type { PiSessionStatusSnapshot } from "../../../shared/piSessionStatus";
@@ -45,6 +47,7 @@ export type PiRpcSessionState = {
   error: string | null;
   lastAssistantOutcomeKey?: string;
   activeSessionPath?: string | null;
+  responseMeasurement?: PiResponseObservation;
   /** Live-only phase facts; history and transcript clearing never reconstruct these. */
   liveResponse?: {
     phase: "unknown" | "waiting" | "streaming" | "settling" | "paused";
@@ -120,6 +123,7 @@ export const piRpcSlice = createSlice({
   name: "piRpc",
   initialState,
   reducers: {
+    responseMeasurementReceived: receiveResponseMeasurement,
     sessionConnecting(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) {
@@ -127,6 +131,7 @@ export const piRpcSlice = createSlice({
       }
       state.sessions[sid].status = "connecting";
       state.sessions[sid].liveResponse = undefined;
+      state.sessions[sid].responseMeasurement = undefined;
     },
 
     sessionStatusSnapshotUpdated(
@@ -152,6 +157,7 @@ export const piRpcSlice = createSlice({
       const sid = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].liveResponse = undefined;
+      state.sessions[sid].responseMeasurement = undefined;
       state.sessions[sid].isConnected = false;
       state.sessions[sid].status = state.sessions[sid].error ? "error" : "disconnected";
       state.sessions[sid].isRunning = false;
@@ -170,6 +176,7 @@ export const piRpcSlice = createSlice({
         state.sessions[sid].error?.replace(/^Error:\s*/i, "") ===
         message.replace(/^Error:\s*/i, "");
       state.sessions[sid].liveResponse = undefined;
+      endResponseMeasurement(state.sessions[sid]);
       state.sessions[sid].status = "error";
       state.sessions[sid].error = message;
       state.sessions[sid].isRunning = false;
@@ -238,6 +245,7 @@ export const piRpcSlice = createSlice({
     turnIdle(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
+      endResponseMeasurement(state.sessions[sid]);
       state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].isRunning = false;
       state.sessions[sid].status = state.sessions[sid].error ? "error" : "idle";
@@ -246,6 +254,7 @@ export const piRpcSlice = createSlice({
     turnAborted(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
+      endResponseMeasurement(state.sessions[sid]);
       state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].isRunning = false;
       state.sessions[sid].status = "idle";
@@ -742,6 +751,8 @@ export const piRpcSlice = createSlice({
       const { sessionId: sid, sessionPath } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
+      if (session.activeSessionPath && session.activeSessionPath !== sessionPath)
+        session.responseMeasurement = undefined;
       session.activeSessionPath = sessionPath;
     },
 
@@ -915,6 +926,7 @@ export const piRpcSlice = createSlice({
 });
 
 export const {
+  responseMeasurementReceived,
   sessionStatusSnapshotUpdated,
   sessionConnecting,
   sessionConnected,

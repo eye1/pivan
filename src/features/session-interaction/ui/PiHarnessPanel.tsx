@@ -75,6 +75,7 @@ import { usePiHarnessInputController } from "../hooks/usePiHarnessInputControlle
 import {
   selectPiRpcActivityLogForSession,
   selectPiSessionStatusSnapshotForSession,
+  selectPiResponseMeasurementForSession,
   selectPiThinkingCapabilitiesForSession,
 } from "../state/piRpcSelectors";
 import { ActivityFeed } from "./ActivityFeed";
@@ -130,6 +131,9 @@ export function PiHarnessPanel({
 }: PiHarnessPanelProps) {
   const dispatch = useAppDispatch();
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
+  const responseMeasurement = useAppSelector((state) =>
+    selectPiResponseMeasurementForSession(state, sessionId),
+  );
   const inspectionSessionPath = useAppSelector(
     (state) => state.piRpc.sessions[sessionId]?.activeSessionPath ?? null,
   );
@@ -787,6 +791,7 @@ export function PiHarnessPanel({
         turnCount={turnCount}
         sessionCost={sessionCost}
         elapsed={sessionElapsed}
+        measurement={responseMeasurement}
         onOpenModelPicker={() => {
           setUserClosedModelPicker(false);
           void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_available_models" }));

@@ -118,6 +118,10 @@ export function createSessionEventWorkflow(
   const bufferedToolCallUpdateIndexById = new Map<string, number>();
   let streamFrame: unknown | null = null;
   let streamTimer: unknown | null = null;
+  let pendingMeasurement: {
+    payload: Parameters<typeof router.handleProgress>[0];
+    receivedAt: number;
+  } | null = null;
 
   const clearScheduledStreamFlush = () => {
     if (streamFrame !== null) {
@@ -143,6 +147,11 @@ export function createSessionEventWorkflow(
         const { kind: _kind, ...payload } = update;
         router.handleToolCallUpdate(payload);
       }
+    }
+    if (pendingMeasurement) {
+      const { payload, receivedAt } = pendingMeasurement;
+      pendingMeasurement = null;
+      router.handleProgress(payload, receivedAt);
     }
   };
 
@@ -291,7 +300,24 @@ export function createSessionEventWorkflow(
     await register(source.handleAgentEnd, router.handleAgentEnd);
     await register(source.handleToolOutputUpdate, router.handleToolOutputUpdate);
     await register(source.handleQueueUpdate, router.handleQueueUpdate);
-    await register(source.handleProgress, router.handleProgress);
+    await register(
+      source.handleProgress,
+      (payload) => {
+        if (
+          payload.eventType === "response_measurement" &&
+          payload.measurement?.phase === "streaming"
+        ) {
+          // Latest-only within the existing stream frame; retain receipt calibration,
+          // including the last burst packet before silence. Boundaries flush immediately.
+          pendingMeasurement = { payload, receivedAt: clock.now() };
+          scheduleBufferedStreamFlush();
+        } else {
+          flushBufferedStreams();
+          router.handleProgress(payload);
+        }
+      },
+      { buffered: true },
+    );
     await register(source.handleCompactionStart, router.handleCompactionStart);
     await register(source.handleCompactionEnd, (payload) => {
       router.handleCompactionEnd(payload);

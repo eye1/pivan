@@ -18,6 +18,7 @@ import {
   turnIdle,
   turnRunning,
   responsePhaseChanged,
+  responseMeasurementReceived,
   clearActivity,
   sessionPathUpdated,
 } from "../../session-interaction/state/piRpcSlice";
@@ -34,6 +35,9 @@ import type { SessionFacts } from "../application/index";
 
 export function createSessionFacts(dispatch: AppDispatch): SessionFacts {
   return {
+    responseMeasurementReceived: (payload) => {
+      dispatch(responseMeasurementReceived(payload));
+    },
     compactionEnded: (payload) => {
       dispatch(compactionEnded(payload));
     },

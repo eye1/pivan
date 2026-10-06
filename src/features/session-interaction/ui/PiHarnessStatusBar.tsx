@@ -1,4 +1,5 @@
 import { MODEL_WAIT_LABEL, type PiSessionElapsed } from "../../../shared/piSessionStatus";
+import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import { SessionIndicatorSet } from "./SessionIndicatorSet";
 
 export function PiHarnessStatusBar({
@@ -12,6 +13,7 @@ export function PiHarnessStatusBar({
   turnCount,
   sessionCost,
   elapsed,
+  measurement,
   onOpenModelPicker,
   onOpenSettings,
 }: {
@@ -25,6 +27,7 @@ export function PiHarnessStatusBar({
   turnCount: number;
   sessionCost: number;
   elapsed: PiSessionElapsed | null;
+  measurement?: PiResponseObservation | null;
   onOpenModelPicker: () => void;
   onOpenSettings: () => void;
 }) {
@@ -49,6 +52,7 @@ export function PiHarnessStatusBar({
         turnCount={turnCount}
         sessionCost={sessionCost}
         elapsed={elapsed}
+        measurement={measurement}
         variant="status-bar"
         onOpenModelPicker={onOpenModelPicker}
         onOpenSettings={onOpenSettings}

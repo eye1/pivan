@@ -93,6 +93,14 @@ def rpc():
         persist({"type": "message", "message": {"role": "user", "content": message, "timestamp": time.time_ns() // 1000000}})
         emit({"type": "agent_start"})
         emit({"type": "turn_start"})
+        if message in {"measurement", "measurement-missing"}:
+            # Imported fixture helpers must not create __pycache__ under Tauri's watch root.
+            sys.dont_write_bytecode = True
+            from pi_measurement_rpc_fixture import run_measurement
+            run_measurement(message, root, emit, persist, cancelled)
+            state["active"] = False
+            emit({"type": "agent_settled"})
+            return
         if message == "lifecycle":
             emit({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": "Live lifecycle fixture is streaming."}})
             emit({"type": "tool_execution_start", "toolCallId": "fixture-tool", "toolName": "bash", "args": {"command": "fixture-only; no subprocess"}})

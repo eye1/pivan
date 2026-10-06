@@ -234,6 +234,37 @@ function renderPanel(opts: RenderOptions = {}) {
   return result;
 }
 
+describe("connected response measurements", () => {
+  it("delivers session-owned measurements to the actual status bar without foreign leakage", async () => {
+    const { responseMeasurementReceived } =
+      await import("../features/session-interaction/state/piRpcSlice");
+    const { measurementFixture } = await import("./factories/piResponseMeasurement");
+    const { store } = renderPanel({ sessionStatus: "running", isRunning: true });
+    act(() =>
+      store.dispatch(
+        responseMeasurementReceived({
+          sessionId: "s1",
+          measurement: measurementFixture(),
+          receivedAt: Date.now(),
+        }),
+      ),
+    );
+    const bar = document.querySelector(".pi-status-bar");
+    expect(bar?.textContent).toContain("Last 20 tok/s");
+    expect(bar?.textContent).toContain("First 2.0s");
+    act(() =>
+      store.dispatch(
+        responseMeasurementReceived({
+          sessionId: "foreign",
+          measurement: measurementFixture({ phase: "retrying" }),
+          receivedAt: Date.now(),
+        }),
+      ),
+    );
+    expect(bar?.textContent).not.toContain("Retrying");
+  });
+});
+
 describe("tool badge navigation intent", () => {
   it.each([true, false])("only a live session forwards message inspection (live=%s)", (live) => {
     const store = createPanelStore({});
