@@ -1,4 +1,5 @@
 import type { PiResumeSessionSummary } from "../../types/piRpc";
+import type { PiRpcActivityEntry } from "../../shared/piActivity";
 import type { WorkspaceSummary } from "../../types";
 import type { AppDispatch } from "../store";
 import { piRpcLoadSessionActivity } from "../../services/piRpc";
@@ -10,25 +11,24 @@ import { deriveResumedCockpitStateFromPiActivity } from "../../lib/cockpitResume
 import { inferTaskForResumedPiSession } from "../../lib/piSessionTaskInference";
 import { processTaskActivatedForLivePiRpcSession } from "./harnessThunks";
 
-export async function loadSelectedResumeSessionState({
+/** Publish already-read history for either resume route; task assignment stays with the caller. */
+export function publishResumedSessionHistory({
   dispatch,
   rpcSessionId,
   cockpitSessionId,
-  session,
-  workspace,
+  history,
   workspaceRoot,
-  isCurrent = () => true,
 }: {
   dispatch: AppDispatch;
   rpcSessionId: string;
   cockpitSessionId?: number | null;
-  session: PiResumeSessionSummary;
-  workspace: WorkspaceSummary | null;
+  history: {
+    sessionPath: string;
+    entries: PiRpcActivityEntry[];
+    editEntries?: PiRpcActivityEntry[];
+  };
   workspaceRoot?: string | null;
-  isCurrent?: () => boolean;
-}): Promise<void> {
-  const history = await piRpcLoadSessionActivity(session.path);
-  if (!isCurrent()) return;
+}): void {
   dispatch(
     activityLoaded({
       sessionId: rpcSessionId,
@@ -57,6 +57,35 @@ export async function loadSelectedResumeSessionState({
   if (resumed.diffRecords.length > 0) {
     dispatch(diffRecordsUpserted(resumed.diffRecords));
   }
+}
+
+export async function loadSelectedResumeSessionState({
+  dispatch,
+  rpcSessionId,
+  cockpitSessionId,
+  session,
+  workspace,
+  workspaceRoot,
+  isCurrent = () => true,
+}: {
+  dispatch: AppDispatch;
+  rpcSessionId: string;
+  cockpitSessionId?: number | null;
+  session: PiResumeSessionSummary;
+  workspace: WorkspaceSummary | null;
+  workspaceRoot?: string | null;
+  isCurrent?: () => boolean;
+}): Promise<void> {
+  const history = await piRpcLoadSessionActivity(session.path);
+  if (!isCurrent()) return;
+  publishResumedSessionHistory({
+    dispatch,
+    rpcSessionId,
+    cockpitSessionId,
+    history,
+    workspaceRoot,
+  });
+  if (cockpitSessionId === null || cockpitSessionId === undefined) return;
 
   const inferredTask = inferTaskForResumedPiSession({
     workspace,

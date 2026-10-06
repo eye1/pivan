@@ -541,7 +541,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       });
       const history = await piRpcLoadSessionActivity(sessionPath);
       const autoPromptDecision = deriveKanbanResumeAutoPromptDecision(history.entries);
-      facts.history(rpcSessionId, history.entries);
       let sessionName = await sessions.readSessionName(rpcSessionId);
       if (!sessionName) {
         sessionName = `Pi ${cockpitSessionId}`;
@@ -549,6 +548,12 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       }
       const sessionLabel = sessionName;
       facts.registerSession({ rpcSessionId, cockpitSessionId, label: sessionLabel, task, runId });
+      facts.history({
+        ...history,
+        rpcSessionId,
+        cockpitSessionId,
+        sessionPath,
+      });
       await facts.activateTask(cockpitSessionId, task.path);
       if (autoPromptDecision.shouldSend) {
         facts.userInput(rpcSessionId, resumeInput);
