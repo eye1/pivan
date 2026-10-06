@@ -1,6 +1,6 @@
 const COCKPIT_TABS = [
   { id: "session", label: "Session", icon: "🤖" },
-  { id: "general", label: "General", icon: "🧭" },
+  { id: "general", label: "Indicators", icon: "📊" },
   { id: "plan", label: "Plan", icon: "📝" },
   { id: "tech-spec", label: "Tech Spec", icon: "📐" },
   { id: "checklist", label: "Checklist", icon: "📋" },
@@ -9,7 +9,7 @@ const COCKPIT_TABS = [
   { id: "smoke-screenshots", label: "Smoke", icon: "📷" },
   { id: "diff", label: "Diff", icon: "🔺" },
   { id: "git", label: "Git", icon: "🌿" },
-  { id: "ai", label: "Debug", icon: "💬" },
+  { id: "ai", label: "Debug", icon: "🔍" },
   { id: "details", label: "Details", icon: "ℹ️" },
 ] as const;
 

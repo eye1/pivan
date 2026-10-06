@@ -84,7 +84,7 @@ describe("General exact tool inspection", () => {
     "opens the exact %s row, preserves its pin and resumes Latest",
     (widget) => {
       const { store } = renderCockpitWithAiActivity(log);
-      fireEvent.click(screen.getByRole("button", { name: /General/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
       const section = document.querySelector(`.task-cockpit-${widget}-widget`) as HTMLElement;
       const button = within(section).getByRole("button", { name: /Inspect .*bash in AI Trace/ });
       expect(section.querySelector("details, summary, pre")).toBeNull();
@@ -135,7 +135,7 @@ describe("General exact tool inspection", () => {
       expect(screen.getByText("updated exact output")).toBeTruthy();
       expect(screen.getByTestId("task-cockpit-tool-call-result-scroll")).toBe(scroller);
       expect(scroller.scrollTop).toBe(75);
-      fireEvent.click(screen.getByRole("button", { name: /General/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
       fireEvent.click(screen.getByRole("button", { name: "Debug" }));
       expect(document.querySelector("[data-ai-item-id]")).toHaveAttribute(
         "data-ai-item-id",
@@ -152,7 +152,7 @@ describe("General exact tool inspection", () => {
 
   it("shows unavailable rather than substituting an evicted General target", () => {
     const { store } = renderCockpitWithAiActivity(log);
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
     fireEvent.click(document.querySelector(".task-cockpit-longest-tools-widget button")!);
     act(() => {
       store.dispatch(activityLoaded({ sessionId: "rpc-1", entries: log.slice(2) }));
@@ -170,7 +170,7 @@ describe("General exact tool inspection", () => {
     "rejects a stale General gesture after a %s change",
     (change) => {
       const { store } = renderCockpitWithAiActivity(log);
-      fireEvent.click(screen.getByRole("button", { name: /General/i }));
+      fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
       const oldButton = document.querySelector(".task-cockpit-longest-tools-widget button")!;
       act(() => {
         if (change === "rpc-session") store.dispatch(userLiveSessionChanged(2));
@@ -215,7 +215,7 @@ describe("General compact inspection", () => {
       },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const largestToolWidget = document.querySelector(".task-cockpit-largest-results-widget");
     expect(largestToolWidget?.textContent).toContain(command);
