@@ -67,6 +67,8 @@ Existing direct saved actions without a revision keep their compatibility behavi
 The next autosave reads the live buffer. Native write ordering, cancellation, durability
 and external-writer coordination are not redesigned or certified by this correction.
 
+Explicit destructive worktree removal pauses new saves for the path while its confirmation modal is open. Native source IO serializes already admitted writes with removal and revalidates subsequent writes. Success retains matching tabs read-only and dirty (their disk copy is gone), advances their edit revisions against late save acknowledgements, and preserves Monaco text for copying elsewhere. Dirty buffers are never eligible for disk refresh, including read-only recovery buffers. This does not mirror editor text in Redux or terminate external writers. See [manual removal](sources-browser.md#confirmed-worktree-removal).
+
 The existing explicit active-Markdown refresh path and open-request timing are preserved;
 they are not claimed to acquire the bulk-refresh generation contract. No broad concurrency
 or native atomicity claim follows from this extraction.

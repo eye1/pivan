@@ -11,6 +11,7 @@ import {
   agentDiffTabOpened,
   agentDiffTabUpdated,
   tabsRefreshedFromDisk,
+  worktreeBuffersRetained,
   userTabActivated,
   userTabClosed,
 } from "../features/editor/state/tabsSlice";
@@ -51,6 +52,28 @@ const viewState: TabEditorViewState = {
 };
 
 describe("tabsSlice — editor snapshots", () => {
+  it("retains removed buffers against late save ACKs without touching unrelated tabs", () => {
+    const tab = makeTab({ isDirty: true, content: "unsaved recovery" });
+    let state = tabsSlice.reducer(undefined, tabOpened(tab));
+    state = tabsSlice.reducer(
+      state,
+      tabOpened(makeTab({ id: "other", path: "/elsewhere/file.ts" })),
+    );
+    const active = state.activeTabId;
+    state = tabsSlice.reducer(state, worktreeBuffersRetained("/ws"));
+    state = tabsSlice.reducer(
+      state,
+      tabContentSaved({ tabId: tab.id, content: "older pending save", editRevision: 0 }),
+    );
+    expect(state.byId[tab.id]).toMatchObject({
+      content: "unsaved recovery",
+      isDirty: true,
+      isReadOnly: true,
+    });
+    expect(state.byId.other.isReadOnly).toBe(false);
+    expect(state.activeTabId).toBe(active);
+    expect(state.order).toEqual([tab.id, "other"]);
+  });
   it("captures inactive editor content and view state without marking saved", () => {
     let state = tabsSlice.reducer(undefined, tabOpened(makeTab()));
 

@@ -72,7 +72,16 @@ export const openFile = command<void, OpenDocumentRequest>(
 );
 export const saveTabContent = command<void, SaveDocumentRequest>(
   "tabs/saveTabContent",
-  (request, { dispatch, getState }) => documents.save(request, documentState(dispatch, getState)),
+  (request, { dispatch, getState }) => {
+    const removal = (getState() as RootState).modal.removeWorktreeRequest;
+    if (
+      removal &&
+      (request.path === removal.checkout.path ||
+        request.path.startsWith(`${removal.checkout.path}/`))
+    )
+      return;
+    return documents.save(request, documentState(dispatch, getState));
+  },
 );
 export const refreshOpenCleanTabsFromDisk = command<void, RefreshRequest>(
   "tabs/refreshOpenCleanTabsFromDisk",
