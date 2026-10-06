@@ -104,7 +104,7 @@ describe("RemoteCiIndicator", () => {
     expect(indicator).toHaveAttribute("aria-label");
     expect(indicator.getAttribute("aria-label")).toContain("Remote CI hygiene");
     expect(indicator).not.toHaveAttribute("title");
-    fireEvent.mouseEnter(indicator);
+    fireEvent.focus(indicator);
     const details = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(details?.textContent).toContain("Remote CI: 2 failed");
     expect(indicator).toHaveClass("workspace-ci-indicator--danger");
@@ -143,7 +143,7 @@ describe("RemoteCiIndicator", () => {
     expect(errorIndicator).toHaveClass("workspace-ci-indicator--danger");
     expect(errorIndicator).not.toHaveClass("workspace-ci-indicator--warning");
     expect(errorIndicator).toHaveTextContent("☁ CI !");
-    fireEvent.mouseEnter(errorIndicator);
+    fireEvent.click(errorIndicator);
     const errorDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(errorDetails?.textContent).toContain("Error: gh unavailable");
     expect(errorIndicator.getAttribute("aria-label")).toContain("Error: gh unavailable");

@@ -101,7 +101,7 @@ describe("connected Cockpit assignment, artifacts and inspection", () => {
     expect(screen.getByText("Protected first item")).toBeInTheDocument();
     selectTab("Tech Spec");
     expect(screen.getByText("First technical specification")).toBeInTheDocument();
-    selectTab("AI Trace");
+    selectTab("Debug");
     expect(screen.getByText("Protected assistant message")).toBeInTheDocument();
     await act(async () => {
       await store

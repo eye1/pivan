@@ -28,7 +28,7 @@ const unavailable = (overrides: Partial<MemorySnapshot> = {}) =>
   });
 const indicator = () => document.querySelector(".memory-indicator") as HTMLElement;
 function details() {
-  fireEvent.mouseEnter(indicator());
+  fireEvent.focus(indicator());
   return screen.getByRole("dialog");
 }
 async function expectCompactDetails() {
@@ -73,6 +73,19 @@ describe("MemoryIndicator", () => {
     vi.clearAllTimers();
     vi.useRealTimers();
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+  });
+  it("delays pointer admission but opens immediately on a non-actionable memory click", async () => {
+    mockGetMemorySnapshot.mockResolvedValue(snapshot());
+    render(<MemoryIndicator />);
+    await act(async () => {});
+    fireEvent.mouseEnter(indicator());
+    await advance(999);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await advance(1);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(indicator(), { key: "Escape" });
+    fireEvent.click(indicator());
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
   it("loads then shows verified footprint with same-sample breakdown and provenance", async () => {
     mockGetMemorySnapshot.mockResolvedValue(snapshot());
