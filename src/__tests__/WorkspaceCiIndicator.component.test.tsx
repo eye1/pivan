@@ -104,6 +104,9 @@ describe("WorkspaceCiIndicator", () => {
     expect(button).toHaveClass("workspace-ci-indicator--repair");
     expect(button.getAttribute("aria-label")).toContain("Click to start local Check repair.");
     fireEvent.mouseEnter(button);
+    advanceWorkspaceCiDelay(999);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    advanceWorkspaceCiDelay(1);
     const repairDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(repairDetails?.textContent).toContain(
       "Category: actionable failure · local-check-failure",
@@ -233,7 +236,7 @@ describe("WorkspaceCiIndicator", () => {
     const status = screen.getByRole("status", { name: /Local harness Check unavailable/i });
     expect(status).toHaveTextContent("CI —");
     expect(status).toHaveClass("workspace-ci-indicator--warning");
-    fireEvent.mouseEnter(status);
+    fireEvent.focus(status);
     const unavailableDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(unavailableDetails?.textContent).toContain("Required local check script is missing");
   });
@@ -260,7 +263,7 @@ describe("WorkspaceCiIndicator", () => {
     });
     expect(button).toHaveTextContent("CI !");
     expect(button).toHaveClass("workspace-ci-indicator--danger");
-    fireEvent.mouseEnter(button);
+    fireEvent.focus(button);
     const skewDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(skewDetails?.textContent).toContain(
       "Category: actionable failure · local-check-root-layout-runtime-skew",
@@ -289,7 +292,7 @@ describe("WorkspaceCiIndicator", () => {
     const button = screen.getByRole("button", {
       name: /local harness Check failed.*click to start local Check repair/i,
     });
-    fireEvent.mouseEnter(button);
+    fireEvent.focus(button);
     const diagnosticDetails = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(diagnosticDetails?.textContent).toContain(
       "ERROR: epics/E0005-pivan/T0123/kanban.json: Expecting ',' delimiter",
