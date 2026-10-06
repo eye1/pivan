@@ -8,6 +8,8 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+# Checkout-owned Vitest timing/order cache survives npm ci; never shared across worktrees.
+/.vitest-cache/
 src-tauri/bundled-pi-cli/node_modules/
 coverage
 rust-coverage-summary.json

@@ -1,10 +1,11 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // Keep Vitest's timing/order metadata through npm ci, within this checkout.
+  // Every test still executes; this is not a cached-pass or shared build target.
+  cacheDir: ".vitest-cache",
   test: {
     environment: "jsdom",
-    // Avoid oversubscribing jsdom workers on larger local hosts; CLI overrides remain available.
-    maxWorkers: 8,
     setupFiles: ["./src/__tests__/setup.ts"],
     include: ["src/__tests__/**/*.test.ts", "src/__tests__/**/*.test.tsx"],
     coverage: {
