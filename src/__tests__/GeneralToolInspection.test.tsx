@@ -136,7 +136,7 @@ describe("General exact tool inspection", () => {
       expect(screen.getByTestId("task-cockpit-tool-call-result-scroll")).toBe(scroller);
       expect(scroller.scrollTop).toBe(75);
       fireEvent.click(screen.getByRole("button", { name: /General/i }));
-      fireEvent.click(screen.getByRole("button", { name: /^AI Trace/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Debug" }));
       expect(document.querySelector("[data-ai-item-id]")).toHaveAttribute(
         "data-ai-item-id",
         "tool:older:call/1",
