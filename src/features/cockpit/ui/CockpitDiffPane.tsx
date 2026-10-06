@@ -134,6 +134,7 @@ export function CockpitDiffPane({
           </button>
         ) : null}
       </div>
+      {selectedEdit?.notice ? <div className="diff-notice">{selectedEdit.notice}</div> : null}
       <div className="editor-pane diff-editor-pane">
         <ReadOnlyDiffViewer
           original={original}

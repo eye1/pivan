@@ -6,6 +6,7 @@ export type EditRecord = {
   before: string;
   after: string;
   diffRecordId?: DiffRecordId;
+  notice?: string | null;
   source?: EditSource;
   toolCallId?: string;
   toolName?: string;

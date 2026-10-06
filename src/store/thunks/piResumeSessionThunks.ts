@@ -53,7 +53,8 @@ export async function loadSelectedResumeSessionState({
   }
 
   const resumed = deriveResumedCockpitStateFromPiActivity({
-    entries: history.entries,
+    // Transcript display stays bounded; recorded edits may precede that window.
+    entries: history.editEntries ?? history.entries,
     sessionId: cockpitSessionId,
     rpcSessionId,
     workspaceRoot,

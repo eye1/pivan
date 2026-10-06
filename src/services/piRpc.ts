@@ -291,11 +291,16 @@ export function piRpcResolveSessionPath(sessionPath?: string | null): Promise<st
 export function piRpcLoadSessionActivity(
   sessionPath: string,
   stopMessageId?: string,
-): Promise<{ sessionPath: string; entries: PiRpcActivityEntry[] }> {
-  return invoke<{ sessionPath: string; entries: PiRpcActivityEntry[] }>(
-    "pi_rpc_load_session_activity",
-    { sessionPath, stopMessageId: stopMessageId ?? null },
-  );
+): Promise<{
+  sessionPath: string;
+  entries: PiRpcActivityEntry[];
+  editEntries?: PiRpcActivityEntry[];
+}> {
+  return invoke<{
+    sessionPath: string;
+    entries: PiRpcActivityEntry[];
+    editEntries?: PiRpcActivityEntry[];
+  }>("pi_rpc_load_session_activity", { sessionPath, stopMessageId: stopMessageId ?? null });
 }
 
 export function piRpcHydrateActivityEntry(
