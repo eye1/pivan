@@ -214,9 +214,10 @@ def exclusive_owner(root, task, path):
     return receipt
 
 
-def historical_null_reference(root, task, other, resource, repo, index):
+def historical_null_reference(root, task, other, resource, repo, index, *, manual_legacy=None):
     """Explicit nulls need independent manual committed settled nonownership."""
     import task_manual_settlement as manual_settlement
+    import task_retention as retention
 
     path = resource["path"]
     field, name, branch = manual_components(root, other, repo, index)
@@ -224,14 +225,17 @@ def historical_null_reference(root, task, other, resource, repo, index):
             or "featureBranch" not in repo or repo["featureBranch"] is not None):
         return None
     no_symlink_components(path, canonical_root())
-    try:
-        (registration(path) / NAME).lstat()
-    except FileNotFoundError:
-        return None
-    exclusive_owner(root, task, path)
+    if manual_legacy is None:
+        try:
+            (registration(path) / NAME).lstat()
+        except FileNotFoundError:
+            return None
+        exclusive_owner(root, task, path)
+    elif legacy_candidate(root, path, retention.canonical_tasks(root)) != (task, resource, manual_legacy):
+        raise ValueError("Legacy target association changed during historical proof; Recheck")
     owning_state = manual_settlement.read_task(root, task)
     owning_resources = associated(root, task, owning_state[1], task_scratch_path(task, root),
-                                  manual_target=path, allow_branch_drift=True)
+                                  manual_target=path, allow_branch_drift=manual_legacy is None)
     if [item for item in owning_resources if item["path"] == path] != [resource]:
         raise ValueError("Worktree lacks a unique verified owning association; Recheck")
     try:
@@ -249,7 +253,7 @@ def historical_null_reference(root, task, other, resource, repo, index):
     return state
 
 
-def shared_reference(root, task, resource, tasks, *, manual=False):
+def shared_reference(root, task, resource, tasks, *, manual=False, manual_legacy=None):
     observations = []
     for other in tasks:
         if other == task:
@@ -262,7 +266,8 @@ def shared_reference(root, task, resource, tasks, *, manual=False):
                 try:
                     relevant = manual_reference(root, other, repo, index, resource["path"])
                 except ValueError:
-                    state = historical_null_reference(root, task, other, resource, repo, index)
+                    state = historical_null_reference(root, task, other, resource, repo, index,
+                                                      manual_legacy=manual_legacy)
                     if state is None:
                         raise
                     historical.append([index, state])
@@ -316,7 +321,17 @@ def legacy_candidate(root, path, tasks):
     for task in tasks:
         records = read_references(root, task)
         for index, repo in enumerate(records):
-            if manual_reference(root, task, repo, index, path):
+            try:
+                relevant = manual_reference(root, task, repo, index, path)
+            except ValueError:
+                # Defer only a supported explicit null, never missing/invalid identity.
+                # It must later pass independent committed nonownership in inspect.
+                _, name, branch = manual_components(root, task, repo, index)
+                if (name == path.parent.name and branch is None
+                        and "featureBranch" in repo and repo["featureBranch"] is None):
+                    continue
+                raise
+            if relevant:
                 matches.append((task, {"repositories": records}))
     if len(matches) != 1:
         raise ValueError("Legacy worktree needs one unique canonical task repository association; "
@@ -327,7 +342,6 @@ def legacy_candidate(root, path, tasks):
     if len(resources) != 1:
         raise ValueError("Legacy worktree association is ambiguous; reconcile task metadata, then Recheck")
     resource = resources[0]
-    shared_reference(root, task, resource, tasks, manual=True)
     common = Path(git_path(path, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     primary_common = Path(git_path(resource["primary"], "rev-parse", "--path-format=absolute", "--git-common-dir"))
     if common != primary_common or git(path, "branch", "--show-current") != resource["branch"]:
@@ -346,7 +360,7 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False)
     no_symlink_components(path, canonical_root())
     if path_identity(path)[0] != path_identity(canonical_root())[0]:
         raise ValueError("worktree mount/device boundary")
-    references = shared_reference(root, task, resource, tasks, manual=manual)
+    references = shared_reference(root, task, resource, tasks, manual=manual, manual_legacy=manual_legacy)
     if path == primary or not path.is_dir():
         raise ValueError("primary or missing worktree is protected")
     if manual_legacy is None:

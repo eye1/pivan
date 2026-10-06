@@ -123,7 +123,8 @@ def execute(root, requested, *, expected=None, app_pid=None, parent_stream=None)
                     raise ValueError('Workspace operation cancelled immediately before removal')
                 if target(root, requested) != (task, resource, state, receipt):
                     raise ValueError('Worktree ownership/task changed immediately before removal; Recheck')
-                references = worktrees.shared_reference(root, task, resource, retention.canonical_tasks(root), manual=True)
+                references = worktrees.shared_reference(root, task, resource, retention.canonical_tasks(root),
+                                                       manual=True, manual_legacy=legacy)
                 if references != proof['references']:
                     raise ValueError('Worktree reference evidence changed immediately before removal; Recheck')
                 verify_admission(task, task_fd)
