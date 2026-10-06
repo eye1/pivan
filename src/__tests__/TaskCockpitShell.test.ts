@@ -9,7 +9,7 @@ describe("Task Cockpit shell helpers", () => {
   it("keeps Tech Spec hidden and falls back to Session when unreadable", () => {
     expect(visibleCockpitTabs(false).map((tab) => tab.label)).toEqual([
       "Session",
-      "General",
+      "Indicators",
       "Plan",
       "Checklist",
       "Trace",
@@ -41,11 +41,26 @@ describe("Task Cockpit shell helpers", () => {
   );
 
   it.each([false, true])(
+    "preserves Indicators identity, icon, order and saved selection with readable Tech Spec: %s",
+    (hasReadableTechSpec) => {
+      const tabs = visibleCockpitTabs(hasReadableTechSpec);
+      expect(tabs[0].id).toBe("session");
+      expect(tabs[1]).toEqual({ id: "general", label: "Indicators", icon: "📊" });
+      expect(tabs[2].id).toBe("plan");
+      expect(tabs.find((tab) => tab.id === "trace")?.icon).toBe("🕘");
+      expect(resolveActiveCockpitTab("general", hasReadableTechSpec)).toBe("general");
+      expect(resolveActiveCockpitTab("unknown", hasReadableTechSpec)).toBe("session");
+      expect(resolveActiveCockpitTab("indicators", hasReadableTechSpec)).toBe("session");
+      expect(resolveActiveCockpitTab("debug", hasReadableTechSpec)).toBe("session");
+    },
+  );
+
+  it.each([false, true])(
     "preserves Debug identity, icon, order and selection with readable Tech Spec: %s",
     (hasReadableTechSpec) => {
       const tabs = visibleCockpitTabs(hasReadableTechSpec);
       const gitIndex = tabs.findIndex((tab) => tab.id === "git");
-      expect(tabs[gitIndex + 1]).toEqual({ id: "ai", label: "Debug", icon: "💬" });
+      expect(tabs[gitIndex + 1]).toEqual({ id: "ai", label: "Debug", icon: "🔍" });
       expect(tabs[gitIndex + 2].id).toBe("details");
       expect(resolveActiveCockpitTab("ai", hasReadableTechSpec)).toBe("ai");
     },

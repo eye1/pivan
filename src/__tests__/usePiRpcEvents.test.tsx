@@ -360,6 +360,45 @@ describe("usePiRpcEvents", () => {
     );
   });
 
+  it.each(["native-first", "workspace-first"])(
+    "keeps bundled hygiene discovery metadata with %s event delivery",
+    async (order) => {
+      const setters = makeSetters();
+      renderHook(() =>
+        usePiRpcEvents("sid-1", null, pendingPromptRef, makeDispatch() as never, setters),
+      );
+      await flush();
+      const native = {
+        name: "rh-hygiene",
+        description: "Audit workspace hygiene; cleanup requires action-specific approval",
+        source: "prompt",
+      };
+      const deliverNative = () =>
+        handlers.response?.({
+          sessionId: "sid-1",
+          command: "get_commands",
+          data: { commands: [native] },
+        });
+      const deliverWorkspace = () =>
+        handlers.workspaceCommands?.({
+          sessionId: "sid-1",
+          commands: [
+            { name: "rh-hygiene", description: "Customized cleanup", source: "agent-command" },
+          ],
+        });
+      act(order === "native-first" ? deliverNative : deliverWorkspace);
+      await flush();
+      act(order === "native-first" ? deliverWorkspace : deliverNative);
+      await flush();
+      const calls = (setters.setAllCommands as unknown as Mock).mock.calls;
+      expect(
+        calls[calls.length - 1][0].filter(
+          (command: { name: string }) => command.name === "rh-hygiene",
+        ),
+      ).toEqual([native]);
+    },
+  );
+
   it("settles terminal failed prompt responses as visible session errors", async () => {
     const dispatch = makeDispatch();
     const setters = makeSetters();

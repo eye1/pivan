@@ -264,6 +264,79 @@ def test_explicit_workspace_wins_over_environment(tmp_path: Path):
     assert json.loads(result.stdout)["workspace"] == str(explicit)
 
 
+@pytest.mark.parametrize("copied_package", [False, True])
+def test_dependency_index_round_trip_public_cli(tmp_path: Path, copied_package: bool):
+    package = PACKAGE
+    if copied_package:
+        package = tmp_path / "copied package"
+        shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+    ws = workspace(tmp_path / "workspace")
+    (ws / "README.md").write_text("# Tasks\n\n## Initiatives\n\n| Epic | Progress | Status | Tasks |\n|---|---|---|---|\n")
+    epic = ws / "epics" / "E0005-demo"
+    epic.mkdir()
+    (epic / "epic.md").write_text("# Demo\n\n**Status:** 🟡 Not started\n")
+    (epic / "INDEX.md").write_text("# Demo\n\n| # | Slug | Progress | Status |\n|---|---|---|---|\n")
+    refs = {"T1205": ["E0005/T1204"], "T1206": ["E0005/T1204", "E0005/T1205"], "T1207": ["E0005/T1206"]}
+    inputs = {}
+    for task_id, blockers in refs.items():
+        task = epic / f"{task_id}-dependent"
+        task.mkdir()
+        checklist = task / "checklist.md"
+        checklist.write_text(
+            f"# Task {task_id}\n## Status: 🟡 Not started\n"
+            + "".join(f"Blocked by: {ref} — prerequisite\n" for ref in blockers + blockers[:1])
+            + "## Phases\n### Phase 1\n- [ ] Implement\n"
+        )
+        (task / "plan.md").write_text("# Plan\nNo input edits.\n")
+        (task / "trace.md").write_text("# Trace\n")
+        inputs.update({path: path.read_bytes() for path in task.iterdir()})
+
+    def invoke(*args):
+        return subprocess.run(
+            [sys.executable, str(package / "cli.py"), "--workspace", str(ws), *args],
+            cwd=tmp_path, capture_output=True, text=True, timeout=30,
+        )
+
+    def snapshot():
+        return {path: path.read_bytes() for path in ws.rglob("*") if path.is_file()}
+
+    for task_id in refs:
+        result = invoke("sync-progress", epic.name, task_id)
+        assert result.returncode == 0, result.stdout + result.stderr
+    correct = (epic / "INDEX.md").read_text()
+    for task_id, blockers in refs.items():
+        assert f"| {task_id} | [dependent]({task_id}-dependent/checklist.md) | □□□□□□□□□□   0% | 🟡 Not started — ⛔ {', '.join(blockers)} |" in correct
+    stable = snapshot()
+    result = invoke("index-audit")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert snapshot() == stable
+
+    for suffix in ("", " — ⛔ E0005/T0999"):
+        (epic / "INDEX.md").write_text(correct.replace(" — ⛔ E0005/T1204, E0005/T1205", suffix))
+        before_audit = snapshot()
+        result = invoke("index-audit", "--scope", str(epic / "T1206-dependent"))
+        assert result.returncode == 1 and "STATUS_MISMATCH" in result.stdout
+        assert snapshot() == before_audit
+        assert invoke("index-audit", "--scope", str(epic / "T1205-dependent")).returncode == 0
+        result = invoke("index-audit", "--repair", "--scope", str(epic))
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert snapshot() == stable
+        assert invoke("index-audit").returncode == 0
+        assert invoke("index-audit", "--repair").returncode == 0
+        for task_id in refs:
+            assert invoke("sync-progress", epic.name, task_id).returncode == 0
+        assert snapshot() == stable  # No repair/sync oscillation.
+    assert {path: path.read_bytes() for path in inputs} == inputs
+
+    # Admission refusal stays ahead of either writer, preserving all existing bytes.
+    (epic / "T10000-invalid").mkdir()
+    before_refusal = snapshot()
+    for args in (("sync-progress", epic.name, "T1205"), ("index-audit", "--repair")):
+        result = invoke(*args)
+        assert result.returncode == 1 and "T10000" in result.stderr
+        assert snapshot() == before_refusal
+
+
 def test_copied_package_runs_without_source_checkout(tmp_path: Path):
     copied = tmp_path / "installed" / "pivan-harness"
     shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))

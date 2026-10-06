@@ -146,6 +146,7 @@ def write_workspace(ws: Path) -> None:
         "rh-index-audit.py",
         "task_ids.py",
         "checklist_progress.py",
+        "checklist_dependencies.py",
         "task_scratch.py",
         "rh-validate-harness.py",
         "rh-checklist.py",

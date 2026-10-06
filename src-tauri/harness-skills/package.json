@@ -3,8 +3,12 @@
   "private": true,
   "pi": {
     "extensions": [],
-    "skills": ["./.agents/skills"],
-    "prompts": [],
+    "skills": [
+      "./.agents/skills"
+    ],
+    "prompts": [
+      "./prompts/rh-hygiene.md"
+    ],
     "themes": []
   }
 }

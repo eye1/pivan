@@ -109,6 +109,20 @@ without changing historical raw Markdown. Independent phase/evidence gates remai
 Even 100% does not authorize task close. The command never updates task state. Invalid
 or unreadable inputs emit failure diagnostics without the success summary.
 
+## Dependency-aware INDEX audit and repair
+
+`sync-progress` and `index-audit` derive the complete INDEX status cell from the
+root checklist lifecycle status plus canonical `Blocked by: E000N/TNNNN — reason`
+lines. References keep first-occurrence order with duplicates removed. Audit
+compares that entire rendered cell: missing, extra, wrong or reordered references
+remain status mismatches. Explicit `index-audit --repair` uses the same rendering;
+it changes generated INDEX rows, not checklist status or blocker lines.
+
+Dependency decoration does not change lifecycle-based severity: In progress
+progress drift remains warning-only unless `--strict-active-progress` is selected.
+Use disposable fixtures for repair smoke; source validation does not update
+installed tooling or authorize broad live repair.
+
 ## Task PR selection and remote-CI outcomes
 
 `task-pr --repo <worktree>` scopes publication to that worktree's GitHub repository,
