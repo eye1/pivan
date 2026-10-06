@@ -164,6 +164,8 @@ describe("app-owned prompt corpus", () => {
         requiredSha: "literal {{notASecondPass}}",
         registeredAt: "2026-10-06T00:00:00Z",
         state: "failed" as const,
+        pullRequest: null,
+        lastObservation: null,
       },
     };
     expect(await buildRemoteCiRepairPrompt(input)).toContain("literal {{notASecondPass}}");

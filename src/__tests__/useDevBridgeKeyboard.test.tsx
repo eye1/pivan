@@ -50,7 +50,7 @@ afterEach(() => {
 describe("full bridge keyboard commands", () => {
   it("observes bundled fixed-ID prompts without launching or changing state and fails closed", async () => {
     const template = {
-      id: "epic-assistant",
+      id: "epic-assistant" as const,
       content: "compiled",
       relativePath: "harness-prompts/epic-assistant.md",
       path: "pivan-bundled://harness-prompts/epic-assistant.md",
