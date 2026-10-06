@@ -683,8 +683,8 @@ fn pi_rpc_command_args(guard_path: &Path, skill_package: &Path) -> Vec<String> {
         "--no-extensions".to_string(),
         "--extension".to_string(),
         guard_path.to_string_lossy().to_string(),
-        // Native CLI package resources precede discovered skills. Plain --skill
-        // additions do not; no executable extension lives in this package.
+        // Native CLI package resources precede discovered skills and prompts.
+        // Plain --skill additions do not; this package has no executable extension.
         "--extension".to_string(),
         skill_package.to_string_lossy().to_string(),
         "--append-system-prompt".to_string(),

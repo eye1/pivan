@@ -25,6 +25,11 @@ Implementation changes cannot use this exception. Worktree/PR/protection/publica
 ## Scaffold-owned workspace files
 
 Built-in skills are [app-owned native Pi resources](bundled-harness-skills.md), not scaffold-owned workspace copies. Fixed built-in GUI prompts are compiled from `src-tauri/harness-prompts/`, with no workspace override or runtime filesystem fallback. New workspaces receive no built-in prompt seeds. Legacy/custom `.agents/prompts` files remain untouched and are informational extras, not required scaffold drift; custom Pi discovery remains unchanged. The optional skill registry remains a mutable seed; other owned drift protection remains.
+`/rh-hygiene` ships as an explicit native prompt in the immutable working-session
+resource package. Fresh scaffolds/validation no longer require `.agents/commands`;
+legacy/custom command bytes remain untouched. See [bundled command ownership,
+arguments and rollback](bundled-harness-skills.md#bundled-hygiene-command).
+Shared workspace guidance alignment remains a separately authorized change.
 
 Prompt edits ship only after rebuilding/updating Pivan. No on-disk migration occurs. Rollback requires a reviewed source revert and rebuilt older runtime; prompt-free workspaces may need that older runtime's matching scaffold restored before using its editable-prompt behavior. Never automatically restore, overwrite or delete legacy files.
 

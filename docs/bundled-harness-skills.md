@@ -8,7 +8,7 @@ and packaged binaries. They are not workspace scaffold copies.
 
 ## Native discovery and authority
 
-All Pivan working-session starts and resumes materialize one complete skill-only
+All Pivan working-session starts and resumes materialize one complete native resource
 Pi package under the app's `harness-skills/<content-digest>/` directory. Actual
 readable files remain under `.agents/skills/<name>/` inside that generation.
 The digest includes asset paths, bytes, format and runtime guidance. Publication
@@ -24,18 +24,40 @@ reinstall alone cannot repair a deliberately corrupted retained generation.
 
 Pi 0.87.1's plain `--skill` additions load after discovered resources and cannot
 establish bundled-name authority. Pivan instead uses Pi's native local package
-resource interface, `--extension <skill-only-package>`. CLI package skills precede
+resource interface, `--extension <native-resource-package>`. CLI package skills precede
 discovered/configured skills. The package explicitly declares **zero executable
-extensions**, prompts or themes. `--no-extensions` and the separately explicit
+extensions** and themes, eight skills and exactly one prompt: `prompts/rh-hygiene.md`. `--no-extensions` and the separately explicit
 Pivan tool-boundary guard remain in force; unrelated extension discovery stays
 disabled. Model/readiness catalog probes do not load this working-session package.
 
-Duplicate built-in names emit native collision diagnostics: the bundled path wins,
+Duplicate built-in skill names emit native collision diagnostics: the bundled path wins,
 including against legacy workspace, global and configured/package copies. Optional
 non-colliding skills remain available through normal Pi discovery and project
 trust. Pivan adds no skill installer UI, upstream patch or resource-loader host.
 The supported default is the pinned bundled Pi version; a contributor system-Pi
 override must independently demonstrate equivalent package precedence.
+
+## Bundled hygiene command
+
+`/rh-hygiene` is an app-owned native Pi prompt template, not a fixed GUI prompt ID
+or executable extension. Its explicit manifest path is embedded, hashed and
+validated with the same immutable generation as the skills. Working-session
+start/resume attaches that package; model/readiness probes remain resource-free.
+No workspace command directory is needed.
+
+Empty arguments default to read-only audit. `/rh-hygiene commands` asks for
+helper-generated suggestions. `/rh-hygiene apply` asks for a cleanup proposal,
+**not consent**: each apply/process stop still requires explicit operator approval
+naming the action. Unexpected arguments remain read-only and explain valid usage.
+The template delegates classifications and cleanup rules to packaged
+`workspace-hygiene.md`; audit tools and cleanup authority are unchanged.
+
+Pinned Pi 0.87.1 loads CLI package prompts before global, project, configured and
+other-package prompts. Native collision diagnostics name winner/loser paths;
+`get_commands` reports the actual package prompt path/source. Same-name copies
+cannot redirect this command. Non-colliding custom prompts retain normal discovery
+and project trust. `.agents/commands` legacy files are not native Pi prompt discovery
+roots and are neither read nor mutated by the new entry point.
 
 ## Reads and optional plugins
 
@@ -77,7 +99,10 @@ npm run smoke:bundled-skills -- /absolute/task-scratch/fresh-resource-fixture
 
 The pinned native loader fixture checks all eight actual asset paths/bytes against
 global, workspace, configured and package collisions; preserves custom/plugin and
-legacy bytes; and verifies zero executable extensions and skill-free probes. It
+legacy bytes; and verifies zero executable extensions and resource-free probes. It also proves
+hygiene prompt origin, four collision sources, default/commands/apply/quoted/unknown
+and nonrecursive argument expansion, fresh discovery and repeated loading with
+unchanged/customized legacy command bytes. It
 uses a fresh isolated HOME and refuses to overwrite an existing fixture. An optional
 second argument selects a real materialized package from the dev-app smoke. This
 resource-only SDK fixture is not a production SDK host, provider authentication
@@ -87,14 +112,27 @@ proof, real GUI read smoke or packaged-app evidence.
 
 Fresh workspaces seed only the optional registry, not built-in copies. Workspace
 recognition and current harness validation no longer require a local skills tree.
-Scaffold drift still protects `AGENTS.md`, `.gitignore` and `rh-hygiene`; skill-only
-missing/changed copies are no longer required drift.
+Scaffold drift still protects `AGENTS.md` and `.gitignore`; missing/changed legacy
+skill or command copies are no longer required drift. Fresh scaffolds do not seed
+`.agents/commands`; current harness validation accepts its absence. Unrelated
+required checks, optional plugins and custom resources retain their prior rules.
+Shared workspace guidance has separate ownership; this resource migration does
+not rewrite selected-workspace AGENTS/skills or grant policy-alignment authority.
 
 Existing built-in copies are **preserved byte-for-byte**. Launch never rewrites,
 backs up, removes or relocates tracked workspace content. Native authoritative
 selection makes this handling repeatable without a destructive startup migration.
 Existing custom skills and registry bytes remain untouched. No name-only deletion
 or recursive backup discovery is permitted.
+
+Legacy `rh-hygiene` command bytes also remain untouched. Keep the command while an
+installed older runtime or running session needs it. Before retiring it in a
+separately reviewed workspace PR, prove compatible installed command discovery,
+origin and start/resume behavior, review exact paths/bytes, preserve customized
+content outside active discovery, and record the previous tracked restore revision.
+Restore that revision's `.agents/commands/rh-hygiene.md` before using an older runtime
+that requires the workspace command. Source/dev/packaged proof is not installed
+adoption; this task grants no release/install/restart or cleanup authority.
 
 Retirement is an explicit, reversible workspace PR, not a background app action:
 

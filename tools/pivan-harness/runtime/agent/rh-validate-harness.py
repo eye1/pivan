@@ -5,7 +5,7 @@ Read-only guardrail for CI and local checks. It validates:
 - core harness files exist and are non-empty
 - AGENTS.md is the only root context file
 - app-owned bundled skill identities coexist with optional workspace skills/plugins
-- .agents/commands/** contains the retained command docs
+- app-owned prompt commands need no workspace copies; legacy/custom bytes remain untouched
 - legacy Claude-specific source paths are absent
 - every epic is listed in README.md exactly once
 - every epic has canonical **Status:** metadata in epic.md
@@ -30,15 +30,11 @@ ROOT = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 README = ROOT / "README.md"
 EPICS = ROOT / "epics"
 AGENTS = ROOT / "AGENTS.md"
-COMMANDS = ROOT / ".agents" / "commands"
 # Complete app-owned identity set, verified against packaged assets by tests.
 BUNDLED_SKILL_NAMES = frozenset({
     "bash-cli", "clean-code", "delivery-engineering", "rh-epic",
     "rh-gh-git", "rh-gh-git-fleet", "rh-resolve-conflicts", "rh-task",
 })
-EXPECTED_COMMAND_FILES = [
-    Path("rh-hygiene.md"),
-]
 PLUGIN_REGISTRY = Path("plugins.json")
 SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
 FRONTMATTER_NAME_PATTERN = re.compile(r"^name:\s*([a-z0-9][a-z0-9-]{0,62})\s*$", re.MULTILINE)
@@ -275,13 +271,6 @@ def validate_core_harness_files(root: Path = ROOT) -> list[str]:
 
     # Built-ins are packaged with Pivan, not copied into every workspace.
     # An absent optional skill tree/registry is valid.
-
-    commands = root / ".agents" / "commands"
-    if not commands.is_dir():
-        violations.append(".agents/commands/: missing")
-    for rel in EXPECTED_COMMAND_FILES:
-        if not (commands / rel).is_file():
-            violations.append(f".agents/commands/{rel}: missing")
 
     violations.extend(validate_plugin_registry(root))
     return violations
