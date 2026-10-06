@@ -363,6 +363,41 @@ describe("read-only preview lifecycle", () => {
       snapshot: { text: "b" },
     });
   });
+  it("disposes browser timers with a valid Window receiver on Off, hide and close", async () => {
+    vi.useFakeTimers();
+    const nativeCancel = window.clearTimeout;
+    const cancel = vi.spyOn(window, "clearTimeout").mockImplementation(function (
+      this: unknown,
+      timer,
+    ) {
+      if (this !== undefined && this !== window)
+        throw new TypeError("Can only call Window.clearTimeout on instances of Window");
+      nativeCancel(timer);
+    });
+    try {
+      const result = store();
+      await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+      const rendered = renderWithProviders(<PreviewHost />, { store: result });
+      fireEvent.click(screen.getByRole("button", { name: "Auto-refresh: Off" }));
+      await act(flush);
+      fireEvent.click(screen.getByRole("button", { name: "Auto-refresh: On" }));
+      expect(cancel).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole("button", { name: "Auto-refresh: Off" }));
+      await act(flush);
+      const id = result.getState().tabs.activeTabId!;
+      await act(async () => result.dispatch(userTabActivated(null)));
+      expect(cancel).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        result.dispatch(userTabActivated(id));
+        await flush();
+      });
+      await act(async () => result.dispatch(userTabClosed(id)));
+      expect(cancel).toHaveBeenCalledTimes(3);
+      rendered.unmount();
+    } finally {
+      cancel.mockRestore();
+    }
+  });
   it("opens Off, does no background IO, explicitly refreshes once, serializes On and cancels Off/hidden/closed reads", async () => {
     vi.useFakeTimers();
     const result = store();

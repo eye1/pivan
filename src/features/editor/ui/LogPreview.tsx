@@ -76,7 +76,7 @@ export function LogPreview({ tab }: { tab: LogPreviewTab }) {
         );
       },
       schedule: (callback, delay) => setTimeout(callback, delay),
-      cancel: clearTimeout,
+      cancel: (timer) => clearTimeout(timer),
     });
     return () => {
       dispose();
