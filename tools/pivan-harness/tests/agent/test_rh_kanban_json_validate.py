@@ -443,7 +443,7 @@ class ValidationTests(unittest.TestCase):
             value["scheduler"]["runState"] = "succeeded"
             value["scheduler"]["lastOutcome"] = "PR merged and checks passed."
             (v1 / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
-            (v1 / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
+            (v1 / "checklist.md").write_text("# Task T0002 — Fixture\n\n## Status: 🟡 In progress\n**Epic:** E0001-fixture\n\n## Goal\n\nInspect structural state.\n")
             (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
             result = mod.run(v1 / "kanban.json")
@@ -452,7 +452,7 @@ class ValidationTests(unittest.TestCase):
             self.assertIn("close-eligible task lock", result.warnings[0])
             self.assertIn("task-finalize --close-authorized", result.warnings[0])
 
-    def test_done_lane_open_checklist_lock_fails_closed(self):
+    def test_partial_lifecycle_keeps_lock_for_reconciliation(self):
         with tempfile.TemporaryDirectory() as tmp:
             v1 = Path(tmp) / "epics/E0001-fixture/T0002-done-lane-open-checklist"
             v1.mkdir(parents=True)
@@ -461,12 +461,14 @@ class ValidationTests(unittest.TestCase):
             value["scheduler"]["lastOutcome"] = "PR merged and checks passed."
             (v1 / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
             (v1 / "checklist.md").write_text(
-                "# Task\n\n## Status: 🟡 In progress\n**Progress:** ░░░░░░░░░░  0%\n"
+                "# Task T0002 — Fixture\n\n## Status: 🟡 In progress\n**Epic:** E0001-fixture\n\n## Goal\n\nInspect partial lifecycle.\n"
             )
             (v1 / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-07-15T10:00:00Z"}) + "\n")
 
-            with self.assertRaisesRegex(mod.ValidationError, "expected ✅ Done"):
-                mod.run(v1 / "kanban.json")
+            before = task_bytes(v1)
+            result = mod.run(v1 / "kanban.json")
+            self.assertIn("close-eligible task lock", result.warnings[0])
+            self.assertEqual(task_bytes(v1), before)
 
     def test_active_task_lock_is_warning_without_local_check_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -632,7 +634,7 @@ def locked_task(root, value, status="🟡 In progress", lock='{"owner":"tester",
     task = root / "epics/E0001-fixture/T0003-active"
     task.mkdir(parents=True)
     (task / "kanban.json").write_text(json.dumps(value, indent=2) + "\n")
-    (task / "checklist.md").write_text(f"# Task\n\n## Status: {status}\n")
+    (task / "checklist.md").write_text(f"# Task T0003 — Fixture\n\n## Status: {status}\n**Epic:** E0001-fixture\n\n## Goal\n\nInspect retained ownership.\n")
     (task / ".lock").write_text(lock)
     return task
 
@@ -728,7 +730,7 @@ def test_malformed_active_locks_still_fail_read_only(tmp_path, noise_policy, loc
 
 
 @pytest.mark.parametrize("noise_policy", [False, True])
-@pytest.mark.parametrize("case", ["missing-checklist", "missing-scheduler", "missing-run-state", "unknown-run-state", "schema", "invalid-lane", "done-lane", "done-evidence", "failed-terminal-evidence", "strict-schema", "blocked-schema"])
+@pytest.mark.parametrize("case", ["missing-checklist", "missing-scheduler", "missing-run-state", "unknown-run-state", "schema", "invalid-lane", "done-lane", "strict-schema", "blocked-schema"])
 @pytest.mark.parametrize("status", ["🟡 In progress", "🔴 Blocked"])
 def test_active_lock_does_not_bypass_other_guards(tmp_path, noise_policy, case, status):
     value = canonical(currentLane="Review/PR", substate="Needs operator")
@@ -745,13 +747,6 @@ def test_active_lock_does_not_bypass_other_guards(tmp_path, noise_policy, case, 
         value["currentLane"] = "Unknown"
     elif case == "done-lane":
         value["currentLane"] = "Done"
-    elif case in {"done-evidence", "failed-terminal-evidence"}:
-        value["substate"] = "Done evidence pending"
-        if case == "failed-terminal-evidence":
-            value["repositories"] = []
-            value["scheduler"]["runState"] = "failed"
-            value["guardrails"][0]["status"] = "failed"
-            value["guardrails"][0]["evidence"] = "local validation failed"
     elif case in {"strict-schema", "blocked-schema"}:
         value["repositories"][0]["worktreePath"] = "/worktree"
         if case == "blocked-schema":
@@ -765,8 +760,6 @@ def test_active_lock_does_not_bypass_other_guards(tmp_path, noise_policy, case, 
             mod.validate(value, profile="strict", local_check_noise_policy=noise_policy)
         else:
             mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)
-    if case in {"done-evidence", "failed-terminal-evidence"}:
-        assert "unsafe Done evidence pending task lock" in str(error.value)
     assert {p.name: p.read_bytes() for p in task.iterdir()} == before
 
 
@@ -784,7 +777,8 @@ def test_scope_exclusion_does_not_hide_schema_errors(tmp_path, noise_policy):
 
 @pytest.mark.parametrize("noise_policy", [False, True])
 @pytest.mark.parametrize("done", [False, True])
-def test_terminal_lock_warnings_are_preserved_read_only(tmp_path, noise_policy, done):
+@pytest.mark.parametrize("failed_observations", [False, True])
+def test_terminal_lock_warnings_are_preserved_read_only(tmp_path, noise_policy, done, failed_observations):
     value = canonical(
         currentLane="Done" if done else "Review/PR",
         substate="Complete" if done else "Done evidence pending",
@@ -792,6 +786,10 @@ def test_terminal_lock_warnings_are_preserved_read_only(tmp_path, noise_policy, 
     )
     value["scheduler"]["runState"] = "succeeded"
     value["scheduler"]["lastOutcome"] = "PR merged and checks passed."
+    if failed_observations:
+        value["scheduler"]["runState"] = "failed"
+        value["guardrails"][0]["status"] = "failed"
+        value["guardrails"][0]["evidence"] = "Local validation failed"
     task = locked_task(tmp_path, value, status="✅ Done" if done else "🟡 In progress")
     before = task_bytes(task)
     result = mod.run(task / "kanban.json", local_check_noise_policy=noise_policy)

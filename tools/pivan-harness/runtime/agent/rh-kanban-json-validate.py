@@ -662,13 +662,13 @@ def lock_lifecycle_diagnostics(
         if terminal.outcome == "close-eligible":
             return [
                 f"close-eligible task lock: {label} owner={owner} started={started} "
-                f"lane={display_lane(lane)} substate={substate}; next: run terminal verifier then task-finalize --close-authorized"
+                f"lane={display_lane(lane)} substate={substate}; next: task-finalize --close-authorized only for an explicit lifecycle judgment; independent worker/provider facts remain unchanged"
             ]
         finding_text = "; ".join(f"{finding.severity}: {finding.message}" for finding in terminal.findings) or terminal.outcome
         raise ValidationError(f"unsafe Done evidence pending task lock at {lock_path}: terminal verifier returned {terminal.outcome} ({finding_text})")
 
     # Retained ownership is independent of execution outcome. Schema validation
-    # and terminal evidence checks remain separate prerequisites in run().
+    # and structural lifecycle inspection remain separate checks in run().
     retained_ownership = (
         (profile == "active" and status == "🟡 In progress")
         or status == "🔴 Blocked"

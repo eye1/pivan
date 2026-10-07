@@ -136,9 +136,9 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
     assert "Blocked by:" not in (dependent / "checklist.md").read_text()
     assert "🟡 Not started" in (dependent.parent / "INDEX.md").read_text()
     helpers = assert_identity(dispatch_fixture)
-    assert helpers.count("rh-checklist.py") == 3
+    assert helpers.count("rh-checklist.py") == 2
     assert helpers.count("rh-sync-progress.py") == 2
-    assert ("rh-kanban-terminal-state.py" in helpers) == kanban
+    assert "rh-kanban-terminal-state.py" not in helpers
     assert ("rh-kanban-remote-ci.py" in helpers) == kanban
     if kanban:
         metadata = json.loads((task / "kanban.json").read_text())
@@ -152,9 +152,8 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
 
 @pytest.mark.parametrize("failure,expected", [
     ("authorization", "needs-operator"), ("foreign-lock", "blocked"),
-    ("unchecked", "needs-operator"), ("terminal", "needs-operator"),
-    ("checklist", "failed"), ("sync", "failed"), ("dependent-sync", "failed"),
-    ("registration", "failed"),
+    ("checklist", "failed"), ("sync", "finalized-partial"), ("dependent-sync", "finalized-partial"),
+    ("registration", "finalized-partial"),
 ])
 def test_selected_python_preserves_close_refusals(tmp_path, dispatch_fixture, failure, expected):
     root, _, _ = dispatch_fixture
@@ -176,9 +175,9 @@ def test_selected_python_preserves_close_refusals(tmp_path, dispatch_fixture, fa
         pr.write_text('{"state": "MERGED", "url": "invalid"}\n')
         args += ["--pr-json", str(pr)]
     result = run_finalizer(dispatch_fixture, package_root(tmp_path, "package"), task, "cli", *args)
-    assert result.returncode == (2 if expected == "needs-operator" else 3), result.stdout + result.stderr
+    assert result.returncode == (2 if expected in {"needs-operator", "finalized-partial"} else 3), result.stdout + result.stderr
     assert f"RESULT: {expected}" in result.stdout
     assert (task / ".lock").read_bytes() == before_lock
-    if failure not in {"sync", "dependent-sync"}:
+    if expected != "finalized-partial":
         assert (task / "checklist.md").read_bytes() == before_checklist
     assert_identity(dispatch_fixture)

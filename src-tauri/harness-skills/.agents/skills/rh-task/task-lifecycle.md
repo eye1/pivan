@@ -83,34 +83,32 @@ Release ceremony:
 4. Do not edit `INDEX.md` or `README.md`; lock release does not change progress.
 5. Report that the task is available for pickup.
 
-## Close preconditions
+## Close judgment and independent obligations
 
-Refuse to close if any fail:
+Completion is an explicit operator/authorized-session judgment, not a harness evidence certificate. Obtain actual lifecycle-close authority from the operator or active run contract; a selected close HITL gate still needs approval. A verifier result, passing test, merged PR or worker `succeeded` is neither necessary nor sufficient authority. Do not infer acceptance of unfinished delivery from silence.
 
-1. **Close authorization** — close only when the active run contract authorizes lifecycle close. Operator confirmation is required when the run contract includes a lifecycle-close HITL gate, when no run contract exists and HITL gates were not selected, or when another human gate remains. In dispatcher-managed Kanban, terminal verifier `RESULT: close-eligible` is sufficient only when no task/epic/deploy/protected-branch-bypass/failed-guardrail/scope-change/human-review gate remains.
-2. **Completion evidence exists** — require evidence appropriate to scope: merged PR plus deploy verification when deployment is in scope; relevant harness CI/guardrails green on the PR head or merged commit for harness/control repo or protocol-file changes; built/signed artifact plus guardrails when an app build is the deliverable. Registered hosted failure/history is an independent asynchronous obligation after sufficient local evidence and ordinary merge, not a local-complete lifecycle blocker; preserve red facts and monitoring. Explicit hosted/remote-coverage gates and independent guardrails still bind. Operator-approved guardrail bypasses must be recorded explicitly.
-3. **Release-note decision recorded for repo-changing tasks** — for each affected repo, check for `RELEASE_NOTES.md`, `CHANGELOG.md`, `.changeset/`, or repo-specific docs. Add/update the required entry or record why no note is required.
-4. **Task-scoped dev-server processes stopped or justified** — if localhost dev servers/smoke apps were launched, stop them before close or run `pivan-harness dev-process-audit --commands` and record cleanup/keep evidence. Never use broad `pkill -f node`, `pkill -f npm`, or repo-name patterns.
-5. **No open PRs unless merge is allowed and performed first** — do not use close to decide merge eligibility. Evaluate run contract, HITL gates, and repo safe-auto-merge policy first.
-6. **Task-scoped source worktree cleaned or justified** — run `pivan-harness worktree-audit --commands` and confirm the task worktree under the app-owned canonical root is removed through the Git worktree flow or has a recorded keep reason. Do not use `rm -rf`; legacy-root entries are migration-only compatibility and must be handled explicitly.
-7. **No foreign lock** — if `.lock` exists and owner differs from `git config user.name`, stop unless the operator explicitly force-claims/releases.
+The session remains responsible for appropriate validation, failure diagnosis, release-note decisions and honest delivery reporting. Default practice is to finish the agreed work. When intentionally accepting completion with failed tests, an open PR or unchecked work, explain the remaining obligations and their disposition in ordinary task state. Leave observations and pending work truthful; no mandatory report envelope, magic prose, receipt freshness or checkbox-completeness certificate is required.
 
-For contracted Kanban autoclose, any failed precondition is not a close. Set `kanban.json` to the matching `needs-operator`, `failed`, or `blocked` state with exact evidence.
+Merge, deploy, successor/start and cleanup remain separate actions under their existing controls. Done grants none of them and does not reset Stop/Pause, saved approvals, worker outcomes or monitoring. Before any successor acknowledgment, native settlement and exact existing consent/link/ownership checks still apply; do not fabricate a successful worker to satisfy them. Current launch/merge limitations remain until separately delivered changes replace them.
+
+Review task-scoped resources: stop owned disposable processes or record their keep reason; use `dev-process-audit --commands` and `worktree-audit --commands` where needed. Keep worktrees required by open delivery or live sessions. Cleanup must independently satisfy ownership, dirty-state, admission, path and generation fences, using Git worktree removal rather than `rm -rf` and never broad `pkill` patterns. Lifecycle judgment alone never authorizes deletion.
 
 ## Close ceremony
 
-1. Run the final task-state sweep. The final sweep must explicitly harvest what the just-finished task taught the harness/process, not only overt corrections or retries. Step 0 creates any harness/epic proposals automatically.
-2. Confirm checklist truth: all phase work complete or explicitly item-cancelled (pending descendants still block), evidence/human gates satisfied, and terminal state authorized. Leave both Kanban and non-Kanban checklists `🟡 In progress`; the finalizer owns the authorized Done status transition, never stored percentage metadata. Kanban autoclose may use `Done evidence pending` plus `close-eligible` before finalization.
-3. Run:
+1. Run the final task-state sweep, including Step 0 learning/friction routing. Record the completion judgment, actual validation/provider/worker facts and disposition of remaining work without manufacturing success. Leave status for the finalizer; pending checkbox facts need not be changed or cancelled to obtain Done.
+2. Use the exact task and a compatible attributed-completion runtime:
 
    ```bash
-   pivan-harness task-finalize <task-path> --close-authorized [--pr-json <workspace>/tmp/<epic-id>/<task-id>/pr-<number>.json]
+   pivan-harness task-finalize --capabilities
+   pivan-harness task-finalize <task-path> --close-authorized [--judgment "<concise completion judgment>"]
    ```
 
-   Keep PR metadata JSON under workspace-root `tmp/<epic-id>/<task-id>/` (or workspace `tmp/`) because it is scratch input for finalization, not durable root task state. For Kanban tasks it lets the verifier distinguish a merged PR from stale `PR open` evidence. The terminal verifier is not used for non-Kanban tasks, even if optional PR JSON is retained as close evidence.
+   `--close-authorized` expresses actual authority, not a bypass of a selected close gate. `--judgment` is optional attributed text, not a required evidence format. Legacy `--pr-json` remains accepted but is not lifecycle admission; retain any observation JSON in task scratch, not root task state. Neither terminal verification nor optional report assessment is a prerequisite.
 
-   The helper verifies the checklist and lock owner, runs terminal verifier when applicable, marks final Done/Kanban state only on an authorized close-eligible path, syncs generated progress, and removes `.lock` only after successful sync.
+3. The finalizer checks canonical target, supported input shape, actor/lock ownership and competing/stale writes, then persists attributed Done and generated summaries. It preserves worker/provider/report facts, unchecked work and pending next action. Each replacement is atomic; the whole close is not a multi-file transaction. Successful sync precedes lock removal; native tails retain their own controls.
+4. Report the actual effect:
+   - `RESULT: finalized` — confirm the attributed lifecycle change, separately stating unfinished delivery and retained adverse facts.
+   - `RESULT: finalized-partial` — some lifecycle state persisted but another write, durability step, summary sync or native tail failed. Inspect actual files and printed effects; preserve locks/receipts/resources as found. Do not claim rollback, worker success or a completed successor, recode Done as engineering failure, or retry blindly.
+   - Other refusal/error — identify the requested action, concrete target/ownership/format problem and supported next action. Do not force-delete a foreign lock, manually pre-mark Done or erase evidence to obtain success.
 
-4. Route helper results:
-   - `RESULT: finalized` — print close confirmation.
-   - `RESULT: needs-operator`, `blocked`, `failed`, or `safe-to-continue` — do not manually delete the lock or mark Done; follow the printed blocker/next action and update Kanban accordingly.
+Old installed participants may still enforce the retired certificate contract. Report that limitation; source tests/PRs do not prove installed adoption and do not authorize patching installed bytes or bypassing their refusal. Roll out matching app/runtime/guidance only with separate install authority. Review existing attributed state before rollback; preserve historical reports and prefer a compatible reader/forward-fix rather than falsifying state for old consumers.

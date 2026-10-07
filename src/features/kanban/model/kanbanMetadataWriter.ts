@@ -17,12 +17,7 @@ import {
   type EffectiveSchedulerRequest,
 } from "../domain/schedulerTypes";
 import type { KanbanStartHitlGates } from "../domain/startIntent";
-import {
-  effectiveSchedulerRequest,
-  normalizeKanbanStartHitlGates,
-  normalizeLabel,
-  normalizeSingleLine,
-} from "./kanbanSchedulerPolicy";
+import { normalizeKanbanStartHitlGates, normalizeSingleLine } from "./kanbanSchedulerPolicy";
 import {
   emptyIntakeKanbanMetadata,
   emptyKanbanMetadata,
@@ -134,73 +129,11 @@ export function updateKanbanPlanningSessionCostContent({
   return stringifyKanbanMetadata(metadata);
 }
 
-function succeededTerminalHandoffSignal(request: EffectiveSchedulerRequest) {
-  return [
-    request.evidence,
-    request.lastOutcome,
-    request.nextAction,
-    request.resumePrompt,
-    request.traceSummary,
-  ]
-    .map((value) => normalizeSingleLine(value))
-    .filter(Boolean)
-    .join("\n");
-}
-
-function hasPrUrlOrNoPrRationale(signal: string) {
-  return (
-    /https:\/\/github\.com\/\S+\/pull\/\d+\b/.test(signal) ||
-    /\bPR:\s*N\/A\s*[—-]\s*\S/.test(signal)
-  );
-}
-
-function structuredHandoffSelected(content: string | null | undefined, task: TaskSummary) {
-  if (content === null || content === undefined) return false;
-  const raw: unknown = JSON.parse(content);
-  if (!raw || typeof raw !== "object") throw new Error("Unsupported terminal readiness selector.");
-  const selector = raw as Record<string, unknown>;
-  const consumers = [
-    "terminal-verifier/1",
-    "task-finalizer/1",
-    "delegated-merge/1",
-    "app-handoff/1",
-  ];
-  if (
-    Object.keys(selector).sort().join(",") !== "consumers,mode,protocol,task,version,workspace" ||
-    selector.protocol !== "pivan-terminal-readiness" ||
-    selector.version !== 1 ||
-    selector.mode !== "structured" ||
-    JSON.stringify(selector.consumers) !== JSON.stringify(consumers) ||
-    typeof selector.workspace !== "string" ||
-    typeof selector.task !== "string" ||
-    `${selector.workspace}/${selector.task}` !== task.path
-  )
-    throw new Error("Unsupported or foreign terminal readiness selector; no legacy fallback.");
-  return true;
-}
-
-function assertSucceededTerminalHandoffPrEvidence(request: EffectiveSchedulerRequest) {
-  if (request.runState !== "succeeded") return;
-  const signal = succeededTerminalHandoffSignal(request);
-  if (hasPrUrlOrNoPrRationale(signal)) return;
-  throw new Error(
-    "Succeeded Kanban terminal handoff evidence must include a GitHub PR URL or `PR: N/A — <reason>`.",
-  );
-}
-
 export function assertKanbanFinalizationState(kanbanContent: string) {
   const metadata = parseKanbanJsonContent(kanbanContent);
   if (!metadata) throw new Error("Scheduler Kanban content must match schemaVersion 1.");
-  if (metadata.scheduler?.runState !== "succeeded") return;
-
-  const lane = metadata.currentLane;
-  const substate = metadata.substate;
-  const normalizedSubstate = normalizeLabel(substate ?? "");
-  if (lane !== "Review/PR" || normalizedSubstate !== "done evidence pending") {
-    throw new Error(
-      `Succeeded scheduler handoffs must re-read as Current lane: Review/PR and Substate: Done evidence pending until pivan-harness task-finalize owns Done/Complete; got lane=${lane ?? "missing"}, substate=${substate ?? "missing"}.`,
-    );
-  }
+  // Worker state and task lifecycle are independent observations. This codec
+  // checks representation, never evidence adequacy or lifecycle permission.
 }
 
 export function assertKanbanImplementationStartPersisted(content: string, expectedContent: string) {
@@ -312,7 +245,7 @@ function substateForRunState(request: EffectiveSchedulerRequest) {
     return "Running";
   }
   if (["blocked"].includes(request.runState)) return "Blocked";
-  if (request.runState === "failed") return "Validation failed";
+  if (request.runState === "failed") return "Run failed";
   if (["needs-operator", "timeout", "cancelled"].includes(request.runState)) {
     return "Needs operator";
   }
@@ -324,7 +257,6 @@ export function buildKanbanSchedulerFiles({
   task,
   existingKanbanContent,
   existingTraceContent,
-  terminalReadinessContent,
   request,
   timestamp,
 }: BuildKanbanSchedulerFilesInput): BuiltKanbanSchedulerFiles {
@@ -337,10 +269,9 @@ export function buildKanbanSchedulerFiles({
   if (!normalizeSingleLine(request.resumePrompt)) throw new Error("Resume prompt is required.");
   if (!normalizeSingleLine(request.traceSummary)) throw new Error("Trace summary is required.");
 
-  const structured = structuredHandoffSelected(terminalReadinessContent, task);
-  // This serializer only records a pre-final handoff. The canonical assessment
-  // and finalizer still check provider facts, declarations and independent gates.
-  const effectiveRequest = structured ? request : effectiveSchedulerRequest(request);
+  // Report the supplied worker outcome without inferring it from narrative or
+  // optional evidence selectors. Lifecycle completion belongs to its own writer.
+  const effectiveRequest = request;
   if (
     effectiveRequest.implementationStartedAt !== undefined &&
     effectiveRequest.runState === "running" &&
@@ -348,7 +279,6 @@ export function buildKanbanSchedulerFiles({
   ) {
     throw new Error("Implementation-start invariant requires a valid timestamp with timezone.");
   }
-  if (!structured) assertSucceededTerminalHandoffPrEvidence(effectiveRequest);
   const metadata = ensureKanbanMetadata(task, existingKanbanContent, timestamp);
   metadata.modeType = "Dispatcher-managed";
   metadata.autonomyLevel = "A3";
@@ -416,7 +346,9 @@ export function buildKanbanSchedulerFiles({
     lastOutcome: effectiveRequest.lastOutcome ?? null,
   };
   // Resume/heartbeat reaffirms the saved declaration; running is not a lane move.
-  if (!reaffirmPhase) {
+  const retainCompletedLifecycle =
+    metadata.currentLane === "Done" && !effectiveRequest.implementationStartedAt;
+  if (!reaffirmPhase && !retainCompletedLifecycle) {
     metadata.currentLane = laneForRunState(effectiveRequest.runState);
     metadata.substate = substateForRunState(effectiveRequest);
   }

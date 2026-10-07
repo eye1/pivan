@@ -66,9 +66,9 @@ Other payloads are empty except `summaries.regenerate` (`epic`, `task`) and
 `remote-ci.execute-delegation` (`taskPath`, `requestId`, `expectedHead`). The
 latter is a reference, not permission: current persisted identity, autonomy,
 HITL/stop/guardrail state and authoritative GitHub PR identity are rechecked.
-The shared existing task evidence predicate also requires local validation,
-final smoke and release-note evidence before merge; explicit hosted-CI policy
-remains enforced. The request marker is not permission. Historical A3/PR-prep
+Terminal evidence is no longer an admission predicate; the session owns evidence
+interpretation. Existing action-specific authority and hosted-CI controls remain enforced.
+Attributed lifecycle completion does not create a merge delegation or grant its authority. The request marker is not permission. Historical A3/PR-prep
 labels and generic policy boilerplate use the existing frontend interpretation;
 custom prohibitions still win, without blanket re-registration.
 Legacy `kanban-remote-ci observe` retains combined observation/delegation behavior
