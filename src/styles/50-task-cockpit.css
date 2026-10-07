@@ -684,7 +684,7 @@ button.task-inline-link {
   flex-wrap: wrap;
   gap: 6px 14px;
   margin: 0;
-  font-size: 11px;
+  font-size: 13.2px;
 }
 
 .cockpit-call-statistics-values > div {
@@ -708,7 +708,7 @@ button.task-inline-link {
 
 .cockpit-call-statistics-coverage,
 .cockpit-call-statistics-storage {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-soft);
 }
 
