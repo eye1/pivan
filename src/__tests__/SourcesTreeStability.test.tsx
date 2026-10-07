@@ -31,7 +31,7 @@ const entry = (path: string, isDirectory = false) => ({
   isFile: !isDirectory,
 });
 
-function fixture(expanded: boolean) {
+async function fixture(expanded: boolean) {
   const store = createTestStore();
   store.dispatch(workspaceSlice.actions.workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
   store.dispatch(
@@ -82,6 +82,11 @@ function fixture(expanded: boolean) {
     </Provider>,
   );
   fireEvent.click(screen.getByRole("tab", { name: "Sources" }));
+  // Initial discovery is now part of visiting Sources, not the later no-churn burst.
+  await waitFor(() => expect(sourceService.readSourceCatalog).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(store.getState().sourceBrowser.requests).toEqual({}));
+  if (!expanded) act(() => store.dispatch(actions.expansionChanged({ path: root, open: false })));
+  vi.clearAllMocks();
   const burst = () => {
     for (let tick = 0; tick < 20; tick++) {
       act(() => {
@@ -108,7 +113,7 @@ describe("Sources in connected Sidebar with real react-arborist", () => {
   it.each([false, true])(
     "retains row DOM, focus, selection and scroll during unrelated bursts (expanded=%s)",
     async (expanded) => {
-      const { store, container, burst } = fixture(expanded);
+      const { store, container, burst } = await fixture(expanded);
       const name = expanded ? "note.txt" : "Sources";
       const pane = within(screen.getByRole("tabpanel"));
       const row = (await pane.findByText(name)).closest("button")!;
@@ -141,7 +146,7 @@ describe("Sources in connected Sidebar with real react-arborist", () => {
   );
 
   it("retains both real trees and dirty source buffers through hidden-pane and main-tab round trips", async () => {
-    const { store, container, burst, settle } = fixture(true);
+    const { store, container, burst, settle } = await fixture(true);
     const sourceRow = await screen.findByRole("button", { name: /note.txt/ });
     fireEvent.click(sourceRow);
     await waitFor(() => expect(store.getState().tabs.order).toHaveLength(1));
@@ -193,7 +198,7 @@ describe("Sources in connected Sidebar with real react-arborist", () => {
   });
 
   it("keeps a child context menu usable through bursts and uses the current catalog after replacement", async () => {
-    const { store, burst, settle } = fixture(true);
+    const { store, burst, settle } = await fixture(true);
     fireEvent.contextMenu(await screen.findByRole("button", { name: /child/ }));
     const menuItem = screen.getByRole("button", { name: "New .txt file" });
     burst();
@@ -226,7 +231,7 @@ describe("Sources in connected Sidebar with real react-arborist", () => {
   });
 
   it("shows genuine pending, error, listing and workspace-generation changes", async () => {
-    const { store, settle } = fixture(true);
+    const { store, settle } = await fixture(true);
     await screen.findByText("note.txt");
     act(() => store.dispatch(actions.requestStarted({ path: checkout, id: "pending" })));
     expect(screen.getByText("loading")).toBeDefined();
@@ -253,6 +258,9 @@ describe("Sources in connected Sidebar with real react-arborist", () => {
     );
     expect(screen.queryByText("added.txt")).toBeNull();
     expect(store.getState().sourceBrowser.generation).toBe(2);
-    expect(store.getState().sourceBrowser.expanded).toEqual([]);
+    await waitFor(() => expect(store.getState().sourceBrowser.requests).toEqual({}));
+    expect(store.getState().sourceBrowser.expanded).toEqual([root]);
+    expect(sourceService.readSourceCatalog).toHaveBeenCalledTimes(1);
+    expect(sourceService.readSourceDirectory).not.toHaveBeenCalled();
   });
 });
