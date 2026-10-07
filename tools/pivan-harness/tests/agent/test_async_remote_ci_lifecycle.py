@@ -3,6 +3,7 @@ import copy
 import json
 import subprocess
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -135,6 +136,37 @@ class AsyncFailureLifecycle(unittest.TestCase):
                 metadata["stopConditions"] = ["hosted-ci"]
                 (task / "kanban.json").write_text(json.dumps(metadata))
                 self.assertEqual(self.verify(task, pr).outcome, "close-eligible" if fault is None else "failed")
+
+    def test_cleared_supersession_uses_provider_identity_without_caller_json(self):
+        for summary in ("registered CI pending", "hosted CI failed"):
+            with self.subTest(summary=summary), TemporaryDirectory() as tmp:
+                task, metadata, pr, _ = fixture(Path(tmp))
+                failed = metadata["remoteCi"]["runHistory"][0]
+                success = copy.deepcopy(failed)
+                success.update(runId=201, branch="main", headSha="correction123", conclusion="success")
+                success["checks"][0]["conclusion"] = "success"
+                metadata["remoteCi"] = {"activeRequests": [], "runHistory": [failed, success]}
+                metadata["repositories"][0]["pullRequests"][0]["ci"] = summary
+                (task / "kanban.json").write_text(json.dumps(metadata))
+                before = {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
+                with patch.object(terminal.mod, "current_pr_metadata", return_value=terminal.mod.parse_pr_item(pr)) as provider:
+                    result = terminal.mod.verify(task / "kanban.json", task / "checklist.md")
+                self.assertEqual(result.outcome, "close-eligible", result.findings)
+                provider.assert_called_once()
+                self.assertEqual(before, {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()})
+
+    def test_stale_provider_pending_uses_same_ordered_replacement_as_failure(self):
+        with TemporaryDirectory() as tmp:
+            task, metadata, pr, _ = fixture(Path(tmp))
+            failed = metadata["remoteCi"]["runHistory"][0]
+            success = copy.deepcopy(failed)
+            success.update(runId=201, branch="main", headSha="correction123", conclusion="success")
+            success["checks"][0]["conclusion"] = "success"
+            metadata["remoteCi"] = {"activeRequests": [], "runHistory": [failed, success]}
+            metadata["stopConditions"] = ["hosted-ci"]
+            pr["statusCheckRollup"][0].update(status="IN_PROGRESS", conclusion=None)
+            (task / "kanban.json").write_text(json.dumps(metadata))
+            self.assertEqual(self.verify(task, pr).outcome, "close-eligible")
 
     def test_initial_workflow_enrollment_requires_observed_check_attribution(self):
         for attributed in (True, False):
