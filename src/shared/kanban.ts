@@ -83,6 +83,22 @@ export type KanbanRemoteCiObservation = {
   checks: KanbanRemoteCiCheck[];
 };
 
+export type KanbanMergeDelegation = {
+  version: 1;
+  generation: number;
+  headSha: string;
+  baseBranch: string;
+  state: "granted" | "revoked" | "executing" | "merged";
+  executionStartedAt: string | null;
+  history: Array<{
+    generation: number;
+    action: "grant" | "revoke";
+    origin: "ui" | "chat";
+    messageId: string | null;
+    at: string;
+  }>;
+};
+
 export type KanbanRemoteCiRequest = {
   requestId: string;
   epicId: string;
@@ -100,9 +116,12 @@ export type KanbanRemoteCiRequest = {
   registeredAt: string;
   state: "pending" | "merge-pending" | "failed" | "unavailable";
   lastObservation: KanbanRemoteCiObservation | null;
+  mergeDelegation?: KanbanMergeDelegation;
 };
 
 export type KanbanRemoteCiRunHistory = {
+  mergeDelegation?: KanbanMergeDelegation;
+  mergeError?: string;
   runId: number | null;
   attempt: number | null;
   runUrl: string | null;

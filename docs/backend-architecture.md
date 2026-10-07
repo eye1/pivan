@@ -947,14 +947,18 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   `gh` wait remain unchanged; this structural task does not invent a timeout.
 - **Remote:** `RemoteEffects::observe` is evidence-only, while
   `execute_delegation` receives each exact returned identity separately. The helper
-  still revalidates persisted policy and current head before a checked merge. The
+  revalidates exact explicit grant/generation, Stop/Pause and current provider
+  task/repository/PR/head/base before a checked merge (T1230), not A3 or prose policy. The
   use case combines prior changed/resolved facts and aggregates items exactly as
   before. A later failure retains earlier external effects and returns the original
   error, not a success or rollback. Only the exact concurrent-Kanban-overwrite error
   retries (three attempts, native 50 ms pauses), then suppresses publication; malformed,
   unavailable and uncertain transport errors retain their prior outcomes. The two
   timestamp/directory observations surrounding executable discovery intentionally
-  remain separate, not a cached authorization.
+  remain separate, not a cached authorization. T1230 adds the narrow native UI
+  `remote_ci_merge_control` producer and merge-specific request handling within
+  the existing live operator-message channel. Both use `remote-ci.merge-control`;
+  observation has no grant capability. Final provider reads bypass the sweep cache.
 - **Publication:** local `SnapshotDelivery` checks cancellation once before history
   and emission; history failures remain diagnostic-only and emit failure records the
   original orchestration error. Remote `ObservationDelivery` independently checks

@@ -673,6 +673,27 @@ pub(crate) fn stop_ci_monitor_scheduler(
     ci_monitor_ops::stop_scheduler(&state)
 }
 
+/// Explicit UI action, distinct from observer facts or foreground session policy.
+#[tauri::command]
+pub(crate) async fn remote_ci_merge_control(
+    task_path: String,
+    request_id: String,
+    action: String,
+    expected_head: String,
+    base_branch: String,
+    generation: String,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let workspace = crate::workspace_ops::current_workspace_root()?;
+        let payload = serde_json::json!({"taskPath": task_path, "requestId": request_id,
+            "action": action, "expectedHead": expected_head, "baseBranch": base_branch,
+            "generation": generation, "origin": "ui", "messageId": "none"});
+        remote_ci_ops::control_merge(&workspace, &payload)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub(crate) async fn query_remote_ci_monitor_snapshot(
     request: pivan_domain::remote_ci::RemoteCiMonitorStartRequest,

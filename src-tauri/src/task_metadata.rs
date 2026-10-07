@@ -53,6 +53,17 @@ pub(crate) fn derive_task_completed_at(
 #[cfg(test)]
 mod tests {
     #[test]
+    fn shared_exact_merge_control_wire_is_preserved() {
+        let value: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tools/pivan-harness/tests/fixtures/exact-merge-control-v1.json"
+        ))
+        .unwrap();
+        let control: pivan_domain::task::metadata::KanbanMergeDelegation =
+            serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(control).unwrap(), value);
+    }
+
+    #[test]
     fn cross_language_progress_fixtures() {
         use pivan_domain::task::{metadata::parse_task_status, progress::summarize_phase_leaves};
         let cases: serde_json::Value = serde_json::from_str(include_str!(

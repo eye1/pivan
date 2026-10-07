@@ -62,17 +62,36 @@ never consent. See [task chains and session starts](task-successors.md).
 
 `retention.sweep` requires `parentPid`, a string generated from the native process ID, which must match a bounded live ancestor chain (Python launchers may intervene). Native retention uses `app --parent-stream`: one newline-terminated JSON request, with stdin kept open as a parent-lifetime capability. EOF requests cancellation and parent loss stops subsequent destructive operations; no guessed launcher/Python PID is signalled. Older runtimes reject the unsupported transport rather than receiving a fallback mutation. `retention.inspect` has an empty payload and neither persists grace nor deletes resources. Both return bounded counts/items; age eligibility is not advance deletion permission.
 
-Other payloads are empty except `summaries.regenerate` (`epic`, `task`) and
-`remote-ci.execute-delegation` (`taskPath`, `requestId`, `expectedHead`). The
-latter is a reference, not permission: current persisted identity, autonomy,
-HITL/stop/guardrail state and authoritative GitHub PR identity are rechecked.
-Terminal evidence is no longer an admission predicate; the session owns evidence
-interpretation. Existing action-specific authority and hosted-CI controls remain enforced.
-Attributed lifecycle completion does not create a merge delegation or grant its authority. The request marker is not permission. Historical A3/PR-prep
-labels and generic policy boilerplate use the existing frontend interpretation;
-custom prohibitions still win, without blanket re-registration.
-Legacy `kanban-remote-ci observe` retains combined observation/delegation behavior
-through the same merge implementation and safety checks.
+`remote-ci.execute-delegation` takes `taskPath`, `requestId`, `expectedHead` and
+`expectedGeneration` (decimal string). This is a reference, not permission: the
+executor rereads the exact request's explicit `mergeDelegation`, generation,
+Stop/Pause and authoritative GitHub repository/PR/head/base immediately before
+its execution marker. A3 aliases, general policy prose, local reports, guardrail
+observations and lifecycle/worker outcomes neither grant nor revoke this effect.
+Real provider/check/review/credential refusals remain facts and action limitations.
+Legacy `kanban-remote-ci observe` is now fact-only; it cannot obtain implicit A3
+merge permission. Ordinary foreground LLM delivery still follows its instructions.
+
+`remote-ci.merge-control` takes string fields `taskPath`, `requestId`, `action`
+(`inspect|grant|revoke`), `expectedHead`, `baseBranch`, `generation`, `origin`
+(`ui|chat`) and `messageId` (native chat message ID, or `none` for UI).
+Its declared effect is `merge-delegation-control`, never merge or launch.
+Inspection writes nothing. Native UI/chat producers establish origin; this local
+app subprocess interface is not a sandbox against arbitrary same-user code.
+The result names the task/request/repository/PR/head/base, generation, current
+state, control history, `inFlight` and acknowledgment message. History is bounded
+at 128 events; new grants stop at 127 so the current grant always retains one
+revocation slot. Capacity never authorizes deleting history or replaying a merge.
+
+Task Details requires inspection before an explicit **Delegate this exact merge**
+or **Revoke this merge** gesture. Genuine chat reuses live native operator-message
+membership through the existing session channel, not editable message files:
+`pivan-harness task-merge <task> inspect --request-id <id>`, then `grant|revoke`
+with `--request-id <id> --head <sha> --base <branch> --generation <n>
+--operator-message latest`. The model interprets the operator's actual intent;
+generated prompts and tool output never supply consent. Native acknowledgment
+names the queued effect; unknown/timeout is not acknowledgment or permission to
+retry. No new session, launch ledger or foreground-work consent ritual is added.
 
 ## Lifecycle, delivery and rollback
 
@@ -102,6 +121,11 @@ runtime remain supported through unchanged legacy commands. New app/old runtime
 fails actionably with compatible installer guidance, without unsafe fallback.
 The installer carries the complete package, so the interface does not depend on
 a source checkout. Roll back app and runtime together; persisted remote-CI
-requests retain their existing backward-readable schema. A later compatible
+requests without explicit controls remain observable but never acquire a grant.
+New controls require matching readers; old strict participants refuse the affected
+new representation rather than interpreting it through A3. The generation-bearing
+execution payload intentionally rejects old callers, with no legacy merge fallback.
+Drain or revoke queued controls before rollback; restore matching readers or forward-fix
+rather than erase control/history. An external merge cannot be rolled back by metadata. A later compatible
 unified installer is required for operator delivery. This task does not install,
 release, restart the operator app or align other workspaces.

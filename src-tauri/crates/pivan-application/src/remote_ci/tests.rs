@@ -33,8 +33,7 @@ fn observation_without_delegations_never_requests_merge() {
 }
 #[test]
 fn delegation_preserves_exact_identity_and_prior_partial_effect_counts() {
-    let identity =
-        serde_json::json!({"taskPath":"task","requestId":"request","expectedHead":"sha"});
+    let identity = serde_json::json!({"taskPath":"task","requestId":"request","expectedHead":"sha","expectedGeneration":"7"});
     let mut effects = Effects {
         identities: vec![],
         fail: false,

@@ -26,6 +26,7 @@ COMMANDS = {
     "create-task-stub": "agent/rh-create-task-stub.py",
     "task-ready": "agent/rh-task-ready.py",
     "task-start": "agent/rh-task-start.py",
+    "task-merge": "agent/rh-task-merge.py",
     "task-successor": "agent/rh-task-successor.py",
     "index-audit": "agent/rh-index-audit.py",
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",

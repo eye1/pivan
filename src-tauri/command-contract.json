@@ -87,9 +87,25 @@
     "acknowledged_event_id",
     "state"
   ],
-  "pi_rpc_task_ready": ["session_id", "operation", "event_id", "enabled", "outcome", "implementation_overrides", "state"],
+  "pi_rpc_task_ready": [
+    "session_id",
+    "operation",
+    "event_id",
+    "enabled",
+    "outcome",
+    "implementation_overrides",
+    "state"
+  ],
   "kanban_start_claim": ["task_path", "release_token"],
   "task_successor_operation": ["operation", "id", "outcome"],
+  "remote_ci_merge_control": [
+    "task_path",
+    "request_id",
+    "action",
+    "expected_head",
+    "base_branch",
+    "generation"
+  ],
   "task_start_pending": ["state"],
   "task_start_operation": ["session_id", "request_id", "operation", "outcome", "state"],
   "task_chain_snapshot": ["task_path"],
