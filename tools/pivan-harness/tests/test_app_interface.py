@@ -241,13 +241,16 @@ def test_checked_merge_is_head_bound_and_restart_reconciles(tmp_path):
         assert remote.process_merge_pending_request(path, metadata, req, [])[0] == "merged"
 
 
-def test_delegation_marker_without_completion_evidence_cannot_merge(tmp_path):
+def test_delegation_uses_its_own_authority_not_completion_evidence(tmp_path):
     remote, path, req, metadata, pr = remote_fixture(tmp_path)
-    metadata["handoffEvidence"] = "merge-pending request registered"
+    metadata["handoffEvidence"] = "Local validation failed; not a passing certificate."
     path.write_text(json.dumps(metadata))
-    with patch.object(remote, "pr_view_for_request", return_value=pr), patch.object(remote, "gh_command", side_effect=AssertionError("request marker is not permission")):
-        with pytest.raises(RuntimeError, match="evidence are required"):
-            remote.process_merge_pending_request(path, metadata, req, [])
+    merged = {**pr, "state": "MERGED", "mergedAt": "2026-09-20T11:00:00Z", "mergeCommit": {"oid": "merge-sha"}}
+    with patch.object(remote, "pr_view_for_request", side_effect=[pr, merged]), patch.object(remote, "gh_command", return_value=subprocess.CompletedProcess([], 0, "", "")) as merge:
+        action, base, _ = remote.process_merge_pending_request(path, metadata, req, [])
+    assert action == "merged" and base["requiredSha"] == "merge-sha"
+    assert merge.call_args.args[0][-2:] == ["--match-head-commit", "abc123"]
+    assert metadata["handoffEvidence"] == "Local validation failed; not a passing certificate."
 
 
 def test_duplicate_operation_lock_refuses_without_mutation(tmp_path):

@@ -29,7 +29,7 @@ def setup(tmp_path):
     task.mkdir(parents=True)
     (workspace / "AGENTS.md").write_text("# rules\n")
     (workspace / "README.md").write_text("# workspace\n")
-    (task / "checklist.md").write_text("# Task T0999 — Fixture\n## Status: 🟡 In progress\n## Goal\nTest.\n")
+    (task / "checklist.md").write_text("# Task T0999 — Fixture\n## Status: 🟡 In progress\n**Epic:** E9999-fixture\n## Goal\nTest.\n")
     (task / "kanban.json").write_text('{"untouched": "GUI/owner/cost/gates"}\n')
     scratch = workspace / "tmp/E9999/T0999"
     scratch.mkdir(parents=True)
@@ -369,7 +369,8 @@ def test_multiple_sources_require_independent_coverage_and_binding(setup):
 
 def test_legacy_verifier_ignores_draft_presence_and_damage(tmp_path):
     legacy = runpy.run_path(str(Path(__file__).with_name("test_rh_kanban_terminal_state.py")))
-    task = legacy["make_task"](tmp_path / "epics/E9999-fixture")
+    from test_rh_task_finalize import make_workspace
+    task = make_workspace(tmp_path)
     mod = legacy["mod"]
     before = mod.verify(task / "kanban.json", task / "checklist.md", [])
     for value in ['{"schemaVersion":1,"mode":"draft"}', '{"schemaVersion":999}', '{bad']:

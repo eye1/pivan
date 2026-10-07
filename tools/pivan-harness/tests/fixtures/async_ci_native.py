@@ -7,15 +7,16 @@ import sys
 
 HARNESS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(HARNESS / "runtime/agent"))
+sys.path.insert(0, str(HARNESS / "tests"))
 sys.path.insert(0, str(HARNESS / "tests/agent"))
-from test_async_remote_ci_lifecycle import fixture  # noqa: E402
+from fixtures.async_ci_workspace import fixture  # noqa: E402
 
 
 def setup(root, *, matrix=False):
     if (root / "pr.json").exists():
         return
     matrix = matrix or (root / "provider-matrix").exists()
-    task, metadata, pr, _ = fixture(root, failed_scheduler=True)
+    task, metadata, pr = fixture(root, failed_scheduler=True)
     if matrix:
         from incremental_ci_jobs import CHECKS, RUST, CONDITIONAL, job
         from test_rh_kanban_remote_ci import mod
@@ -114,7 +115,7 @@ def main():
         process = subprocess.run([sys.executable, str(Path(__file__)), "--cli", "app"],
             input=request, cwd=root, env=environment(root), capture_output=True, text=True, timeout=30)
     elif mode in {"finalize", "verify", "verify-no-provider", "register-base"}:
-        root = Path(args[0])
+        root = Path(args[0]).resolve(strict=True)
         task = root / "epics/E9999-fixture/T0999-fixture"
         if mode == "register-base":
             command = [sys.executable, str(Path(__file__)), "--cli", "kanban-remote-ci", "register-pr-json",

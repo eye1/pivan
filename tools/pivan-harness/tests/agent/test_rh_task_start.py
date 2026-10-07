@@ -79,7 +79,6 @@ def test_approval_snapshot_and_cycle_rejection(fixture):
 def test_automatic_completion_only_after_entire_finalizer_tail(fixture, monkeypatch, stage):
     _, a, _, channel, binding = fixture
     monkeypatch.setattr(finalizer, "register_base_remote_ci", lambda *args: True)
-    monkeypatch.setattr(finalizer, "run_terminal_verifier", lambda *args: "close-eligible")
     monkeypatch.setattr(finalizer, "verify_lock_owner", lambda *args: True)
     monkeypatch.setattr(finalizer, "verify_checklist", lambda *args: stage != "verify")
     monkeypatch.setattr(finalizer, "unblock_dependents", lambda *args: stage != "dependents")

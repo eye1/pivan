@@ -84,16 +84,14 @@ def test_narrative_invariance_across_consumers(operational, narrative):
     assert verify(task, pr).outcome == "close-eligible"
     assert readiness.assess(task).sufficient
     remote.validate_delegation_evidence(task / "kanban.json", raw, {"requiredChecks": []}, {**pr, "state": "OPEN", "mergeCommit": None})
-    result = finalizer.FinalizeResult("failed")
-    pr_path = workspace / "pr.json"
-    pr_path.write_text(json.dumps(pr))
-    assert finalizer.run_terminal_verifier(finalizer.resolve_context(task), pr_path, result) == "close-eligible"
-    assert not result.hosted_ci_override_used
+    # Finalization's public behavior is exercised below; optional assessment has
+    # no finalizer admission edge or authority-bearing certificate.
+    assert not hasattr(finalizer, "run_terminal_verifier")
     assert snapshot(task) == before
 
 
 @pytest.mark.parametrize("kind", sorted(gates.KINDS))
-def test_explicit_adverse_facts_block_all_consumers(operational, kind):
+def test_explicit_adverse_facts_remain_unresolved_without_lifecycle_veto(operational, kind):
     _, task, _, _, _, _ = operational
     raw, pr = with_pr(operational)
     select(operational)
@@ -102,15 +100,13 @@ def test_explicit_adverse_facts_block_all_consumers(operational, kind):
     before = (task / evidence.FILENAME).read_bytes()
     record(operational, expected=evidence.digest(before))
     assert not readiness.assess(task).sufficient
-    assert verify(task, pr).outcome != "close-eligible"
-    with pytest.raises(RuntimeError, match="structured declarations/gates unresolved"):
-        remote.validate_delegation_evidence(task / "kanban.json", raw, {"requiredChecks": []}, pr)
-    result = finalizer.FinalizeResult("failed")
-    assert finalizer.run_terminal_verifier(finalizer.resolve_context(task), None, result) != "close-eligible"
+    assert verify(task, pr).outcome == "close-eligible"
+    remote.validate_delegation_evidence(task / "kanban.json", raw, {"requiredChecks": []}, pr)
+    assert not readiness.assess(task).sufficient  # Still adverse, not rewritten green.
 
 
 @pytest.mark.parametrize("fault", ["missing", "malformed", "version", "task", "head", "observation", "selector", "custom", "source-missing"])
-def test_selected_invalid_never_falls_back_and_assessment_preserves_bytes(operational, fault):
+def test_damaged_optional_input_is_not_lifecycle_admission_and_preserves_bytes(operational, fault):
     _, task, _, source, _, _ = operational
     close_ready(task)
     select(operational)
@@ -127,7 +123,7 @@ def test_selected_invalid_never_falls_back_and_assessment_preserves_bytes(operat
         elif fault == "observation": data["observations"]["validation"]["sha256"] = "a" * 64
         (task / evidence.FILENAME).write_text(json.dumps(data))
     before = snapshot(task)
-    assert verify(task).outcome == "failed"
+    assert verify(task).outcome == "close-eligible"
     assert snapshot(task) == before
 
 
@@ -154,7 +150,7 @@ def test_independent_gates_and_provider_binding(operational, fault, monkeypatch)
     select(operational)
     if fault in {"stop", "pause"}: raw["scheduler"][fault + "Requested"] = True
     elif fault == "hitl": raw["hitlGates"]["reviewPr"] = True
-    elif fault == "guardrail": raw["guardrails"] = [{"label": "local", "status": "failed", "evidence": "actual failure"}]
+    elif fault == "guardrail": raw["guardrails"] = [{"label": "local", "checked": False, "status": "failed", "group": None, "evidence": "actual failure", "reason": None, "command": None}]
     elif fault == "open": pr.update(state="OPEN", mergeCommit=None)
     elif fault == "draft": pr["isDraft"] = True
     elif fault == "review": pr["reviewDecision"] = "REVIEW_REQUIRED"
@@ -163,9 +159,11 @@ def test_independent_gates_and_provider_binding(operational, fault, monkeypatch)
     if fault == "missing-provider":
         def unavailable(_):
             raise RuntimeError("fixture provider unavailable")
-        monkeypatch.setattr(policy, "current_pr_metadata", unavailable)
+        monkeypatch.setattr(policy, "load_pr_metadata", unavailable)
     (task / "kanban.json").write_text(json.dumps(raw))
-    assert verify(task, None if fault == "missing-provider" else pr).outcome != "close-eligible"
+    before = snapshot(task)
+    assert verify(task, None if fault == "missing-provider" else pr).outcome == "close-eligible"
+    assert snapshot(task) == before
 
 
 @pytest.mark.parametrize("fault", [None, "wrong-head", "unavailable", "draft-evidence", "unattributed"])
@@ -188,10 +186,10 @@ def test_structured_no_caller_provider_keeps_binding_and_supersession(operationa
     def provider(_):
         if fault == "unavailable": raise RuntimeError("fixture provider unavailable")
         return policy.parse_pr_item(pr)
-    monkeypatch.setattr(policy, "current_pr_metadata", provider)
+    monkeypatch.setattr(policy, "load_pr_metadata", provider)
     before = snapshot(task)
     result = verify(task)
-    assert result.outcome == ("close-eligible" if fault is None else "failed"), result.findings
+    assert result.outcome == "close-eligible", result.findings
     assert snapshot(task) == before
 
 
@@ -210,20 +208,21 @@ def test_registered_red_and_ci_only_reconciliation_preserve_exact_owner(operatio
         adverse(operational, "protected-action-incident" if fault == "incident" else "question")
         operational[-1]["revision"] = 2
         record(operational, expected=evidence.digest((task / evidence.FILENAME).read_bytes()))
-    elif fault == "guardrail": raw["guardrails"] = [{"label": "local", "status": "failed", "evidence": "actual failure"}]
+    elif fault == "guardrail": raw["guardrails"] = [{"label": "local", "checked": False, "status": "failed", "group": None, "evidence": "actual failure", "reason": None, "command": None}]
     elif fault == "stop": raw["scheduler"]["stopRequested"] = True
     elif fault == "other-scheduler": raw["substate"] = "Validation failed"
     (task / "kanban.json").write_text(json.dumps(raw))
     before = snapshot(task)
     result = verify(task, pr)
-    assert result.outcome == ("close-eligible" if fault is None else "failed"), result.findings
-    assert result.ci_only_reconciliation is (fault is None)
+    assert result.outcome == "safe-to-continue", result.findings
+    assert not hasattr(result, "ci_only_reconciliation")
     assert snapshot(task) == before
     if fault is None:
         finalizer.set_kanban_done(task / "kanban.json")
         after = json.loads((task / "kanban.json").read_text())
         assert after["remoteCi"] == raw["remoteCi"]
-        assert after["historicalExecutionEvidence"]
+        assert after["scheduler"] == raw["scheduler"]
+        assert after["historicalExecutionEvidence"] == raw["historicalExecutionEvidence"]
 
 
 @pytest.mark.parametrize("authorized", [False, True])
@@ -264,7 +263,8 @@ def test_scoped_omission_is_skipped_not_pass_and_cannot_clear_fact(operational):
     adverse(operational, "smoke")
     operational[-1]["revision"] = 2
     record(operational, expected=evidence.digest((task / evidence.FILENAME).read_bytes()))
-    assert verify(task).outcome == "failed"
+    assert verify(task).outcome == "close-eligible"
+    assert not readiness.assess(task).sufficient
 
 
 @pytest.mark.parametrize("damage", [None, "capture", "inspection", "foreign-task"])
@@ -288,7 +288,8 @@ def test_structured_visual_receipts_and_expiration(operational, damage):
         receipt = saved["receipts"][1]["localSmoke"]
         receipt["task" if damage == "foreign-task" else damage] = "epics/E9999-fixture/T0998-foreign" if damage == "foreign-task" else "failed"
         (task / evidence.FILENAME).write_text(json.dumps(saved))
-        assert verify(task).outcome == "failed"
+        assert verify(task).outcome == "close-eligible"
+        assert not readiness.assess(task).sufficient
 
 
 def test_compatible_disposable_app_fixture_has_no_retired_prompt_dependency(tmp_path, monkeypatch):
@@ -342,6 +343,8 @@ def test_real_cli_strict_soft_assessment_and_refusal_preservation(operational):
     before = snapshot(workspace)
     strict = cli("kanban-terminal-state", str(task))
     soft = cli("kanban-terminal-state", "--soft-exit", str(task))
-    assert strict.returncode != 0 and soft.returncode == 0
-    assert "RESULT: failed" in strict.stdout and "RESULT: failed" in soft.stdout
+    assert strict.returncode == 0 and soft.returncode == 0
+    assert "RESULT: close-eligible" in strict.stdout and "RESULT: close-eligible" in soft.stdout
+    invalid = cli("terminal-evidence", "validate", str(task), "--source", "repo=" + str(source))
+    assert invalid.returncode != 0  # Only the optional report's own validation refuses.
     assert snapshot(workspace) == before

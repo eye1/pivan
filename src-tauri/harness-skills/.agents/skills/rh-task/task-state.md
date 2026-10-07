@@ -75,29 +75,23 @@ After **every** checklist edit:
 pivan-harness checklist verify <path>
 ```
 
-This read-only schema check validates supported status, metadata and phase shape. Independent close readiness still rejects unfinished phase work; legacy summaries impose no requirements.
+This read-only schema check validates supported status, metadata and phase shape, not engineering completeness. Unchecked work remains truthful and requires a disposition when intentionally accepting completion; it is not a runtime completion veto. Legacy summaries impose no requirements.
 
 For requested executable-chain creation/link changes, first read the active epic catalog's Pivan source `docs/task-successors.md` → **Guided creation recipe**. Validate complete schemas, canonical predecessor agreement and exact order/count against read-only root discovery; blockers/prose are insufficient. Report declaration, validation, approval and startup separately; validation must not obtain authority. Missing docs/capability is a limitation, not completion evidence.
 
-## 3. Terminal Kanban verifier when entering a gated/terminal state
+## 3. Independent lifecycle, worker and delivery facts
 
-Before a dispatcher-managed task becomes `succeeded`, `needs-operator`, `failed`, `blocked`, `Done evidence pending`, `PR open`, `CI failed`, `Validation failed` or `close-eligible`, run:
+Record actual worker/test/provider outcomes separately from the operator/session's completion judgment. Do not infer failure, approval or merge from handoff prose, percentages or a report selector. Preserve open PRs, red CI/history, monitoring and pending next actions with an explicit disposition; completion must not silently discard them or rewrite a worker to `succeeded`.
+
+For optional read-only structural diagnostics:
 
 ```bash
 pivan-harness kanban-terminal-state --soft-exit <task-path> [--pr-json <workspace>/tmp/<epic-id>/<task-id>/pr-<number>.json]
 ```
 
-Use current PR JSON whenever available; it is scratch, never a root task artifact. Merged metadata overrides stale scheduler wording such as `PR open`: rerun verification, do not manually “repair” that wording. The `done` transition records `Done evidence pending`; finalization normalizes `Complete`.
+This is not mandatory state-transition admission. With the attributed-completion capability, legacy `RESULT: close-eligible` means supported lifecycle/handoff shape, never approval or sufficient engineering evidence. `safe-to-continue` is not a worker-start grant; structural `failed` describes an unsupported/unreadable input, not failed tests. Supplied PR JSON is optional scratch observation. Optional evidence/readiness tools validate their own reports only; missing, damaged, stale or adverse reports do not block ordinary lifecycle operations.
 
-| Printed RESULT                        | Action                                                                                          |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `close-eligible`                      | Follow close ceremony only if no task/epic/deploy/protection/guardrail/scope/human gate remains |
-| `needs-operator`, `failed`, `blocked` | Reflect the exact gate/evidence in `kanban.json`                                                |
-| `safe-to-continue`                    | Continue unfinished work                                                                        |
-
-A merged PR with sufficient local validation/smoke/release-note evidence independent of hosted results and registered task-linked hosted checks must not need an operator solely for registered runner-owned pending/failed hosted CI or its retained history. If the justified validation plan relies on hosted coverage instead of required local checks, that coverage must actually pass; pending/skipped/unavailable is not green. Use existing runner-owned pending/blocker routing, not polling or bypass. Failed required checks before merge, explicit hosted/replacement-coverage failures, independent failed guardrails, unregistered pending/failed evidence, hosted/HITL gates, protection refusals and open PRs remain gates.
-
-**Registered asynchronous failure ownership:** the verifier validates canonical task/repo/workflow/head/check enrollment or attributed observer history per failed contract. Default local-sufficient merged tasks may close with red hosted facts retained and enrolled for monitoring; an authorized finalizer alone reconciles an eligible CI-only failed scheduler and retains its old outcome. Ordered successful observer receipts relate actual provider-verified coverage to old failures; pending/unavailable/cancelled replacements are not green. No notification grants repair, reopen or resume consent. Explicit hosted/remote-replacement gates still require actual applicable success. The existing narrowly recorded operator-approved hosted override remains available, never a waiver of failed local validation/smoke, open PRs, admin/protection bypasses, protected direct pushes, deploy/release gates or non-hosted guardrails.
+Engineering judgment still requires appropriate validation, useful diagnosis and truthful limitations. Pending/cancelled/unavailable hosted coverage is not green; real protection/check/review/credential restrictions still constrain delivery. Existing background merge/start controls, native settlement, Stop/Pause and resource ownership remain independent. A notification or Done status never grants repair, successor launch, merge or deletion. Follow `task-lifecycle.md` for explicit attributed close and partial-effect handling; report an older installed participant's limitations without evasion.
 
 ## 4. Sync generated progress
 
@@ -107,7 +101,7 @@ After checklist verification, run exactly one sync; never manually edit generate
 pivan-harness sync-progress <epic-slug> <task-id>
 ```
 
-Report the derived percentage from checklist verification: completed eligible phase leaves / total, nearest integer (ties up), empty 0%; Done 100%, Cancelled 0%. `[-]` cancels only that item, not its children; cancelled leaves, grouping parents, non-Phases sections and fenced examples do not count. Never maintain Progress metadata/bars or milestone weights. 100% does not authorize Done; preserve readiness/evidence/human gates. Sync writes generated summaries only. Before removing legacy metadata from a live workspace, obtain installation approval and prove compatible installed readers/writers.
+Report the derived percentage from checklist verification: completed eligible phase leaves / total, nearest integer (ties up), empty 0%; Done 100%, Cancelled 0%. `[-]` cancels only that item, not its children; cancelled leaves, grouping parents, non-Phases sections and fenced examples do not count. Never maintain Progress metadata/bars or milestone weights. 100% does not authorize Done; preserve explicit lifecycle judgment and independent action/human controls. Sync writes generated summaries only. Before removing legacy metadata from a live workspace, obtain installation approval and prove compatible installed readers/writers.
 
 ## 5. Close-only artifact promotion
 

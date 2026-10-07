@@ -521,7 +521,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("overrides safe auto-merge for this run");
     expect(prompt).toContain("Deploy/release gate: terminalize as needs-operator");
     expect(prompt).toContain("before a deployment-triggering merge or any deploy/release action");
-    expect(prompt).toContain("do not mark the task Done or weaken false-Done prevention");
+    expect(prompt).toContain("A separately accepted lifecycle completion never satisfies them");
   });
 
   it("normalizes old two-field HITL metadata to deploy/release false", () => {
@@ -602,11 +602,11 @@ describe("kanbanScheduler", () => {
     expect(kanban.pushback?.failedCheck).toBe("Dispatcher workflow outcome");
     expect(kanban.pushback?.observed).toBe("Worker requested merge approval.");
     expect(kanban.currentLane).toBe("Review/PR");
-    expect(kanban.substate).toBe("Merge approval required");
+    expect(kanban.substate).toBe("Needs operator");
     expect(kanban.pushback?.returnCriteria).toContain("Operator resolves the blocker");
   });
 
-  it("prevents false Done terminalization while a PR is open or unmerged", () => {
+  it("preserves worker success and open-PR observations without granting completion", () => {
     const built = buildKanbanSchedulerFiles({
       task: task(),
       existingKanbanContent: JSON.stringify(metadata()),
@@ -626,11 +626,11 @@ describe("kanbanScheduler", () => {
     });
 
     const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
-    expect(kanban.scheduler?.runState).toBe("needs-operator");
+    expect(kanban.scheduler?.runState).toBe("succeeded");
     expect(kanban.currentLane).toBe("Review/PR");
-    expect(kanban.substate).toBe("PR open");
+    expect(kanban.substate).toBe("Done evidence pending");
     expect(kanban.scheduler?.lastOutcome).toBe(
-      "Open/unmerged PR prevents Done: Implementation validated, but PR #20 remains open and unmerged.",
+      "Implementation validated, but PR #20 remains open and unmerged.",
     );
   });
 
@@ -661,7 +661,7 @@ describe("kanbanScheduler", () => {
     expect(kanban.substate).toBe("Done evidence pending");
   });
 
-  it("requires succeeded terminal handoff evidence to include a PR URL or explicit no-PR rationale", () => {
+  it("records worker outcomes without a mandatory PR sentence", () => {
     expect(() =>
       buildKanbanSchedulerFiles({
         task: task(),
@@ -680,7 +680,7 @@ describe("kanbanScheduler", () => {
           traceSummary: "Worker completed task.",
         },
       }),
-    ).toThrow(/GitHub PR URL or `PR: N\/A/);
+    ).not.toThrow();
 
     const noPr = buildKanbanSchedulerFiles({
       task: task(),
@@ -706,7 +706,7 @@ describe("kanbanScheduler", () => {
     );
   });
 
-  it("uses explicit structured handoff admission without prose requirements or interpretation", () => {
+  it("ignores optional selectors without prose requirements or interpretation", () => {
     const selectedTask = task();
     const terminalReadinessContent = JSON.stringify({
       protocol: "pivan-terminal-readiness",
@@ -744,18 +744,15 @@ describe("kanbanScheduler", () => {
       expect(saved.currentLane).toBe("Review/PR");
       expect(saved.substate).toBe("Done evidence pending");
       expect(saved.handoffEvidence).toBe(narrative);
-      expect(() => buildKanbanSchedulerFiles({ ...input, terminalReadinessContent: "{}" })).toThrow(
-        /selector/,
-      );
-      const foreign = JSON.parse(terminalReadinessContent) as Record<string, unknown>;
-      foreign.task = "epics/E9999/T0999";
-      expect(() =>
-        buildKanbanSchedulerFiles({ ...input, terminalReadinessContent: JSON.stringify(foreign) }),
-      ).toThrow(/foreign/);
+      for (const selector of [undefined, null, "{}", "broken", '{"task":"foreign"}']) {
+        expect(
+          buildKanbanSchedulerFiles({ ...input, terminalReadinessContent: selector }).kanbanContent,
+        ).toBe(buildKanbanSchedulerFiles(input).kanbanContent);
+      }
     }
   });
 
-  it("rejects finalizer-owned Done/Complete state for scheduler pre-final handoff", () => {
+  it("accepts supported lifecycle state independently of worker success", () => {
     expect(() =>
       assertKanbanFinalizationState(
         JSON.stringify(
@@ -766,10 +763,11 @@ describe("kanbanScheduler", () => {
           }),
         ),
       ),
-    ).toThrow(/Current lane: Review\/PR/);
+    ).not.toThrow();
+    expect(() => assertKanbanFinalizationState("broken")).toThrow();
   });
 
-  it("keeps explicit human merge approval as an operator gate", () => {
+  it("preserves pending human review without fabricating a worker outcome", () => {
     const built = buildKanbanSchedulerFiles({
       task: task(),
       existingKanbanContent: JSON.stringify(metadata()),
@@ -790,14 +788,14 @@ describe("kanbanScheduler", () => {
     });
 
     const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
-    expect(kanban.scheduler?.runState).toBe("needs-operator");
-    expect(kanban.substate).toBe("Merge approval required");
+    expect(kanban.scheduler?.runState).toBe("succeeded");
+    expect(kanban.substate).toBe("Done evidence pending");
     expect(kanban.scheduler?.lastOutcome).toBe(
-      "Merge approval required before Done: Validation passed, but explicit approval required before merge by task files.",
+      "Validation passed, but explicit approval required before merge by task files.",
     );
   });
 
-  it("keeps CI and validation failures out of Coding with specific terminal substates", () => {
+  it("records an explicit failed worker without classifying its prose as CI or validation", () => {
     const ciFailed = buildKanbanSchedulerFiles({
       task: task(),
       existingKanbanContent: JSON.stringify(metadata()),
@@ -836,11 +834,11 @@ describe("kanbanScheduler", () => {
 
     expect(JSON.parse(ciFailed.kanbanContent)).toMatchObject({
       currentLane: "Review/PR",
-      substate: "CI failed",
+      substate: "Run failed",
     });
     expect(JSON.parse(validationFailed.kanbanContent)).toMatchObject({
       currentLane: "Review/PR",
-      substate: "Validation failed",
+      substate: "Run failed",
     });
   });
 

@@ -68,13 +68,14 @@ def verify_run(context, task, *, completed=False):
         metadata = path.lstat()
         if not stat.S_ISDIR(metadata.st_mode) or path.resolve(strict=True) != path or f"{metadata.st_dev}:{metadata.st_ino}" != context[identity_key]:
             raise ValueError("task directory replaced since authorization")
-    scheduler = read_record(task / "kanban.json").get("scheduler", {})
+    metadata = read_record(task / "kanban.json")
+    scheduler = metadata.get("scheduler", {})
     if scheduler.get("runId") != context["runId"] or scheduler.get("piSessionPath") != context["sessionPath"]:
         raise ValueError("predecessor run/session changed")
     if scheduler.get("pauseRequested") or scheduler.get("stopRequested"):
         raise ValueError("predecessor continuation was paused or stopped")
     if completed:
-        if scheduler.get("runState") != "succeeded" or (task / ".lock").exists():
+        if metadata.get("currentLane") != "Done" or metadata.get("substate") != "Complete" or (task / ".lock").exists():
             raise ValueError("predecessor finalization/ownership release is incomplete")
     elif scheduler.get("runState") not in {"running", "succeeded"}:
         raise ValueError("predecessor is not an active successful run")

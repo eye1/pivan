@@ -1,13 +1,13 @@
-"""Local evidence acceptance is intentional, task-confined and survives expiration."""
+"""Optional local-report validation survives expiration without lifecycle authority."""
 import json
-from pathlib import Path
-import runpy
 
 import pytest
 
-existing = runpy.run_path(str(Path(__file__).with_name("test_rh_kanban_terminal_state.py")))
-mod = existing["mod"]
-make_task = existing["make_task"]
+from test_rh_task_finalize import make_workspace
+from test_rh_kanban_terminal_state import mod
+from terminal_gate_facts import owner
+
+reports = owner("local_smoke_evidence")
 
 
 def record():
@@ -18,19 +18,10 @@ def record():
             "inspectedAt": "2026-10-06T08:00:00Z", "temporary": True}
 
 
-def verify(tmp_path, proof, extra=""):
-    task = make_task(tmp_path / "epics/E9999-fixture", lane="Review/PR", substate="Done evidence pending",
-                     run_state="succeeded", evidence="Local validation passed. Final dev-app smoke passed. Release notes: not required — test-only fixture.",
-                     last_outcome="Local validation and final smoke passed.", next_action="Finalize task.")
-    body = "Images are local-only, temporary and not remotely viewable.\nLocal smoke evidence: " + json.dumps(proof) + "\n" + extra
-    pr = mod.PrState(number="12", state="CLOSED", merged=True, body=body)
-    return mod.verify(task / "kanban.json", task / "checklist.md", [pr])
-
-
-def test_accepts_inspected_local_evidence_after_expiration(tmp_path):
-    result = verify(tmp_path, record())
-    assert result.outcome == "close-eligible", result.findings
-    assert not (tmp_path / "tmp/E9999/T0999/screenshots/proof.png").exists()
+def test_accepts_inspected_local_report_after_expiration(tmp_path):
+    proof = record()
+    assert reports.accepted("Local smoke evidence: " + json.dumps(proof), proof["task"])
+    assert not (tmp_path / proof["screenshot"]).exists()
 
 
 @pytest.mark.parametrize("field,value", [
@@ -43,19 +34,28 @@ def test_accepts_inspected_local_evidence_after_expiration(tmp_path):
     ("bytes", 0), ("bytes", True), ("bytes", 17 * 1024 * 1024),
     ("inspectedAt", "invalid"), ("temporary", False),
 ])
-def test_rejects_incomplete_foreign_or_unsuccessful_records(tmp_path, field, value):
+def test_report_rejection_cannot_veto_lifecycle_inspection(tmp_path, field, value):
+    task = make_workspace(tmp_path)
     proof = record()
     proof[field] = value
-    result = verify(tmp_path, proof)
-    assert result.outcome == "failed", result.findings
-    assert any("local smoke evidence" in item.message for item in result.findings)
+    body = "Local smoke evidence: " + json.dumps(proof)
+    assert not reports.accepted(body, record()["task"])
+    before = {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
+    result = mod.verify(task / "kanban.json", task / "checklist.md", [mod.PrState(number="12", body=body)])
+    assert result.outcome == "close-eligible"
+    assert {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()} == before
 
 
-def test_successful_record_does_not_mask_failed_smoke(tmp_path):
-    result = verify(tmp_path, record(), "Final dev-app smoke failed; deletion still shows stale bytes.")
-    assert result.outcome == "failed", result.findings
+def test_report_and_failed_smoke_remain_original_observations(tmp_path):
+    task = make_workspace(tmp_path)
+    body = "Local smoke evidence: " + json.dumps(record()) + "\nFinal dev-app smoke failed."
+    pr = mod.PrState(number="12", body=body, checks_failed=["smoke"])
+    result = mod.verify(task / "kanban.json", task / "checklist.md", [pr])
+    assert result.outcome == "close-eligible"
+    assert pr.body == body and pr.checks_failed == ["smoke"]
+    assert any("smoke" in item.message for item in result.findings)
 
 
-def test_malformed_record_is_not_accepted():
-    assert not mod.local_smoke.accepted("Local smoke evidence: {bad}", record()["task"])
-    assert not mod.local_smoke.accepted("local-only screenshot inspected", record()["task"])
+def test_malformed_report_is_not_accepted():
+    assert not reports.accepted("Local smoke evidence: {bad}", record()["task"])
+    assert not reports.accepted("local-only screenshot inspected", record()["task"])

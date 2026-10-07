@@ -26,7 +26,7 @@ export const DEFAULT_HITL_GATES: KanbanStartHitlGates = {
   deployRelease: false,
 };
 
-export type KanbanSchedulerUpdateRequest = {
+type KanbanSchedulerUpdateRequest = {
   runState: KanbanSchedulerRunState;
   runId: string;
   attempt: number;
@@ -60,7 +60,7 @@ export type BuildKanbanSchedulerFilesInput = {
   task: TaskSummary;
   existingKanbanContent: string | null;
   existingTraceContent: string;
-  /** Exact persisted opt-in selector; not an assessment or close authority. */
+  /** Retained compatibility input; ignored for lifecycle/worker admission. */
   terminalReadinessContent?: string | null;
   request: KanbanSchedulerUpdateRequest;
   timestamp: string;

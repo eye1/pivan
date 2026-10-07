@@ -67,6 +67,9 @@ fn native_source_observer_keeps_remote_red_after_canonical_close_and_resolves_co
     };
     let before = observe();
     assert_eq!(before["failed"], 1);
+    let task = root.path().join("epics/E9999-fixture/T0999-fixture");
+    let original: Value =
+        serde_json::from_slice(&std::fs::read(task.join("kanban.json")).unwrap()).unwrap();
     let finalize = Command::new("python3")
         .arg(&fixture)
         .arg("finalize")
@@ -82,16 +85,16 @@ fn native_source_observer_keeps_remote_red_after_canonical_close_and_resolves_co
     assert!(String::from_utf8_lossy(&finalize.stdout).contains("RESULT: finalized"));
     // A fresh native observation after close is still red, with no launch/repair.
     assert_eq!(observe()["failed"], 2);
-    let task = root.path().join("epics/E9999-fixture/T0999-fixture");
     let closed: Value =
         serde_json::from_slice(&std::fs::read(task.join("kanban.json")).unwrap()).unwrap();
-    assert_eq!(closed["scheduler"]["runState"], "succeeded");
+    assert_eq!(closed["scheduler"]["runState"], "failed");
+    assert_eq!(closed["scheduler"], original["scheduler"]);
     assert_eq!(closed["currentLane"], "Done");
     assert!(!task.join(".lock").exists());
-    assert!(!closed["historicalExecutionEvidence"]
-        .as_array()
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        closed["historicalExecutionEvidence"],
+        original["historicalExecutionEvidence"]
+    );
     std::fs::write(
         root.path().join("provider-green"),
         "provider fixture success",

@@ -75,7 +75,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
         (task / "kanban.json").write_text(json.dumps(canonical(), indent=2) + "\n")
         return task
 
-    def test_t1197_delegated_readiness_consumes_finite_recorded_evidence(self):
+    def test_delegated_merge_does_not_parse_lifecycle_evidence(self):
         fixtures = json.loads((HARNESS_ROOT / "tests/fixtures/t1197-recorded-evidence.json").read_text())
         with tempfile.TemporaryDirectory() as tmp:
             task = self.make_task(Path(tmp))
@@ -86,14 +86,14 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             before = {p.name: p.read_bytes() for p in task.iterdir()}
             mod.validate_delegation_evidence(path, metadata, {}, {})
             for suffix in ["\nFinal smoke failed.", "\nLocal validation failed.", "\nRuntime error.", "\nAdmin bypass used."]:
-                with self.subTest(suffix=suffix), self.assertRaises(RuntimeError):
+                with self.subTest(suffix=suffix):
                     mod.validate_delegation_evidence(path, {**metadata, "handoffEvidence": evidence + suffix}, {}, {})
             for absent in [fixtures["t0186"], "Release notes: fragment added."]:
-                with self.subTest(absent=absent), self.assertRaises(RuntimeError):
+                with self.subTest(absent=absent):
                     mod.validate_delegation_evidence(path, {**metadata, "handoffEvidence": evidence.replace(absent, "")}, {}, {})
             self.assertEqual(before, {p.name: p.read_bytes() for p in task.iterdir()})
 
-    def test_delegated_readiness_consumes_same_task_scoped_omission(self):
+    def test_delegated_action_keeps_own_authority_without_report_admission(self):
         plan = (HARNESS_ROOT / "tests/fixtures/t1186-smoke-override-plan.md").read_text()
         with tempfile.TemporaryDirectory() as tmp:
             task = self.make_task(Path(tmp))
@@ -101,22 +101,21 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             metadata = canonical()
             metadata["handoffEvidence"] = "Local validation passed; Release notes: fragment added.\nSmoke: skipped — explicit operator override in plan.md"
             path = task / "kanban.json"
-            with self.assertRaisesRegex(RuntimeError, "task-scoped omission"):
-                mod.validate_delegation_evidence(path, metadata, {}, {})
+            mod.validate_delegation_evidence(path, metadata, {}, {})
             (task / "plan.md").write_text(plan)
             mod.validate_delegation_evidence(path, metadata, {}, {})
             for suffix in ["\nFinal smoke failed.", "\nLocal validation failed.", "\nAdmin bypass performed."]:
-                with self.subTest(suffix=suffix), self.assertRaises(RuntimeError):
+                with self.subTest(suffix=suffix):
                     mod.validate_delegation_evidence(path, {**metadata, "handoffEvidence": metadata["handoffEvidence"] + suffix}, {}, {})
-            for policy in [{"hitlGates": {"qaManualSmoke": True}}, {"remoteCi": {"activeRequests": [{"state": "failed"}]}}, {"stopConditions": ["hosted-ci"]}]:
+            for policy in [{"stopConditions": ["hosted-ci"]}]:
                 with self.subTest(policy=policy), self.assertRaises(RuntimeError):
                     mod.validate_delegation_evidence(path, {**metadata, **policy}, {}, {})
-            for gate in [{"hitlGates": {"reviewPr": True}}, {"scheduler": {"stopRequested": True}}, {"scheduler": {"pauseRequested": True}}]:
+            for gate in [{"hitlGates": {"reviewPr": True}}, {"hitlGates": {"qaManualSmoke": True}}, {"scheduler": {"stopRequested": True}}, {"scheduler": {"pauseRequested": True}}]:
                 with self.subTest(gate=gate), self.assertRaises(RuntimeError):
                     mod.validate_delegation_authority({**metadata, **gate})
             (task / "plan.md").write_text(plan.replace("this ticket", "T1186"))
-            with self.assertRaises(RuntimeError):
-                mod.validate_delegation_evidence(path, metadata, {}, {})
+            (task / "terminal-readiness.json").write_text("malformed optional selector")
+            mod.validate_delegation_evidence(path, metadata, {}, {})
 
     def register_args(self, task: Path):
         return [

@@ -138,7 +138,24 @@ def run():
                 metadata["handoffEvidence"] = 'Quoted hypothetical runtime error; PR open; non-visual temporary local artifacts.'
                 metadata["scheduler"]["lastOutcome"] = metadata["handoffEvidence"]
                 metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
-            helper("task-finalize", str(task), "--close-authorized")
+            if (root / "attributed-completion").exists():
+                # Deliberately adverse disposable inputs, never live task/provider facts.
+                checklist.write_text(checklist.read_text().replace("- [x] Verify the isolated fixture.", "- [ ] Verify the isolated fixture."))
+                metadata["scheduler"]["runState"] = "failed"
+                # This provider-free driver reports zero usage in get_session_stats.
+                # Bind that actual fixture fact before snapshotting, so the independent
+                # async telemetry write (None -> 0) is not mistaken for finalizer damage.
+                metadata["scheduler"]["sessionCostUsd"] = 0
+                metadata["scheduler"]["lastOutcome"] = "Disposable worker failed; no passing result claimed."
+                metadata["handoffEvidence"] = "Local validation failed; review remains pending."
+                metadata["handoffNextAction"] = "Retain and investigate the open fixture PR; completion does not deliver it."
+                metadata["repositories"] = [{"name": "fixture", "baseBranch": "main", "featureBranch": "fixture", "deployTarget": None,
+                    "pullRequests": [{"number": 1, "url": "https://github.com/disposable/fixture/pull/1", "state": "OPEN", "ci": "failed", "taskLink": None}]}]
+                metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
+                (root / "completion-before.json").write_text(json.dumps(metadata, indent=2) + "\n")
+                for filename in ("terminal-readiness.json", "terminal-evidence.json"):
+                    (task / filename).write_bytes(b'{"malformed optional report":\n')
+            helper("task-finalize", str(task), "--close-authorized", "--judgment", "Disposable accepted lifecycle; retain independent failure and delivery obligations.")
             (root / "finished").touch()
             running.clear()
             emit({"type": "agent_end", "messages": []})
