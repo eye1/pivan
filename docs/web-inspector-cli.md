@@ -19,9 +19,9 @@ The offline analyzer and portable contract tests also run on Linux.
   alone does not prove effective trust. Do not reset TCC or change entitlements.
   Apple-event Automation and screen-capture permission are not used.
 - Explicitly authorize the particular PID/run. Open **About → Diagnostics →
-  Web Inspector memory capture**, enable inspection and leave About open. The
-  native Disable control is independently checked; CLI authorization does not
-  replace this opt-in. See [lifetime and risks](web-inspector-memory-capture.md#opt-in-and-lifetime).
+  Web Inspector memory capture**, enable inspection, then **close About**. The
+  CLI reads native inspection state directly; no modal or Pivan UI-tree scan is
+  required. CLI authorization does not replace this opt-in. See [lifetime and risks](web-inspector-memory-capture.md#opt-in-and-lifetime).
 - Close your own previous Inspector sessions first. The CLI refuses an existing
   Inspector, ambiguous app/WebView/local-Mac entries, changed process births or
   changed WebContent cohorts. Never close someone else's capture to proceed.
@@ -30,8 +30,12 @@ The offline analyzer and portable contract tests also run on Linux.
   checked repeatedly, but checking and posting an OS event are not atomic.
 
 The existing loopback memory-diagnostic API must be enabled and reachable for the
-admitted PID. The tool uses only its existing read-only export command; it does
-not add a production mutation endpoint. Permission to diagnose is not permission
+admitted PID. The app must support `web-inspector-status` and the disable-only
+`web-inspector-revoke` commands as well as the memory export. Both native commands
+require the exact admitted process birth identity and execute without frontend/DOM
+mediation. There is **no enable command**, generic native invocation or UI-driving
+endpoint. Older apps fail with `native-inspection-api-unavailable`; updating only
+the CLI is insufficient, and there is no button-scraping fallback. Permission to diagnose is not permission
 to install, publish a release, reset a session or inspect unrelated browser tabs.
 
 ## Capture
@@ -52,7 +56,7 @@ python3 scripts/web_inspector_cli.py capture \
 For an isolated development instance, additionally pass `--allow-development`.
 Unbundled dev binaries have no native bundle/version metadata: admission instead
 requires the expected debug executable/birth, development mode, matching
-instance/bridge/Vite ports, origin, and exact `Pivan Dev <instance>` window. The
+instance/bridge/Vite ports, origin, and the native `main` WebView. The
 Safari app section can still be named `Pivan`; ambiguous instances are refused.
 Use the [owned disposable launcher](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures),
 not the installed app. Fixture Git/HOME/catalog/auto-sync isolation is still required.
@@ -65,9 +69,12 @@ The controller:
 2. Attaches once to the uniquely admitted target. Selects Memory and JavaScript
    Allocations, disables other instruments and auto-stop-on-load, and remembers
    the original configuration.
-3. Starts and acknowledges **enabled** recording controls. At each A/B/C checkpoint,
-   observes the configured interval, requests one snapshot, observes again, stops
-   with acknowledgment and saves a fresh native timeline through the Save panel.
+3. Starts and acknowledges **enabled, unique** recording controls, using the same
+   exact Start/Stop labels from AXTitle or AXDescription for selection and readback.
+   Conflicting labels or multiple enabled recording controls fail closed. At each
+   A/B/C checkpoint, observes the configured interval, requests one snapshot,
+   observes again, stops with acknowledgment and saves a fresh native timeline
+   through the Save panel.
 4. Resumes the **same** recording for B/C. Safari disables Export while recording,
    so these are explicit export pauses, **not continuous allocation history**.
    Native gaps must match the two planned resumes; prior graph hashes must survive.
@@ -76,11 +83,55 @@ The controller:
    an automatic stop snapshot. It does not pretend that camera request N means
    snapshot N, or claim an exact camera-to-ID mapping.
 6. Writes comparisons, stops recording, restores instrument/auto-stop choices,
-   disables inspection through the existing About control and acknowledges detach.
+   disables inspection through the native revoke-only command and acknowledges detach.
+   About may remain closed throughout. A missing/failed acknowledgment is retained
+   as incomplete cleanup, not retried as an uncertain effect.
    `--leave-enabled` explicitly skips revocation, **not** stop/restore/detach.
 
 There is no generic shell/JavaScript workload callback. These are observation-only
 checkpoints; they do not reproduce a leak or reconstruct activity before attachment.
+
+## Memory-only observation
+
+Use `capture --mode memory --observe-seconds 15` with the same explicit PID,
+bridge port, fresh output directory and authorization/opt-in gates. `heaps` is
+still the default mode; `--observe-seconds` is accepted only with `memory`.
+Observation is bounded to 1–60 seconds within the existing overall duration
+budget (default 120 seconds, including native UI/export work).
+
+Memory mode enables **only Memory**, explicitly disabling JavaScript Allocations
+and every other instrument. It starts once, observes, stops, and saves one native
+`memory/native-timeline.json`. It never invokes the camera, resumes recording,
+forces GC or requests a heap graph. Safari 26.6.2 still exports an implicit
+rendering-frame instrument and incidental network/script/frame records with only
+Memory selected. The parser counts these as `incidentalRecords` without copying
+URLs or script payloads into analysis. Raw exports must therefore remain private.
+It accepts only this observed envelope or Memory alone. The validator refuses
+heap records/snapshot fields, other instruments or record types, discontinuities,
+unordered/post-end samples, unknown/duplicate
+or missing categories and invalid byte counts. Safari may export sampling intervals
+starting before recording start: these are validated but excluded from summaries,
+with `excludedLeadingSamples` reported explicitly. At least two in-window samples are required;
+a very short recording can fail that requirement rather than fabricate evidence.
+
+`capture`/`status` mark `captureMode: memory`, `validatedMemoryTimeline`, and retain
+`validatedCheckpoints: 0` (no A/B/C heap checkpoints). On validated exports,
+`memorySummary` reports sample count/span and first/last/min/max/delta bytes for
+`javascript`, `jit`, `images`, `layers`, `page`, `other`. Missing categories are not
+zero. Full private analysis includes cohort-bound before/after footprint samples;
+readback may be cached, and sample counts must be distinguished from observations.
+Category bytes are **not heap retainers**, and need not sum to process footprint.
+
+For a local file use `analyze <absolute-file> --mode memory`; file validation alone
+cannot prove the external process cohort. Raw exports stay private even though this
+mode does not request heaps; only validated numeric summaries are model-safe.
+Cancellation uses the same bounded cleanup and does not force a final export.
+
+This aims to reduce capture overhead, not guarantee safety: attaching, recording,
+serialization and native instrumentation still consume resources and take Safari
+focus. A Memory-only test on an empty fixture does not qualify an already-high-memory
+production app. It grants no new live opt-in or restart authority. Keep all existing
+permission/version/identity/resource gates and default cleanup behavior.
 
 ## Artifacts and interpretation
 
@@ -135,8 +186,10 @@ or unsupported lengths are rejected before capture.
 
 These are admission/observation limits, **not a hard native memory or disk cap**.
 WebKit creates automatic snapshots, serialization can be expensive, and an
-in-flight operation may finish after a limit/cancellation request. Snapshot counts
-are verified from exports; the controller cannot forcibly abort WebKit safely.
+in-flight operation may finish after a limit/cancellation request. Starting JavaScript
+Allocations can already trigger native work before the first camera request: zero
+explicit snapshot attempts is not proof of zero automatic snapshots or zero overhead.
+Snapshot counts are verified from exports; the controller cannot forcibly abort WebKit safely.
 Compiler preflight has its own 60-second bound, native effects 15-second bounds,
 and cleanup a separate 30-second deadline. File-write failure must not skip cleanup.
 
@@ -183,7 +236,9 @@ coordinates this CLI only; it cannot prevent human/other-tool interference.
 Run `python3 -m unittest scripts.tests.test_web_inspector_cli`. Portable contracts
 are enrolled in hosted CI and local final validation; macOS local final validation
 also compiles native syntax. Mocks are not native GUI proof. Revalidate real
-isolated release and development A/B/C captures after changing the native route.
+isolated release and development captures after changing the native route; Memory
+mode additionally needs actual Memory-only exports and cancellation cleanup, not
+heap fixtures with snapshot records removed.
 
 T1035 exercised real CLI-driven release and development exports on the version
 pair above: selected A3/B6/C9, nine native graphs, two declared pauses, preserved
@@ -193,3 +248,28 @@ An earlier release cleanup race was retained as incomplete and independently
 rechecked without another snapshot; its fix has a regression test. Task-local
 manifests retain exact hashes, source fingerprints and process-stop evidence.
 No production leak, installed-app release or historical retainer result is claimed.
+
+T1239 additionally qualified Memory-only capture on the same Safari/macOS pair:
+actual disposable development/release exports contained 31/30 in-window Memory
+samples over approximately 15 seconds, one excluded leading sample each, no heap
+records/requests, and successful stop/restore/revocation/detach. Both builds also
+refused capture before native opt-in and completed cooperative cancellation during
+recording without forcing an export. Incidental network/script/frame records were
+present despite disabled corresponding selectable instruments and are counted,
+not disclosed in summaries. The first strict-parser refusal is retained separately
+from corrected-source captures; a prior heap-mode focus refusal likewise remains
+historical evidence. These fixtures prove capture mechanics, not the safety of
+profiling an already-high-memory production process or prevention of its growth.
+
+The subsequent modal-independent native bridge was qualified separately at
+`5c40f667f9738322f710e314903237be9eadea18` on isolated development and release
+builds. About was closed before admission and stayed closed through capture and
+cleanup. The CLI refused default-off capture; the native bridge refused
+stale-identity and unknown-field requests. Rejected mutations left enabled state
+unchanged. Memory-only exports
+contained 31/30 in-window samples, no explicit heap requests, and complete
+stop/restore/revocation/detach. Both cooperative cancellation scenarios produced
+no export and acknowledged all cleanup, followed by separate native disabled
+readback. Release smoke included a populated synthetic document. Owned fixtures
+were stopped. This qualifies the automation path, not a production memory fix or
+permission to update/restart the installed app.

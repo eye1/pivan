@@ -555,6 +555,10 @@
     }
   ],
   "nativeOpsEdges": {
+    "src/dev_bridge.rs": {
+      "memory_ops": "Fresh native app birth identity for the closed inspection status/revoke transport; no cached footprint or process discovery authorizes effects.",
+      "web_inspector_ops": "Direct main-WebView status and disable-only revocation without frontend/DOM mediation; no inspection-enable wire command."
+    },
     "src/ci_notifications.rs": {
       "pi_rpc_ops": "Reuse correlated RPC and exact-file notification startup with resource admission and without task authority.",
       "session_id_ops": "Allocate a native recipient identifier, never select UI.",
@@ -639,6 +643,16 @@
     }
   },
   "capabilityEdges": {
+    "src/dev_bridge.rs": {
+      "src/memory_ops.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Bind status/revoke-only requests to fresh native self birth identity without cached footprint or process discovery."
+      },
+      "src/web_inspector_ops.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Delegate only native main-WebView readback and explicit disable; no enable wire command, frontend event or modal dependency."
+      }
+    },
     "src/workspace_ops/log_tail.rs": {
       "crates/pivan-domain/src/workspace/log_tail.rs": {
         "owner": "domain:workspace",
