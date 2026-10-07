@@ -8,7 +8,8 @@ import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import { ActivityEntry } from "../features/session-interaction/ui/PiActivityEntry";
 import { StreamingToolCallCard } from "../features/session-interaction/ui/StreamingToolCallCard";
 import { sessionConnecting } from "../features/session-interaction/state/piRpcSlice";
-import { userOpenLogPreview } from "../features/editor/commands";
+import { openFile } from "../features/editor/commands";
+import { userOpenLogPreview } from "../features/editor/state/logPreviewThunks";
 import {
   logPreviewOpened,
   logSnapshotReceived,
@@ -100,6 +101,7 @@ beforeEach(() => {
   invoke.mockReset();
   invoke.mockImplementation(async (command: string) => {
     if (command === "pi_rpc_send_raw") return undefined;
+    if (command === "read_workspace_file") return "normal text";
     if (command !== "read_log_tail") throw new Error(`Unexpected IO: ${command}`);
     return snapshot();
   });
@@ -145,16 +147,26 @@ describe("production tool event → shared rendering → editor command", () => 
       expect(invoke).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log.txt"' }));
       await act(flush);
-      expect(invoke).toHaveBeenCalledWith("read_log_tail", {
-        request: { workspace: "/ws", path: "/ws/tmp/E0005/T1185/log.txt" },
+      expect(invoke).toHaveBeenCalledWith("read_workspace_file", {
+        path: "/ws/tmp/E0005/T1185/log.txt",
       });
       const tab = selectActiveTab(result.getState());
       expect(tab).toMatchObject({
+        kind: "project-file",
+        isReadOnly: false,
+        isDirty: false,
+        content: "normal text",
+      });
+      expect(invoke).not.toHaveBeenCalledWith("read_log_tail", expect.anything());
+      fireEvent.click(screen.getByRole("button", { name: "/tmp/independent.log" }));
+      await act(flush);
+      expect(invoke).toHaveBeenCalledWith("read_log_tail", {
+        request: { workspace: "/ws", path: "/tmp/independent.log" },
+      });
+      expect(selectActiveTab(result.getState())).toMatchObject({
         kind: "log-preview",
         autoRefresh: false,
         isReadOnly: true,
-        isDirty: false,
-        content: "",
       });
       events.handleToolResult({
         sessionId: "rpc",
@@ -177,13 +189,13 @@ describe("production tool event → shared rendering → editor command", () => 
       expect(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/log.txt"' })).toBeTruthy();
       expect(screen.getByRole("button", { name: "/tmp/independent.log" })).toBeTruthy();
       await act(async () => {
-        await result.dispatch(
-          userOpenLogPreview({ workspace: "/ws", path: "/ws/tmp/E0005/T1185/log.txt" }),
-        );
+        await result.dispatch(openFile({ path: "/ws/tmp/E0005/T1185/log.txt", source: "project" }));
       });
-      expect(result.getState().tabs.order).toHaveLength(1);
+      expect(result.getState().tabs.order).toHaveLength(2);
+      expect(selectActiveTab(result.getState())?.id).toBe(tab?.id);
       expect(invoke.mock.calls).toEqual([
-        ["read_log_tail", { request: { workspace: "/ws", path: "/ws/tmp/E0005/T1185/log.txt" } }],
+        ["read_workspace_file", { path: "/ws/tmp/E0005/T1185/log.txt" }],
+        ["read_log_tail", { request: { workspace: "/ws", path: "/tmp/independent.log" } }],
         ["pi_rpc_send_raw", { sessionId: "rpc", json: '{"type":"get_session_stats"}' }],
       ]);
     },

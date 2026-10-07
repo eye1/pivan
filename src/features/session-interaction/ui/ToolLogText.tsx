@@ -2,7 +2,7 @@ import { useContext, useSyncExternalStore } from "react";
 import { ReactReduxContext } from "react-redux";
 import type { AppDispatch, RootState } from "../../../store/store";
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
-import { userOpenLogPreview } from "../../editor/commands";
+import { openFile } from "../../editor/commands";
 import { toolLogReferences, type ToolLogReference } from "../domain/toolLogReferences";
 
 const noSubscribe = () => () => {};
@@ -60,15 +60,15 @@ function ToolLogLinks({
           type="button"
           className="tool-log-link"
           disabled={!!unavailable}
-          title={unavailable ?? `Open read-only log preview: ${target}`}
+          title={unavailable ?? `Open file: ${target}`}
           onClick={(event) => {
             event.stopPropagation();
             const state = context.store.getState() as RootState;
-            const workspace = origin?.workspaceRoot ?? state.workspace.summary?.root;
-            if (workspace)
-              void (context.store.dispatch as AppDispatch)(
-                userOpenLogPreview({ workspace, path: target }),
-              );
+            const workspace = state.workspace.summary?.root;
+            if (!workspace || (origin && origin.workspaceRoot !== workspace)) return;
+            void (context.store.dispatch as AppDispatch)(
+              openFile({ path: target, source: "project" }),
+            );
           }}
         >
           {label}

@@ -99,10 +99,19 @@ or native atomicity claim follows from this extraction.
 ## Read-only tool log previews (T1185)
 
 Tool-input/output path buttons in Cockpit Session and Debug (formerly AI Trace)
-use `userOpenLogPreview` in the public editor commands. Recognition preserves the
-original text and performs no IO; only explicit activation opens/reuses a transient
-tab keyed by owner workspace and admitted canonical path. The tab has no Monaco
-buffer, autosave, ordinary-file refresh, Sources watcher, or system-open fallback.
+use public `openFile` project opening, shared with the workspace and Sources trees
+(T1240). Project paths whose final extension is `.log` (case-insensitive) delegate
+to the existing `userOpenLogPreview`; other recognized files retain normal text,
+Markdown, image, catalog-checkout and system-app routing, including ordinary-reader
+rejections. Recognition preserves the original text and performs no IO, and tool
+activation requires the originating workspace to remain selected. Explicit
+system-open and non-project artifact/cockpit commands keep their existing behavior.
+
+Only explicit activation opens/reuses a transient log tab keyed by owner workspace
+and admitted canonical path. The tab has no Monaco buffer, autosave, ordinary-file
+refresh, Sources watcher, or system-open fallback. Revisit from either tree or tool
+links reuses the preview and its setting/view; existing dirty document tabs remain
+intact rather than being migrated or replaced.
 
 Bash inputs recognize complete simple ordinary operands ending in `.log`, including
 quoted paths, proven originating-call PIVAN values, straight-line aliases and cwd.
