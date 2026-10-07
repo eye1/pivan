@@ -19,9 +19,9 @@ The offline analyzer and portable contract tests also run on Linux.
   alone does not prove effective trust. Do not reset TCC or change entitlements.
   Apple-event Automation and screen-capture permission are not used.
 - Explicitly authorize the particular PID/run. Open **About → Diagnostics →
-  Web Inspector memory capture**, enable inspection and leave About open. The
-  native Disable control is independently checked; CLI authorization does not
-  replace this opt-in. See [lifetime and risks](web-inspector-memory-capture.md#opt-in-and-lifetime).
+  Web Inspector memory capture**, enable inspection, then **close About**. The
+  CLI reads native inspection state directly; no modal or Pivan UI-tree scan is
+  required. CLI authorization does not replace this opt-in. See [lifetime and risks](web-inspector-memory-capture.md#opt-in-and-lifetime).
 - Close your own previous Inspector sessions first. The CLI refuses an existing
   Inspector, ambiguous app/WebView/local-Mac entries, changed process births or
   changed WebContent cohorts. Never close someone else's capture to proceed.
@@ -30,8 +30,12 @@ The offline analyzer and portable contract tests also run on Linux.
   checked repeatedly, but checking and posting an OS event are not atomic.
 
 The existing loopback memory-diagnostic API must be enabled and reachable for the
-admitted PID. The tool uses only its existing read-only export command; it does
-not add a production mutation endpoint. Permission to diagnose is not permission
+admitted PID. The app must support `web-inspector-status` and the disable-only
+`web-inspector-revoke` commands as well as the memory export. Both native commands
+require the exact admitted process birth identity and execute without frontend/DOM
+mediation. There is **no enable command**, generic native invocation or UI-driving
+endpoint. Older apps fail with `native-inspection-api-unavailable`; updating only
+the CLI is insufficient, and there is no button-scraping fallback. Permission to diagnose is not permission
 to install, publish a release, reset a session or inspect unrelated browser tabs.
 
 ## Capture
@@ -52,7 +56,7 @@ python3 scripts/web_inspector_cli.py capture \
 For an isolated development instance, additionally pass `--allow-development`.
 Unbundled dev binaries have no native bundle/version metadata: admission instead
 requires the expected debug executable/birth, development mode, matching
-instance/bridge/Vite ports, origin, and exact `Pivan Dev <instance>` window. The
+instance/bridge/Vite ports, origin, and the native `main` WebView. The
 Safari app section can still be named `Pivan`; ambiguous instances are refused.
 Use the [owned disposable launcher](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures),
 not the installed app. Fixture Git/HOME/catalog/auto-sync isolation is still required.
@@ -79,7 +83,9 @@ The controller:
    an automatic stop snapshot. It does not pretend that camera request N means
    snapshot N, or claim an exact camera-to-ID mapping.
 6. Writes comparisons, stops recording, restores instrument/auto-stop choices,
-   disables inspection through the existing About control and acknowledges detach.
+   disables inspection through the native revoke-only command and acknowledges detach.
+   About may remain closed throughout. A missing/failed acknowledgment is retained
+   as incomplete cleanup, not retried as an uncertain effect.
    `--leave-enabled` explicitly skips revocation, **not** stop/restore/detach.
 
 There is no generic shell/JavaScript workload callback. These are observation-only

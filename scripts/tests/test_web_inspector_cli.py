@@ -622,10 +622,9 @@ class Admission(unittest.TestCase):
         backend.app = {"name": "Pivan"}
         backend.inspector = "owned-inspector"
         backend.owned_inspector = backend.attach_attempted = True
-        disable = {"AXRole": "AXButton", "AXTitle": "Disable Web Inspector"}
-        disabled = {"AXRole": "AXStaticText", "AXValue": "Inspection disabled."}
         backend.stop = mock.Mock()
-        backend.tree = mock.Mock(side_effect=[disable, disabled])
+        backend.inspection = mock.Mock(return_value=False)
+        backend.tree = mock.Mock(side_effect=AssertionError("must not scan Pivan UI"))
         backend.action = mock.Mock()
         backend.windows = mock.Mock(side_effect=[[backend.inspector], []])
         backend.sleep = lambda _: None
@@ -633,7 +632,26 @@ class Admission(unittest.TestCase):
         self.assertTrue(result["revoked"])
         self.assertTrue(result["detached"])
         self.assertEqual([], result["errors"])
-        backend.action.assert_called_once_with(disable, target=backend.app, name="Pivan")
+        backend.inspection.assert_called_once_with(revoke=True)
+        backend.tree.assert_not_called()
+        backend.action.assert_not_called()
+
+    def test_failed_native_revocation_retains_failure_and_detaches_without_retry(self):
+        backend = Safari(123, 18635, Path("/unused"))
+        backend.inspector = "owned-inspector"
+        backend.owned_inspector = backend.attach_attempted = True
+        backend.stop = mock.Mock()
+        backend.inspection = mock.Mock(side_effect=CaptureError("native-inspection-unacknowledged"))
+        backend.tree = mock.Mock(return_value={"AXRole": "AXButton", "AXSubrole": "AXCloseButton"})
+        backend.action = mock.Mock()
+        backend.windows = mock.Mock(side_effect=[[backend.inspector], []])
+        result = backend.cleanup(True)
+        self.assertFalse(result["revoked"])
+        self.assertTrue(result["revocationRequested"])
+        self.assertTrue(result["detached"])
+        self.assertEqual(["native-inspection-unacknowledged"], result["errors"])
+        backend.inspection.assert_called_once_with(revoke=True)
+        backend.action.assert_called_once()
 
     def test_diagnostic_connection_is_fixed_loopback_and_rejects_redirects(self):
         backend = Safari(123, 18635, Path("/unused"))
@@ -664,6 +682,103 @@ class Admission(unittest.TestCase):
         self.assertTrue(result["detached"])
         self.assertFalse(result["revocationRequested"])
         backend.call.assert_not_called()
+
+
+class NativeInspectionBridge(unittest.TestCase):
+    def setUp(self):
+        self.backend = Safari(123, 18635, Path("/unused"))
+        self.backend.baseline = admission(diagnostic(), 123)
+        self.backend.tree = mock.Mock(side_effect=AssertionError("Pivan UI must not be scanned"))
+        patch = mock.patch("web_inspector.safari.http.client.HTTPConnection")
+        self.factory = patch.start()
+        self.addCleanup(patch.stop)
+        self.connection = self.factory.return_value
+        self.response = self.connection.getresponse.return_value
+        self.response.status = 200
+
+    def reply(self, enabled=True, revoke=False):
+        data = {"ok": True, "accepted": "web-inspector-revoke" if revoke else "web-inspector-status",
+                "result": {"ok": True, "inspection": {"schemaVersion": "pivan.web-inspector-status.v1",
+                    "appIdentity": "123:456", "status": {"available": True, "enabled": enabled, "reason": None}}}}
+        self.response.read.return_value = json.dumps(data).encode()
+        return data
+
+    def test_native_readback_and_disable_only_requests_need_no_about(self):
+        for revoke, enabled in ((False, True), (False, False), (True, False)):
+            with self.subTest(revoke=revoke, enabled=enabled):
+                self.reply(enabled=enabled, revoke=revoke)
+                self.assertIs(enabled, self.backend.inspection(revoke=revoke))
+                self.factory.assert_called_with("127.0.0.1", 18635, timeout=7)
+                request = self.connection.request.call_args.args
+                self.assertEqual(("POST", "/command"), request[:2])
+                self.assertEqual({"type": "web-inspector-revoke" if revoke else "web-inspector-status",
+                                  "expectedAppIdentity": "123:456"}, json.loads(request[2]))
+        self.backend.tree.assert_not_called()
+        self.assertEqual(3, self.connection.close.call_count)
+
+    def test_unavailable_legacy_api_redirect_and_stale_target_fail_without_fallback(self):
+        for status, code in ((403, "api-unavailable"), (404, "api-unavailable"),
+                             (302, "unacknowledged"), (409, "process-changed"), (503, "unacknowledged")):
+            with self.subTest(status=status):
+                self.response.status = status
+                with self.assertRaisesRegex(CaptureError, code):
+                    self.backend.inspection()
+        self.response.read.assert_not_called()
+        self.backend.tree.assert_not_called()
+
+    def test_strict_status_identity_schema_and_resource_bounds(self):
+        for change in (
+            lambda v: v.update(appIdentity="123:999"),
+            lambda v: v.update(schemaVersion="unknown"),
+            lambda v: v.update(private="PRIVATE_SENTINEL"),
+            lambda v: v["status"].update(enabled=1),
+            lambda v: v["status"].update(available=False),
+            lambda v: v["status"].update(reason="PRIVATE_SENTINEL"),
+            lambda v: v["status"].pop("enabled"),
+        ):
+            data = self.reply()
+            change(data["result"]["inspection"])
+            self.response.read.return_value = json.dumps(data).encode()
+            with self.assertRaises(CaptureError) as caught:
+                self.backend.inspection()
+            self.assertNotIn("PRIVATE_SENTINEL", str(caught.exception))
+        for content in (b"bad-json", b"[]", b"x" * 8193):
+            self.response.read.return_value = content
+            with self.assertRaises(CaptureError):
+                self.backend.inspection()
+
+    def test_revoke_failure_is_not_retried_or_reported_disabled(self):
+        self.reply(revoke=True, enabled=True)
+        with self.assertRaisesRegex(CaptureError, "revocation-unacknowledged"):
+            self.backend.inspection(revoke=True)
+        self.connection.request.assert_called_once()
+        self.connection.request.reset_mock()
+        self.connection.getresponse.side_effect = TimeoutError()
+        with self.assertRaisesRegex(CaptureError, "unacknowledged"):
+            self.backend.inspection(revoke=True)
+        self.connection.request.assert_called_once()
+
+    def test_deadline_prevents_late_native_revoke(self):
+        self.backend.cleanup_deadline = -1
+        with self.assertRaisesRegex(CaptureError, "cleanup-deadline"):
+            self.backend.inspection(revoke=True)
+        self.factory.assert_not_called()
+
+    def test_preflight_native_enabled_and_disabled_without_any_app_tree(self):
+        app = {"pid": 123, "birth": "1:2", "bundle": "com.pivan.app", "name": "Pivan",
+               "version": "1", "executable": "/fixture/Pivan"}
+        safari = {"pid": 99, "version": "26.6.2"}
+        self.backend.compile = mock.Mock()
+        self.backend.call = mock.Mock(side_effect=lambda operation, **kw:
+            {"accessibility": True, "postEvents": True, "macOS": "26.6.2", "safari": [safari]}
+            if operation == "probe" else app)
+        self.backend.diagnostic = mock.Mock(return_value=diagnostic())
+        self.reply(enabled=True)
+        self.assertEqual("123:456", self.backend.preflight()["identity"]["appIdentity"])
+        self.reply(enabled=False)
+        with self.assertRaisesRegex(CaptureError, "native-inspection-not-enabled"):
+            self.backend.preflight()
+        self.backend.tree.assert_not_called()
 
 
 class Cli(unittest.TestCase):

@@ -53,7 +53,6 @@ class Safari:
     def __init__(self, pid: int, port: int, state_root: Path, allow_development=False):
         self.pid, self.port, self.state_root = pid, port, state_root
         self.allow_development = allow_development
-        self.app_window = None
         self.previous_instruments = None
         self.previous_auto_stop = None
         self.native = None
@@ -139,6 +138,53 @@ class Safari:
         finally:
             connection.close()
 
+    def inspection(self, revoke=False):
+        """Native truth, independent of About/DOM. Never enables or toggles."""
+        self.guard()
+        command = "web-inspector-revoke" if revoke else "web-inspector-status"
+        body = json.dumps({"type": command, "expectedAppIdentity": self.baseline["appIdentity"]}).encode()
+        timeout = 7
+        if self.cleanup_deadline is not None:
+            timeout = min(timeout, self.cleanup_deadline - time.monotonic())
+            if timeout <= 0:
+                raise CaptureError("cleanup-deadline-exceeded", "cleanup-incomplete")
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
+        try:
+            connection.request("POST", "/command", body, {"Content-Type": "application/json"})
+            response = connection.getresponse()
+            if response.status in (403, 404):
+                raise CaptureError("native-inspection-api-unavailable", "unsupported")
+            if response.status == 409:
+                raise CaptureError("native-inspection-process-changed", "identity")
+            if response.status != 200:
+                raise CaptureError("native-inspection-unacknowledged")
+            content = response.read(8193)
+            if len(content) > 8192:
+                raise CaptureError("native-inspection-response-budget", "resource")
+            envelope = json.loads(content)
+            snapshot = envelope["result"]["inspection"]
+            status = snapshot["status"]
+            if (envelope.get("ok") is not True or envelope.get("accepted") != command or
+                    envelope["result"].get("ok") is not True or
+                    set(snapshot) != {"schemaVersion", "appIdentity", "status"} or
+                    snapshot["schemaVersion"] != "pivan.web-inspector-status.v1" or
+                    set(status) != {"available", "enabled", "reason"} or
+                    type(status["available"]) is not bool or type(status["enabled"]) is not bool):
+                raise CaptureError("native-inspection-invalid-response")
+            if snapshot["appIdentity"] != self.baseline["appIdentity"]:
+                raise CaptureError("native-inspection-process-changed", "identity")
+            if not status["available"]:
+                raise CaptureError("native-inspection-unavailable", "unsupported")
+            if status["reason"] is not None:
+                raise CaptureError("native-inspection-invalid-response")
+            if revoke and status["enabled"]:
+                raise CaptureError("native-inspection-revocation-unacknowledged")
+            return status["enabled"]
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as error:
+            raise CaptureError("native-inspection-unacknowledged") from error
+        finally:
+            connection.close()
+
     def preflight(self):
         self.compile()
         probe = self.call("probe")
@@ -162,11 +208,9 @@ class Safari:
                     or str(origin.port) != str(diagnostic["identity"].get("devPort"))
                     or str(self.port) != str(diagnostic["identity"].get("bridgePort"))):
                 raise CaptureError("development-instance-mismatch", "identity")
-            self.app_window = "Pivan Dev " + instance
         else:
             if origin.scheme != "pivan" or self.baseline["appVersion"] != self.app["version"]:
                 raise CaptureError("app-origin-or-version-mismatch", "identity")
-            self.app_window = self.app["name"]
         if not self.app["bundle"] and development and self.app["executable"].endswith("/src-tauri/target/debug/Pivan"):
             self.app["allowUnbundledDevelopment"] = True
         elif not (self.app["bundle"] == "com.pivan.app" or self.app["bundle"].startswith("com.pivan.app.")):
@@ -174,20 +218,8 @@ class Safari:
         self.page_labels = {host + suffix for host in (origin.hostname, origin.netloc) for suffix in ("", " — ")}
         if self.safari["version"] != "26.6.2" or "26.6.2" not in probe["macOS"]:
             raise CaptureError("unvalidated-native-tool-version", "unsupported")
-        # AX may lazily populate the WebView on its first read. Wait for a native
-        # state control, but never enable it or treat a pending label as admission.
-        def inspection_enabled():
-            tree = self.tree(self.app, "window", self.app_window)
-            controls = [n for n in rows(tree) if n.get("AXRole") == "AXButton" and
-                        n.get("AXTitle") in ("Enable Web Inspector", "Disable Web Inspector")]
-            if not controls or (len(controls) == 1 and not controls[0].get("AXEnabled")):
-                return False
-            if len(controls) != 1:
-                raise CaptureError("native-opt-in-control-not-unique", "identity")
-            if controls[0]["AXTitle"] != "Disable Web Inspector":
-                raise CaptureError("native-inspection-not-enabled", "permission")
-            return True
-        self.wait(inspection_enabled)
+        if not self.inspection():
+            raise CaptureError("native-inspection-not-enabled", "permission")
         return {"diagnostic": diagnostic, "identity": self.baseline, "nativeApp": self.app,
                 "nativeSafari": self.safari, "macOS": probe["macOS"]}
 
@@ -439,12 +471,7 @@ class Safari:
                     result["errors"].append(error.code)
             if revoke and self.attach_attempted:
                 try:
-                    window = self.app_window or self.app["name"]
-                    node = select(self.tree(self.app, "window", window),
-                                  AXRole="AXButton", AXTitle="Disable Web Inspector")
-                    self.action(node, target=self.app, name=window)
-                    self.wait(lambda: any(n.get("AXValue") == "Inspection disabled." for n in
-                        rows(self.tree(self.app, "window", window))))
+                    self.inspection(revoke=True)
                     result["revoked"] = True
                 except CaptureError as error:
                     result["errors"].append(error.code)
