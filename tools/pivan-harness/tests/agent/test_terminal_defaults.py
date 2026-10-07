@@ -89,14 +89,22 @@ def test_future_default_uses_results_not_prohibition_prose(operational, schedule
     assert snapshot(task) == before
 
 
+@pytest.mark.parametrize("bytecode_enabled", [False, True])
 @pytest.mark.parametrize("fault", ["missing-descriptor", "unknown-descriptor", "old-app", "malformed-app", "old-capability"])
-def test_incompatible_creation_preserves_workspace(tmp_path, fault):
+def test_incompatible_creation_preserves_workspace(tmp_path, fault, bytecode_enabled):
     workspace, _ = init_repo_with_remote(tmp_path)
     runtime = workspace / "scripts"
     descriptor = runtime / "terminal-evidence-protocol.json"
     env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(workspace), "PIVAN_HARNESS_RUNTIME_ROOT": str(runtime)}
     env.pop(defaults.ENVIRONMENT, None)
     env.pop("PIVAN_TASK_CREATED_CHANNEL", None)
+    # Do not inherit the local runner's bytecode suppression or external cache
+    # prefix: refusal must preserve every workspace byte in either Python mode.
+    env.pop("PYTHONPYCACHEPREFIX", None)
+    if bytecode_enabled:
+        env.pop("PYTHONDONTWRITEBYTECODE", None)
+    else:
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
     if fault == "missing-descriptor":
         descriptor.unlink()
     elif fault == "unknown-descriptor":
