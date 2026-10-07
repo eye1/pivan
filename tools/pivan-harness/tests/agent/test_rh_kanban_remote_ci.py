@@ -654,7 +654,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                         "requestIds": ["base-request", request["requestId"]],
                         "epicId": "E0007",
                         "taskId": "T0679",
-                        "checks": [],
+                        "checks": [{"name": "CI", "status": "completed", "conclusion": "success", "detailsUrl": None}],
                     }
                 ],
             }
