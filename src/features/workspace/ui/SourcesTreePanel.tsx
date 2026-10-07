@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import { nanoid } from "@reduxjs/toolkit";
 import type { TreeApi } from "react-arborist";
 import type { ProjectTreeNode } from "../../../types";
@@ -10,7 +10,12 @@ import {
   deleteEntryRequestSet,
   removeWorktreeRequestSet,
 } from "../state/modalSlice";
-import { SOURCES_ROOT, refreshSources, toggleSourceDirectory } from "../state/sourceBrowserThunks";
+import {
+  SOURCES_ROOT,
+  initializeSourcesVisit,
+  refreshSources,
+  toggleSourceDirectory,
+} from "../state/sourceBrowserThunks";
 import { openFile, openFileWithSystemApp, refreshActiveTab } from "../../editor/commands";
 import { ProjectTreePanel } from "./ProjectTreePanel";
 import { checkoutForPath } from "../domain/sourceCapabilities";
@@ -18,6 +23,17 @@ import { checkoutForPath } from "../domain/sourceCapabilities";
 function SourcesTreePanelComponent() {
   const dispatch = useAppDispatch();
   const source = useAppSelector((s) => s.sourceBrowser);
+  const needsInitialVisit = useAppSelector(
+    (s) =>
+      !s.sourceBrowser.initialVisitStarted &&
+      s.uiPrefs.sidebarView === "project" &&
+      s.uiPrefs.filesSubtab === "sources" &&
+      !s.uiPrefs.sidebarHidden,
+  );
+  // Both panes stay mounted while hidden: mount alone is not a browsing gesture.
+  useEffect(() => {
+    if (needsInitialVisit && source.workspaceRoot) void dispatch(initializeSourcesVisit());
+  }, [dispatch, needsInitialVisit, source.workspaceRoot]);
   const treeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
   const data = useMemo(() => {
     const groups = [...new Set(source.catalog.map((c) => c.repository))].sort();

@@ -1,3 +1,5 @@
+export const SOURCES_ROOT = "pivan:sources";
+
 /** Frontend catalog membership is a projection; native operations retain path admission. */
 export interface SourceCapability {
   path: string;

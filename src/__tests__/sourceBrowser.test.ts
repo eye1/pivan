@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestStore } from "./factories/store";
 import * as service from "../services/sourceBrowser";
 import { sourceBrowserSlice } from "../features/workspace/state/sourceBrowserSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import {
   SOURCES_ROOT,
   loadSourceDirectory,
+  initializeSourcesVisit,
   refreshSources,
   toggleSourceDirectory,
 } from "../features/workspace/state/sourceBrowserThunks";
@@ -34,6 +36,91 @@ beforeEach(() => {
   vi.mocked(service.readSourceFile).mockResolvedValue("disk");
 });
 describe("on-demand Sources", () => {
+  const loadWorkspace = (store: ReturnType<typeof createTestStore>, root = "/ws") =>
+    store.dispatch(workspaceLoaded({ root, epics: [], repos: [] }));
+
+  it("initializes only a valid workspace once, without deeper IO or overwriting pending collapse", async () => {
+    const store = createTestStore();
+    await store.dispatch(initializeSourcesVisit());
+    expect(service.readSourceCatalog).not.toHaveBeenCalled();
+    expect(store.getState().sourceBrowser.initialVisitStarted).toBe(false);
+    loadWorkspace(store);
+    let finish!: (value: typeof catalog) => void;
+    vi.mocked(service.readSourceCatalog).mockReturnValue(
+      new Promise((resolve) => (finish = resolve)),
+    );
+    const pending = store.dispatch(initializeSourcesVisit());
+    expect(store.getState().sourceBrowser).toMatchObject({
+      initialVisitStarted: true,
+      expanded: [SOURCES_ROOT],
+    });
+    await store.dispatch(initializeSourcesVisit());
+    await store.dispatch(toggleSourceDirectory({ path: SOURCES_ROOT, open: true }));
+    expect(service.readSourceCatalog).toHaveBeenCalledTimes(1);
+    await store.dispatch(toggleSourceDirectory({ path: SOURCES_ROOT, open: false }));
+    finish(catalog);
+    await pending;
+    loadWorkspace(store);
+    await store.dispatch(initializeSourcesVisit());
+    expect(store.getState().sourceBrowser.expanded).toEqual([]);
+    expect(store.getState().sourceBrowser.catalog).toEqual(catalog);
+    expect(service.readSourceCatalog).toHaveBeenCalledTimes(1);
+    expect(service.readSourceDirectory).not.toHaveBeenCalled();
+    expect(service.readSourceFile).not.toHaveBeenCalled();
+  });
+
+  it.each(["empty", "error"])(
+    "does not automatically retry an %s catalog; explicit controls recover",
+    async (result) => {
+      const store = createTestStore();
+      loadWorkspace(store);
+      if (result === "error")
+        vi.mocked(service.readSourceCatalog).mockRejectedValueOnce(new Error("access refused"));
+      else vi.mocked(service.readSourceCatalog).mockResolvedValueOnce([]);
+      await store.dispatch(initializeSourcesVisit());
+      expect(store.getState().sourceBrowser.catalog).toEqual([]);
+      expect(store.getState().sourceBrowser.expanded).toEqual([SOURCES_ROOT]);
+      if (result === "error")
+        expect(store.getState().sourceBrowser.errors[SOURCES_ROOT]).toContain("access refused");
+      await store.dispatch(initializeSourcesVisit());
+      expect(service.readSourceCatalog).toHaveBeenCalledTimes(1);
+      await store.dispatch(refreshSources());
+      expect(store.getState().sourceBrowser.catalog).toEqual(catalog);
+      expect(store.getState().sourceBrowser.errors).toEqual({});
+      await store.dispatch(toggleSourceDirectory({ path: SOURCES_ROOT, open: false }));
+      await store.dispatch(toggleSourceDirectory({ path: SOURCES_ROOT, open: true }));
+      expect(service.readSourceCatalog).toHaveBeenCalledTimes(3);
+      expect(service.readSourceDirectory).not.toHaveBeenCalled();
+      expect(service.readSourceFile).not.toHaveBeenCalled();
+    },
+  );
+
+  it("resets the visit on a different workspace and rejects old catalog settlement", async () => {
+    const store = createTestStore();
+    loadWorkspace(store);
+    let finish!: (value: typeof catalog) => void;
+    vi.mocked(service.readSourceCatalog).mockReturnValueOnce(
+      new Promise((resolve) => (finish = resolve)),
+    );
+    const old = store.dispatch(initializeSourcesVisit());
+    loadWorkspace(store, "/other");
+    expect(store.getState().sourceBrowser.initialVisitStarted).toBe(false);
+    expect(store.getState().sourceBrowser.expanded).toEqual([]);
+    const nextCatalog = [{ ...catalog[0], repository: "next", path: "/repos/next" }];
+    vi.mocked(service.readSourceCatalog).mockResolvedValueOnce(nextCatalog);
+    await store.dispatch(initializeSourcesVisit());
+    finish(catalog);
+    await old;
+    expect(store.getState().sourceBrowser).toMatchObject({
+      workspaceRoot: "/other",
+      initialVisitStarted: true,
+      catalog: nextCatalog,
+      expanded: [SOURCES_ROOT],
+      requests: {},
+    });
+    expect(service.readSourceCatalog).toHaveBeenCalledTimes(2);
+    expect(service.readSourceDirectory).not.toHaveBeenCalled();
+  });
   it("does no IO until expansion, rereads re-expansion, and retains unchanged listings", async () => {
     const store = createTestStore();
     expect(service.readSourceCatalog).not.toHaveBeenCalled();
