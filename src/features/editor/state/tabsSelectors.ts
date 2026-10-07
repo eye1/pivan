@@ -1,7 +1,7 @@
 import { createSelector } from "@reduxjs/toolkit";
 import type { RootState } from "../../../store/store";
 import type { OpenTab, LiveCockpitTab } from "../../../shared/editorTabs";
-import { LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
+import { EDITOR_EMPTY_TAB_ID, LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
 import { selectCockpitVisible } from "../../../store/selectors/uiPrefsSelectors";
 
 const selectTabsById = (s: RootState) => s.tabs.byId;
@@ -41,6 +41,7 @@ export const selectVisibleTabs = createSelector(
 export const selectActiveTab = createSelector(
   [selectTabsById, selectActiveTabId, selectCockpitVisible],
   (byId, activeId, cockpitVisible) => {
+    if (activeId === EDITOR_EMPTY_TAB_ID) return null;
     const activePhysicalTab = activeId ? byId[activeId] : null;
     if (activePhysicalTab) return activePhysicalTab;
     if (activeId === LIVE_COCKPIT_TAB_ID || cockpitVisible) {

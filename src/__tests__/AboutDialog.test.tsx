@@ -431,7 +431,7 @@ describe("AboutDialog", () => {
     const shortcutKeys = Array.from(
       screen.getByLabelText("Application shortcuts").querySelectorAll("kbd"),
     ).map((element) => element.textContent);
-    expect(shortcutKeys).toEqual(["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘E", "⌘⇧N"]);
+    expect(shortcutKeys).toEqual(["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘7", "⌘E", "⌘⇧N"]);
   });
 
   it("shows compact diagnostics by default", async () => {
