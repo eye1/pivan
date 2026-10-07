@@ -1,0 +1,3 @@
+# Generated bundled dependencies can emit delayed macOS watcher events after
+# preparation. They are packaged resources, not editable native source.
+/bundled-pi-cli/node_modules/

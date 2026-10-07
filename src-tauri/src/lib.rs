@@ -267,7 +267,7 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
 /// fallback), and dev bridge. Order is preserved exactly from the prior inline
 /// setup closure.
 fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    lifecycle_diagnostics::record(lifecycle_diagnostics::Event::NativeStartup);
+    lifecycle_diagnostics::start();
     #[cfg(not(debug_assertions))]
     if let Some(main_webview) = app.get_webview_window("main") {
         main_webview.navigate(tauri::Url::parse(webview_origin::PIVAN_ORIGIN)?)?;

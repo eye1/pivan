@@ -14,6 +14,8 @@ import {
   makeTaskSummary,
 } from "./factories/index";
 import type { KanbanMetadata } from "../shared/kanban";
+import { updateKanbanPlanningSessionCostContent } from "../features/kanban/model/kanbanMetadataWriter";
+import { parseKanbanJsonContent } from "../features/kanban/model/kanbanJson";
 
 function testKanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return makeKanbanMetadata({
@@ -66,6 +68,140 @@ describe("kanbanBoard derivation", () => {
       laneForTask({ statusText: "🟡 Not started", progressPercent: 0, progressText: "0%" }),
     ).toBe("intake");
   });
+
+  it.each([null, 0, 0.12])(
+    "keeps create → enrich → refresh/reopen in Intake with planning cost %s",
+    (cost) => {
+      const content =
+        cost === null
+          ? null
+          : updateKanbanPlanningSessionCostContent({
+              existingKanbanContent: null,
+              cost,
+              timestamp: "2026-10-07T08:00:00Z",
+            });
+      const task = makeTaskSummary({
+        statusText: "🟡 Not started",
+        progressPercent: 100,
+        taskCreationState: "finalized",
+        kanban: content ? parseKanbanJsonContent(content) : null,
+      });
+      for (const enriched of [
+        task,
+        { ...task, title: "Refined plan with reference PR" },
+        JSON.parse(JSON.stringify(task)) as typeof task,
+      ]) {
+        const [card] = deriveKanbanCards([makeEpicSummary({ tasks: [enriched] })]);
+        expect(card.laneId).toBe("intake");
+        expect(card.laneSource).toBe(cost === null ? "derived" : "explicit");
+        expect(card.task.kanban?.scheduler ?? null).toBeNull();
+        expect(card.task.kanban?.ownerSession ?? null).toBeNull();
+        expect(card.task.kanban?.transitions ?? []).toEqual([]);
+        expect(card.task.kanban?.repositories ?? []).toEqual([]);
+      }
+    },
+  );
+
+  it("reproduces an accidental parent activation rather than blaming creation projection", () => {
+    expect(laneForTask({ statusText: "🟡 Not started", progressPercent: 0, kanban: null })).toBe(
+      "intake",
+    );
+    expect(laneForTask({ statusText: "🟡 In progress", progressPercent: 0, kanban: null })).toBe(
+      "coding",
+    );
+  });
+
+  it.each([
+    ["Coding", "running", "coding"],
+    ["QA", "pausing", "qa"],
+    ["Review/PR", "cancelled", "review-pr"],
+    ["Done", "succeeded", "done"],
+  ] as const)(
+    "preserves explicit %s/%s state across repeated cost enrichment and refresh",
+    (currentLane, runState, laneId) => {
+      const original = testKanbanMetadata({
+        currentLane,
+        ownerSession: "existing-owner",
+        hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
+        repositories: [
+          {
+            name: "pivan",
+            baseBranch: "main",
+            featureBranch: "existing-task",
+            deployTarget: null,
+            pullRequests: [
+              {
+                number: 12,
+                url: "https://github.com/eye1/pivan/pull/12",
+                state: "OPEN",
+                ci: "pending",
+                taskLink: "checklist.md",
+              },
+            ],
+          },
+        ],
+      });
+      original.scheduler = {
+        runState,
+        runId: "existing-run",
+        attempt: 1,
+        controller: "gui-kanban-one-click",
+        taskPath: "/ws/epics/E0007/T0001",
+        version: null,
+        piSession: "existing-rpc cockpit:7",
+        piSessionName: "existing name",
+        piSessionPath: "/ws/session.jsonl",
+        continuationOf: null,
+        executionModel: "fixture",
+        sessionCostUsd: null,
+        started: "2026-10-07T07:00:00Z",
+        lastHeartbeat: "2026-10-07T07:01:00Z",
+        pauseRequested: runState === "pausing",
+        stopRequested: runState === "cancelled",
+        stopReason: null,
+        lastOutcome: "Preserve state",
+      };
+      let content = JSON.stringify(original);
+      for (const cost of [0, 0.12, 0.12]) {
+        content = updateKanbanPlanningSessionCostContent({
+          existingKanbanContent: content,
+          cost,
+          timestamp: "2026-10-07T08:00:00Z",
+        })!;
+        const metadata = parseKanbanJsonContent(content)!;
+        expect(metadata).toMatchObject({
+          currentLane,
+          substate: original.substate,
+          ownerSession: original.ownerSession,
+          scheduler: original.scheduler,
+          hitlGates: original.hitlGates,
+          repositories: original.repositories,
+          transitions: original.transitions,
+          guardrails: original.guardrails,
+        });
+        expect(
+          laneForTask({
+            statusText: currentLane === "Done" ? "✅ Done" : "🟡 In progress",
+            progressPercent: 0,
+            kanban: metadata,
+          }),
+        ).toBe(laneId);
+      }
+    },
+  );
+
+  it.each(['{"schemaVersion":2,"currentLane":"QA"}', '{"schemaVersion":1,broken'])(
+    "refuses malformed/unsupported metadata rather than replacing it with Intake: %s",
+    (existingKanbanContent) => {
+      expect(() =>
+        updateKanbanPlanningSessionCostContent({
+          existingKanbanContent,
+          cost: 0,
+          timestamp: "2026-10-07T08:00:00Z",
+        }),
+      ).toThrow();
+    },
+  );
 
   it("keeps reserved proposed task statuses in Intake for normal Kanban view", () => {
     expect(laneForTask({ statusText: "🔵 Proposed", progressPercent: 0 })).toBe("intake");

@@ -21,7 +21,9 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import re
+import subprocess
 import sys
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -32,6 +34,10 @@ import terminal_readiness
 _local_spec = importlib.util.spec_from_file_location("local_smoke_evidence", Path(__file__).with_name("local_smoke_evidence.py"))
 local_smoke = importlib.util.module_from_spec(_local_spec)
 _local_spec.loader.exec_module(local_smoke)
+
+_remote_spec = importlib.util.spec_from_file_location("terminal_remote_ci_coverage", Path(__file__).with_name("rh-kanban-remote-ci.py"))
+remote_ci_coverage = importlib.util.module_from_spec(_remote_spec)
+_remote_spec.loader.exec_module(remote_ci_coverage)
 
 TERMINAL_RUN_STATES = {"succeeded", "needs-operator", "failed", "blocked"}
 DONE_SUBSTATES = {"done evidence pending", "complete", "closed", "done"}
@@ -749,6 +755,8 @@ def successful_history_covers_pending_checks(kanban_path: Path, kanban_raw: dict
         return False
     if len(pr.pending_check_runs) != len(pr.checks_pending):
         return False
+    if successful_history_covers_check_refs(kanban_path, kanban_raw, pr, pr.pending_check_runs):
+        return True
     pending_run_ids = {check.run_id for check in pr.pending_check_runs}
     if not pending_run_ids or any(run_id is None for run_id in pending_run_ids):
         return False
@@ -885,7 +893,7 @@ def matching_failed_history_checks(kanban_path: Path, kanban_raw: dict[str, Any]
                 expected_head_sha=pr.head_ref_oid,
             ):
                 continue
-            if history in (proven or []):
+            if history in (proven or []) or successful_history_covers_check_refs(kanban_path, kanban_raw, pr, [check_ref]):
                 continue
             conclusion = normalize_check_conclusion(history.get("conclusion"))
             if (
@@ -1082,14 +1090,22 @@ def successful_history_covers_failed_checks(kanban_path: Path, raw: dict[str, An
     Success receipts are appended only after provider identity/order/inclusion and
     required jobs pass. A later failure cannot borrow an earlier success receipt.
     """
-    if not pr.merged or not failed_checks_are_hosted_ci(pr):
+    if not failed_checks_are_hosted_ci(pr):
+        return False
+    return successful_history_covers_check_refs(kanban_path, raw, pr, pr.failed_check_runs)
+
+
+def successful_history_covers_check_refs(kanban_path: Path, raw: dict[str, Any], pr: PrState,
+                                       references: list[CheckRunRef]) -> bool:
+    """Shared replacement facts for stale failed and pending provider rollups."""
+    if not pr.merged or not references or not all(ref.run_id for ref in references):
         return False
     history = (raw.get("remoteCi") or {}).get("runHistory") or []
     epic_id, task_id = task_identity_from_path(kanban_path)
     owner, repo = repository_from_url(pr.url)
     if not epic_id or not task_id or not owner or not repo or not pr.head_ref_oid:
         return False
-    for check in pr.failed_check_runs:
+    for check in references:
         covered = False
         for index, failed in enumerate(history):
             if (not isinstance(failed, dict) or str(failed.get("runId")) != check.run_id
@@ -1098,24 +1114,19 @@ def successful_history_covers_failed_checks(kanban_path: Path, raw: dict[str, An
                     expected_head_sha=pr.head_ref_oid)
                 or failed.get("status") != "completed"
                 or normalize_check_conclusion(failed.get("conclusion")) not in FAILED_REMOTE_CI_STATES | {"cancelled", "timed_out", "action_required"}
-                or not failed.get("workflow") or not failed.get("requestIds")):
+                or not failed.get("workflow") or not failed.get("requestIds")
+                or not any(job.get("name") == check.name and normalize_check_conclusion(job.get("conclusion"))
+                           in {"failure", "cancelled", "timed_out", "action_required", "error"}
+                           for job in failed.get("checks") or [])):
                 continue
             prefix = rf"{re.escape(epic_id)}-{re.escape(task_id)}-{re.escape(owner)}-{re.escape(repo)}-feature-[a-f0-9]{{16}}"
             contracts = {value for value in failed["requestIds"] if re.fullmatch(prefix, str(value))}
             if not contracts:
                 continue
             for success in history[index + 1:]:
-                if (not isinstance(success, dict) or success.get("status") != "completed" or success.get("conclusion") != "success"
-                    or success.get("runId") == failed.get("runId") or not success.get("headSha")
-                    or success.get("epicId") != epic_id or success.get("taskId") != task_id
-                    or success.get("repository") != failed.get("repository") or success.get("workflow") != failed.get("workflow")
-                    or not contracts & set(success.get("requestIds") or [])
-                    or success.get("branch") not in {pr.head_ref_name, pr.base_ref_name or "main"}):
-                    continue
-                jobs = success.get("checks") or []
-                if (any(job.get("name") == check.name and job.get("status") == "completed"
-                        and job.get("conclusion") == "success" for job in jobs)
-                    and not any(normalize_check_conclusion(job.get("conclusion")) in FAILED_REMOTE_CI_STATES | {"cancelled", "timed_out", "action_required"} for job in jobs)):
+                if isinstance(success, dict) and remote_ci_coverage.history_success_covers_failure(
+                    failed, success, contracts, {pr.head_ref_name, pr.base_ref_name or "main"}, [check.name]
+                ):
                     covered = True
                     break
             if covered:
@@ -1190,6 +1201,72 @@ def load_kanban_pr_metadata(path: Path) -> list[PrState]:
     return states
 
 
+def current_pr_metadata(saved: PrState) -> PrState:
+    """One read-only provider DTO acquisition; no synthetic identity or polling."""
+    owner, repo = repository_from_url(saved.url)
+    if not owner or not repo or not saved.number:
+        raise RuntimeError("saved PR lacks an exact GitHub repository/number identity")
+    try:
+        completed = subprocess.run(
+            ["gh", "pr", "view", saved.number, "--repo", f"{owner}/{repo}", "--json",
+             "number,url,state,isDraft,reviewDecision,headRefName,headRefOid,baseRefName,mergeCommit,mergedAt,statusCheckRollup"],
+            capture_output=True, text=True, timeout=30,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"},
+        )
+        if completed.returncode:
+            raise RuntimeError("provider PR query unavailable; supply current --pr-json or restore GitHub access")
+        item = json.loads(completed.stdout)
+        if not isinstance(item, dict):
+            raise ValueError("expected provider PR object")
+        rollup = item.get("statusCheckRollup")
+        if rollup is not None and (not isinstance(rollup, list) or not all(isinstance(check, dict) for check in rollup)):
+            raise ValueError("malformed provider check rollup")
+        if (saved.checks_failed or saved.checks_pending) and not rollup:
+            raise ValueError("provider checks unavailable for recorded CI alarm")
+        pr = parse_pr_item(item)
+        if pr.number != saved.number or pr.url != saved.url or not pr.head_ref_oid or not pr.head_ref_name or pr.merged is None:
+            raise ValueError("provider PR identity/head/state does not match saved PR")
+        return pr
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        raise RuntimeError("provider PR identity unavailable; supply current matching --pr-json: " + str(error)) from error
+
+
+def acquire_missing_pr_metadata(path: Path, saved: list[PrState], structured, findings: list[Finding]) -> list[PrState]:
+    """Only terminal structured scopes or stale summaries with retained success need I/O.
+
+    Full-workspace active-task scans retain the cheap saved-state path. Receipts
+    select a possible reconciliation, never supply current provider identity.
+    """
+    raw = json.loads(path.read_text())
+    history = (raw.get("remoteCi") or {}).get("runHistory") or []
+    terminal_scope = str(raw.get("substate") or "").lower() in {"done evidence pending", "complete", "ci failed"}
+    scoped_sources = set()
+    if structured is not None and structured.payload and structured.local_evidence_sufficient:
+        scoped_sources = {item["source"] for item in structured.payload["operational"]["pullRequests"]
+                          if item["applicability"] == "required"}
+    selected_urls = {item["url"] for repo in raw.get("repositories") or [] if repo.get("name") in scoped_sources
+                     for item in repo.get("pullRequests") or []}
+    result = []
+    for pr in saved:
+        owner, repo = repository_from_url(pr.url)
+        epic_id, task_id = task_identity_from_path(path)
+        possible_success = any(
+            isinstance(entry, dict) and entry.get("status") == "completed" and entry.get("conclusion") == "success"
+            and entry.get("epicId") == epic_id and entry.get("taskId") == task_id
+            and (entry.get("repository") or {}).get("owner") == owner
+            and (entry.get("repository") or {}).get("name") == repo and entry.get("requestIds")
+            for entry in history
+        )
+        if pr.url in selected_urls or (structured is None and terminal_scope and pr.merged
+                                       and (pr.checks_failed or pr.checks_pending) and possible_success):
+            try:
+                pr = current_pr_metadata(pr)
+            except RuntimeError as error:
+                findings.append(Finding("failed", f"PR #{pr.number}: {error}"))
+        result.append(pr)
+    return result
+
+
 def parse_pr_item(item: dict[str, Any]) -> PrState:
     pr = PrState(
         number=str(item.get("number")) if item.get("number") is not None else None,
@@ -1241,6 +1318,7 @@ def add_if(condition: bool, findings: list[Finding], severity: str, message: str
 
 
 def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | None = None) -> Result:
+    supplied_pr_states = bool(pr_states)
     pr_states = pr_states or []
     findings: list[Finding] = []
     structured = None
@@ -1252,8 +1330,6 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     if structured is not None:
         findings.extend(Finding("needs-operator" if item["category"] in terminal_readiness.gates.GATES else "failed",
                                 f'{item["category"]}: {item["field"]}: {item["nextAction"]}') for item in structured.findings if item["category"] != "scheduler-failure")
-        if structured.payload:
-            findings.extend(Finding("failed", message) for message in terminal_readiness.provider_bindings(structured, pr_states))
 
     if not kanban_path.is_file():
         findings.append(Finding("failed", f"missing kanban.json at {kanban_path}"))
@@ -1261,8 +1337,13 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     if not checklist_path.is_file():
         findings.append(Finding("failed", f"missing checklist.md at {checklist_path}"))
         return Result("failed", findings)
-    if not pr_states and structured is None:
-        pr_states = load_kanban_pr_metadata(kanban_path)
+    if not supplied_pr_states:
+        saved = load_kanban_pr_metadata(kanban_path)
+        acquired = acquire_missing_pr_metadata(kanban_path, saved, structured, findings)
+        # Structured scopes still require actual provider identity, not saved prose.
+        pr_states = acquired if structured is None else [pr for pr in acquired if pr.head_ref_oid]
+    if structured is not None and structured.payload:
+        findings.extend(Finding("failed", message) for message in terminal_readiness.provider_bindings(structured, pr_states))
 
     fields, kanban_text = parse_kanban_fields(kanban_path)
     kanban_raw = json.loads(kanban_text) if kanban_text.strip() else {}
@@ -1321,7 +1402,8 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     ]
     proven_success_by_pr = [
         local_sufficient(ignore_hosted_ci_gate=True, allow_registered_hosted_failure=True)
-        and successful_history_covers_failed_checks(kanban_path, kanban_obj, pr)
+        and (successful_history_covers_failed_checks(kanban_path, kanban_obj, pr)
+             or successful_history_covers_check_refs(kanban_path, kanban_obj, pr, pr.pending_check_runs))
         for pr in pr_states
     ]
     effective_failure_by_pr = [asynchronous or success for asynchronous, success in zip(async_failure_by_pr, proven_success_by_pr)]
@@ -1341,7 +1423,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
             and not text_has(r"\b(?:question|approval)\b[^\n.;]{0,80}\b(pending|waiting|unanswered|required)\b", stop_reason)))
     )
     async_ci_failure_allowed = any(effective_failure_by_pr) and (not failed_requests or async_failed_requests)
-    if async_ci_failure_allowed:
+    if any(asynchronous and not success for asynchronous, success in zip(async_failure_by_pr, proven_success_by_pr)):
         findings.append(Finding("warn", "Registered hosted CI failure remains an asynchronous runner-owned obligation; hosted results are not green."))
     if ci_only_reconciliation:
         findings.append(Finding("warn", "CI-only scheduler failure is eligible for authorized canonical finalizer reconciliation; history is retained."))
@@ -1436,7 +1518,10 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
                  else registered_async_remote_ci_covers_pending_checks(kanban_path, kanban_obj, pr))
         )
         stale_pending_checks_allowed = (
-            local_close_evidence_sufficient
+            (local_close_evidence_sufficient or (
+                local_sufficient(ignore_hosted_ci_gate=True, allow_registered_hosted_failure=True)
+                and successful_history_covers_check_refs(kanban_path, kanban_obj, pr, pr.pending_check_runs)
+            ))
             and not pr.checks_failed
             and not history_failed_checks
             and successful_history_covers_pending_checks(
@@ -1455,7 +1540,7 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
         )
         async_failure_allowed = effective_failure_by_pr[index]
         if proven_success_by_pr[index]:
-            findings.append(Finding("warn", f"{label} stale hosted failure has provider-verified successful replacement; raw history retained."))
+            findings.append(Finding("warn", f"{label} stale hosted checks have provider-verified successful replacement; raw history retained."))
         blocking_failed_checks = [] if hosted_ci_override_allowed_for_pr or async_failure_allowed else pr.checks_failed
         if async_failure_allowed:
             history_failed_checks = []  # Raw request/history is retained, not rewritten green.
@@ -1530,7 +1615,9 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     pr_open_unmerged = any(pr.open_unmerged for pr in pr_states) and not runner_merge_pending
     pr_pending = any(effective_pending_by_pr) or (
         structured is None and contains_ci_pending(scheduler_text)
-        and not (remote_pending_registered or async_pending_checks_allowed or any(async_pending_allowed_by_pr))
+        and not (remote_pending_registered or async_pending_checks_allowed or any(async_pending_allowed_by_pr)
+                 or (any(proven_success_by_pr) and not any(effective_pending_by_pr)
+                     and not any(blocking_failed_by_pr) and not any(failed_history_by_pr)))
     )
     pr_failed = any(blocking_failed_by_pr) or any(failed_history_by_pr) or (
         ci_failed and not hosted_ci_override_covers_failed_pr and not async_ci_failure_allowed
