@@ -70,7 +70,11 @@ describe("historical Session disclosure with real load/compaction and hydration 
     "does not auto-open or hydrate old rows with %s history",
     async (marker) => {
       const entries = history();
-      if (marker !== "no-marker") entries.unshift({ type: marker, text: "Original prompt", ts: 0 });
+      if (marker === "initial-prompt") {
+        entries.unshift({ type: marker, text: "Original prompt", source: "manual", ts: 0 });
+      } else if (marker === "user-input") {
+        entries.unshift({ type: marker, text: "Original prompt", ts: 0 });
+      }
       const { container, hydrate, store } = setup(entries);
       const rows = Array.from(container.querySelectorAll<HTMLDetailsElement>(".pi-entry-compact"));
       expect(rows.length).toBeGreaterThan(50);
