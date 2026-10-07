@@ -169,6 +169,8 @@ fn native_incremental_matrix_stays_settled_after_finalizer_and_restart() {
         serde_json::from_slice::<Value>(&std::fs::read(task.join("kanban.json")).unwrap()).unwrap()
     };
     let history = read()["remoteCi"]["runHistory"].clone();
+    let worker = read()["scheduler"].clone();
+    assert_eq!(worker["runState"], "failed");
     assert!(history
         .as_array()
         .unwrap()
@@ -187,7 +189,9 @@ fn native_incremental_matrix_stays_settled_after_finalizer_and_restart() {
     assert_eq!(restarted["failed"], 0);
     assert_eq!(restarted["active"], 0);
     assert_eq!(read()["remoteCi"]["runHistory"], history);
-    assert_eq!(read()["scheduler"]["runState"], "succeeded");
+    assert_eq!(read()["scheduler"], worker);
+    assert_eq!(read()["currentLane"], "Done");
+    assert_eq!(read()["substate"], "Complete");
     assert!(
         String::from_utf8_lossy(&invoke("verify-no-provider").stdout)
             .contains("RESULT: close-eligible")
