@@ -8,7 +8,7 @@ semantics are unchanged.
 ## Ownership and API
 
 - `src/features/editor/commands.ts`: public open, system-open, save, explicit refresh,
-  fact-only clean-tab refresh, artifact-open and user cockpit-tab intent commands.
+  fact-only clean-tab refresh, artifact-open, user cockpit-tab intent and `userOpenEditor` commands.
   Other features do not import private thunks or adapters. This module imports no UI.
 - `application/documents.ts`: `createDocumentOperations(DocumentIO)` owns open/revisit,
   Sources routing, save acknowledgement/error handling and refresh generations.
@@ -48,6 +48,29 @@ composition, T1002 retains preferences, and T0999 owns the existing Git URL reso
 No directory-wide dependency exclusion was introduced. A13–A17 rules continue at moved
 paths, including shared renderer UI/logic; inward/private/type-import rejection fixtures
 exercise the real ESLint configuration.
+
+## Editor return navigation (T1236)
+
+EditorArea exposes Editor after Cockpit/Kanban, with command-only ⌘7. Its selected
+state projects an eligible document or explicit empty Editor, not the last clicked
+control. Diff/log presentations retain their explicit routes and select no main
+control. Startup remains Kanban.
+
+`tabsSlice.documentViewHistory` is a transient, open-tab-bounded MRU of explicit
+project-file/task-artifact views (including readonly documents/images and Sources
+outside the workspace path). Open/revisit/activation and close fallback update it;
+content refresh, snapshots, selector reads, Cockpit/diff/log visits do not.
+`documentWorkspaceRoot` scopes recall: authoritative workspace load/summary facts
+invalidate only history on a root mismatch, never navigate. These exact fact action
+types are matched without an editor-to-workspace module dependency. App restart
+also starts with empty history; nothing is persisted.
+
+The public `userOpenEditor` action chooses the most recent eligible still-open ID,
+or the nonphysical `EDITOR_EMPTY_TAB_ID`. It advances the existing activation-request
+identity even on repeat, dismissing a Kanban overlay without replacing a tab,
+reading disk, granting editability or touching content/mode/view snapshots. The
+active selector suppresses Cockpit fallback only for that explicit empty marker;
+normal file, Cockpit and Kanban gestures leave it. Closed tabs are never reopened.
 
 ## Compatibility and concurrency
 

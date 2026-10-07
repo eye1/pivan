@@ -264,10 +264,11 @@ ciMonitor/ciMonitorSnapshotReceived
 
 Current `extraReducers` are intentionally minimal:
 
-| Slice          | Listens to                                                | Why                                                                                                             |
-| -------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `uiPrefsSlice` | `selection/taskOpened`                                    | UX reaction: keep the Sidebar on the Tasks view when a task is opened. The user can switch views again.         |
-| `uiPrefsSlice` | `workspace/workspaceLoaded`, `workspace/summaryRefreshed` | Invalidate only the New AI Session intake default on an authoritative root mismatch; never activate navigation. |
+| Slice          | Listens to                                                | Why                                                                                                              |
+| -------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `tabsSlice`    | `workspace/workspaceLoaded`, `workspace/summaryRefreshed` | Invalidate transient Editor document recall on authoritative root mismatch only; never change active navigation. |
+| `uiPrefsSlice` | `selection/taskOpened`                                    | UX reaction: keep the Sidebar on the Tasks view when a task is opened. The user can switch views again.          |
+| `uiPrefsSlice` | `workspace/workspaceLoaded`, `workspace/summaryRefreshed` | Invalidate only the New AI Session intake default on an authoritative root mismatch; never activate navigation.  |
 
 Do not add `extraReducers` to coordinate UI flows. Prefer selectors for invariants and explicit thunks only for IO transactions.
 

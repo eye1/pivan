@@ -1,10 +1,17 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent } from "@testing-library/react";
+import { act, fireEvent } from "@testing-library/react";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import { TabEditorPane } from "../features/editor/ui/TabEditorPane";
-import { tabOpened } from "../features/editor/state/tabsSlice";
+import { tabOpened, tabMarkdownModeChanged } from "../features/editor/state/tabsSlice";
+import { userOpenEditor, userOpenCockpit } from "../features/editor/commands";
+import {
+  selectActiveTab,
+  selectActiveTabEditorViewState,
+} from "../features/editor/state/tabsSelectors";
+import { useAppSelector } from "../store/hooks";
+import { resolveTabMarkdownMode } from "../features/editor/domain/tabView";
 import type { OpenTab, TabEditorViewState } from "../shared/editorTabs";
 
 const editorMock = vi.hoisted(() => ({
@@ -101,6 +108,22 @@ function makeTab(overrides: Partial<OpenTab> = {}): OpenTab {
   } as OpenTab;
 }
 
+function ActiveDocument() {
+  const tab = useAppSelector(selectActiveTab);
+  const view = useAppSelector(selectActiveTabEditorViewState);
+  const modes = useAppSelector((state) => state.tabs.markdownModeByTabId);
+  const pathModes = useAppSelector((state) => state.tabs.markdownModeByPath);
+  if (!tab || (tab.kind !== "project-file" && tab.kind !== "task-artifact")) return null;
+  return (
+    <TabEditorPane
+      key={tab.id}
+      tab={tab}
+      markdownMode={resolveTabMarkdownMode(tab, modes, pathModes)}
+      viewState={view}
+    />
+  );
+}
+
 describe("TabEditorPane singleton lifecycle", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -112,6 +135,63 @@ describe("TabEditorPane singleton lifecycle", () => {
   afterEach(() => {
     vi.useRealTimers();
     editorMock.current = null;
+  });
+
+  it("roundtrips the real document pane through Cockpit and Editor with dirty text and native view snapshot", async () => {
+    const tab = makeTab();
+    const store = createTestStore();
+    store.dispatch(tabOpened(tab));
+    const original = editorMock.current!;
+    renderWithProviders(<ActiveDocument />, { store });
+    await act(async () => {
+      await store.dispatch(userOpenCockpit());
+    });
+    expect(store.getState().tabs.byId[tab.id].content).toBe("dirty buffer");
+    const restored = makeEditor({ getValue: vi.fn(() => "dirty buffer") });
+    editorMock.current = restored;
+    act(() => {
+      store.dispatch(userOpenEditor());
+    });
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(restored.restoreViewState).toHaveBeenCalledWith(
+      original.saveViewState.mock.results[0].value,
+    );
+    expect(restored.setSelection).toHaveBeenCalledWith(original.getSelection.mock.results[0].value);
+    expect(restored.setScrollTop).toHaveBeenCalledWith(240);
+    expect(restored.setScrollLeft).toHaveBeenCalledWith(12);
+    expect(store.getState().tabs.activeTabId).toBe(tab.id);
+  });
+
+  it("roundtrips real Markdown preview mode and scroll through Cockpit and Editor without save", async () => {
+    const tab = makeTab({
+      isMarkdown: true,
+      language: "markdown",
+      content: "# Title\\n\\nBody",
+      savedContent: "# Title\\n\\nBody",
+    });
+    const store = createTestStore();
+    store.dispatch(tabOpened(tab));
+    store.dispatch(tabMarkdownModeChanged({ tabId: tab.id, mode: "preview" }));
+    const { container } = renderWithProviders(<ActiveDocument />, { store });
+    const preview = container.querySelector<HTMLElement>(".markdown-preview-wrapper")!;
+    preview.scrollTop = 333;
+    preview.scrollLeft = 11;
+    await act(async () => {
+      await store.dispatch(userOpenCockpit());
+    });
+    act(() => {
+      store.dispatch(userOpenEditor());
+    });
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    const restored = container.querySelector<HTMLElement>(".markdown-preview-wrapper")!;
+    expect(restored.scrollTop).toBe(333);
+    expect(restored.scrollLeft).toBe(11);
+    expect(store.getState().tabs.markdownModeByTabId[tab.id]).toBe("preview");
+    expect(writeWorkspaceFileMock).not.toHaveBeenCalled();
   });
 
   it("captures dirty content and view state before the active editor unmounts", async () => {

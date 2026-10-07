@@ -14,11 +14,12 @@ import {
   selectIsLoadingDiff,
   selectDiffNotice,
 } from "../features/git/state/gitSelectors";
-import { refreshActiveTab, userOpenCockpit } from "../features/editor/commands";
+import { refreshActiveTab, userOpenCockpit, userOpenEditor } from "../features/editor/commands";
+import { EDITOR_EMPTY_TAB_ID } from "../shared/editorTabs";
 import { requestHarnessGitCleanup } from "../features/git/state/harnessGitCleanupScheduler";
 import { tabMarkdownModeChanged, agentDiffTabUpdated } from "../features/editor/state/tabsSlice";
 import type { RootState } from "../store/store";
-import type { MarkdownMode } from "../shared/editorTabs";
+import type { MarkdownMode, OpenTab } from "../shared/editorTabs";
 import { AgentDiffViewer } from "../features/editor/ui/AgentDiffViewer";
 import { GitDiffViewer } from "../features/git/ui/GitDiffViewer";
 import { EditorKanbanBoard, EditorKanbanToolbar } from "../app/EditorKanban";
@@ -52,6 +53,18 @@ import { useCockpitOptimizationToolbarAction } from "../features/cockpit/hooks/u
 import { useNetworkAvailabilityRecovery } from "../features/monitoring/hooks/useNetworkAvailabilityRecovery";
 import { DIFF_EDIT_WINDOW_SIZE } from "../shared/editWindow";
 
+function selectedMainSurface(kanbanVisible: boolean, tab: OpenTab | null, activeId: string | null) {
+  if (kanbanVisible) return "kanban";
+  if (tab?.kind === "live-cockpit") return "cockpit";
+  if (
+    activeId === EDITOR_EMPTY_TAB_ID ||
+    tab?.kind === "project-file" ||
+    tab?.kind === "task-artifact"
+  )
+    return "editor";
+  return null;
+}
+
 export function EditorArea() {
   const dispatch = useAppDispatch();
   useNetworkAvailabilityRecovery();
@@ -79,6 +92,8 @@ export function EditorArea() {
   // Tabs — from Redux
   const activeTabId = useAppSelector(selectActiveTabId);
   const activeTab = useAppSelector(selectActiveTab);
+  const editorEmpty = activeTabId === EDITOR_EMPTY_TAB_ID;
+  const mainSurface = selectedMainSurface(showKanbanBoard, activeTab, activeTabId);
 
   const markdownModes = useAppSelector((s: RootState) => s.tabs.markdownModeByTabId);
   const markdownModesByPath = useAppSelector((s: RootState) => s.tabs.markdownModeByPath ?? {});
@@ -154,7 +169,7 @@ export function EditorArea() {
     piSessionLaunchActions.localCheckRepairDialog.request;
   const cockpitOptimizationAction = useCockpitOptimizationToolbarAction({
     canOpenPiSession,
-    isLiveCockpitSurfaceVisible: !showKanbanBoard && activeTab?.kind === "live-cockpit",
+    isLiveCockpitSurfaceVisible: mainSurface === "cockpit",
     openPiSession,
   });
 
@@ -173,9 +188,20 @@ export function EditorArea() {
     dispatch(userOpenCockpit());
   }, [dispatch, hideKanbanBoard]);
 
+  const handleEditorOpen = useCallback(() => {
+    hideKanbanBoard();
+    dispatch(userOpenEditor());
+  }, [dispatch, hideKanbanBoard]);
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const isCommandOnly = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+      if (isCommandOnly && event.key === "7") {
+        event.preventDefault();
+        event.stopPropagation();
+        handleEditorOpen();
+        return;
+      }
       if (isCommandOnly && event.key === "6") {
         event.preventDefault();
         event.stopPropagation();
@@ -203,7 +229,7 @@ export function EditorArea() {
     };
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, [handleCockpitOpen, handleNewPiSession, openKanbanBoard]);
+  }, [handleCockpitOpen, handleEditorOpen, handleNewPiSession, openKanbanBoard]);
 
   const showRefreshButton =
     !showKanbanBoard && Boolean(activeTab?.isMarkdown && activeTab.kind !== "live-cockpit");
@@ -245,7 +271,9 @@ export function EditorArea() {
           ) : activeTab ? (
             <span className="breadcrumb-filename">{activeTab.name}</span>
           ) : (
-            <span className="breadcrumb-filename">No surface selected</span>
+            <span className="breadcrumb-filename">
+              {editorEmpty ? "Editor" : "No surface selected"}
+            </span>
           )}
         </div>
 
@@ -317,10 +345,11 @@ export function EditorArea() {
           <div className="editor-toolbar-group">
             {/* Cockpit open */}
             <button
-              className={`editor-action-btn editor-action-btn--featured${!showKanbanBoard && activeTab?.kind === "live-cockpit" ? " active" : ""}`}
+              className={`editor-action-btn editor-action-btn--featured${mainSurface === "cockpit" ? " active" : ""}`}
               onClick={handleCockpitOpen}
               title="Open live cockpit (⌘5)"
               aria-label="Open live cockpit"
+              aria-pressed={mainSurface === "cockpit"}
             >
               <span className="editor-action-icon" aria-hidden="true">
                 ⚙
@@ -337,6 +366,7 @@ export function EditorArea() {
               onClick={openKanbanBoard}
               title="Open Kanban board (⌘6)"
               aria-label="Open Kanban board"
+              aria-pressed={showKanbanBoard}
             >
               <span className="editor-action-icon" aria-hidden="true">
                 ▦
@@ -344,6 +374,22 @@ export function EditorArea() {
               <span className="editor-action-label">Kanban</span>
               <span className="editor-action-shortcut" aria-hidden="true">
                 ⌘6
+              </span>
+            </button>
+
+            <button
+              className={`editor-action-btn editor-action-btn--featured${mainSurface === "editor" ? " active" : ""}`}
+              onClick={handleEditorOpen}
+              title="Open Editor (⌘7)"
+              aria-label="Open Editor"
+              aria-pressed={mainSurface === "editor"}
+            >
+              <span className="editor-action-icon" aria-hidden="true">
+                ▤
+              </span>
+              <span className="editor-action-label">Editor</span>
+              <span className="editor-action-shortcut" aria-hidden="true">
+                ⌘7
               </span>
             </button>
           </div>
@@ -479,6 +525,11 @@ export function EditorArea() {
               />
             )}
           </div>
+        ) : editorEmpty ? (
+          <EmptyState
+            title="No file to view"
+            body="Open a file from Sidebar Files to edit or view it here."
+          />
         ) : (
           <EmptyState
             title="Choose a surface"
