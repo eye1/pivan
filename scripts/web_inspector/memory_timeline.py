@@ -8,6 +8,8 @@ from .artifacts import integer, number, read_json
 from .model import CaptureError, Limits
 
 MEMORY = "timeline-record-type-memory"
+FRAME = "timeline-record-type-rendering-frame"
+INCIDENTAL = ("network", "script", "rendering-frame")
 CATEGORIES = ("javascript", "jit", "images", "layers", "page", "other")
 BYTE_FIELDS = ("firstBytes", "lastBytes", "minBytes", "maxBytes", "deltaBytes")
 
@@ -21,12 +23,17 @@ class MemoryTimeline:
 def public_summary(value):
     """Validate and copy a closed numeric projection, including persisted status."""
     try:
-        if not isinstance(value, dict) or set(value) != {"samples", "excludedLeadingSamples", "durationSeconds", "categories"}:
+        if not isinstance(value, dict) or set(value) != {"samples", "excludedLeadingSamples", "incidentalRecords", "durationSeconds", "categories"}:
             raise ValueError
         if type(value["samples"]) is not int or not 2 <= value["samples"] <= 100_000:
             raise ValueError
         if (type(value["excludedLeadingSamples"]) is not int or not 0 <= value["excludedLeadingSamples"]
                 <= 100_000 - value["samples"]):
+            raise ValueError
+        incidental = value["incidentalRecords"]
+        if (not isinstance(incidental, dict) or set(incidental) != set(INCIDENTAL)
+                or any(type(v) is not int or not 0 <= v <= 100_000 for v in incidental.values())
+                or sum(incidental.values()) + value["samples"] + value["excludedLeadingSamples"] > 100_000):
             raise ValueError
         if not number(value["durationSeconds"]) or not 0 < value["durationSeconds"] <= 1e12:
             raise ValueError
@@ -47,6 +54,7 @@ def public_summary(value):
                 raise ValueError
             safe[name] = {key: row[key] for key in BYTE_FIELDS}
         return {"samples": value["samples"], "excludedLeadingSamples": value["excludedLeadingSamples"],
+                "incidentalRecords": {k: incidental[k] for k in INCIDENTAL},
                 "durationSeconds": value["durationSeconds"], "categories": safe}
     except (KeyError, TypeError, ValueError, OverflowError) as error:
         raise CaptureError("invalid-memory-summary") from error
@@ -58,7 +66,7 @@ def validate_memory_timeline(path: Path, limits: Limits) -> MemoryTimeline:
         if type(data["version"]) is not int or data["version"] != 1:
             raise CaptureError("unsupported-timeline-version", "unsupported")
         recording = data["recording"]
-        if recording["instrumentTypes"] != [MEMORY]:
+        if recording["instrumentTypes"] not in ([MEMORY], [MEMORY, FRAME], [FRAME, MEMORY]):
             raise CaptureError("memory-only-instruments-required")
         if recording["discontinuities"] != []:
             raise CaptureError("unexpected-recording-discontinuities")
@@ -70,9 +78,19 @@ def validate_memory_timeline(path: Path, limits: Limits) -> MemoryTimeline:
             raise CaptureError("memory-sample-budget", "resource")
         first_time, previous_time, totals = None, None, {}
         leading_samples, included_samples = 0, 0
+        incidental = {name: 0 for name in INCIDENTAL}
         for record in records:
-            if record["type"] != MEMORY:
-                raise CaptureError("non-memory-record-rejected")
+            kind = record["type"]
+            if "snapshotStringData" in record:
+                raise CaptureError("heap-record-rejected")
+            if kind != MEMORY:
+                name = next((name for name in INCIDENTAL if kind == "timeline-record-type-" + name), None)
+                if name is None:
+                    raise CaptureError("non-memory-record-rejected")
+                # Safari emits these even with only Memory selected. Never copy
+                # incidental URLs, script details or other payload into analysis.
+                incidental[name] += 1
+                continue
             timestamp = record["timestamp"]
             if (not number(timestamp) or timestamp > end
                     or (previous_time is not None and timestamp <= previous_time)):
@@ -106,10 +124,12 @@ def validate_memory_timeline(path: Path, limits: Limits) -> MemoryTimeline:
         if included_samples < 2:
             raise CaptureError("insufficient-in-window-memory-samples")
         summary = public_summary({"samples": included_samples, "excludedLeadingSamples": leading_samples,
+                                  "incidentalRecords": incidental,
                                   "durationSeconds": previous_time - first_time, "categories": totals})
         return MemoryTimeline({"path": str(path), "bytes": size, "sha256": checksum,
                                "recordingStart": start, "recordingEnd": end, "discontinuities": [],
-                               "records": {"memory": len(records)}, "excludedLeadingSamples": leading_samples,
+                               "records": {"memory": included_samples + leading_samples, **incidental},
+                               "excludedLeadingSamples": leading_samples,
                                "snapshots": []}, summary)
     except (KeyError, TypeError, ValueError, OverflowError, RecursionError) as error:
         raise CaptureError("invalid-memory-timeline") from error

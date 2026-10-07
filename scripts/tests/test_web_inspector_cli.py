@@ -100,6 +100,30 @@ class MemoryArtifacts(unittest.TestCase):
         with self.assertRaises(CaptureError):
             self.validate(memory_data(), Limits(max_artifact_bytes=16))
 
+    def test_observed_native_incidental_records_are_counted_without_payloads(self):
+        data = memory_data()
+        recording = data["recording"]
+        recording["instrumentTypes"].insert(0, "timeline-record-type-rendering-frame")
+        for kind in ("network", "script", "rendering-frame"):
+            recording["records"].append({"type": "timeline-record-type-" + kind,
+                                          "url": "PRIVATE_SENTINEL", "details": "PRIVATE_SCRIPT"})
+        result = self.validate(data)
+        self.assertEqual({"network": 1, "script": 1, "rendering-frame": 1}, result.summary["incidentalRecords"])
+        self.assertEqual(3, result.summary["samples"])
+        self.assertNotIn("PRIVATE", json.dumps(result.summary))
+        self.assertNotIn("PRIVATE", json.dumps(result.metadata))
+        recording["records"][-1]["snapshotStringData"] = "PRIVATE_HEAP"
+        with self.assertRaisesRegex(CaptureError, "heap-record-rejected"):
+            self.validate(data)
+        recording["records"].pop()
+        recording["instrumentTypes"].append("timeline-record-type-cpu")
+        with self.assertRaisesRegex(CaptureError, "memory-only-instruments-required"):
+            self.validate(data)
+        bad = copy.deepcopy(result.summary)
+        bad["incidentalRecords"]["url"] = "PRIVATE_SENTINEL"
+        with self.assertRaises(CaptureError):
+            public_summary(bad)
+
     def test_native_leading_interval_is_validated_excluded_and_counted(self):
         data = memory_data()
         data["recording"]["startTime"] = 1.4

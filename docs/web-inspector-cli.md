@@ -96,8 +96,13 @@ budget (default 120 seconds, including native UI/export work).
 Memory mode enables **only Memory**, explicitly disabling JavaScript Allocations
 and every other instrument. It starts once, observes, stops, and saves one native
 `memory/native-timeline.json`. It never invokes the camera, resumes recording,
-forces GC or requests a heap graph. The validator refuses heap records, extra
-instruments, discontinuities, unordered/post-end samples, unknown/duplicate
+forces GC or requests a heap graph. Safari 26.6.2 still exports an implicit
+rendering-frame instrument and incidental network/script/frame records with only
+Memory selected. The parser counts these as `incidentalRecords` without copying
+URLs or script payloads into analysis. Raw exports must therefore remain private.
+It accepts only this observed envelope or Memory alone. The validator refuses
+heap records/snapshot fields, other instruments or record types, discontinuities,
+unordered/post-end samples, unknown/duplicate
 or missing categories and invalid byte counts. Safari may export sampling intervals
 starting before recording start: these are validated but excluded from summaries,
 with `excludedLeadingSamples` reported explicitly. At least two in-window samples are required;
