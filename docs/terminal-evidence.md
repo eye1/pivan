@@ -442,10 +442,13 @@ capability and access refusals retain exit 1. Provider checks and operation gate
 not established by this local assessment report.
 
 Structured `kanban-terminal-state` retains strict/soft exit and `RESULT` routing, and
-prints `Readiness mode: structured/1; authority: none`. Required PR scope needs supplied
-current `--pr-json` provider metadata matching every declared canonical PR URL/number
-and selected source HEAD; saved state/CI descriptions or PR-body text cannot prove merge
-or checks. Extra/foreign/missing provider metadata refuses. Pending and registered
+prints `Readiness mode: structured/1; authority: none`. Required PR scope needs
+current provider metadata matching every declared canonical PR URL/number and selected
+source HEAD. Supply `--pr-json`, or the verifier acquires each declared PR once after
+local declarations are sufficient (bounded 30-second read-only query; no polling).
+Saved state/CI descriptions or PR-body text cannot prove merge or checks.
+Extra/foreign/missing or unavailable provider identity refuses; scoped lock validation
+uses the same acquisition and binding path. Pending and registered
 post-merge red use canonical task/repository/workflow/head/check provenance only, not
 legacy handoff-text registration. Failed required checks before merge and explicit
 hosted/replacement coverage remain gates. Canonical finalizer consumes the typed result,
