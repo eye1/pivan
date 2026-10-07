@@ -47,6 +47,51 @@ describe("session statistics scalar projection", () => {
     expect(screen.getByText("Restored").title).toContain("saved summary restored");
     expect(document.querySelector("[aria-live]")).toBeNull();
   });
+  it("shows only retained metrics across nonzero and zero pending/retry/failure facts", () => {
+    const fixture = callStatisticsFixture();
+    const view = render(<CockpitCallStatistics statistics={fixture} />);
+    const assertRetainedRows = () => {
+      const widget = screen.getByLabelText("Session call statistics");
+      expect(Array.from(widget.querySelectorAll("dt"), (entry) => entry.textContent)).toEqual([
+        "Calls",
+        "Avg first",
+        "Total first",
+        "Response",
+        "Output",
+      ]);
+      expect(widget.querySelector("dl > div")?.textContent).toBe("Calls5");
+      expect(
+        widget.querySelector("dl > div:first-child > .cockpit-call-statistics-coverage"),
+      ).toBeNull();
+      expect(widget.textContent).not.toMatch(/pending|Retries|Failures|other/);
+    };
+    assertRetainedRows();
+    view.rerender(
+      <CockpitCallStatistics
+        statistics={{
+          ...fixture,
+          summary: { ...fixture.summary, pending: 0, retries: 0, failures: 0, completed: 4 },
+        }}
+      />,
+    );
+    assertRetainedRows();
+    expect(
+      screen.getByTitle("Measured first outputs / finalized observed attempts.").textContent,
+    ).toBe("2/5");
+    expect(
+      screen.getByTitle("Measured finalized timings / finalized observed attempts.").textContent,
+    ).toBe("3/5");
+    expect(
+      screen.getByTitle(
+        "Successful attempts eligible for effective output rate / successful observed attempts.",
+      ).textContent,
+    ).toBe("2/4");
+    view.rerender(<CockpitCallStatistics statistics={fixture} />);
+    assertRetainedRows();
+    expect(
+      screen.getByTitle("Measured first outputs / finalized observed attempts.").textContent,
+    ).toBe("2/4");
+  });
   it("keeps empty, missing and valid zero usage distinct and reports unavailable persistence", () => {
     const fixture = callStatisticsFixture();
     const empty = { ...fixture, summary: { ...fixture.summary, outputTokensSum: 0 } };
