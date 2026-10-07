@@ -1302,11 +1302,79 @@ describe("ActivityFeed", () => {
 
     const { container, queryByTestId, getByTestId } = renderFeed(log, false);
 
+    expect(container.querySelector("details.pi-tool-entry")?.hasAttribute("open")).toBe(true);
     expect(queryByTestId("pi-static-diff")).toBeNull();
-    expect(queryByTestId("pi-code-preview")).toBeNull();
-    fireEvent.click(container.querySelector("summary.pi-tool-summary")!);
     expect(getByTestId("pi-code-preview").textContent).toContain("const x = 1;");
   });
+
+  it.each(["edit", "write"])(
+    "opens paired existing-file %s diffs without changing inspection routing",
+    (name) => {
+      const onInspectTool = vi.fn();
+      const before = "const value = 8;";
+      const after = "const value = 9;";
+      const log: PiRpcActivityEntry[] = [
+        {
+          type: "tool-use",
+          id: "file",
+          name,
+          input:
+            name === "edit"
+              ? { path: "example.ts", oldText: before, newText: after }
+              : { path: "example.ts", content: after },
+          ts: 1,
+        },
+        {
+          type: "tool-result",
+          toolUseId: "file",
+          content: "ok",
+          isError: false,
+          ts: 2,
+          diffPayload: { before, after, source: "pi-rpc", hunks: [] },
+        },
+      ];
+      const view = renderWithProviders(
+        <ActivityFeed activityLog={log} isRunning={false} onInspectTool={onInspectTool} />,
+      );
+      expect(view.container.querySelector("details.pi-tool-entry")).toHaveAttribute("open");
+      expect(view.getByTestId("pi-static-diff")).toHaveTextContent(before);
+      expect(view.getByTestId("pi-static-diff")).toHaveTextContent(after);
+      expect(view.queryByTestId("pi-code-preview")).toBeNull();
+      fireEvent.click(
+        view.getByRole("button", {
+          name: "Tool route: completed successfully. Inspect tool call in AI Trace",
+        }),
+      );
+      expect(onInspectTool).toHaveBeenCalledWith("file");
+    },
+  );
+
+  it.each(["edit", "write"])(
+    "opens paired %s fallback previews without inventing diff history",
+    (name) => {
+      const input =
+        name === "edit"
+          ? { path: "example.ts", edits: [{ oldText: "old fallback", newText: "new fallback" }] }
+          : { path: "example.ts", content: "new fallback" };
+      const view = renderFeed([
+        { type: "tool-use", id: "fallback", name, input, ts: 1 },
+        {
+          type: "tool-result",
+          toolUseId: "fallback",
+          content: "file operation failed",
+          isError: true,
+          ts: 2,
+        },
+      ]);
+      const row = view.container.querySelector("details.pi-tool-entry");
+      expect(row).toHaveAttribute("open");
+      expect(row).toHaveClass("pi-tool-error");
+      expect(
+        view.getByTestId(name === "edit" ? "pi-static-diff" : "pi-code-preview"),
+      ).toHaveTextContent("new fallback");
+      expect(view.getByLabelText("Tool route: completed with error")).toHaveTextContent("error");
+    },
+  );
 
   it("renders standalone edit tool-result summaries with file path and lazy diff body", () => {
     const log: PiRpcActivityEntry[] = [
@@ -1387,11 +1455,9 @@ describe("ActivityFeed", () => {
       },
     ];
 
-    const { container, getByTestId, queryByTestId } = renderFeed(log, false);
+    const { container, getByTestId } = renderFeed(log, false);
 
-    expect(container.querySelector("details.pi-tool-entry")?.hasAttribute("open")).toBe(false);
-    expect(queryByTestId("pi-static-diff")).toBeNull();
-    fireEvent.click(container.querySelector("summary.pi-tool-summary")!);
+    expect(container.querySelector("details.pi-tool-entry")?.hasAttribute("open")).toBe(true);
     const diff = getByTestId("pi-static-diff");
     expect(diff.getAttribute("data-language")).toBe("typescript");
     expect(diff.textContent).toContain("@@ -60 +60 @@");
