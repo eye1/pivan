@@ -83,9 +83,32 @@ describe("screenshot intake contracts", () => {
         "independent copies",
         "no overwrite",
         "broken links BLOCK",
+        'pivan-harness task-scratch path "<absolute-new-task-path>" --create',
+        "separately for EACH ticket",
+        "do not reuse inherited PIVAN_TASK_SCRATCH",
+        "<returned-root>/input-images/",
+        "../../../tmp/E0005/T0123/input-images/submitted-01.png",
+        "Git-ignored and untracked",
+        "Never stage, commit or upload",
+        "local-only, temporary and not remotely viewable",
+        "expire under existing terminal-task scratch retention",
+        "symlinked sources/destinations",
+        "Keep input-images/ separate from smoke screenshots/",
       ])
         expect(prompt).toContain(contract);
       expect(prompt).not.toContain("captured operator opt-in");
+      expect(prompt).not.toContain("ticket's own content/ directory");
+      expect(prompt).not.toContain("task-relative content/ Markdown link");
+    }
+  });
+  it("does not add retention work to text-only intake in either builder", async () => {
+    const textOnly = { ...intake, images: [], idea: "Keep text-only intake unchanged" };
+    for (const prompt of [
+      buildGuidedCreateTaskPrompt({ intake: textOnly, workspace }),
+      await buildWorkspaceGuidedCreateTaskPrompt({ intake: textOnly, workspace }),
+    ]) {
+      expect(prompt).not.toContain("Submitted screenshots — operator evidence");
+      expect(prompt).not.toContain("<returned-root>/input-images/");
     }
   });
 });
