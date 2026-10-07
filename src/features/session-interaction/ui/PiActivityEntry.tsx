@@ -3,7 +3,7 @@ import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageI
 import { MessageTraceControl } from "../../../components/MessageTraceControl";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
-import { PiReadFileReference } from "./PiReadFileReference";
+import { PiReadFileReference, PiReadFileRow } from "./PiReadFileReference";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { formatToolResultMeta, getToolDisplayInfo, isReadEquivalentTool } from "../../../shared/pi";
 import { PiToolOutput } from "./PiToolOutput";
@@ -259,13 +259,31 @@ export const ActivityEntry = React.memo(function ActivityEntry({
     case "tool-result": {
       // Use lightweight previews for file-backed tool results in the activity stream.
       const isWriteResult = entry.toolName === "write" && entry.filePath;
-      const isReadResult = isReadEquivalentTool(entry.toolName) && Boolean(entry.filePath);
+      const isReadResult =
+        isReadEquivalentTool(entry.toolName) &&
+        typeof entry.filePath === "string" &&
+        entry.filePath.length > 0;
       const isEmptyPreviousWrite = isWriteResult && entry.diffPayload?.before === "";
       const isFileDiffResult = Boolean(
         entry.diffPayload && entry.filePath && !isEmptyPreviousWrite,
       );
       const hasFilePath = Boolean(entry.filePath);
       const resultMeta = entry.resultMeta ?? formatToolResultMeta(entry.content);
+      if (
+        isReadResult &&
+        !entry.isError &&
+        typeof entry.filePath === "string" &&
+        entry.filePath.length > 0
+      ) {
+        return (
+          <PiReadFileRow
+            label="Read result"
+            filePath={entry.filePath}
+            meta={resultMeta}
+            onInspect={onInspect}
+          />
+        );
+      }
       return (
         <LazyActivityDetails
           className="pi-entry-collapsible"

@@ -1,13 +1,19 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { ComponentProps } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CockpitAiTracePane } from "../features/cockpit/ui/CockpitAiTracePane";
 import { createPiMarkdownFileReferenceResolver } from "../features/session-interaction/domain/piMarkdown";
 import { deriveAiActivityBrowser } from "../features/cockpit/domain/aiActivityBrowser";
 import type { AiActivityCategory } from "../features/cockpit/domain/aiActivityBrowser";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
+import { renderWithProviders } from "./test-utils";
+import { openFile } from "../features/editor/commands";
+
+vi.mock("../features/editor/commands", () => ({
+  openFile: vi.fn((payload) => ({ type: "tabs/openFile", payload })),
+}));
 
 function renderAiTracePane({
   activityLog,
@@ -45,10 +51,51 @@ function renderAiTracePane({
     ...overrides,
   };
 
-  return { ...render(<CockpitAiTracePane {...props} />), props, browser, browsable };
+  return { ...renderWithProviders(<CockpitAiTracePane {...props} />), props, browser, browsable };
 }
 
 describe("CockpitAiTracePane", () => {
+  it("shows a static successful Read Result while retaining raw Input and browser controls", () => {
+    const path = "/fixture/plan.md";
+    const { container, props } = renderAiTracePane({
+      activityLog: [
+        { type: "text", delta: "Older assistant answer", ts: 0 },
+        {
+          type: "tool-use",
+          id: "read",
+          name: "read",
+          input: { path, offset: 2, limit: 10 },
+          ts: 1,
+        },
+        {
+          type: "tool-result",
+          toolUseId: "read",
+          toolName: "read",
+          filePath: path,
+          content: "secret file body",
+          isError: false,
+          resultMeta: "1 line · 16 chars",
+          ts: 2,
+        },
+      ],
+    });
+    const result = container.querySelector(".task-cockpit-tool-call-result")!;
+    expect(result.querySelector(".pi-read-row")).not.toBeNull();
+    expect(result.querySelector("details, summary, [aria-expanded], .pi-entry-body")).toBeNull();
+    expect(result.textContent).not.toContain("secret file body");
+    expect(result.querySelectorAll(".pi-tool-detail-path")).toHaveLength(1);
+    expect(container.querySelector(".task-cockpit-tool-call-input-scroll")?.textContent).toContain(
+      '"offset": 2',
+    );
+    expect(container.querySelector(".task-cockpit-tool-call-input-scroll")?.textContent).toContain(
+      '"limit": 10',
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open read file" }));
+    expect(openFile).toHaveBeenCalledWith({ path, source: "task-cockpit" });
+    fireEvent.click(screen.getByRole("button", { name: "Previous AI message" }));
+    expect(props.browseAiMessage).toHaveBeenCalledWith("older");
+  });
+
   it.each(["bash", "custom_tool"])(
     "retains all 1005 %s output lines without the Session notice",
     (toolName) => {
