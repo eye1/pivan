@@ -182,6 +182,9 @@ def install_source_harness(run: Path, selection: dict, env: dict[str, str]) -> N
     adapter.write_text(f"#!/bin/sh\nexec {shlex.quote(selection['python'])} -I -B {shlex.quote(str(dispatch))} \"$@\"\n", encoding="utf-8")
     adapter.chmod(0o700)
     env["PIVAN_APP_OPERATIONS_CLI"] = str(adapter)
+    # Native capability readers and Pi child helpers must use the same selected
+    # source package as app operations, never the operator's installed runtime.
+    env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(Path(selection["checkout"]) / "tools/pivan-harness/runtime")
 
 
 def group_members() -> list[int]:

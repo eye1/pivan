@@ -335,6 +335,7 @@ else:
         self.assertTrue((run / 'source-call-passed').exists())
         env = json.loads((run / 'child-env.json').read_text())
         self.assertEqual(env['PIVAN_APP_OPERATIONS_CLI'], harness['adapter'])
+        self.assertEqual(env['PIVAN_HARNESS_RUNTIME_ROOT'], str(alias.resolve() / 'tools/pivan-harness/runtime'))
         marker = Path(harness['invocationMarker'])
         evidence = json.loads(marker.read_text())
         self.assertEqual(evidence['cli'], str(cli.resolve()))
