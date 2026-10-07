@@ -13,8 +13,9 @@ export function GuidedTaskImages({
     <div className="guided-task-images">
       <p className="modal-help-text">
         Paste screenshots here, with or without text (PNG, JPEG, GIF, WebP; up to 8, 50 MiB each).
-        Relevant images will be saved in the created task's content for implementation. Keep the
-        creator session open until it confirms retention.
+        Relevant images will be saved locally in each created task's temporary input-images scratch,
+        not uploaded to GitHub. Keep the creator session open until it confirms retention; copies
+        expire with task scratch cleanup.
       </p>
       {entries.length >= 8 ? (
         <p role="status">Screenshot limit reached. Remove an image before pasting more.</p>
