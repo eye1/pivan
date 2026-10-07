@@ -171,6 +171,7 @@ it("protects connected unavailable, network recovery, distinct indicators and wo
   expect(store.getState().networkAvailability.outage).toBeNull();
   expect(screen.queryByText("CI —")).not.toBeInTheDocument();
   expect(screen.getByText("☁ CI ! 1")).toBeInTheDocument();
+  expect(store.getState().tabs).toEqual(tabs); // monitor facts do not mutate editor state
   await act(async () => {
     store.dispatch(workspaceLoaded({ ...workspace, root: "/next" }));
   });
@@ -189,7 +190,11 @@ it("protects connected unavailable, network recovery, distinct indicators and wo
   expect(store.getState().ciMonitor).toEqual(beforeLate.local);
   expect(store.getState().remoteCiMonitor).toEqual(beforeLate.remote);
   expect(store.getState().selection).toEqual(selection);
-  expect(store.getState().tabs).toEqual(tabs);
+  expect(store.getState().tabs).toEqual({
+    ...tabs,
+    documentWorkspaceRoot: "/next",
+    documentViewHistory: [],
+  }); // workspace fact invalidates recall only; navigation/documents remain unchanged
   expect(store.getState().harness.liveCockpitSessionId).toBe(liveSession);
   unmount();
   expect(native.localStop).toHaveBeenCalledTimes(2);

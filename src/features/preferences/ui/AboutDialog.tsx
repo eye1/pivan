@@ -35,6 +35,7 @@ const APP_SHORTCUTS = [
   { keys: "⌘4", action: "Toggle Sidebar AI Sessions" },
   { keys: "⌘5", action: "Open the live cockpit" },
   { keys: "⌘6", action: "Open the Kanban board" },
+  { keys: "⌘7", action: "Open Editor (last viewed file)" },
   { keys: "⌘E", action: "Open Recent files" },
   { keys: "⌘⇧N", action: "New AI Session" },
 ];
