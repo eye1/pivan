@@ -21,7 +21,7 @@ bridge() {
 }
 plan_tab() { bridge click-selector '.task-cockpit-tab' 2; }
 new_guided() {
-  bridge click-selector '[aria-label="New Pi Session"]'
+  bridge click-selector '[aria-label="New AI Session"]'
   bridge click-selector 'input[value="create-task"]'
   bridge set-input-value '[role="combobox"][aria-label="Epic"]' E9999
   bridge click-selector '[role="listbox"] [role="option"]'
@@ -41,7 +41,7 @@ finalize T0001
 new_guided
 bridge wait-for-text 'T0002 — smoke-created' 15000 '.task-cockpit-title'
 finalize T0002
-bridge click-selector '[title="Pi Sessions (⌘4)"]'
+bridge click-selector '[title="AI Sessions (⌘4)"]'
 bridge click-selector '.pi-session-tab-button' 0
 bridge wait-for-text 'T0001 — smoke-created' 15000 '.task-cockpit-title'
 bridge click-selector '.task-cockpit-tab' 2
@@ -54,7 +54,7 @@ bridge assert-text 'T0001 — smoke-created' '.task-cockpit-title'
 # Close the originating actor, then use the real preselected Resume UI.
 SESSION_PATH="$(pivan_python "$DRIVER" --session-path "$ROOT" T0001)"
 bridge close-pi-session
-bridge click-selector '[aria-label="New Pi Session"]'
+bridge click-selector '[aria-label="New AI Session"]'
 bridge click-selector 'input[value="resume"]'
 bridge wait-for-selector '#new-pi-session-resume-filter:not(:disabled)' 10000
 bridge set-input-value '#new-pi-session-resume-filter' "$SESSION_PATH"
