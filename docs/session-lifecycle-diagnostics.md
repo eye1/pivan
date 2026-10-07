@@ -1,4 +1,4 @@
-# WebKit lifetime mitigation and native diagnostics (T1138)
+# WebKit lifetime mitigation and native diagnostics
 
 ## Best-effort background policy
 
@@ -18,25 +18,81 @@ automatic reattachment or new task lifecycle framework.
 ## Bounded local journal
 
 `<application-support-root>/diagnostics/lifecycle.jsonl` and
-`lifecycle.previous.jsonl` hold at most two 256-KiB generations produced by this
-adapter. Production uses the existing Pivan support root; disposable dev runs use
-their isolated HOME. Records contain only schema `pivan.lifecycle.v1`, UTC time,
-native boot identity, app PID and a closed event name. No session identity, worker
-PID, prompts, transcripts, paths, URLs, commands, tool output or credentials are
-logged. Files are owner-only on creation. Redirected directories, symlink/hard-link
-logs and oversized records are refused; logging failures never block UI/workers.
+`lifecycle.previous.jsonl` hold at most two 1-MiB generations produced by this
+adapter (2 MiB total). Production uses the existing Pivan support root; disposable
+dev runs use their isolated HOME. Records are capped at 4 KiB and created owner-only.
+Redirected directories, symlink/hard-link logs and oversized records are refused;
+logging failures never change app/worker recovery. Files are appended across app
+restarts, not cleared at startup. Older `pivan.lifecycle.v1` records remain readable
+and coexist until ordinary rotation. Retention duration depends on event volume;
+there is no guaranteed number of days or complete crash history.
 
-Events: `native_startup`, `document_load_started`, `document_load_finished`,
-`window_focused`, `window_unfocused`, `window_destroyed`, and on macOS/iOS
-`webcontent_terminated` / `webcontent_reload_failed`. Only the main window's events
-are recorded. An unchanged boot with new document events means native survival;
-a new boot indicates a native restart. Focus alone is not sleep/wake evidence.
-There are no host power notifications or frontend history dumps.
+T1220 adds production-enabled `pivan.lifecycle.v2` observations so unattended
+incidents do not require the operator to remember a reset timestamp:
 
-Retain both bounded files with operator-observed timing and build/macOS identity
-for an authorized investigation. The existing [memory diagnostic export](dev-bridge.md#production-memory-diagnostic-export)
-can correlate renderer/process facts. Never automate host sleep or mutate an
-installed operator session merely to gather evidence.
+| Field                           | Meaning                                                                                                                                                            |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `at`, `boot`, `appPid`, `event` | UTC wall time, native boot identity, native PID and closed event name                                                                                              |
+| `sequence`                      | Per-boot ordering of attempted writes, including attempts that fail; gaps are not successful observations                                                          |
+| `nativeUptimeMs`                | Monotonic elapsed time since native diagnostic configuration; suspend accounting is platform-dependent, not a power-event detector                                 |
+| `documentGeneration`            | Starts at zero per boot, advances on each main-window document-load start, not on focus/wake/heartbeat                                                             |
+| `build`                         | Compiled app version, validated Git revision (nullable, optional `-dirty`), development/production mode, OS and architecture, numeric macOS version when available |
+
+No session identity, worker PID, prompts, transcripts, workspace paths, URLs,
+commands, tool output, navigation selections, notification payloads or credentials
+are logged. There is no diagnostic network endpoint or new frontend command.
+Missing/invalid revision is null, never guessed from the latest release. Every
+record carries build identity so rotation does not orphan records from their build.
+The numeric macOS version is collected once through NSProcessInfo; early records
+or non-macOS records may have null `osVersion`.
+
+### Native event sources
+
+- Existing main-window events: `native_startup`, `document_load_started`,
+  `document_load_finished`, `window_focused`, `window_unfocused`,
+  `window_destroyed`; on macOS/iOS, `webcontent_terminated` and
+  `webcontent_reload_failed`.
+- macOS NSWorkspace notifications: `system_will_sleep`, `system_did_wake`,
+  `displays_did_sleep`, `displays_did_wake`. Display sleep is not system sleep.
+- macOS NSApplication notifications: `application_did_become_active`,
+  `application_did_resign_active`, `application_did_hide`,
+  `application_did_unhide`. Focus/activation is not inferred to be sleep/wake.
+  `macos_observers_started` confirms once-only registration; observer tokens are
+  retained for the native process lifetime. Other platforms do not emit these
+  macOS facts.
+- `native_heartbeat_started` records that the observer thread started;
+  `native_heartbeat` follows approximately every five minutes. It is independent
+  of JavaScript timers, has no catch-up burst, and ends with the native process.
+  It observes only native execution—not renderer responsiveness, worker health,
+  system sleep, or successful session recovery. A missing heartbeat is ambiguous
+  (suspension, scheduling, exit or journal failure); it triggers no action.
+
+### Reading an unattended incident
+
+Retain both files after noticing a reset, including after an intentional app
+reopen. An exact operator-observed time is helpful but not required to start
+analysis: use recorded UTC times, build identity and boot/document ordering.
+
+- New boot: native process restarted. Correlate with the operator's intentional
+  reopen; do not assume every new boot is a crash.
+- Same boot, new document generation: document replacement while native survived.
+  A preceding `webcontent_terminated` identifies the WebKit termination callback;
+  a document load alone does not establish why replacement occurred.
+- Sleep/wake facts adjacent to a load establish ordering, not causation.
+- No new boot/document observed: same-document UI state loss remains a candidate,
+  but missing/rotated logs are also possible. This journal does not sample Redux
+  or certify frontend health. Native heartbeat presence cannot rule those out.
+
+The [memory diagnostic export](dev-bridge.md#production-memory-diagnostic-export)
+can provide additional renderer/process facts when authorized. Never automate host
+sleep or mutate an installed operator session merely to gather evidence. Follow
+actual tool-access restrictions; do not use another access route to bypass a denial.
+
+**Delivery limitation:** T1220 logging is an investigative increment, not a proven
+fix for recurring resets. A merged source PR does not change the running installed
+app. A separately authorized release/install is needed before future production
+incidents can contain these fields/events. Do not retrospectively attribute an old
+incident to a newly published release.
 
 ## Immutable recovery boundary
 
@@ -46,12 +102,29 @@ exact-file Resume preserves saved transcript bytes and human gates. Claims last
 through owned-child reaping, not tab lifetime or silence. Do not unlink ownership
 lock files or treat the journal as permission to start, close or kill a worker.
 Explicit Resume can refuse a still-live owner; only real exit/release makes Resume
-eligible. This mitigates UI loss without redesigning retained exclusion.
+eligible. Diagnostics do not change navigation persistence, crash fallback or
+retained exclusion.
 
-Regression owners: `src-tauri/src/lifecycle_diagnostics.rs` tests cover bounded
-private rotation, redirected-file refusal, fixed record shape and Tauri config
-parsing; `src-tauri/src/pi_live/tests.rs` covers lost-UI live-owner refusal,
-transcript/task aliases, unrelated-worker survival and dead-owner Resume. The
-provider-free disposable UI fixture demonstrates document reload/native survival,
-visible refusal and exact-file recovery, not production-provider or physical-sleep
-behavior.
+## Regression and smoke evidence
+
+`src-tauri/src/lifecycle_diagnostics.rs` tests cover bounded private rotation,
+redirected-file refusal, fixed safe record shape, cross-boot/v1 retention,
+sequence/document progression, closed notification codes and Tauri configuration.
+`src-tauri/src/pi_live/tests.rs` retains lost-UI live-owner refusal, transcript/task
+aliases, unrelated-worker survival and dead-owner Resume coverage.
+
+On macOS, test the actual Objective-C observer registration on isolated,
+process-local notification centers (no host power action):
+
+```bash
+clang -fobjc-arc -framework Cocoa -Wall -Wextra -Werror \
+  src-tauri/tests/lifecycle_observers.m -o "$PIVAN_TASK_SCRATCH/lifecycle-observer-test"
+"$PIVAN_TASK_SCRATCH/lifecycle-observer-test"
+cargo test --manifest-path src-tauri/Cargo.toml lifecycle_diagnostics -- --test-threads=1
+```
+
+This verifies all eight mappings, center isolation, refusal to forward payloads
+and teardown. Linux compilation cannot prove Cocoa registration. Disposable macOS
+app smoke separately observes startup/observer identity, native heartbeat and
+deliberate document reload with unchanged boot. Simulated notifications/reloads
+are explicitly not physical sleep, an overnight reproduction or prevention proof.
