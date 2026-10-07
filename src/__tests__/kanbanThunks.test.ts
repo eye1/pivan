@@ -470,64 +470,78 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       deployRelease: false,
     });
     expect(created.scheduler).toBeNull();
+    expect(created.ownerSession).toBeNull();
     expect(created.repositories).toEqual([]);
     expect(created.transitions).toEqual([]);
     expect(writeWorkspaceFile).not.toHaveBeenCalled();
+    expect(scanCurrentWorkspace).toHaveBeenCalledTimes(1);
+    expect(piRpcStartSession).not.toHaveBeenCalled();
+    expect(piRpcSendInput).not.toHaveBeenCalled();
   });
 
-  it("rejects guided Create planning cost for manual sessions, mismatched RPC sessions, and mismatched task paths", async () => {
-    const taskPath = "/ws/epics/E0007-repohub-gui/T0781-guided-create-planning-cost-tracking";
-    const store = createTestStore({
-      harness: {
-        sessionStatuses: {},
-        sessionActivity: {},
-        liveCockpitSessionId: 8,
-        piRpcSessionIds: [8],
-        piRpcSessionIdByCockpitId: { 8: "manual-session" },
-        piRpcSessionLabelByCockpitId: { 8: "Manual task chat" },
-        piRpcSessionContextByCockpitId: {},
-      },
-    });
-    store.dispatch({ type: "sessions/sessionCreated", payload: 8 });
-    store.dispatch({
-      type: "sessions/taskRemembered",
-      payload: { sessionId: 8, taskPath },
-    });
+  it.each([
+    ["manual-session", "Manual task chat"],
+    ["epic-assistant-E0007", "Epic assistant · E0007"],
+  ])(
+    "rejects planning cost for %s and mismatched guided session/task identities",
+    async (rpcSessionId, label) => {
+      const taskPath = "/ws/epics/E0007-repohub-gui/T0781-guided-create-planning-cost-tracking";
+      const store = createTestStore({
+        harness: {
+          sessionStatuses: {},
+          sessionActivity: {},
+          liveCockpitSessionId: 8,
+          piRpcSessionIds: [8],
+          piRpcSessionIdByCockpitId: { 8: rpcSessionId },
+          piRpcSessionLabelByCockpitId: { 8: label },
+          piRpcSessionContextByCockpitId: {},
+        },
+      });
+      store.dispatch({ type: "sessions/sessionCreated", payload: 8 });
+      store.dispatch({
+        type: "sessions/taskRemembered",
+        payload: { sessionId: 8, taskPath },
+      });
 
-    await store.dispatch(
-      persistGuidedCreatePlanningSessionCost({
-        cockpitSessionId: 8,
-        rpcSessionId: "manual-session",
-        cost: 1,
-      }),
-    );
-    store.dispatch({
-      type: "harness/piRpcSessionRegistered",
-      payload: {
-        cockpitSessionId: 8,
-        rpcSessionId: "guided-create-task-20260813-150000Z",
-        label: "Create task · feature · E0007",
-      },
-    });
-    await store.dispatch(
-      persistGuidedCreatePlanningSessionCost({
-        cockpitSessionId: 8,
-        rpcSessionId: "other-rpc-session",
-        cost: 1,
-      }),
-    );
-    await store.dispatch(
-      persistGuidedCreatePlanningSessionCost({
-        cockpitSessionId: 8,
-        rpcSessionId: "guided-create-task-20260813-150000Z",
-        taskPath: "/ws/epics/E0007-repohub-gui/T0999-wrong-task",
-        cost: 1,
-      }),
-    );
+      await store.dispatch(
+        persistGuidedCreatePlanningSessionCost({
+          cockpitSessionId: 8,
+          rpcSessionId,
+          cost: 1,
+        }),
+      );
+      store.dispatch({
+        type: "harness/piRpcSessionRegistered",
+        payload: {
+          cockpitSessionId: 8,
+          rpcSessionId: "guided-create-task-20260813-150000Z",
+          label: "Create task · feature · E0007",
+        },
+      });
+      await store.dispatch(
+        persistGuidedCreatePlanningSessionCost({
+          cockpitSessionId: 8,
+          rpcSessionId: "other-rpc-session",
+          cost: 1,
+        }),
+      );
+      await store.dispatch(
+        persistGuidedCreatePlanningSessionCost({
+          cockpitSessionId: 8,
+          rpcSessionId: "guided-create-task-20260813-150000Z",
+          taskPath: "/ws/epics/E0007-repohub-gui/T0999-wrong-task",
+          cost: 1,
+        }),
+      );
 
-    expect(writeWorkspaceFile).not.toHaveBeenCalled();
-    expect(createWorkspaceFile).not.toHaveBeenCalled();
-  });
+      expect(writeWorkspaceFile).not.toHaveBeenCalled();
+      expect(createWorkspaceFile).not.toHaveBeenCalled();
+      expect(readWorkspaceFile).not.toHaveBeenCalled();
+      expect(scanCurrentWorkspace).not.toHaveBeenCalled();
+      expect(piRpcStartSession).not.toHaveBeenCalled();
+      expect(piRpcSendInput).not.toHaveBeenCalled();
+    },
+  );
 
   it("does not persist cost for a manual/non-dispatcher Pi RPC session", async () => {
     vi.mocked(readWorkspaceFile).mockResolvedValue("# Kanban\n");

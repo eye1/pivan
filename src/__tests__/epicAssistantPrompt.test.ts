@@ -123,6 +123,31 @@ describe("buildEpicAssistantPrompt", () => {
     expect(text).toContain("read that task's active checklist, plan, and trace");
   });
 
+  it("keeps bundled and fallback preparation/activation boundaries aligned", () => {
+    const bundled = readFileSync(
+      join(process.cwd(), "src-tauri/harness-prompts/epic-assistant.md"),
+      "utf8",
+    );
+    const preparationBlock = (text: string) =>
+      text
+        .split("Creation and enrichment are preparation, not activation:")[1]
+        ?.split("Selected epic context:")[0]
+        .trim();
+
+    // Compare the owned boundary as a block, not an editorial whole-prompt snapshot.
+    expect(preparationBlock(bundled)).toBe(preparationBlock(prompt()));
+    for (const text of [bundled, prompt()]) {
+      expect(text).toContain("`🟡 Not started` in Intake until explicit operator Start");
+      expect(text).toContain("reference PR is an artifact fact, not a lifecycle transition");
+      expect(text).toContain("it is not the board's lane writer");
+      expect(text).toContain("Metadata-free creation is valid");
+      expect(text).toContain("including zero cost; that is not Start");
+      expect(text).toContain("must preserve genuinely active tasks");
+      expect(text).toContain("Naming an existing task for enrichment is not Start");
+      expect(text).toContain("existing supported autostart opt-in");
+    }
+  });
+
   it("keeps fallback and scaffold epic-assistant prompt semantics aligned", () => {
     const text = prompt();
     const scaffold = readFileSync(
