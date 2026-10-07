@@ -260,3 +260,16 @@ not disclosed in summaries. The first strict-parser refusal is retained separate
 from corrected-source captures; a prior heap-mode focus refusal likewise remains
 historical evidence. These fixtures prove capture mechanics, not the safety of
 profiling an already-high-memory production process or prevention of its growth.
+
+The subsequent modal-independent native bridge was qualified separately at
+`5c40f667f9738322f710e314903237be9eadea18` on isolated development and release
+builds. About was closed before admission and stayed closed through capture and
+cleanup. The CLI refused default-off capture; the native bridge refused
+stale-identity and unknown-field requests. Rejected mutations left enabled state
+unchanged. Memory-only exports
+contained 31/30 in-window samples, no explicit heap requests, and complete
+stop/restore/revocation/detach. Both cooperative cancellation scenarios produced
+no export and acknowledged all cleanup, followed by separate native disabled
+readback. Release smoke included a populated synthetic document. Owned fixtures
+were stopped. This qualifies the automation path, not a production memory fix or
+permission to update/restart the installed app.
