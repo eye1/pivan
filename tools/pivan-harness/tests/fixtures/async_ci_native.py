@@ -8,13 +8,42 @@ import sys
 HARNESS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(HARNESS / "runtime/agent"))
 sys.path.insert(0, str(HARNESS / "tests"))
+sys.path.insert(0, str(HARNESS / "tests/agent"))
 from fixtures.async_ci_workspace import fixture  # noqa: E402
 
 
-def setup(root):
+def setup(root, *, matrix=False):
     if (root / "pr.json").exists():
         return
-    fixture(root, failed_scheduler=True)
+    matrix = matrix or (root / "provider-matrix").exists()
+    task, metadata, pr = fixture(root, failed_scheduler=True)
+    if matrix:
+        from incremental_ci_jobs import CHECKS, RUST, CONDITIONAL, job
+        from test_rh_kanban_remote_ci import mod
+        original = [job(name, "failure" if name in RUST[:3] else "success") for name in CHECKS]
+        repair = [job(name) for name in CHECKS if name not in {
+            "Lint / Format / TS Build", "Frontend Tests (Vitest 1/2)",
+            "Frontend Tests (Vitest 2/2)", "Dead Code Check (knip)", *CONDITIONAL}]
+        repair += [job(name, "skipped") for name in CONDITIONAL]
+        feature = metadata["remoteCi"]["activeRequests"][0]
+        feature["requiredChecks"] = sorted(CHECKS)
+        feature["requestId"] = mod.deterministic_request_id(feature)
+        feature["lastObservation"]["checks"] = original
+        metadata["remoteCi"]["runHistory"] = [mod.history_from_observation(feature, feature["lastObservation"])]
+        pr["statusCheckRollup"] = [{**check, "status": "COMPLETED", "conclusion": check["conclusion"].upper(),
+            "workflowName": "CI", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/100/job/1"}
+            for check in original]
+        (task / "kanban.json").write_text(json.dumps(metadata))
+        (root / "pr.json").write_text(json.dumps(pr))
+        (root / "jobs.json").write_text(json.dumps({"100": original, "200": original, "201": repair}))
+        from incremental_ci_coverage import SUPPORTED_INPUTS
+        trees = {}
+        for revision in ("abc123", "merge123", "correction123"):
+            files = {**SUPPORTED_INPUTS, "src/App.tsx": "unchanged", "src-tauri/src/measurement_storage.rs": revision,
+                     "release-notes/unreleased/T1238.md": revision}
+            trees[revision] = {"truncated": False, "tree": [{"path": path, "type": "blob", "sha": sha}
+                               for path, sha in files.items()]}
+        (root / "trees.json").write_text(json.dumps(trees))
     (root / ".agents/skills").mkdir(parents=True)
     provider = root / ".test-bin/gh"
     provider.parent.mkdir(exist_ok=True)
@@ -36,13 +65,21 @@ if args[:2] == ['run', 'list']:
         runs.append(dict(databaseId=first+1, url=f'https://github.com/example-org/repohub-gui/actions/runs/{first+1}',
                          headSha='correction123', headBranch=branch, workflowName='CI', status='completed', conclusion='success',
                          createdAt='2026-10-06T12:05:00Z'))
+    source = 'later-runs.json' if pathlib.Path('provider-later').exists() else 'runs.json'
+    if pathlib.Path(source).exists():
+        runs = json.loads(pathlib.Path(source).read_text()).get(branch, [])
     print(json.dumps(runs))
 elif args[:2] == ['run', 'view']:
-    print(json.dumps(dict(jobs=[dict(name='CI', status='completed', conclusion='success' if int(args[2]) % 2 else 'failure', url=None)])))
+    jobs = json.loads(pathlib.Path('jobs.json').read_text())[args[2]] if pathlib.Path('jobs.json').exists() else [dict(name='CI', status='completed', conclusion='success' if int(args[2]) % 2 else 'failure', url=None)]
+    print(json.dumps(dict(jobs=jobs)))
+elif args[:1] == ['api'] and '/git/trees/' in args[1]:
+    revision = args[1].split('/git/trees/')[1].split('?')[0]
+    print(json.dumps(json.loads(pathlib.Path('trees.json').read_text())[revision]))
 elif args[:2] == ['pr', 'view']:
     print(pathlib.Path('pr.json').read_text())
 elif args[:1] == ['api'] and '/compare/' in args[1]:
-    print(json.dumps(dict(status='ahead')))
+    before, after = args[1].split('/compare/')[1].split('...')
+    print(json.dumps(dict(status='behind' if before == 'correction123' and after != before else 'ahead')))
 else:
     print('Unexpected GitHub operation', file=sys.stderr)
     sys.exit(2)
@@ -77,13 +114,18 @@ def main():
         setup(root)
         process = subprocess.run([sys.executable, str(Path(__file__)), "--cli", "app"],
             input=request, cwd=root, env=environment(root), capture_output=True, text=True, timeout=30)
-    elif mode in {"finalize", "verify", "verify-no-provider"}:
+    elif mode in {"finalize", "verify", "verify-no-provider", "register-base"}:
         root = Path(args[0]).resolve(strict=True)
         task = root / "epics/E9999-fixture/T0999-fixture"
-        command = [sys.executable, str(Path(__file__)), "--cli", "task-finalize" if mode == "finalize" else "kanban-terminal-state", str(task)]
-        if mode != "verify-no-provider":
+        if mode == "register-base":
+            command = [sys.executable, str(Path(__file__)), "--cli", "kanban-remote-ci", "register-pr-json",
+                       "--task", str(task), "--kind", "base", "--pr-json", str(root / "pr.json")]
+        else:
+            command = [sys.executable, str(Path(__file__)), "--cli", "task-finalize" if mode == "finalize" else "kanban-terminal-state", str(task)]
+        if mode not in {"verify-no-provider", "register-base"}:
             command.extend(["--pr-json", str(root / "pr.json")])
-        command.append("--close-authorized" if mode == "finalize" else "--soft-exit")
+        if mode != "register-base":
+            command.append("--close-authorized" if mode == "finalize" else "--soft-exit")
         process = subprocess.run(command, cwd=root, env=environment(root), capture_output=True, text=True, timeout=30)
     else:
         raise ValueError("unknown fixture operation")

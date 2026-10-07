@@ -119,6 +119,86 @@ fn native_source_observer_keeps_remote_red_after_canonical_close_and_resolves_co
 }
 
 #[test]
+fn native_incremental_matrix_stays_settled_after_finalizer_and_restart() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let bin = root.path().join(".test-bin");
+    std::fs::create_dir(&bin).unwrap();
+    std::fs::write(root.path().join("provider-matrix"), "real matrix fixture").unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tools/pivan-harness/tests/fixtures/async_ci_native.py");
+    let wrapper = bin.join("pivan-harness");
+    std::fs::write(
+        &wrapper,
+        format!("#!/bin/sh\nexec python3 '{}' \"$@\"\n", fixture.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let observe = || {
+        let result = run_remote_ci_observer(root.path(), None).unwrap();
+        serde_json::from_slice::<Value>(&result.stdout).unwrap()
+    };
+    assert_eq!(observe()["failed"], 1);
+    let invoke = |mode: &str| {
+        let result = Command::new("python3")
+            .arg(&fixture)
+            .arg(mode)
+            .arg(root.path())
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        result
+    };
+    invoke("register-base");
+    assert_eq!(observe()["failed"], 2);
+    std::fs::write(
+        root.path().join("provider-green"),
+        "incremental Rust repair",
+    )
+    .unwrap();
+    let repaired = observe();
+    assert_eq!(repaired["failed"], 0);
+    assert_eq!(repaired["active"], 0);
+    let task = root.path().join("epics/E9999-fixture/T0999-fixture");
+    let read = || {
+        serde_json::from_slice::<Value>(&std::fs::read(task.join("kanban.json")).unwrap()).unwrap()
+    };
+    let history = read()["remoteCi"]["runHistory"].clone();
+    let worker = read()["scheduler"].clone();
+    assert_eq!(worker["runState"], "failed");
+    assert!(history
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|run| run["runId"] == 201
+            && run["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|job| job["conclusion"] == "skipped")));
+    assert!(String::from_utf8_lossy(&invoke("finalize").stdout).contains("RESULT: finalized"));
+    assert_eq!(read()["remoteCi"]["activeRequests"], serde_json::json!([]));
+    assert_eq!(read()["remoteCi"]["runHistory"], history);
+    invoke("register-base");
+    let restarted = observe();
+    assert_eq!(restarted["failed"], 0);
+    assert_eq!(restarted["active"], 0);
+    assert_eq!(read()["remoteCi"]["runHistory"], history);
+    assert_eq!(read()["scheduler"], worker);
+    assert_eq!(read()["currentLane"], "Done");
+    assert_eq!(read()["substate"], "Complete");
+    assert!(
+        String::from_utf8_lossy(&invoke("verify-no-provider").stdout)
+            .contains("RESULT: close-eligible")
+    );
+}
+
+#[test]
 fn scheduler_replacement_revokes_old_workspace_operation() {
     let mut scheduler = RemoteCiMonitorScheduler::default();
     let (first, _) = scheduler_channel();

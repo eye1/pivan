@@ -140,6 +140,48 @@ gates remain. Native snapshots and the remote widget project effective counts,
 not lifecycle authority. Matching source delivery does not update installed
 consumers or authorize live historical-task recovery.
 
+## Incremental obligation resolution (T1238)
+
+The Python observer owns a single effective per-check decision shared by base
+resolution, merged-feature attribution and retained remote-history consumption.
+Attributed task completion remains independent; terminal inspection does not certify
+CI coverage. A previously failed job requires an actual completed-success replacement,
+including jobs observed before required-check enumeration. Full provider job facts
+remain raw: inherited coverage never adds fictional checks to the replacement run,
+and a skipped job remains skipped. Native/widget counts project only effective
+active obligations; they grant no lifecycle or worker authority.
+
+Missing unaffected names can inherit a prior actual pass only after complete
+provider input trees prove relevant source/config/dependency inputs unchanged.
+Conditional Scaffold/Harness/release-fragment skips additionally require supported
+applicability proof. The packaged classifier is a byte-identical copy of the
+canonical `scripts/ci_path_classifier.py`, guarded by parity tests, not a separate
+policy. Reviewed workflow/classifier Git blob identities bind the exact job mapping;
+unknown mappings/versions, truncated/malformed trees, changed shared inputs,
+unavailable order or missing actual failing-job replacement refuse conservatively.
+Trees also compare inputs across squash merges, but never prove inclusion: original
+PR head and merge revision, applicable base inclusion and distinct provider creation
+order are verified separately. Queries have a 30-second timeout and an operation-local
+bounded cache; checked merges invalidate cached pre-merge DTOs. There is no polling.
+
+Registration compares semantic task/repository/workflow/kind/ref/revision/check/PR
+contracts while preserving existing immutable ID payloads and adverse observations.
+Optional display labels or compatible workflow details do not create a second active
+contract. Retired enrollment reconstructs the original digest from the supplied
+contract and retained identity facts, then requires sufficient positive success
+coverage. Missing/evicted or contradictory proof conservatively enrolls rather than
+inventing success. Materially changed contracts enroll independently. Already-passed
+pinned release obligations do not subscribe to unrelated later main failures.
+Normal observation can retire proven legacy duplicates while retaining each original
+ID's raw adverse history and unrelated metadata. Concurrent-write and no-op guards
+apply to registration as well as observation.
+
+Explicit hosted/current-head execution requirements, local/smoke/guardrail failures,
+open PRs, protection/review/HITL, Stop/Pause and finalizer authority remain independent.
+Source delivery requires a separately authorized compatible release/install before
+installed monitoring adopts this behavior. It neither rewrites live incident tasks
+nor launches repair/recovery sessions.
+
 ## Remote failure notifications (T1041)
 
 After the existing native remote snapshot is published, `ci_notifications` observes
