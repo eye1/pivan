@@ -21,6 +21,18 @@ describe("tool log references", () => {
     "/tmp/file.py:265:",
     "/tmp/file.py:265:8",
     "/tmp/file.py:265:8:",
+    "/tmp/README.md:26:release_note_required: true",
+    "/tmp/README.md:38:## No release note required",
+    "/tmp/README.md:40:[Omitted long matching line]",
+    "/tmp/README.md:42:release_note_required: false",
+    "/tmp/README.md:49:release_note_required",
+    "/tmp/README.md:54:Note fragments are validated",
+    "/tmp/file.py:26:8:message.with.extension",
+    "/tmp/file.py:26:message.log),",
+    '"/tmp/file.py:26:matched text.log"',
+    "'/tmp/file.py:26:8:matched text.log'",
+    '"/tmp/file.py":26:matched-text.log',
+    "'/tmp/file.py':26:8:matched-text.log",
     '"/tmp/file.py:265"',
     '"/tmp/file.py:265:"',
     "'/tmp/file.py:265:8'",
@@ -44,9 +56,59 @@ describe("tool log references", () => {
     'command > "$PIVAN_TASK_SCRATCH/pivan"',
     'LOG=/tmp/pivan; command > "$LOG"',
     'LOG=/tmp/file.py:265:; command > "$LOG"',
+    'LOG="${PIVAN_TASK_SCRATCH}/file.py:26:matched text.log"; command > "$LOG"',
+    'LOG="${PIVAN_TASK_SCRATCH}/file.py:26:8:matched text.log"; command | tee "$LOG"',
+    'command > "$PIVAN_TASK_SCRATCH/file.py:26:message.log"',
+    'command | tee "$PIVAN_TASK_SCRATCH/file.py:26:8:message.log"',
+    'tail "$PIVAN_TASK_SCRATCH/file.py:26:message.log"',
     'LOG=/tmp/dotted.folder/; command | tee "$LOG"',
   ])("omits safely resolved rejected destinations: %s", (text) => {
     expect(toolLogReferences(text, "input", origin)).toEqual([]);
+  });
+  it.each(["input", "output"] as const)(
+    "rejects visible diagnostics without origin or through expanded values in %s",
+    (mode) => {
+      const diagnostic = '"$PIVAN_TASK_SCRATCH/file.py:26:message.log"';
+      const text = mode === "input" ? `command > ${diagnostic}` : diagnostic;
+      expect(toolLogReferences(text, mode)).toEqual([]);
+      const bound = {
+        ...origin,
+        values: { PIVAN_TASK_SCRATCH: "/tmp/file.py:26:message.log" },
+      };
+      const expanded =
+        mode === "input" ? 'command > "$PIVAN_TASK_SCRATCH"' : '"$PIVAN_TASK_SCRATCH"';
+      expect(toolLogReferences(expanded, mode, bound)).toEqual([]);
+    },
+  );
+  it("preserves standalone neighbors and offsets without salvaging diagnostic prefixes", () => {
+    const text = 'Saved /tmp/before.jsonl, "/tmp/file.py":26:matched text.log /tmp/after.log;';
+    const refs = toolLogReferences(text, "output", origin);
+    expect(refs.map((ref) => ref.target)).toEqual(["/tmp/before.jsonl", "/tmp/after.log"]);
+    expect(refs.map((ref) => [ref.start, ref.end])).toEqual(
+      ["/tmp/before.jsonl", "/tmp/after.log"].map((path) => [
+        text.indexOf(path),
+        text.indexOf(path) + path.length,
+      ]),
+    );
+    let rebuilt = "",
+      offset = 0;
+    for (const ref of refs) {
+      rebuilt += text.slice(offset, ref.start) + text.slice(ref.start, ref.end);
+      offset = ref.end;
+    }
+    expect(rebuilt + text.slice(offset)).toBe(text);
+    expect(
+      toolLogReferences(
+        'command > /tmp/file.py:26:message.log | tee "build output.log"',
+        "input",
+        origin,
+      ).map((ref) => ref.target),
+    ).toEqual(["/workspace/repo/build output.log"]);
+    expect(
+      toolLogReferences("/tmp/file:abc.log /tmp/dir:26/file.log", "output", origin).map(
+        (ref) => ref.target,
+      ),
+    ).toEqual(["/tmp/file:abc.log", "/tmp/dir:26/file.log"]);
   });
   it.each(["a.log", "file.py", "result.jsonl", "archive.tar.gz", ".env.local", "dotted.folder"])(
     "retains lexical extensions and exact punctuation offsets: %s",
@@ -152,6 +214,7 @@ describe("tool log references", () => {
   it.each([
     "tail /tmp/run.txt /tmp/run.py /tmp/run.jsonl /tmp/run.log.gz",
     "tail /tmp/folder.log/ /tmp/.log /tmp/run.log:265:8",
+    'tail /tmp/run.log:26:message.log "/tmp/run.log:26:matched text.log"',
     '/tmp/command.log --output=/tmp/run.log "--file=/tmp/run.log"',
     "LOG=/tmp/run.log command OTHER=/tmp/other.log",
     "tail https://example.com/run.log file:/tmp/run.log //host/run.log",
