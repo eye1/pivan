@@ -81,7 +81,7 @@ Compatible running predecessors, including those started without an edge, need n
 
 ## Automatic completion
 
-No per-task `task-successor` registration item is needed. Fresh compatible task runs receive a native session-bound channel. The successful canonical finalizer tail acknowledges completion only after dependent unblock/verification, dependent and predecessor progress sync, and predecessor lock removal. Authoritative Pi settlement then registers the approved current link automatically. Bare Done text, filesystem edits or an incomplete finalizer tail cannot trigger this path.
+No per-task `task-successor` registration item is needed. Fresh compatible task runs receive a native session-bound channel. The successful canonical finalizer tail acknowledges completion only after dependent unblock/verification, dependent and predecessor progress sync, and predecessor lock removal. Authoritative Pi settlement then registers the approved current link automatically. Acknowledgment does not require rewriting the scheduler to succeeded: running/failed worker facts survive lifecycle completion. Native settlement, cancellation and scoped approval remain independent launch controls. Bare Done text, filesystem edits or an incomplete finalizer tail cannot trigger this path.
 
 Native reconciliation rechecks declaration/revision, task directory identities, completion/run/release, target readiness and normal dispatcher eligibility. Manual, planner, coding and successor starts share `.pivan/kanban-start-claims` and deterministic session identities. Final RPC commitment is serialized with revocation; startup submission is never reported as confirmed success.
 

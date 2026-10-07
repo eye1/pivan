@@ -78,7 +78,7 @@ def main():
         process = subprocess.run([sys.executable, str(Path(__file__)), "--cli", "app"],
             input=request, cwd=root, env=environment(root), capture_output=True, text=True, timeout=30)
     elif mode in {"finalize", "verify", "verify-no-provider"}:
-        root = Path(args[0])
+        root = Path(args[0]).resolve(strict=True)
         task = root / "epics/E9999-fixture/T0999-fixture"
         command = [sys.executable, str(Path(__file__)), "--cli", "task-finalize" if mode == "finalize" else "kanban-terminal-state", str(task)]
         if mode != "verify-no-provider":

@@ -67,40 +67,35 @@ proof. Cancelled history is retained and the replacement remains enrolled, not g
 A pending feature contract with attributed cancellation history survives base
 registration until its coverage actually succeeds.
 
-Schema1 has no persisted provider creation/attempt-order receipt. The read-only
-terminal verifier reuses the observer rule through a bounded one-shot provider
-query (at most 20 runs per relevant pending request) before suppressing attributed
-cancelled history or converting a stale cancellation-only PR rollup to pending.
+Schema1 has no persisted provider creation/attempt-order receipt. Provider-order
+interpretation belongs to the independent observer/merge operation, not the terminal
+inspector. Completion performs no provider query and does not suppress cancelled history
+or rewrite a stale cancellation-only PR rollup.
 Unavailable/evicted order evidence, unrelated identities, non-cancellation failures,
 or missing check attribution cannot establish successful replacement. Default
 registered async ownership below is distinct from green effective coverage. Same-run retries are conservative:
 v1 cannot establish the previous attempt. Explicit hosted-CI requirements still
-wait for real completion; local-sufficient authorized close leaves pending hygiene
-with the existing native monitor. Stop/Pause is not cleared. CI-only lifecycle
-reconciliation uses the authorized finalizer below, never polling, notification-
-driven task recovery or session resume.
+wait for real provider completion at the relevant action. Attributed task completion
+leaves pending hygiene with the native monitor and does not clear Stop/Pause or
+rewrite scheduler outcomes. No polling or notification-driven task recovery/resume.
 
 Source delivery does not update installed tooling or repair historical live tasks.
 
 ## Registered asynchronous failure lifecycle (T1192)
 
-Foreground lifecycle and hosted CI are independent facts. After an ordinary checked
-merge, sufficient independent local validation/build, smoke and release-note evidence
-allows default local-sufficient tasks to close while registered hosted failures and
-history remain red, visible and enrolled. The read-only verifier matches each failed
-PR/check and request to canonical task/repository/workflow/head/check provenance;
-a foreign, malformed or merely unrelated registration confers no exemption. Legacy
-pending-only text provenance does not authorize failure exemption.
+Foreground lifecycle and hosted CI are independent facts. T1229 replaces the former
+local-sufficient certificate with attributed operator/authorized-session completion.
+The finalizer preserves the current scheduler and existing history, including failed
+outcomes; it neither synthesizes success nor classifies CI-only exemptions. Tests,
+open PRs and failed/pending monitoring remain independently reported obligations.
 
-Only the already-authorized canonical finalizer may reconcile Review/PR + CI failed
-when delivered PRs are merged and CI-only evidence is covered. It retains the old
-scheduler in historicalExecutionEvidence and does not clear Stop/Pause, independent
-failures, questions, ownership/session admission or human gates. No native notification
-or observer launches repair, reopens tasks or creates/resumes foreground work.
-Explicit hosted gates and required remote replacement coverage still need applicable
-success; failed local validation/smoke, independent guardrails, unregistered failures,
-open PRs and protection/review/safety gates remain blocking. Record reliance on hosted
-coverage with the existing hosted-ci stopCondition/guardrail, never a new green flag.
+The session owns appropriate validation and explains explicitly accepted unfinished
+delivery. Completion does not clear Stop/Pause, questions or action authority, and no
+native notification/observer grants repair, reopen or resume consent. Checked merge,
+explicit hosted replacement coverage and protection/review controls remain separate.
+Record reliance on hosted coverage with the existing hosted-ci action controls, never
+a new green flag. The terminal inspector is structural only and does not adjudicate
+CI provenance as lifecycle admission.
 
 Base registration retains failed feature enrollment. Observed successful coverage
 may relate the matching merged feature contract using existing requestIds, preserving

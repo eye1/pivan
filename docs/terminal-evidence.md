@@ -1,4 +1,47 @@
-# Draft terminal evidence declarations (v1)
+# Optional terminal evidence reports (v1)
+
+## Attributed completion (T1229)
+
+Completion belongs to the operator or authorized session, not this reporting protocol.
+`task-finalize --capabilities` reports the supported operation;
+`task-finalize <task> --close-authorized [--judgment <explanation>]` records attribution
+without interpreting evidence, checkbox completeness, PR state or rationale wording.
+Absent, expired or malformed optional reports/selectors do not veto completion.
+Original failed/open/unknown observations, unchecked work, pending next actions and
+actual worker outcomes survive. The session must explain accepted unfinished delivery;
+Done is neither a passing-test certificate nor a merged-PR claim.
+
+`kanban-terminal-state` is now read-only structural inspection, not admission. Its
+legacy `RESULT: close-eligible` spelling means supported saved representation only.
+The finalizer does not call it. Frontend handoff records no longer classify prose or
+require PR sentences/selectors. Delegated merge does not assess terminal evidence;
+its independent persisted authority, head/check/protection controls remain.
+
+Finalization serializes cooperating writers, checks canonical identity and snapshots,
+and atomically replaces each owned file. It is not a multi-file transaction:
+`finalized-partial` (exit 2) means lifecycle persisted with a named pending/refused tail;
+inspect/reconcile that effect rather than undoing completion or repeating successful actions.
+Pre-write target/representation/foreign-lock failures persist no lifecycle.
+`--dry-run` has no lifecycle, enrollment or acknowledgment effects.
+Successor acknowledgment still needs its native channel and existing approved edge;
+launch waits for real native settlement and independent authorization. Resource retention
+separately checks ownership, active use and dirty state; Done grants no deletion.
+
+| Participants                                     | Supported behavior                                              |
+| ------------------------------------------------ | --------------------------------------------------------------- |
+| Matching S1 source app + runtime + owned prompts | Attributed completion; independent observations/action controls |
+| Old app/runtime or mixed completion consumers    | May recertify or overwrite outcomes; unsupported for S1 claims  |
+| Optional v1 report tooling                       | Existing record/validate/assess wire contract, diagnostics only |
+
+No task/report migration, installation, release or historical rewrite is performed.
+New-task reporting seeds remain compatible but non-authoritative. Deploy matching
+participants plus the paired S1 shared-guidance increment; source tests do not prove
+installed adoption. Roll back app/runtime/guidance together only after reviewing
+already-authored completion state. Prefer forward-fix if old readers would reinterpret
+it; never manufacture passing certificates or delete adverse evidence for rollback.
+
+The remaining sections document the retained **optional reporting API**, including its
+historical selector/capability names. They do not restore any lifecycle admission edge.
 
 `pivan-harness terminal-evidence record|validate` handles explicit session reports without changing
 mode or granting readiness. Compatible new tasks select structured mode during creation; existing
@@ -399,9 +442,9 @@ The single evidence envelope remains `mode: draft`. A separate **mode selector**
 not another evidence record or scheduler, is exactly `<task>/terminal-readiness.json`.
 Absence selects legacy. A present damaged/unknown/foreign selector refuses with no
 legacy or prose retry; a selected task with missing/damaged evidence likewise refuses.
-All three consumers use `terminal_readiness.assess` for applicable declarations,
-finite adverse facts, receipts/source freshness and scoped authority. They retain
-independent operation authority and canonical provider/CI decisions.
+Only optional report assessment uses `terminal_readiness.assess` for declarations,
+finite facts and receipts/source diagnostics. Since T1229 the finalizer, terminal
+inspector, delegated merge and frontend handoff do not consume it for admission.
 
 Explicit activation requires a complete bound final envelope including gate-facts/1,
 no unresolved declaration/control, and the exact consumer capability report from the
@@ -441,22 +484,13 @@ skipped omission IDs, always `readiness: false` and `authority: false`. Represen
 capability and access refusals retain exit 1. Provider checks and operation gates are
 not established by this local assessment report.
 
-Structured `kanban-terminal-state` retains strict/soft exit and `RESULT` routing, and
-prints `Readiness mode: structured/1; authority: none`. Required PR scope needs
-current provider metadata matching every declared canonical PR URL/number and selected
-source HEAD. Supply `--pr-json`, or the verifier acquires each declared PR once after
-local declarations are sufficient (bounded 30-second read-only query; no polling).
-Saved state/CI descriptions or PR-body text cannot prove merge or checks.
-Extra/foreign/missing or unavailable provider identity refuses; scoped lock validation
-uses the same acquisition and binding path. Pending and registered
-post-merge red use canonical task/repository/workflow/head/check provenance only, not
-legacy handoff-text registration. Failed required checks before merge and explicit
-hosted/replacement coverage remain gates. Canonical finalizer consumes the typed result,
-retains its separate close authorization/lock/checklist gates and alone writes Done or
-reconciles eligible CI-only scheduler failure with history. Non-Kanban no-PR tasks use
-the same declaration assessment without invoking Kanban consistency checks or creating
-Kanban. Delegated merge rechecks the same local assessment/current provider binding,
-then its existing saved authority, required checks, head match and operation lock.
+`kanban-terminal-state` retains strict/soft exit and RESULT spellings for structural
+inspection only. It does not acquire provider metadata or assess reports. Finalization
+checks supported mutation shape and writer ownership, never synthesizes worker success,
+and leaves non-Kanban tasks without Kanban. Optional `--pr-json` on finalization serves
+only the separate base-CI enrollment tail after completion. A failure there is a partial
+tail, not failed completion. Delegated merge keeps its own saved authority, required
+checks, head match and operation lock; lifecycle completion grants none of them.
 
 Custom `allowedActions`/`forbiddenActions` and non-hosted `stopConditions` have no safely
 supported finite mapping and refuse activation/assessment as `unsupported-policy`;
@@ -467,13 +501,11 @@ in checklist/trace/outcome/PR body, or receipt analysis/rationale, is not scanne
 success, failure, screenshot kind or authority. Genuine adverse results must be reported
 explicitly and cannot be erased by a later arbitrary pass.
 
-Frontend `buildKanbanSchedulerFiles` accepts exact persisted `terminalReadinessContent`
-for explicit model/codec handoffs. In that mode it records the requested pre-final
-handoff without the legacy magic PR sentence or narrative rerouting; it does **not**
-assess readiness or grant effects. Done/Complete remains finalizer-owned. Current
-Start/Resume application calls are nonterminal; there is no live succeeded frontend
-caller to migrate or new terminal UI/IO authority. Future terminal frontend callers must
-propagate this persisted selector explicitly rather than guessing selection from prose.
+Frontend `buildKanbanSchedulerFiles` never uses prose or `terminalReadinessContent`
+as handoff authority. Its retained optional input is compatibility-only. Worker outcomes
+remain worker facts, and updates preserve completed lifecycle unless an explicit new
+implementation starts. Canonical Done/Complete mutation remains finalizer-owned;
+no new terminal UI action or launch authority is introduced.
 
 Executable shared consumer/adverse/provider/authority/byte-preservation and real strict/
 soft CLI fixtures: `test_terminal_readiness.py`. Typed codec parity: `kanbanScheduler.test.ts`.

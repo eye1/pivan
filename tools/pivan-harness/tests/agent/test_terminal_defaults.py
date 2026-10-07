@@ -85,7 +85,9 @@ def test_future_default_uses_results_not_prohibition_prose(operational, schedule
         (task / "kanban.json").write_text(json.dumps(metadata))
     before = snapshot(task)
     result = verify(task)
-    assert result.outcome == ("failed" if scheduler_failed else "close-eligible"), result.findings
+    assert result.outcome == "close-eligible", result.findings
+    if scheduler_failed:
+        assert any("Worker observation: failed" in item.message for item in result.findings)
     assert snapshot(task) == before
 
 

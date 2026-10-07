@@ -447,77 +447,33 @@ Existing tasks are unchanged. Explicit single-task `adopt` reuses completed-evid
 activation, reports adopted/unchanged/refused and grants no execution authority.
 See [defaults, participant admission and rollback limits](terminal-evidence.md#future-task-defaults-and-explicit-adoption-t1207).
 
-## Terminal failure evidence
+## Attributed task completion
 
-This section describes the **legacy, unselected** narrative compatibility path.
-Structured selected tasks use the declaration assessment above, not these sentences.
+`task-finalize --capabilities` reports supported attributed lifecycle semantics.
+`task-finalize <task> --close-authorized [--judgment <explanation>]` records the
+operator/authorized session's acceptance without certifying evidence, checked boxes,
+PR state or worker success. It preserves original observations and pending next actions.
+`--dry-run` performs no lifecycle/enrollment/acknowledgment effects. `--pr-json` is
+optional metadata for the separate post-completion base-CI enrollment tail, not admission.
 
-`kanban-terminal-state` recognizes complete local assertions such as `No failed checks`,
-`no known failed checks`, `offline failure smoke passed`, and `healthy/failure smoke passed`
-as non-failures. Recognition is case-insensitive and bounded by punctuation, newlines, or
-conjunctions; unsupported qualifications remain conservative. Only the benign failure word
-is excluded, not neighboring assertions or other evidence fields.
+The finalizer checks canonical task identity, supported mutation shape, writer ownership
+and concurrent changes. It atomically replaces individual files, not an entire transaction.
+`RESULT: finalized` (exit 0) reports completed lifecycle/tail; `finalized-partial` (exit 2)
+reports persisted lifecycle plus a named unresolved independent effect. Pre-write
+representation/ownership failures report no completion. Inspect partial effects before
+retry; preserve worktrees and actual failure history. Done grants no merge/start/cleanup.
 
-The recorded passing list `Final smoke passed: isolated Tauri normal/narrow/wrapped/error`
-also supplies positive smoke evidence without treating its `error` scenario label as an
-execution error. This finite form permits optional `Final` and `isolated Tauri`, and the
-ordered list `normal[/narrow][/wrapped]/error` (brackets denote optional segments).
-Case, surrounding whitespace, bullet prefixes and assertion-ending punctuation follow the
-same rules above. Unknown labels or qualifiers are not exempt. Only `error` is masked:
-`Final smoke passed: normal/error but failed` and a neighboring `runtime error` or
-`final smoke failed` remain failures. Missing, conditional, negated or uncertain passing-list
-assertions do not establish success; a scenario list never supplies validation or release evidence.
+`kanban-terminal-state` is read-only structural inspection with compatible strict/soft
+exit and RESULT spellings. `close-eligible` is not approval or proof of validation.
+It no longer classifies success/failure prose, queries PR providers or consumes optional
+report assessment. Finalizer and delegated merge have no report-based admission edge.
+Missing, expired or damaged selectors/reports cannot veto supported completion.
 
-The complete prohibition `no manual release/install/restart, direct protected pushes or
-failed-guardrail bypass` is also recognized (case-insensitive, with surrounding whitespace,
-optional bullet and assertion-ending punctuation). Its list is finite: qualifiers, mixed
-positive actions, adjacent affirmative violations and structured failures remain authoritative.
-A prohibition supplies no passing validation or smoke evidence.
-
-T1197 adds two complete recorded lists:
-
-- `No manual release/deploy/install/restart, protected push/bypass, secret capture, historical rewrite or runtime redesign.`
-- `No live bulk mutation, session termination, worktree deletion, app restart/install/release, protected direct push or failed-guardrail bypass authorized.`
-
-The complete recorded requirement `Explicit hosted/remote-coverage requirements, failed local checks/smoke, independent guardrails, Stop/Pause, session/consent and protection/human/production gates remain binding.`
-is policy, not an observed failure. Only named action/failure words are masked; the rest of each assertion is retained.
-These finite forms support case, surrounding whitespace, bullets, slash spacing and terminal punctuation, not qualifications or arbitrary policy lists.
-Neighboring affirmative violations, local failures, `runtime error` and independent structured failures remain blocking.
-Standalone `runtime error` is explicit execution-failure evidence, even without a nearby validation/smoke label.
-Shared local-sufficient readiness also rejects performed protected/admin bypasses without requiring a smoke-omission declaration.
-
-The complete affirmative `validation/smoke and release note passed` supplies validation and smoke proof.
-Its finite list owns the internal `and`; negated, conditional, uncertain or qualified forms do not supply proof.
-A separate release-note decision/fragment declaration is still required. Contradictory local failure remains authoritative;
-release-only success or an omitted current smoke assertion cannot manufacture smoke proof.
-
-A truthful `Smoke: skipped — explicit operator override in plan.md` assertion can satisfy
-only the omitted smoke portion of local-sufficient readiness. Authority comes exclusively
-from the same task root's non-symlink canonical `plan.md`, with checklist H1 matching the
-directory task ID. Under `## Constraints and explicit operator override`, the verifier
-recognizes the retained sentence `The operator explicitly says “<instruction>”; this ticket
-records that scoped Pivan-process override:`. The quoted instruction must contain an
-unconditional `skip smoke` clause; foreign task IDs, conditional/uncertain instructions,
-missing/malformed authority and arbitrary PR/trace/document prose cannot authorize omission.
-This verifies existing recorded operator consent; helpers never create it. The verifier
-reports the quoted reason and `plan.md` source as **skipped**, never passed.
-
-Terminal verification, finalizer and delegated readiness share this narrow contract.
-Actual local validation and release-note evidence remain required, as do PR merge/provenance,
-applicable policy and hosted-CI registration. Required-smoke failures, local failures,
-explicit hosted/remote-coverage failures, independent structured failures, unregistered hosted/history evidence, Stop/Pause and human/open-PR gates remain stops.
-A smoke omission cannot enable the separate hosted-failure override path.
-
-Negation alone supplies no passing validation or smoke evidence. `smoke not passed`,
-`local validation not passed` and `no evidence that smoke passed` do not satisfy requirements. Affirmative failures,
-failed scheduler/request/check/history records, PR/HITL gates, CI provenance and explicit
-hosted-CI override prerequisites remain authoritative. The [registered asynchronous
-failure contract](monitoring-workflows.md#registered-asynchronous-failure-lifecycle-t1192)
-separates truthful hosted red from default local-complete lifecycle: canonical per-contract
-ownership is required, and only an authorized finalizer reconciles CI-only scheduler
-failure while retaining its historical receipt and unresolved remote enrollment. No schema or close-authority change
-is introduced; installed operators receive this runtime behavior through a compatible Pivan
-installer update, not by editing task history.
+The session still owns engineering sufficiency and explains explicitly accepted unfinished
+delivery. Report failed/unknown/skipped observations truthfully; native settlement,
+independent successor consent, checked-merge controls and resource fences remain separate.
+See [participant compatibility, retirement and rollback](terminal-evidence.md#attributed-completion-t1229).
+Optional reporting APIs above retain their wire behavior, never lifecycle authority.
 
 ## Operational file manifest (26 commands)
 

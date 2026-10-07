@@ -177,7 +177,6 @@ fn completed(binding: &Binding) -> Result<(), String> {
     let scheduler = &metadata["scheduler"];
     if scheduler["runId"] != binding.run_id
         || scheduler["piSessionPath"] != binding.session_path
-        || scheduler["runState"] != "succeeded"
         || !scheduler["pauseRequested"].is_null()
         || !scheduler["stopRequested"].is_null()
         || predecessor.join(".lock").exists()

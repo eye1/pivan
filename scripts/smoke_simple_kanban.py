@@ -25,7 +25,10 @@ def main():
     parser.add_argument("--bridge-port", type=int, required=True)
     parser.add_argument("--structured", action="store_true", help="explicitly activate source structured evidence before disposable finalization")
     parser.add_argument("--retention", action="store_true", help="also prove protected capacity rejection and owned-claim rollback using disposable legacy records")
+    parser.add_argument("--attributed", action="store_true", help="accept fixture completion with failed worker, open PR, unfinished work and malformed optional reports")
     args = parser.parse_args()
+    if args.attributed and args.structured:
+        parser.error("Choose attributed malformed-report or structured-report smoke, not both")
     root = args.scratch.resolve()
     assert not root.exists(), "Use a fresh task-scratch child"
     sys.path.insert(0, str(REPO / "tools/pivan-harness/tests/fixtures"))
@@ -33,6 +36,8 @@ def main():
     from task_ready_fixture import finalize
     from simple_kanban_rpc_driver import MARKER
     prepare(root)
+    if args.attributed:
+        (root / "attributed-completion").touch()
     workspace = root / "scenario/ws"
     (workspace / "AGENTS.md").write_text(MARKER)
     # GUI prompts are compiled; disposable workspaces need no prompt seeds.
@@ -202,6 +207,18 @@ def main():
         wait(lambda: (root / "finished").exists(), "canonical source fixture finalizer", timeout=90)
         assert "## Status: ✅ Done" in (task / "checklist.md").read_text()
         assert state()["currentLane"] == "Done" and state()["substate"] == "Complete"
+        if args.attributed:
+            before = json.loads((root / "completion-before.json").read_text())
+            for field in ("scheduler", "repositories", "handoffNextAction", "hitlGates"):
+                assert state()[field] == before[field], f"Completion rewrote independent {field}"
+            assert state()["scheduler"]["runState"] == "failed"
+            assert "- [ ] Verify the isolated fixture." in (task / "checklist.md").read_text()
+            assert "Task completion accepted by" in (task / "checklist.md").read_text()
+            for name in ("terminal-readiness.json", "terminal-evidence.json"):
+                assert (task / name).read_bytes() == b'{"malformed optional report":\n'
+            assert not (task / ".lock").exists()
+            helpers = [json.loads(line) for line in (root / "helpers.jsonl").read_text().splitlines()]
+            assert any(item["argv"][0] == "task-finalize" and "Lifecycle persisted: yes" in item["stdout"] for item in helpers)
         if args.structured:
             assert json.loads((task / "terminal-readiness.json").read_text())["mode"] == "structured"
             helpers = [json.loads(line) for line in (root / "helpers.jsonl").read_text().splitlines()]
@@ -217,7 +234,7 @@ def main():
         assert Path(provenance["cli"]).resolve() == REPO / "tools/pivan-harness/cli.py"
         workers = [json.loads(line) for line in (root / "workers.jsonl").read_text().splitlines()]
         assert len(workers) == 2 and workers[0]["session"] == workers[1]["session"]
-        (root / "result.json").write_text(json.dumps({"result": "passed", "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")], "currentRecordBytesPreserved": True, "historicalFilesPreserved": len(historical_bytes), "retentionRejectionAndRecovery": args.retention, "structuredFinalization": args.structured}, indent=2) + "\n")
+        (root / "result.json").write_text(json.dumps({"result": "passed", "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")], "currentRecordBytesPreserved": True, "historicalFilesPreserved": len(historical_bytes), "retentionRejectionAndRecovery": args.retention, "structuredFinalization": args.structured, "attributedCompletion": args.attributed}, indent=2) + "\n")
         print(f"PASS: isolated Start, QA, exact-file Resume, source finalizer; inspect {screenshots}")
     except Exception:
         for diagnostic in (("get-state",), ("capture-self", str(screenshots / "failure.png"))):

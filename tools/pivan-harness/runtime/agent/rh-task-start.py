@@ -99,7 +99,7 @@ def complete(task):
     successor = load("task-successor")
     metadata = successor.read_record(task / "kanban.json")
     scheduler = metadata.get("scheduler") or {}
-    if metadata.get("currentLane") != "Done" or metadata.get("substate") != "Complete" or scheduler.get("runState") != "succeeded" or scheduler.get("runId") != binding["runId"] or scheduler.get("piSessionPath") != binding["sessionPath"] or scheduler.get("pauseRequested") or scheduler.get("stopRequested") or (task / ".lock").exists():
+    if metadata.get("currentLane") != "Done" or metadata.get("substate") != "Complete" or scheduler.get("runId") != binding["runId"] or scheduler.get("piSessionPath") != binding["sessionPath"] or scheduler.get("pauseRequested") or scheduler.get("stopRequested") or (task / ".lock").exists():
         raise ValueError("Incomplete finalizer release/run evidence")
     successor.publish(channel / "start-completion.json", binding)
 

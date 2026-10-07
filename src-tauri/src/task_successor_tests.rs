@@ -102,6 +102,38 @@ mod contract {
         assert_eq!(f.op("pending"), json!([]));
     }
     #[test]
+    fn attributed_completion_preserves_worker_facts_and_waits_for_real_settlement() {
+        for worker in ["running", "failed", "succeeded"] {
+            for cancelled in [false, true] {
+                let f = Fixture::new();
+                f.complete();
+                let path = Path::new(&f.a).join("kanban.json");
+                let mut metadata: Value = read(&path).unwrap();
+                metadata["scheduler"]["runState"] = json!(worker);
+                write(&path, &metadata).unwrap();
+                let before = fs::read(&path).unwrap();
+                assert_eq!(f.op("pending"), json!([]));
+                settle(&f.channel, Some("rpc-1"), cancelled).unwrap();
+                if cancelled {
+                    assert_eq!(f.op("pending"), json!([]));
+                } else {
+                    assert_eq!(f.op("pending")[0]["taskPath"], f.b);
+                }
+                assert_eq!(fs::read(&path).unwrap(), before);
+            }
+        }
+    }
+
+    #[test]
+    fn completion_does_not_restore_revoked_follow_on_authority() {
+        let f = Fixture::new();
+        f.complete();
+        revoke(&f.workspace, &f.a).unwrap();
+        settle(&f.channel, Some("rpc-1"), false).unwrap();
+        assert_eq!(f.op("pending"), json!([]));
+    }
+
+    #[test]
     fn finalization_and_settlement_enable_once_with_durable_uncertainty() {
         let f = Fixture::new();
         f.release();

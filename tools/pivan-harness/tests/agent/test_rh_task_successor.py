@@ -76,7 +76,6 @@ def test_finalizer_only_publishes_after_successful_tail(fixture, monkeypatch, st
     successor.register(target)
     # Isolate finalizer ordering, not acceptance/PR policy, covered by finalizer suite.
     monkeypatch.setattr(finalizer, "register_base_remote_ci", lambda *args: True)
-    monkeypatch.setattr(finalizer, "run_terminal_verifier", lambda *args: "close-eligible")
     monkeypatch.setattr(finalizer, "verify_lock_owner", lambda *args: True)
     monkeypatch.setattr(finalizer, "verify_checklist", lambda *args: stage != "verify")
     monkeypatch.setattr(finalizer, "unblock_dependents", lambda *args: stage != "dependents")
@@ -88,7 +87,8 @@ def test_finalizer_only_publishes_after_successful_tail(fixture, monkeypatch, st
         assert not (predecessor / ".lock").exists()
         assert json.loads((channel / "completion.json").read_text()) == binding
     elif stage != "dry-run":
-        assert result.outcome == "failed"
+        assert result.outcome == ("failed" if stage == "verify" else "finalized-partial")
+        assert result.lifecycle_persisted == (stage != "verify")
 
 
 def test_conflicting_registration_does_not_overwrite(fixture):

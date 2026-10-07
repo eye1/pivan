@@ -114,7 +114,7 @@ def test_base_attribution_refuses_unproven_order_identity_and_checks(tmp_path, f
 
 
 @pytest.mark.parametrize("fault", ["unavailable", "provider-mismatch", "unattributed", "wrong-workflow", "wrong-check", "old-success", "same-run", "mixed", "pause", "guardrail", "local", "open", "draft", "review"])
-def test_supplied_and_missing_provider_paths_preserve_refusals(tmp_path, fault):
+def test_lifecycle_inspection_does_not_adjudicate_supplied_or_missing_provider_facts(tmp_path, fault):
     task, _, _, pr, _ = story(tmp_path)
     raw = json.loads((task / "kanban.json").read_text())
     failed = raw["remoteCi"]["runHistory"][0]
@@ -129,7 +129,7 @@ def test_supplied_and_missing_provider_paths_preserve_refusals(tmp_path, fault):
     elif fault == "same-run": success["runId"] = failed["runId"]
     elif fault == "mixed": pr["statusCheckRollup"].append({**pr["statusCheckRollup"][0], "name": "Uncovered"})
     elif fault == "pause": raw["scheduler"]["pauseRequested"] = True
-    elif fault == "guardrail": raw["guardrails"] = [{"label": "local", "status": "failed", "evidence": "Independent failure"}]
+    elif fault == "guardrail": raw["guardrails"] = [{"label": "local", "checked": False, "status": "failed", "group": None, "evidence": "Independent failure", "reason": None, "command": None}]
     elif fault == "local": raw["handoffEvidence"] += "; local validation failed"
     elif fault == "open": pr.update(state="OPEN", mergeCommit=None)
     elif fault == "draft": pr["isDraft"] = True
@@ -138,36 +138,15 @@ def test_supplied_and_missing_provider_paths_preserve_refusals(tmp_path, fault):
     (task / "kanban.json").write_text(json.dumps(raw))
     before = snapshot(task)
     for supplied in (False, True):
-        with patch.object(terminal.mod, "current_pr_metadata", side_effect=RuntimeError("provider unavailable") if fault == "unavailable" else None,
-                          return_value=terminal.mod.parse_pr_item(pr)):
+        with patch.object(subprocess, "run", side_effect=AssertionError("Lifecycle inspection must not query providers")):
             result = terminal.mod.verify(task / "kanban.json", task / "checklist.md",
                 [terminal.mod.parse_pr_item(pr)] if supplied and fault != "unavailable" else None)
-        assert result.outcome != "close-eligible", (fault, supplied, result.findings)
+        assert result.outcome == "close-eligible", (fault, supplied, result.findings)
         assert snapshot(task) == before
 
 
-@pytest.mark.parametrize("fault", [None, "foreign-number", "foreign-url", "missing-head", "missing-checks", "malformed-checks", "timeout"])
-def test_current_provider_adapter_is_bounded_and_refuses_missing_identity(tmp_path, fault):
-    task, _, _, pr, _ = story(tmp_path)
-    raw = json.loads((task / "kanban.json").read_text())
-    raw["remoteCi"]["activeRequests"] = []
-    (task / "kanban.json").write_text(json.dumps(raw))
-    saved = terminal.mod.load_kanban_pr_metadata(task / "kanban.json")[0]
-    if fault == "foreign-number": pr["number"] = 999
-    elif fault == "foreign-url": pr["url"] = pr["url"].replace("example-org", "foreign")
-    elif fault == "missing-head": pr.pop("headRefOid")
-    elif fault == "missing-checks": pr["statusCheckRollup"] = []
-    elif fault == "malformed-checks": pr["statusCheckRollup"] = "unknown"
-    response = subprocess.CompletedProcess([], 0, json.dumps(pr), "")
-    with patch.object(terminal.mod.subprocess, "run", return_value=response,
-                      side_effect=subprocess.TimeoutExpired("gh", 30) if fault == "timeout" else None) as query:
-        if fault:
-            with pytest.raises(RuntimeError): terminal.mod.current_pr_metadata(saved)
-        else:
-            assert terminal.mod.current_pr_metadata(saved).head_ref_oid == pr["headRefOid"]
-        query.assert_called_once()
-        assert query.call_args.kwargs["timeout"] == 30
-        assert query.call_args.args[0][:3] == ["gh", "pr", "view"]
+# Provider acquisition for lifecycle certification is retired. Action-specific
+# provider identity/head/coverage refusals remain above and in the remote suite.
 
 
 def test_active_scan_never_acquires_provider_and_late_failure_cannot_borrow_success(tmp_path):
@@ -182,6 +161,6 @@ def test_active_scan_never_acquires_provider_and_late_failure_cannot_borrow_succ
     raw.update(substate="Running", currentLane="Coding")
     raw["scheduler"]["runState"] = "running"
     (task / "kanban.json").write_text(json.dumps(raw))
-    with patch.object(terminal.mod, "current_pr_metadata") as query:
+    with patch.object(subprocess, "run") as query:
         terminal.mod.verify(task / "kanban.json", task / "checklist.md")
         query.assert_not_called()
