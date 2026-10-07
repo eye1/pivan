@@ -8,8 +8,10 @@ registration changes, and leaves every lifecycle/lane/evidence field untouched.
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import fcntl
+from functools import wraps
 from contextlib import contextmanager
 import importlib.util
 import json
@@ -23,6 +25,22 @@ from typing import Any
 
 PR_URL_RE = re.compile(r"^https://github\.com/([^/]+)/([^/]+)/pull/(\d+)$")
 TIMESTAMP_RE = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$"
+_PROVIDER_CACHE = None
+
+
+def provider_cached(function):
+    """One bounded query cache per operation/decision, never across observations."""
+    @wraps(function)
+    def wrapped(*args, **kwargs):
+        global _PROVIDER_CACHE
+        previous = _PROVIDER_CACHE
+        if previous is None:
+            _PROVIDER_CACHE = {}
+        try:
+            return function(*args, **kwargs)
+        finally:
+            _PROVIDER_CACHE = previous
+    return wrapped
 
 
 def load_validator():
@@ -146,7 +164,7 @@ def build_request(
         "repository": {"label": repo_label, "owner": owner, "name": name},
         "kind": kind,
         "workflow": workflow,
-        "requiredChecks": required_checks,
+        "requiredChecks": sorted(set(required_checks)),
         "targetBranch": target_branch,
         "targetRef": target_ref,
         "requiredSha": required_sha,
@@ -163,11 +181,11 @@ def atomic_write_if_changed(path: Path, original_text: str, metadata: dict[str, 
     if isinstance(metadata.get("scheduler"), dict):
         metadata["scheduler"].pop("deadline", None)
     rendered = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
-    if rendered == original_text:
-        return False
     current_text = path.read_text()
     if current_text != original_text:
         raise SystemExit(f"refusing to overwrite concurrently changed kanban.json: {path}")
+    if rendered == original_text:
+        return False
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -181,24 +199,107 @@ def atomic_write_if_changed(path: Path, original_text: str, metadata: dict[str, 
     return True
 
 
+def semantic_request_equal(left: dict[str, Any], right: dict[str, Any]) -> bool:
+    """Optional display/workflow detail is not a new obligation; IDs stay immutable."""
+    return bool(all(left.get(key) == right.get(key) for key in
+                    ("epicId", "taskId", "kind", "targetRef", "requiredSha"))
+                and set(left.get("requiredChecks") or []) == set(right.get("requiredChecks") or [])
+                and repository_equal(left.get("repository"), right.get("repository"))
+                and workflow_equal(left.get("workflow"), right.get("workflow"))
+                and (left.get("pullRequest") == right.get("pullRequest")
+                     or pull_request_equal(left.get("pullRequest"), right.get("pullRequest")))
+                and request_target_branch(left) == request_target_branch(right))
+
+
+def retired_request_id(request: dict[str, Any], history: list[dict[str, Any]],
+                       metadata: dict[str, Any]) -> str | None:
+    """Reconstruct the immutable digest; history alone cannot invent a contract.
+
+    The digest binds revision/check scope/PR/ref, which v1 receipts do not store.
+    Receipt repository/workflow retain the original optional identity details.
+    Missing/changed scopes therefore cannot borrow another retired ID.
+    """
+    for index, entry in enumerate(history):
+        if not isinstance(entry, dict) or entry.get("status") != "completed" or entry.get("conclusion") != "success":
+            continue
+        if (entry.get("epicId") != request.get("epicId") or entry.get("taskId") != request.get("taskId")
+            or not repository_equal(entry.get("repository"), request.get("repository"))
+            or not workflow_equal(entry.get("workflow"), request.get("workflow"))):
+            continue
+        identity = None
+        for original in history:
+            if (original.get("epicId") != request.get("epicId") or original.get("taskId") != request.get("taskId")
+                or not repository_equal(original.get("repository"), request.get("repository"))
+                or not workflow_equal(original.get("workflow"), request.get("workflow"))):
+                continue
+            candidate = {**request, "repository": original["repository"], "workflow": original["workflow"]}
+            rid = deterministic_request_id(candidate)
+            if rid in (entry.get("requestIds") or []):
+                identity = candidate
+                identity["requestId"] = rid
+                break
+        if identity is None:
+            continue
+        rid = identity["requestId"]
+        if request.get("kind") == "feature" and entry.get("branch") != request_target_branch(request):
+            if success_history_supersedes_feature(metadata, identity, history):
+                return rid
+            continue
+        if entry.get("branch") != request_target_branch(request):
+            continue
+        failures = [(i, item) for i, item in enumerate(history) if rid in (item.get("requestIds") or [])
+                    and item.get("conclusion") in FAILURE_CONCLUSIONS]
+        if any(i >= index or not history_success_covers_failure(item, entry, {rid},
+                   {request_target_branch(request)}, request.get("requiredChecks") or []) for i, item in failures):
+            continue
+        try:
+            if entry.get("headSha") == request.get("requiredSha") and effective_checks_passed(
+                request, entry, entry.get("checks") or [], [item for _, item in failures]
+            )[0]:
+                return rid
+            # Ordered attributed writer receipts already bind inclusion. Re-read
+            # provider coverage if there is no adverse receipt to anchor that proof.
+            if not failures:
+                identity["requestId"] = rid
+                action, _, proof = observe_request(identity)
+                receipts = proof if isinstance(proof, list) else [proof]
+                if action == "success-cleared" and any(isinstance(item, dict) and item.get("runId") == entry.get("runId") for item in receipts):
+                    return rid
+            elif effective_checks_passed(request, entry, entry.get("checks") or [], [item for _, item in failures])[0]:
+                return rid
+        except (RuntimeError, KeyError, TypeError, ValueError):
+            continue  # Unavailable retirement proof conservatively enrolls.
+    return None
+
+
 def upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any]:
+    with operation_lock(kanban_path):
+        return _upsert_request(kanban_path, request)
+
+
+@provider_cached
+def _upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any]:
     original_text = kanban_path.read_text()
     metadata = json.loads(original_text)
+    load_validator().validate(metadata, profile="active")
     remote_ci = metadata.setdefault("remoteCi", {"activeRequests": [], "runHistory": []})
     if set(remote_ci) != {"activeRequests", "runHistory"}:
         raise SystemExit("existing remoteCi domain is malformed; run kanban-json-validate for diagnostics")
     active = remote_ci["activeRequests"]
     if not isinstance(active, list):
         raise SystemExit("remoteCi.activeRequests must be an array")
-    for index, existing in enumerate(active):
-        if isinstance(existing, dict) and existing.get("requestId") == request["requestId"]:
-            merged = dict(existing)
-            # Preserve actionable failure/unavailable observation if the same request is re-registered.
-            for key in ("registeredAt", "lastObservation", "state"):
-                request[key] = merged.get(key, request[key])
-            active[index] = request
+    for existing in active:
+        if isinstance(existing, dict) and semantic_request_equal(existing, request):
+            # Keep the hashed payload and adverse observation byte-for-byte. Do
+            # not enrich immutable identity and accidentally invalidate its ID.
+            request = existing
             break
     else:
+        retired_id = retired_request_id(request, remote_ci["runHistory"], metadata)
+        if retired_id is not None:
+            if kanban_path.read_text() != original_text:
+                raise SystemExit(f"refusing to overwrite concurrently changed kanban.json: {kanban_path}")
+            return {"changed": False, "requestId": retired_id, "kanban": str(kanban_path), "resolved": True}
         active.append(request)
     if request.get("kind") == "base":
         active[:], _ = remove_superseded_feature_requests(metadata, active, remote_ci["runHistory"])
@@ -327,6 +428,9 @@ def workflow_equal(left: dict[str, Any] | None, right: dict[str, Any] | None) ->
 def pull_request_equal(left: dict[str, Any] | None, right: dict[str, Any] | None) -> bool:
     if not isinstance(left, dict) or not isinstance(right, dict):
         return False
+    if any(left.get(key) is not None and right.get(key) is not None and left[key] != right[key]
+           for key in ("number", "url")):
+        return False
     left_number = left.get("number")
     right_number = right.get("number")
     if left_number is not None and right_number is not None:
@@ -410,10 +514,8 @@ def success_history_supersedes_feature(metadata: dict[str, Any], feature: dict[s
             continue
         if not workflow_equal(feature.get("workflow"), entry.get("workflow")):
             continue
-        checks = entry.get("checks") or []
-        if any(not any(check.get("name") == name and check.get("status") == "completed"
-                       and check.get("conclusion") == "success" for check in checks)
-               for name in feature.get("requiredChecks") or []):
+        if not effective_checks_passed(feature, entry, entry.get("checks") or [],
+                                       [failed for _, failed in failed_history])[0]:
             continue
         if failed_history and not all(index < success_index and history_success_covers_failure(
             failed, entry, {feature["requestId"]}, {base_branch}, feature.get("requiredChecks") or []
@@ -440,8 +542,9 @@ def history_success_covers_failure(failed: dict[str, Any], success: dict[str, An
                 and repository_equal(success.get("repository"), failed.get("repository"))
                 and workflow_equal(success.get("workflow"), failed.get("workflow"))
                 and contracts & set(success.get("requestIds") or []) and success.get("branch") in branches
-                and all(any(job.get("name") == name and job.get("status") == "completed" and job.get("conclusion") == "success"
-                            for job in success.get("checks") or []) for name in checks)
+                and effective_checks_passed({"repository": success.get("repository"), "requiredChecks": checks,
+                                             "requiredSha": failed.get("headSha")}, success,
+                                            success.get("checks") or [], [failed])[0]
                 and not required_check_failed(success.get("checks") or []))
 
 
@@ -534,6 +637,25 @@ PENDING_STATUSES = {"queued", "requested", "waiting", "pending", "in_progress", 
 
 
 def gh_json(args: list[str]) -> Any:
+    key = tuple(args)
+    if _PROVIDER_CACHE is not None and key in _PROVIDER_CACHE:
+        value = _PROVIDER_CACHE[key]
+        if isinstance(value, RuntimeError):
+            raise value
+        return copy.deepcopy(value)
+    try:
+        value = _gh_json(args)
+    except (RuntimeError, subprocess.TimeoutExpired) as exc:
+        error = exc if isinstance(exc, RuntimeError) else RuntimeError("provider query timed out after 30 seconds")
+        if _PROVIDER_CACHE is not None and len(_PROVIDER_CACHE) < 128:
+            _PROVIDER_CACHE[key] = error
+        raise error
+    if _PROVIDER_CACHE is not None and len(_PROVIDER_CACHE) < 128:
+        _PROVIDER_CACHE[key] = copy.deepcopy(value)
+    return value
+
+
+def _gh_json(args: list[str]) -> Any:
     completed = subprocess.run(
         ["gh", *args],
         text=True,
@@ -541,6 +663,7 @@ def gh_json(args: list[str]) -> Any:
         stderr=subprocess.PIPE,
         check=False,
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"},
+        timeout=30,
     )
     if completed.returncode != 0:
         raise RuntimeError(completed.stderr.strip() or completed.stdout.strip() or "gh command failed")
@@ -551,6 +674,10 @@ def gh_json(args: list[str]) -> Any:
 
 
 def gh_command(args: list[str]) -> subprocess.CompletedProcess[str]:
+    # Ordinary checked merge changes provider facts; its follow-up must not see
+    # the pre-merge DTO cached during this operation.
+    if _PROVIDER_CACHE is not None:
+        _PROVIDER_CACHE.clear()
     return subprocess.run(
         ["gh", *args],
         text=True,
@@ -611,15 +738,16 @@ def relevant_checks(repository: dict[str, Any], run: dict[str, Any], required_ch
     if rid is None:
         return []
     data = gh_json(["run", "view", str(rid), "--repo", f"{repository['owner']}/{repository['name']}", "--json", "jobs"])
-    jobs = data.get("jobs", []) if isinstance(data, dict) else []
+    jobs = data.get("jobs") if isinstance(data, dict) else None
+    if not isinstance(jobs, list) or (run_terminal_success(run) and not jobs):
+        raise RuntimeError("incremental CI proof unavailable: missing provider job data")
     normalized = []
-    required = set(required_checks)
-    for job in jobs if isinstance(jobs, list) else []:
-        if not isinstance(job, dict):
-            continue
+    for job in jobs:
+        if not isinstance(job, dict) or not first_nonempty(job.get("name")) or not first_nonempty(job.get("status")):
+            raise RuntimeError("incremental CI proof unavailable: incomplete provider job data")
         name = first_nonempty(job.get("name")) or "Unnamed job"
-        if required and name not in required:
-            continue
+        # Preserve the whole raw job topology. Empty/pre-enumeration scopes and
+        # observed failed jobs must not disappear behind the enrolled name list.
         normalized.append({
             "name": name,
             "status": first_nonempty(job.get("status")),
@@ -656,6 +784,57 @@ def required_checks_passed(
     if allow_missing_required_checks:
         return True
     return seen == required
+
+
+def unchanged_check_inputs(repository: dict[str, Any], before: str, after: str, name: str) -> bool:
+    module_path = Path(__file__).with_name("incremental_ci_coverage.py")
+    spec = importlib.util.spec_from_file_location("pivan_incremental_ci_coverage", module_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("incremental CI proof unavailable: packaged mapping missing")
+    module = sys.modules.get(spec.name)
+    if module is None:
+        module = importlib.util.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(module)
+        except OSError as exc:
+            raise RuntimeError("incremental CI proof unavailable: packaged mapping missing") from exc
+        sys.modules[spec.name] = module
+    return module.unchanged_inputs(gh_json, repository, before, after, name)
+
+
+@provider_cached
+def effective_checks_passed(request: dict[str, Any], success: dict[str, Any], checks: list[dict[str, Any]],
+                            failures: list[dict[str, Any]]) -> tuple[bool, str | None]:
+    """Actual pass, inherited pass or proven conditional N/A; never synthetic jobs."""
+    if success.get("status") != "completed" or success.get("conclusion") != "success" or required_check_failed(checks):
+        return False, "incremental CI unresolved: actual failed or incomplete replacement run"
+    if not checks or any(job.get("status") != "completed" for job in checks):
+        return False, "incremental CI proof unavailable: incomplete provider job data"
+    required = set(request.get("requiredChecks") or []) or {job.get("name") for job in checks}
+    failed_names = {job.get("name") for failure in failures for job in failure.get("checks") or []
+                    if job.get("conclusion") in FAILURE_CONCLUSIONS}
+    required |= failed_names
+    by_name = {job.get("name"): job for job in checks}
+    for name in sorted(required, key=str):
+        actual = by_name.get(name) or {}
+        if actual.get("status") == "completed" and actual.get("conclusion") == "success":
+            continue
+        if name in failed_names:
+            return False, f"incremental CI unresolved: missing actual failing-job replacement for {name}"
+        if actual and (actual.get("status") != "completed" or actual.get("conclusion") != "skipped"):
+            return False, f"incremental CI unresolved: nonpassing required job {name}"
+        prior = [failure for failure in failures if any(job.get("name") == name and job.get("status") == "completed"
+                 and job.get("conclusion") == "success" for job in failure.get("checks") or [])]
+        if not prior and name not in {"Scaffold ownership", "Harness tooling (Linux)", "Release-note fragments"}:
+            return False, f"incremental CI unresolved: missing prior success/input proof for {name}"
+        witnesses = prior or [{"headSha": request.get("requiredSha")}]
+        try:
+            if not all(unchanged_check_inputs(request["repository"], witness.get("headSha"),
+                                             success.get("headSha") or run_head_sha(success), name) for witness in witnesses):
+                return False, f"incremental CI unresolved: missing unchanged-input/applicability proof for {name}"
+        except (RuntimeError, KeyError, TypeError, ValueError) as exc:
+            return False, str(exc)
+    return True, None
 
 
 def base_sha_covered(repository: dict[str, Any], required_sha: str, head_sha: str) -> bool:
@@ -845,10 +1024,7 @@ def base_success_covers_feature(feature: dict[str, Any], base: dict[str, Any], e
     """
     if (not feature_superseded_by_base(feature, base)
         or feature.get("requestId") != deterministic_request_id(feature)
-        or not set(feature.get("requiredChecks") or []) <= set(base.get("requiredChecks") or [])
-        or any(not any(job.get("name") == name and job.get("status") == "completed"
-                       and job.get("conclusion") == "success" for job in entry.get("checks") or [])
-               for name in feature.get("requiredChecks") or [])):
+        or not set(feature.get("requiredChecks") or []) <= set(base.get("requiredChecks") or [])):
         return False
     failures = [item for item in history if feature["requestId"] in (item.get("requestIds") or [])
                 and item.get("repository") == feature["repository"] and item.get("workflow") == feature["workflow"]
@@ -861,13 +1037,17 @@ def base_success_covers_feature(feature: dict[str, Any], base: dict[str, Any], e
         return False  # No original contract to correlate; do not invent history.
     # Initial enrollment can predate job enumeration. Its observed failing jobs
     # still need actual coverage; an empty requiredChecks list is not a waiver.
-    failed_jobs = {job.get("name") for failed in failures for job in failed.get("checks") or []
-                   if job.get("conclusion") in FAILURE_CONCLUSIONS}
-    if any(not name or not any(job.get("name") == name and job.get("status") == "completed"
-                               and job.get("conclusion") == "success" for job in entry.get("checks") or [])
-           for name in failed_jobs):
+    if not effective_checks_passed(feature, entry, entry.get("checks") or [], failures)[0]:
         return False
     try:
+        pr = pr_view_for_request(feature)
+        if (str(pr.get("state") or "").lower() != "merged"
+            or pr.get("number") != (feature.get("pullRequest") or {}).get("number")
+            or pr.get("url") != (feature.get("pullRequest") or {}).get("url")
+            or pr.get("headRefOid") != feature.get("requiredSha")
+            or pr.get("baseRefName") != request_target_branch(base)
+            or merge_commit_sha(pr) != base.get("requiredSha")):
+            return False  # Do not assume feature ancestry across a squash merge.
         successes = [run for run in candidate_runs(base) if run_id(run) == entry.get("runId")
                      and run_head_sha(run) == entry.get("headSha") and replacement_run_matches_request(base, run)]
         if len(successes) != 1:
@@ -897,7 +1077,7 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
     coverage_errors = []
     checks_unavailable = False
     for run in runs:
-        if not isinstance(run, dict):
+        if not isinstance(run, dict) or not replacement_run_matches_request(request, run):
             continue
         head_sha = run_head_sha(run)
         try:
@@ -944,9 +1124,10 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
             continue  # Evicted failure or same-ID attempt lacks older provider provenance.
         if failed_runs and not all(successful_replaces_failure(request, failed, success) for failed, _ in failed_runs):
             continue
-        if any(failed.get("conclusion") != "cancelled" for failed, _ in failed_runs) and not required_checks_passed(
-            checks, request.get("requiredChecks") or [], success, allow_missing_required_checks=False
-        ):
+        covered, reason = effective_checks_passed(request, success, checks,
+                           [{**failed, "headSha": run_head_sha(failed), "checks": jobs} for failed, jobs in failed_runs])
+        if not covered:
+            coverage_errors.append(reason)
             continue
         entries = [history_from_observation(request, observation_from_run(request, failed, jobs)) for failed, jobs in failed_runs]
         entries.append(history_from_observation(request, observation_from_run(request, success, checks)))
@@ -969,7 +1150,7 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
         break
     if failed_runs and pending_observation is None:
         failed, checks = failed_runs[0]
-        failure_observation = observation_from_run(request, failed, checks)
+        failure_observation = observation_from_run(request, failed, checks, coverage_errors[-1] if coverage_errors else None)
     updated = dict(request)
     if failure_observation is not None:
         updated["state"] = "failed"
@@ -1307,6 +1488,7 @@ def observe_kanban(path: Path, *, allow_merge: bool = True, request_id: str | No
         return _observe_kanban(path, allow_merge=allow_merge, request_id=request_id, expected_head=expected_head)
 
 
+@provider_cached
 def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
                     expected_head: str | None) -> dict[str, Any]:
     original = path.read_text()
