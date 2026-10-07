@@ -120,5 +120,7 @@ Unicode/chunk behavior and correlation. Frontend tests cover decay, missing/zero
 malformed facts, session lifetime, workflow settlement and connected General/Session
 prop delivery. `pi_error_rpc_driver.py` accepts `measurement` and
 `measurement-missing`; `pi_measurement_rpc_fixture.py` documents controlled gates
-for native-to-app smoke without credentials or provider calls. Fixture smoke is not
+for native-to-app smoke without credentials or provider calls. The driver also
+supports ordinary new/switch session commands for saved-summary restore and
+identity-isolation smoke through the real native command path. Fixture smoke is not
 live-provider benchmarking or proof of installed-app availability.
