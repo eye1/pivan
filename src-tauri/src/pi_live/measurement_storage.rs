@@ -26,11 +26,13 @@ fn generation() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_micros() as u64;
-    match GENERATION.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |old| {
-        Some(now.max(old.saturating_add(1)))
-    }) {
-        Ok(old) => now.max(old.saturating_add(1)),
-        Err(old) => old,
+    let mut old = GENERATION.load(Ordering::SeqCst);
+    loop {
+        let next = now.max(old.saturating_add(1));
+        match GENERATION.compare_exchange_weak(old, next, Ordering::SeqCst, Ordering::SeqCst) {
+            Ok(_) => return next,
+            Err(current) => old = current,
+        }
     }
 }
 
@@ -461,6 +463,30 @@ fn worker(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generations_increase_and_remain_unique_across_threads() {
+        let before = generation();
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                std::thread::spawn(|| {
+                    let values: Vec<_> = (0..1000).map(|_| generation()).collect();
+                    assert!(values.windows(2).all(|pair| pair[0] < pair[1]));
+                    values
+                })
+            })
+            .collect();
+        let mut values: Vec<_> = handles
+            .into_iter()
+            .flat_map(|handle| handle.join().unwrap())
+            .collect();
+        let after = generation();
+        assert!(values.iter().all(|value| before < *value && *value < after));
+        values.sort_unstable();
+        values.dedup();
+        assert_eq!(values.len(), 8000);
+    }
+
     fn session(root: &Path, name: &str) -> (PathBuf, Identity) {
         let path = root.join(format!("{name}.jsonl"));
         fs::write(
