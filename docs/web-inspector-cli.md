@@ -242,3 +242,15 @@ An earlier release cleanup race was retained as incomplete and independently
 rechecked without another snapshot; its fix has a regression test. Task-local
 manifests retain exact hashes, source fingerprints and process-stop evidence.
 No production leak, installed-app release or historical retainer result is claimed.
+
+T1239 additionally qualified Memory-only capture on the same Safari/macOS pair:
+actual disposable development/release exports contained 31/30 in-window Memory
+samples over approximately 15 seconds, one excluded leading sample each, no heap
+records/requests, and successful stop/restore/revocation/detach. Both builds also
+refused capture before native opt-in and completed cooperative cancellation during
+recording without forcing an export. Incidental network/script/frame records were
+present despite disabled corresponding selectable instruments and are counted,
+not disclosed in summaries. The first strict-parser refusal is retained separately
+from corrected-source captures; a prior heap-mode focus refusal likewise remains
+historical evidence. These fixtures prove capture mechanics, not the safety of
+profiling an already-high-memory production process or prevention of its growth.
