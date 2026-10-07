@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from test_rh_create_task_stub import HARNESS_ROOT, FakeClock, git, init_repo_with_remote, load_stub_module
+from test_rh_create_task_stub import CAPABILITY, HARNESS_ROOT, FakeClock, git, init_repo_with_remote, load_stub_module
 
 
 class TestCommitAcquisitionTrace(unittest.TestCase):
@@ -325,12 +325,14 @@ def cli_commit_fixture(root: Path, mode: str):
         '''))
     env = {**os.environ, "PYTHONPATH": str(injection), "PYTHONDONTWRITEBYTECODE": "1",
            "COMMIT_FIXTURE_ROOT": str(root), "COMMIT_FIXTURE_MODE": mode,
-           "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
+           "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel),
+           "PIVAN_TERMINAL_READINESS_CAPABILITY": json.dumps(CAPABILITY)}
     command = [sys.executable, str(HARNESS_ROOT / "cli.py"), "--workspace", str(ws),
                "create-task-stub", "epics/E9999-test-epic", "new-task", "--title", "New Task", "--json"]
     result = subprocess.run(command, cwd=ws, env=env, text=True, capture_output=True)
     (root / "stdout.log").write_text(result.stdout)
     (root / "stderr.log").write_text(result.stderr)
+    assert (root / "commit-attempts").exists(), result.stdout + result.stderr
     evidence = {
         "mode": mode, "returncode": result.returncode,
         "commit_attempts": len((root / "commit-attempts").read_text().splitlines()),

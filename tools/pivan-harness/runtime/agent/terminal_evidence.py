@@ -18,6 +18,7 @@ import subprocess
 import uuid
 
 import local_smoke_evidence
+from terminal_defaults import CAPABILITY
 from task_resource_fence import admission, invalidate
 from task_scratch import task_workspace, task_scratch_path
 
@@ -27,8 +28,7 @@ MAX_RECEIPT = 16 * 1024 * 1024
 CAPABILITIES = {"protocol": "pivan-terminal-evidence", "versions": [1],
                 "storage": FILENAME, "modes": ["draft"], "readiness": False,
                 "extensions": ["gate-facts/1"],
-                "consumerCapability": {"protocol": "pivan-terminal-readiness", "version": 1,
-                    "consumers": ["terminal-verifier/1", "task-finalizer/1", "delegated-merge/1", "app-handoff/1"]}}
+                "consumerCapability": CAPABILITY}
 ENVELOPE = {"schemaVersion", "mode", "workspace", "task", "declarationId", "revision",
             "sources", "declarations", "receipts"}
 KINDS = {"validation", "smoke", "release-notes"}
@@ -143,7 +143,7 @@ def git(root, *args):
     return result.stdout.strip()
 
 
-def source_snapshots(selections):
+def source_snapshots(selections, *, allow_empty=False):
     result = {}
     for selection in selections:
         name, separator, raw = selection.partition("=")
@@ -157,7 +157,7 @@ def source_snapshots(selections):
         result[name] = {"name": name, "root": str(root), "repository": git(root, "remote", "get-url", "origin"),
                         "revision": git(root, "rev-parse", "HEAD"),
                         "dirty": bool(git(root, "status", "--porcelain", "--untracked-files=normal"))}
-    require(bool(result), "source", "--source", "Select at least one actual source repository.")
+    require(bool(result) or allow_empty, "source", "--source", "Select at least one actual source repository.")
     return result
 
 
@@ -237,7 +237,7 @@ def check_receipts(values, snapshots, task_relative, historical=()):
 
 def check_declarations(values, receipts, snapshots, task, fact_receipts=()):
     declarations = indexed(values, "declarations")
-    require(bool(declarations), "missing", "declarations", "Supply explicit validation, smoke and release-note declarations.")
+    require(bool(declarations) or not snapshots, "missing", "declarations", "Supply explicit validation, smoke and release-note declarations.")
     unresolved = []
     groups = {}
     used = set(fact_receipts)
@@ -316,6 +316,9 @@ def validate_payload(payload, workspace, task, snapshots, *, stored=False, live_
     historical = terminal_gate_facts.original_receipts(payload)
     receipts = check_receipts(payload["receipts"], snapshots, task_relative, historical)
     unresolved = check_declarations(payload["declarations"], receipts, snapshots, task, historical)
+    if not snapshots:
+        unresolved.append({"category": "incomplete", "field": "sources/declarations",
+                           "nextAction": "Select actual task sources and record explicit applicability and final evidence; empty creation records are not success."})
     if extra:
         operational, _ = terminal_gate_facts.validate(payload, receipts, snapshots, task, live=live_operational)
         unresolved.extend(operational)

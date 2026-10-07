@@ -147,7 +147,15 @@ describe("Session recent completed results", () => {
       expect(view.rows()[0].open).toBe(true);
       view.update([...log, use("b", name), result("b")]);
       expect(view.rows()[0].open).toBe(false);
-      expect(view.rows()[1].open).toBe(name === "questionnaire");
+      if (name.toLowerCase() === "read") {
+        expect(view.rows()).toHaveLength(1);
+        expect(view.container.querySelector(".pi-read-row")).not.toBeNull();
+        expect(view.getByRole("button", { name: "Open read file" })).toBeVisible();
+        view.update([...log, use("b", name), result("b")], false);
+        expect(view.container.querySelector(".pi-read-row details")).toBeNull();
+      } else {
+        expect(view.rows()[1].open).toBe(name === "questionnaire");
+      }
       expect(view.container.textContent).not.toContain("output a");
     },
   );

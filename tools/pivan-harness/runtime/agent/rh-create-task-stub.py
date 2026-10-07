@@ -30,6 +30,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+# Compatibility refusal must not mutate a workspace-hosted runtime just by
+# importing its checker. Preserve the caller's setting for subsequent work.
+_previous_bytecode_setting = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    import terminal_defaults
+finally:
+    sys.dont_write_bytecode = _previous_bytecode_setting
+
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 RUNTIME_ROOT = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1])).resolve()
 RESERVE_SCRIPT = RUNTIME_ROOT / "agent" / "rh-reserve-task-id.py"
@@ -562,6 +571,7 @@ Created by `pivan-harness create-task-stub`; `**Created by:**` is canonical task
     (task_state_dir / "plan.md").write_text(plan)
     (task_state_dir / "checklist.md").write_text(checklist)
     (task_state_dir / "trace.md").write_text(trace)
+    terminal_defaults.initialize_new_task(WORKSPACE, task_state_dir)
 
 
 def harness_python() -> str:
@@ -764,6 +774,8 @@ class PushFailed(StubError):
 
 
 def create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int) -> dict[str, Any]:
+    # Refuse incompatible participants before reservation, index or publication effects.
+    terminal_defaults.check_runtime(RUNTIME_ROOT)
     # Serialize this origin's publications, not merely notification arrival order.
     lock = None
     channel = os.environ.get("PIVAN_TASK_CREATED_CHANNEL")

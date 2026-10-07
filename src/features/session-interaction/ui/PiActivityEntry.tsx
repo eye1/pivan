@@ -3,7 +3,8 @@ import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageI
 import { MessageTraceControl } from "../../../components/MessageTraceControl";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
-import { PiReadFileReference } from "./PiReadFileReference";
+import { PiReadFileReference, PiReadFileRow } from "./PiReadFileReference";
+import { isSuccessfulReadFile } from "../domain/readFilePresentation";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { formatToolResultMeta, getToolDisplayInfo, isReadEquivalentTool } from "../../../shared/pi";
 import { PiToolOutput } from "./PiToolOutput";
@@ -68,6 +69,22 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   onReleaseCompactEntry,
   canHydrateCompactEntry,
 }: EntryProps) {
+  const compactId = entry.type === "compact" ? entry.id : undefined;
+  const compactOpenRef = React.useRef(false);
+  const releaseCompactRef = React.useRef(onReleaseCompactEntry);
+  React.useLayoutEffect(() => {
+    releaseCompactRef.current = onReleaseCompactEntry;
+  }, [onReleaseCompactEntry]);
+  React.useEffect(() => {
+    // Disclosure owns the hydrated body lease; changing sessions/removing the row
+    // must release it just like closing, so late reducer settlement stays rejected.
+    compactOpenRef.current = false;
+    const release = releaseCompactRef.current;
+    return () => {
+      if (compactId && compactOpenRef.current) release?.(compactId);
+    };
+  }, [compactId]);
+
   const toolId =
     entry.type === "tool-use" || entry.type === "tool-call-streaming"
       ? entry.id
@@ -259,13 +276,26 @@ export const ActivityEntry = React.memo(function ActivityEntry({
     case "tool-result": {
       // Use lightweight previews for file-backed tool results in the activity stream.
       const isWriteResult = entry.toolName === "write" && entry.filePath;
-      const isReadResult = isReadEquivalentTool(entry.toolName) && Boolean(entry.filePath);
+      const isReadResult =
+        isReadEquivalentTool(entry.toolName) &&
+        typeof entry.filePath === "string" &&
+        entry.filePath.length > 0;
       const isEmptyPreviousWrite = isWriteResult && entry.diffPayload?.before === "";
       const isFileDiffResult = Boolean(
         entry.diffPayload && entry.filePath && !isEmptyPreviousWrite,
       );
       const hasFilePath = Boolean(entry.filePath);
       const resultMeta = entry.resultMeta ?? formatToolResultMeta(entry.content);
+      if (isSuccessfulReadFile(entry.toolName, entry.isError, entry.filePath)) {
+        return (
+          <PiReadFileRow
+            label="Read result"
+            filePath={entry.filePath}
+            meta={resultMeta}
+            onInspect={onInspect}
+          />
+        );
+      }
       return (
         <LazyActivityDetails
           className="pi-entry-collapsible"
@@ -420,10 +450,12 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         (Boolean(entry.hydrateRef) || Boolean(canHydrateCompactEntry?.(entry)));
       return (
         <LazyActivityDetails
+          key={entry.id}
           className="pi-entry-collapsible pi-entry-compact"
           summaryClassName="pi-entry-summary pi-tool-summary"
           defaultOpen={!collapsed}
           onOpenChange={(open) => {
+            compactOpenRef.current = open;
             if (open) {
               if (
                 !entry.hydratedEntry &&

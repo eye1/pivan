@@ -432,13 +432,20 @@ from explanatory text or presented as new consent.
 
 ## Opt-in structured terminal readiness
 
-`terminal-evidence activate|assess` uses the explicit compatible consumer contract
+`terminal-evidence activate|adopt|assess` uses the explicit compatible consumer contract
 and the existing single draft envelope; see [exact admission, results and fixture
 commands](terminal-evidence.md#structured-consumer-admission-t1206). Draft presence
 is never adoption. Selected mode does not scan explanatory narrative and does not
 fall back when data/capability is unsupported. Canonical provider/CI, saved controls,
 merge/close authority and legacy behavior for unselected tasks remain independent.
 Source capability does not prove installed adoption; no release/install is authorized.
+
+Compatible `create-task-stub` initializes structured selection plus unresolved evidence
+before publication. The matching app/runtime descriptor and app-channel handshake are
+required; incompatible participants refuse rather than creating legacy tasks silently.
+Existing tasks are unchanged. Explicit single-task `adopt` reuses completed-evidence
+activation, reports adopted/unchanged/refused and grants no execution authority.
+See [defaults, participant admission and rollback limits](terminal-evidence.md#future-task-defaults-and-explicit-adoption-t1207).
 
 ## Terminal failure evidence
 

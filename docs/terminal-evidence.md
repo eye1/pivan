@@ -1,7 +1,8 @@
 # Draft terminal evidence declarations (v1)
 
 `pivan-harness terminal-evidence record|validate` handles explicit session reports without changing
-readiness. It does **not** run tests, interpret explanation text, select a readiness
+mode or granting readiness. Compatible new tasks select structured mode during creation; existing
+tasks remain legacy until explicit adoption. It does **not** run tests, interpret explanation text, select a readiness
 mode, change Kanban, clear failures, grant consent, merge or close a task. Existing
 legacy consumers ignore the draft, including damaged drafts. Explicit opt-in
 activation and supported consumer assessment are described under
@@ -59,17 +60,17 @@ are nonempty and bounded to 8192 characters; ids use `[A-Za-z0-9][A-Za-z0-9._-]{
 The input has these fields (all required), plus optional `operational` as specified
 under [Operational facts and references](#operational-facts-and-references-gate-facts1):
 
-| Field           | Meaning                                                        |
-| --------------- | -------------------------------------------------------------- |
-| `schemaVersion` | Integer `1`                                                    |
-| `mode`          | Exactly `draft`; `active` is unsupported                       |
-| `workspace`     | Canonical absolute selected workspace root                     |
-| `task`          | Full workspace-relative `epics/Edddd-slug/Tdddd-slug` identity |
-| `declarationId` | Stable id preserved by updates                                 |
-| `revision`      | Integer `1` on creation; previous revision + 1 on update       |
-| `sources`       | Nonempty array of the exact selected source snapshots          |
-| `declarations`  | Explicit validation, smoke and release-note entries            |
-| `receipts`      | Referenced session-reported evidence, never authority          |
+| Field           | Meaning                                                                                   |
+| --------------- | ----------------------------------------------------------------------------------------- |
+| `schemaVersion` | Integer `1`                                                                               |
+| `mode`          | Exactly `draft`; `active` is unsupported                                                  |
+| `workspace`     | Canonical absolute selected workspace root                                                |
+| `task`          | Full workspace-relative `epics/Edddd-slug/Tdddd-slug` identity                            |
+| `declarationId` | Stable id preserved by updates                                                            |
+| `revision`      | Integer `1` on creation; previous revision + 1 on update                                  |
+| `sources`       | Exact selected source snapshots; empty only while source/applicability remains unresolved |
+| `declarations`  | Explicit validation, smoke and release-note entries                                       |
+| `receipts`      | Referenced session-reported evidence, never authority                                     |
 
 Each source has exactly `name`, `root`, `repository`, `revision`, `dirty`,
 `qualification`. `root` is canonical absolute, `repository` is the exact origin
@@ -94,6 +95,13 @@ Each declaration has exactly:
   This string is never executed. For visual smoke it must match the receipt scenario.
 - `receipts`: distinct receipt ids; passed/failed required entries need at least one.
 - `smokeKind`: `visual` or `nonvisual` for smoke; JSON null otherwise.
+
+A fresh creation record has empty sources/declarations/receipts and empty operational
+reference lists. It is **unresolved**, never valid/sufficient; requirements have not yet
+been supplied, not judged non-applicable. `validate` and `assess` can inspect that seed
+without `--source`. When recording real evidence, select actual sources (for a non-code
+task this may be its workspace Git repository), retain declarationId, increment revision
+and use the seed's current hash. Do not reactivate an already selected new task.
 
 Every selected source needs all three categories, including explicit
 not-applicable entries where justified. Not-applicable requires the matching result,
@@ -218,8 +226,8 @@ Principal accepted/rejected examples:
 | Unsupported version/active mode/damaged existing draft                 | Refusal; no fallback or activation                |
 
 T1205 adds the optional draft extension below. T1206 supplies explicit opt-in
-consumers; T1207 owns future-task producer/default adoption. Draft recording
-alone activates neither. Mixed-runtime installation and live-task adoption remain
+consumers; T1207 initializes compatible future tasks as described below. Draft
+recording alone never selects mode. Installation and live-task adoption remain
 separately authorized work.
 
 ## Operational facts and references (gate-facts/1)
@@ -418,11 +426,11 @@ pivan-harness --workspace "$WORKSPACE" terminal-evidence assess "$TASK" --source
 `consumerCapability` above. Activation writes only the selector and normal retention
 metadata after complete admission/CAS checks. It does not change the draft, saved
 Kanban/authority/lifecycle, execute checks, merge or close. Already-selected or malformed
-selectors are not overwritten; no automatic adoption/reversal exists. The original
+selectors are not overwritten; no automatic existing-task adoption/reversal exists. The original
 unselected mode is legacy; independent adverse reports survive selection. Reversal or
 runtime rollback needs explicit owner review and must retain adverse records and gates,
-not delete evidence to make a legacy path pass. T1207 owns the finished producer/default
-adoption experience, not another activation implementation.
+not delete evidence to make a legacy path pass. Explicit `adopt` below reuses this same
+activation implementation.
 
 The selector has exactly `protocol`, integer `version`, `consumers` (the exact ordered
 list above), `mode: structured`, canonical `workspace`, and workspace-relative `task`.
@@ -461,8 +469,8 @@ for explicit model/codec handoffs. In that mode it records the requested pre-fin
 handoff without the legacy magic PR sentence or narrative rerouting; it does **not**
 assess readiness or grant effects. Done/Complete remains finalizer-owned. Current
 Start/Resume application calls are nonterminal; there is no live succeeded frontend
-caller to migrate or new UI/IO/launch policy. T1207 producers must propagate this
-persisted selector explicitly rather than guessing selection from prose.
+caller to migrate or new terminal UI/IO authority. Future terminal frontend callers must
+propagate this persisted selector explicitly rather than guessing selection from prose.
 
 Executable shared consumer/adverse/provider/authority/byte-preservation and real strict/
 soft CLI fixtures: `test_terminal_readiness.py`. Typed codec parity: `kanbanScheduler.test.ts`.
@@ -470,3 +478,59 @@ The compatible disposable real-app smoke is `scripts/smoke_simple_kanban.py --st
 (with its normal scratch/instance/port flags); only provider transport is substituted,
 source public activation/assessment and authorized finalization are real. It certifies
 neither installed adoption nor live GitHub provider outcomes.
+
+## Future-task defaults and explicit adoption (T1207)
+
+Canonical `create-task-stub` now publishes the exact selector and an unresolved v1
+seed alongside plan/checklist/trace, in the existing reservation/publication transaction.
+Both records are in the scoped commit/recovery inventory. Publication receipts keep
+their original schema, commit identity and retry semantics. Creating versus finalized
+packet readiness versus execution consent remain distinct. Initialization creates no
+Kanban, scheduler, owner, authority or success receipt. GUI planning-cost writes can
+subsequently initialize ordinary Intake metadata without changing either record.
+
+### Supported participant admission
+
+The packaged `runtime/terminal-evidence-protocol.json` declares integer schemaVersion 1,
+initialization 1 and the exact `consumerCapability` above. Native Pi preparation compares
+it with the compiled contract before starting/resuming a writer, refusing absent or
+incompatible harness participants. It passes the admitted consumer contract in
+`PIVAN_TERMINAL_READINESS_CAPABILITY`. The producer verifies its own descriptor and
+any supplied app report before reservation, Git changes or publication. An app receipt
+channel without that handshake (including an older app) refuses; no legacy creation
+fallback is attempted. Standalone CLI creation uses its compatible packaged runtime,
+not an inferred app version. These reports establish supported protocol participation,
+not authentication, semantic evidence or permission.
+
+This admission is not a sandbox against arbitrary old executables. A complete rollback
+to a historical app **and** harness that ignore selectors is unsupported on selected
+tasks. Do not claim it is safe, remove records, or reinterpret structured failures as
+prose. Deployment owners must retain compatible consumers while selected tasks exist;
+any rollback requires explicit review preserving evidence and saved controls. Reverting
+only the future creation default must leave already-selected consumers/records intact.
+No installation, restart, live adoption or bulk historical conversion is performed here.
+
+### One-task adoption
+
+For an explicitly selected existing task only, record and validate complete declarations,
+then invoke the shared admission operation with the actual selected consumer report:
+
+```bash
+pivan-harness --workspace "$WORKSPACE" terminal-evidence adopt "$TASK" \
+  --source "pivan=$SOURCE" --expect "$EVIDENCE_SHA256" \
+  --capabilities tmp/E0005/T1207/capabilities.json
+```
+
+`adopt` uses `activate`, not another migrator. It reports `adopted`, `unchanged` or
+`refused`, with the same task-bound selector or actionable diagnostics; readiness and
+authority remain false. Already-selected complete compatible inputs return unchanged
+without writing. Missing/incomplete declarations, unsupported controls/capabilities,
+malformed selectors and stale evidence hashes refuse. Canonical Kanban bytes are
+rechecked before selection so an intervening cost/owner/gate write is preserved and
+causes refusal, not a lost update. Normal advisory writer limits still apply.
+Neither reads, Resume, scans, planning-cost updates nor an app update adopts old tasks.
+
+Creation/refusal/adoption fixtures: `test_terminal_defaults.py`; publication retries:
+`test_rh_create_task_stub.py`. The real source-app receipt fixture additionally checks
+both published records remain byte-exact through planning cost, artifact updates and
+Resume, with null scheduler/owner. Its provider is disposable, never the operator app.
