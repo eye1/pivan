@@ -1,20 +1,6 @@
 import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
-import { isReadEquivalentTool } from "../../../shared/pi";
 import { openFile } from "../../editor/commands";
 import { useAppDispatch } from "../../../store/hooks";
-
-export function isSuccessfulReadFile(
-  toolName: string | undefined,
-  isError: boolean,
-  filePath: unknown,
-): filePath is string {
-  return (
-    isReadEquivalentTool(toolName) &&
-    !isError &&
-    typeof filePath === "string" &&
-    filePath.length > 0
-  );
-}
 
 interface PiReadFileReferenceProps {
   filePath: string;

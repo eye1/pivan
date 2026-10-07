@@ -3,7 +3,8 @@ import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageI
 import { MessageTraceControl } from "../../../components/MessageTraceControl";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
-import { isSuccessfulReadFile, PiReadFileReference, PiReadFileRow } from "./PiReadFileReference";
+import { PiReadFileReference, PiReadFileRow } from "./PiReadFileReference";
+import { isSuccessfulReadFile } from "../domain/readFilePresentation";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { formatToolResultMeta, getToolDisplayInfo, isReadEquivalentTool } from "../../../shared/pi";
 import { PiToolOutput } from "./PiToolOutput";

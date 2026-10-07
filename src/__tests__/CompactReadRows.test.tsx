@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import { ActivityEntry } from "../features/session-interaction/ui/PiActivityEntry";
 import { openFile } from "../features/editor/commands";
+import {
+  filePathFromToolInput,
+  isSuccessfulReadFile,
+} from "../features/session-interaction/domain/readFilePresentation";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import { renderWithProviders } from "./test-utils";
 
@@ -40,6 +44,23 @@ function expectStatic(container: HTMLElement) {
 }
 
 describe("compact successful Read rows", () => {
+  it("preserves path precedence/exact bytes and rejects invalid completed-read facts", () => {
+    expect(filePathFromToolInput({ file_path: "../exact path.md", path: "other.md" })).toBe(
+      "../exact path.md",
+    );
+    expect(filePathFromToolInput({ file_path: "", path: "other.md" })).toBe("");
+    expect(filePathFromToolInput({ path })).toBe(path);
+    expect(filePathFromToolInput({ path: 123 })).toBe("");
+    expect(filePathFromToolInput(undefined)).toBe("");
+    expect(isSuccessfulReadFile("READ", false, path)).toBe(true);
+    for (const invalid of [undefined, null, "", 123, {}]) {
+      expect(isSuccessfulReadFile("read", false, invalid)).toBe(false);
+    }
+    expect(isSuccessfulReadFile("read", true, path)).toBe(false);
+    expect(isSuccessfulReadFile("search", false, path)).toBe(false);
+    expect(isSuccessfulReadFile(undefined, false, path)).toBe(false);
+  });
+
   it("transitions paired pending to static success, preserving inspect and exact open commands", () => {
     const inspect = vi.fn();
     const view = renderWithProviders(

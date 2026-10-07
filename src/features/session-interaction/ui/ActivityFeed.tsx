@@ -15,7 +15,8 @@ import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
 import type { PiMarkdownLinkHandler } from "./PiActivityEntry";
 import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
-import { isSuccessfulReadFile, PiReadFileReference, PiReadFileRow } from "./PiReadFileReference";
+import { PiReadFileReference, PiReadFileRow } from "./PiReadFileReference";
+import { filePathFromToolInput, isSuccessfulReadFile } from "../domain/readFilePresentation";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { QuestionnaireToolWidget } from "./QuestionnaireToolWidget";
 import {
@@ -284,8 +285,7 @@ export function ActivityFeed({
         const isReadTool = isReadEquivalentTool(tu.name);
         const isBashTool = tu.name === "bash";
         const toolInput = tu.input as Record<string, unknown>;
-        const inputPath = toolInput?.file_path ?? toolInput?.path;
-        const toolFilePath = typeof inputPath === "string" ? inputPath : "";
+        const toolFilePath = filePathFromToolInput(toolInput);
         const toolDisplay = getToolDisplayInfo(tu.name, tu.input);
         const toolDetail =
           toolDisplay.detail || formatToolInput(tu.name, tu.input) || truncateJson(tu.input, 80);
