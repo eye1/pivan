@@ -327,6 +327,13 @@ function expectPostCreationArtifactLinks(prompt: string) {
   expect(prompt).toContain("[trace.md](<created-task-path>/trace.md)");
   expect(prompt).toContain("[tech-spec.md](<created-task-path>/tech-spec.md) when applicable");
   expect(prompt).toContain("Technical specification: not applicable — <reason>");
+  for (const token of [
+    "terminal-readiness.json",
+    "terminal-evidence.json",
+    "terminal-evidence adopt",
+  ]) {
+    expect(prompt).toContain(token);
+  }
 }
 
 function expectExecutionFirstAnalysisGuidance(prompt: string) {

@@ -79,7 +79,7 @@ def assess(task, snapshots=None):
                                  and isinstance(source.get("root"), str) for source in payload["sources"]),
                          "source", "sources", "Supply complete selected source identities.")
         if snapshots is None:
-            snapshots = evidence.source_snapshots([source["name"] + "=" + source["root"] for source in payload["sources"]])
+            snapshots = evidence.source_snapshots([source["name"] + "=" + source["root"] for source in payload["sources"]], allow_empty=True)
         # Validate retained reports independently of conservative draft owner
         # diagnostics; live authority/references are checked explicitly below.
         pending = evidence.validate_payload(payload, workspace, task, snapshots, stored=True, live_operational=False)
@@ -154,7 +154,7 @@ def provider_bindings(assessment, prs, *, single=False):
     return findings
 
 
-def activate(workspace, task, snapshots, expected, capability):
+def activate(workspace, task, snapshots, expected, capability, *, allow_unchanged=False):
     """Explicit compatible-runtime handshake and CAS; refusals preserve all bytes."""
     task_workspace(task, workspace)
     evidence.require(isinstance(capability, dict) and type(capability.get("version")) is int and capability == CAPABILITY, "capability", "--capabilities", "Supply the exact supported consumer capability report from the runtime selected for this task. Old/unknown consumers cannot activate.")
@@ -166,17 +166,30 @@ def activate(workspace, task, snapshots, expected, capability):
         before = evidence.current_bytes(fd)
         evidence.require(before is not None and expected == evidence.digest(before), "conflict", "--expect", "Revalidate the exact current evidence bytes before activation.")
         try:
+            controls_before = evidence.read_at(fd, "kanban.json", evidence.MAX_JSON)
+        except FileNotFoundError:
+            controls_before = None
+        already_selected = False
+        try:
             evidence.read_at(fd, SELECTOR, evidence.MAX_JSON)
         except FileNotFoundError:
             pass
         else:
             selected(task)  # Malformed existing selection must not be overwritten.
-            raise evidence.Invalid("conflict", SELECTOR, "Task is already selected; assessment never reactivates or changes mode.")
+            evidence.require(allow_unchanged, "conflict", SELECTOR, "Task is already selected; assessment never reactivates or changes mode.")
+            already_selected = True
         assessment = assess(task, snapshots)
         evidence.require(assessment.sufficient, "activation-refused", evidence.FILENAME,
                          "Resolve complete declarations and independent controls before activation: " + json.dumps(assessment.findings, sort_keys=True))
         evidence.require(evidence.current_bytes(fd) == before, "conflict", evidence.FILENAME, "Evidence changed during activation; reconcile.")
+        try:
+            controls_after = evidence.read_at(fd, "kanban.json", evidence.MAX_JSON)
+        except FileNotFoundError:
+            controls_after = None
+        evidence.require(controls_before == controls_after, "conflict", "kanban.json", "Saved controls changed during admission; reassess without overwriting them.")
         payload = {**CAPABILITY, "mode": "structured", "workspace": str(workspace), "task": str(task.relative_to(workspace))}
+        if already_selected:
+            return payload
         data = (json.dumps(payload, indent=2) + "\n").encode()
         invalidate(workspace, task)
         temporary = ".terminal-readiness-" + uuid.uuid4().hex

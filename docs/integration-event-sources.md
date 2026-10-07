@@ -269,18 +269,15 @@ From the source worktree, prepare a **new absolute task-local scratch root** and
 ```bash
 ROOT=/absolute/workspace/tmp/E0005/T0123/receipt-smoke
 python3 tools/pivan-harness/tests/fixtures/task_created_rpc_driver.py --prepare "$ROOT"
-mkdir -p "$ROOT/tmp"
-env -u BASH_ENV -u PIVAN_HARNESS_PYTHON \
-  HOME="$ROOT/home" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" \
-  PATH="$ROOT/bin:$PATH" PIVAN_PI_RPC_SOURCE=system TMPDIR="$ROOT/tmp" \
-  PIVAN_WORKSPACE_ROOT="$ROOT/scenario/ws" PIVAN_REPOSITORIES_ROOT="$ROOT/repositories" \
-  PIVAN_WORKTREE_ROOT="$ROOT/worktrees" PIVAN_HARNESS_RUNTIME_ROOT="$PWD/tools/pivan-harness/runtime" \
-  PIVAN_DEV_INSTANCE_ID=receipt-smoke PIVAN_DEV_PORT=15866 PIVAN_DEV_BRIDGE_PORT=18866 ./launch-dev.sh
-PIVAN_DEV_BRIDGE_PORT=18866 scripts/dev_bridge.sh wait-health 60000
-PIVAN_DEV_BRIDGE_PORT=18866 scripts/smoke_task_created.sh "$ROOT"
+env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
+  --scratch "$ROOT" --workspace "$ROOT/scenario/ws" --instance receiptsmoke \
+  --port 15866 --bridge-port 18866 --source-harness --rpc-fixture task-created --timeout 300
+PIVAN_DEV_BRIDGE_PORT=18866 PIVAN_TASK_CREATED_SMOKE_HOME="$ROOT/receiptsmoke/home" \
+  scripts/smoke_task_created.sh "$ROOT"
+env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop --run-dir "$ROOT/receiptsmoke"
 ```
 
-The driver refuses publication unless the selected workspace has its disposable marker. The executable smoke asserts real task headers, finalized Plan content, two independent origins, native acknowledgments and close/reopen recovery. Inspect its captured screenshot before accepting visual evidence. Keep logs under the task scratch root; stop only the task-owned dev instance afterward. This is deterministic integration evidence, not an LLM/provider or historical incident reproduction.
+The driver refuses publication unless the selected workspace has its disposable marker. The supervised fixture requires an explicit source-harness choice and never inherits a provider override. The executable smoke asserts real task headers, finalized Plan content, two independent origins, native acknowledgments and close/reopen recovery. It also verifies structured creation records were published and remain byte-exact across planning-cost writes (null scheduler/owner), artifact changes and Resume. Inspect its captured screenshot before accepting visual evidence. Keep logs under the task scratch root; stop only the task-owned dev instance afterward. This is deterministic integration evidence, not an LLM/provider or historical incident reproduction.
 
 ## File watcher artifact and git metadata refresh
 

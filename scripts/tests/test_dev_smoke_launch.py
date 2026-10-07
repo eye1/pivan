@@ -420,22 +420,27 @@ else:
 
     def test_rpc_fixture_requires_explicit_source_and_marked_workspace(self):
         self.source_package()
-        driver = self.repo / 'tools/pivan-harness/tests/fixtures/simple_kanban_rpc_driver.py'
-        driver.parent.mkdir(parents=True)
-        driver.write_text('# fixed source fixture\n')
-        for index, (source, marked) in enumerate(((False, True), (True, False), (True, True))):
-            (self.fixture / 'AGENTS.md').write_text('# Disposable simple Kanban rollback smoke\n' if marked else '# Not authorized\n')
-            flags = ('--rpc-fixture', 'simple-kanban') + (('--source-harness',) if source else ())
-            result = self.start(instance=f'fixture{index}', extra=flags)
-            if source and marked:
-                self.assertEqual(result.returncode, 0, result.stderr)
-                env = json.loads((self.scratch / f'fixture{index}/child-env.json').read_text())
-                self.assertEqual(env['PIVAN_PI_RPC_SOURCE'], 'system')
-                self.assertTrue((self.scratch / f'fixture{index}/bin/pi').is_file())
-            else:
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn('requires its disposable fixture', result.stderr)
-                self.assertFalse((self.scratch / f'fixture{index}').exists())
+        for kind, filename, marker in (
+            ('simple-kanban', 'simple_kanban_rpc_driver.py', '# Disposable simple Kanban rollback smoke\n'),
+            ('task-created', 'task_created_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
+        ):
+            driver = self.repo / 'tools/pivan-harness/tests/fixtures' / filename
+            driver.parent.mkdir(parents=True, exist_ok=True)
+            driver.write_text('# fixed source fixture\n')
+            for index, (source, marked) in enumerate(((False, True), (True, False), (True, True))):
+                instance = kind.replace('-', '') + str(index)
+                (self.fixture / 'AGENTS.md').write_text(marker if marked else '# Not authorized\n')
+                flags = ('--rpc-fixture', kind) + (('--source-harness',) if source else ())
+                result = self.start(instance=instance, extra=flags)
+                if source and marked:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    env = json.loads((self.scratch / instance / 'child-env.json').read_text())
+                    self.assertEqual(env['PIVAN_PI_RPC_SOURCE'], 'system')
+                    self.assertTrue((self.scratch / instance / 'bin/pi').is_file())
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('requires its disposable fixture', result.stderr)
+                    self.assertFalse((self.scratch / instance).exists())
 
     def test_actual_source_package_capabilities_probe(self):
         selection = launcher.source_harness_probe({'PATH': os.defpath})

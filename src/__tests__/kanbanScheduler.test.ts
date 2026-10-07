@@ -419,6 +419,15 @@ describe("kanbanScheduler", () => {
       expect(rendered).toContain('--task-path "$PIVAN_TASK_PATH"');
       expect(rendered).toContain('--analysis "<actual visual inspection result>"');
       expect(rendered).toContain("Local smoke evidence");
+      for (const token of [
+        "terminal-readiness.json",
+        "terminal-evidence record",
+        "terminal-evidence validate",
+        "--expect",
+        "declarationId",
+      ]) {
+        expect(rendered).toContain(token);
+      }
       expect(rendered).not.toContain("Commit the generated .github/pr-assets");
     }
   });
