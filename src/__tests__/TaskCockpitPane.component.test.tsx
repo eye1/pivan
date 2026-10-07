@@ -289,6 +289,15 @@ it("forwards session-owned response measurements through the connected General w
     statistics.querySelector(".cockpit-call-statistics-storage")?.getAttribute("title"),
   ).toContain("saved summary restored");
   expect(statistics.textContent).toContain("3/4");
+  expect(Array.from(statistics.querySelectorAll("dt"), (entry) => entry.textContent)).toEqual([
+    "Calls",
+    "Avg first",
+    "Total first",
+    "Response",
+    "Output",
+  ]);
+  expect(statistics.querySelector("dl > div")?.textContent).toBe("Calls5");
+  expect(statistics.textContent).not.toMatch(/pending|Retries|Failures|other/);
   expect(statistics.querySelector("p, h3")).toBeNull();
   expect(status.textContent).not.toContain("Calls");
   fireEvent.click(screen.getByRole("button", { name: /^Session/ }));

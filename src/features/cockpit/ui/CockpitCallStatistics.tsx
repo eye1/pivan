@@ -16,25 +16,6 @@ export function CockpitCallStatistics({ statistics }: { statistics?: PiCallStati
       value: s ? `${s.calls}` : "—",
       title:
         "Distinct observed response attempts, including pending work; not user prompts or tools.",
-      coverage: s?.pending ? `${s.pending} pending` : null,
-    },
-    {
-      label: "Retries",
-      value: s ? `${s.retries}` : "—",
-      title: "Distinct observed scheduled retry boundaries; not the diagnostic attempt ordinal.",
-    },
-    {
-      label: "Failures",
-      value: s ? `${s.failures}` : "—",
-      title:
-        "Explicit assistant failures only; cancellation and incomplete observations are separate.",
-      coverage:
-        s && s.incomplete + s.cancelled + s.interrupted > 0
-          ? `${s.incomplete + s.cancelled + s.interrupted} other`
-          : null,
-      coverageTitle: s
-        ? `${s.incomplete} incomplete; ${s.cancelled} cancelled; ${s.interrupted} interrupted. These are not failures.`
-        : undefined,
     },
     {
       label: "Avg first",

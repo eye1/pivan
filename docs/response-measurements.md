@@ -63,10 +63,11 @@ explain bases. There are no per-tick live-region announcements.
 
 ## Numbers-only session statistics (T1223)
 
-Indicators (not the compact Session status bar) projects native scalar summaries:
-Calls are distinct observed response attempts, including pending work; Retries are
-observed scheduled retry boundaries; Failures are explicit assistant error finals.
-Cancelled, interrupted and incomplete observations stay separate in coverage.
+Indicators (not the compact Session status bar) projects five native scalar metrics:
+Calls, Avg first, Total first, Response and Output. Calls are distinct observed
+response attempts, including pending work, without a pending suffix. Pending,
+retry, failure, cancelled, interrupted and incomplete counters remain collected,
+but pending annotations and Retries/Failures entries are not displayed in this row.
 First-output average is the sum of known waits divided by their measured count.
 Total first-output wait is a **subset** of total model-response time, not another
 duration to add. Total response time includes reliably observed finalized attempts
