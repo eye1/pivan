@@ -12,7 +12,7 @@ import copy
 import hashlib
 import fcntl
 from functools import wraps
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import importlib.util
 import json
 import os
@@ -307,7 +307,8 @@ def _upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any
     active.sort(key=lambda item: item.get("requestId", "") if isinstance(item, dict) else "")
     validator = load_validator()
     validator.validate(metadata, profile="active")
-    changed = atomic_write_if_changed(kanban_path, original_text, metadata)
+    with operation_lock(kanban_path, name="remote-ci-control.lock"):
+        changed = atomic_write_if_changed(kanban_path, original_text, metadata)
     return {"changed": changed, "requestId": request["requestId"], "kanban": str(kanban_path)}
 
 
@@ -887,6 +888,8 @@ def observation_from_run(request: dict[str, Any], run: dict[str, Any], checks: l
 
 def history_from_observation(request: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:
     return {
+        **({"mergeDelegation": copy.deepcopy(request["mergeDelegation"])} if request.get("mergeDelegation") else {}),
+        **({"mergeError": observation["error"]} if is_delegated_request(request) and observation.get("error") else {}),
         "runId": observation["runId"],
         "attempt": None,
         "runUrl": observation["runUrl"],
@@ -905,10 +908,12 @@ def history_from_observation(request: dict[str, Any], observation: dict[str, Any
 
 
 def dedupe_history(history: list[dict[str, Any]], entry: dict[str, Any], cap: int = 20) -> list[dict[str, Any]]:
-    key = (entry.get("runId"), tuple(entry.get("requestIds") or []), entry.get("conclusion"), entry.get("status"))
+    key = (entry.get("runId"), tuple(entry.get("requestIds") or []), entry.get("conclusion"), entry.get("status"),
+           (entry.get("mergeDelegation") or {}).get("generation"), entry.get("mergeError"))
     retained = []
     for item in history:
-        item_key = (item.get("runId"), tuple(item.get("requestIds") or []), item.get("conclusion"), item.get("status"))
+        item_key = (item.get("runId"), tuple(item.get("requestIds") or []), item.get("conclusion"), item.get("status"),
+                    (item.get("mergeDelegation") or {}).get("generation"), item.get("mergeError"))
         if item_key != key:
             retained.append(item)
     retained.append(entry)
@@ -1183,7 +1188,8 @@ def pr_view_for_request(request: dict[str, Any]) -> dict[str, Any]:
     selector = str(number) if number is not None else first_nonempty(pull_request.get("url"))
     if not selector:
         raise RuntimeError("merge-pending request has no pull request identity")
-    return gh_json([
+    # Admission and post-effect reconciliation must never reuse observation cache.
+    return _gh_json([
         "pr",
         "view",
         selector,
@@ -1221,7 +1227,7 @@ def build_base_request_from_pr(kanban_path: Path, feature: dict[str, Any], pr: d
     if not merge_sha:
         raise RuntimeError("merged PR metadata is missing merge commit SHA")
     base_branch = first_nonempty(pr.get("baseRefName")) or "main"
-    return build_request(
+    base = build_request(
         kanban_path=kanban_path,
         owner=feature["repository"]["owner"],
         name=feature["repository"]["name"],
@@ -1236,6 +1242,9 @@ def build_base_request_from_pr(kanban_path: Path, feature: dict[str, Any], pr: d
         registered_at=now_iso(),
         state="pending",
     )
+    if feature.get("mergeDelegation"):
+        base["mergeDelegation"] = {**copy.deepcopy(feature["mergeDelegation"]), "state": "merged"}
+    return base
 
 
 def process_merge_pending_request(
@@ -1245,6 +1254,7 @@ def process_merge_pending_request(
     history: list[dict[str, Any]],
     *,
     allow_merge: bool = True,
+    begin_execution=None,
 ) -> tuple[str, dict[str, Any] | None, list[dict[str, Any]]]:
     validate_delegation_identity(kanban_path, request)
     pr = pr_view_for_request(request)
@@ -1259,12 +1269,12 @@ def process_merge_pending_request(
         # Observation keeps delegation intact; only the separate mutation operation
         # may evaluate/execute it. Already-merged reconciliation above is read-only.
         return "retained", updated, history
-    validate_delegation_authority(metadata)
+    validate_delegation_authority(metadata, request)
     if state != "OPEN" or pr.get("isDraft") or pr.get("reviewDecision") in {"REVIEW_REQUIRED", "CHANGES_REQUESTED"}:
         raise RuntimeError("delegated merge refused: PR is closed, draft, or requires review")
     if pr.get("headRefOid") != request.get("requiredSha") or pr.get("headRefName") != request.get("targetBranch"):
         raise RuntimeError("stale delegation: PR head changed; revalidate and register the new head")
-    expected_base = request_base_branch(metadata, request)
+    expected_base = request["mergeDelegation"]["baseBranch"]
     if expected_base and pr.get("baseRefName") != expected_base:
         raise RuntimeError("stale delegation: PR base changed; revalidate the target branch")
     current = json.loads(kanban_path.read_text())
@@ -1299,7 +1309,9 @@ def process_merge_pending_request(
             "checks": [],
         }
         return "retained", updated, history
-    validate_delegation_evidence(kanban_path, metadata, request, pr)
+    if begin_execution is None:
+        raise RuntimeError("delegated merge refused: execution boundary unavailable")
+    begin_execution(request)
     completed = gh_command([
         "pr",
         "merge",
@@ -1388,61 +1400,95 @@ def validate_delegation_identity(path: Path, request: dict[str, Any]) -> None:
 
 
 def is_delegated_request(request: dict[str, Any]) -> bool:
+    if request.get("kind") == "feature" and request.get("mergeDelegation"):
+        return True
     observation = request.get("lastObservation") or {}
     return request.get("state") == "merge-pending" or str(observation.get("status") or "").startswith("merge-")
 
 
-def validate_delegation_authority(metadata: dict[str, Any]) -> None:
-    # Match the supported frontend normalization of retained A3/PR-prep records.
-    level = str(metadata.get("autonomyLevel") or "").strip().upper()
-    autonomous = level == "A3" or any(alias in level for alias in ("PR-PREP", "PR PREP", "END-TO-END"))
-    if metadata.get("modeType") != "Dispatcher-managed" or not autonomous:
-        raise RuntimeError("delegated merge refused: current run does not authorize autonomous merge")
-    if any(bool(value) for value in (metadata.get("hitlGates") or {}).values()):
-        raise RuntimeError("delegated merge refused: a human gate is selected")
+def validate_delegation_authority(metadata: dict[str, Any], request: dict[str, Any], generation: int | None = None) -> None:
+    control = request.get("mergeDelegation") or {}
+    if control.get("state") != "granted" or control.get("executionStartedAt"):
+        raise RuntimeError("delegated merge refused: explicit grant missing, revoked, or already in flight; inspect the exact queued action")
+    if control.get("headSha") != request.get("requiredSha") or (generation is not None and control.get("generation") != generation):
+        raise RuntimeError("stale delegation: grant generation or head changed")
     scheduler = metadata.get("scheduler") or {}
-    if scheduler.get("stopRequested") or scheduler.get("pauseRequested") or scheduler.get("runState") in {"failed", "blocked", "needs-operator"}:
-        raise RuntimeError("delegated merge refused: current run is stopped or gated")
-    stop_conditions = metadata.get("stopConditions") or []
-    if any(re.search(r"merge.*approval|approval.*merge|manual.merge|human.merge", str(item), re.I) for item in stop_conditions):
-        raise RuntimeError("delegated merge refused: current stop condition requires human merge approval")
-    # Historical generic boilerplate is not a task exception (same interpretation
-    # as buildTaskSpecificKanbanPolicy); a custom prohibition still wins.
-    legacy_boilerplate = ("merge/deploy/release actions", "deploy; protected branch changes; bypass failed guardrails")
-    prohibitions = [item for item in metadata.get("forbiddenActions") or []
-                    if not str(item).strip().lower().startswith(legacy_boilerplate)]
-    if any(re.search(r"merge|github|remote.mutation", str(item), re.I) for item in prohibitions):
-        raise RuntimeError("delegated merge refused: current policy prohibits merge")
-    for guard in metadata.get("guardrails") or []:
-        if not isinstance(guard, dict):
-            raise RuntimeError("delegated merge refused: malformed guardrail")
-        status = guard.get("status") or ("passed" if guard.get("checked") else "not-started")
-        if status not in {"passed", "not-required", "skipped"}:
-            raise RuntimeError("delegated merge refused: unresolved guardrail")
+    if scheduler.get("stopRequested") or scheduler.get("pauseRequested"):
+        raise RuntimeError("delegated merge refused: Stop/Pause is active; reporting and observation remain available")
 
 
-def validate_delegation_evidence(path: Path, metadata: dict[str, Any], request: dict[str, Any], pr: dict[str, Any]) -> None:
-    """Keep this action's hosted-check contract, not lifecycle evidence admission.
+def merge_request(metadata: dict[str, Any], request_id: str) -> dict[str, Any]:
+    matches = [item for item in (metadata.get("remoteCi") or {}).get("activeRequests", []) if item.get("requestId") == request_id]
+    if len(matches) != 1:
+        raise RuntimeError("stale delegation: exact remote request missing or duplicated")
+    return matches[0]
 
-    validate_delegation_authority and exact provider/head checks still own merge.
-    Optional task reports and narrative neither authorize nor veto that action.
-    """
-    policy_path = Path(__file__).with_name("rh-kanban-terminal-state.py")
-    spec = importlib.util.spec_from_file_location("remote_ci_evidence_policy", policy_path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError("delegated merge refused: packaged evidence policy unavailable")
-    policy = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = policy
-    spec.loader.exec_module(policy)
-    if policy.kanban_requires_hosted_ci_gate(metadata):
-        checks = check_items(pr)
-        seen = {first_nonempty(item.get("name"), item.get("context")) for item in checks}
-        if not checks or not set(request.get("requiredChecks") or []).issubset(seen):
-            raise RuntimeError("delegated merge refused: explicit hosted-CI gate lacks required check evidence")
+
+def merge_control(path: Path, request_id: str, action: str, expected_head: str,
+                  base_branch: str, generation: int, origin: str | None = None,
+                  message_id: str | None = None) -> dict[str, Any]:
+    """Native UI/chat adapter supplies attribution; inspection is never a grant."""
+    if action not in {"inspect", "grant", "revoke"}:
+        raise RuntimeError("Unsupported merge control action")
+    if action != "inspect" and origin not in {"ui", "chat"}:
+        raise RuntimeError("Merge control requires a genuine native operator action")
+    with (nullcontext() if action == "inspect" else operation_lock(path, name="remote-ci-control.lock")):
+        original = path.read_text()
+        metadata = json.loads(original)
+        load_validator().validate(metadata, profile="active")
+        request = merge_request(metadata, request_id)
+        # Registration alone is observable, not authority. A feature request can
+        # be explicitly delegated without first fabricating a merge-pending state.
+        identity = {**request, "state": "merge-pending"}
+        validate_delegation_identity(path, identity)
+        control = request.get("mergeDelegation")
+        current_generation = control["generation"] if control else 0
+        if action != "inspect":
+            if current_generation != generation or request["requiredSha"] != expected_head:
+                raise RuntimeError("stale delegation: displayed generation/head changed; inspect before deciding again")
+            if control and base_branch != control["baseBranch"]:
+                raise RuntimeError("stale delegation: displayed base branch changed")
+            if action == "grant":
+                # Reserve the final bounded-history slot for revocation. A
+                # successful grant must never consume its own revoke capacity.
+                if control and len(control["history"]) >= 127:
+                    raise RuntimeError("Merge control history capacity reached; revoke remains available, but no new grant for this request")
+                if control and control["executionStartedAt"]:
+                    raise RuntimeError("Merge already crossed its execution boundary; reconcile provider outcome, never replay")
+                pr = pr_view_for_request(request)
+                if (pr.get("number") != request["pullRequest"]["number"] or pr.get("url") != request["pullRequest"]["url"]
+                    or pr.get("headRefOid") != expected_head or pr.get("baseRefName") != base_branch or pr.get("state") != "OPEN"):
+                    raise RuntimeError("stale delegation: provider task/repository/PR/head/base no longer matches displayed action")
+            history = list(control["history"]) if control else []
+            history.append({"generation": current_generation + 1, "action": action, "origin": origin,
+                            "messageId": message_id, "at": now_iso()})
+            control = {"version": 1, "generation": current_generation + 1, "headSha": expected_head,
+                       "baseBranch": base_branch, "state": "granted" if action == "grant" else "revoked",
+                       "executionStartedAt": control["executionStartedAt"] if control else None, "history": history}
+            request["mergeDelegation"] = control
+            if action == "grant":
+                request["state"] = "merge-pending"
+            load_validator().validate(metadata, profile="active")
+            atomic_write_if_changed(path, original, metadata)
+        base = control["baseBranch"] if control else request_base_branch(metadata, request)
+        if action == "inspect" and not control:
+            pr = pr_view_for_request(request)
+            if pr.get("number") != request["pullRequest"]["number"] or pr.get("url") != request["pullRequest"]["url"]:
+                raise RuntimeError("stale delegation: provider PR identity changed")
+            base = pr.get("baseRefName")
+        in_flight = bool(control and control["executionStartedAt"] and control["state"] != "merged")
+        return {"taskPath": str(path.parent.resolve()), "requestId": request_id, "headSha": request["requiredSha"],
+                "repository": request["repository"], "pullRequest": request["pullRequest"],
+                "baseBranch": base,
+                "generation": control["generation"] if control else 0,
+                "state": control["state"] if control else "not-granted", "inFlight": in_flight,
+                "message": "Effect in flight/unknown; revocation prevents new effects, not rollback. Reconcile provider outcome." if in_flight else
+                           "Exact queued merge control acknowledged; observation never grants authority.",
+                "control": control}
 
 
 @contextmanager
-def operation_lock(path: Path):
+def operation_lock(path: Path, *, name: str = "remote-ci-operation.lock"):
     # Shared by legacy CLI, observation and explicit app mutation. Never unlink
     # a live lock inode; all peers use the canonical workspace/task scratch path.
     path = path.resolve()
@@ -1456,7 +1502,7 @@ def operation_lock(path: Path):
         no_symlink_components(scratch, root)
         scratch.mkdir(parents=True, exist_ok=True)
         no_symlink_components(scratch, root)
-        with (scratch / "remote-ci-operation.lock").open("a+") as handle:
+        with (scratch / name).open("a+") as handle:
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError as exc:
@@ -1467,8 +1513,8 @@ def operation_lock(path: Path):
                 fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def observe_kanban(path: Path, *, allow_merge: bool = True, request_id: str | None = None,
-                   expected_head: str | None = None) -> dict[str, Any]:
+def observe_kanban(path: Path, *, allow_merge: bool = False, request_id: str | None = None,
+                   expected_head: str | None = None, expected_generation: int | None = None) -> dict[str, Any]:
     # Idle observation is read-only: do not allocate scratch or a lock inode.
     # Validation still runs for empty/history-only records, and explicit stale
     # delegations must retain their refusal rather than taking this shortcut.
@@ -1485,12 +1531,13 @@ def observe_kanban(path: Path, *, allow_merge: bool = True, request_id: str | No
     # The preflight is not mutation authority. Real work reloads and validates
     # authoritative metadata after acquiring the existing operation lock.
     with operation_lock(path):
-        return _observe_kanban(path, allow_merge=allow_merge, request_id=request_id, expected_head=expected_head)
+        return _observe_kanban(path, allow_merge=allow_merge, request_id=request_id, expected_head=expected_head,
+                               expected_generation=expected_generation)
 
 
 @provider_cached
 def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
-                    expected_head: str | None) -> dict[str, Any]:
+                    expected_head: str | None, expected_generation: int | None = None) -> dict[str, Any]:
     original = path.read_text()
     try:
         metadata = json.loads(original)
@@ -1507,6 +1554,31 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
         matches = [item for item in remote_ci["activeRequests"] if isinstance(item, dict) and item.get("requestId") == request_id]
         if len(matches) != 1 or matches[0].get("requiredSha") != expected_head:
             raise RuntimeError("stale delegation: request missing, duplicated, or head changed; observe again")
+    def begin_execution(request):
+        nonlocal original
+        # Provider reads precede the short control lock, allowing revoke while
+        # network I/O is queued. The final generation read linearizes admission.
+        pr = pr_view_for_request(request)
+        with operation_lock(path, name="remote-ci-control.lock"):
+            current = json.loads(path.read_text())
+            if current != metadata:
+                raise RuntimeError("delegated merge refused: task/control changed before execution boundary")
+            if request_id != request["requestId"] or expected_generation is None:
+                raise RuntimeError("delegated merge refused: explicit generation reference required")
+            validate_delegation_authority(current, request, expected_generation)
+            control = request["mergeDelegation"]
+            failed, pending = pr_check_summary(pr)
+            if (pr.get("number") != request["pullRequest"]["number"] or pr.get("url") != request["pullRequest"]["url"]
+                or pr.get("headRefOid") != control["headSha"] or pr.get("baseRefName") != control["baseBranch"]
+                or pr.get("state") != "OPEN" or pr.get("isDraft") or failed or pending
+                or pr.get("reviewDecision") in {"REVIEW_REQUIRED", "CHANGES_REQUESTED"}):
+                raise RuntimeError("stale delegation: current provider target/check/review no longer permits this merge")
+            control["state"] = "executing"
+            control["executionStartedAt"] = now_iso()
+            load_validator().validate(metadata, profile="active")
+            atomic_write_if_changed(path, original, metadata)
+            original = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
+
     active = []
     history = remote_ci.get("runHistory") if isinstance(remote_ci.get("runHistory"), list) else []
     source_active, superseded = remove_superseded_feature_requests(metadata, remote_ci["activeRequests"], history)
@@ -1524,8 +1596,11 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
             continue
         try:
             if is_delegated_request(request):
-                action, updated, history = process_merge_pending_request(path, metadata, request, history, allow_merge=allow_merge)
+                action, updated, history = process_merge_pending_request(path, metadata, request, history, allow_merge=allow_merge,
+                                                                          begin_execution=begin_execution)
                 entry = None
+                if updated and updated.get("lastObservation") and updated.get("lastObservation") != request.get("lastObservation"):
+                    history = dedupe_history(history, history_from_observation(updated, updated["lastObservation"]))
                 if action == "merged":
                     base_request = updated
                     updated = None
@@ -1548,7 +1623,7 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
                 "checks": [],
             }
             action = "retained"
-            entry = None
+            entry = history_from_observation(updated, updated["lastObservation"]) if delegated else None
         if entry is not None:
             for observed_entry in entry if isinstance(entry, list) else [entry]:
                 if action == "success-cleared" and request.get("kind") == "base" and observed_entry.get("conclusion") == "success":
@@ -1576,11 +1651,12 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
     unavailable = sum(isinstance(item, dict) and item.get("state") == "unavailable" for item in active)
     merge_pending = sum(isinstance(item, dict) and item.get("state") == "merge-pending" for item in active)
     validator.validate(metadata, profile="active")
-    changed = atomic_write_if_changed(path, original, metadata)
+    with operation_lock(path, name="remote-ci-control.lock"):
+        changed = atomic_write_if_changed(path, original, metadata)
     return {"path": str(path), "changed": changed, "active": len(active), "resolved": resolved, "failed": failed, "unavailable": unavailable, "mergePending": merge_pending}
 
 
-def observe_workspace_result(root: Path, *, allow_merge: bool = True) -> dict[str, Any]:
+def observe_workspace_result(root: Path, *, allow_merge: bool = False) -> dict[str, Any]:
     root = root.resolve()
     if not root.is_dir():
         raise RuntimeError(f"workspace root is not a directory: {root}")
@@ -1593,8 +1669,10 @@ def observe_workspace_result(root: Path, *, allow_merge: bool = True) -> dict[st
             if not allow_merge and not result.get("error"):
                 metadata = json.loads(path.read_text())
                 for request in (metadata.get("remoteCi") or {}).get("activeRequests", []):
-                    if isinstance(request, dict) and request.get("state") == "merge-pending":
-                        delegations.append({"taskPath": str(path.parent.resolve()), "requestId": request["requestId"], "expectedHead": request["requiredSha"]})
+                    control = request.get("mergeDelegation") or {}
+                    if isinstance(request, dict) and request.get("state") == "merge-pending" and control.get("state") == "granted":
+                        delegations.append({"taskPath": str(path.parent.resolve()), "requestId": request["requestId"],
+                                            "expectedHead": request["requiredSha"], "expectedGeneration": str(control["generation"])})
             results.append(result)
         except (OSError, ValueError, RuntimeError, KeyError, TypeError, AttributeError) as exc:
             results.append({"path": str(path), "changed": False, "active": 0, "resolved": 0, "failed": 0, "unavailable": 1, "mergePending": 0, "error": str(exc)})

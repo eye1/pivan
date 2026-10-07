@@ -140,5 +140,13 @@ pub(crate) fn query_remote_ci_monitor_snapshot(
     }
 }
 
+/// Explicit native operator producer; observation never calls it.
+pub(crate) fn control_merge(workspace: &Path, payload: &Value) -> Result<Value, String> {
+    crate::app_operations::call(
+        workspace,
+        crate::app_operations::Operation::MergeControl(payload),
+    )
+}
+
 #[cfg(test)]
 mod tests;

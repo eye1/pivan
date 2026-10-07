@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "generation": 1,
+  "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "baseBranch": "main",
+  "state": "granted",
+  "executionStartedAt": null,
+  "history": [
+    {
+      "generation": 1,
+      "action": "grant",
+      "origin": "chat",
+      "messageId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "at": "2026-10-07T00:00:00Z"
+    }
+  ]
+}

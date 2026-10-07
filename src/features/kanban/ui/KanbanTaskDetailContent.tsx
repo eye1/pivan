@@ -21,6 +21,7 @@ import {
   formatExecutionTimeDuration,
 } from "../model/kanbanVelocity";
 import { CardSignalBadges } from "./KanbanCardView";
+import { MergeDelegationControl } from "./MergeDelegationControl";
 import { currentLaneLabel, metadataText, type ResumeDispatcherHandler } from "./kanbanBoardUi";
 
 type KanbanTaskDetailContentMode = "kanban" | "cockpit";
@@ -66,7 +67,7 @@ function remoteCiRequestStateLabel(request: KanbanRemoteCiRequest) {
 
 function remoteCiRequestDetail(request: KanbanRemoteCiRequest) {
   if (request.state === "merge-pending") {
-    return "Pivan runtime owns the delayed ordinary checked merge/finalization tail; this is not an operator gate.";
+    return "Queued merge requires a current exact delegation. Inspect its control; observation and ordinary foreground work remain available.";
   }
   if (request.lastObservation?.error) return request.lastObservation.error;
   return null;
@@ -322,6 +323,13 @@ export function KanbanTaskDetailContent({
                         {` · ${remoteCiRequestStateLabel(request)} · ${request.targetRef}@${request.requiredSha.slice(0, 12)}`}
                       </span>
                       {detail ? <p className="kanban-branch-muted">{detail}</p> : null}
+                      {request.kind === "feature" && request.pullRequest?.number ? (
+                        <MergeDelegationControl
+                          key={`${task.path}:${request.requestId}`}
+                          taskPath={task.path}
+                          request={request}
+                        />
+                      ) : null}
                       {request.lastObservation?.runUrl ? (
                         <a
                           className="kanban-pr-link"
@@ -367,6 +375,7 @@ export function KanbanTaskDetailContent({
                     <span className="kanban-branch-muted">
                       {` · ${run.conclusion ?? run.status ?? "unknown"} · ${run.branch ?? "branch unknown"}@${run.headSha?.slice(0, 12) ?? "sha unknown"}`}
                     </span>
+                    {run.mergeError ? <p>{run.mergeError}</p> : null}
                   </li>
                 ))}
               </ul>

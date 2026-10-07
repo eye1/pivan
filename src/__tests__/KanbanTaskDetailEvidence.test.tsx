@@ -219,7 +219,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
       expect(active).toHaveTextContent("refs/heads/main@abcdef123456");
       expect(active).toHaveTextContent(
         state === "merge-pending"
-          ? "Pivan runtime owns the delayed ordinary checked merge/finalization tail"
+          ? "Queued merge requires a current exact delegation"
           : "Base build failed",
       );
       expect(within(active).getByRole("link", { name: "Open run" })).toHaveAttribute(

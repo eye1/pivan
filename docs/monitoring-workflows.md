@@ -56,6 +56,37 @@ dependency. Harness divergence remains the existing Git-owned indicator, not CI 
   or warning. Counts, bounded diagnostic details and native task evidence remain
   unchanged; hidden unavailable observations do not imply success or waive CI gates.
 
+## Exact revocable unattended merge (T1230)
+
+Monitoring is fact-only. An explicit operator grant on the existing exact remote
+request owns unattended merge authority; A3, policy prose, passing evidence,
+worker success and Done cannot manufacture it. Task Details and genuine chat use
+[one native control operation](app-operations.md#wire-contract-v1). Normal
+foreground LLM work remains governed by its instructions, not this queued-effect control.
+
+The optional request `mergeDelegation` v1 binds head SHA, repository/base branch
+identity and a monotonic generation to existing task/repository/PR identity. A new
+head or base retarget needs a new scope; normal base-tip advancement does not.
+Grant/revoke history retains native UI/chat attribution. Legacy implicit requests
+remain observed without unattended execution or automatic migration.
+
+The long observer operation lock is separate from the short control/admission
+lock. Revoke during provider reads prevents the unstarted effect. At admission,
+current control generation and Stop/Pause are reread, the provider target/checks/
+review rechecked, and an execution marker is persisted before ordinary
+`gh pr merge --squash --match-head-commit`. No admin fallback or protected push.
+After that boundary, revoke acknowledges in-flight/unknown, not rollback. A
+transport timeout or ambiguous command result is reconciled through provider
+observation, never blind replay. Concurrent control/task changes retain CAS
+refusals rather than overwrite operator edits. Controls follow confirmed merged
+PRs into base enrollment and retained provider history; raw adverse observations
+remain independent. Refusal does not revoke analysis/reporting or authorize repair.
+
+Matched app/helper/guidance delivery is required; source tests do not prove an
+installed participant has adopted these controls. No release/install, live task
+migration, app restart or retrospective control backfill is part of this change.
+Revoke/drain before rollback; never reinterpret new records using implicit A3.
+
 ## Proven pending replacement (T1164)
 
 The source harness observer treats an older **cancelled** workflow run as effectively

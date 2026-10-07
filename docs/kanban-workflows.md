@@ -65,6 +65,24 @@ Start/dispatcher eligibility and Resume traceability independently refuse Propos
 Unknown/newer-schema warning records do not gain a Review or execution action.
 No approval journal, state migration or automatic task worker is introduced.
 
+## Exact queued merge controls (T1230)
+
+Task Details shows **Inspect queued merge** for registered feature PR requests.
+Inspection displays repository, PR, exact head, base branch, generation and current
+control. Only explicit **Delegate this exact merge** / **Revoke this merge** gestures
+write authority. Acknowledgments identify the exact action; stale generation or
+provider target errors require new inspection, not silent retry. In-flight
+revocation explicitly reports unknown effects and cannot promise rollback.
+
+`ui/MergeDelegationControl.tsx` renders this surface; `hooks/useMergeDelegation.ts`
+owns only its local confirmation snapshot/pending/error UI, not persisted task
+state. `services/mergeDelegation.ts` transports the typed native command. Persisted
+controls stay in the request and are refreshed through existing workspace facts;
+no event navigates, grants or launches a session. Generic autonomy projections
+continue describing foreground task work, never this unattended effect's permission.
+The [native UI/chat contract](app-operations.md#wire-contract-v1) owns actual
+attribution, identity, generation and write admission.
+
 ## Public routing
 
 - `src/features/kanban/application/runWorkflows.ts`: `createKanbanRunWorkflows` owns

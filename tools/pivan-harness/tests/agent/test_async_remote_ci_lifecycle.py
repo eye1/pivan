@@ -53,12 +53,19 @@ def test_lifecycle_inspection_cannot_clear_or_certify_saved_action_facts(tmp_pat
     result = terminal.mod.verify(task / "kanban.json", task / "checklist.md", [terminal.mod.parse_pr_item(pr)])
     assert result.outcome == "close-eligible"
     assert (task / "kanban.json").read_bytes() == before
-    if observation == "hosted":
-        with pytest.raises(RuntimeError):
-            remote.mod.validate_delegation_evidence(task / "kanban.json", raw, {"requiredChecks": ["CI"]}, {})
-    elif observation in {"review", "pause", "stop", "guardrail"}:
-        with pytest.raises(RuntimeError):
-            remote.mod.validate_delegation_authority(raw)
+    request = {"requiredSha": "exact-head"}
+    with pytest.raises(RuntimeError, match="explicit grant missing"):
+        remote.mod.validate_delegation_authority(raw, request)
+    request["mergeDelegation"] = {"state": "granted", "generation": 1,
+                                  "headSha": "exact-head", "executionStartedAt": None}
+    # The control does not adjudicate policy prose or evidence. Provider facts
+    # still belong to the executor's independent PR/check validation.
+    if observation in {"pause", "stop"}:
+        with pytest.raises(RuntimeError, match="Stop/Pause"):
+            remote.mod.validate_delegation_authority(raw, request, 1)
+    else:
+        remote.mod.validate_delegation_authority(raw, request, 1)
+    assert (task / "kanban.json").read_bytes() == before
 
 
 @pytest.mark.parametrize("authorized,actor", [(False, "tester"), (True, "foreign")])

@@ -52,6 +52,22 @@ pub struct StartRequest {
     pub snapshot: Vec<ChainNode>,
 }
 
+/// Exact merge-control request; only a live native origin can submit it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MergeControlRequest {
+    pub merge_control: u8,
+    pub id: String,
+    pub operator_message_id: String,
+    pub target: PathBuf,
+    pub target_identity: String,
+    pub request_id: String,
+    pub action: String,
+    pub expected_head: String,
+    pub base_branch: String,
+    pub generation: String,
+}
+
 // Deliberately not Clone or serializable. Native Channel owns this live attempt;
 // retained outcome JSON is evidence, not a way to reconstruct launch authority.
 pub struct StartAttempt {

@@ -412,6 +412,7 @@
         "src/task_created.rs",
         "src/task_resource_fence.rs",
         "src/task_start/evidence.rs",
+        "src/task_start/merge_control.rs",
         "src/task_start/retention.rs",
         "src/task_start.rs",
         "src/task_start_ops.rs",
@@ -1572,6 +1573,16 @@
       "crates/pivan-domain/src/task_authority.rs": {
         "owner": "domain:task_authority",
         "reason": "Validate retained schema-v1 request identities/values without importing or renewing launch authority."
+      }
+    },
+    "src/task_start/merge_control.rs": {
+      "crates/pivan-domain/src/task_authority.rs": {
+        "owner": "domain:task_authority",
+        "reason": "Exact merge request DTO and identifier format; live operator membership stays native."
+      },
+      "src/app_operations.rs": {
+        "owner": "outer:readiness",
+        "reason": "Bounded exact merge-control transport after live message/target validation; no worker launch."
       }
     },
     "src/task_start/evidence.rs": {

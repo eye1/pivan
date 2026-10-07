@@ -140,6 +140,8 @@ pub struct KanbanRemoteCiPullRequest {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KanbanRemoteCiRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merge_delegation: Option<KanbanMergeDelegation>,
     pub request_id: String,
     pub epic_id: String,
     pub epic_path: String,
@@ -161,6 +163,10 @@ pub struct KanbanRemoteCiRequest {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KanbanRemoteCiRunHistory {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merge_delegation: Option<KanbanMergeDelegation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merge_error: Option<String>,
     pub run_id: Option<u64>,
     pub attempt: Option<u64>,
     pub run_url: Option<String>,
@@ -334,6 +340,77 @@ impl KanbanMetadata {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KanbanMergeControlEvent {
+    pub generation: u64,
+    pub action: String,
+    pub origin: String,
+    pub message_id: Option<String>,
+    pub at: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KanbanMergeDelegation {
+    pub version: u8,
+    pub generation: u64,
+    pub head_sha: String,
+    pub base_branch: String,
+    pub state: String,
+    pub execution_started_at: Option<String>,
+    pub history: Vec<KanbanMergeControlEvent>,
+}
+
+impl KanbanMergeDelegation {
+    fn validate(&self) -> Result<(), String> {
+        if self.version != 1
+            || self.generation == 0
+            || self.generation != self.history.len() as u64
+            || self.history.len() > 128
+            || self.head_sha.trim().is_empty()
+            || self.base_branch.trim().is_empty()
+            || self
+                .execution_started_at
+                .as_ref()
+                .is_some_and(|at| !is_kanban_timestamp(at))
+            || !matches!(
+                self.state.as_str(),
+                "granted" | "revoked" | "executing" | "merged"
+            )
+        {
+            return Err("Unsupported exact merge delegation".into());
+        }
+        for (index, event) in self.history.iter().enumerate() {
+            if event.generation != index as u64 + 1
+                || !matches!(event.action.as_str(), "grant" | "revoke")
+                || !is_kanban_timestamp(&event.at)
+                || match event.origin.as_str() {
+                    "ui" => event.message_id.is_some(),
+                    "chat" => !event.message_id.as_ref().is_some_and(|id| {
+                        id.len() == 64
+                            && id
+                                .bytes()
+                                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                    }),
+                    _ => true,
+                }
+            {
+                return Err("Malformed exact merge control history".into());
+            }
+        }
+        let action = self.history.last().map(|e| e.action.as_str());
+        if (self.state == "granted"
+            && (action != Some("grant") || self.execution_started_at.is_some()))
+            || (self.state == "revoked" && action != Some("revoke"))
+            || (self.state == "executing" && self.execution_started_at.is_none())
+        {
+            return Err("Inconsistent exact merge control state".into());
+        }
+        Ok(())
+    }
+}
+
 impl KanbanRemoteCi {
     pub fn validate_schema_v1(&self) -> Result<(), String> {
         for (index, request) in self.active_requests.iter().enumerate() {
@@ -349,6 +426,9 @@ impl KanbanRemoteCi {
                 ));
             }
             require_non_empty(&request.task_path, &format!("{path}.taskPath"))?;
+            if let Some(control) = &request.merge_delegation {
+                control.validate()?;
+            }
             validate_remote_ci_repository(&request.repository, &format!("{path}.repository"))?;
             if !matches!(request.kind.as_str(), "feature" | "base") {
                 return Err(format!("{path}.kind is invalid"));
@@ -382,6 +462,9 @@ impl KanbanRemoteCi {
 
         for (index, history) in self.run_history.iter().enumerate() {
             let path = format!("remoteCi.runHistory[{index}]");
+            if let Some(control) = &history.merge_delegation {
+                control.validate()?;
+            }
             validate_remote_ci_repository(&history.repository, &format!("{path}.repository"))?;
             validate_remote_ci_workflow(&history.workflow, &format!("{path}.workflow"))?;
             if !is_kanban_timestamp(&history.observed_at) {
@@ -796,4 +879,30 @@ pub fn parse_epic_status(content: &str) -> Option<String> {
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
     })
+}
+
+#[cfg(test)]
+mod exact_merge_control_tests {
+    use super::*;
+    #[test]
+    fn control_roundtrips_and_rejects_unknown_generations_versions() {
+        let value = serde_json::json!({"version":1,"generation":1,"headSha":"head","baseBranch":"main",
+            "state":"granted","executionStartedAt":null,"history":[{"generation":1,"action":"grant",
+            "origin":"ui","messageId":null,"at":"2026-10-07T00:00:00Z"}]});
+        let control: KanbanMergeDelegation = serde_json::from_value(value.clone()).unwrap();
+        control.validate().unwrap();
+        assert_eq!(serde_json::to_value(&control).unwrap(), value);
+        for (key, changed) in [
+            ("version", serde_json::json!(2)),
+            ("generation", serde_json::json!(2)),
+            ("state", serde_json::json!("executing")),
+        ] {
+            let mut invalid = value.clone();
+            invalid[key] = changed;
+            assert!(serde_json::from_value::<KanbanMergeDelegation>(invalid)
+                .unwrap()
+                .validate()
+                .is_err());
+        }
+    }
 }

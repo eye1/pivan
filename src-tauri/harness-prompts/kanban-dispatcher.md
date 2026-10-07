@@ -19,6 +19,8 @@ Run contract:
 HITL gate selection:
 {{hitlGateSummary}}
 
+Unattended queued merge has a separate exact, revocable operator control; A3, observations, merge-pending registration and Done never grant it. The execution notes describe the supported UI/chat path. This does not add a consent ceremony to ordinary authorized foreground work.
+
 Read first — prompt-specific task-execution prereads:
 
 Resolve built-in .agents/skills/<name> references below against the advertised native Pi skill location; helpers are relative to that directory. Optional custom skills/plugins remain workspace-relative. Do not substitute stale workspace built-ins for an advertised app-owned location.
