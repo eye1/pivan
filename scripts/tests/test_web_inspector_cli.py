@@ -13,7 +13,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from web_inspector.artifacts import compare, read_json, validate_export, validate_heap
 from web_inspector.controller import Capture
 from web_inspector.model import CaptureError, Limits, admission, same_cohort
-from web_inspector.safari import Safari, control, select
+from web_inspector.safari import Safari, control, select, INSTRUMENTS
+from web_inspector.memory_timeline import CATEGORIES, MEMORY, public_summary, validate_memory_timeline
+from web_inspector_cli import summary
 from web_inspector.storage import RunStore, capture_lock
 
 
@@ -40,6 +42,98 @@ def export_data(count=1):
         "instrumentTypes": ["timeline-record-type-memory", "timeline-record-type-heap-allocations"],
         "records": [{"type": "timeline-record-type-memory", "timestamp": 10,
                      "categories": [{"type": "javascript", "size": 12}]}] + [heap_record(i) for i in range(1, count + 1)]}}
+
+
+def memory_data():
+    return {"version": 1, "recording": {"startTime": 1, "endTime": 5,
+        "discontinuities": [], "instrumentTypes": [MEMORY], "records": [
+            {"type": MEMORY, "timestamp": i + 1, "private": "PRIVATE_SENTINEL",
+             "categories": [{"type": name, "size": value} for name in CATEGORIES]}
+            for i, value in enumerate((100, 150, 80))]}}
+
+
+class MemoryArtifacts(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.file = Path(temporary.name).resolve() / "memory.json"
+
+    def validate(self, data, limits=None):
+        self.file.write_text(json.dumps(data))
+        return validate_memory_timeline(self.file, limits or Limits())
+
+    def test_numeric_categories_not_heap_or_content(self):
+        result = self.validate(memory_data())
+        self.assertEqual([], result.metadata["snapshots"])
+        self.assertEqual(3, result.summary["samples"])
+        self.assertEqual(2, result.summary["durationSeconds"])
+        self.assertEqual({"firstBytes": 100, "lastBytes": 80, "minBytes": 80,
+                          "maxBytes": 150, "deltaBytes": -20}, result.summary["categories"]["javascript"])
+        self.assertNotIn("PRIVATE", json.dumps(result.summary))
+        with self.assertRaises(CaptureError):
+            validate_export(self.file, Limits())
+        with self.assertRaises(CaptureError):
+            self.validate(export_data())
+
+    def test_rejects_heaps_gaps_order_categories_and_bounds(self):
+        mutations = (
+            lambda r: r["instrumentTypes"].append("timeline-record-type-heap-allocations"),
+            lambda r: r["records"].append(heap_record()),
+            lambda r: r["discontinuities"].append({"startTime": 2, "endTime": 3}),
+            lambda r: r["records"][1].update(timestamp=1),
+            lambda r: r["records"][1].update(timestamp=float("nan")),
+            lambda r: r["records"][1].update(timestamp=999),
+            lambda r: r.update(endTime=True),
+            lambda r: r.update(records=[]),
+            lambda r: r["records"][0]["categories"].pop(),
+            lambda r: r["records"][0]["categories"][0].update(type="jit"),
+            lambda r: r["records"][0]["categories"][0].update(type="PRIVATE_SENTINEL"),
+            lambda r: r["records"][0]["categories"][0].update(size=True),
+            lambda r: r["records"][0]["categories"][0].update(size=-1),
+            lambda r: r["records"][0]["categories"][0].update(size=2**64),
+        )
+        for mutate in mutations:
+            data = memory_data()
+            mutate(data["recording"])
+            with self.subTest(mutate=mutate), self.assertRaises(CaptureError):
+                self.validate(data)
+        with self.assertRaises(CaptureError):
+            self.validate(memory_data(), Limits(max_artifact_bytes=16))
+
+    def test_native_leading_interval_is_validated_excluded_and_counted(self):
+        data = memory_data()
+        data["recording"]["startTime"] = 1.4
+        result = self.validate(data)
+        self.assertEqual(2, result.summary["samples"])
+        self.assertEqual(1, result.summary["excludedLeadingSamples"])
+        self.assertEqual(150, result.summary["categories"]["javascript"]["firstBytes"])
+        self.assertEqual(-70, result.summary["categories"]["javascript"]["deltaBytes"])
+        data["recording"]["records"][0]["categories"][0]["size"] = -1
+        with self.assertRaises(CaptureError):
+            self.validate(data)
+        data = memory_data()
+        data["recording"]["startTime"] = 2.4
+        with self.assertRaisesRegex(CaptureError, "insufficient-in-window-memory-samples"):
+            self.validate(data)
+
+    def test_status_summary_rejects_private_or_invalid_persisted_fields(self):
+        good = self.validate(memory_data()).summary
+        manifest = {"schemaVersion": "pivan.web-inspector-run.v1", "outcome": "succeeded",
+                    "captureMode": "memory", "validatedMemoryTimeline": True,
+                    "analysisSummary": {"memorySummary": good}, "checkpoints": []}
+        result = summary(manifest, "/unused")
+        self.assertEqual(good, result["memorySummary"])
+        self.assertEqual(0, result["validatedCheckpoints"])
+        for mutate in (lambda s: s.update(secret="PRIVATE_SENTINEL"),
+                       lambda s: s.update(samples=True),
+                       lambda s: s.update(durationSeconds=float("inf")),
+                       lambda s: s["categories"]["page"].update(deltaBytes="PRIVATE_SENTINEL"),
+                       lambda s: s["categories"]["page"].update(deltaBytes=9)):
+            bad = copy.deepcopy(good)
+            mutate(bad)
+            manifest["analysisSummary"]["memorySummary"] = bad
+            with self.assertRaises(CaptureError):
+                summary(manifest, "/unused")
 
 
 class Artifacts(unittest.TestCase):
@@ -219,6 +313,118 @@ class FakeSafari:
             raise RuntimeError("PRIVATE_SENTINEL")
         return {"recordingStopped": True, "detached": self.fail != "cleanup", "revocationRequested": revoke,
                 "revoked": revoke, "errors": []}
+
+
+class MemorySafari(FakeSafari):
+    def configure(self, memory_only=False):
+        assert memory_only
+        self.calls.append("configure-memory-only")
+        if self.fail == "configure":
+            raise CaptureError("instrument-readback-mismatch")
+
+    def start(self):
+        self.calls.append("start")
+        if self.fail == "start":
+            raise CaptureError("native-acknowledgment-timeout")
+        if self.fail == "cancel":
+            self.capture.cancel_requested = True
+        if self.fail == "cancel-file":
+            (self.capture.store.path / "cancel.request").touch()
+
+    def memory_free_percent(self):
+        if self.fail == "pressure-during" and "start" in self.calls:
+            return 0
+        return super().memory_free_percent()
+
+    def snapshot(self):
+        raise AssertionError("Memory mode must never request a heap")
+
+    def observation(self):
+        self.calls.append("observe")
+        if self.fail == "identity" and "start" in self.calls:
+            raise CaptureError("target-or-cohort-changed", "identity")
+        return diagnostic(), admission(diagnostic(), 123)
+
+    def export(self, path, check):
+        self.calls.append("export")
+        if self.fail == "export":
+            raise CaptureError("focus-changed")
+        path.write_text(json.dumps(export_data() if self.fail == "heap" else memory_data()))
+        if self.fail == "receipt":
+            self.capture.store.manifest = mock.Mock(side_effect=OSError("PRIVATE_SENTINEL"))
+        check(path)
+
+
+class MemoryLifecycle(unittest.TestCase):
+    def run_capture(self, failure=None):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name).resolve()
+        backend = MemorySafari(root, failure)
+        tick = [0.0]
+        def sleep(seconds):
+            tick[0] += seconds
+        capture = Capture(backend, root / "run", Limits(), mode="memory", observe_seconds=1,
+                          clock=lambda: tick[0], sleep=sleep)
+        backend.capture = capture
+        with mock.patch("web_inspector.controller.shutil.disk_usage", return_value=mock.Mock(free=10**12)):
+            result = capture.run()
+        return backend, capture, result
+
+    def test_one_recording_one_export_zero_heap_requests(self):
+        backend, capture, result = self.run_capture()
+        self.assertEqual("succeeded", result["outcome"])
+        self.assertEqual(0, result["explicitSnapshotAttempts"])
+        self.assertEqual([], result["checkpoints"])
+        self.assertTrue(result["validatedMemoryTimeline"])
+        self.assertEqual(1, backend.calls.count("start"))
+        self.assertEqual(1, backend.calls.count("export"))
+        self.assertEqual(1, backend.calls.count("stop"))
+        self.assertEqual(1, backend.calls.count("cleanup"))
+        self.assertTrue((capture.store.path / "memory/native-timeline.json").is_file())
+        self.assertNotIn("shallowJsByteDeltas", result["analysisSummary"])
+
+    def test_cancel_identity_start_export_heap_and_cleanup_failures(self):
+        for failure, outcome in (("cancel", "cancelled"), ("cancel-file", "cancelled"),
+                                 ("identity", "identity"), ("pressure-during", "resource"),
+                                 ("configure", "partial"), ("start", "partial"),
+                                 ("export", "partial"), ("heap", "partial"), ("receipt", "partial"),
+                                 ("cleanup", "cleanup-incomplete")):
+            with self.subTest(failure=failure):
+                backend, _, result = self.run_capture(failure)
+                self.assertEqual(outcome, result["outcome"])
+                self.assertEqual(0, result["explicitSnapshotAttempts"])
+                self.assertEqual(1, backend.calls.count("cleanup"))
+                if failure in ("cancel", "cancel-file", "identity", "start", "pressure-during", "configure"):
+                    self.assertNotIn("export", backend.calls)
+                self.assertNotIn("PRIVATE", json.dumps(result))
+                self.assertLessEqual(backend.calls.count("export"), 1)
+        for failure in ("permission", "pressure"):
+            backend, _, result = self.run_capture(failure)
+            self.assertIn(result["outcome"], ("permission", "resource"))
+            self.assertNotIn("attach", backend.calls)
+
+    def test_bad_duration_refuses_before_run_creation(self):
+        for seconds in (0, True, float("nan"), float("inf"), 61, "15"):
+            with self.subTest(seconds=seconds), self.assertRaises(CaptureError):
+                Capture(None, Path("/unused/must-not-be-created"), Limits(), mode="memory", observe_seconds=seconds)
+
+    def test_adapter_enables_only_memory(self):
+        backend = Safari(123, 18635, Path("/unused"))
+        tree = {"children": [
+            {"AXRole": "AXRadioButton", "AXTitle": "Timelines", "AXValue": 1},
+            {"AXRole": "AXRow", "AXTitle": "Memory"},
+            {"AXRole": "AXCheckBox", "AXTitle": "Stop recording once page loads", "AXValue": 0}]}
+        backend.tree = mock.Mock(return_value=tree)
+        backend.edit_configuration = mock.Mock(return_value=tree)
+        backend.instruments = mock.Mock(return_value={name: True for name in INSTRUMENTS})
+        backend.apply_instruments = mock.Mock()
+        backend.action = mock.Mock()
+        backend.recording = mock.Mock()
+        result = backend.configure(memory_only=True)
+        self.assertEqual({name: name == "Memory" for name in INSTRUMENTS}, result["during"])
+        backend.apply_instruments.assert_called_once_with(result["during"])
+        self.assertEqual("Memory", backend.action.call_args.args[0]["AXTitle"])
 
 
 class Lifecycle(unittest.TestCase):
@@ -474,6 +680,29 @@ class Cli(unittest.TestCase):
         manifest["analysisSummary"] = None
         store.manifest(manifest)
         self.assertEqual(5, self.invoke("status", store.path).returncode)
+
+    def test_memory_cli_analyze_status_and_explicit_mode(self):
+        artifact = self.root / "memory.json"
+        artifact.write_text(json.dumps(memory_data()))
+        analyzed = self.invoke("analyze", artifact, "--mode", "memory")
+        self.assertEqual(0, analyzed.returncode)
+        value = json.loads(analyzed.stdout)
+        self.assertEqual(0, value["nativeSnapshots"])
+        self.assertEqual(3, value["memorySummary"]["samples"])
+        self.assertEqual("not-proved-by-standalone-file", value["processCohort"])
+        self.assertNotIn("PRIVATE", analyzed.stdout)
+        self.assertNotEqual(0, self.invoke("analyze", artifact).returncode)
+        store = RunStore(self.root / "memory-run")
+        store.manifest({"schemaVersion": "pivan.web-inspector-run.v1", "outcome": "succeeded",
+                        "captureMode": "memory", "validatedMemoryTimeline": True, "checkpoints": [],
+                        "analysisSummary": {"memorySummary": value["memorySummary"]}})
+        status = self.invoke("status", store.path)
+        self.assertEqual(0, status.returncode)
+        self.assertEqual(value["memorySummary"], json.loads(status.stdout)["memorySummary"])
+        rejected = self.invoke("capture", "--pid", 123, "--bridge-port", 18635,
+                               "--output", self.root / "not-created", "--authorize-capture", "--observe-seconds", 5)
+        self.assertEqual("observation-requires-memory-mode", json.loads(rejected.stdout)["error"])
+        self.assertFalse((self.root / "not-created").exists())
 
     def test_explicit_authorization_and_pid_guards_before_run_creation(self):
         output = self.root / "not-created"

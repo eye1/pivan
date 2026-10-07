@@ -302,17 +302,18 @@ class Safari:
         self.action(control(self.tree(), "Save configuration", "AXCheckBox"))
         self.wait(lambda: any(n.get("AXTitle") == "Edit configuration" for n in rows(self.tree())))
 
-    def configure(self):
+    def configure(self, memory_only=False):
         timelines = control(self.tree(), "Timelines", "AXRadioButton")
         if not timelines.get("AXValue"):
             self.action(timelines)
         self.previous_instruments = self.instruments(self.edit_configuration())
-        desired = {name: name in ("Memory", "JavaScript Allocations") for name in INSTRUMENTS}
+        selected = ("Memory",) if memory_only else ("Memory", "JavaScript Allocations")
+        desired = {name: name in selected for name in INSTRUMENTS}
         self.apply_instruments(desired)
         tree = self.tree()
-        for title in ("Memory", "JavaScript Allocations"):
+        for title in selected:
             control(tree, title, "AXRow")
-        self.action(control(tree, "JavaScript Allocations", "AXRow"))
+        self.action(control(tree, selected[-1], "AXRow"))
         auto_stop = control(self.tree(), "Stop recording once page loads", "AXCheckBox")
         self.previous_auto_stop = bool(auto_stop.get("AXValue"))
         if self.previous_auto_stop:

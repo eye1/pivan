@@ -85,6 +85,43 @@ The controller:
 There is no generic shell/JavaScript workload callback. These are observation-only
 checkpoints; they do not reproduce a leak or reconstruct activity before attachment.
 
+## Memory-only observation
+
+Use `capture --mode memory --observe-seconds 15` with the same explicit PID,
+bridge port, fresh output directory and authorization/opt-in gates. `heaps` is
+still the default mode; `--observe-seconds` is accepted only with `memory`.
+Observation is bounded to 1–60 seconds within the existing overall duration
+budget (default 120 seconds, including native UI/export work).
+
+Memory mode enables **only Memory**, explicitly disabling JavaScript Allocations
+and every other instrument. It starts once, observes, stops, and saves one native
+`memory/native-timeline.json`. It never invokes the camera, resumes recording,
+forces GC or requests a heap graph. The validator refuses heap records, extra
+instruments, discontinuities, unordered/post-end samples, unknown/duplicate
+or missing categories and invalid byte counts. Safari may export sampling intervals
+starting before recording start: these are validated but excluded from summaries,
+with `excludedLeadingSamples` reported explicitly. At least two in-window samples are required;
+a very short recording can fail that requirement rather than fabricate evidence.
+
+`capture`/`status` mark `captureMode: memory`, `validatedMemoryTimeline`, and retain
+`validatedCheckpoints: 0` (no A/B/C heap checkpoints). On validated exports,
+`memorySummary` reports sample count/span and first/last/min/max/delta bytes for
+`javascript`, `jit`, `images`, `layers`, `page`, `other`. Missing categories are not
+zero. Full private analysis includes cohort-bound before/after footprint samples;
+readback may be cached, and sample counts must be distinguished from observations.
+Category bytes are **not heap retainers**, and need not sum to process footprint.
+
+For a local file use `analyze <absolute-file> --mode memory`; file validation alone
+cannot prove the external process cohort. Raw exports stay private even though this
+mode does not request heaps; only validated numeric summaries are model-safe.
+Cancellation uses the same bounded cleanup and does not force a final export.
+
+This aims to reduce capture overhead, not guarantee safety: attaching, recording,
+serialization and native instrumentation still consume resources and take Safari
+focus. A Memory-only test on an empty fixture does not qualify an already-high-memory
+production app. It grants no new live opt-in or restart authority. Keep all existing
+permission/version/identity/resource gates and default cleanup behavior.
+
 ## Artifacts and interpretation
 
 A private run contains `manifest.json`, `analysis.json`, bounded memory diagnostic
@@ -188,7 +225,9 @@ coordinates this CLI only; it cannot prevent human/other-tool interference.
 Run `python3 -m unittest scripts.tests.test_web_inspector_cli`. Portable contracts
 are enrolled in hosted CI and local final validation; macOS local final validation
 also compiles native syntax. Mocks are not native GUI proof. Revalidate real
-isolated release and development A/B/C captures after changing the native route.
+isolated release and development captures after changing the native route; Memory
+mode additionally needs actual Memory-only exports and cancellation cleanup, not
+heap fixtures with snapshot records removed.
 
 T1035 exercised real CLI-driven release and development exports on the version
 pair above: selected A3/B6/C9, nine native graphs, two declared pauses, preserved
