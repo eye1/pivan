@@ -202,6 +202,31 @@ existing exact-file continuation, retained name/history, prompt suppression and
 saved HITL gates remain authoritative. Connected tests replace only external IO;
 disposable visual smoke separately verifies cold-mount availability.
 
+## Action-scoped explicit continuation (T1231)
+
+Explicit Start (including a native operator-message request) does not use blocked
+engineering status, failed guardrails, missing delivery approval or past attempt
+counts as a worker veto. Automatic guided/successor paths retain bounded automatic
+eligibility. The shared ready helper accepts finalized unfinished Not started,
+In progress and Blocked tasks; remaining packet-quality checks belong to T1232.
+No repair keyword, bypass flag or action classifier exists.
+
+Native exact task/transcript leases and uncertain startup claims are unchanged.
+Stop/Pause is reread at native startup; reports/notification-only observation remain
+available. Start/Resume rereads linkage and controls before launch/input and uses
+existing expected-content writes rather than overwriting a concurrent edit. Resume
+uses current recorded session identity and preserves unchanged or explicitly changed
+controls, repositories, guardrails and provider observations. Prior scheduler outcomes
+are retained in existing historicalExecutionEvidence before replacement. Worker
+running/settled is not engineering success or lifecycle Done. An uncertain launch or
+post-launch failure keeps the worker/claim for reconciliation, never an automatic retry.
+
+Matched app/helper/guidance source is required for this behavior. Older participants
+can retain their former semantic refusal; no source merge installs, rewrites history,
+clears claims or adopts a live session. Rollback preserves transcripts and current
+controls and must reconcile any live/uncertain worker first; prefer a compatible
+forward fix rather than erase observations to satisfy an old reader.
+
 ## Semantic session compatibility (T1017)
 
 Five operations cover the existing wire seam: `readCurrentModel`, `setModel`,

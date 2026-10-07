@@ -473,9 +473,43 @@ fn canonical_target(workspace: &Path, target: &str) -> Result<(), String> {
 #[path = "task_start_tests.rs"]
 mod tests;
 
+pub(crate) fn check_worker_controls(target: &str) -> Result<(), String> {
+    let path = Path::new(target).join("kanban.json");
+    if path.exists() {
+        let metadata = read(&path)?;
+        if metadata["scheduler"]["stopRequested"] == true
+            || metadata["scheduler"]["pauseRequested"] == true
+        {
+            return Err("Worker start paused by current Stop/Pause; inspection and reports remain available. Clear the saved control explicitly before execution.".into());
+        }
+    }
+    Ok(())
+}
+
 fn verify_target(workspace: &Path, target: &str) -> Result<(), String> {
     canonical_target(workspace, target)?;
-    crate::task_successor::verify_unattempted(target)?;
+    check_worker_controls(target)?;
+    // An explicit operator request is not an automatic successor retry. Prior
+    // failed attempts are observations; current execution controls still bind.
+    let path = Path::new(target).join("kanban.json");
+    if path.exists() {
+        let metadata = read(&path)?;
+        let scheduler = &metadata["scheduler"];
+        if scheduler["runState"].as_str().is_some_and(|state| {
+            matches!(
+                state,
+                "queued"
+                    | "preflight"
+                    | "starting"
+                    | "running"
+                    | "pausing"
+                    | "stopping"
+                    | "handoff-writing"
+            )
+        }) {
+            return Err("Task start has active or uncertain run ownership; preserve its transcript and use exact-session Resume/reconciliation, not another Start.".into());
+        }
+    }
     crate::app_operations::call(
         workspace,
         crate::app_operations::Operation::VerifyTaskReady(Path::new(target)),

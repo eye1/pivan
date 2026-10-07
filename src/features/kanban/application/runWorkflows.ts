@@ -135,12 +135,42 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     if (existingKanbanContent === null) {
       await createWorkspaceFile(task.path, "kanban.json", kanbanContent);
     } else {
-      await writeWorkspaceFile(kanbanPath, kanbanContent);
+      await writeWorkspaceFile(kanbanPath, kanbanContent, existingKanbanContent);
     }
     await writeWorkspaceFile(tracePath, traceContent);
     if (verifyFinalization) {
       assertKanbanFinalizationState(await readWorkspaceFile(kanbanPath));
     }
+  }
+
+  function assertExecutionControls(metadata: KanbanMetadata | null) {
+    if (metadata?.scheduler?.stopRequested || metadata?.scheduler?.pauseRequested) {
+      throw new Error(
+        "Worker continuation paused by saved Stop/Pause controls; reports remain available. Explicitly clear the control before execution.",
+      );
+    }
+  }
+
+  async function currentRun(
+    task: TaskSummary,
+    runId: string,
+    piSession: string,
+    sessionPath: string | null,
+  ) {
+    const content = await readWorkspaceFile(taskFilePath(task, "kanban.json"));
+    const metadata = parseKanbanJsonContent(content);
+    if (
+      !metadata ||
+      metadata.scheduler?.runId !== runId ||
+      metadata.scheduler.piSession !== piSession ||
+      metadata.scheduler.piSessionPath !== sessionPath
+    ) {
+      throw new Error(
+        "Worker linkage changed; preserve the recorded session and reconcile ownership before continuation.",
+      );
+    }
+    assertExecutionControls(metadata);
+    return { content, metadata };
   }
 
   async function verifyAutomaticStart(task: TaskSummary, origin: TaskStartClaim | string) {
@@ -225,7 +255,10 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         .find((candidate) => candidate.path === task.path);
       if (!fresh) throw new Error("Task no longer exists in the selected workspace.");
       task = fresh;
-      const eligibility = deriveSingleCardDispatcherEligibility(task);
+      const eligibility = deriveSingleCardDispatcherEligibility(
+        task,
+        Boolean(guidedReady || successorRequestId),
+      );
       if (!eligibility.eligible) {
         throw new Error(eligibility.reasons.join(" "));
       }
@@ -256,7 +289,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const runId = `${clock.runId()}-${task.id}-${clock.uniqueSuffix()}`;
       const attempt = (task.kanban?.scheduler?.attempt ?? 0) + 1;
       const controller = "gui-kanban-one-click";
-      const selectedHitlGates = normalizeKanbanStartHitlGates(hitlGates);
+      const selectedHitlGates = normalizeKanbanStartHitlGates(hitlGates ?? task.kanban?.hitlGates);
       const rpcSessionId = `kanban-task-${runId}`;
       const deterministicSessionPath = await piRpcBuildKanbanSessionPath(task.path, runId, attempt);
 
@@ -293,7 +326,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
 
       const sessionName = kanbanPiSessionName(task, runId);
       const sessionLabel = sessionName;
-      const prompt = await renderWorkspaceSingleCardDispatcherPrompt({
+      let prompt = await renderWorkspaceSingleCardDispatcherPrompt({
         task,
         metadata: task.kanban ?? null,
         runId,
@@ -304,6 +337,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         if (ready.status !== "claimed" || ready.taskPath !== task.path)
           throw new Error(ready.message ?? "Successor authority revoked before RPC startup.");
       }
+      await currentRun(task, runId, rpcSessionId, deterministicSessionPath);
       facts.connecting(rpcSessionId);
       launchAttempted = true;
       let cockpitSessionId: number;
@@ -333,10 +367,15 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       }
       // Preserve the numeric session link before any prompt can be accepted. If a later
       // RPC result is uncertain, normal Resume must still recognize a live worker.
-      const linkedStartup = JSON.parse(starting.kanbanContent) as KanbanMetadata;
+      const currentStartup = await currentRun(task, runId, rpcSessionId, deterministicSessionPath);
+      const linkedStartup = currentStartup.metadata;
       if (!linkedStartup.scheduler) throw new Error("Startup scheduler record is missing.");
       linkedStartup.scheduler.piSession = `${rpcSessionId} cockpit:${cockpitSessionId}`;
-      await writeWorkspaceFile(kanbanPath, `${JSON.stringify(linkedStartup, null, 2)}\n`);
+      await writeWorkspaceFile(
+        kanbanPath,
+        `${JSON.stringify(linkedStartup, null, 2)}\n`,
+        currentStartup.content,
+      );
       await facts.refreshWorkspace();
       await sessions.setSessionName(rpcSessionId, sessionName);
       const overrideWarnings: string[] = [];
@@ -399,6 +438,25 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       }
       facts.registerSession({ rpcSessionId, cockpitSessionId, label: sessionLabel, task, runId });
       await facts.activateTask(cockpitSessionId, task.path);
+      const beforeInput = await currentRun(
+        task,
+        runId,
+        `${rpcSessionId} cockpit:${cockpitSessionId}`,
+        deterministicSessionPath,
+      );
+      // Render current controls, not the preflight snapshot, after awaited startup.
+      prompt = await renderWorkspaceSingleCardDispatcherPrompt({
+        task,
+        metadata: beforeInput.metadata,
+        runId,
+        hitlGates: normalizeKanbanStartHitlGates(beforeInput.metadata.hitlGates),
+      });
+      await currentRun(
+        task,
+        runId,
+        `${rpcSessionId} cockpit:${cockpitSessionId}`,
+        deterministicSessionPath,
+      );
       facts.initialPrompt({
         sessionId: rpcSessionId,
         text: prompt,
@@ -412,7 +470,12 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       await piRpcSendInput(rpcSessionId, prompt);
 
       const persistedSessionPath = deterministicSessionPath;
-      const latestKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
+      const { content: latestKanbanContent } = await currentRun(
+        task,
+        runId,
+        `${rpcSessionId} cockpit:${cockpitSessionId}`,
+        deterministicSessionPath,
+      );
       const latestTraceContent = await readWorkspaceFile(tracePath);
       const running = buildKanbanSchedulerFiles({
         task,
@@ -449,7 +512,6 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
                 ? `Pi RPC cockpit session ${cockpitSessionId} started for one-click task run ${runId}; the operator stayed in Kanban.`
                 : `Pi RPC cockpit session ${cockpitSessionId} started for one-click task run ${runId} and was selected as the live cockpit session.`,
           traceSummary: `One-click Kanban task run ${runId} started Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId}.`,
-          hitlGates: selectedHitlGates,
         },
       });
 
@@ -494,22 +556,24 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
   }
   async function resume({ task }: { task: TaskSummary }) {
     try {
-      const scheduler = task.kanban?.scheduler;
-      if (!scheduler?.runId || !scheduler.piSession) {
-        throw new Error("Task has no recorded Kanban scheduler session to resume.");
-      }
-
       const kanbanPath = taskFilePath(task, "kanban.json");
       const tracePath = taskFilePath(task, "trace.md");
       const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
-      const existingTraceContent = await readWorkspaceFile(tracePath);
+      await readWorkspaceFile(tracePath);
       const timestamp = clock.timestamp();
       // A stale UI snapshot must not launch against an unsupported newer on-disk record.
-      if (!parseKanbanJsonContent(existingKanbanContent)) {
+      const saved = parseKanbanJsonContent(existingKanbanContent);
+      if (!saved) {
         throw new Error(
           "Resume refused: unsupported or missing Kanban record; preserve it and use its compatible runtime.",
         );
       }
+      const scheduler = saved.scheduler;
+      if (!scheduler?.runId || !scheduler.piSession) {
+        throw new Error("Task has no recorded Kanban scheduler session to resume.");
+      }
+      assertExecutionControls(saved);
+      task = { ...task, kanban: saved };
       const runId = scheduler.runId;
       const attempt = scheduler.attempt ?? 1;
       const controller = scheduler.controller ?? "gui-kanban-one-click";
@@ -534,6 +598,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       });
       const resumeInput = "resume work";
 
+      await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
       facts.connecting(rpcSessionId);
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
         sessionPath,
@@ -555,16 +620,18 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         sessionPath,
       });
       await facts.activateTask(cockpitSessionId, task.path);
+      await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
       if (autoPromptDecision.shouldSend) {
         facts.userInput(rpcSessionId, resumeInput);
         facts.running(rpcSessionId);
         await piRpcSendInput(rpcSessionId, resumeInput);
       }
 
+      const latest = await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
       const built = buildKanbanSchedulerFiles({
         task,
-        existingKanbanContent,
-        existingTraceContent,
+        existingKanbanContent: latest.content,
+        existingTraceContent: await readWorkspaceFile(tracePath),
         timestamp,
         request: {
           runState: "running",
@@ -576,9 +643,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
           piSessionName: sessionName,
           piSessionPath: sessionPath,
           continuationOf: previousPiSession,
-          // Resume is not a new Start confirmation: preserve the saved human gates.
-          hitlGates:
-            parseKanbanJsonContent(existingKanbanContent)?.hitlGates ?? task.kanban?.hitlGates,
+          // No gate override: the latest saved controls remain authoritative.
           executionModel: scheduler.executionModel,
           stopReason: reconciliationRequest?.lastOutcome ?? scheduler.stopReason,
           lastOutcome: autoPromptDecision.shouldSend
@@ -604,7 +669,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
 
       await writeKanbanAndTrace({
         task,
-        existingKanbanContent,
+        existingKanbanContent: latest.content,
         kanbanContent: built.kanbanContent,
         traceContent: built.traceContent,
       });

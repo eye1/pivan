@@ -86,6 +86,11 @@ pub fn launch<T>(
     {
         return Err("Task-start dispatcher identity changed".into());
     }
+    if metadata["scheduler"]["stopRequested"] == true
+        || metadata["scheduler"]["pauseRequested"] == true
+    {
+        return Err("Task start paused by current Stop/Pause; inspection remains available. Clear the control explicitly before execution.".into());
+    }
     evidence.verify_ready(target)?;
     attempt.status = "launching".into();
     attempt.launch_identity = Some((rpc.into(), session.into()));

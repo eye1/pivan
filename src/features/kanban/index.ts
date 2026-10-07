@@ -24,6 +24,8 @@ export function deriveSingleCardDispatcherEligibility(
                 runState: metadata.scheduler.runState,
                 runId: metadata.scheduler.runId,
                 attempt: metadata.scheduler.attempt,
+                stopRequested: metadata.scheduler.stopRequested,
+                pauseRequested: metadata.scheduler.pauseRequested,
               }
             : metadata.scheduler,
         }

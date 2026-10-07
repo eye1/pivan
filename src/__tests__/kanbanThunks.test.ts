@@ -172,9 +172,9 @@ function task(overrides: Partial<TaskSummary> = {}) {
   });
 }
 
+const persistedFiles = new Map<string, string>();
 function latestKanbanCreateContent() {
-  const calls = vi.mocked(createWorkspaceFile).mock.calls;
-  return calls[calls.length - 1]?.[2] ?? "";
+  return persistedFiles.get(`${task().path}/kanban.json`) ?? "";
 }
 
 function latestKanbanMetadata() {
@@ -194,20 +194,21 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       }),
     );
     vi.clearAllMocks();
+    persistedFiles.clear();
+    vi.mocked(piRpcSendInput).mockReset().mockResolvedValue(undefined);
     vi.mocked(readWorkspaceFile).mockImplementation(async (path: string) => {
+      if (persistedFiles.has(path)) return persistedFiles.get(path)!;
       if (path.endsWith("trace.md")) return "# Trace\n";
-      const content = latestKanbanCreateContent();
-      if (
-        path.endsWith("kanban.json") &&
-        content &&
-        JSON.parse(content).scheduler?.runState === "running"
-      ) {
-        return content;
-      }
       throw new Error(`missing ${path}`);
     });
-    vi.mocked(writeWorkspaceFile).mockResolvedValue(undefined);
-    vi.mocked(createWorkspaceFile).mockResolvedValue("/ws/kanban.json");
+    vi.mocked(writeWorkspaceFile).mockImplementation(async (path, content) => {
+      persistedFiles.set(path, content);
+    });
+    vi.mocked(createWorkspaceFile).mockImplementation(async (parent, name, content) => {
+      const path = `${parent}/${name}`;
+      persistedFiles.set(path, content);
+      return path;
+    });
     vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValue({ models: [] });
     vi.mocked(piRpcGetSettingsSnapshot).mockResolvedValue({
       settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
@@ -273,6 +274,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(writeWorkspaceFile).toHaveBeenCalledWith(
       expect.stringContaining("kanban.json"),
       expect.stringContaining("cockpit:12"),
+      expect.any(String),
     );
   });
 
@@ -306,15 +308,18 @@ describe("kanbanThunks — scheduler dispatchers", () => {
         const content = await defaultRead(path);
         if (!path.endsWith("kanban.json")) return content;
         const persisted = JSON.parse(content);
+        if (persisted.scheduler?.runState !== "running") return content;
         if (failure === "missing") delete persisted.implementationStartedAt;
         if (failure === "invalid") persisted.implementationStartedAt = "2026-02-30T12:00:00Z";
         if (failure === "other-run") persisted.scheduler.runId = "competing-run";
         return JSON.stringify(persisted);
       });
       if (failure === "write-failed") {
-        vi.mocked(createWorkspaceFile).mockImplementation(async (_parent, _name, content) => {
-          if (JSON.parse(content).scheduler?.runState === "running") throw new Error("disk full");
-          return "/ws/kanban.json";
+        const originalWrite = vi.mocked(writeWorkspaceFile).getMockImplementation()!;
+        vi.mocked(writeWorkspaceFile).mockImplementation(async (path, content, expected) => {
+          if (path.endsWith("kanban.json") && JSON.parse(content).scheduler?.runState === "running")
+            throw new Error("disk full");
+          return originalWrite(path, content, expected);
         });
       }
       const store = createTestStore();
@@ -575,8 +580,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     for (const [, , content] of kanbanWrites) {
       expect(JSON.parse(content).scheduler).not.toHaveProperty("deadline");
     }
-    const latestKanbanWrite = kanbanWrites[kanbanWrites.length - 1];
-    const persisted = JSON.parse(latestKanbanWrite?.[2] ?? "{}");
+    const persisted = JSON.parse(latestKanbanCreateContent());
     expect(persisted.transitions).toContainEqual(
       expect.objectContaining({
         phase: "implementation",
@@ -697,12 +701,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       );
       expect(piRpcStartSession).toHaveBeenCalledOnce();
       expect(piRpcSendInput).toHaveBeenCalledOnce();
-      const writes = vi
-        .mocked(createWorkspaceFile)
-        .mock.calls.filter(([, name]) => name === "kanban.json");
-      expect(JSON.parse(writes[writes.length - 1]?.[2] ?? "{}").handoffEvidence).toContain(
-        "stayed in Kanban",
-      );
+      expect(latestKanbanMetadata().handoffEvidence).toContain("stayed in Kanban");
     },
   );
 
@@ -1065,6 +1064,11 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
       const store = createTestStore();
       const noPathScheduler = { ...metadata().scheduler!, piSessionPath: null };
+      vi.mocked(readWorkspaceFile).mockImplementation(async (path) =>
+        path.endsWith("kanban.json")
+          ? JSON.stringify(metadata({ scheduler: noPathScheduler }))
+          : "# Trace\n",
+      );
       vi.mocked(scanCurrentWorkspace).mockResolvedValueOnce(
         makeWorkspaceSummary({
           epics: [

@@ -4,7 +4,7 @@ import { useAppSelector } from "../../../store/hooks";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary } from "../../../types";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
-import type { KanbanCard } from "../model/kanbanBoard";
+import { getKanbanGuardrailStatus, type KanbanCard } from "../model/kanbanBoard";
 import { useTaskGitInventory } from "../../git/hooks/useTaskGitInventory";
 import { buildKanbanAutonomyPolicy } from "../model/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot, type KanbanBranchPrSnapshot } from "../model/kanbanBranchPr";
@@ -436,6 +436,23 @@ export function KanbanTaskDetailContent({
         ) : (
           <p className="kanban-branch-muted">No explicit blocker or operator gate is recorded.</p>
         )}
+        {metadata?.guardrails.length ? (
+          <div>
+            <p>
+              Engineering observations constrain their delivery actions, not authorized analysis or
+              repair.
+            </p>
+            <ul className="kanban-detail-list compact" aria-label="Engineering observations">
+              {metadata.guardrails.map((guardrail, index) => (
+                <li key={`${index}:${guardrail.label}`}>
+                  {guardrail.label}: {getKanbanGuardrailStatus(guardrail)}
+                  {guardrail.reason ? ` — ${guardrail.reason}` : ""}
+                  {guardrail.evidence ? ` (${guardrail.evidence})` : ""}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {canResumeTask ? (
           <div className="kanban-detail-actions">
             <button

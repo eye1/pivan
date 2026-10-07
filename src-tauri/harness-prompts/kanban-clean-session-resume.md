@@ -1,1 +1,1 @@
-Resume {{taskId}} by opening clean GUI Pi session {{rpcSessionId}}; {{resumeInstruction}} after switching to {{sessionPath}}.
+Resume {{taskId}} by opening clean GUI Pi session {{rpcSessionId}}; {{resumeInstruction}} after switching to {{sessionPath}}. Read current canonical controls before work, preserving unchanged gates and explicit operator changes. Keep failed tests, provider observations and prior worker outcomes truthful; delivery restrictions do not prohibit authorized analysis/repair. Stop/Pause and exact-worker exclusion remain.

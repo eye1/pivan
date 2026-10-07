@@ -9,7 +9,6 @@ import {
   DEFAULT_KANBAN_START_NEXT_ACTION,
   DEFAULT_KANBAN_START_RESUME_PROMPT,
 } from "../prompts/kanbanHandoffPrompts";
-import { buildTaskSpecificKanbanPolicy } from "./kanbanAutonomy";
 import {
   KANBAN_SCHEDULER_RUN_STATES,
   type BuildKanbanSchedulerFilesInput,
@@ -217,15 +216,6 @@ function normalizedHitlGates(gates: Partial<KanbanStartHitlGates> | null | undef
   return normalizeKanbanStartHitlGates(gates);
 }
 
-function applyPolicyExceptionFields(metadata: KanbanMetadata, task: TaskSummary) {
-  const exceptions = buildTaskSpecificKanbanPolicy(task.kanban ?? null);
-  metadata.allowedActions = exceptions.allowedActions;
-  metadata.forbiddenActions = exceptions.forbiddenActions;
-  metadata.stopConditions = exceptions.stopConditions;
-  metadata.lanePersona = null;
-  metadata.timeBudget = null;
-}
-
 function laneForRunState(runState: string): KanbanLane {
   if (["queued", "preflight", "starting", "running", "handoff-writing"].includes(runState)) {
     return "Coding";
@@ -249,8 +239,49 @@ function substateForRunState(request: EffectiveSchedulerRequest) {
   if (["needs-operator", "timeout", "cancelled"].includes(request.runState)) {
     return "Needs operator";
   }
-  if (request.runState === "succeeded") return "Done evidence pending";
+  if (request.runState === "succeeded") return "Worker settled";
   return "Ready";
+}
+
+function recordWorkerObservation(
+  metadata: KanbanMetadata,
+  task: TaskSummary,
+  timestamp: string,
+  request: EffectiveSchedulerRequest,
+) {
+  const previous = metadata.scheduler;
+  if (
+    previous?.runId &&
+    (previous.runId !== request.runId ||
+      (request.continuationOf && previous.piSession !== request.piSession))
+  ) {
+    metadata.historicalExecutionEvidence.push({
+      field: "scheduler",
+      value: { ...previous },
+      reason:
+        "Prior worker observation retained before explicit Start/Resume; not an engineering or lifecycle judgment.",
+    });
+  }
+  metadata.scheduler = {
+    ...(previous ?? baseKanbanMetadata(task, timestamp).scheduler!),
+    runState: request.runState,
+    runId: request.runId,
+    attempt: request.attempt,
+    controller: request.controller,
+    taskPath: request.taskPath ?? task.path,
+    version: request.version ?? null,
+    piSession: request.piSession ?? null,
+    piSessionName: request.piSessionName ?? previous?.piSessionName ?? null,
+    piSessionPath: request.piSessionPath ?? previous?.piSessionPath ?? null,
+    continuationOf: request.continuationOf ?? previous?.continuationOf ?? null,
+    executionModel: normalizeSingleLine(request.executionModel) || null,
+    started: toKanbanTimestamp(timestamp),
+    lastHeartbeat: toKanbanTimestamp(request.lastHeartbeat ?? timestamp),
+    pauseRequested: request.pauseRequested ?? previous?.pauseRequested ?? null,
+    stopRequested: request.stopRequested ?? previous?.stopRequested ?? null,
+    stopReason: normalizeSingleLine(request.stopReason) || null,
+    lastOutcome: request.lastOutcome ?? null,
+  };
 }
 
 export function buildKanbanSchedulerFiles({
@@ -280,12 +311,13 @@ export function buildKanbanSchedulerFiles({
     throw new Error("Implementation-start invariant requires a valid timestamp with timezone.");
   }
   const metadata = ensureKanbanMetadata(task, existingKanbanContent, timestamp);
-  metadata.modeType = "Dispatcher-managed";
-  metadata.autonomyLevel = "A3";
+  metadata.modeType ??= "Dispatcher-managed";
+  metadata.autonomyLevel ??= "A3";
   metadata.ownerSession = null;
   metadata.lastUpdated = toKanbanTimestamp(timestamp);
-  metadata.hitlGates = normalizedHitlGates(effectiveRequest.hitlGates);
-  applyPolicyExceptionFields(metadata, task);
+  if (effectiveRequest.hitlGates !== undefined)
+    metadata.hitlGates = normalizedHitlGates(effectiveRequest.hitlGates);
+  // Worker observations never normalize or replace current operator controls.
   if (effectiveRequest.implementationStartedAt && effectiveRequest.runState === "running") {
     const first =
       metadata.implementationStartedAt ??
@@ -325,26 +357,7 @@ export function buildKanbanSchedulerFiles({
     metadata.scheduler?.runId === effectiveRequest.runId &&
     !effectiveRequest.implementationStartedAt &&
     metadata.currentLane !== "Intake";
-  metadata.scheduler = {
-    ...(metadata.scheduler ?? baseKanbanMetadata(task, timestamp).scheduler!),
-    runState: effectiveRequest.runState,
-    runId: effectiveRequest.runId,
-    attempt: effectiveRequest.attempt,
-    controller: effectiveRequest.controller,
-    taskPath: effectiveRequest.taskPath ?? task.path,
-    version: effectiveRequest.version ?? null,
-    piSession: effectiveRequest.piSession ?? null,
-    piSessionName: effectiveRequest.piSessionName ?? metadata.scheduler?.piSessionName ?? null,
-    piSessionPath: effectiveRequest.piSessionPath ?? metadata.scheduler?.piSessionPath ?? null,
-    continuationOf: effectiveRequest.continuationOf ?? metadata.scheduler?.continuationOf ?? null,
-    executionModel: normalizeSingleLine(effectiveRequest.executionModel) || null,
-    started: toKanbanTimestamp(timestamp),
-    lastHeartbeat: toKanbanTimestamp(effectiveRequest.lastHeartbeat ?? timestamp),
-    pauseRequested: effectiveRequest.pauseRequested || null,
-    stopRequested: effectiveRequest.stopRequested || null,
-    stopReason: normalizeSingleLine(effectiveRequest.stopReason) || null,
-    lastOutcome: effectiveRequest.lastOutcome ?? null,
-  };
+  recordWorkerObservation(metadata, task, timestamp, effectiveRequest);
   // Resume/heartbeat reaffirms the saved declaration; running is not a lane move.
   const retainCompletedLifecycle =
     metadata.currentLane === "Done" && !effectiveRequest.implementationStartedAt;
@@ -366,7 +379,7 @@ export function buildKanbanSchedulerFiles({
       repro: "Review the linked Pi RPC session and trace checkpoint.",
       evidence,
       returnCriteria:
-        "Operator resolves the blocker and explicitly starts another dispatcher run or transitions the card.",
+        "Inspect the retained outcome; authorized analysis/repair may continue through exact-session Resume or explicit Start when worker ownership and current controls permit.",
     };
   }
 

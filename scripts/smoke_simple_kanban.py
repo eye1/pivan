@@ -26,6 +26,7 @@ def main():
     parser.add_argument("--structured", action="store_true", help="explicitly activate source structured evidence before disposable finalization")
     parser.add_argument("--retention", action="store_true", help="also prove protected capacity rejection and owned-claim rollback using disposable legacy records")
     parser.add_argument("--attributed", action="store_true", help="accept fixture completion with failed worker, open PR, unfinished work and malformed optional reports")
+    parser.add_argument("--continuation", action="store_true", help="explicitly start a failed/blocked fixture, then Resume with changed saved gates and preserved failure")
     args = parser.parse_args()
     if args.attributed and args.structured:
         parser.error("Choose attributed malformed-report or structured-report smoke, not both")
@@ -63,6 +64,17 @@ def main():
     advanced["scheduler"]["taskPath"] = str(newer)
     (newer / "kanban.json").write_text(json.dumps(advanced, indent=2) + "\n")
     original = (newer / "kanban.json").read_bytes()
+    if args.continuation:
+        failed = runpy.run_path(str(REPO / "scripts/tests/test_kanban_session_transition.py"))["canonical_kanban"]()
+        failed.update(currentLane="QA", substate="Validation failed")
+        failed["scheduler"].pop("deadline", None)
+        failed["scheduler"]["taskPath"] = str(task)
+        failed["scheduler"].update(runState="failed", attempt=9, runId="retained-failed-run", piSession=None, piSessionPath=None, lastOutcome="Original assertion failed")
+        failed["guardrails"] = [{"label": "Local test", "status": "failed", "checked": False, "group": None, "evidence": "original-red.log", "reason": "assertion", "command": "fixture test"}]
+        (task / "kanban.json").write_text(json.dumps(failed) + "\n")
+        checklist = task / "checklist.md"
+        checklist.write_text(checklist.read_text().replace("🟡 Not started", "🔴 Blocked"))
+        (root / "original-red.log").write_text("Original assertion failed; never rewritten by continuation.\n")
     historical_bytes = {}
     for version, fixture_task in zip((2, 3), historical):
         record = {**advanced, "schemaVersion": version, "currentLane": "Done", "substate": "Complete",
@@ -146,6 +158,14 @@ def main():
             bridge("assert-text", "metadata warning", selector)
             bridge("assert-selector", selector + ':not(:has(.kanban-card-actions button:nth-child(2)))')
         for path, content in historical_bytes.items(): assert path.read_bytes() == content
+        if args.continuation:
+            bridge("click-selector", '.kanban-card-main[title*="T0001"]')
+            bridge("wait-for-text", "🔴 Blocked", "10000", ".kanban-detail-content")
+            bridge("wait-for-text", "Local test: failed", "10000", '[aria-label="Engineering observations"]')
+            bridge("click-selector", ".kanban-detail-header button")
+            bridge("assert-text", "Start task", '.kanban-card:has(.kanban-card-main[title*="T0001"]) .kanban-card-actions')
+            time.sleep(.5)  # Capture the asserted T0001 board, not the previous details panel.
+            bridge("capture-self", str(screenshots / "00-failed-task-start-available.png"))
         bridge("click-selector", '.kanban-card:has(.kanban-card-main[title*="T0001"]) .kanban-card-actions button:last-child')
         bridge("wait-for-selector", '.kanban-start-dialog button[type="submit"]:not(:disabled)', "10000")
         if args.retention:
@@ -187,8 +207,17 @@ def main():
         bridge("wait-for-selector", '.kanban-lane[aria-label="QA lane"] .kanban-card-main[title*="T0001"]', "10000")
         bridge("capture-self", str(screenshots / "01-explicit-qa.png"))
         first = state()
+        if args.continuation:
+            assert first["guardrails"] == failed["guardrails"]
+            assert any(item["field"] == "scheduler" and item["value"]["lastOutcome"] == "Original assertion failed" for item in first["historicalExecutionEvidence"])
         rpc = first["scheduler"]["piSession"].split()[0]
         bridge("raw", json.dumps({"type": "close-pi-session", "sessionId": rpc}))
+        if args.continuation:
+            current = state()
+            current["scheduler"].update(runState="failed", lastOutcome="Interrupted worker with failed validation")
+            current["hitlGates"] = {"qaManualSmoke": True, "reviewPr": True, "deployRelease": True}
+            (task / "kanban.json").write_text(json.dumps(current, indent=2) + "\n")
+            first = current
         bridge("click-selector", '.kanban-card-main[title*="T0001"]')
         resume_selector = '.kanban-detail-section:has(.kanban-next-action-callout) .kanban-detail-actions'
         bridge("wait-for-selector", resume_selector + ' button', "10000")
@@ -198,8 +227,17 @@ def main():
         assert state()["currentLane"] == "QA"
         assert state()["hitlGates"] == first["hitlGates"]
         assert state()["scheduler"]["piSessionPath"] == first["scheduler"]["piSessionPath"]
+        if args.continuation:
+            assert state()["guardrails"] == failed["guardrails"]
+            assert any(item["field"] == "scheduler" and item["value"]["lastOutcome"] == "Interrupted worker with failed validation" for item in state()["historicalExecutionEvidence"])
+            assert (root / "original-red.log").read_text() == "Original assertion failed; never rewritten by continuation.\n"
         bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
         bridge("capture-self", str(screenshots / "02-resumed-qa.png"))
+        if args.continuation:
+            bridge("click-selector", '.kanban-card-main[title*="T0001"]')
+            bridge("wait-for-text", "Local test: failed", "10000", '[aria-label="Engineering observations"]')
+            time.sleep(.5)
+            bridge("capture-self", str(screenshots / "02-resumed-failure-details.png"), '.kanban-detail-section:has([aria-label="Engineering observations"])')
         assert (newer / "kanban.json").read_bytes() == original
         if args.structured:
             (root / "structured-proof.txt").write_text("Actual fixture assertions passed: Start persisted QA, exact-file Resume preserved gates/session path, foreign metadata bytes unchanged.\n")
@@ -234,7 +272,7 @@ def main():
         assert Path(provenance["cli"]).resolve() == REPO / "tools/pivan-harness/cli.py"
         workers = [json.loads(line) for line in (root / "workers.jsonl").read_text().splitlines()]
         assert len(workers) == 2 and workers[0]["session"] == workers[1]["session"]
-        (root / "result.json").write_text(json.dumps({"result": "passed", "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")], "currentRecordBytesPreserved": True, "historicalFilesPreserved": len(historical_bytes), "retentionRejectionAndRecovery": args.retention, "structuredFinalization": args.structured, "attributedCompletion": args.attributed}, indent=2) + "\n")
+        (root / "result.json").write_text(json.dumps({"result": "passed", "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")], "currentRecordBytesPreserved": True, "historicalFilesPreserved": len(historical_bytes), "retentionRejectionAndRecovery": args.retention, "structuredFinalization": args.structured, "attributedCompletion": args.attributed, "actionScopedContinuation": args.continuation}, indent=2) + "\n")
         print(f"PASS: isolated Start, QA, exact-file Resume, source finalizer; inspect {screenshots}")
     except Exception:
         for diagnostic in (("get-state",), ("capture-self", str(screenshots / "failure.png"))):

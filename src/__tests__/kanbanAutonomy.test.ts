@@ -60,7 +60,7 @@ describe("kanbanAutonomy", () => {
     });
   });
 
-  it("gates manual, failed guardrail, and unsafe lane states", () => {
+  it("gates manual autonomy without making a failed guardrail a worker veto", () => {
     const policy = buildKanbanAutonomyPolicy({
       metadata: metadata({
         modeType: "CLI operator guided",
@@ -82,13 +82,9 @@ describe("kanbanAutonomy", () => {
     });
 
     expect(policy.canDispatchWhenSchedulerExists).toBe(false);
-    expect(policy.controlState).toBe("needs-operator");
+    expect(policy.controlState).toBe("gated");
     expect(policy.gates).toEqual(
-      expect.arrayContaining([
-        "A0/manual tasks cannot be dispatched autonomously.",
-        "Failed guardrail blocks autonomous dispatch.",
-        "Integrate lane requires A3 end-to-end autonomy or guided operator control.",
-      ]),
+      expect.arrayContaining(["A0/manual tasks cannot be dispatched autonomously."]),
     );
   });
 
@@ -104,7 +100,7 @@ describe("kanbanAutonomy", () => {
     );
   });
 
-  it("uses branch and PR readiness as read-only gates", () => {
+  it("keeps branch and PR observations independent of permission to analyze", () => {
     const policy = buildKanbanAutonomyPolicy({
       metadata: metadata({ autonomyLevel: "A3", currentLane: "Review/PR" }),
       laneId: "review-pr",
@@ -133,13 +129,7 @@ describe("kanbanAutonomy", () => {
       },
     });
 
-    expect(policy.canDispatchWhenSchedulerExists).toBe(false);
-    expect(policy.gates).toEqual(
-      expect.arrayContaining([
-        "Dirty working tree requires operator review before autonomous resume.",
-        "Recorded feature branch does not match the active git root.",
-        "Review/PR lane needs PR metadata before autonomous PR-gate work.",
-      ]),
-    );
+    expect(policy.canDispatchWhenSchedulerExists).toBe(true);
+    expect(policy.gates).toEqual([]);
   });
 });
