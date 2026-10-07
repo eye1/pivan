@@ -76,7 +76,10 @@ export function buildActivityFeedRenderPlan(
     if (!shouldRenderActivityEntry(entry)) {
       hiddenStatusIndexes.add(i);
     }
-    if (entry.type === "user-input") {
+    if (
+      entry.type === "user-input" ||
+      (entry.type === "compact" && entry.originalType === "user-input")
+    ) {
       latestUserInputIdx = i;
       continue;
     }
