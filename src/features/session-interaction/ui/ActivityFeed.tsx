@@ -371,11 +371,7 @@ export function ActivityFeed({
           continue;
         }
         const expandCompletedResult =
-          !isReadTool &&
-          !isEditTool &&
-          !isWriteTool &&
-          resultIdx === newestCompletionIndex &&
-          recentVisibleNonUserIndexes.has(i);
+          !isReadTool && resultIdx === newestCompletionIndex && recentVisibleNonUserIndexes.has(i);
         rendered.push(
           <LazyActivityDetails
             // Like thinking's open-to-lazy transition, aging remounts closed and detaches
