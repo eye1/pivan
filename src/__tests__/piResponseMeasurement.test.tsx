@@ -33,11 +33,17 @@ describe("session statistics scalar projection", () => {
     render(<CockpitCallStatistics statistics={callStatisticsFixture()} />);
     expect(
       screen.getByText("14.3 tok/s").title || screen.getByText("14.3 tok/s").parentElement?.title,
-    ).toContain("Summed provider-reported output");
+    ).toContain("summed provider-reported output");
     expect(screen.getByText("1.3 s")).toBeTruthy();
     expect(screen.getByText("2.5 s")).toBeTruthy();
     expect(screen.getByText("8.0 s")).toBeTruthy();
-    expect(screen.getByText(/3\/4 finalized timings/)).toBeTruthy();
+    expect(
+      screen.getByTitle("Measured finalized timings / finalized observed attempts.").textContent,
+    ).toBe("3/4");
+    const widget = screen.getByLabelText("Session call statistics");
+    expect(widget.querySelector("p, h3")).toBeNull();
+    expect(widget.textContent).not.toContain("Observed attempts since collection began");
+    expect(screen.getByText("Restored").title).toContain("saved summary restored");
     expect(document.querySelector("[aria-live]")).toBeNull();
   });
   it("keeps empty, missing and valid zero usage distinct and reports unavailable persistence", () => {
@@ -60,9 +66,9 @@ describe("session statistics scalar projection", () => {
       />,
     );
     expect(screen.queryByText("0.0 tok/s")).toBeNull();
-    expect(screen.getByText(/local persistence unavailable/)).toBeTruthy();
+    expect(screen.getByText("Unsaved").title).toContain("Local persistence unavailable");
     view.rerender(<CockpitCallStatistics />);
-    expect(screen.getByText(/Collection unavailable/)).toBeTruthy();
+    expect(screen.getByText("Unavailable").title).toContain("Collection unavailable");
   });
   it("rejects malformed/inconsistent scalars, preserves legacy live facts and isolates session identity", () => {
     const good = callStatisticsFixture();

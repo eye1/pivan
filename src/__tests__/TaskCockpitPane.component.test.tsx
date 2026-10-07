@@ -268,8 +268,11 @@ it("forwards session-owned response measurements through the connected General w
   expect(status.textContent).toContain("Tools running");
   const statistics = screen.getByLabelText("Session call statistics");
   expect(statistics.textContent).toContain("14.3 tok/s");
-  expect(statistics.textContent).toContain("saved summary restored");
-  expect(statistics.textContent).toContain("3/4 finalized timings");
+  expect(
+    statistics.querySelector(".cockpit-call-statistics-storage")?.getAttribute("title"),
+  ).toContain("saved summary restored");
+  expect(statistics.textContent).toContain("3/4");
+  expect(statistics.querySelector("p, h3")).toBeNull();
   expect(status.textContent).not.toContain("Calls");
   fireEvent.click(screen.getByRole("button", { name: /^Session/ }));
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));

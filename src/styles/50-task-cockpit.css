@@ -671,33 +671,49 @@ button.task-inline-link {
 
 .cockpit-call-statistics {
   flex-shrink: 0;
-  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 6px 10px;
 }
 
 .cockpit-call-statistics-values {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
-  gap: 8px 14px;
-  margin: 8px 0;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 11px;
 }
 
-.cockpit-call-statistics-values dt {
-  font-size: 11px;
+.cockpit-call-statistics-values > div {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.cockpit-call-statistics-values dt,
+.cockpit-call-statistics-storage {
   color: var(--text-soft);
 }
 
 .cockpit-call-statistics-values dd {
-  margin: 3px 0 0;
-  font-size: 14px;
+  margin: 0;
   color: var(--text-heading);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-.cockpit-call-statistics-coverage {
-  margin: 0;
-  font-size: 11px;
+.cockpit-call-statistics-coverage,
+.cockpit-call-statistics-storage {
+  font-size: 10px;
   color: var(--text-soft);
-  overflow-wrap: anywhere;
+}
+
+.cockpit-call-statistics-storage {
+  flex-shrink: 0;
 }
 
 .cockpit-general-session-status-row {
