@@ -1,4 +1,5 @@
 use super::*;
+use sha2::{Digest, Sha256};
 use std::io::Write;
 
 // Synthetic one-pixel PNG, never private operator image content.
@@ -34,28 +35,65 @@ fn creator_copies_survive_composer_cleanup_and_retained_inputs_survive_session_c
     );
     let workspace = tempfile::tempdir().unwrap();
     let mut destinations = Vec::new();
-    // Deterministic fixture performs the prompt's retention recipe, not model execution.
-    for task in ["T0001-first", "T0002-second"] {
+    // Deterministic fixture performs the prompt's retention recipe, not model execution
+    // or the CLI resolver. Native staging/cleanup does not enforce task retention.
+    for (task, id) in [("T0001-first", "T0001"), ("T0002-second", "T0002")] {
         let root = workspace.path().join("epics/E0001-demo").join(task);
-        fs::create_dir_all(root.join("content")).unwrap();
-        let destination = root.join("content/screenshot-1.png");
+        fs::create_dir_all(&root).unwrap();
+        let scratch = workspace.path().join("tmp/E0001").join(id);
+        fs::create_dir_all(scratch.join("input-images")).unwrap();
+        fs::create_dir_all(scratch.join("screenshots")).unwrap();
+        let smoke = scratch.join("screenshots/submitted-01.png");
+        fs::write(&smoke, b"independent smoke capture").unwrap();
+        let destination = scratch.join("input-images/submitted-01.png");
+        assert!(destination
+            .parent()
+            .unwrap()
+            .canonicalize()
+            .unwrap()
+            .starts_with(workspace.path().canonicalize().unwrap()));
         let mut output = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&destination)
             .unwrap();
         output.write_all(&bytes).unwrap();
-        assert_eq!(fs::read(&destination).unwrap(), bytes);
+        let retained = fs::read(&destination).unwrap();
+        assert_eq!(retained.len() as u64, staged.byte_size);
+        assert_eq!(Sha256::digest(&retained), Sha256::digest(&bytes));
+        assert_eq!(retained, bytes);
         assert!(fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&destination)
             .is_err());
-        fs::write(
-            root.join("checklist.md"),
-            "[Screenshot](content/screenshot-1.png)\n",
-        )
-        .unwrap();
+        // Same-byte collision is idempotent; different bytes must remain untouched.
+        assert_eq!(fs::read(&destination).unwrap(), bytes);
+        let collision = scratch.join("input-images/submitted-02.png");
+        fs::write(&collision, b"existing unrelated image").unwrap();
+        assert!(fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&collision)
+            .is_err());
+        assert_ne!(fs::read(&collision).unwrap(), bytes);
+        assert_eq!(fs::read(&collision).unwrap(), b"existing unrelated image");
+        let relative = format!("../../../tmp/E0001/{id}/input-images/submitted-01.png");
+        for document in ["checklist.md", "tech-spec.md"] {
+            fs::write(
+                root.join(document),
+                format!(
+                    "[Submitted screenshot]({relative})\nLocal-only; expires with task scratch.\n"
+                ),
+            )
+            .unwrap();
+            assert_eq!(
+                root.join(&relative).canonicalize().unwrap(),
+                destination.canonicalize().unwrap()
+            );
+        }
+        assert!(!root.join("content").exists());
+        assert_eq!(fs::read(&smoke).unwrap(), b"independent smoke capture");
         destinations.push(destination);
     }
     drop(owned);
