@@ -261,18 +261,26 @@ describe("production tool event → shared rendering → editor command", () => 
     "%s keeps rejected references plain with no preview or native read",
     async (surface) => {
       const result = store();
-      const command = 'command > "$PIVAN_TASK_SCRATCH/pivan" | tee /tmp/dotted.folder/';
+      const command =
+        'command > "$PIVAN_TASK_SCRATCH/file.py:26:message.log" | tee "/tmp/file.py:26:8:matched text.log"';
       const content = [
         "/Users/eye1/work/pivan-workspace/tmp/E0005/T1200/source-worktrees/pivan/tools/pivan-harness/runtime/agent/rh-task-finalize.py:265:",
         "'/Users/eye1/Library/Application Support/com.pivan.app/repositories/pivan'",
         '/tmp/file.py:265:8: "/tmp/file.py":265:',
         "/tmp/parent.dot/pivan /tmp/.env /tmp/name. /tmp/folder/",
+        "/tmp/README.md:26:release_note_required: true",
+        "/tmp/README.md:38:## No release note required",
+        "/tmp/README.md:40:[Omitted long matching line]",
+        "/tmp/README.md:42:release_note_required: false",
+        "/tmp/README.md:49:release_note_required",
+        "/tmp/README.md:54:Note fragments are validated",
+        '"/tmp/file.py:26:matched text.log" "/tmp/file.py":26:8:message.log',
       ].join("\n");
       const log: PiRpcActivityEntry[] = [
         { type: "tool-use", id: "call", name: "bash", input: { command }, origin, ts: 1 },
         { type: "tool-result", toolUseId: "call", content, isError: false, origin, ts: 2 },
       ];
-      const { container } = renderWithProviders(
+      const { container, rerender } = renderWithProviders(
         surface === "Session" ? (
           <ActivityFeed activityLog={log} isRunning={false} />
         ) : (
@@ -290,6 +298,40 @@ describe("production tool event → shared rendering → editor command", () => 
       await act(flush);
       expect(result.getState().tabs.order).toHaveLength(0);
       expect(invoke).not.toHaveBeenCalled();
+      const valid = [
+        ...log,
+        {
+          type: "tool-result",
+          toolUseId: "valid",
+          content: "/tmp/standalone.log",
+          isError: false,
+          origin,
+          ts: 3,
+        } as PiRpcActivityEntry,
+      ];
+      rerender(
+        surface === "Session" ? (
+          <ActivityFeed activityLog={valid} isRunning={false} />
+        ) : (
+          <>
+            {valid.map((entry, i) => (
+              <ActivityEntry key={i} entry={entry} isStreaming={false} />
+            ))}
+          </>
+        ),
+      );
+      expect(container.querySelectorAll(".tool-log-link")).toHaveLength(1);
+      expect(container.querySelectorAll(".tool-log-unresolved")).toHaveLength(0);
+      fireEvent.click(screen.getByRole("button", { name: "/tmp/standalone.log" }));
+      await act(flush);
+      expect(invoke).toHaveBeenCalledWith("read_log_tail", {
+        request: { workspace: "/ws", path: "/tmp/standalone.log" },
+      });
+      expect(selectActiveTab(result.getState())).toMatchObject({
+        kind: "log-preview",
+        autoRefresh: false,
+        isReadOnly: true,
+      });
     },
   );
   it("publishes origin-only facts without inventing output rows or replacing real output", () => {
