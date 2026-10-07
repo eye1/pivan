@@ -42,8 +42,10 @@ def verify(task, workspace):
     checklist = texts["checklist.md"]
     if not re.search(r"^\*\*Task creation state:\*\* finalized\s*$", checklist, re.M):
         raise ValueError("creation is not explicitly finalized")
-    if not re.search(r"^## Status: 🟡 Not started\s*$", checklist, re.M) or re.search(r"^Blocked by:", checklist, re.M):
-        raise ValueError("only unblocked Not started tickets are eligible")
+    # Engineering/dependency observations do not veto explicitly requested work.
+    # Automatic successors separately retain their unattempted-target exclusion.
+    if not re.search(r"^## Status: (?:🟡 Not started|🟡 In progress|🔴 Blocked)\s*$", checklist, re.M):
+        raise ValueError("worker start requires an unfinished finalized ticket")
     spec = task / "tech-spec.md"
     if spec.exists():
         if spec.is_symlink() or not spec.is_file() or spec.stat().st_size > 1024 * 1024:

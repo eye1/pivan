@@ -313,7 +313,7 @@ describe("kanbanScheduler", () => {
     expect(blocked.reasons.join(" ")).toContain("Task creation is not finalized");
   });
 
-  it("blocks done tasks, A0 cards, active runs, and failed guardrails", () => {
+  it("blocks done tasks, A0 cards and active runs independently of engineering results", () => {
     const blocked = deriveSingleCardDispatcherEligibility(
       task({
         statusText: "✅ Done",
@@ -338,9 +338,9 @@ describe("kanbanScheduler", () => {
 
     expect(blocked.eligible).toBe(false);
     expect(blocked.reasons.join(" ")).toContain("not dispatchable");
-    expect(blocked.reasons.join(" ")).toContain("operator-only");
+    expect(blocked.reasons.join(" ")).not.toContain("operator-only");
     expect(blocked.reasons.join(" ")).toContain("A1 or higher");
-    expect(blocked.reasons.join(" ")).toContain("failed or needs-operator guardrail");
+    expect(blocked.reasons.join(" ")).not.toContain("failed or needs-operator guardrail");
     expect(blocked.reasons.join(" ")).toContain("already active");
   });
 
@@ -353,7 +353,7 @@ describe("kanbanScheduler", () => {
     expect(blocked.reasons.join(" ")).toContain("Workflow mode must be Dispatcher-managed");
   });
 
-  it("trips a circuit breaker after repeated failed/no-progress attempts", () => {
+  it("does not apply an automatic attempt budget to explicit Start", () => {
     const blocked = deriveSingleCardDispatcherEligibility(
       task({
         kanban: metadata({
@@ -367,8 +367,7 @@ describe("kanbanScheduler", () => {
       }),
     );
 
-    expect(blocked.eligible).toBe(false);
-    expect(blocked.reasons.join(" ")).toContain("Circuit breaker");
+    expect(blocked).toEqual({ eligible: true, reasons: [] });
   });
 
   it("renders the centralized one-session dispatcher prompt template", () => {
@@ -603,7 +602,7 @@ describe("kanbanScheduler", () => {
     expect(kanban.pushback?.observed).toBe("Worker requested merge approval.");
     expect(kanban.currentLane).toBe("Review/PR");
     expect(kanban.substate).toBe("Needs operator");
-    expect(kanban.pushback?.returnCriteria).toContain("Operator resolves the blocker");
+    expect(kanban.pushback?.returnCriteria).toContain("authorized analysis/repair may continue");
   });
 
   it("preserves worker success and open-PR observations without granting completion", () => {
@@ -628,7 +627,7 @@ describe("kanbanScheduler", () => {
     const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
     expect(kanban.scheduler?.runState).toBe("succeeded");
     expect(kanban.currentLane).toBe("Review/PR");
-    expect(kanban.substate).toBe("Done evidence pending");
+    expect(kanban.substate).toBe("Worker settled");
     expect(kanban.scheduler?.lastOutcome).toBe(
       "Implementation validated, but PR #20 remains open and unmerged.",
     );
@@ -658,7 +657,7 @@ describe("kanbanScheduler", () => {
     const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
     expect(kanban.scheduler?.runState).toBe("succeeded");
     expect(kanban.currentLane).toBe("Review/PR");
-    expect(kanban.substate).toBe("Done evidence pending");
+    expect(kanban.substate).toBe("Worker settled");
   });
 
   it("records worker outcomes without a mandatory PR sentence", () => {
@@ -742,7 +741,7 @@ describe("kanbanScheduler", () => {
       const saved = JSON.parse(buildKanbanSchedulerFiles(input).kanbanContent) as KanbanMetadata;
       expect(saved.scheduler?.runState).toBe("succeeded");
       expect(saved.currentLane).toBe("Review/PR");
-      expect(saved.substate).toBe("Done evidence pending");
+      expect(saved.substate).toBe("Worker settled");
       expect(saved.handoffEvidence).toBe(narrative);
       for (const selector of [undefined, null, "{}", "broken", '{"task":"foreign"}']) {
         expect(
@@ -789,7 +788,7 @@ describe("kanbanScheduler", () => {
 
     const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
     expect(kanban.scheduler?.runState).toBe("succeeded");
-    expect(kanban.substate).toBe("Done evidence pending");
+    expect(kanban.substate).toBe("Worker settled");
     expect(kanban.scheduler?.lastOutcome).toBe(
       "Validation passed, but explicit approval required before merge by task files.",
     );

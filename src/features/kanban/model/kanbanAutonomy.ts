@@ -1,6 +1,5 @@
-import type { KanbanGuardrail, KanbanMetadata } from "../../../shared/kanban";
+import type { KanbanMetadata } from "../../../shared/kanban";
 import type { KanbanLaneId } from "./kanbanBoard";
-import { getKanbanGuardrailStatus } from "./kanbanBoard";
 import type { KanbanBranchPrSnapshot } from "./kanbanBranchPr";
 
 type KanbanAutonomyControlState = "placeholder" | "gated" | "needs-operator";
@@ -52,7 +51,7 @@ const LEVEL_INFO: Record<
       "Protected branch operations",
       "Bypass failed guardrails",
     ],
-    stops: ["PR action is needed", "Guardrail fails", "Scope or branch state is ambiguous"],
+    stops: ["PR action is needed", "Scope or branch state is ambiguous"],
   },
   A3: {
     name: "End-to-end autonomous",
@@ -73,7 +72,6 @@ const LEVEL_INFO: Record<
     stops: [
       "A selected HITL gate or explicit task/repo prohibition applies",
       "Manual production or fleet action is needed",
-      "Guardrail fails",
       "Review or policy is ambiguous",
     ],
   },
@@ -138,45 +136,9 @@ export function buildTaskSpecificKanbanPolicy(
   };
 }
 
-function hasGuardrailStatus(
-  guardrails: KanbanGuardrail[],
-  statuses: Array<ReturnType<typeof getKanbanGuardrailStatus>>,
-) {
-  return guardrails.some((guardrail) => statuses.includes(getKanbanGuardrailStatus(guardrail)));
-}
-
-function laneGate(laneId: KanbanLaneId, level: KnownAutonomyLevel) {
-  if (laneId === "done") return "Task is already done; autonomous dispatch is not applicable.";
-  if (laneId === "integrate" && level !== "A3")
-    return "Integrate lane requires A3 end-to-end autonomy or guided operator control.";
-  if (laneId === "review-pr" && level !== "A3") {
-    return "Review/PR lane requires A3 end-to-end autonomy or guided operator control.";
-  }
-  if (laneId === "coding" && (level === "A0" || level === "A1")) {
-    return "Implementation lane requires A2/A3 local implementation authority.";
-  }
-  return null;
-}
-
-function branchPrGates(laneId: KanbanLaneId, branchPr: KanbanBranchPrSnapshot | null | undefined) {
-  if (!branchPr) return [];
-  const gates: string[] = [];
-  if (branchPr.dirtyTone === "dirty") {
-    gates.push("Dirty working tree requires operator review before autonomous resume.");
-  }
-  if (/differs from recorded feature branch/i.test(branchPr.targetConfidenceLabel)) {
-    gates.push("Recorded feature branch does not match the active git root.");
-  }
-  if (laneId === "review-pr" && branchPr.prStateLabel === "No PR recorded") {
-    gates.push("Review/PR lane needs PR metadata before autonomous PR-gate work.");
-  }
-  return gates;
-}
-
 export function buildKanbanAutonomyPolicy({
   metadata,
   laneId,
-  branchPr,
 }: {
   metadata: KanbanMetadata | null;
   laneId: KanbanLaneId;
@@ -184,18 +146,13 @@ export function buildKanbanAutonomyPolicy({
 }): KanbanAutonomyPolicy {
   const level = normalizedLevel(metadata?.autonomyLevel);
   const taskSpecificPolicy = buildTaskSpecificKanbanPolicy(metadata);
-  const guardrails = metadata?.guardrails ?? [];
   const gates = [
     !metadata ? "No kanban.json autonomy policy recorded." : null,
     level === "A0" ? "A0/manual tasks cannot be dispatched autonomously." : null,
-    hasGuardrailStatus(guardrails, ["failed"])
-      ? "Failed guardrail blocks autonomous dispatch."
+    laneId === "done" ? "Task is already done; autonomous dispatch is not applicable." : null,
+    metadata?.scheduler?.stopRequested || metadata?.scheduler?.pauseRequested
+      ? "Saved Stop/Pause blocks worker execution; inspection and reports remain available."
       : null,
-    hasGuardrailStatus(guardrails, ["needs-operator"])
-      ? "Guardrail needs operator input before autonomous dispatch."
-      : null,
-    laneGate(laneId, level),
-    ...branchPrGates(laneId, branchPr),
   ].filter((gate): gate is string => Boolean(gate));
   const canDispatchWhenSchedulerExists = gates.length === 0;
   const needsOperator = gates.some((gate) => /operator|approval|guardrail/i.test(gate));

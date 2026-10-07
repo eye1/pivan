@@ -37,6 +37,8 @@ Checklist + applicable tech-spec are the primary execution packet; open plan.md 
 
 If this run will code or refactor, explicitly read .agents/skills/clean-code/SKILL.md with the read tool before the first implementation edit. A genuinely docs-only, research-only, or bounded mechanical run does not require this read unless its scope grows into coding/refactoring.
 
+Failed engineering results, an open PR, missing merge approval or previous interruption do not veto explicitly authorized analysis, repair or continuation. Preserve those facts and apply restrictions to their affected action. Current Stop/Pause and native worker/target exclusion still bind; never reset records or start another worker to evade uncertainty. Read current saved controls rather than treating an old prompt as authority over later operator changes.
+
 Run-contract execution notes:
 {{executionNotesBlock}}
 

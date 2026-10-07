@@ -66,8 +66,10 @@ function fixture(failure?: string) {
         if (!files.has(path)) throw new Error("missing");
         return files.get(path)!;
       },
-      write: async (path, content) => {
+      write: async (path, content, expected) => {
         step(`write:${path.split("/").pop()}`);
+        if (expected !== undefined && files.get(path) !== expected)
+          throw new Error("concurrent edit");
         files.set(path, content);
       },
       create: async (parent, name, content) => {
@@ -188,6 +190,138 @@ function fixture(failure?: string) {
   };
 }
 describe("Kanban Start/Resume application contracts", () => {
+  it.each([false, true])(
+    "explicit failed-task Start reaches input with operator claim=%s and retains observations",
+    async (operatorClaim) => {
+      const f = fixture();
+      await f.workflow.start({ task: f.task });
+      f.task.kanban = f.metadata();
+      f.events.length = 0;
+      f.task.statusText = "🔴 Blocked";
+      f.task.kanban!.scheduler = {
+        ...f.task.kanban!.scheduler!,
+        runState: "failed",
+        runId: "old",
+        attempt: 9,
+        lastOutcome: "tests failed",
+      };
+      f.task.kanban!.guardrails = [
+        {
+          label: "Tests",
+          status: "failed",
+          checked: false,
+          group: null,
+          evidence: "red.log",
+          reason: "assertion",
+          command: "test",
+        },
+      ];
+      f.task.kanban!.hitlGates = { reviewPr: true, qaManualSmoke: true };
+      f.files.set(`${f.task.path}/kanban.json`, JSON.stringify(f.task.kanban));
+      const prior = structuredClone(f.task.kanban);
+      await f.workflow.start({
+        task: f.task,
+        ...(operatorClaim
+          ? { taskStartClaim: { sessionId: "origin", requestId: "explicit" } }
+          : {}),
+      });
+      expect(f.events.filter((e) => e === "launch")).toHaveLength(1);
+      expect(f.events.filter((e) => e === "input")).toHaveLength(1);
+      expect(f.metadata().guardrails).toEqual(prior!.guardrails);
+      expect(f.metadata().hitlGates.reviewPr).toBe(true);
+      expect(f.metadata().historicalExecutionEvidence).toContainEqual(
+        expect.objectContaining({ field: "scheduler", value: prior!.scheduler }),
+      );
+      expect(f.task.statusText).toBe("🔴 Blocked");
+    },
+  );
+
+  it("Resume reads the current exact linkage, preserves changed controls and prior failure", async () => {
+    const f = fixture();
+    await f.workflow.start({ task: f.task });
+    const stale = { ...f.task, kanban: f.metadata() };
+    const current = f.metadata();
+    current.scheduler.runState = "failed";
+    current.scheduler.lastOutcome = "original failed worker";
+    current.scheduler.piSessionPath = "/fixture/current.jsonl";
+    f.files.set(`${f.task.path}/kanban.json`, JSON.stringify(current));
+    const resolve = vi
+      .spyOn(f.ports.sessions, "resolvePath")
+      .mockResolvedValue("/fixture/current.jsonl");
+    f.ports.sessions.loadActivity = async () => {
+      const changed = f.metadata();
+      changed.hitlGates = { reviewPr: true, qaManualSmoke: true, deployRelease: true };
+      changed.forbiddenActions = ["No release"];
+      f.files.set(`${f.task.path}/kanban.json`, JSON.stringify(changed));
+      return { entries: [] };
+    };
+    await createKanbanRunWorkflows(f.ports).resume({ task: stale });
+    expect(resolve).toHaveBeenCalledWith("/fixture/current.jsonl");
+    expect(f.metadata().hitlGates).toEqual({
+      reviewPr: true,
+      qaManualSmoke: true,
+      deployRelease: true,
+    });
+    expect(f.metadata().forbiddenActions).toEqual(["No release"]);
+    expect(f.metadata().historicalExecutionEvidence).toContainEqual(
+      expect.objectContaining({
+        value: expect.objectContaining({
+          lastOutcome: "original failed worker",
+          runState: "failed",
+        }),
+      }),
+    );
+  });
+
+  it.each(["stopRequested", "pauseRequested"] as const)(
+    "Resume honors %s arriving during file lookup or history without stale writes/input",
+    async (control) => {
+      for (const stage of ["resolvePath", "loadActivity"] as const) {
+        const f = fixture();
+        await f.workflow.start({ task: f.task });
+        const stale = { ...f.task, kanban: f.metadata() };
+        f.events.length = 0;
+        const change = () => {
+          const current = f.metadata();
+          current.scheduler[control] = true;
+          f.files.set(`${f.task.path}/kanban.json`, JSON.stringify(current));
+        };
+        if (stage === "resolvePath")
+          f.ports.sessions.resolvePath = async () => {
+            change();
+            return "/fixture/session.jsonl";
+          };
+        else
+          f.ports.sessions.loadActivity = async () => {
+            change();
+            return { entries: [] };
+          };
+        await expect(createKanbanRunWorkflows(f.ports).resume({ task: stale })).rejects.toContain(
+          "Stop/Pause",
+        );
+        expect(f.events).not.toContain("input");
+        if (stage === "resolvePath") expect(f.events).not.toContain("launch");
+        expect(f.metadata().scheduler[control]).toBe(true);
+      }
+    },
+  );
+
+  it("changed ownership during Resume lookup prevents native launch", async () => {
+    const f = fixture();
+    await f.workflow.start({ task: f.task });
+    const stale = { ...f.task, kanban: f.metadata() };
+    f.events.length = 0;
+    f.ports.sessions.resolvePath = async () => {
+      const current = f.metadata();
+      current.scheduler.piSession = "other-worker cockpit:99";
+      f.files.set(`${f.task.path}/kanban.json`, JSON.stringify(current));
+      return "/fixture/session.jsonl";
+    };
+    await expect(createKanbanRunWorkflows(f.ports).resume({ task: stale })).rejects.toContain(
+      "linkage changed",
+    );
+    expect(f.events).not.toContain("launch");
+  });
   it("records definite pre-spawn failure, releases only its acquired claim and allows a fresh manual Start", async () => {
     const f = fixture();
     const tokenRelease = vi.spyOn(f.ports.admission, "claim");

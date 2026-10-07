@@ -1509,7 +1509,7 @@ describe("KanbanBoardPane", () => {
     // Creating stubs are intentionally filtered by the production board projection.
     expect(screen.queryByText("creating-anchor")).toBeNull();
     const rejected = screen.getByText("blocked-anchor").closest("article")!;
-    expect(within(rejected).queryByRole("button", { name: "Start task" })).toBeNull();
+    expect(within(rejected).getByRole("button", { name: "Start task" })).toBeEnabled();
     expect(onStartDispatcher).not.toHaveBeenCalled();
     expect(onOpenTask).not.toHaveBeenCalled();
     expect(store.getState()).toEqual(before);
@@ -2350,7 +2350,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByLabelText("Repository PR and CI evidence").textContent).toContain(
       " · review open · CI green",
     );
-    expect(within(detail).getByText(/needs operator review/)).toBeDefined();
+    expect(within(detail).queryByText(/needs operator review/)).toBeNull();
     expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
   });
 
@@ -2431,8 +2431,8 @@ describe("KanbanBoardPane", () => {
 
     expect(within(detail).getByText("🔴 Blocked")).toBeDefined();
     expect(within(detail).getAllByText("blocked").length).toBeGreaterThan(0);
-    expect(within(detail).getByText(/Task lifecycle status is not dispatchable/)).toBeDefined();
-    expect(within(detail).getByText(/needs operator review/)).toBeDefined();
+    expect(within(detail).queryByText(/Task lifecycle status is not dispatchable/)).toBeNull();
+    expect(within(detail).queryByText(/needs operator review/)).toBeNull();
     expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
 
     fireEvent.click(within(detail).getByRole("button", { name: "Resume task run" }));
@@ -2726,13 +2726,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText("origin/e0007-t0145")).toBeNull();
     expect(within(detail).queryByText("ahead 1")).toBeNull();
     expect(within(detail).queryByText(/Read-only: push, merge, deploy/)).toBeNull();
-    const blockers = within(detail).getByLabelText("Current blockers and gates");
-    expect(within(blockers).getAllByRole("listitem")).toHaveLength(1);
-    expect(blockers.textContent).toContain(
-      "Review/PR lane requires A3 end-to-end autonomy or guided operator control.",
-    );
-    expect(blockers.textContent).not.toContain("Dirty working tree");
-    expect(blockers.textContent).not.toContain("Recorded feature branch");
+    expect(within(detail).queryByLabelText("Current blockers and gates")).toBeNull();
     const workspaceContext = within(detail).getByLabelText("Workspace context indicators");
     expect(within(workspaceContext).getByText("Working tree")).toBeDefined();
     expect(within(workspaceContext).getByText("1 dirty file")).toBeDefined();

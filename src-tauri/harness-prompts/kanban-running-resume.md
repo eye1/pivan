@@ -1,1 +1,1 @@
-Resume {{taskId}} by opening cockpit session {{cockpitSessionId}} / Pi RPC session {{rpcSessionId}} for one-click task run {{runId}}.
+Resume {{taskId}} by opening cockpit session {{cockpitSessionId}} / Pi RPC session {{rpcSessionId}} for one-click task run {{runId}}. Use that exact worker and current saved controls; failed engineering results or absent merge approval do not veto authorized diagnosis. Stop/Pause and action-specific restrictions remain, without rewriting observations.

@@ -14,7 +14,13 @@ export type KanbanEligibilityInput = {
     autonomyLevel?: string | null;
     currentLane?: string | null;
     guardrails: ReadonlyArray<{ status?: string | null; checked?: boolean }>;
-    scheduler?: { runState?: string | null; runId?: string | null; attempt?: number | null } | null;
+    scheduler?: {
+      runState?: string | null;
+      runId?: string | null;
+      attempt?: number | null;
+      stopRequested?: boolean | null;
+      pauseRequested?: boolean | null;
+    } | null;
   } | null;
 };
 
@@ -45,6 +51,7 @@ function isOperatorGateRun(runState: string) {
 
 export function evaluateDispatcherEligibility(
   task: KanbanEligibilityInput,
+  automatic = false,
 ): KanbanSchedulerEligibility {
   const reasons: string[] = [];
   const metadata = task.kanban ?? null;
@@ -58,15 +65,18 @@ export function evaluateDispatcherEligibility(
 
   if (!isTaskCreationFinalized(task)) reasons.push(taskCreationNotFinalizedReason());
   if (isProposedTask(task)) reasons.push(taskProposalNotApprovedReason());
-  if (UNSAFE_STATUS_MARKERS.some((marker) => status.includes(marker))) {
+  const excludedStatuses = automatic ? UNSAFE_STATUS_MARKERS : ["✅ Done", "❌ Cancelled"];
+  if (excludedStatuses.some((marker) => status.includes(marker))) {
     reasons.push(`Task lifecycle status is not dispatchable: ${status || "unknown"}.`);
   }
   if (metadata && metadata.modeType !== "Dispatcher-managed") {
     reasons.push("Workflow mode must be Dispatcher-managed.");
   }
-  if (OPERATOR_ONLY_LANES.has(lane)) reasons.push(`${lane} lane remains operator-only.`);
+  if (lane === "Done" || (automatic && OPERATOR_ONLY_LANES.has(lane)))
+    reasons.push(`${lane} lane remains operator-only.`);
   if (metadata && autonomy < 1) reasons.push("Autonomy level must be A1 or higher.");
   if (
+    automatic &&
     metadata?.guardrails.some((guardrail) => {
       const statusValue = guardrail.status ?? (guardrail.checked ? "passed" : null);
       return statusValue === "failed" || statusValue === "needs-operator";
@@ -77,10 +87,19 @@ export function evaluateDispatcherEligibility(
   if (isActiveDispatcherRun(runState)) {
     reasons.push(`Workflow run ${scheduler?.runId ?? "unknown"} is already active.`);
   }
-  if (isOperatorGateRun(runState)) {
+  if (scheduler?.stopRequested || scheduler?.pauseRequested) {
+    reasons.push(
+      "Start paused by saved Stop/Pause controls; inspection remains available. Explicitly clear the control before execution.",
+    );
+  }
+  if (automatic && isOperatorGateRun(runState)) {
     reasons.push(`Workflow run ${scheduler?.runId ?? "unknown"} needs operator review.`);
   }
-  if (attempt >= CIRCUIT_BREAKER_ATTEMPT_LIMIT && CIRCUIT_BREAKER_STATES.has(runState)) {
+  if (
+    automatic &&
+    attempt >= CIRCUIT_BREAKER_ATTEMPT_LIMIT &&
+    CIRCUIT_BREAKER_STATES.has(runState)
+  ) {
     reasons.push(
       `Circuit breaker: ${CIRCUIT_BREAKER_ATTEMPT_LIMIT} failed/no-progress dispatcher attempts require operator review.`,
     );

@@ -171,7 +171,13 @@ def test_ready_inspection_reuses_verifier_without_mutations_or_masking_io_errors
         file.write("\nBlocked by: E9999/T0002 — predecessor must finish first\n")
     result = inspect()
     assert result["ok"] and result["effects"] == [] and not result["result"]["ready"]
-    assert "unblocked" in result["result"]["reason"]
+    assert "synchronized" in result["result"]["reason"]
+    sync = fixture.ready.load("sync-progress")
+    status, _, percent = sync.parse_checklist(task / "checklist.md")
+    (task.parent / "INDEX.md").write_text(sync.format_task_index_row(task, "T0001", sync.make_progress_bar(percent), status) + "\n")
+    blocked_bytes = {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
+    assert inspect()["result"] == {"ready": True}
+    assert blocked_bytes == {str(path): path.read_bytes() for path in root.rglob("*") if path.is_file()}
     with patch.object(app, "load_domain") as load:
         load.return_value.verify.side_effect = OSError("unreadable disk")
         result = inspect()

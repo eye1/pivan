@@ -145,15 +145,9 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
 
       expect(screen.queryByRole("button", { name: "Start task" })).toBeNull();
       expect(document.querySelector(".kanban-detail-actions:empty")).toBeNull();
-      const blockers = screen.getByLabelText("Current blockers and gates");
-      expect(within(blockers).getByText(/guardrail blocks dispatch/)).toBeDefined();
-      expect(blockers.textContent).not.toContain("Done lane remains operator-only.");
-      expect(blockers.textContent).not.toContain(
-        "Task lifecycle status is not dispatchable: ✅ Done.",
-      );
-      expect(blockers.textContent).not.toContain(
-        "Task is already done; autonomous dispatch is not applicable.",
-      );
+      expect(screen.queryByLabelText("Current blockers and gates")).toBeNull();
+      const observations = screen.getByLabelText("Engineering observations");
+      expect(within(observations).getByText("Tests: failed")).toBeDefined();
       expect(screen.getByText("Completion evidence warning.")).toBeDefined();
     },
   );
