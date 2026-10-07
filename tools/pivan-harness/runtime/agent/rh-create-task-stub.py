@@ -30,7 +30,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-import terminal_defaults
+# Compatibility refusal must not mutate a workspace-hosted runtime just by
+# importing its checker. Preserve the caller's setting for subsequent work.
+_previous_bytecode_setting = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    import terminal_defaults
+finally:
+    sys.dont_write_bytecode = _previous_bytecode_setting
 
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 RUNTIME_ROOT = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1])).resolve()
