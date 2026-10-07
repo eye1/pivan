@@ -58,6 +58,7 @@ bridge click-selector '[aria-label="New AI Session"]'
 bridge click-selector 'input[value="resume"]'
 bridge wait-for-selector '#new-pi-session-resume-filter:not(:disabled)' 10000
 bridge set-input-value '#new-pi-session-resume-filter' "$SESSION_PATH"
+bridge wait-for-selector '.new-pi-session-resume-option input' 10000
 bridge click-selector '.new-pi-session-resume-option input'
 bridge click-selector '.new-pi-session-mode-dialog .primary-button'
 bridge wait-for-text 'T0001 — smoke-created' 15000 '.task-cockpit-title'

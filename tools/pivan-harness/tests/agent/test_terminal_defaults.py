@@ -12,6 +12,7 @@ import terminal_evidence as evidence
 import terminal_readiness as readiness
 from test_terminal_evidence import setup, record, snapshot, PACKAGE
 from test_terminal_gate_facts import operational
+from test_terminal_readiness import close_ready, verify
 from test_rh_create_task_stub import init_repo_with_remote, create_stub, git
 
 
@@ -64,6 +65,28 @@ def test_seed_updates_through_existing_recorder(operational):
     record(operational, expected=evidence.digest(initial))
     assert readiness.assess(task, sources).sufficient
     assert (task / readiness.SELECTOR).read_bytes() == selector
+
+
+@pytest.mark.parametrize("scheduler_failed", [False, True])
+def test_future_default_uses_results_not_prohibition_prose(operational, scheduler_failed):
+    workspace, task, _, _, _, payload = operational
+    defaults.initialize_new_task(workspace, task)
+    initial = (task / evidence.FILENAME).read_bytes()
+    payload.update(declarationId=json.loads(initial)["declarationId"], revision=2)
+    metadata = close_ready(task)
+    record(operational, expected=evidence.digest(initial))
+    assert verify(task).outcome == "close-eligible"
+
+    # Exact operator-reported false-positive trigger; no incident occurred.
+    with (task / "checklist.md").open("a") as stream:
+        stream.write("\n## Notes\nNo … direct protected pushes, protection/failed-guardrail bypass …\n")
+    if scheduler_failed:
+        metadata["scheduler"]["runState"] = "failed"
+        (task / "kanban.json").write_text(json.dumps(metadata))
+    before = snapshot(task)
+    result = verify(task)
+    assert result.outcome == ("failed" if scheduler_failed else "close-eligible"), result.findings
+    assert snapshot(task) == before
 
 
 @pytest.mark.parametrize("fault", ["missing-descriptor", "unknown-descriptor", "old-app", "malformed-app", "old-capability"])
