@@ -17,6 +17,7 @@ HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT_NAMES = [
     "rh-create-epic.py",
     "rh-create-task-stub.py",
+    "terminal_defaults.py",
     "rh-reserve-task-id.py",
     "task_ids.py",
     "checklist_progress.py",
@@ -60,6 +61,7 @@ def write_workspace_skeleton(ws: Path) -> None:
     scripts.mkdir(parents=True)
     for name in SCRIPT_NAMES:
         shutil.copy2(HARNESS_ROOT / "runtime" / "agent" / name, scripts / name)
+    shutil.copy2(HARNESS_ROOT / "runtime/terminal-evidence-protocol.json", scripts.parent / "terminal-evidence-protocol.json")
     (ws / "epics").mkdir(parents=True)
     (ws / "AGENTS.md").write_text("# rules\n", encoding="utf-8")
     (ws / "README.md").write_text(

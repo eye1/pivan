@@ -35,7 +35,8 @@ def prepare(root):
 
 
 def receipts(root):
-    channels = root / "home/Library/Application Support/com.pivan.app/task-created-receipts"
+    home = Path(os.environ.get("PIVAN_TASK_CREATED_SMOKE_HOME", str(root / "home")))
+    channels = home / "Library/Application Support/com.pivan.app/task-created-receipts"
     for context in channels.glob("*/context.json"):
         for path in context.parent.glob("receipt-*.json"):
             yield json.loads(context.read_text()), json.loads(path.read_text()), context.parent
@@ -50,9 +51,26 @@ def verify(root):
         time.sleep(0.1)
     assert {receipt["taskId"] for _, receipt, _ in found} == {"T0001", "T0002"}, found
     assert len({receipt["origin"] for _, receipt, _ in found}) == 2
-    for _, receipt, directory in found:
+    for context, receipt, directory in found:
         assert int((directory / "acknowledged").read_text()) == receipt["sequence"] == 1
-    print("PASS: distinct native origins, real publication commits, persisted acknowledgments")
+        workspace = Path(context["workspaceRoot"])
+        task = workspace / receipt["taskPath"]
+        evidence = json.loads((task / "terminal-evidence.json").read_text())
+        selector = json.loads((task / "terminal-readiness.json").read_text())
+        assert selector["mode"] == "structured" and selector["task"] == receipt["taskPath"]
+        assert evidence["workspace"] == selector["workspace"] == str(workspace)
+        assert evidence["sources"] == evidence["declarations"] == evidence["receipts"] == []
+        assert evidence["observations"] == {} and evidence["revision"] == 1
+        metadata = json.loads((task / "kanban.json").read_text())
+        assert metadata["scheduler"] is None and metadata["ownerSession"] is None
+        assert metadata["planningSessionCostUsd"] == 0
+        # Publication, planning-cost writes, artifact edits and Resume must leave
+        # the two creation records byte-exact; receipt commit identity is unchanged.
+        for name in ("terminal-evidence.json", "terminal-readiness.json"):
+            published = subprocess.run(["git", "show", receipt["commit"] + ":" + receipt["taskPath"] + "/" + name],
+                                       cwd=workspace, capture_output=True, check=True).stdout
+            assert published == (task / name).read_bytes()
+    print("PASS: native publication, incomplete structured defaults, null scheduler/cost write, byte-exact records and Resume replay")
 
 
 def rpc():

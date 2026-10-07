@@ -182,6 +182,9 @@ def install_source_harness(run: Path, selection: dict, env: dict[str, str]) -> N
     adapter.write_text(f"#!/bin/sh\nexec {shlex.quote(selection['python'])} -I -B {shlex.quote(str(dispatch))} \"$@\"\n", encoding="utf-8")
     adapter.chmod(0o700)
     env["PIVAN_APP_OPERATIONS_CLI"] = str(adapter)
+    # Native capability readers and Pi child helpers must use the same selected
+    # source package as app operations, never the operator's installed runtime.
+    env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(Path(selection["checkout"]) / "tools/pivan-harness/runtime")
 
 
 def group_members() -> list[int]:
@@ -317,12 +320,18 @@ def start(args) -> int:
     check_ports(ports)
     env = child_environment(fixture, run, args.instance, ports)
     rpc_driver = None
-    if getattr(args, "rpc_fixture", None) == "simple-kanban":
-        rpc_driver = REPO / "tools/pivan-harness/tests/fixtures/simple_kanban_rpc_driver.py"
+    fixture_name = getattr(args, "rpc_fixture", None)
+    if fixture_name is not None:
+        drivers = {
+            "simple-kanban": ("simple_kanban_rpc_driver.py", "# Disposable simple Kanban rollback smoke\n"),
+            "task-created": ("task_created_rpc_driver.py", "# Disposable task-created smoke workspace\n"),
+        }
+        driver, marker = drivers[fixture_name]
+        rpc_driver = REPO / "tools/pivan-harness/tests/fixtures" / driver
         if (not args.source_harness or not rpc_driver.is_file()
                 or not inside(rpc_driver.resolve(), REPO.resolve())
-                or (fixture / "AGENTS.md").read_text() != "# Disposable simple Kanban rollback smoke\n"):
-            raise ValueError("simple-kanban requires its disposable fixture and --source-harness")
+                or (fixture / "AGENTS.md").read_text() != marker):
+            raise ValueError(f"{fixture_name} requires its disposable fixture and --source-harness")
         env["PIVAN_PI_RPC_SOURCE"] = "system"
     harness = source_harness_probe(env) if args.source_harness else None
     run.mkdir(mode=0o700)
@@ -388,7 +397,7 @@ def main() -> int:
     for name in ("workspace", "scratch", "instance"):
         launch.add_argument("--" + name, required=True)
     launch.add_argument("--source-harness", action="store_true", help="use and probe only this checkout's source harness (no installed fallback)")
-    launch.add_argument("--rpc-fixture", choices=("simple-kanban",), help="explicit disposable provider-free rollback fixture; never inherited")
+    launch.add_argument("--rpc-fixture", choices=("simple-kanban", "task-created"), help="explicit disposable provider-free fixture; never inherited")
     launch.add_argument("--port", type=int, required=True)
     launch.add_argument("--hmr-port", type=int)
     launch.add_argument("--bridge-port", type=int, required=True)
