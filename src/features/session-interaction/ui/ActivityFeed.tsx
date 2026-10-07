@@ -194,7 +194,10 @@ export function ActivityFeed({
     if (renderPlan.pairedResultIndexes.has(i) || renderPlan.hiddenStatusIndexes.has(i)) continue;
     const entry = activityLog[i];
     if (entry.type === "thinking" && hideThinking) continue;
-    if (entry.type !== "user-input") {
+    if (
+      entry.type !== "user-input" &&
+      !(entry.type === "compact" && entry.originalType === "user-input")
+    ) {
       visibleNonUserIndexes.push(i);
     }
   }
@@ -560,7 +563,7 @@ export function ActivityFeed({
       ? entry.type === "thinking"
         ? !expandedThinkingIndexes.has(i)
         : !recentMarkdownIndexes.has(i)
-      : isInitialPrompt
+      : isInitialPrompt || entry.type === "compact"
         ? !recentVisibleNonUserIndexes.has(i)
         : !isUser && !isInLatestTurn && !recentVisibleNonUserIndexes.has(i) && !isStreaming;
 
