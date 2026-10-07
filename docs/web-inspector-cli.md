@@ -65,9 +65,12 @@ The controller:
 2. Attaches once to the uniquely admitted target. Selects Memory and JavaScript
    Allocations, disables other instruments and auto-stop-on-load, and remembers
    the original configuration.
-3. Starts and acknowledges **enabled** recording controls. At each A/B/C checkpoint,
-   observes the configured interval, requests one snapshot, observes again, stops
-   with acknowledgment and saves a fresh native timeline through the Save panel.
+3. Starts and acknowledges **enabled, unique** recording controls, using the same
+   exact Start/Stop labels from AXTitle or AXDescription for selection and readback.
+   Conflicting labels or multiple enabled recording controls fail closed. At each
+   A/B/C checkpoint, observes the configured interval, requests one snapshot,
+   observes again, stops with acknowledgment and saves a fresh native timeline
+   through the Save panel.
 4. Resumes the **same** recording for B/C. Safari disables Export while recording,
    so these are explicit export pauses, **not continuous allocation history**.
    Native gaps must match the two planned resumes; prior graph hashes must survive.
@@ -135,8 +138,10 @@ or unsupported lengths are rejected before capture.
 
 These are admission/observation limits, **not a hard native memory or disk cap**.
 WebKit creates automatic snapshots, serialization can be expensive, and an
-in-flight operation may finish after a limit/cancellation request. Snapshot counts
-are verified from exports; the controller cannot forcibly abort WebKit safely.
+in-flight operation may finish after a limit/cancellation request. Starting JavaScript
+Allocations can already trigger native work before the first camera request: zero
+explicit snapshot attempts is not proof of zero automatic snapshots or zero overhead.
+Snapshot counts are verified from exports; the controller cannot forcibly abort WebKit safely.
 Compiler preflight has its own 60-second bound, native effects 15-second bounds,
 and cleanup a separate 30-second deadline. File-write failure must not skip cleanup.
 

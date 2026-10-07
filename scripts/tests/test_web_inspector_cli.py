@@ -317,6 +317,53 @@ class Admission(unittest.TestCase):
         self.assertEqual(4, backend.tree.call_count)
         backend.action.assert_called_once()
 
+    def test_title_only_recording_controls_are_acknowledged(self):
+        for field in ("AXTitle", "AXDescription"):
+            with self.subTest(field=field):
+                backend = Safari(123, 18635, Path("/unused"))
+                start = {"AXRole": "AXButton", field: "Start recording (Space)", "AXEnabled": True}
+                stop = {"AXRole": "AXButton", field: "Stop recording (Space)", "AXEnabled": True}
+                backend.tree = mock.Mock(side_effect=[start, start, start, stop])
+                backend.action = mock.Mock()
+                backend.sleep = lambda _: None
+                backend.start()
+                backend.action.assert_called_once()
+                backend.tree = mock.Mock(side_effect=[stop, start])
+                backend.action.reset_mock()
+                backend.stop()
+                backend.action.assert_called_once_with(stop)
+                self.assertFalse(backend.stop_requested)
+
+    def test_ambiguous_recording_controls_refuse_before_effects(self):
+        start = {"AXRole": "AXButton", "AXTitle": "Start recording (Space)", "AXEnabled": True}
+        stop = {"AXRole": "AXButton", "AXTitle": "Stop recording (Space)", "AXEnabled": True}
+        conflict = {**start, "AXDescription": "Stop recording (Space)"}
+        for tree in (conflict, {"children": [start, start]}, {"children": [stop, stop]},
+                     {"children": [start, stop]}):
+            with self.subTest(tree=tree):
+                backend = Safari(123, 18635, Path("/unused"))
+                backend.tree = mock.Mock(return_value=tree)
+                backend.action = mock.Mock()
+                with self.assertRaisesRegex(CaptureError, "recording-control-not-unique"):
+                    backend.stop()
+                backend.action.assert_not_called()
+        for tree in (conflict, {"children": [start, stop]}):
+            backend = Safari(123, 18635, Path("/unused"))
+            backend.tree = mock.Mock(return_value=tree)
+            backend.action = mock.Mock()
+            with self.assertRaisesRegex(CaptureError, "recording-control-not-unique"):
+                backend.start()
+            backend.action.assert_not_called()
+
+    def test_disabled_title_recording_control_is_not_acknowledged(self):
+        backend = Safari(123, 18635, Path("/unused"))
+        backend.tree = mock.Mock(return_value={
+            "AXRole": "AXButton", "AXTitle": "Stop recording (Space)", "AXEnabled": False})
+        backend.action = mock.Mock()
+        with self.assertRaisesRegex(CaptureError, "recording-state-unacknowledged"):
+            backend.recording(True)
+        backend.action.assert_not_called()
+
     def test_uncertain_stop_toggle_is_not_repressed_by_cleanup(self):
         backend = Safari(123, 18635, Path("/unused"))
         stop = {"AXRole": "AXButton", "AXDescription": "Stop recording (Space)", "AXEnabled": True}

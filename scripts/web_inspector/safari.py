@@ -33,13 +33,17 @@ def select(tree, **fields):
     return found[0]
 
 
+def _matches_control(node, label, role="AXButton"):
+    if node.get("AXRole") != role:
+        return False
+    labels = (node.get("AXTitle", ""), node.get("AXDescription", ""))
+    if label in ("Start recording", "Stop recording"):
+        return any(text.startswith(label + " (Space)") for text in labels)
+    return label in labels
+
+
 def control(tree, label, role="AXButton"):
-    def matches(node):
-        labels = (node.get("AXTitle", ""), node.get("AXDescription", ""))
-        if label in ("Start recording", "Stop recording"):
-            return any(text.startswith(label + " (Space)") for text in labels)
-        return label in labels
-    found = [node for node in rows(tree) if node.get("AXRole") == role and matches(node)]
+    found = [node for node in rows(tree) if _matches_control(node, label, role)]
     if len(found) != 1:
         raise CaptureError("native-control-not-unique", "unsupported")
     return found[0]
@@ -318,37 +322,45 @@ class Safari:
         return {"before": self.previous_instruments, "during": desired,
                 "autoStopBefore": self.previous_auto_stop, "autoStopDuring": False}
 
+    def _recording_control(self, expected=None):
+        controls = []
+        for node in rows(self.tree()):
+            if not node.get("AXEnabled"):
+                continue
+            states = [state for state, label in ((False, "Start recording"), (True, "Stop recording"))
+                      if _matches_control(node, label)]
+            if len(states) > 1:
+                raise CaptureError("recording-control-not-unique")
+            if states:
+                controls.append((node, states[0]))
+        if len(controls) > 1:
+            raise CaptureError("recording-control-not-unique")
+        if not controls or (expected is not None and controls[0][1] != expected):
+            return None
+        return controls[0][0]
+
     def recording(self, expected=True):
-        node = control(self.tree(), "Stop recording" if expected else "Start recording")
-        if not node.get("AXEnabled"):
+        if self._recording_control(expected) is None:
             raise CaptureError("recording-state-unacknowledged")
 
     def start(self):
         self.recording(False)
         self.button("Start recording")
-        self.wait(lambda: any(n.get("AXRole") == "AXButton" and n.get("AXEnabled") and n.get("AXDescription", "").startswith("Stop recording (Space)")
-                              for n in rows(self.tree())))
+        self.wait(lambda: self._recording_control(True))
 
     def snapshot(self):
         self.recording(True)
         self.button("Take snapshot")  # Exactly once. Exported graph, not AXPress, is the acknowledgment.
 
     def stop(self):
-        def ready_state():
-            controls = [n for n in rows(self.tree()) if n.get("AXRole") == "AXButton" and n.get("AXEnabled")
-                        and n.get("AXDescription", "").startswith(("Start recording (Space)", "Stop recording (Space)"))]
-            if len(controls) > 1:
-                raise CaptureError("recording-control-not-unique")
-            return controls[0] if controls else None
         if not self.stop_requested:
-            node = self.wait(ready_state)
-            if node["AXDescription"].startswith("Stop recording (Space)"):
+            node = self.wait(lambda: self._recording_control())
+            if _matches_control(node, "Stop recording"):
                 # The same UI button toggles Start/Stop. An uncertain Stop must
                 # never be re-pressed during cleanup and accidentally restart it.
                 self.stop_requested = True
                 self.action(node)
-        self.wait(lambda: any(n.get("AXRole") == "AXButton" and n.get("AXEnabled") and n.get("AXDescription", "").startswith("Start recording (Space)")
-                              for n in rows(self.tree())))
+        self.wait(lambda: self._recording_control(False))
         self.stop_requested = False
 
     def export(self, path, check_file):
