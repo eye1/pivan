@@ -832,7 +832,9 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 "    {'name':'Release-note fragments','status':'completed','conclusion':'skipped','url':'https://example.test/release'}\n"
                 "  ]}))\n"
                 "elif args[:2] == ['run','view']:\n"
-                "  print(json.dumps({'jobs':[{'name':'Classify changed paths','status':'completed','conclusion':'cancelled','url':'https://example.test/job'}]}))\n"
+                "  print(json.dumps({'jobs':[{'name':name,'status':'completed','conclusion':'cancelled' if name == 'Lint / Format / TS Build' else 'success','url':None} for name in ['Classify changed paths','Lint / Format / TS Build','Rust Build','Rust Clippy']]}))\n"
+                "elif args[:1] == ['api'] and '/git/trees/' in args[1]:\n"
+                "  print(json.dumps({'truncated':False,'tree':[{'path':p,'sha':s,'type':'blob'} for p,s in {'scripts/ci_path_classifier.py':'5b52032009d2ac749aab7507e78a8ecb07d179b7','.github/workflows/ci.yaml':'ba3cbde78e234b85a38fbbe0b48b6416fa35bb68','src/App.tsx':'old' if 'abc123?' in args[1] else 'new'}.items()]}))\n"
                 "elif args[:1] == ['api'] and args[1].endswith('/compare/abc123...def456'):\n"
                 "  print(json.dumps({'status':'ahead'}))\n"
                 "else:\n"
@@ -854,7 +856,8 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             self.assertEqual(history["runId"], 101)
             self.assertEqual(history["headSha"], "def456")
             self.assertEqual(history["conclusion"], "success")
-            self.assertEqual({check["name"] for check in history["checks"]}, {"Classify changed paths", "Lint / Format / TS Build"})
+            self.assertEqual({check["name"] for check in history["checks"]}, {"Classify changed paths", "Lint / Format / TS Build", "Release-note fragments"})
+            self.assertEqual(history["checks"][-1]["conclusion"], "skipped")
 
     def test_observe_retains_base_request_when_covering_success_returns_failed_required_job(self):
         with tempfile.TemporaryDirectory() as tmp:

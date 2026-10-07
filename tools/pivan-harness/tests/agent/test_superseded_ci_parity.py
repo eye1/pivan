@@ -57,6 +57,105 @@ def snapshot(task):
     return {path.name: path.read_bytes() for path in task.iterdir() if path.is_file()}
 
 
+def test_exact_release_retirement_survives_finalizer_and_unrelated_main_failure(tmp_path):
+    native.setup(tmp_path)
+    task = tmp_path / "epics/E9999-fixture/T0999-fixture"
+    path = task / "kanban.json"
+    raw = json.loads(path.read_text())
+    raw.update(currentLane="Review/PR", substate="Done evidence pending")
+    raw["scheduler"].update(runState="succeeded", lastOutcome="Local work complete")
+    raw["remoteCi"] = {"activeRequests": [], "runHistory": []}
+    raw["repositories"][0]["pullRequests"][0]["ci"] = "success"
+    path.write_text(json.dumps(raw))
+    pr = json.loads((tmp_path / "pr.json").read_text())
+    pr["mergeCommit"] = {"oid": "release123"}
+    pr["statusCheckRollup"][0]["conclusion"] = "SUCCESS"
+    (tmp_path / "pr.json").write_text(json.dumps(pr))
+    passed = {"databaseId": 202, "url": "https://github.com/example-org/repohub-gui/actions/runs/202",
+        "headSha": "release123", "headBranch": "main", "workflowName": "CI", "status": "completed",
+        "conclusion": "success", "createdAt": "2026-10-06T11:00:00Z"}
+    later = {**passed, "databaseId": 204, "url": passed["url"].replace("202", "204"),
+        "headSha": "unrelated-main-regression", "conclusion": "failure", "createdAt": "2026-10-06T12:00:00Z"}
+    (tmp_path / "runs.json").write_text(json.dumps({"main": [passed]}))
+    (tmp_path / "later-runs.json").write_text(json.dumps({"main": [later, passed]}))
+    (tmp_path / "jobs.json").write_text(json.dumps({"202": [{"name": "CI", "status": "completed", "conclusion": "success", "detailsUrl": None}],
+        "204": [{"name": "CI", "status": "completed", "conclusion": "failure", "detailsUrl": None}]}))
+    registered = public(tmp_path, "kanban-remote-ci", "register-pr-json", "--task", task, "--kind", "base",
+                        "--repo-label", "repohub-gui", "--pr-json", tmp_path / "pr.json")
+    assert registered.returncode == 0, registered.stdout + registered.stderr
+    observed = public(tmp_path, "kanban-remote-ci", "observe", "--workspace", tmp_path)
+    assert observed.returncode == 0 and json.loads(observed.stdout)["active"] == 0, observed.stdout + observed.stderr
+    settled = json.loads(path.read_text())["remoteCi"]
+    finalized = public(tmp_path, "task-finalize", task, "--close-authorized", "--pr-json", tmp_path / "pr.json")
+    assert finalized.returncode == 0 and "RESULT: finalized" in finalized.stdout, finalized.stdout + finalized.stderr
+    assert json.loads(path.read_text())["remoteCi"] == settled
+    (tmp_path / "provider-later").write_text("unrelated main failure")
+    before = snapshot(task)
+    for _ in range(2):
+        registered = public(tmp_path, "kanban-remote-ci", "register-pr-json", "--task", task, "--kind", "base", "--pr-json", tmp_path / "pr.json")
+        assert registered.returncode == 0, registered.stdout + registered.stderr
+        restarted = public(tmp_path, "kanban-remote-ci", "observe", "--workspace", tmp_path)
+        assert restarted.returncode == 0, restarted.stdout + restarted.stderr
+        counts = json.loads(restarted.stdout)
+        assert (counts["active"], counts["failed"]) == (0, 0)
+        assert snapshot(task) == before
+
+
+def test_incremental_matrix_story_remains_settled_after_finalizer_and_restart(tmp_path):
+    native.setup(tmp_path, matrix=True)
+    task, feature, _, original, correction = story(tmp_path)
+    repair = json.loads((tmp_path / "jobs.json").read_text())["201"]
+    correction["statusCheckRollup"] = [{**check, "workflowName": "CI", "status": "COMPLETED",
+        "conclusion": check["conclusion"].upper()} for check in repair]
+    correction_path = tmp_path / "correction.json"
+    correction_path.write_text(json.dumps(correction))
+    (tmp_path / "prs.json").write_text(json.dumps([original, correction]))
+    # A genuinely new correction contract enrolls separately; it must be
+    # observed before finalization, not borrowed from the original PR's history.
+    registered = public(tmp_path, "kanban-remote-ci", "register-pr-json", "--task", task,
+                        "--kind", "base", "--pr-json", correction_path)
+    assert registered.returncode == 0, registered.stdout + registered.stderr
+    observed = public(tmp_path, "kanban-remote-ci", "observe", "--workspace", tmp_path)
+    assert observed.returncode == 0, observed.stdout + observed.stderr
+    assert (json.loads(observed.stdout)["active"], json.loads(observed.stdout)["failed"]) == (0, 0)
+    raw = json.loads((task / "kanban.json").read_text())
+    history = raw["remoteCi"]["runHistory"]
+    assert any(run["runId"] == 100 and run["conclusion"] == "failure" for run in history)
+    assert any(run["runId"] == 201 and feature["requestId"] in run["requestIds"] for run in history)
+    assert all(run["checks"] == repair for run in history if run["runId"] == 201)
+    before = snapshot(task)
+    for supplied in (False, True):
+        args = ["kanban-terminal-state", task]
+        if supplied: args += ["--pr-json", tmp_path / "prs.json"]
+        result = public(tmp_path, *args)
+        assert result.returncode == 0 and "RESULT: close-eligible" in result.stdout, result.stdout + result.stderr
+        assert snapshot(task) == before
+    scoped = public(tmp_path, "kanban-json-validate", tmp_path, "--scope", task)
+    assert scoped.returncode == 0, scoped.stdout + scoped.stderr
+    assert snapshot(task) == before
+    finalized = public(tmp_path, "task-finalize", task, "--close-authorized", "--pr-json", tmp_path / "prs.json")
+    assert finalized.returncode == 0 and "RESULT: finalized" in finalized.stdout, finalized.stdout + finalized.stderr
+    remote_after = json.loads((task / "kanban.json").read_text())["remoteCi"]
+    assert remote_after == {"activeRequests": [], "runHistory": history}
+    # Fresh subprocesses provide the restart boundary. Re-registration and
+    # later observation must preserve raw failure/skip history without alarms.
+    before = snapshot(task)
+    reregister = public(tmp_path, "kanban-remote-ci", "register-pr-json", "--task", task,
+                        "--kind", "base", "--pr-json", tmp_path / "prs.json")
+    assert reregister.returncode == 0, reregister.stdout + reregister.stderr
+    assert snapshot(task) == before
+    original_path = tmp_path / "original.json"
+    original_path.write_text(json.dumps(original))
+    feature_again = public(tmp_path, "kanban-remote-ci", "register-pr-json", "--task", task,
+                           "--kind", "feature", "--pr-json", original_path)
+    assert feature_again.returncode == 0, feature_again.stdout + feature_again.stderr
+    assert snapshot(task) == before
+    restarted = public(tmp_path, "kanban-remote-ci", "observe", "--workspace", tmp_path)
+    assert restarted.returncode == 0, restarted.stdout + restarted.stderr
+    assert (json.loads(restarted.stdout)["active"], json.loads(restarted.stdout)["failed"]) == (0, 0)
+    assert snapshot(task) == before
+
+
 def test_observer_terminal_scoped_validator_and_finalizer_share_coverage(tmp_path):
     task, feature, _, _, _ = story(tmp_path)
     observed = public(tmp_path, "kanban-remote-ci", "observe", "--workspace", tmp_path)
