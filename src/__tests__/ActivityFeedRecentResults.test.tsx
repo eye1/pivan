@@ -8,14 +8,23 @@ const use = (id: string, name = "bash"): PiRpcActivityEntry => ({
   type: "tool-use",
   id,
   name,
-  input: { command: `echo ${id}`, path: "example.ts" },
+  input:
+    name === "edit"
+      ? { path: "example.ts", oldText: `old ${id}`, newText: `output ${id}` }
+      : name === "write"
+        ? { path: "example.ts", content: `output ${id}` }
+        : { command: `echo ${id}`, path: "example.ts" },
   ts: 1,
 });
-const result = (id: string, isError = false): PiRpcActivityEntry => ({
+const result = (id: string, isError = false, name = "bash"): PiRpcActivityEntry => ({
   type: "tool-result",
   toolUseId: id,
   content: `output ${id}`,
   isError,
+  diffPayload:
+    name === "edit" || name === "write"
+      ? { before: `old ${id}`, after: `output ${id}`, source: "pi-rpc", hunks: [] }
+      : undefined,
   ts: 2,
 });
 const thinking = (id: number): PiRpcActivityEntry => ({
@@ -72,37 +81,64 @@ describe("Session recent completed results", () => {
     ).toBe(true);
   });
 
-  it("keeps completed output through the next start/stream and idle, then advances on completion", () => {
-    const view = feed([use("a")]);
+  it.each(["bash", "edit", "write"])(
+    "keeps %s output through thinking/text, start/stream and idle until completion",
+    (name) => {
+      const view = feed([use("a", name)]);
+      expect(view.rows()[0].open).toBe(name === "bash");
+      const completed = [use("a", name), result("a", false, name)];
+      view.update(completed);
+      expect(view.rows()[0].open).toBe(true);
+      expect(
+        view
+          .rows()[0]
+          .querySelector(name === "bash" ? ".pi-bash-result" : "[data-testid='pi-static-diff']"),
+      ).toHaveTextContent("output a");
+      const streaming: PiRpcActivityEntry[] = [
+        ...completed,
+        thinking(3),
+        { type: "text", delta: "Continuing without a completion", ts: 4 },
+        use("b", name),
+        {
+          type: "tool-output-streaming",
+          toolUseId: "b",
+          toolName: name,
+          content: "working",
+          ts: 3,
+        },
+      ];
+      view.update(streaming);
+      expect(view.rows()[0].open).toBe(true);
+      view.update(streaming, false);
+      expect(view.rows()[0].open).toBe(true);
+      view.update([...streaming, result("b", true, name)]);
+      expect(view.rows().map((row) => row.open)).toEqual([false, true]);
+      expect(view.rows()[0].querySelector(".pi-tool-body")).toBeNull();
+      expect(view.container.textContent).not.toContain("working");
+      expect(view.rows()[1]).toHaveClass("pi-tool-error");
+      expect(view.container.textContent).toContain("output b");
+    },
+  );
+
+  it.each([
+    ["edit", "read"],
+    ["edit", "READ"],
+    ["edit", "questionnaire"],
+    ["write", "read"],
+    ["write", "READ"],
+    ["write", "questionnaire"],
+  ])("ages %s on excluded %s completion without retaining its preview", (name, nextName) => {
+    const log = [use("a", name), result("a", false, name)];
+    const view = feed(log);
+    view.update([...log, use("b", nextName)]);
     expect(view.rows()[0].open).toBe(true);
-    const completed = [use("a"), result("a")];
-    view.update(completed);
-    expect(view.rows()[0].open).toBe(true);
-    expect(view.container.textContent).toContain("output a");
-    const streaming: PiRpcActivityEntry[] = [
-      ...completed,
-      use("b"),
-      {
-        type: "tool-output-streaming",
-        toolUseId: "b",
-        toolName: "bash",
-        content: "working",
-        ts: 3,
-      },
-    ];
-    view.update(streaming);
-    expect(view.rows()[0].open).toBe(true);
-    view.update(streaming, false);
-    expect(view.rows()[0].open).toBe(true);
-    view.update([...streaming, result("b", true)]);
-    expect(view.rows().map((row) => row.open)).toEqual([false, true]);
-    expect(view.container.textContent).not.toContain("output a");
-    expect(view.container.textContent).not.toContain("working");
-    expect(view.rows()[1]).toHaveClass("pi-tool-error");
-    expect(view.container.textContent).toContain("output b");
+    view.update([...log, use("b", nextName), result("b")]);
+    expect(view.rows()[0].open).toBe(false);
+    expect(view.rows()[0].querySelector(".pi-tool-body")).toBeNull();
+    expect(view.rows()[1].open).toBe(nextName === "questionnaire");
   });
 
-  it.each(["read", "READ", "edit", "write", "questionnaire"])(
+  it.each(["read", "READ", "questionnaire"])(
     "%s completion ages output without changing its own default",
     (name) => {
       const log = [use("a"), result("a")];
@@ -116,58 +152,71 @@ describe("Session recent completed results", () => {
     },
   );
 
-  it("uses result arrival, not start order or timestamps, including unpaired completions", () => {
-    const view = feed([use("a"), use("b", "search"), result("b"), result("a")]);
-    expect(view.rows().map((row) => row.open)).toEqual([true, false]);
-    view.update([use("a"), use("b", "search"), result("a"), result("b")]);
-    expect(view.rows().map((row) => row.open)).toEqual([false, true]);
-    view.update([use("a"), use("b", "search"), result("a"), result("b"), result("unknown")]);
-    expect(view.rows()[1].open).toBe(false);
-  });
+  it.each(["bash", "edit", "write"])(
+    "uses %s result arrival, not start order or timestamps, including unpaired completions",
+    (name) => {
+      const starts = [use("a", name), use("b", name)];
+      const view = feed([...starts, result("b", false, name), result("a", false, name)]);
+      expect(view.rows().map((row) => row.open)).toEqual([true, false]);
+      const completed = [...starts, result("a", false, name), result("b", false, name)];
+      view.update(completed);
+      expect(view.rows().map((row) => row.open)).toEqual([false, true]);
+      view.update([...completed, result("unknown", true)]);
+      expect(view.rows()[1].open).toBe(false);
+      expect(view.rows()[1].querySelector(".pi-tool-body")).toBeNull();
+    },
+  );
 
-  it("bounds the displayed row at 40 without hydrating compact history", () => {
-    const hydrate = vi.fn();
-    const log = [use("a"), result("a")];
-    const view = renderWithProviders(
-      <ActivityFeed
-        activityLog={[...log, ...backlog(39)]}
-        isRunning={false}
-        onHydrateCompactEntry={hydrate}
-      />,
-    );
-    const row = () => view.container.querySelector<HTMLDetailsElement>("details.pi-tool-bash")!;
-    expect(row().open).toBe(true);
-    view.rerender(
-      <ActivityFeed
-        activityLog={[...log, ...backlog(40)]}
-        isRunning={false}
-        onHydrateCompactEntry={hydrate}
-      />,
-    );
-    expect(row().open).toBe(false);
-    expect(view.container.textContent).not.toContain("output a");
-    expect(hydrate).not.toHaveBeenCalled();
-    toggle(row(), true);
-    expect(view.container.textContent).toContain("output a");
-  });
+  it.each(["bash", "edit", "write"])(
+    "bounds %s at 40 without hydrating compact history",
+    (name) => {
+      const hydrate = vi.fn();
+      const log = [use("a", name), result("a", false, name)];
+      const view = renderWithProviders(
+        <ActivityFeed
+          activityLog={[...log, ...backlog(39)]}
+          isRunning={false}
+          onHydrateCompactEntry={hydrate}
+        />,
+      );
+      const row = () => view.container.querySelector<HTMLDetailsElement>("details.pi-tool-entry")!;
+      expect(row().open).toBe(true);
+      view.rerender(
+        <ActivityFeed
+          activityLog={[...log, ...backlog(40)]}
+          isRunning={false}
+          onHydrateCompactEntry={hydrate}
+        />,
+      );
+      expect(row().open).toBe(false);
+      expect(row().querySelector(".pi-tool-body")).toBeNull();
+      expect(hydrate).not.toHaveBeenCalled();
+      toggle(row(), true);
+      expect(view.container.textContent).toContain("output a");
+    },
+  );
 
-  it("matches thinking manual choice, aging, idle and reopened-history conventions", () => {
-    const log = [use("a"), result("a")];
-    const view = feed(log);
-    toggle(view.rows()[0], false);
-    view.update([...log], false);
-    expect(view.rows()[0].open).toBe(false);
-    toggle(view.rows()[0], true);
-    view.update([...log, use("b"), result("b")], false);
-    expect(view.rows()[0].open).toBe(false);
-    expect(view.container.textContent).not.toContain("output a");
-    toggle(view.rows()[0], true);
-    view.update([...log, use("b"), result("b")], false);
-    expect(view.rows()[0].open).toBe(true);
-    toggle(view.rows()[0], false);
-    expect(view.container.textContent).not.toContain("output a");
-    view.unmount();
-    const reopened = feed(log);
-    expect(reopened.rows()[0].open).toBe(true);
-  });
+  it.each(["bash", "edit", "write"])(
+    "matches %s manual choice, aging, idle and remount conventions",
+    (name) => {
+      const log = [use("a", name), result("a", false, name)];
+      const view = feed(log);
+      toggle(view.rows()[0], false);
+      view.update([...log], false);
+      expect(view.rows()[0].open).toBe(false);
+      toggle(view.rows()[0], true);
+      view.update([...log, use("b"), result("b")], false);
+      expect(view.rows()[0].open).toBe(false);
+      expect(view.rows()[0].querySelector(".pi-tool-body")).toBeNull();
+      toggle(view.rows()[0], true);
+      expect(view.rows()[0].textContent).toContain("output a");
+      view.update([...log, use("b"), result("b")], false);
+      expect(view.rows()[0].open).toBe(true);
+      toggle(view.rows()[0], false);
+      expect(view.rows()[0].querySelector(".pi-tool-body")).toBeNull();
+      view.unmount();
+      const reopened = feed(log);
+      expect(reopened.rows()[0].open).toBe(true);
+    },
+  );
 });
