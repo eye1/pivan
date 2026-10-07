@@ -310,6 +310,7 @@ def repository_equal(left: dict[str, Any] | None, right: dict[str, Any] | None) 
     return bool(
         isinstance(left, dict)
         and isinstance(right, dict)
+        and left.get("owner") and left.get("name")
         and left.get("owner") == right.get("owner")
         and left.get("name") == right.get("name")
     )
@@ -318,7 +319,9 @@ def repository_equal(left: dict[str, Any] | None, right: dict[str, Any] | None) 
 def workflow_equal(left: dict[str, Any] | None, right: dict[str, Any] | None) -> bool:
     if not isinstance(left, dict) or not isinstance(right, dict):
         return False
-    return any(left.get(key) and left.get(key) == right.get(key) for key in ("path", "name", "id"))
+    keys = ("path", "name", "id")
+    return (not any(left.get(key) and right.get(key) and left[key] != right[key] for key in keys)
+            and any(left.get(key) and left.get(key) == right.get(key) for key in keys))
 
 
 def pull_request_equal(left: dict[str, Any] | None, right: dict[str, Any] | None) -> bool:
@@ -348,8 +351,9 @@ def feature_superseded_by_base(feature: dict[str, Any], base: dict[str, Any]) ->
 def matching_pr_record(metadata: dict[str, Any], request: dict[str, Any]) -> dict[str, Any] | None:
     pull_request = request.get("pullRequest")
     repositories = metadata.get("repositories") if isinstance(metadata, dict) else None
+    identity = request.get("repository") or {}
     for repository in repositories if isinstance(repositories, list) else []:
-        if not isinstance(repository, dict):
+        if not isinstance(repository, dict) or repository.get("name") not in {identity.get("name"), identity.get("label")}:
             continue
         requests = repository.get("pullRequests")
         for item in requests if isinstance(requests, list) else []:
@@ -383,7 +387,16 @@ def success_history_supersedes_feature(metadata: dict[str, Any], feature: dict[s
     if feature.get("kind") != "feature" or not pr_record_merged(metadata, feature):
         return False
     base_branch = request_base_branch(metadata, feature) or "main"
-    for entry in history:
+    previous = feature.get("lastObservation") or {}
+    failed_history = [(index, entry) for index, entry in enumerate(history) if isinstance(entry, dict)
+                      and feature.get("requestId") in (entry.get("requestIds") or [])
+                      and entry.get("conclusion") in FAILURE_CONCLUSIONS]
+    if previous.get("conclusion") in FAILURE_CONCLUSIONS and not any(
+        entry.get("runId") == previous.get("runId") and entry.get("headSha") == previous.get("headSha")
+        for _, entry in failed_history
+    ):
+        return False
+    for success_index, entry in enumerate(history):
         if not isinstance(entry, dict):
             continue
         if (str(entry.get("conclusion") or "").lower() != "success"
@@ -402,8 +415,34 @@ def success_history_supersedes_feature(metadata: dict[str, Any], feature: dict[s
                        and check.get("conclusion") == "success" for check in checks)
                for name in feature.get("requiredChecks") or []):
             continue
+        if failed_history and not all(index < success_index and history_success_covers_failure(
+            failed, entry, {feature["requestId"]}, {base_branch}, feature.get("requiredChecks") or []
+        ) for index, failed in failed_history):
+            continue
         return True
     return False
+
+
+def history_success_covers_failure(failed: dict[str, Any], success: dict[str, Any], contracts: set[str],
+                                  branches: set[str], checks: list[str]) -> bool:
+    """Consume ordered, provider-verified writer receipts; never infer provider order.
+
+    Callers establish an earlier attributed failure and a later success receipt.
+    The writer must have proved revision inclusion and distinct provider creation
+    order before sharing the original requestId with its replacement.
+    """
+    checks = sorted(set(checks) | {str(job.get("name") or "") for job in failed.get("checks") or []
+                                 if job.get("conclusion") in FAILURE_CONCLUSIONS})
+    return bool(success.get("status") == "completed" and success.get("conclusion") == "success"
+                and success.get("runId") is not None and failed.get("runId") is not None
+                and success.get("runId") != failed.get("runId") and success.get("headSha")
+                and success.get("epicId") == failed.get("epicId") and success.get("taskId") == failed.get("taskId")
+                and repository_equal(success.get("repository"), failed.get("repository"))
+                and workflow_equal(success.get("workflow"), failed.get("workflow"))
+                and contracts & set(success.get("requestIds") or []) and success.get("branch") in branches
+                and all(any(job.get("name") == name and job.get("status") == "completed" and job.get("conclusion") == "success"
+                            for job in success.get("checks") or []) for name in checks)
+                and not required_check_failed(success.get("checks") or []))
 
 
 def remove_superseded_feature_requests(
@@ -414,6 +453,9 @@ def remove_superseded_feature_requests(
     removed = 0
     for request in active:
         if isinstance(request, dict) and request.get("kind") == "feature":
+            if history is not None and success_history_supersedes_feature(metadata, request, history):
+                removed += 1
+                continue
             # Keep the registered contract inspectable while its replacement is
             # pending; base registration alone cannot prove stale feature CI.
             observation = request.get("lastObservation") or {}
@@ -425,15 +467,9 @@ def remove_superseded_feature_requests(
                 filtered.append(request)
                 continue
             if request.get("state") == "failed":
-                if history is not None and success_history_supersedes_feature(metadata, request, history):
-                    removed += 1
-                else:
-                    filtered.append(request)
+                filtered.append(request)
                 continue
             if any(feature_superseded_by_base(request, base) for base in base_requests):
-                removed += 1
-                continue
-            if history is not None and success_history_supersedes_feature(metadata, request, history):
                 removed += 1
                 continue
         filtered.append(request)
@@ -779,11 +815,17 @@ def pending_replaces_cancelled(
 
 def successful_replaces_failure(request: dict[str, Any], failed: dict[str, Any], success: dict[str, Any]) -> bool:
     """Provider-created order plus already-checked inclusion; v1 cannot prove same-run attempts."""
+    return bool(all(replacement_run_matches_request(request, run) for run in (failed, success))
+                and provider_success_is_newer(failed, success))
+
+
+def provider_success_is_newer(failed: dict[str, Any], success: dict[str, Any]) -> bool:
+    """Identity/coverage are caller-owned; timestamps must be actual provider creation order."""
     from datetime import datetime
 
     if not run_terminal_failure(failed) or success.get("conclusion") != "success" or not run_terminal_success(success):
         return False
-    if run_id(failed) == run_id(success) or not all(replacement_run_matches_request(request, run) for run in (failed, success)):
+    if run_id(failed) is None or run_id(success) is None or run_id(failed) == run_id(success):
         return False
     try:
         older = datetime.fromisoformat(str(failed.get("createdAt") or "").replace("Z", "+00:00"))
@@ -791,6 +833,57 @@ def successful_replaces_failure(request: dict[str, Any], failed: dict[str, Any],
         return older.utcoffset() is not None and newer.utcoffset() is not None and newer > older
     except (ValueError, TypeError):
         return False
+
+
+def base_success_covers_feature(feature: dict[str, Any], base: dict[str, Any], entry: dict[str, Any],
+                               history: list[dict[str, Any]]) -> bool:
+    """Relate merged PR coverage only after re-reading missing v1 provider order.
+
+    The base observer already proved merge-revision inclusion and passed jobs.
+    Retained feature failures still need their distinct older provider identities;
+    append order/observedAt and a later unrelated main green are not that proof.
+    """
+    if (not feature_superseded_by_base(feature, base)
+        or feature.get("requestId") != deterministic_request_id(feature)
+        or not set(feature.get("requiredChecks") or []) <= set(base.get("requiredChecks") or [])
+        or any(not any(job.get("name") == name and job.get("status") == "completed"
+                       and job.get("conclusion") == "success" for job in entry.get("checks") or [])
+               for name in feature.get("requiredChecks") or [])):
+        return False
+    failures = [item for item in history if feature["requestId"] in (item.get("requestIds") or [])
+                and item.get("repository") == feature["repository"] and item.get("workflow") == feature["workflow"]
+                and item.get("epicId") == feature["epicId"] and item.get("taskId") == feature["taskId"]
+                and item.get("conclusion") in FAILURE_CONCLUSIONS]
+    previous = feature.get("lastObservation") or {}
+    if previous.get("conclusion") in FAILURE_CONCLUSIONS:
+        failures.append(previous)
+    if not failures:
+        return False  # No original contract to correlate; do not invent history.
+    # Initial enrollment can predate job enumeration. Its observed failing jobs
+    # still need actual coverage; an empty requiredChecks list is not a waiver.
+    failed_jobs = {job.get("name") for failed in failures for job in failed.get("checks") or []
+                   if job.get("conclusion") in FAILURE_CONCLUSIONS}
+    if any(not name or not any(job.get("name") == name and job.get("status") == "completed"
+                               and job.get("conclusion") == "success" for job in entry.get("checks") or [])
+           for name in failed_jobs):
+        return False
+    try:
+        successes = [run for run in candidate_runs(base) if run_id(run) == entry.get("runId")
+                     and run_head_sha(run) == entry.get("headSha") and replacement_run_matches_request(base, run)]
+        if len(successes) != 1:
+            return False
+        runs = candidate_runs(feature)
+        for failed in failures:
+            matches = [run for run in runs if run_id(run) == failed.get("runId")
+                       and run_head_sha(run) == failed.get("headSha") == feature["requiredSha"]
+                       and run_branch(run) == failed.get("branch")
+                       and run.get("conclusion") == failed.get("conclusion")
+                       and replacement_run_matches_request(feature, run)]
+            if len(matches) != 1 or not provider_success_is_newer(matches[0], successes[0]):
+                return False
+        return True
+    except (RuntimeError, KeyError, TypeError, ValueError):
+        return False  # Missing/evicted/ambiguous provider order keeps the feature enrolled.
 
 
 def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None, dict[str, Any] | list[dict[str, Any]] | None]:
@@ -1250,6 +1343,9 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
     history = remote_ci.get("runHistory") if isinstance(remote_ci.get("runHistory"), list) else []
     source_active, superseded = remove_superseded_feature_requests(metadata, remote_ci["activeRequests"], history)
     resolved = superseded
+    # Registration sorts base IDs first. Observe originals before replacements
+    # so a refresh cannot append an old feature failure after its proven success.
+    source_active = sorted(source_active, key=lambda item: isinstance(item, dict) and item.get("kind") == "base")
     for request in source_active:
         if not isinstance(request, dict):
             active.append(request)
@@ -1291,10 +1387,7 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
                     for feature in source_active:
                         if (isinstance(feature, dict) and feature_superseded_by_base(feature, request)
                             and pr_record_merged(metadata, feature)
-                            and set(feature.get("requiredChecks") or []) <= set(request.get("requiredChecks") or [])
-                            and all(any(check.get("name") == name and check.get("status") == "completed"
-                                        and check.get("conclusion") == "success" for check in observed_entry.get("checks") or [])
-                                    for name in feature.get("requiredChecks") or [])):
+                            and base_success_covers_feature(feature, request, observed_entry, history)):
                             observed_entry["requestIds"].append(feature["requestId"])
                 history = dedupe_history(history, observed_entry)
         if action == "success-cleared":

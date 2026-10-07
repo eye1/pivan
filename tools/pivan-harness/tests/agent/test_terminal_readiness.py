@@ -148,7 +148,7 @@ def test_activation_refusal_is_byte_exact(operational, fault):
 
 
 @pytest.mark.parametrize("fault", ["stop", "pause", "hitl", "guardrail", "open", "draft", "review", "wrong-provider", "missing-provider", "failed-scheduler"])
-def test_independent_gates_and_provider_binding(operational, fault):
+def test_independent_gates_and_provider_binding(operational, fault, monkeypatch):
     _, task, _, _, _, _ = operational
     raw, pr = with_pr(operational)
     select(operational)
@@ -160,8 +160,39 @@ def test_independent_gates_and_provider_binding(operational, fault):
     elif fault == "review": pr["reviewDecision"] = "REVIEW_REQUIRED"
     elif fault == "wrong-provider": pr["headRefOid"] = "a" * 40
     elif fault == "failed-scheduler": raw["scheduler"]["runState"] = "failed"
+    if fault == "missing-provider":
+        def unavailable(_):
+            raise RuntimeError("fixture provider unavailable")
+        monkeypatch.setattr(policy, "current_pr_metadata", unavailable)
     (task / "kanban.json").write_text(json.dumps(raw))
     assert verify(task, None if fault == "missing-provider" else pr).outcome != "close-eligible"
+
+
+@pytest.mark.parametrize("fault", [None, "wrong-head", "unavailable", "draft-evidence", "unattributed"])
+def test_structured_no_caller_provider_keeps_binding_and_supersession(operational, fault, monkeypatch):
+    _, task, _, _, _, _ = operational
+    raw, pr = with_pr(operational, red=True)
+    failed = raw["remoteCi"]["runHistory"][0]
+    success = deepcopy(failed)
+    success.update(runId=201, branch="main", headSha="b" * 40, conclusion="success")
+    success["checks"][0]["conclusion"] = "success"
+    if fault == "unattributed": success["requestIds"] = []
+    raw["remoteCi"] = {"activeRequests": [], "runHistory": [failed, success]}
+    (task / "kanban.json").write_text(json.dumps(raw))
+    select(operational)
+    if fault == "wrong-head": pr["headRefOid"] = "a" * 40
+    if fault == "draft-evidence":
+        payload = json.loads((task / evidence.FILENAME).read_text())
+        payload["declarations"][0]["result"] = "incomplete"
+        (task / evidence.FILENAME).write_text(json.dumps(payload))
+    def provider(_):
+        if fault == "unavailable": raise RuntimeError("fixture provider unavailable")
+        return policy.parse_pr_item(pr)
+    monkeypatch.setattr(policy, "current_pr_metadata", provider)
+    before = snapshot(task)
+    result = verify(task)
+    assert result.outcome == ("close-eligible" if fault is None else "failed"), result.findings
+    assert snapshot(task) == before
 
 
 @pytest.mark.parametrize("fault", [None, "unregistered", "wrong-run", "hosted-gate", "premerge", "incident", "question", "guardrail", "stop", "other-scheduler"])

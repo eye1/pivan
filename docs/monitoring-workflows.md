@@ -118,6 +118,33 @@ counts independently of scheduler success; exact-history notification admission 
 unchanged. Source delivery does not patch installed tooling or live historical tasks.
 Compatible installation is separately authorized.
 
+## Superseded CI evidence parity (T1225)
+
+Observer and terminal consumers share ordered successful-replacement receipt
+coverage. Raw failed/cancelled receipts remain unchanged; only provider-proven
+coverage removes effective alarms. Before attributing base success to a retained
+merged feature failure, the observer verifies the exact PR/workflow/revision/check
+contract and re-reads bounded provider run lists to establish distinct newer
+creation order. Empty initial check enrollment does not waive observed failing
+jobs. Evicted order, conflicting identities and incomplete jobs leave the feature
+enrolled. Cleared requests do not discard successful attribution.
+
+Terminal verification uses the same replacement facts for stale failed **and**
+pending provider rollups. Without caller PR JSON, terminal-ready legacy tasks
+with recorded CI alarms and matching success history acquire each relevant PR
+DTO once (30-second timeout). Structured tasks acquire only declared required
+PR scopes when local declarations are sufficient, retaining strict current-head
+binding. Routine active-task scans do not query every task; unavailable or
+malformed provider identity reports an actionable refusal, never synthetic
+success or polling. The scoped lock validator calls this same verifier rather
+than maintaining another close policy. Saved `recorded CI` placeholders cannot
+erase current provider identity or outrank proven replacement receipts.
+
+Independent local/smoke/guardrail, hosted/HITL, review/protection and Stop/Pause
+gates remain. Native snapshots and the remote widget project effective counts,
+not lifecycle authority. Matching source delivery does not update installed
+consumers or authorize live historical-task recovery.
+
 ## Remote failure notifications (T1041)
 
 After the existing native remote snapshot is published, `ci_notifications` observes

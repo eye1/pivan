@@ -32,13 +32,17 @@ if args[:2] == ['run', 'list']:
     runs = [dict(databaseId=first, url=f'https://github.com/example-org/repohub-gui/actions/runs/{first}',
                  headSha=sha, headBranch=branch, workflowName='CI', status='completed', conclusion='failure',
                  createdAt='2026-10-06T12:00:00Z')]
-    if green:
+    if green and branch == 'main':
         runs.append(dict(databaseId=first+1, url=f'https://github.com/example-org/repohub-gui/actions/runs/{first+1}',
-                         headSha=sha, headBranch=branch, workflowName='CI', status='completed', conclusion='success',
+                         headSha='correction123', headBranch=branch, workflowName='CI', status='completed', conclusion='success',
                          createdAt='2026-10-06T12:05:00Z'))
     print(json.dumps(runs))
 elif args[:2] == ['run', 'view']:
     print(json.dumps(dict(jobs=[dict(name='CI', status='completed', conclusion='success' if int(args[2]) % 2 else 'failure', url=None)])))
+elif args[:2] == ['pr', 'view']:
+    print(pathlib.Path('pr.json').read_text())
+elif args[:1] == ['api'] and '/compare/' in args[1]:
+    print(json.dumps(dict(status='ahead')))
 else:
     print('Unexpected GitHub operation', file=sys.stderr)
     sys.exit(2)
@@ -73,11 +77,12 @@ def main():
         setup(root)
         process = subprocess.run([sys.executable, str(Path(__file__)), "--cli", "app"],
             input=request, cwd=root, env=environment(root), capture_output=True, text=True, timeout=30)
-    elif mode in {"finalize", "verify"}:
+    elif mode in {"finalize", "verify", "verify-no-provider"}:
         root = Path(args[0])
         task = root / "epics/E9999-fixture/T0999-fixture"
-        command = [sys.executable, str(Path(__file__)), "--cli", "task-finalize" if mode == "finalize" else "kanban-terminal-state",
-                   str(task), "--pr-json", str(root / "pr.json")]
+        command = [sys.executable, str(Path(__file__)), "--cli", "task-finalize" if mode == "finalize" else "kanban-terminal-state", str(task)]
+        if mode != "verify-no-provider":
+            command.extend(["--pr-json", str(root / "pr.json")])
         command.append("--close-authorized" if mode == "finalize" else "--soft-exit")
         process = subprocess.run(command, cwd=root, env=environment(root), capture_output=True, text=True, timeout=30)
     else:
