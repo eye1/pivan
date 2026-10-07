@@ -17,7 +17,7 @@ def setup(root, *, matrix=False):
     matrix = matrix or (root / "provider-matrix").exists()
     task, metadata, pr, _ = fixture(root, failed_scheduler=True)
     if matrix:
-        from test_incremental_remote_ci import CHECKS, RUST, CONDITIONAL, job
+        from incremental_ci_jobs import CHECKS, RUST, CONDITIONAL, job
         from test_rh_kanban_remote_ci import mod
         original = [job(name, "failure" if name in RUST[:3] else "success") for name in CHECKS]
         repair = [job(name) for name in CHECKS if name not in {

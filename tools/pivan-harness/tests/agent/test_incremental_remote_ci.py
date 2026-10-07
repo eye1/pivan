@@ -5,17 +5,9 @@ from unittest.mock import patch
 
 import pytest
 import test_rh_kanban_remote_ci as remote
+from incremental_ci_jobs import CHECKS, CONDITIONAL, FRONTEND, RUST, job
 
 mod = remote.mod
-FRONTEND = ["Lint / Format / TS Build", "Frontend Tests (Vitest 1/2)",
-            "Frontend Tests (Vitest 2/2)", "Dead Code Check (knip)"]
-RUST = ["Rust Build", "Rust Clippy", "Rust Tests", "Rust Format / Backend Guardrails"]
-CONDITIONAL = ["Scaffold ownership", "Harness tooling (Linux)"]
-CHECKS = ["Classify changed paths", "Release-note fragments", *FRONTEND, *RUST, *CONDITIONAL]
-
-
-def job(name, conclusion="success"):
-    return {"name": name, "status": "completed", "conclusion": conclusion, "detailsUrl": None}
 
 
 def fixture(tmp_path):

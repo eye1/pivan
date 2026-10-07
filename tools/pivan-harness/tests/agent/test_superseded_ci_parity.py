@@ -10,11 +10,29 @@ from unittest.mock import patch
 import pytest
 import test_rh_kanban_remote_ci as remote
 import test_rh_kanban_terminal_state as terminal
+from incremental_ci_jobs import CHECKS
 
 FIXTURE = remote.HARNESS_ROOT / "tests/fixtures/async_ci_native.py"
 spec = importlib.util.spec_from_file_location("parity_native_fixture", FIXTURE)
 native = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(native)
+
+
+def test_native_matrix_fixture_needs_no_site_packages(tmp_path):
+    (tmp_path / "provider-matrix").touch()
+    request = {"version": 1, "id": "stdlib-native", "workspace": str(tmp_path),
+               "operation": "remote-ci.observe", "payload": {}}
+    result = subprocess.run([sys.executable, "-S", str(FIXTURE), "app"],
+        input=json.dumps(request), cwd=tmp_path, capture_output=True, text=True, timeout=45)
+    assert result.returncode == 0, result.stdout + result.stderr
+    response = json.loads(result.stdout)
+    assert response["ok"], response
+    assert (response["result"]["active"], response["result"]["failed"]) == (1, 1)
+    task = tmp_path / "epics/E9999-fixture/T0999-fixture"
+    raw = json.loads((task / "kanban.json").read_text())
+    request = raw["remoteCi"]["activeRequests"][0]
+    assert request["requiredChecks"] == sorted(CHECKS)
+    assert sorted(check["name"] for check in request["lastObservation"]["checks"]) == sorted(CHECKS)
 
 
 def story(root):
