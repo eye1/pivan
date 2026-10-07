@@ -1,1 +1,1 @@
-Resume {{taskId}} by opening the linked Pi session for task run {{runId}}.
+Resume {{taskId}} by opening the linked Pi session for task run {{runId}}. Target verification is mechanical, not a packet-quality or engineering certificate; inspect available task truth and record/repair missing optional artifacts without inventing consent. Preserve current Stop/Pause and exclusive native worker identity.

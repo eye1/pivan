@@ -254,7 +254,10 @@ def main(argv: list[str] | None = None) -> int:
         sys.path.insert(0, str(RUNTIME_ROOT / "agent"))
         from task_ids import require_task_id, validate_task_path_argument, validate_workspace_ids
         try:
-            validate_workspace_ids(workspace)
+            # Targeted launch/inspection validates its consumed target, not generated
+            # INDEX or unrelated packets. Other workspace mutations stay strict.
+            if relative not in {"agent/rh-task-ready.py", "agent/rh-task-start.py"}:
+                validate_workspace_ids(workspace)
             for index, value in enumerate(args):
                 validate_task_path_argument(value, workspace)
                 if index and args[index - 1] == "--task-id":

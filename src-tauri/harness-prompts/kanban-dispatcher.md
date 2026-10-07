@@ -27,11 +27,13 @@ Resolve built-in .agents/skills/<name> references below against the advertised n
 
 1. AGENTS.md
 2. {{taskStatePath}}/checklist.md
-3. {{taskStatePath}}/tech-spec.md when applicable; first verify whether the packet declares a spec or an exemption. Never guess existence or omit an explicitly required artifact.
+3. {{taskStatePath}}/tech-spec.md when applicable and present; first inspect whether the packet declares a spec or exemption. Record an absent required spec as an engineering gap to repair, not a mechanical launch veto or invented exemption.
 4. Latest relevant {{taskStatePath}}/trace.md delta
 5. {{taskStatePath}}/kanban.json
 6. .agents/skills/rh-task/SKILL.md
 7. .agents/skills/rh-task/task-state.md
+
+Launch verification binds the canonical target, not editorial completeness or engineering adequacy. Missing/empty optional plan, trace, spec, navigation or stale INDEX/progress may be the explicitly requested repair work; inspect available task truth, record gaps and repair the approved contract. Native target/read-write safety, active creation/worker ownership, Stop/Pause, request provenance and exact successor consent remain independent. Readiness is not Start consent or a validation certificate. Substantive unclear intent and actual task safety/human gates still require clarification.
 
 Checklist + applicable tech-spec are the primary execution packet; open plan.md in that task folder for referenced rationale/constraints. Spec-absent legacy/exempt tasks use checklist/plan/trace. Explicit existing packet prerequisites remain binding. These canonical task files are task truth; Kanban is operational state and must align with reality. For repository docs, follow the active epic repos.md and repository entry router: read compact core plus behavior-triggered sections and verified source/test owners. Use bounded read-tool ranges for named headings; anchors do not automatically limit reads. Expand cross-cutting/uncertain scope conservatively. Preserve baseline skills, safety triggers and explicit existing task reads; investigate code/doc disagreements rather than dropping policy. Read helper refs such as .agents/skills/rh-task/task-lifecycle.md, .agents/skills/rh-gh-git/SKILL.md, or other skills only when that lifecycle, git/PR, close, or specialized subflow is invoked.
 

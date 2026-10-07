@@ -1,6 +1,6 @@
 # Task chains and shared session starts
 
-A declaration describes intent, **not permission**. Linear chains stay inside one workspace (cross-epic links are allowed). They never bypass task readiness, saved HITL gates, canonical completion or exclusive Start ownership.
+A declaration describes intent, **not permission**. Linear chains stay inside one workspace (cross-epic links are allowed). They never bypass concrete target/read-write safety, saved HITL gates, canonical completion or exclusive Start ownership. Mechanical readiness is not packet-quality approval or Start consent.
 
 ## Declare and start a chain
 
@@ -14,7 +14,7 @@ This is a field added to the full schema-v1 record, not a replacement for that r
 
 Manual **Start** previews the whole reachable chain. Choose **Approve this chain and start**, **Start this task only**, or Cancel. Task-only revokes pending continuation from the initial task without killing an already-started successor. Approval binds the displayed links and directory identities; changed snapshots require renewed approval. Blocked downstream tasks may be approved in advance, but only actually eligible tasks can launch.
 
-An opted-in planner uses `pivan-harness task-start <absolute-created-task-path>` after its final creation sweep. This retains the existing publication, artifact digest, cost attribution and autostart opt-in checks, adding a chain snapshot to the request. No second dialog is needed. Planner opt-out is not launch permission. `task-ready` remains a compatible planner-only alias; it is not coding-session authority.
+An opted-in planner uses `pivan-harness task-start <absolute-created-task-path>` after its final creation sweep. This retains the existing immutable publication, directory-binding digest, cost attribution and autostart opt-in checks, adding a chain snapshot to the request. No second dialog is needed. Planner opt-out is not launch permission. `task-ready` remains a compatible planner-only alias; it is not coding-session authority.
 
 Kanban and Cockpit details have no manual successor section, input or authorize/refresh/revoke buttons. Opening or refreshing details does not inspect successor readiness or change declarations, approvals or retained history. Manage declarations through canonical metadata and approve through Start or explicit operator chat. Whole-chain approval belongs to Start even when later links remain blocked on earlier members.
 
@@ -66,7 +66,7 @@ pivan-harness task-start /absolute/workspace/epics/E0005-product/T0124-next-task
 
 A specific native message ID may replace `latest`. The request binds that message, exact target, task directory identity, action and immutable request ID. A helper-supplied Boolean, copied evidence file or foreign channel cannot create native operator-message provenance; reopening or switching a session does not reuse earlier grants. Native code enforces provenance and execution gates; it does **not** independently determine the natural-language meaning. The model must not use an unrelated message to authorize another target. Only the most recent 64 operator-message references remain live; older records remain evidence, not renewed permission. Session switching invalidates the old channel without blocking ordinary chat.
 
-The target starts through the ordinary dispatcher in a separate background session, retaining its saved gates and app-default model/thinking. The caller may continue; navigation stays unchanged. Starting an existing ticket does not require a creator publication receipt and does not implicitly approve new chain links.
+The target starts through the ordinary dispatcher in a separate background session, retaining its saved gates and app-default model/thinking. The caller may continue; navigation stays unchanged. Starting an existing ticket does not require a creator publication receipt and does not implicitly approve new chain links. Explicit targeted repair may proceed with missing/empty optional plan, trace, spec/exemption, navigation or stale/absent generated INDEX. The consumed checklist must be a safe readable regular file; optional Kanban JSON must use supported mutation representation. Active creation, explicit lifecycle exclusions, task locks, native claims and current Stop/Pause remain separate controls. A missing trace is created through exclusive native bookkeeping creation, never by overwriting an unreadable/nonregular or concurrently added file. Ready/start CLI validation is target-scoped; unrelated generated summaries do not authorize or veto it.
 
 ## Running links and revocation
 

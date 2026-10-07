@@ -66,6 +66,21 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     }
   }
 
+  async function readOrCreateTrace(task: TaskSummary) {
+    try {
+      return await readWorkspaceFile(taskFilePath(task, "trace.md"));
+    } catch (readError) {
+      // Missing trace is repairable bookkeeping, not packet admission. Exclusive
+      // native creation refuses unreadable/nonregular/concurrently added files.
+      try {
+        await createWorkspaceFile(task.path, "trace.md", "");
+      } catch {
+        throw readError;
+      }
+      return "";
+    }
+  }
+
   async function resolveCurrentPiExecutionModel(sessionId: string, fallbackReason: string) {
     try {
       const model = await sessions.readCurrentModel(sessionId);
@@ -284,7 +299,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const kanbanPath = taskFilePath(task, "kanban.json");
       const tracePath = taskFilePath(task, "trace.md");
       const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
-      const existingTraceContent = await readWorkspaceFile(tracePath);
+      const existingTraceContent = await readOrCreateTrace(task);
       const timestamp = clock.timestamp();
       const runId = `${clock.runId()}-${task.id}-${clock.uniqueSuffix()}`;
       const attempt = (task.kanban?.scheduler?.attempt ?? 0) + 1;
@@ -559,7 +574,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const kanbanPath = taskFilePath(task, "kanban.json");
       const tracePath = taskFilePath(task, "trace.md");
       const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
-      await readWorkspaceFile(tracePath);
+      await readOrCreateTrace(task);
       const timestamp = clock.timestamp();
       // A stale UI snapshot must not launch against an unsupported newer on-disk record.
       const saved = parseKanbanJsonContent(existingKanbanContent);

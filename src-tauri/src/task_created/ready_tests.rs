@@ -315,12 +315,21 @@ fn per_ticket_claims_revalidate_readiness_and_preserve_all_publications() {
     )
     .unwrap();
     assert!(stored.get("implementationOverrides").is_none());
-    let plan = workspace.join(&first.task_path).join("plan.md");
-    fs::write(
-        &plan,
-        format!("{}\nScope changed.\n", fs::read_to_string(&plan).unwrap()),
-    )
-    .unwrap();
+    let target = workspace.join(&first.task_path);
+    fs::write(target.join("plan.md"), "Changed editorial scope.\n").unwrap();
+    fs::remove_file(target.join("trace.md")).unwrap();
+    fs::remove_file(target.parent().unwrap().join("INDEX.md")).unwrap();
+    assert_eq!(
+        channel
+            .ready_operation(&workspace, "verify", Some(&first.event_id), None, None)
+            .unwrap()["status"],
+        "claimed"
+    );
+    // Retain the publication object but replace the concrete directory. Target
+    // binding, unlike changed/absent prose, still refuses without approval.
+    fs::rename(&target, workspace.join("retained-original-target")).unwrap();
+    fs::create_dir(&target).unwrap();
+    fs::write(target.join("checklist.md"), "## Status: 🟡 Not started\n").unwrap();
     assert_eq!(
         channel
             .ready_operation(&workspace, "verify", Some(&first.event_id), None, None)
