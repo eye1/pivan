@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   responseMeasurementLabels,
   validResponseMeasurement,
-  validCallStatistics,
   type PiResponseMeasurement,
 } from "../shared/piResponseMeasurement";
 import {
@@ -67,7 +66,7 @@ describe("session statistics scalar projection", () => {
   });
   it("rejects malformed/inconsistent scalars, preserves legacy live facts and isolates session identity", () => {
     const good = callStatisticsFixture();
-    expect(validCallStatistics(good)).toBe(true);
+    expect(validResponseMeasurement(measurementFixture({ callStatistics: good }))).toBe(true);
     for (const summary of [
       { ...good.summary, calls: 9 },
       { ...good.summary, firstMsSum: NaN },
@@ -75,7 +74,9 @@ describe("session statistics scalar projection", () => {
       { ...good.summary, pending: 2 },
       { ...good.summary, rateMeasuredCount: 3 },
     ]) {
-      expect(validCallStatistics({ ...good, summary })).toBe(false);
+      expect(
+        validResponseMeasurement(measurementFixture({ callStatistics: { ...good, summary } })),
+      ).toBe(false);
     }
     expect(validResponseMeasurement(measurementFixture())).toBe(true);
     const store = createTestStore();

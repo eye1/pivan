@@ -1,5 +1,5 @@
 /** Native monotonic receipt offsets, never provider compute time or transcript timestamps. */
-export interface PiCallSummary {
+interface PiCallSummary {
   calls: number;
   retries: number;
   completed: number;
@@ -48,7 +48,7 @@ const nonnegative = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
 const optionalNumber = (value: unknown) => value === null || nonnegative(value);
 
-export function validCallStatistics(value: PiCallStatistics): boolean {
+function validCallStatistics(value: PiCallStatistics): boolean {
   const s = value?.summary;
   if (
     !s ||
