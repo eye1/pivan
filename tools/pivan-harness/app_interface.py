@@ -25,6 +25,7 @@ OPERATIONS = {
     "workspace.check-and-repair": ["generated-summaries"],
     "remote-ci.observe": ["local-ci-evidence"],
     "remote-ci.execute-delegation": ["checked-pr-merge", "local-ci-evidence"],
+    "remote-ci.merge-control": ["merge-delegation-control"],
     "summaries.regenerate": ["generated-summaries"],
     "processes.cleanup-safe": ["safe-stale-process-termination"],
     "retention.inspect": [],
@@ -43,7 +44,8 @@ PAYLOAD_KEYS = {
     "task.ready-verify": {"taskPath"},
     "task.ready-inspect": {"taskPath"},
     "summaries.regenerate": {"epic", "task"},
-    "remote-ci.execute-delegation": {"taskPath", "requestId", "expectedHead"},
+    "remote-ci.execute-delegation": {"taskPath", "requestId", "expectedHead", "expectedGeneration"},
+    "remote-ci.merge-control": {"taskPath", "requestId", "action", "expectedHead", "baseBranch", "generation", "origin", "messageId"},
 }
 
 
@@ -119,7 +121,7 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
         epic = workspace / "epics" / payload["epic"]
         if not epic.is_dir() or epic.resolve().parent != workspace / "epics":
             raise ContractError("invalid-request", "Epic is outside the selected workspace or missing")
-    if operation in ("remote-ci.execute-delegation", "task.ready-verify", "task.ready-inspect"):
+    if operation in ("remote-ci.execute-delegation", "remote-ci.merge-control", "task.ready-verify", "task.ready-inspect"):
         task = Path(payload["taskPath"])
         if not task.is_absolute() or task.resolve().parent.parent != workspace / "epics":
             raise ContractError("invalid-request", "Task must belong to the selected workspace")
@@ -179,7 +181,12 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
         if operation == "remote-ci.observe":
             return remote.observe_workspace_result(workspace, allow_merge=False)
         path = Path(payload["taskPath"]).resolve() / "kanban.json"
-        return remote.observe_kanban(path, request_id=payload["requestId"], expected_head=payload["expectedHead"])
+        if operation == "remote-ci.merge-control":
+            return remote.merge_control(path, payload["requestId"], payload["action"], payload["expectedHead"],
+                                        payload["baseBranch"], int(payload["generation"]), payload["origin"],
+                                        None if payload["messageId"] == "none" else payload["messageId"])
+        return remote.observe_kanban(path, allow_merge=True, request_id=payload["requestId"],
+                                    expected_head=payload["expectedHead"], expected_generation=int(payload["expectedGeneration"]))
     if operation == "summaries.regenerate":
         domain = load_domain("agent/rh-sync-progress.py")
         out, err = io.StringIO(), io.StringIO()

@@ -19,11 +19,11 @@ with p.open('a') as f: f.write(json.dumps(r['operation']) + '\n')
 item = dict(path='fixture-task', active=0, resolved=1, failed=0, unavailable=0, mergePending=0, changed=False)
 if r['operation'] == 'remote-ci.observe':
     item['changed'] = True
-    result = dict(active=0, resolved=1, failed=0, unavailable=0, mergePending=0, changed=1, tasks=1, workspace=r['workspace'], items=[item], delegations=[dict(taskPath='fixture-task', requestId='exact', expectedHead='abc')])
+    result = dict(active=0, resolved=1, failed=0, unavailable=0, mergePending=0, changed=1, tasks=1, workspace=r['workspace'], items=[item], delegations=[dict(taskPath='fixture-task', requestId='exact', expectedHead='abc', expectedGeneration='7')])
     effects = ['local-ci-evidence']
 else:
     assert r['operation'] == 'remote-ci.execute-delegation'
-    assert r['payload'] == dict(taskPath='fixture-task', requestId='exact', expectedHead='abc')
+    assert r['payload'] == dict(taskPath='fixture-task', requestId='exact', expectedHead='abc', expectedGeneration='7')
     result = item
     effects = ['checked-pr-merge', 'local-ci-evidence']
 print(json.dumps(dict(version=1,id=r['id'],operation=r['operation'],ok=True,result=result,effects=effects,error=None)))

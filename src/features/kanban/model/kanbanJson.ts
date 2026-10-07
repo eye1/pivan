@@ -6,6 +6,7 @@ import type {
   KanbanGuardrailStatus,
   KanbanLane,
   KanbanMetadata,
+  KanbanMergeDelegation,
   KanbanPullRequest,
   KanbanRepository,
   KanbanSchedulerRunState,
@@ -342,6 +343,66 @@ function remoteCiObservation(value: unknown, path: string): KanbanRemoteCiObserv
   };
 }
 
+function mergeDelegation(value: unknown, path: string): KanbanMergeDelegation {
+  const item = record(value, path);
+  exactKeys(
+    item,
+    ["version", "generation", "headSha", "baseBranch", "state", "executionStartedAt", "history"],
+    path,
+  );
+  if (
+    item.version !== 1 ||
+    !Number.isInteger(item.generation) ||
+    Number(item.generation) < 1 ||
+    !["granted", "revoked", "executing", "merged"].includes(String(item.state)) ||
+    !Array.isArray(item.history) ||
+    item.history.length < 1 ||
+    item.history.length > 128
+  ) {
+    throw new Error(`${path}: unsupported merge control.`);
+  }
+  const history: KanbanMergeDelegation["history"] = item.history.map((raw, index) => {
+    const event = record(raw, `${path}.history[${index}]`);
+    exactKeys(event, ["generation", "action", "origin", "messageId", "at"], path);
+    if (
+      event.generation !== index + 1 ||
+      (event.action !== "grant" && event.action !== "revoke") ||
+      (event.origin !== "ui" && event.origin !== "chat") ||
+      (event.origin === "ui"
+        ? event.messageId !== null
+        : !/^[a-f0-9]{64}$/.test(String(event.messageId)))
+    ) {
+      throw new Error(`${path}: invalid operator control history.`);
+    }
+    return {
+      generation: index + 1,
+      action: event.action,
+      origin: event.origin,
+      messageId: nullableString(event.messageId, path),
+      at: timestamp(typedString(event.at, path), path) ?? "",
+    };
+  });
+  const executionStartedAt = timestamp(item.executionStartedAt, path);
+  if (
+    item.generation !== history.length ||
+    (item.state === "granted" &&
+      (history[history.length - 1]?.action !== "grant" || executionStartedAt !== null)) ||
+    (item.state === "revoked" && history[history.length - 1]?.action !== "revoke") ||
+    (item.state === "executing" && !executionStartedAt)
+  ) {
+    throw new Error(`${path}: inconsistent merge control generation/state.`);
+  }
+  return {
+    version: 1,
+    generation: Number(item.generation),
+    headSha: typedString(item.headSha, path),
+    baseBranch: typedString(item.baseBranch, path),
+    state: item.state as KanbanMergeDelegation["state"],
+    executionStartedAt,
+    history,
+  };
+}
+
 function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi {
   const item = record(value, path);
   exactKeys(item, REMOTE_CI_KEYS, path);
@@ -350,7 +411,11 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
   if (!Array.isArray(item.runHistory)) throw new Error(`${path}.runHistory must be an array.`);
   const activeRequests = item.activeRequests.map((entry, index) => {
     const request = record(entry, `${path}.activeRequests[${index}]`);
-    exactKeys(request, REMOTE_CI_REQUEST_KEYS, `${path}.activeRequests[${index}]`);
+    exactKeys(
+      request,
+      [...REMOTE_CI_REQUEST_KEYS, ...("mergeDelegation" in request ? ["mergeDelegation"] : [])],
+      `${path}.activeRequests[${index}]`,
+    );
     if (!Array.isArray(request.requiredChecks))
       throw new Error(`${path}.activeRequests[${index}].requiredChecks must be an array.`);
     const pullRequest =
@@ -368,6 +433,14 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
     if (!["pending", "merge-pending", "failed", "unavailable"].includes(String(request.state)))
       throw new Error(`${path}.activeRequests[${index}].state is invalid.`);
     return {
+      ...("mergeDelegation" in request
+        ? {
+            mergeDelegation: mergeDelegation(
+              request.mergeDelegation,
+              `${path}.activeRequests[${index}].mergeDelegation`,
+            ),
+          }
+        : {}),
       requestId: typedString(request.requestId, `${path}.activeRequests[${index}].requestId`),
       epicId: typedString(request.epicId, `${path}.activeRequests[${index}].epicId`),
       epicPath: typedString(request.epicPath, `${path}.activeRequests[${index}].epicPath`),
@@ -412,12 +485,31 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
   });
   const runHistory = item.runHistory.map((entry, index) => {
     const history = record(entry, `${path}.runHistory[${index}]`);
-    exactKeys(history, REMOTE_CI_HISTORY_KEYS, `${path}.runHistory[${index}]`);
+    exactKeys(
+      history,
+      [
+        ...REMOTE_CI_HISTORY_KEYS,
+        ...("mergeDelegation" in history ? ["mergeDelegation"] : []),
+        ...("mergeError" in history ? ["mergeError"] : []),
+      ],
+      `${path}.runHistory[${index}]`,
+    );
     if (!Array.isArray(history.requestIds))
       throw new Error(`${path}.runHistory[${index}].requestIds must be an array.`);
     if (!Array.isArray(history.checks))
       throw new Error(`${path}.runHistory[${index}].checks must be an array.`);
     return {
+      ...("mergeDelegation" in history
+        ? {
+            mergeDelegation: mergeDelegation(
+              history.mergeDelegation,
+              `${path}.runHistory[${index}].mergeDelegation`,
+            ),
+          }
+        : {}),
+      ...("mergeError" in history
+        ? { mergeError: typedString(history.mergeError, `${path}.runHistory[${index}].mergeError`) }
+        : {}),
       runId: nullableNumber(history.runId, `${path}.runHistory[${index}].runId`),
       attempt: nullableNumber(history.attempt, `${path}.runHistory[${index}].attempt`),
       runUrl: nullableString(history.runUrl, `${path}.runHistory[${index}].runUrl`),

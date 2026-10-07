@@ -17,6 +17,7 @@ pub(crate) enum Operation<'a> {
     CheckAndRepair,
     ObserveRemoteCi,
     ExecuteDelegation(&'a Value),
+    MergeControl(&'a Value),
     Regenerate {
         epic: &'a str,
         task: &'a str,
@@ -45,6 +46,7 @@ impl Operation<'_> {
             Self::ExecuteDelegation(identity) => {
                 ("remote-ci.execute-delegation", (*identity).clone(), 180)
             }
+            Self::MergeControl(control) => ("remote-ci.merge-control", (*control).clone(), 60),
             Self::Regenerate { epic, task } => (
                 "summaries.regenerate",
                 json!({"epic": epic, "task": task}),
@@ -164,6 +166,7 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         "workspace.check-and-repair" | "summaries.regenerate" => &["generated-summaries"],
         "remote-ci.observe" => &["local-ci-evidence"],
         "remote-ci.execute-delegation" => &["checked-pr-merge", "local-ci-evidence"],
+        "remote-ci.merge-control" => &["merge-delegation-control"],
         "processes.cleanup-safe" => &["safe-stale-process-termination"],
         _ => return Err("Unknown native app operation".to_string()),
     };
@@ -259,8 +262,15 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                     .and_then(Value::as_array)
                     .is_some_and(|items| {
                         items.iter().all(|identity| {
-                            identity.as_object().is_some_and(|object| object.len() == 3)
-                                && ["taskPath", "requestId", "expectedHead"].iter().all(|key| {
+                            identity.as_object().is_some_and(|object| object.len() == 4)
+                                && [
+                                    "taskPath",
+                                    "requestId",
+                                    "expectedHead",
+                                    "expectedGeneration",
+                                ]
+                                .iter()
+                                .all(|key| {
                                     identity
                                         .get(key)
                                         .and_then(Value::as_str)
@@ -270,6 +280,13 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                     })
         }
         "remote-ci.execute-delegation" => item(value),
+        "remote-ci.merge-control" => {
+            ["taskPath", "requestId", "headSha", "state", "message"]
+                .iter()
+                .all(|key| value.get(key).and_then(Value::as_str).is_some())
+                && value.get("generation").and_then(Value::as_u64).is_some()
+                && value.get("inFlight").and_then(Value::as_bool).is_some()
+        }
         "retention.inspect" | "retention.sweep" => {
             value.get("schemaVersion").and_then(Value::as_u64) == Some(1)
                 && value.get("workspace").and_then(Value::as_str).is_some()

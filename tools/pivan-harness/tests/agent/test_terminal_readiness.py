@@ -83,7 +83,9 @@ def test_narrative_invariance_across_consumers(operational, narrative):
     before = snapshot(task)
     assert verify(task, pr).outcome == "close-eligible"
     assert readiness.assess(task).sufficient
-    remote.validate_delegation_evidence(task / "kanban.json", raw, {"requiredChecks": []}, {**pr, "state": "OPEN", "mergeCommit": None})
+    # Readiness/narrative cannot create the exact operator control.
+    with pytest.raises(RuntimeError, match="explicit grant missing"):
+        remote.validate_delegation_authority(raw, {"requiredSha": pr["headRefOid"]})
     # Finalization's public behavior is exercised below; optional assessment has
     # no finalizer admission edge or authority-bearing certificate.
     assert not hasattr(finalizer, "run_terminal_verifier")
@@ -101,7 +103,8 @@ def test_explicit_adverse_facts_remain_unresolved_without_lifecycle_veto(operati
     record(operational, expected=evidence.digest(before))
     assert not readiness.assess(task).sufficient
     assert verify(task, pr).outcome == "close-eligible"
-    remote.validate_delegation_evidence(task / "kanban.json", raw, {"requiredChecks": []}, pr)
+    with pytest.raises(RuntimeError, match="explicit grant missing"):
+        remote.validate_delegation_authority(raw, {"requiredSha": pr["headRefOid"]})
     assert not readiness.assess(task).sufficient  # Still adverse, not rewritten green.
 
 

@@ -195,6 +195,7 @@ pub fn run() {
             transport::pi_rpc_task_ready,
             transport::kanban_start_claim,
             transport::task_successor_operation,
+            transport::remote_ci_merge_control,
             task_start_ops::task_start_pending,
             task_start_ops::task_start_operation,
             task_start_ops::task_chain_snapshot,

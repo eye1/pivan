@@ -77,45 +77,23 @@ class RemoteCiRegistrationTests(unittest.TestCase):
 
     def test_delegated_merge_does_not_parse_lifecycle_evidence(self):
         fixtures = json.loads((HARNESS_ROOT / "tests/fixtures/t1197-recorded-evidence.json").read_text())
+        grant = {"requiredSha": "abc123", "mergeDelegation": {"state": "granted", "headSha": "abc123", "generation": 1, "executionStartedAt": None}}
         with tempfile.TemporaryDirectory() as tmp:
             task = self.make_task(Path(tmp))
-            metadata = canonical()
-            evidence = "Release notes: fragment added.\n" + "\n".join(fixtures.values())
-            metadata["handoffEvidence"] = evidence
-            path = task / "kanban.json"
+            (task / "terminal-readiness.json").write_text("malformed optional selector")
             before = {p.name: p.read_bytes() for p in task.iterdir()}
-            mod.validate_delegation_evidence(path, metadata, {}, {})
-            for suffix in ["\nFinal smoke failed.", "\nLocal validation failed.", "\nRuntime error.", "\nAdmin bypass used."]:
-                with self.subTest(suffix=suffix):
-                    mod.validate_delegation_evidence(path, {**metadata, "handoffEvidence": evidence + suffix}, {}, {})
-            for absent in [fixtures["t0186"], "Release notes: fragment added."]:
-                with self.subTest(absent=absent):
-                    mod.validate_delegation_evidence(path, {**metadata, "handoffEvidence": evidence.replace(absent, "")}, {}, {})
+            for evidence in [*fixtures.values(), "Final smoke failed.", "Local validation failed.", "Runtime error.", "Admin bypass used.", ""]:
+                with self.subTest(evidence=evidence):
+                    mod.validate_delegation_authority({**canonical(), "handoffEvidence": evidence}, grant, 1)
             self.assertEqual(before, {p.name: p.read_bytes() for p in task.iterdir()})
 
-    def test_delegated_action_keeps_own_authority_without_report_admission(self):
-        plan = (HARNESS_ROOT / "tests/fixtures/t1186-smoke-override-plan.md").read_text()
-        with tempfile.TemporaryDirectory() as tmp:
-            task = self.make_task(Path(tmp))
-            (task / "checklist.md").write_text("# Task T0679 — Fixture\n\n## Status: 🟡 In progress\n")
-            metadata = canonical()
-            metadata["handoffEvidence"] = "Local validation passed; Release notes: fragment added.\nSmoke: skipped — explicit operator override in plan.md"
-            path = task / "kanban.json"
-            mod.validate_delegation_evidence(path, metadata, {}, {})
-            (task / "plan.md").write_text(plan)
-            mod.validate_delegation_evidence(path, metadata, {}, {})
-            for suffix in ["\nFinal smoke failed.", "\nLocal validation failed.", "\nAdmin bypass performed."]:
-                with self.subTest(suffix=suffix):
-                    mod.validate_delegation_evidence(path, {**metadata, "handoffEvidence": metadata["handoffEvidence"] + suffix}, {}, {})
-            for policy in [{"stopConditions": ["hosted-ci"]}]:
-                with self.subTest(policy=policy), self.assertRaises(RuntimeError):
-                    mod.validate_delegation_evidence(path, {**metadata, **policy}, {}, {})
-            for gate in [{"hitlGates": {"reviewPr": True}}, {"hitlGates": {"qaManualSmoke": True}}, {"scheduler": {"stopRequested": True}}, {"scheduler": {"pauseRequested": True}}]:
-                with self.subTest(gate=gate), self.assertRaises(RuntimeError):
-                    mod.validate_delegation_authority({**metadata, **gate})
-            (task / "plan.md").write_text(plan.replace("this ticket", "T1186"))
-            (task / "terminal-readiness.json").write_text("malformed optional selector")
-            mod.validate_delegation_evidence(path, metadata, {}, {})
+    def test_delegated_action_keeps_stop_pause_without_report_admission(self):
+        grant = {"requiredSha": "abc123", "mergeDelegation": {"state": "granted", "headSha": "abc123", "generation": 1, "executionStartedAt": None}}
+        for gate in [{"stopRequested": True}, {"pauseRequested": True}]:
+            with self.subTest(gate=gate), self.assertRaises(RuntimeError):
+                mod.validate_delegation_authority({"scheduler": gate}, grant, 1)
+        with self.assertRaisesRegex(RuntimeError, "explicit grant"):
+            mod.validate_delegation_authority(canonical(), {"requiredSha": "abc123"})
 
     def register_args(self, task: Path):
         return [
@@ -716,7 +694,9 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             with EnvGuard("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"), EnvGuard(
                 "GH_MERGED_MARKER", str(root / "merged.marker")
             ):
-                result = mod.observe_kanban(task / "kanban.json")
+                mod.merge_control(task / "kanban.json", request["requestId"], "grant", request["requiredSha"], "main", 0, "ui")
+                result = mod.observe_kanban(task / "kanban.json", allow_merge=True, request_id=request["requestId"],
+                                           expected_head=request["requiredSha"], expected_generation=1)
             self.assertTrue(result["changed"])
             self.assertEqual(result["resolved"], 1)
             updated = json.loads((task / "kanban.json").read_text())

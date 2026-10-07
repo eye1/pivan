@@ -165,7 +165,13 @@ def validate(
         seen_request_ids: set[str] = set()
         for index, request in enumerate(item["activeRequests"]):
             path = f"remoteCi.activeRequests[{index}]"
-            req = exact_object(request, {"requestId", "epicId", "epicPath", "taskId", "taskPath", "repository", "kind", "workflow", "requiredChecks", "targetBranch", "targetRef", "requiredSha", "pullRequest", "registeredAt", "state", "lastObservation"}, path)
+            req = exact_object(request, {"requestId", "epicId", "epicPath", "taskId", "taskPath", "repository", "kind", "workflow", "requiredChecks", "targetBranch", "targetRef", "requiredSha", "pullRequest", "registeredAt", "state", "lastObservation"} | ({"mergeDelegation"} if isinstance(request, dict) and "mergeDelegation" in request else set()), path)
+            if "mergeDelegation" in req:
+                from merge_delegation import validate as validate_merge_delegation
+                try:
+                    validate_merge_delegation(req["mergeDelegation"])
+                except ValueError as exc:
+                    raise ValidationError(f"{path}: {exc}") from exc
             for key in ("requestId", "epicId", "epicPath", "taskId", "taskPath", "targetRef", "requiredSha"):
                 non_empty_string(req[key], f"{path}.{key}")
             if req["requestId"] in seen_request_ids:
@@ -192,7 +198,17 @@ def validate(
         for index, history in enumerate(item["runHistory"]):
             path = f"remoteCi.runHistory[{index}]"
             keys = {"runId", "attempt", "runUrl", "repository", "workflow", "branch", "headSha", "status", "conclusion", "observedAt", "requestIds", "epicId", "taskId", "checks"}
-            run = exact_object(history, keys | ({"coverage"} if isinstance(history, dict) and "coverage" in history else set()), path)
+            run = exact_object(history, keys | ({"coverage"} if isinstance(history, dict) and "coverage" in history else set())
+                               | ({"mergeDelegation"} if isinstance(history, dict) and "mergeDelegation" in history else set())
+                               | ({"mergeError"} if isinstance(history, dict) and "mergeError" in history else set()), path)
+            if "mergeError" in run:
+                non_empty_string(run["mergeError"], f"{path}.mergeError")
+            if "mergeDelegation" in run:
+                from merge_delegation import validate as validate_merge_delegation
+                try:
+                    validate_merge_delegation(run["mergeDelegation"])
+                except ValueError as exc:
+                    raise ValidationError(f"{path}: {exc}") from exc
             if "coverage" in run:
                 coverage_keys = {"version", "requiredSha", "createdAt", "requiredChecks"}
                 value = run["coverage"]

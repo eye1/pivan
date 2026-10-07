@@ -50,7 +50,10 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
     task.mkdir(parents=True)
     payload = {"epic": epic.name, "task": "T0001"} if operation == "summaries.regenerate" else {}
     if operation == "remote-ci.execute-delegation":
-        payload = {"taskPath": str(task), "requestId": "r", "expectedHead": "a"}
+        payload = {"taskPath": str(task), "requestId": "r", "expectedHead": "a", "expectedGeneration": "1"}
+    if operation == "remote-ci.merge-control":
+        payload = {"taskPath": str(task), "requestId": "r", "action": "grant", "expectedHead": "a",
+                   "baseBranch": "main", "generation": "0", "origin": "ui", "messageId": "none"}
     if operation in ("task.ready-verify", "task.ready-inspect"):
         payload = {"taskPath": str(task)}
     if operation == "retention.sweep":
@@ -201,7 +204,16 @@ def remote_fixture(tmp_path):
     metadata["handoffEvidence"] = "Local validation passed; final smoke passed; Release notes: fragment added."
     path.write_text(json.dumps(metadata))
     pr = dict(number=1, url=req["pullRequest"]["url"], state="OPEN", headRefName="feature", headRefOid="abc123", baseRefName="main", statusCheckRollup=[])
+    with patch.object(remote, "pr_view_for_request", return_value=pr):
+        remote.merge_control(path, req["requestId"], "grant", "abc123", "main", 0, "ui")
+    metadata = json.loads(path.read_text())
+    req = metadata["remoteCi"]["activeRequests"][0]
     return remote, path, req, metadata, pr
+
+
+def process_unit(remote, path, metadata, req):
+    # Unit seam only; test_exact_merge_delegation exercises the real durable boundary.
+    return remote.process_merge_pending_request(path, metadata, req, [], begin_execution=lambda _: None)
 
 
 def test_observation_never_merges_and_retains_delegation(tmp_path):
@@ -211,16 +223,14 @@ def test_observation_never_merges_and_retains_delegation(tmp_path):
     assert action == "retained" and updated == req
 
 
-@pytest.mark.parametrize("change", ["head", "draft", "closed", "review", "gate", "autonomy", "forbidden", "task", "request", "pr", "concurrent"])
+@pytest.mark.parametrize("change", ["head", "draft", "closed", "review", "revoked", "task", "request", "pr", "concurrent"])
 def test_stale_or_revoked_delegation_cannot_merge(tmp_path, change):
     remote, path, req, metadata, pr = remote_fixture(tmp_path)
     if change == "head": pr["headRefOid"] = "new"
     if change == "draft": pr["isDraft"] = True
     if change == "closed": pr["state"] = "CLOSED"
     if change == "review": pr["reviewDecision"] = "REVIEW_REQUIRED"
-    if change == "gate": metadata["hitlGates"]["reviewPr"] = True
-    if change == "autonomy": metadata["autonomyLevel"] = "A1"
-    if change == "forbidden": metadata["forbiddenActions"] = ["merge"]
+    if change == "revoked": req["mergeDelegation"]["state"] = "revoked"
     if change == "task": req["taskId"] = "T0002"
     if change == "request": req["requestId"] = "wrong"
     if change == "pr": pr["number"] = 2
@@ -234,7 +244,7 @@ def test_checked_merge_is_head_bound_and_restart_reconciles(tmp_path):
     remote, path, req, metadata, pr = remote_fixture(tmp_path)
     merged = {**pr, "state": "MERGED", "mergedAt": "2026-09-20T11:00:00Z", "mergeCommit": {"oid": "merge-sha"}}
     with patch.object(remote, "pr_view_for_request", side_effect=[pr, merged]), patch.object(remote, "gh_command", return_value=subprocess.CompletedProcess([], 0, "", "")) as merge:
-        action, base, _ = remote.process_merge_pending_request(path, metadata, req, [])
+        action, base, _ = process_unit(remote, path, metadata, req)
     assert action == "merged" and base["requiredSha"] == "merge-sha"
     assert merge.call_args.args[0][-2:] == ["--match-head-commit", "abc123"]
     with patch.object(remote, "pr_view_for_request", return_value=merged), patch.object(remote, "gh_command", side_effect=AssertionError("already merged")):
@@ -247,7 +257,7 @@ def test_delegation_uses_its_own_authority_not_completion_evidence(tmp_path):
     path.write_text(json.dumps(metadata))
     merged = {**pr, "state": "MERGED", "mergedAt": "2026-09-20T11:00:00Z", "mergeCommit": {"oid": "merge-sha"}}
     with patch.object(remote, "pr_view_for_request", side_effect=[pr, merged]), patch.object(remote, "gh_command", return_value=subprocess.CompletedProcess([], 0, "", "")) as merge:
-        action, base, _ = remote.process_merge_pending_request(path, metadata, req, [])
+        action, base, _ = process_unit(remote, path, metadata, req)
     assert action == "merged" and base["requiredSha"] == "merge-sha"
     assert merge.call_args.args[0][-2:] == ["--match-head-commit", "abc123"]
     assert metadata["handoffEvidence"] == "Local validation failed; not a passing certificate."
@@ -268,7 +278,7 @@ def test_uncertain_merge_confirmation_retains_reconcilable_delegation(tmp_path, 
     if confirmation == "wrong-pr":
         after.update(number=999, state="MERGED", mergeCommit={"oid": "wrong-merge"})
     with patch.object(remote, "pr_view_for_request", side_effect=[pr, after]), patch.object(remote, "gh_command", return_value=subprocess.CompletedProcess([], 0, "", "")):
-        action, updated, _ = remote.process_merge_pending_request(path, metadata, req, [])
+        action, updated, _ = process_unit(remote, path, metadata, req)
     assert action == "retained" and updated["state"] == "merge-pending"
     assert updated["lastObservation"]["status"] == "merge-unconfirmed"
 
@@ -286,7 +296,7 @@ def test_observation_noop_malformed_neighbor_and_post_merge_write_recovery(tmp_p
     assert first["tasks"] == second["tasks"] == 2
     assert second["unavailable"] == 1 and second["mergePending"] == 1
     assert not second["changed"] and path.read_bytes() == before
-    assert second["delegations"] == [{"taskPath": str(path.parent), "requestId": req["requestId"], "expectedHead": "abc123"}]
+    assert second["delegations"] == [{"taskPath": str(path.parent), "requestId": req["requestId"], "expectedHead": "abc123", "expectedGeneration": "1"}]
     merged = {**pr, "state": "MERGED", "mergedAt": "2026-09-20T11:00:00Z", "mergeCommit": {"oid": "merge-sha"}}
     with patch.object(remote, "pr_view_for_request", side_effect=[pr, merged]), patch.object(remote, "gh_command", return_value=subprocess.CompletedProcess([], 0, "", "")), patch.object(remote, "atomic_write_if_changed", side_effect=SystemExit("concurrent write")):
         with pytest.raises(SystemExit):
@@ -299,21 +309,23 @@ def test_observation_noop_malformed_neighbor_and_post_merge_write_recovery(tmp_p
 
 
 @pytest.mark.parametrize("status", ["failed", "needs-operator", "running", "not-started", None])
-def test_unresolved_guardrail_blocks_delegated_merge(tmp_path, status):
-    remote, _, _, metadata, _ = remote_fixture(tmp_path)
+def test_guardrail_observation_does_not_adjudicate_explicit_merge_grant(tmp_path, status):
+    remote, _, req, metadata, _ = remote_fixture(tmp_path)
     metadata["guardrails"] = [{"status": status, "checked": False}]
-    with pytest.raises(RuntimeError, match="guardrail"):
-        remote.validate_delegation_authority(metadata)
+    before = json.dumps(metadata, sort_keys=True)
+    remote.validate_delegation_authority(metadata, req, 1)
+    assert json.dumps(metadata, sort_keys=True) == before
 
 
-def test_retained_generic_policy_and_a3_alias_do_not_add_approval_gate(tmp_path):
-    remote, _, _, metadata, _ = remote_fixture(tmp_path)
-    metadata["autonomyLevel"] = "A3 PR-prep"
-    metadata["forbiddenActions"] = ["merge/deploy/release actions"]
-    remote.validate_delegation_authority(metadata)
-    metadata["forbiddenActions"] = ["Do not merge this task PR"]
-    with pytest.raises(RuntimeError, match="prohibits merge"):
-        remote.validate_delegation_authority(metadata)
+def test_prose_and_a3_alias_neither_grant_nor_revoke(tmp_path):
+    remote, _, req, metadata, _ = remote_fixture(tmp_path)
+    for text in ["merge/deploy/release actions", "Do not merge this task PR"]:
+        metadata["autonomyLevel"] = "A3 PR-prep"
+        metadata["forbiddenActions"] = [text]
+        remote.validate_delegation_authority(metadata, req, 1)
+    del req["mergeDelegation"]
+    with pytest.raises(RuntimeError, match="explicit grant"):
+        remote.validate_delegation_authority(metadata, req, 1)
 
 
 @pytest.mark.parametrize("status,conclusion,expected", [("IN_PROGRESS", None, "merge-pending"), ("COMPLETED", "FAILURE", "failed")])
@@ -328,7 +340,7 @@ def test_pending_and_failed_checks_never_bypass_github(tmp_path, status, conclus
 def test_checked_merge_refusals_preserve_owner_and_do_not_bypass(tmp_path, message, expected):
     remote, path, req, metadata, pr = remote_fixture(tmp_path)
     with patch.object(remote, "pr_view_for_request", return_value=pr), patch.object(remote, "gh_command", return_value=subprocess.CompletedProcess([], 1, "", message)) as merge:
-        action, updated, _ = remote.process_merge_pending_request(path, metadata, req, [])
+        action, updated, _ = process_unit(remote, path, metadata, req)
     assert action == "retained" and updated["state"] == expected
     assert updated["lastObservation"]["status"] == "merge-refused"
     assert merge.call_count == 1

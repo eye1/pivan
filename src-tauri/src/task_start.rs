@@ -6,6 +6,7 @@ use pivan_domain::task_authority::{
 };
 use serde::{Deserialize, Serialize};
 mod evidence;
+mod merge_control;
 mod retention;
 use evidence::NativeStart;
 pub(crate) use retention::Lease as ChannelLease;
@@ -275,6 +276,7 @@ impl Channel {
             .map_err(|e| e.to_string());
         }
         if operation == "pending" {
+            self.reconcile_merge_controls(workspace)?;
             let mut requests = Vec::new();
             let entries = fs::read_dir(&self.directory)
                 .map_err(|_| "Task-start channel unavailable")?
