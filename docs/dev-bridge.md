@@ -16,8 +16,26 @@ The bridge is local and opt-in:
 - Dev builds enable the full bridge by default; disable with `PIVAN_DEV_BRIDGE=0`.
 - Production builds expose a narrow capture-only endpoint by default so the app can write in-app self-snapshot screenshots without macOS Screen Recording.
 - Full production UI-driving commands require the explicit smoke/test opt-in `PIVAN_SMOKE_BRIDGE=1`; production/release builds ignore the generic `PIVAN_DEV_BRIDGE` flag for full control.
-- Production capture-only mode accepts `capture-self`, `memory-diagnostic-export`, plus the narrow `ui-profiler-enable`, `ui-profiler-summary`, `ui-profiler-reset`, and `ui-profiler-disable` diagnostics. These commands do not drive UI intent; screenshots render current DOM state, the memory export only reads bounded diagnostics, and profiler commands only toggle/fetch the bounded in-memory UI-blocking profiler.
+- Production capture-only mode accepts `capture-self`, `memory-diagnostic-export`, native `web-inspector-status` / `web-inspector-revoke` (see below), plus the narrow `ui-profiler-enable`, `ui-profiler-summary`, `ui-profiler-reset`, and `ui-profiler-disable` diagnostics. These commands do not drive UI intent; screenshots render current DOM state, the memory export only reads bounded diagnostics, and profiler commands only toggle/fetch the bounded in-memory UI-blocking profiler.
 - Ports come from `PIVAN_DEV_BRIDGE_PORT`, `PIVAN_SMOKE_BRIDGE_PORT`, `PIVAN_CAPTURE_BRIDGE_PORT`, or `PIVAN_PROD_BRIDGE_PORT`; default is `17654`.
+
+## Native inspection status and revocation
+
+`POST /command` accepts `web-inspector-status` (read-only) and
+`web-inspector-revoke` (idempotent disable-only). Each requires
+`expectedAppIdentity`, the exact `pid:birth` identity in the admitted memory
+export. Optional transport fields are `requestId` and `responseTimeoutMs`;
+unknown fields, missing/malformed identity and mismatched native birth refuse.
+There is no wire parameter that enables inspection, no generic native invocation,
+and no widening to ordinary production UI-driving commands.
+
+These two routes call the main native WebView directly, not a frontend event or
+DOM/AX button. Result `inspection` contains `schemaVersion:
+"pivan.web-inspector-status.v1"`, `appIdentity`, and `status` with `available`,
+`enabled`, `reason`. Native readback is authoritative. An acknowledgement timeout
+means unknown state; an admitted disable may still complete. No automatic retry.
+Closing About is supported during capture and cleanup. Old apps lacking these
+commands require a separately authorized update, not a full-smoke-mode override.
 
 ## Quick path for task smoke
 

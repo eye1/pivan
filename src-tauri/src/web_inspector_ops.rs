@@ -26,8 +26,8 @@ fn decode_status(value: i32) -> Result<WebInspectorStatus, String> {
     }
 }
 
-pub(crate) async fn inspect(
-    caller: tauri::WebviewWindow,
+pub(crate) async fn inspect<R: tauri::Runtime>(
+    caller: tauri::WebviewWindow<R>,
     enabled: Option<bool>,
 ) -> Result<WebInspectorStatus, String> {
     if caller.label() != "main" {

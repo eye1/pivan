@@ -1063,6 +1063,15 @@ Explicit outer-only owners (not incomplete inner migrations):
 | `dev_bridge.rs`              | Loopback HTTP, bounded request/result correlation, Tauri events and debug/full/capture-only exposure are transport mechanics. No additional command or production exposure.                                                                                                                   |
 | `dock_icon.m`, `../build.rs` | Objective-C/AppKit icon lifetime, native compilation and build resource wiring; no domain policy. `lib.rs` remains registration/composition (final reconciliation T0990).                                                                                                                     |
 
+T1239 adds two narrow native bridge routes to this outer composition:
+`web-inspector-status` and disable-only `web-inspector-revoke`. The bridge obtains
+fresh app birth identity through `memory_ops::current_app_identity` (no cache or
+process discovery), validates a closed identity-bound request, and delegates only
+read/disable to `web_inspector_ops`. These two exact edges are enrolled in
+`backend-ownership.json`; general ops edges remain rejected. Native acknowledged
+state, not a DOM button or frontend event, owns admission/cleanup. There is no
+inspection-enable route or generic production invocation. About can be closed.
+
 ### Evidence and local reasoning
 
 All pre-existing native assertions remain. Before extraction, added connected real

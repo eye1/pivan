@@ -36,8 +36,13 @@ means state is unknown, not rolled back: refresh/reopen About to query it.
 
 Only the main WebView is targeted. Unsupported platforms return unavailable.
 The default context menu stays suppressed. No inspector network endpoint, private
-WebKit inspector method, production bridge mutation command, dependency upgrade,
-relaunch, session closure or forced GC is added. Inspection lets a trusted local
+WebKit inspector method, bridge enable command, dependency upgrade,
+relaunch, session closure or forced GC is added. For automated capture, the
+loopback bridge exposes native status and **disable-only** revocation bound to the
+expected app birth identity. These do not enable inspection or depend on About;
+after opting in, close the dialog and let the CLI handle admitted-capture cleanup.
+This requires an app with the new native bridge commands; older apps are not
+silently handled through UI scraping. Inspection lets a trusted local
 debugger read sensitive content and execute code; never enable it unattended.
 
 ## Isolated release-path acceptance protocol

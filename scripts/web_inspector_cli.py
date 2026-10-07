@@ -16,6 +16,7 @@ import sys
 from web_inspector.artifacts import read_json, validate_export
 from web_inspector.controller import Capture
 from web_inspector.model import CaptureError, EXIT, Limits
+from web_inspector.memory_timeline import public_summary, validate_memory_timeline
 from web_inspector.safari import Safari
 from web_inspector.storage import canonical, private_directory
 
@@ -23,12 +24,16 @@ from web_inspector.storage import canonical, private_directory
 def parser():
     root = argparse.ArgumentParser(description=__doc__)
     commands = root.add_subparsers(dest="command", required=True)
-    capture = commands.add_parser("capture", help="Capture A/B/C from an already opted-in app; Safari UI is exclusive")
+    capture = commands.add_parser("capture", help="Capture heap checkpoints or Memory-only timeline from an opted-in app; Safari UI is exclusive")
     capture.add_argument("--pid", type=int, required=True)
     capture.add_argument("--bridge-port", type=int, required=True)
     capture.add_argument("--output", type=Path, required=True, help="New absolute private run directory; parent must exist")
     capture.add_argument("--authorize-capture", action="store_true", required=True)
     capture.add_argument("--allow-development", action="store_true", help="Explicitly admit a matching unbundled dev instance")
+    capture.add_argument("--mode", choices=("heaps", "memory"), default="heaps",
+                         help="heaps: A/B/C snapshots; memory: one category timeline with no heap requests")
+    capture.add_argument("--observe-seconds", type=float, default=None,
+                         help="Memory-only observation, 1..60 seconds (default 15); within total duration budget")
     capture.add_argument("--duration-seconds", type=float, default=120)
     capture.add_argument("--interval-seconds", type=float, default=2)
     capture.add_argument("--max-snapshots", type=int, default=24)
@@ -38,6 +43,7 @@ def parser():
     capture.add_argument("--leave-enabled", action="store_true", help="Detach but preserve operator opt-in; default revokes via About")
     analyze = commands.add_parser("analyze", help="Validate a native export offline; no external identity/retention claim")
     analyze.add_argument("artifact", type=Path)
+    analyze.add_argument("--mode", choices=("heaps", "memory"), default="heaps")
     analyze.add_argument("--max-artifact-mib", type=int, default=128)
     for name in ("status", "cancel"):
         command = commands.add_parser(name)
@@ -65,13 +71,25 @@ def summary(manifest, path):
     if all(type(deltas.get(key)) is int and abs(deltas[key]) < 2**128 for key in ("AB", "BC", "AC")):
         result["shallowJsByteDeltas"] = {key: deltas[key] for key in ("AB", "BC", "AC")}
         result["interpretation"] = "Shallow JS accounting, not retained size or physical footprint; export gaps are explicit."
+    mode = manifest.get("captureMode", "heaps")
+    if mode not in ("heaps", "memory"):
+        raise CaptureError("invalid-run-manifest")
+    if mode == "memory":
+        validated = manifest.get("validatedMemoryTimeline")
+        if type(validated) is not bool:
+            raise CaptureError("invalid-run-manifest")
+        result["captureMode"] = mode
+        result["validatedMemoryTimeline"] = validated
+        if validated:
+            result["memorySummary"] = public_summary(analysis.get("memorySummary"))
+            result["interpretation"] = "Sampled memory categories, not heap retainers or process footprint. No heap requests."
     return result
 
 
 def tool_identity():
     script = Path(__file__).resolve()
     files = [script] + [script.parent / "web_inspector" / name for name in
-        ("__init__.py", "model.py", "storage.py", "artifacts.py", "controller.py", "safari.py", "safari_ax.m")]
+        ("__init__.py", "model.py", "storage.py", "artifacts.py", "memory_timeline.py", "controller.py", "safari.py", "safari_ax.m")]
     hashes = {str(path.relative_to(script.parent)): hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
     result = {"version": 1, "sourceDigest": hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
               "files": hashes, "pythonVersion": sys.version.split()[0], "sourceCommit": None, "sourceDirty": None}
@@ -96,13 +114,16 @@ def main(argv=None):
         if args.command == "capture":
             if args.pid <= 1 or not 1024 <= args.bridge_port <= 65535:
                 raise CaptureError("invalid-target", "identity")
+            if args.mode != "memory" and args.observe_seconds is not None:
+                raise CaptureError("observation-requires-memory-mode", "unsupported")
             limits = replace(Limits(), duration_seconds=args.duration_seconds, interval_seconds=args.interval_seconds,
                 max_snapshots=args.max_snapshots, max_artifact_bytes=args.max_artifact_mib * 1024**2,
                 max_total_bytes=args.max_total_mib * 1024**2, min_memory_free_percent=args.min_memory_free_percent)
             state = Path(os.environ.get("PIVAN_WEB_INSPECTOR_STATE_ROOT",
                          str(Path.home() / "Library/Caches/com.pivan.app/web-inspector")))
             backend = Safari(args.pid, args.bridge_port, state, args.allow_development)
-            capture = Capture(backend, args.output, limits, revoke=not args.leave_enabled)
+            capture = Capture(backend, args.output, limits, revoke=not args.leave_enabled,
+                              mode=args.mode, observe_seconds=15 if args.observe_seconds is None else args.observe_seconds)
             capture.manifest["tool"] = tool_identity()
             capture.persist()
             def cancel(_number, _frame):
@@ -118,12 +139,19 @@ def main(argv=None):
         elif args.command == "analyze":
             limits = replace(Limits(), max_artifact_bytes=args.max_artifact_mib * 1024**2)
             limits.validate()
-            export = validate_export(canonical(args.artifact), limits)
-            result = {"schemaVersion": "pivan.web-inspector-analysis.v1", "outcome": "validated",
-                      "sha256": export.metadata["sha256"], "bytes": export.metadata["bytes"],
-                      "nativeSnapshots": len(export.metadata["snapshots"]), "latest": export.latest.metadata,
-                      "recordingGaps": len(export.metadata["discontinuities"]),
-                      "processCohort": "not-proved-by-standalone-file", "retainedSize": None, "rootPaths": None}
+            if args.mode == "memory":
+                export = validate_memory_timeline(canonical(args.artifact), limits)
+                result = {"schemaVersion": "pivan.web-inspector-memory-analysis.v1", "outcome": "validated",
+                          "sha256": export.metadata["sha256"], "bytes": export.metadata["bytes"],
+                          "nativeSnapshots": 0, "memorySummary": export.summary, "recordingGaps": 0,
+                          "processCohort": "not-proved-by-standalone-file", "retainedSize": None, "rootPaths": None}
+            else:
+                export = validate_export(canonical(args.artifact), limits)
+                result = {"schemaVersion": "pivan.web-inspector-analysis.v1", "outcome": "validated",
+                          "sha256": export.metadata["sha256"], "bytes": export.metadata["bytes"],
+                          "nativeSnapshots": len(export.metadata["snapshots"]), "latest": export.latest.metadata,
+                          "recordingGaps": len(export.metadata["discontinuities"]),
+                          "processCohort": "not-proved-by-standalone-file", "retainedSize": None, "rootPaths": None}
             exit_code = 0
         else:
             run = canonical(args.run)

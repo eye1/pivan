@@ -8,6 +8,7 @@ import shutil
 import time
 
 from .artifacts import compare, validate_export
+from .memory_timeline import validate_memory_timeline
 from .model import CaptureError, Limits
 from .storage import RunStore, capture_lock
 
@@ -17,8 +18,15 @@ def now():
 
 
 class Capture:
-    def __init__(self, backend, output: Path, limits: Limits, revoke=True, clock=time.monotonic, sleep=time.sleep):
+    def __init__(self, backend, output: Path, limits: Limits, revoke=True, clock=time.monotonic, sleep=time.sleep,
+                 mode="heaps", observe_seconds=15):
         limits.validate()
+        if mode not in ("heaps", "memory"):
+            raise CaptureError("unsupported-capture-mode", "unsupported")
+        if mode == "memory" and (type(observe_seconds) not in (int, float)
+                or not 1 <= observe_seconds <= 60 or observe_seconds >= limits.duration_seconds):
+            raise CaptureError("invalid-observation-duration", "resource")
+        self.mode, self.observe_seconds = mode, observe_seconds
         self.backend, self.limits, self.revoke = backend, limits, revoke
         self.clock, self.sleep = clock, sleep
         self.store = RunStore(output)
@@ -33,7 +41,10 @@ class Capture:
                          "limits": asdict(limits), "checkpoints": [], "explicitSnapshotAttempts": 0,
                          "workload": "observation-only; no app/session mutations or injected scripts",
                          "forcedGC": False, "continuousAllocationHistory": False,
-                         "rawArtifactsLocalOnly": True, "cleanup": None}
+                         "rawArtifactsLocalOnly": True, "cleanup": None, "captureMode": mode}
+        if mode == "memory":
+            self.manifest["observationSeconds"] = observe_seconds
+            self.manifest["validatedMemoryTimeline"] = False
         self.backend.guard = self.guard
         self.persist()
 
@@ -76,8 +87,8 @@ class Capture:
         self.manifest.setdefault("footprints", []).append({"checkpoint": name, **identity})
         return identity
 
-    def idle(self):
-        end = self.clock() + self.limits.interval_seconds
+    def idle(self, seconds=None):
+        end = self.clock() + (self.limits.interval_seconds if seconds is None else seconds)
         while self.clock() < end:
             self.guard()
             self.sleep(min(0.1, max(0, end - self.clock())))
@@ -128,6 +139,54 @@ class Capture:
         self.event(label + "-validated")
         return export
 
+    def memory_timeline(self):
+        self.observe("memory-before")
+        self.event("memory-recording")
+        self.backend.start()
+        self.backend.recording(True)
+        self.idle(self.observe_seconds)
+        self.observe("memory-after-observation")
+        self.guard()
+        self.backend.stop()
+        self.backend.recording(False)
+        self.event("memory-exporting")
+        self.active_file = self.store.export_path("memory")
+        self.backend.export(self.active_file, self.exported)
+        export = validate_memory_timeline(self.active_file, self.limits)
+        self.guard()
+        self.active_file = None
+        self.artifacts.append(export.metadata)
+        self.manifest["artifacts"] = self.artifacts
+        self.observe("memory-after-export")
+        report = {"schemaVersion": "pivan.web-inspector-memory-analysis.v1",
+                  "memorySummary": export.summary, "recordingGaps": [],
+                  "footprintObservations": self.manifest["footprints"],
+                  "distinctPrimaryFootprintSamples": len({x["sampleId"] for x in self.manifest["footprints"]
+                      if x.get("sampleId") is not None})}
+        self.store.write("analysis.json", report)
+        self.manifest["analysisSummary"] = {"memorySummary": export.summary,
+            "recordingGapCount": 0, "distinctPrimaryFootprintSamples": report["distinctPrimaryFootprintSamples"]}
+        self.manifest["validatedMemoryTimeline"] = True
+        self.event("memory-validated")
+
+    def heap_checkpoints(self):
+        exports = []
+        for label in ("A", "B", "C"):
+            exports.append(self.checkpoint(label, exports))
+        report = {"schemaVersion": "pivan.web-inspector-analysis.v1",
+                  "AB": compare(exports[0].latest, exports[1].latest),
+                  "BC": compare(exports[1].latest, exports[2].latest),
+                  "AC": compare(exports[0].latest, exports[2].latest),
+                  "recordingGaps": exports[-1].metadata["discontinuities"],
+                  "footprintObservations": self.manifest["footprints"],
+                  "distinctPrimaryFootprintSamples": len({x["sampleId"] for x in self.manifest["footprints"]
+                      if x.get("sampleId") is not None})}
+        self.store.write("analysis.json", report)
+        self.manifest["analysisSummary"] = {
+            "shallowJsByteDeltas": {key: report[key]["shallowBytesDelta"] for key in ("AB", "BC", "AC")},
+            "recordingGapCount": len(report["recordingGaps"]),
+            "distinctPrimaryFootprintSamples": report["distinctPrimaryFootprintSamples"]}
+
     def run(self):
         cleanup_allowed = False
         try:
@@ -144,24 +203,13 @@ class Capture:
                 try:
                     self.event("attaching")
                     self.backend.attach()
-                    self.manifest["configuration"] = self.backend.configure()
+                    self.manifest["configuration"] = (self.backend.configure(memory_only=True)
+                        if self.mode == "memory" else self.backend.configure())
                     self.observe("attached")
-                    exports = []
-                    for label in ("A", "B", "C"):
-                        exports.append(self.checkpoint(label, exports))
-                    report = {"schemaVersion": "pivan.web-inspector-analysis.v1",
-                              "AB": compare(exports[0].latest, exports[1].latest),
-                              "BC": compare(exports[1].latest, exports[2].latest),
-                              "AC": compare(exports[0].latest, exports[2].latest),
-                              "recordingGaps": exports[-1].metadata["discontinuities"],
-                              "footprintObservations": self.manifest["footprints"],
-                              "distinctPrimaryFootprintSamples": len({x["sampleId"] for x in self.manifest["footprints"]
-                                  if x.get("sampleId") is not None})}
-                    self.store.write("analysis.json", report)
-                    self.manifest["analysisSummary"] = {
-                        "shallowJsByteDeltas": {key: report[key]["shallowBytesDelta"] for key in ("AB", "BC", "AC")},
-                        "recordingGapCount": len(report["recordingGaps"]),
-                        "distinctPrimaryFootprintSamples": report["distinctPrimaryFootprintSamples"]}
+                    if self.mode == "memory":
+                        self.memory_timeline()
+                    else:
+                        self.heap_checkpoints()
                     self.manifest["outcome"] = "succeeded"
                 finally:
                     self.manifest["lastCaptureStage"] = self.manifest["stage"]

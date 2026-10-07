@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 const DEFAULT_PORT: u16 = 17654;
 const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -251,29 +251,37 @@ fn handle_request<R: Runtime>(
         .map(ToString::to_string)
         .unwrap_or_else(next_request_id);
     let response_timeout_ms = response_timeout_ms(&payload);
-    payload
-        .as_object_mut()
-        .ok_or_else(|| (400, "command payload must be a JSON object".to_string()))?
-        .insert(
-            "requestId".to_string(),
-            JsonValue::String(request_id.clone()),
-        );
 
     if mode == BridgeMode::CaptureOnly && !is_capture_only_safe_command(&command_type) {
         return Err((
             403,
-            "production capture bridge accepts only capture-self, memory-diagnostic-export, and ui-profiler-* diagnostics; launch with PIVAN_SMOKE_BRIDGE=1 for full smoke control commands".to_string(),
+            "production capture bridge accepts only capture-self, memory-diagnostic-export, web-inspector-status/revoke, and ui-profiler-* diagnostics; launch with PIVAN_SMOKE_BRIDGE=1 for full smoke control commands".to_string(),
         ));
     }
 
-    let pending = register_pending_command(&request_id);
-    app.emit("pivan-dev-bridge", payload.clone())
-        .map_err(|err| {
-            remove_pending_command(&request_id);
-            (500, format!("emit failed: {err}"))
-        })?;
-
-    let result = wait_for_command_result(&request_id, pending, response_timeout_ms)?;
+    // Native inspection admission/revocation must not depend on an open About
+    // dialog, a responsive renderer, or a frontend-reported copy of native state.
+    let result = if matches!(
+        command_type.as_str(),
+        "web-inspector-status" | "web-inspector-revoke"
+    ) {
+        native_inspection_command(app, &payload)?
+    } else {
+        payload
+            .as_object_mut()
+            .ok_or_else(|| (400, "command payload must be a JSON object".to_string()))?
+            .insert(
+                "requestId".to_string(),
+                JsonValue::String(request_id.clone()),
+            );
+        let pending = register_pending_command(&request_id);
+        app.emit("pivan-dev-bridge", payload.clone())
+            .map_err(|err| {
+                remove_pending_command(&request_id);
+                (500, format!("emit failed: {err}"))
+            })?;
+        wait_for_command_result(&request_id, pending, response_timeout_ms)?
+    };
     let status = if result.get("ok").and_then(|value| value.as_bool()) == Some(false) {
         409
     } else {
@@ -291,6 +299,63 @@ fn handle_request<R: Runtime>(
     ))
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct InspectionRequest {
+    #[serde(rename = "type")]
+    command: InspectionCommand,
+    expected_app_identity: String,
+    #[serde(rename = "requestId")]
+    _request_id: Option<String>,
+    #[serde(rename = "responseTimeoutMs")]
+    _response_timeout_ms: Option<u64>,
+}
+
+#[derive(serde::Deserialize)]
+enum InspectionCommand {
+    #[serde(rename = "web-inspector-status")]
+    Status,
+    #[serde(rename = "web-inspector-revoke")]
+    Revoke,
+}
+
+fn inspection_action(payload: &JsonValue, identity: &str) -> Result<Option<bool>, (u16, String)> {
+    let request: InspectionRequest = serde_json::from_value(payload.clone())
+        .map_err(|_| (400, "invalid native inspection request".into()))?;
+    if request.expected_app_identity != identity {
+        return Err((409, "native inspection process identity changed".into()));
+    }
+    // No wire value can request Some(true). Revoke is idempotent, never a toggle.
+    Ok(match request.command {
+        InspectionCommand::Status => None,
+        InspectionCommand::Revoke => Some(false),
+    })
+}
+
+fn native_inspection_command<R: Runtime>(
+    app: &AppHandle<R>,
+    payload: &JsonValue,
+) -> Result<JsonValue, (u16, String)> {
+    let identity = crate::memory_ops::current_app_identity()
+        .map_err(|_| (503, "native inspection process identity unavailable".into()))?;
+    let action = inspection_action(payload, &identity)?;
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| (503, "main native WebView unavailable".into()))?;
+    // This handler runs on the bridge thread. inspect dispatches to the UI thread
+    // and returns acknowledged native state with its existing bounded timeout.
+    let status = tauri::async_runtime::block_on(crate::web_inspector_ops::inspect(window, action))
+        .map_err(|_| (503, "native inspection acknowledgement unavailable".into()))?;
+    Ok(serde_json::json!({
+        "ok": true,
+        "inspection": {
+            "schemaVersion": "pivan.web-inspector-status.v1",
+            "appIdentity": identity,
+            "status": status,
+        },
+    }))
+}
+
 fn bridge_mode_label(mode: BridgeMode) -> &'static str {
     match mode {
         BridgeMode::Disabled => "disabled",
@@ -304,6 +369,8 @@ fn is_capture_only_safe_command(command_type: &str) -> bool {
         command_type,
         "capture-self"
             | "memory-diagnostic-export"
+            | "web-inspector-status"
+            | "web-inspector-revoke"
             | "ui-profiler-enable"
             | "ui-profiler-disable"
             | "ui-profiler-reset"
@@ -318,6 +385,8 @@ fn bridge_endpoints(mode: BridgeMode) -> Vec<&'static str> {
             "GET /health",
             "POST /command capture-self",
             "POST /command memory-diagnostic-export",
+            "POST /command web-inspector-status",
+            "POST /command web-inspector-revoke",
             "POST /command ui-profiler-*",
         ],
         BridgeMode::Full => vec!["GET /health", "POST /command"],
@@ -491,13 +560,66 @@ mod tests {
                 "GET /health",
                 "POST /command capture-self",
                 "POST /command memory-diagnostic-export",
+                "POST /command web-inspector-status",
+                "POST /command web-inspector-revoke",
                 "POST /command ui-profiler-*"
             ]
         );
     }
 
     #[test]
+    fn inspection_contract_is_closed_identity_bound_and_cannot_enable() {
+        use serde_json::json;
+        for (command, expected) in [
+            ("web-inspector-status", None),
+            ("web-inspector-revoke", Some(false)),
+        ] {
+            let valid = json!({"type": command, "expectedAppIdentity": "123:456"});
+            assert_eq!(
+                super::inspection_action(&valid, "123:456").unwrap(),
+                expected
+            );
+            assert_eq!(
+                super::inspection_action(&valid, "123:999").unwrap_err().0,
+                409
+            );
+            for (field, value) in [
+                ("enabled", json!(true)),
+                ("enabled", json!(false)),
+                ("pid", json!(123)),
+                ("requestId", json!(123)),
+                ("responseTimeoutMs", json!(true)),
+                ("window", json!("other")),
+                ("expectedAppIdentity", json!(null)),
+                ("expectedAppIdentity", json!(123)),
+                ("type", json!("web-inspector-enable")),
+                ("type", json!("set_web_inspector_enabled")),
+            ] {
+                let mut invalid = valid.clone();
+                invalid[field] = value;
+                assert_eq!(
+                    super::inspection_action(&invalid, "123:456").unwrap_err().0,
+                    400
+                );
+            }
+            let mut missing = valid;
+            missing
+                .as_object_mut()
+                .unwrap()
+                .remove("expectedAppIdentity");
+            assert_eq!(
+                super::inspection_action(&missing, "123:456").unwrap_err().0,
+                400
+            );
+        }
+    }
+
+    #[test]
     fn capture_only_safe_commands_are_diagnostics_only() {
+        assert!(is_capture_only_safe_command("web-inspector-status"));
+        assert!(is_capture_only_safe_command("web-inspector-revoke"));
+        assert!(!is_capture_only_safe_command("web-inspector-enable"));
+        assert!(!is_capture_only_safe_command("set_web_inspector_enabled"));
         assert!(is_capture_only_safe_command("memory-diagnostic-export"));
         assert!(is_capture_only_safe_command("ui-profiler-enable"));
         assert!(is_capture_only_safe_command("ui-profiler-disable"));

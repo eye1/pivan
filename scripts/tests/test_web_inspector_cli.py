@@ -13,7 +13,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from web_inspector.artifacts import compare, read_json, validate_export, validate_heap
 from web_inspector.controller import Capture
 from web_inspector.model import CaptureError, Limits, admission, same_cohort
-from web_inspector.safari import Safari, control, select
+from web_inspector.safari import Safari, control, select, INSTRUMENTS
+from web_inspector.memory_timeline import CATEGORIES, MEMORY, public_summary, validate_memory_timeline
+from web_inspector_cli import summary
 from web_inspector.storage import RunStore, capture_lock
 
 
@@ -40,6 +42,122 @@ def export_data(count=1):
         "instrumentTypes": ["timeline-record-type-memory", "timeline-record-type-heap-allocations"],
         "records": [{"type": "timeline-record-type-memory", "timestamp": 10,
                      "categories": [{"type": "javascript", "size": 12}]}] + [heap_record(i) for i in range(1, count + 1)]}}
+
+
+def memory_data():
+    return {"version": 1, "recording": {"startTime": 1, "endTime": 5,
+        "discontinuities": [], "instrumentTypes": [MEMORY], "records": [
+            {"type": MEMORY, "timestamp": i + 1, "private": "PRIVATE_SENTINEL",
+             "categories": [{"type": name, "size": value} for name in CATEGORIES]}
+            for i, value in enumerate((100, 150, 80))]}}
+
+
+class MemoryArtifacts(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.file = Path(temporary.name).resolve() / "memory.json"
+
+    def validate(self, data, limits=None):
+        self.file.write_text(json.dumps(data))
+        return validate_memory_timeline(self.file, limits or Limits())
+
+    def test_numeric_categories_not_heap_or_content(self):
+        result = self.validate(memory_data())
+        self.assertEqual([], result.metadata["snapshots"])
+        self.assertEqual(3, result.summary["samples"])
+        self.assertEqual(2, result.summary["durationSeconds"])
+        self.assertEqual({"firstBytes": 100, "lastBytes": 80, "minBytes": 80,
+                          "maxBytes": 150, "deltaBytes": -20}, result.summary["categories"]["javascript"])
+        self.assertNotIn("PRIVATE", json.dumps(result.summary))
+        with self.assertRaises(CaptureError):
+            validate_export(self.file, Limits())
+        with self.assertRaises(CaptureError):
+            self.validate(export_data())
+
+    def test_rejects_heaps_gaps_order_categories_and_bounds(self):
+        mutations = (
+            lambda r: r["instrumentTypes"].append("timeline-record-type-heap-allocations"),
+            lambda r: r["records"].append(heap_record()),
+            lambda r: r["discontinuities"].append({"startTime": 2, "endTime": 3}),
+            lambda r: r["records"][1].update(timestamp=1),
+            lambda r: r["records"][1].update(timestamp=float("nan")),
+            lambda r: r["records"][1].update(timestamp=999),
+            lambda r: r.update(endTime=True),
+            lambda r: r.update(records=[]),
+            lambda r: r["records"][0]["categories"].pop(),
+            lambda r: r["records"][0]["categories"][0].update(type="jit"),
+            lambda r: r["records"][0]["categories"][0].update(type="PRIVATE_SENTINEL"),
+            lambda r: r["records"][0]["categories"][0].update(size=True),
+            lambda r: r["records"][0]["categories"][0].update(size=-1),
+            lambda r: r["records"][0]["categories"][0].update(size=2**64),
+        )
+        for mutate in mutations:
+            data = memory_data()
+            mutate(data["recording"])
+            with self.subTest(mutate=mutate), self.assertRaises(CaptureError):
+                self.validate(data)
+        with self.assertRaises(CaptureError):
+            self.validate(memory_data(), Limits(max_artifact_bytes=16))
+
+    def test_observed_native_incidental_records_are_counted_without_payloads(self):
+        data = memory_data()
+        recording = data["recording"]
+        recording["instrumentTypes"].insert(0, "timeline-record-type-rendering-frame")
+        for kind in ("network", "script", "rendering-frame"):
+            recording["records"].append({"type": "timeline-record-type-" + kind,
+                                          "url": "PRIVATE_SENTINEL", "details": "PRIVATE_SCRIPT"})
+        result = self.validate(data)
+        self.assertEqual({"network": 1, "script": 1, "rendering-frame": 1}, result.summary["incidentalRecords"])
+        self.assertEqual(3, result.summary["samples"])
+        self.assertNotIn("PRIVATE", json.dumps(result.summary))
+        self.assertNotIn("PRIVATE", json.dumps(result.metadata))
+        recording["records"][-1]["snapshotStringData"] = "PRIVATE_HEAP"
+        with self.assertRaisesRegex(CaptureError, "heap-record-rejected"):
+            self.validate(data)
+        recording["records"].pop()
+        recording["instrumentTypes"].append("timeline-record-type-cpu")
+        with self.assertRaisesRegex(CaptureError, "memory-only-instruments-required"):
+            self.validate(data)
+        bad = copy.deepcopy(result.summary)
+        bad["incidentalRecords"]["url"] = "PRIVATE_SENTINEL"
+        with self.assertRaises(CaptureError):
+            public_summary(bad)
+
+    def test_native_leading_interval_is_validated_excluded_and_counted(self):
+        data = memory_data()
+        data["recording"]["startTime"] = 1.4
+        result = self.validate(data)
+        self.assertEqual(2, result.summary["samples"])
+        self.assertEqual(1, result.summary["excludedLeadingSamples"])
+        self.assertEqual(150, result.summary["categories"]["javascript"]["firstBytes"])
+        self.assertEqual(-70, result.summary["categories"]["javascript"]["deltaBytes"])
+        data["recording"]["records"][0]["categories"][0]["size"] = -1
+        with self.assertRaises(CaptureError):
+            self.validate(data)
+        data = memory_data()
+        data["recording"]["startTime"] = 2.4
+        with self.assertRaisesRegex(CaptureError, "insufficient-in-window-memory-samples"):
+            self.validate(data)
+
+    def test_status_summary_rejects_private_or_invalid_persisted_fields(self):
+        good = self.validate(memory_data()).summary
+        manifest = {"schemaVersion": "pivan.web-inspector-run.v1", "outcome": "succeeded",
+                    "captureMode": "memory", "validatedMemoryTimeline": True,
+                    "analysisSummary": {"memorySummary": good}, "checkpoints": []}
+        result = summary(manifest, "/unused")
+        self.assertEqual(good, result["memorySummary"])
+        self.assertEqual(0, result["validatedCheckpoints"])
+        for mutate in (lambda s: s.update(secret="PRIVATE_SENTINEL"),
+                       lambda s: s.update(samples=True),
+                       lambda s: s.update(durationSeconds=float("inf")),
+                       lambda s: s["categories"]["page"].update(deltaBytes="PRIVATE_SENTINEL"),
+                       lambda s: s["categories"]["page"].update(deltaBytes=9)):
+            bad = copy.deepcopy(good)
+            mutate(bad)
+            manifest["analysisSummary"]["memorySummary"] = bad
+            with self.assertRaises(CaptureError):
+                summary(manifest, "/unused")
 
 
 class Artifacts(unittest.TestCase):
@@ -221,6 +339,118 @@ class FakeSafari:
                 "revoked": revoke, "errors": []}
 
 
+class MemorySafari(FakeSafari):
+    def configure(self, memory_only=False):
+        assert memory_only
+        self.calls.append("configure-memory-only")
+        if self.fail == "configure":
+            raise CaptureError("instrument-readback-mismatch")
+
+    def start(self):
+        self.calls.append("start")
+        if self.fail == "start":
+            raise CaptureError("native-acknowledgment-timeout")
+        if self.fail == "cancel":
+            self.capture.cancel_requested = True
+        if self.fail == "cancel-file":
+            (self.capture.store.path / "cancel.request").touch()
+
+    def memory_free_percent(self):
+        if self.fail == "pressure-during" and "start" in self.calls:
+            return 0
+        return super().memory_free_percent()
+
+    def snapshot(self):
+        raise AssertionError("Memory mode must never request a heap")
+
+    def observation(self):
+        self.calls.append("observe")
+        if self.fail == "identity" and "start" in self.calls:
+            raise CaptureError("target-or-cohort-changed", "identity")
+        return diagnostic(), admission(diagnostic(), 123)
+
+    def export(self, path, check):
+        self.calls.append("export")
+        if self.fail == "export":
+            raise CaptureError("focus-changed")
+        path.write_text(json.dumps(export_data() if self.fail == "heap" else memory_data()))
+        if self.fail == "receipt":
+            self.capture.store.manifest = mock.Mock(side_effect=OSError("PRIVATE_SENTINEL"))
+        check(path)
+
+
+class MemoryLifecycle(unittest.TestCase):
+    def run_capture(self, failure=None):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name).resolve()
+        backend = MemorySafari(root, failure)
+        tick = [0.0]
+        def sleep(seconds):
+            tick[0] += seconds
+        capture = Capture(backend, root / "run", Limits(), mode="memory", observe_seconds=1,
+                          clock=lambda: tick[0], sleep=sleep)
+        backend.capture = capture
+        with mock.patch("web_inspector.controller.shutil.disk_usage", return_value=mock.Mock(free=10**12)):
+            result = capture.run()
+        return backend, capture, result
+
+    def test_one_recording_one_export_zero_heap_requests(self):
+        backend, capture, result = self.run_capture()
+        self.assertEqual("succeeded", result["outcome"])
+        self.assertEqual(0, result["explicitSnapshotAttempts"])
+        self.assertEqual([], result["checkpoints"])
+        self.assertTrue(result["validatedMemoryTimeline"])
+        self.assertEqual(1, backend.calls.count("start"))
+        self.assertEqual(1, backend.calls.count("export"))
+        self.assertEqual(1, backend.calls.count("stop"))
+        self.assertEqual(1, backend.calls.count("cleanup"))
+        self.assertTrue((capture.store.path / "memory/native-timeline.json").is_file())
+        self.assertNotIn("shallowJsByteDeltas", result["analysisSummary"])
+
+    def test_cancel_identity_start_export_heap_and_cleanup_failures(self):
+        for failure, outcome in (("cancel", "cancelled"), ("cancel-file", "cancelled"),
+                                 ("identity", "identity"), ("pressure-during", "resource"),
+                                 ("configure", "partial"), ("start", "partial"),
+                                 ("export", "partial"), ("heap", "partial"), ("receipt", "partial"),
+                                 ("cleanup", "cleanup-incomplete")):
+            with self.subTest(failure=failure):
+                backend, _, result = self.run_capture(failure)
+                self.assertEqual(outcome, result["outcome"])
+                self.assertEqual(0, result["explicitSnapshotAttempts"])
+                self.assertEqual(1, backend.calls.count("cleanup"))
+                if failure in ("cancel", "cancel-file", "identity", "start", "pressure-during", "configure"):
+                    self.assertNotIn("export", backend.calls)
+                self.assertNotIn("PRIVATE", json.dumps(result))
+                self.assertLessEqual(backend.calls.count("export"), 1)
+        for failure in ("permission", "pressure"):
+            backend, _, result = self.run_capture(failure)
+            self.assertIn(result["outcome"], ("permission", "resource"))
+            self.assertNotIn("attach", backend.calls)
+
+    def test_bad_duration_refuses_before_run_creation(self):
+        for seconds in (0, True, float("nan"), float("inf"), 61, "15"):
+            with self.subTest(seconds=seconds), self.assertRaises(CaptureError):
+                Capture(None, Path("/unused/must-not-be-created"), Limits(), mode="memory", observe_seconds=seconds)
+
+    def test_adapter_enables_only_memory(self):
+        backend = Safari(123, 18635, Path("/unused"))
+        tree = {"children": [
+            {"AXRole": "AXRadioButton", "AXTitle": "Timelines", "AXValue": 1},
+            {"AXRole": "AXRow", "AXTitle": "Memory"},
+            {"AXRole": "AXCheckBox", "AXTitle": "Stop recording once page loads", "AXValue": 0}]}
+        backend.tree = mock.Mock(return_value=tree)
+        backend.edit_configuration = mock.Mock(return_value=tree)
+        backend.instruments = mock.Mock(return_value={name: True for name in INSTRUMENTS})
+        backend.apply_instruments = mock.Mock()
+        backend.action = mock.Mock()
+        backend.recording = mock.Mock()
+        result = backend.configure(memory_only=True)
+        self.assertEqual({name: name == "Memory" for name in INSTRUMENTS}, result["during"])
+        backend.apply_instruments.assert_called_once_with(result["during"])
+        self.assertEqual("Memory", backend.action.call_args.args[0]["AXTitle"])
+
+
 class Lifecycle(unittest.TestCase):
     def run_capture(self, failure=None):
         temporary = tempfile.TemporaryDirectory()
@@ -317,6 +547,53 @@ class Admission(unittest.TestCase):
         self.assertEqual(4, backend.tree.call_count)
         backend.action.assert_called_once()
 
+    def test_title_only_recording_controls_are_acknowledged(self):
+        for field in ("AXTitle", "AXDescription"):
+            with self.subTest(field=field):
+                backend = Safari(123, 18635, Path("/unused"))
+                start = {"AXRole": "AXButton", field: "Start recording (Space)", "AXEnabled": True}
+                stop = {"AXRole": "AXButton", field: "Stop recording (Space)", "AXEnabled": True}
+                backend.tree = mock.Mock(side_effect=[start, start, start, stop])
+                backend.action = mock.Mock()
+                backend.sleep = lambda _: None
+                backend.start()
+                backend.action.assert_called_once()
+                backend.tree = mock.Mock(side_effect=[stop, start])
+                backend.action.reset_mock()
+                backend.stop()
+                backend.action.assert_called_once_with(stop)
+                self.assertFalse(backend.stop_requested)
+
+    def test_ambiguous_recording_controls_refuse_before_effects(self):
+        start = {"AXRole": "AXButton", "AXTitle": "Start recording (Space)", "AXEnabled": True}
+        stop = {"AXRole": "AXButton", "AXTitle": "Stop recording (Space)", "AXEnabled": True}
+        conflict = {**start, "AXDescription": "Stop recording (Space)"}
+        for tree in (conflict, {"children": [start, start]}, {"children": [stop, stop]},
+                     {"children": [start, stop]}):
+            with self.subTest(tree=tree):
+                backend = Safari(123, 18635, Path("/unused"))
+                backend.tree = mock.Mock(return_value=tree)
+                backend.action = mock.Mock()
+                with self.assertRaisesRegex(CaptureError, "recording-control-not-unique"):
+                    backend.stop()
+                backend.action.assert_not_called()
+        for tree in (conflict, {"children": [start, stop]}):
+            backend = Safari(123, 18635, Path("/unused"))
+            backend.tree = mock.Mock(return_value=tree)
+            backend.action = mock.Mock()
+            with self.assertRaisesRegex(CaptureError, "recording-control-not-unique"):
+                backend.start()
+            backend.action.assert_not_called()
+
+    def test_disabled_title_recording_control_is_not_acknowledged(self):
+        backend = Safari(123, 18635, Path("/unused"))
+        backend.tree = mock.Mock(return_value={
+            "AXRole": "AXButton", "AXTitle": "Stop recording (Space)", "AXEnabled": False})
+        backend.action = mock.Mock()
+        with self.assertRaisesRegex(CaptureError, "recording-state-unacknowledged"):
+            backend.recording(True)
+        backend.action.assert_not_called()
+
     def test_uncertain_stop_toggle_is_not_repressed_by_cleanup(self):
         backend = Safari(123, 18635, Path("/unused"))
         stop = {"AXRole": "AXButton", "AXDescription": "Stop recording (Space)", "AXEnabled": True}
@@ -345,10 +622,9 @@ class Admission(unittest.TestCase):
         backend.app = {"name": "Pivan"}
         backend.inspector = "owned-inspector"
         backend.owned_inspector = backend.attach_attempted = True
-        disable = {"AXRole": "AXButton", "AXTitle": "Disable Web Inspector"}
-        disabled = {"AXRole": "AXStaticText", "AXValue": "Inspection disabled."}
         backend.stop = mock.Mock()
-        backend.tree = mock.Mock(side_effect=[disable, disabled])
+        backend.inspection = mock.Mock(return_value=False)
+        backend.tree = mock.Mock(side_effect=AssertionError("must not scan Pivan UI"))
         backend.action = mock.Mock()
         backend.windows = mock.Mock(side_effect=[[backend.inspector], []])
         backend.sleep = lambda _: None
@@ -356,7 +632,26 @@ class Admission(unittest.TestCase):
         self.assertTrue(result["revoked"])
         self.assertTrue(result["detached"])
         self.assertEqual([], result["errors"])
-        backend.action.assert_called_once_with(disable, target=backend.app, name="Pivan")
+        backend.inspection.assert_called_once_with(revoke=True)
+        backend.tree.assert_not_called()
+        backend.action.assert_not_called()
+
+    def test_failed_native_revocation_retains_failure_and_detaches_without_retry(self):
+        backend = Safari(123, 18635, Path("/unused"))
+        backend.inspector = "owned-inspector"
+        backend.owned_inspector = backend.attach_attempted = True
+        backend.stop = mock.Mock()
+        backend.inspection = mock.Mock(side_effect=CaptureError("native-inspection-unacknowledged"))
+        backend.tree = mock.Mock(return_value={"AXRole": "AXButton", "AXSubrole": "AXCloseButton"})
+        backend.action = mock.Mock()
+        backend.windows = mock.Mock(side_effect=[[backend.inspector], []])
+        result = backend.cleanup(True)
+        self.assertFalse(result["revoked"])
+        self.assertTrue(result["revocationRequested"])
+        self.assertTrue(result["detached"])
+        self.assertEqual(["native-inspection-unacknowledged"], result["errors"])
+        backend.inspection.assert_called_once_with(revoke=True)
+        backend.action.assert_called_once()
 
     def test_diagnostic_connection_is_fixed_loopback_and_rejects_redirects(self):
         backend = Safari(123, 18635, Path("/unused"))
@@ -387,6 +682,103 @@ class Admission(unittest.TestCase):
         self.assertTrue(result["detached"])
         self.assertFalse(result["revocationRequested"])
         backend.call.assert_not_called()
+
+
+class NativeInspectionBridge(unittest.TestCase):
+    def setUp(self):
+        self.backend = Safari(123, 18635, Path("/unused"))
+        self.backend.baseline = admission(diagnostic(), 123)
+        self.backend.tree = mock.Mock(side_effect=AssertionError("Pivan UI must not be scanned"))
+        patch = mock.patch("web_inspector.safari.http.client.HTTPConnection")
+        self.factory = patch.start()
+        self.addCleanup(patch.stop)
+        self.connection = self.factory.return_value
+        self.response = self.connection.getresponse.return_value
+        self.response.status = 200
+
+    def reply(self, enabled=True, revoke=False):
+        data = {"ok": True, "accepted": "web-inspector-revoke" if revoke else "web-inspector-status",
+                "result": {"ok": True, "inspection": {"schemaVersion": "pivan.web-inspector-status.v1",
+                    "appIdentity": "123:456", "status": {"available": True, "enabled": enabled, "reason": None}}}}
+        self.response.read.return_value = json.dumps(data).encode()
+        return data
+
+    def test_native_readback_and_disable_only_requests_need_no_about(self):
+        for revoke, enabled in ((False, True), (False, False), (True, False)):
+            with self.subTest(revoke=revoke, enabled=enabled):
+                self.reply(enabled=enabled, revoke=revoke)
+                self.assertIs(enabled, self.backend.inspection(revoke=revoke))
+                self.factory.assert_called_with("127.0.0.1", 18635, timeout=7)
+                request = self.connection.request.call_args.args
+                self.assertEqual(("POST", "/command"), request[:2])
+                self.assertEqual({"type": "web-inspector-revoke" if revoke else "web-inspector-status",
+                                  "expectedAppIdentity": "123:456"}, json.loads(request[2]))
+        self.backend.tree.assert_not_called()
+        self.assertEqual(3, self.connection.close.call_count)
+
+    def test_unavailable_legacy_api_redirect_and_stale_target_fail_without_fallback(self):
+        for status, code in ((403, "api-unavailable"), (404, "api-unavailable"),
+                             (302, "unacknowledged"), (409, "process-changed"), (503, "unacknowledged")):
+            with self.subTest(status=status):
+                self.response.status = status
+                with self.assertRaisesRegex(CaptureError, code):
+                    self.backend.inspection()
+        self.response.read.assert_not_called()
+        self.backend.tree.assert_not_called()
+
+    def test_strict_status_identity_schema_and_resource_bounds(self):
+        for change in (
+            lambda v: v.update(appIdentity="123:999"),
+            lambda v: v.update(schemaVersion="unknown"),
+            lambda v: v.update(private="PRIVATE_SENTINEL"),
+            lambda v: v["status"].update(enabled=1),
+            lambda v: v["status"].update(available=False),
+            lambda v: v["status"].update(reason="PRIVATE_SENTINEL"),
+            lambda v: v["status"].pop("enabled"),
+        ):
+            data = self.reply()
+            change(data["result"]["inspection"])
+            self.response.read.return_value = json.dumps(data).encode()
+            with self.assertRaises(CaptureError) as caught:
+                self.backend.inspection()
+            self.assertNotIn("PRIVATE_SENTINEL", str(caught.exception))
+        for content in (b"bad-json", b"[]", b"x" * 8193):
+            self.response.read.return_value = content
+            with self.assertRaises(CaptureError):
+                self.backend.inspection()
+
+    def test_revoke_failure_is_not_retried_or_reported_disabled(self):
+        self.reply(revoke=True, enabled=True)
+        with self.assertRaisesRegex(CaptureError, "revocation-unacknowledged"):
+            self.backend.inspection(revoke=True)
+        self.connection.request.assert_called_once()
+        self.connection.request.reset_mock()
+        self.connection.getresponse.side_effect = TimeoutError()
+        with self.assertRaisesRegex(CaptureError, "unacknowledged"):
+            self.backend.inspection(revoke=True)
+        self.connection.request.assert_called_once()
+
+    def test_deadline_prevents_late_native_revoke(self):
+        self.backend.cleanup_deadline = -1
+        with self.assertRaisesRegex(CaptureError, "cleanup-deadline"):
+            self.backend.inspection(revoke=True)
+        self.factory.assert_not_called()
+
+    def test_preflight_native_enabled_and_disabled_without_any_app_tree(self):
+        app = {"pid": 123, "birth": "1:2", "bundle": "com.pivan.app", "name": "Pivan",
+               "version": "1", "executable": "/fixture/Pivan"}
+        safari = {"pid": 99, "version": "26.6.2"}
+        self.backend.compile = mock.Mock()
+        self.backend.call = mock.Mock(side_effect=lambda operation, **kw:
+            {"accessibility": True, "postEvents": True, "macOS": "26.6.2", "safari": [safari]}
+            if operation == "probe" else app)
+        self.backend.diagnostic = mock.Mock(return_value=diagnostic())
+        self.reply(enabled=True)
+        self.assertEqual("123:456", self.backend.preflight()["identity"]["appIdentity"])
+        self.reply(enabled=False)
+        with self.assertRaisesRegex(CaptureError, "native-inspection-not-enabled"):
+            self.backend.preflight()
+        self.backend.tree.assert_not_called()
 
 
 class Cli(unittest.TestCase):
@@ -427,6 +819,29 @@ class Cli(unittest.TestCase):
         manifest["analysisSummary"] = None
         store.manifest(manifest)
         self.assertEqual(5, self.invoke("status", store.path).returncode)
+
+    def test_memory_cli_analyze_status_and_explicit_mode(self):
+        artifact = self.root / "memory.json"
+        artifact.write_text(json.dumps(memory_data()))
+        analyzed = self.invoke("analyze", artifact, "--mode", "memory")
+        self.assertEqual(0, analyzed.returncode)
+        value = json.loads(analyzed.stdout)
+        self.assertEqual(0, value["nativeSnapshots"])
+        self.assertEqual(3, value["memorySummary"]["samples"])
+        self.assertEqual("not-proved-by-standalone-file", value["processCohort"])
+        self.assertNotIn("PRIVATE", analyzed.stdout)
+        self.assertNotEqual(0, self.invoke("analyze", artifact).returncode)
+        store = RunStore(self.root / "memory-run")
+        store.manifest({"schemaVersion": "pivan.web-inspector-run.v1", "outcome": "succeeded",
+                        "captureMode": "memory", "validatedMemoryTimeline": True, "checkpoints": [],
+                        "analysisSummary": {"memorySummary": value["memorySummary"]}})
+        status = self.invoke("status", store.path)
+        self.assertEqual(0, status.returncode)
+        self.assertEqual(value["memorySummary"], json.loads(status.stdout)["memorySummary"])
+        rejected = self.invoke("capture", "--pid", 123, "--bridge-port", 18635,
+                               "--output", self.root / "not-created", "--authorize-capture", "--observe-seconds", 5)
+        self.assertEqual("observation-requires-memory-mode", json.loads(rejected.stdout)["error"])
+        self.assertFalse((self.root / "not-created").exists())
 
     def test_explicit_authorization_and_pid_guards_before_run_creation(self):
         output = self.root / "not-created"
