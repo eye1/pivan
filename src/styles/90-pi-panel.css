@@ -25,6 +25,32 @@
   overflow: hidden;
 }
 
+.pi-status-primary,
+.pi-status-metrics,
+.pi-status-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pi-status-primary {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+}
+
+.pi-status-label {
+  flex: 0 1 auto;
+}
+
+.pi-status-metrics {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
 .pi-response-measurements {
   display: inline-flex;
   flex-wrap: wrap;
@@ -35,17 +61,14 @@
 }
 
 .pi-response-measurements > span {
+  flex: 0 1 auto;
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.pi-status-spacer {
-  flex: 1 1 auto;
-  min-width: 8px;
-}
-
 .pi-status-text {
-  flex: 0 0 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
   text-transform: capitalize;
   font-size: 11px;
   color: var(--text-dim);

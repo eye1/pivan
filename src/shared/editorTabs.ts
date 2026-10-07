@@ -3,6 +3,8 @@ import type { LogTailSnapshot, LogPreviewView } from "./logTail";
 
 export type MarkdownMode = "source" | "preview";
 export const LIVE_COCKPIT_TAB_ID = "task-cockpit:live";
+/** Explicit Editor intent with no eligible open document; not a physical tab. */
+export const EDITOR_EMPTY_TAB_ID = "editor:empty";
 
 // OpenTab — discriminated union
 //

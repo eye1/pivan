@@ -266,6 +266,23 @@ it("forwards session-owned response measurements through the connected General w
   const status = screen.getByLabelText("Live AI session status");
   expect(status.textContent).toContain("Last 20 tok/s");
   expect(status.textContent).toContain("Tools running");
+  expect(
+    status.querySelector(".cockpit-general-session-status-primary .pi-response-measurements"),
+  ).toBeTruthy();
+  expect(
+    status.querySelector(".cockpit-general-session-status-metrics .pi-response-measurements"),
+  ).toBeNull();
+  expect(status.querySelectorAll(".pi-response-measurements")).toHaveLength(1);
+  act(() =>
+    store.dispatch(
+      responseMeasurementReceived({
+        sessionId: "foreign",
+        measurement: measurementFixture({ phase: "retrying" }),
+        receivedAt: Date.now(),
+      }),
+    ),
+  );
+  expect(status.textContent).not.toContain("Retrying");
   const statistics = screen.getByLabelText("Session call statistics");
   expect(statistics.textContent).toContain("14.3 tok/s");
   expect(

@@ -322,14 +322,17 @@ export function TabEditorPane({
     };
   }, [captureEditorSnapshot, previewOnlyPaneRendered]);
 
-  // Restore cursor/selection/scroll after Monaco has mounted and laid out the
-  // replacement active file. A short tick avoids racing model creation.
+  // Reconcile dimensions after Monaco mounts in the replacement active file's
+  // container, then restore any saved view. A short tick avoids model/layout races.
   useEffect(() => {
-    if (!mountedEditor || !viewState) return;
+    if (!mountedEditor) return;
     const timeouts: number[] = [];
     const frames: number[] = [];
     const restore = (remainingFrames: number) => {
-      restoreEditorViewState(mountedEditor, viewState);
+      // A remounted editor can retain Monaco's minimum dimensions even after its
+      // flex/grid container is laid out. Reconcile size before restoring the view.
+      mountedEditor.layout?.();
+      if (viewState) restoreEditorViewState(mountedEditor, viewState);
       if (remainingFrames <= 0) return;
       frames.push(window.requestAnimationFrame(() => restore(remainingFrames - 1)));
     };

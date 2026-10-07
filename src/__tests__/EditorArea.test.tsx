@@ -9,7 +9,14 @@ import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessi
 import type { GitRepoStatus } from "../shared/git";
 import type { OpenTab, MarkdownMode } from "../shared/editorTabs";
 import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
-import { tabsSlice, userTabActivated } from "../features/editor/state/tabsSlice";
+import {
+  tabsSlice,
+  tabOpened,
+  userTabActivated,
+  userTabClosed,
+  gitDiffTabOpened,
+  logPreviewOpened,
+} from "../features/editor/state/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import {
   harnessSlice,
@@ -537,6 +544,134 @@ describe("EditorArea component", () => {
     ).toHaveLength(1);
   });
 
+  it.each(["click", "shortcut"])(
+    "recalls revisited documents from Cockpit/Kanban via Editor %s",
+    (gesture) => {
+      const store = createTestStore();
+      const a = makeProjectFileTab({ id: "a", name: "a.ts", path: "/ws/a.ts" });
+      const b = makeProjectFileTab({ id: "b", name: "b.ts", path: "/source/b.ts" });
+      store.dispatch(tabOpened(a));
+      store.dispatch(tabOpened(b));
+      store.dispatch(userTabActivated(a.id));
+      renderEditorArea(store);
+      fireEvent.click(screen.getByRole("button", { name: "Open live cockpit" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" }));
+      if (gesture === "click") fireEvent.click(screen.getByRole("button", { name: "Open Editor" }));
+      else fireEvent.keyDown(window, { key: "7", metaKey: true });
+      expect(store.getState().tabs.activeTabId).toBe(a.id);
+      expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
+      expect(screen.getByRole("button", { name: "Open Editor" }).className).toContain(" active");
+      expect(screen.getByRole("button", { name: "Open live cockpit" }).className).not.toContain(
+        " active",
+      );
+      expect(screen.getByRole("button", { name: "Open Kanban board" }).className).not.toContain(
+        " active",
+      );
+      act(() => {
+        store.dispatch(userTabClosed(a.id));
+        store.dispatch(gitDiffTabOpened({ path: "/ws/change.ts" }));
+      });
+      fireEvent.keyDown(window, { key: "7", metaKey: true });
+      expect(store.getState().tabs.activeTabId).toBe(b.id);
+      fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" }));
+      fireEvent.keyDown(window, { key: "7", metaKey: true });
+      expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
+      expect(store.getState().tabs.activeTabId).toBe(b.id);
+    },
+  );
+
+  it("returns from a log preview to an image and then a readonly artifact without replacing tabs", () => {
+    const store = createTestStore();
+    const artifact = {
+      ...makeProjectFileTab({ id: "artifact", name: "plan.md" }),
+      kind: "task-artifact",
+      isReadOnly: true,
+    };
+    const image = makeProjectFileTab({
+      id: "image",
+      name: "sample.png",
+      isImage: true,
+      isReadOnly: true,
+      imageUrl: "data:image/png;base64,abc",
+    });
+    store.dispatch(tabOpened(artifact));
+    store.dispatch(tabOpened(image));
+    renderEditorArea(store);
+    expect(screen.getByRole("img", { name: "sample.png" })).toBeDefined();
+    act(() =>
+      store.dispatch(
+        logPreviewOpened({
+          workspace: "/ws",
+          lifetime: "test-log",
+          snapshot: {
+            state: "ready",
+            path: "/ws/tool.log",
+            text: "tool output",
+            size: 11,
+            start: 0,
+            version: "1",
+            omittedPrefix: false,
+            message: null,
+          },
+        }),
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open Editor" }));
+    expect(screen.getByRole("img", { name: "sample.png" })).toBeDefined();
+    act(() => store.dispatch(userTabClosed(image.id)));
+    fireEvent.keyDown(window, { key: "7", metaKey: true });
+    expect(store.getState().tabs.activeTabId).toBe(artifact.id);
+    expect(store.getState().tabs.byId[artifact.id]).toEqual(artifact);
+    expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    act(() => store.dispatch(userTabClosed(artifact.id)));
+    fireEvent.keyDown(window, { key: "7", metaKey: true });
+    expect(screen.getByText("No file to view")).toBeDefined();
+  });
+
+  it("opens explicit empty Editor without Cockpit fallback and leaves normally", () => {
+    const store = createTestStore();
+    renderEditorArea(store);
+    expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Open live cockpit" }));
+    fireEvent.keyDown(window, { key: "7", metaKey: true });
+    expect(screen.getByText("No file to view")).toBeDefined();
+    expect(
+      screen.getByText("Open a file from Sidebar Files to edit or view it here."),
+    ).toBeDefined();
+    expect(screen.queryByTestId("mock-cockpit-pane")).toBeNull();
+    expect(screen.getByRole("button", { name: "Open Editor" }).className).toContain(" active");
+    fireEvent.keyDown(window, { key: "6", metaKey: true });
+    expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Open Editor" }));
+    expect(screen.getByText("No file to view")).toBeDefined();
+    act(() => store.dispatch(tabOpened(makeProjectFileTab())));
+    expect(screen.getByTestId("mock-editor")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Open Editor" }).className).toContain(" active");
+    fireEvent.keyDown(window, { key: "5", metaKey: true });
+    expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined();
+  });
+
+  it.each([
+    {},
+    { ctrlKey: true },
+    { metaKey: true, ctrlKey: true },
+    { metaKey: true, altKey: true },
+    { metaKey: true, shiftKey: true },
+  ])("rejects modified Editor shortcut %j", (modifiers) => {
+    const store = createTestStore();
+    renderEditorArea(store);
+    fireEvent.keyDown(window, { key: "7", ...modifiers });
+    expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
+    expect(store.getState().tabs.activeTabId).toBeNull();
+  });
+
   it("renders Kanban board as the default surface when no tabs are open", () => {
     const store = createTestStore(makeTabStoreState([]));
     const { container } = renderEditorArea(store);
@@ -808,6 +943,7 @@ describe("EditorArea component", () => {
       "Velocity",
       "Open live cockpit (⌘5)",
       "Open Kanban board (⌘6)",
+      "Open Editor (⌘7)",
       "App Settings",
       "About Pivan",
       "memory-indicator",
@@ -822,7 +958,7 @@ describe("EditorArea component", () => {
 
     expect(groupTitles).toEqual([
       ["New AI Session (⌘⇧N)", "Filters", "Velocity"],
-      ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)"],
+      ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)", "Open Editor (⌘7)"],
       ["App Settings", "About Pivan"],
       [],
     ]);
@@ -834,6 +970,7 @@ describe("EditorArea component", () => {
     expect(featuredButtons.map((button) => button.getAttribute("title"))).toEqual([
       "Open live cockpit (⌘5)",
       "Open Kanban board (⌘6)",
+      "Open Editor (⌘7)",
     ]);
     expect(screen.queryByTitle("Create task (⌘⇧T)")).toBeNull();
 

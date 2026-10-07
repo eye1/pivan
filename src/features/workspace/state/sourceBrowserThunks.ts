@@ -2,9 +2,9 @@ import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState, AppDispatch } from "../../../store/store";
 import { readSourceCatalog, readSourceDirectory } from "../../../services/sourceBrowser";
 import { sourceBrowserSlice } from "./sourceBrowserSlice";
-import { checkoutForPath, visibleSourceCheckout } from "../domain/sourceCapabilities";
+import { SOURCES_ROOT, checkoutForPath, visibleSourceCheckout } from "../domain/sourceCapabilities";
 
-export const SOURCES_ROOT = "pivan:sources";
+export { SOURCES_ROOT } from "../domain/sourceCapabilities";
 const actions = sourceBrowserSlice.actions;
 export const loadSourceDirectory = createAsyncThunk<
   void,
@@ -25,6 +25,24 @@ export const loadSourceDirectory = createAsyncThunk<
     }
   },
   { condition: ({ path }, { getState }) => !getState().sourceBrowser.requests[path] },
+);
+// Commit the lifetime guard and root expansion before IO; settlement never reopens the root.
+export const initializeSourcesVisit = createAsyncThunk<
+  void,
+  void,
+  { state: RootState; dispatch: AppDispatch }
+>(
+  "sourceBrowser/initializeVisit",
+  async (_, { dispatch }) => {
+    dispatch(actions.initialVisitStarted());
+    await dispatch(loadSourceDirectory({ path: SOURCES_ROOT }));
+  },
+  {
+    condition: (_, { getState }) => {
+      const { workspaceRoot, initialVisitStarted } = getState().sourceBrowser;
+      return Boolean(workspaceRoot) && !initialVisitStarted;
+    },
+  },
 );
 export const toggleSourceDirectory = createAsyncThunk<
   void,

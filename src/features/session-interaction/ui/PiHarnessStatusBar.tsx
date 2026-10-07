@@ -1,6 +1,7 @@
 import { MODEL_WAIT_LABEL, type PiSessionElapsed } from "../../../shared/piSessionStatus";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import { SessionIndicatorSet } from "./SessionIndicatorSet";
+import { ResponseMeasurementIndicators } from "./ResponseMeasurementIndicators";
 
 export function PiHarnessStatusBar({
   status,
@@ -33,30 +34,38 @@ export function PiHarnessStatusBar({
 }) {
   return (
     <div className="pi-status-bar">
-      <span className={`pi-status-dot ${isCompacting ? "running" : status}`} aria-hidden="true" />
-      <span
-        className="pi-status-text"
-        style={{ textTransform: waitingForModel ? "none" : undefined }}
-      >
-        {isCompacting
-          ? (compactionLabel ?? "Auto-compacting...")
-          : waitingForModel
-            ? MODEL_WAIT_LABEL
-            : status}
-      </span>
-      <span className="pi-status-spacer" />
-      <SessionIndicatorSet
-        currentModel={currentModel}
-        currentThinkingLevel={currentThinkingLevel}
-        contextPct={contextPct}
-        turnCount={turnCount}
-        sessionCost={sessionCost}
-        elapsed={elapsed}
-        measurement={measurement}
-        variant="status-bar"
-        onOpenModelPicker={onOpenModelPicker}
-        onOpenSettings={onOpenSettings}
-      />
+      <div className="pi-status-primary">
+        <span className="pi-status-label">
+          <span
+            className={`pi-status-dot ${isCompacting ? "running" : status}`}
+            aria-hidden="true"
+          />
+          <span
+            className="pi-status-text"
+            style={{ textTransform: waitingForModel ? "none" : undefined }}
+          >
+            {isCompacting
+              ? (compactionLabel ?? "Auto-compacting...")
+              : waitingForModel
+                ? MODEL_WAIT_LABEL
+                : status}
+          </span>
+        </span>
+        {measurement ? <ResponseMeasurementIndicators observation={measurement} /> : null}
+      </div>
+      <div className="pi-status-metrics">
+        <SessionIndicatorSet
+          currentModel={currentModel}
+          currentThinkingLevel={currentThinkingLevel}
+          contextPct={contextPct}
+          turnCount={turnCount}
+          sessionCost={sessionCost}
+          elapsed={elapsed}
+          variant="status-bar"
+          onOpenModelPicker={onOpenModelPicker}
+          onOpenSettings={onOpenSettings}
+        />
+      </div>
     </div>
   );
 }

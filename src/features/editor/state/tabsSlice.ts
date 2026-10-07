@@ -7,6 +7,8 @@ import type {
   TabEditorViewState,
 } from "../../../shared/editorTabs";
 import type { EditRecord } from "../../../shared/cockpitFacts";
+import type { WorkspaceSummary } from "../../../types";
+import { EDITOR_EMPTY_TAB_ID, LIVE_COCKPIT_TAB_ID } from "../../../shared/editorTabs";
 import { buildTabId } from "../../../parsers/path-helpers";
 import { inferLanguage } from "../../../parsers/path-helpers";
 import { canShowAllEdits, initialWindowStart } from "../../../shared/editWindow";
@@ -22,6 +24,9 @@ interface TabsState {
   activeTabId: string | null;
   previousActiveTabId: string | null;
   activationRequestId: number;
+  /** Eligible explicit views, most recent first; transient and bounded by open tabs. */
+  documentViewHistory: string[];
+  documentWorkspaceRoot: string | null;
   markdownModeByTabId: Record<string, MarkdownMode>;
   markdownModeByPath: Record<string, MarkdownMode>;
   editorViewStateByTabId: Record<string, TabEditorViewState>;
@@ -35,12 +40,29 @@ const initialState: TabsState = {
   activeTabId: null,
   previousActiveTabId: null,
   activationRequestId: 0,
+  documentViewHistory: [],
+  documentWorkspaceRoot: null,
   markdownModeByTabId: {},
   markdownModeByPath: {},
   editorViewStateByTabId: {},
   editRevisionByTabId: {},
   globalMarkdownMode: "source",
 };
+
+function recordDocumentView(state: TabsState, tabId: string | null) {
+  const tab = tabId ? state.byId[tabId] : null;
+  if (!tab || (tab.kind !== "project-file" && tab.kind !== "task-artifact")) return;
+  state.documentViewHistory = [
+    tab.id,
+    ...(state.documentViewHistory ?? []).filter((id) => id !== tab.id),
+  ];
+}
+
+function scopeDocumentHistory(state: TabsState, action: PayloadAction<WorkspaceSummary>) {
+  if (state.documentWorkspaceRoot === action.payload.root) return;
+  state.documentWorkspaceRoot = action.payload.root;
+  state.documentViewHistory = [];
+}
 
 export const tabsSlice = createSlice({
   name: "tabs",
@@ -55,6 +77,21 @@ export const tabsSlice = createSlice({
       state.byId[tab.id] = tab;
       state.previousActiveTabId = state.activeTabId;
       state.activeTabId = tab.id;
+      state.activationRequestId = (state.activationRequestId ?? 0) + 1;
+      recordDocumentView(state, tab.id);
+    },
+
+    /** Explicit return navigation never reopens a file or replaces its buffer. */
+    editorOpened(state) {
+      const tabId =
+        (state.documentViewHistory ?? []).find((id) => {
+          const tab = state.byId[id];
+          return tab?.kind === "project-file" || tab?.kind === "task-artifact";
+        }) ?? EDITOR_EMPTY_TAB_ID;
+      if (state.activeTabId !== tabId) state.previousActiveTabId = state.activeTabId;
+      state.activeTabId = tabId;
+      state.activationRequestId = (state.activationRequestId ?? 0) + 1;
+      recordDocumentView(state, tabId);
     },
 
     logPreviewOpened(
@@ -164,9 +201,17 @@ export const tabsSlice = createSlice({
       delete state.editorViewStateByTabId[tabId];
       delete state.editRevisionByTabId[tabId];
       state.order = state.order.filter((id) => id !== tabId);
+      state.documentViewHistory = (state.documentViewHistory ?? []).filter((id) => id !== tabId);
       if (state.activeTabId === tabId) {
+        const previous = state.previousActiveTabId;
         state.activeTabId =
-          state.previousActiveTabId ?? state.order[state.order.length - 1] ?? null;
+          previous &&
+          (state.byId[previous] ||
+            previous === LIVE_COCKPIT_TAB_ID ||
+            previous === EDITOR_EMPTY_TAB_ID)
+            ? previous
+            : (state.order[state.order.length - 1] ?? null);
+        recordDocumentView(state, state.activeTabId);
       }
       state.previousActiveTabId = null;
     },
@@ -178,6 +223,7 @@ export const tabsSlice = createSlice({
         state.previousActiveTabId = state.activeTabId;
       }
       state.activeTabId = action.payload;
+      recordDocumentView(state, action.payload);
     },
 
     /** Content updated by user keystrokes — marks tab dirty. Content lives in
@@ -350,10 +396,20 @@ export const tabsSlice = createSlice({
       }
     },
   },
+  extraReducers: (builder) => {
+    // React only to authoritative workspace facts for our own recall cleanup.
+    // Action types avoid a reverse editor -> workspace feature dependency.
+    builder.addMatcher(
+      (action): action is PayloadAction<WorkspaceSummary> =>
+        action.type === "workspace/workspaceLoaded" || action.type === "workspace/summaryRefreshed",
+      scopeDocumentHistory,
+    );
+  },
 });
 
 export const {
   tabOpened,
+  editorOpened: userOpenEditor,
   logPreviewOpened,
   logAutoRefreshChanged,
   logRefreshRequested,
