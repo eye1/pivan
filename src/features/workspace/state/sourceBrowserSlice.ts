@@ -2,11 +2,12 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { FileTreeEntry } from "../../../types";
 import type { SourceCheckout } from "../../../services/sourceBrowser";
 import { workspaceLoaded } from "./workspaceSlice";
-import { checkoutForPath } from "../domain/sourceCapabilities";
+import { SOURCES_ROOT, checkoutForPath } from "../domain/sourceCapabilities";
 
 interface SourceBrowserState {
   workspaceRoot: string | null;
   generation: number;
+  initialVisitStarted: boolean;
   catalog: SourceCheckout[];
   entries: Record<string, FileTreeEntry[]>;
   requests: Record<string, string>;
@@ -17,6 +18,7 @@ interface SourceBrowserState {
 const initialState: SourceBrowserState = {
   workspaceRoot: null,
   generation: 0,
+  initialVisitStarted: false,
   catalog: [],
   entries: {},
   requests: {},
@@ -28,6 +30,11 @@ export const sourceBrowserSlice = createSlice({
   name: "sourceBrowser",
   initialState,
   reducers: {
+    initialVisitStarted(state) {
+      if (!state.workspaceRoot || state.initialVisitStarted) return;
+      state.initialVisitStarted = true;
+      if (!state.expanded.includes(SOURCES_ROOT)) state.expanded.push(SOURCES_ROOT);
+    },
     expansionChanged(state, { payload }: PayloadAction<{ path: string; open: boolean }>) {
       if (payload.open && !state.expanded.includes(payload.path)) state.expanded.push(payload.path);
       if (!payload.open) state.expanded = state.expanded.filter((p) => p !== payload.path);
