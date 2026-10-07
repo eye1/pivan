@@ -2882,7 +2882,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText(/Latest thinking fallback/)).toBeTruthy();
   });
 
-  it("keeps Latest AI controls in a footer sibling and expands read tool-call content", () => {
+  it("keeps Latest AI controls and raw Read Input while showing a static inline Result", () => {
     renderCockpitWithAiActivity([
       { type: "tool-use", id: "read-1", name: "read", input: { path: "src/App.tsx" }, ts: 1000 },
       {
@@ -2907,16 +2907,21 @@ describe("TaskCockpitPane — with data", () => {
     expect(footer).toBeTruthy();
     expect(body?.nextElementSibling).toBe(footer);
 
-    const toolBrowser = document.querySelector(".task-cockpit-ai-tool-call-browser");
-    const readInput = toolBrowser?.querySelector("details.pi-tool-read") as HTMLDetailsElement;
-    const readResult = Array.from(toolBrowser?.querySelectorAll("details") ?? []).find((entry) =>
-      entry.textContent?.includes("Read result"),
-    ) as HTMLDetailsElement;
+    const toolBrowser = document.querySelector(".task-cockpit-ai-tool-call-browser")!;
+    const readInput = toolBrowser.querySelector("details.pi-tool-read") as HTMLDetailsElement;
+    const readResult = toolBrowser.querySelector(".task-cockpit-tool-call-result")!;
 
     expect(readInput.open).toBe(true);
     expect(readInput.textContent).toContain('"path": "src/App.tsx"');
-    expect(readResult.open).toBe(true);
-    expect(readResult.textContent).toContain("Open read file");
+    expect(readResult.querySelector(".pi-read-row")).not.toBeNull();
+    expect(
+      readResult.querySelector("details, summary, [aria-expanded], .pi-entry-body"),
+    ).toBeNull();
+    expect(readResult.querySelectorAll(".pi-tool-detail-path")).toHaveLength(1);
+    expect(readResult.querySelectorAll(".pi-tool-meta")).toHaveLength(1);
+    expect(readResult.querySelector('button[aria-label="Open read file"]')).toBeVisible();
+    expect(readResult.textContent).toContain("1 line · 17 chars");
+    expect(readResult.textContent).not.toContain("const app = true;");
   });
 
   it("opens Markdown links in latest assistant preview even when no task is selected", async () => {

@@ -15,7 +15,8 @@ import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
 import type { PiMarkdownLinkHandler } from "./PiActivityEntry";
 import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
-import { PiReadFileReference } from "./PiReadFileReference";
+import { PiReadFileReference, PiReadFileRow } from "./PiReadFileReference";
+import { filePathFromToolInput, isSuccessfulReadFile } from "../domain/readFilePresentation";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { QuestionnaireToolWidget } from "./QuestionnaireToolWidget";
 import {
@@ -284,7 +285,7 @@ export function ActivityFeed({
         const isReadTool = isReadEquivalentTool(tu.name);
         const isBashTool = tu.name === "bash";
         const toolInput = tu.input as Record<string, unknown>;
-        const toolFilePath = (toolInput?.file_path as string) ?? (toolInput?.path as string) ?? "";
+        const toolFilePath = filePathFromToolInput(toolInput);
         const toolDisplay = getToolDisplayInfo(tu.name, tu.input);
         const toolDetail =
           toolDisplay.detail || formatToolInput(tu.name, tu.input) || truncateJson(tu.input, 80);
@@ -349,6 +350,20 @@ export function ActivityFeed({
                 />
               </div>
             </LazyActivityDetails>,
+          );
+          continue;
+        }
+        if (isSuccessfulReadFile(tu.name, tr.isError, toolFilePath)) {
+          rendered.push(
+            <PiReadFileRow
+              key={i}
+              className={`pi-tool-entry ${toolDisplay.className}`}
+              label={toolDisplay.label}
+              icon={toolDisplay.icon}
+              filePath={toolFilePath}
+              meta={resultMeta}
+              onInspect={toolInspectionHandler(tu.id, onInspectTool)}
+            />,
           );
           continue;
         }

@@ -418,6 +418,43 @@
   min-width: 0;
 }
 
+/* Static successful reads share summary metrics, not disclosure behavior. */
+.pi-read-row > .pi-entry-summary {
+  cursor: default;
+  white-space: nowrap;
+}
+
+.pi-read-row .pi-tool-detail {
+  flex: 0 1 auto;
+}
+
+.pi-read-row strong {
+  flex: 0 0 auto;
+}
+
+.pi-read-inline-open {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-soft);
+  font: inherit;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.pi-read-inline-open:hover {
+  color: var(--accent-strong);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.pi-read-inline-open:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 1px;
+}
+
 .pi-tool-icon {
   flex: 0 0 auto;
   width: 18px;
