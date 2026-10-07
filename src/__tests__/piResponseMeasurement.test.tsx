@@ -15,7 +15,8 @@ import {
   sessionPathUpdated,
   turnAborted,
 } from "../features/session-interaction/state/piRpcSlice";
-import { SessionIndicatorSet } from "../features/session-interaction/ui/SessionIndicatorSet";
+import { PiHarnessStatusBar } from "../features/session-interaction/ui/PiHarnessStatusBar";
+import { CockpitGeneralSessionStatusRow } from "../features/cockpit/ui/CockpitGeneralSessionStatusRow";
 
 import { measurementFixture, callStatisticsFixture } from "./factories/piResponseMeasurement";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
@@ -202,17 +203,34 @@ describe("response delivery measurement projection", () => {
     (variant) => {
       vi.useFakeTimers();
       vi.setSystemTime(1000);
+      const metrics = {
+        currentModel: "fixture/model",
+        currentThinkingLevel: "high",
+        contextPct: 42,
+        turnCount: 3,
+        sessionCost: 0.21,
+      };
+      const elapsed = { label: "5s", ms: 5000 };
+      const measurement = { measurement: measurementFixture(), receivedAt: 1000 };
       render(
-        <SessionIndicatorSet
-          currentModel="fixture/model"
-          currentThinkingLevel="high"
-          contextPct={42}
-          turnCount={3}
-          sessionCost={0.21}
-          elapsed={{ label: "5s", ms: 5000 }}
-          variant={variant}
-          measurement={{ measurement: measurementFixture(), receivedAt: 1000 }}
-        />,
+        variant === "status-bar" ? (
+          <PiHarnessStatusBar
+            {...metrics}
+            status="running"
+            isCompacting={false}
+            compactionLabel={null}
+            elapsed={elapsed}
+            measurement={measurement}
+            onOpenModelPicker={vi.fn()}
+            onOpenSettings={vi.fn()}
+          />
+        ) : (
+          <CockpitGeneralSessionStatusRow
+            snapshot={{ ...metrics, status: "running", waitingForModel: false }}
+            elapsed={elapsed}
+            measurement={measurement}
+          />
+        ),
       );
       expect(screen.getByText("Live ~20 tok/s")).toBeTruthy();
       expect(screen.getByText("Last 20 tok/s").title).toContain("including first-output wait");

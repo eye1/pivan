@@ -1251,7 +1251,7 @@ mod tests {
     use super::*;
     use crate::main_window_state_flags;
     use crate::pi_rpc_ops::PiRpcSessionHandle;
-    use crate::test_support::{env_guard, HomeGuard};
+    use crate::test_support::{env_guard, HomeGuard, IsolatedWorkspaceRootGuard};
     use base64::Engine;
     use pivan_domain::pi_history::attachments::PiRpcPromptImageInput;
     use std::ffi::OsString;
@@ -1265,22 +1265,6 @@ mod tests {
     struct EnvVarGuard {
         key: &'static str,
         previous: Option<OsString>,
-    }
-
-    struct CwdGuard(PathBuf);
-
-    impl CwdGuard {
-        fn set(path: &std::path::Path) -> Self {
-            let previous = std::env::current_dir().unwrap();
-            std::env::set_current_dir(path).unwrap();
-            Self(previous)
-        }
-    }
-
-    impl Drop for CwdGuard {
-        fn drop(&mut self) {
-            std::env::set_current_dir(&self.0).unwrap();
-        }
     }
 
     impl EnvVarGuard {
@@ -1799,8 +1783,10 @@ mod tests {
             "# Sample command\n\nbody",
         )
         .unwrap();
-        let _root = EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", workspace.path());
-        let _cwd = CwdGuard::set(workspace.path());
+        // Cached/persisted selection takes precedence over the environment root.
+        // Isolate both so this fixture never reads the operator's workspace.
+        let home = tempfile::tempdir().unwrap();
+        let _selection = IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
         let app = test_app();
         let capture = insert_capture_session(&app, "s4");
         let (payloads, id) = collect_event_payloads(&app, "pi-rpc:workspace-commands");
