@@ -135,7 +135,14 @@ describe("Session recent completed results", () => {
     view.update([...log, use("b", nextName), result("b")]);
     expect(view.rows()[0].open).toBe(false);
     expect(view.rows()[0].querySelector(".pi-tool-body")).toBeNull();
-    expect(view.rows()[1].open).toBe(nextName === "questionnaire");
+    if (nextName.toLowerCase() === "read") {
+      expect(view.rows()).toHaveLength(1);
+      expect(view.container.querySelector(".pi-read-row")).not.toBeNull();
+      expect(view.getByRole("button", { name: "Open read file" })).toBeVisible();
+      expect(view.container.querySelector(".pi-read-row details")).toBeNull();
+    } else {
+      expect(view.rows()[1].open).toBe(true);
+    }
   });
 
   it.each(["read", "READ", "questionnaire"])(
