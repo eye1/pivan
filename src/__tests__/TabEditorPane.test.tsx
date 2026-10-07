@@ -139,6 +139,18 @@ describe("TabEditorPane singleton lifecycle", () => {
     editorMock.current = null;
   });
 
+  it("reconciles a newly opened editor layout even without a prior view snapshot", () => {
+    const tab = makeTab();
+    const store = createTestStore();
+    store.dispatch(tabOpened(tab));
+    renderWithProviders(<TabEditorPane tab={tab} markdownMode="source" />, { store });
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(editorMock.current!.layout).toHaveBeenCalled();
+    expect(editorMock.current!.restoreViewState).not.toHaveBeenCalled();
+  });
+
   it("roundtrips the real document pane through Cockpit and Editor with dirty text and native view snapshot", async () => {
     const tab = makeTab();
     const store = createTestStore();
