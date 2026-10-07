@@ -5,38 +5,21 @@ lifecycle admission. Completion never manufactures a worker-success receipt.
 """
 import json
 import subprocess
+import sys
 
 import pytest
+from fixtures.async_ci_workspace import fixture
 import test_rh_task_finalize as lifecycle
 import test_rh_kanban_remote_ci as remote
 import test_rh_kanban_terminal_state as terminal
 
 
-def fixture(root, *, failed_scheduler=False):
-    task = lifecycle.make_workspace(root, run_state="failed" if failed_scheduler else "succeeded",
-                                    substate="CI failed" if failed_scheduler else "Done evidence pending")
-    pr = {"number": 12, "url": "https://github.com/example-org/repohub-gui/pull/12",
-          "state": "MERGED", "headRefName": "feature", "headRefOid": "abc123", "baseRefName": "main",
-          "mergeCommit": {"oid": "merge123"}, "statusCheckRollup": [{"name": "CI", "workflowName": "CI",
-          "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": "https://github.com/example-org/repohub-gui/actions/runs/100/job/1"}]}
-    request = remote.mod.build_request(kanban_path=task / "kanban.json", owner="example-org", name="repohub-gui",
-        repo_label="repohub-gui", kind="feature", workflow={"name": "CI", "path": ".github/workflows/ci.yaml", "id": None},
-        required_checks=["CI"], target_branch="feature", target_ref="refs/heads/feature", required_sha="abc123",
-        pull_request={"number": 12, "url": pr["url"]}, registered_at="2026-10-06T12:00:00Z", state="failed")
-    observation = {"runId": 100, "runUrl": "https://github.com/example-org/repohub-gui/actions/runs/100",
-        "branch": "feature", "headSha": "abc123", "status": "completed", "conclusion": "failure",
-        "observedAt": "2026-10-06T12:01:00Z", "error": None,
-        "checks": [{"name": "CI", "status": "completed", "conclusion": "failure", "detailsUrl": None}]}
-    request["lastObservation"] = observation
-    metadata = json.loads((task / "kanban.json").read_text())
-    metadata["repositories"] = [{"name": "repohub-gui", "featureBranch": "feature", "baseBranch": "main", "deployTarget": None,
-        "pullRequests": [{"number": 12, "url": pr["url"], "state": "merged", "ci": "hosted CI failed", "taskLink": str(task)}]}]
-    metadata["remoteCi"] = {"activeRequests": [request], "runHistory": [remote.mod.history_from_observation(request, observation)]}
-    (task / "kanban.json").write_text(json.dumps(metadata))
-    (root / "pr.json").write_text(json.dumps(pr))
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
-    subprocess.run(["git", "-C", str(root), "config", "user.name", "tester"], check=True)
-    return task, metadata, pr
+def test_native_fixture_cli_needs_no_site_packages():
+    script = lifecycle.HARNESS_ROOT / "tests/fixtures/async_ci_native.py"
+    result = subprocess.run([sys.executable, "-S", str(script), "--cli", "--version"],
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "pivan-harness" in result.stdout
 
 
 @pytest.mark.parametrize("worker", ["running", "failed", "succeeded", "cancelled"])

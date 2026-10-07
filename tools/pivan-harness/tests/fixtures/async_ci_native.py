@@ -7,8 +7,8 @@ import sys
 
 HARNESS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(HARNESS / "runtime/agent"))
-sys.path.insert(0, str(HARNESS / "tests/agent"))
-from test_async_remote_ci_lifecycle import fixture  # noqa: E402
+sys.path.insert(0, str(HARNESS / "tests"))
+from fixtures.async_ci_workspace import fixture  # noqa: E402
 
 
 def setup(root):

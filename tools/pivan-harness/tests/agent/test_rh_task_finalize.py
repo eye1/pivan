@@ -7,56 +7,15 @@ fixtures also remain shared by interpreter, channel and provider owner tests.
 from __future__ import annotations
 import json
 from pathlib import Path
-import shutil
 
 import pytest
+from fixtures.task_completion_workspace import make_workspace
 from terminal_gate_facts import owner
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools/pivan-harness"
 mod = owner("rh-task-finalize")
 validate_mod = owner("rh-kanban-json-validate")
-
-
-def copy_script(workspace, name):
-    scripts = workspace / "scripts/agent"
-    scripts.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(HARNESS_ROOT / "runtime/agent" / name, scripts / name)
-
-
-def make_workspace(root, *, kanban=True, status="🟡 In progress", progress="█████████░  90%",
-                   phase_box="x", lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
-                   evidence="PR #12 merged to main; final canonical smoke passed.",
-                   last_outcome="All lifecycle evidence recorded.", malformed_index=False,
-                   repositories=None, remote_ci=None, transitions=None):
-    (root / "AGENTS.md").write_text("# fixture\n")
-    (root / "README.md").write_text("# Fixture\n\n## Initiatives\n\n| Epic | Progress | Status | Tasks |\n|---|---|---|---|\n| [E9999-fixture](epics/E9999-fixture/INDEX.md) | □□□□□□□□□□   0% | 🟡 In progress | 1 active |\n")
-    epic = root / "epics/E9999-fixture"
-    task = epic / "T0999-fixture"
-    task.mkdir(parents=True)
-    (epic / "epic.md").write_text("# Epic — Fixture\n\n**Status:** 🟡 In progress\n")
-    (epic / "INDEX.md").write_text("# Broken index\n" if malformed_index else
-        "# Epic — Task Index\n\n| # | Slug | Progress | Status |\n|---|---|---|---|\n| T0999 | [fixture](T0999-fixture/checklist.md) | ■■■■■■■■■□  90% | 🟡 In progress |\n")
-    (task / "checklist.md").write_text(f"# Task T0999 — Fixture\n\n## Status: {status}\n**Epic:** E9999-fixture\n**Progress:** {progress}\n\n## Goal\n\nFixture task.\n\n## Phases\n\n### Phase 1 — Fixture\n- [{phase_box}] Fixture work complete.\n\n## Notes\n\nFixture notes.\n")
-    if kanban:
-        from kanban_transition import empty_scheduler
-        scheduler = empty_scheduler()
-        scheduler.update(runState=run_state, runId="run-1", attempt=1, controller="fixture", taskPath=str(task),
-                         started="2026-06-19T11:00:00Z", lastHeartbeat="2026-06-19T12:00:00Z", lastOutcome=last_outcome)
-        raw = {"schemaVersion": 1, "modeType": "Dispatcher-managed", "autonomyLevel": "A3", "ownerSession": None,
-               "lastUpdated": "2026-06-19T12:00:00Z", "allowedActions": [], "forbiddenActions": [], "timeBudget": None,
-               "stopConditions": [], "lanePersona": None, "hitlGates": {"qaManualSmoke": False, "reviewPr": False},
-               "currentLane": lane, "substate": substate, "returnCount": 0, "targetReturnLane": None,
-               "repositories": repositories or [], "guardrails": [], "handoffNextAction": "Close task.",
-               "handoffResumePrompt": None, "handoffEvidence": evidence, "transitions": transitions or [], "pushback": None,
-               "scheduler": scheduler, "warnings": [], "historicalExecutionEvidence": []}
-        if remote_ci is not None:
-            raw["remoteCi"] = remote_ci
-        (task / "kanban.json").write_text(json.dumps(raw, indent=2) + "\n")
-    (task / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-06-19T12:00:00Z"}))
-    for script in ["rh-checklist.py", "rh-kanban-terminal-state.py", "rh-sync-progress.py"]:
-        copy_script(root, script)
-    return task
 
 
 def add_dependent_task(root, *, epic_slug="E9998-dependent", task_dir_name="T0123-dependent", status="🔴 Blocked",
