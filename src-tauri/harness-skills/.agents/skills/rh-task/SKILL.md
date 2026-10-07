@@ -94,7 +94,7 @@ Under A3, an ordinary clean/green PR merge and the repository's configured push-
 
 Hard stops remain: E0001 proposal approval; selected HITL/hosted-CI gates and explicit no-deploy policy; out-of-scope manual deploy/rerun/release, production/database/SSH mutations or fleet rollout/reprovision; known failed required CI/guardrails before merge or under explicit hosted gating; independent failed guardrails; unregistered pending evidence; unregistered hosted failures; open PRs without runner ownership; conflicts; protected-branch bypass/direct-push requests; unsafe branch state; missing credentials/network; failures requiring an operator scope/safety decision; and unclear scope. Resolve only through applicable policy/explicit operator approval. Failed local validation/smoke blocks delivery, not the authorized recovery work below.
 
-Registered task-linked hosted failures/history after an ordinary checked merge remain asynchronous runner-owned obligations when independent local validation/smoke/release evidence is sufficient. Preserve red status, enrollment and provenance; do not turn failures green, poll in Pi or infer repair/resume consent. The read-only verifier checks each contract; only the authorized canonical finalizer reconciles a CI-only failed lifecycle with retained historical scheduler evidence. Explicit hosted gating or reliance on remote coverage, failed local checks/smoke, independent guardrails, Stop/Pause and all delivery/safety gates still bind. A failed required check before merge is not waived.
+Task lifecycle, engineering judgment, worker outcome and provider facts are independent. Explicit completion belongs to the operator or authorized session, not a terminal verifier. Preserve actual failures, monitoring enrollment, open PRs and unfinished work with their disposition; Done never certifies or rewrites them. Optional evidence/readiness reports may aid judgment but neither their presence, validity, age nor wording grants or vetoes completion. The delivery/start restrictions above still govern those actions, not a second lifecycle trial. A failed required check before merge is not waived; completion grants no merge, successor, repair, deploy or cleanup authority. Existing unattended-merge and launch controls remain until their owning capability changes.
 
 ### Diagnosis and bounded necessary repair
 
@@ -104,7 +104,7 @@ For an already authorized task, permit small, localized, reviewable corrections 
 
 One same-content retry requires evidence of a transient timing/infrastructure condition, no contrary gate, and recorded diagnosis/retry count/result. Repair deterministic failures instead of rerunning to green. Changed hypotheses, useful diagnostic experiments and changed-content repairs are not unchanged retries. Continue while useful new evidence and a safe next hypothesis remain; preserve technical timeouts and explicit limits, without a new task-wide attempt budget. Stop unchanged rerun loops; escalate when no useful new evidence or safe path remains or a real gate requires it. Ask before ambiguous intended behavior, public/API redesign or material scope growth. Explicit no-touch exclusions and saved task/epic/repo human gates still win. Never skip/quarantine tests, weaken assertions or change expectations merely to pass, suppress failure, work around credentials, use unsafe branches or bypass failed guardrails.
 
-Failed/incomplete local validation or required smoke blocks publication, merge and Done. After syncing current main, review whole-branch and incoming impact and complete sufficient final validation plus applicable smoke. Read `delivery-engineering` for CI bottleneck and parallel-worktree judgment: a justified local subset plus actual source-relevant hosted coverage may suffice; synchronization alone does not require a full rerun. Retain evidence only for demonstrably unchanged relevant inputs, never claim an old SHA passed a new head. Arbitrary repair/focused success does not replace sufficient final evidence; explicit full-profile, local-only/platform/build/artifact requirements remain binding. Hosted coverage replacing required local checks must actually pass; pending/skipped/unavailable is not green and uses existing pending/blocker routing, not polling or bypass. Genuine handoffs state diagnostic attempts/evidence, what remains failed, the exact unresolved gate and concrete next action—not permission to begin routine investigation.
+Failed/incomplete local validation or required smoke blocks ordinary publication and merge, not an explicitly accepted lifecycle judgment. The session still investigates failures and explains remaining delivery obligations; do not silently abandon them. After syncing current main, review whole-branch and incoming impact and complete sufficient final validation plus applicable smoke. Read `delivery-engineering` for CI bottleneck and parallel-worktree judgment: a justified local subset plus actual source-relevant hosted coverage may suffice; synchronization alone does not require a full rerun. Retain evidence only for demonstrably unchanged relevant inputs, never claim an old SHA passed a new head. Arbitrary repair/focused success does not replace sufficient final evidence; explicit full-profile, local-only/platform/build/artifact requirements remain binding. Hosted coverage replacing required local checks must actually pass; pending/skipped/unavailable is not green and uses existing pending/blocker routing, not polling or bypass. Genuine handoffs state diagnostic attempts/evidence, what remains failed, the exact unresolved gate and concrete next action—not permission to begin routine investigation.
 
 ## Repo-changing execution
 
@@ -122,7 +122,7 @@ Execution defaults:
 - PR metadata JSON used for `--pr-json` or intermediate `gh` evidence is scratch: write it under workspace-root `tmp/<epic-id>/<task-id>/`, never directly next to root task-state files. Summarize durable PR facts in checklist/trace/kanban instead.
 - Use QA when validation/smoke is the durable current state, a selected QA/manual-smoke gate exists, or validation/smoke fails and needs visible routing. Avoid artificial QA churn for instantaneous local validation with no durable wait, gate, or failure.
 - After implementation, report repos changed, branches, targets, PRs, and validation. In dispatcher-managed Kanban runs, after merge, update each affected `repositories[].pullRequests[]` record with its merged state and final CI/check summary.
-- For harness/control repo or protocol-file changes, completion evidence must include relevant harness CI/guardrails green on the PR head or merged commit unless an explicit operator-approved bypass is recorded.
+- For harness/control repo or protocol-file changes, select sufficient relevant validation and report its actual source basis, results and limitations. Ordinary delivery still requires applicable guardrails; an attributed Done judgment is not a claim they passed.
 
 ### Bounded implementation deviation
 
@@ -182,13 +182,13 @@ Same-owner locks may be parallel/stale; they do not identify this session's acti
 
 ## Task status values
 
-| Status           | Meaning                                                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------------------------- |
-| `🟡 Not started` | Created but not activated                                                                               |
-| `🟡 In progress` | Actively being executed                                                                                 |
-| `✅ Done`        | Operator-confirmed complete with evidence, or dispatcher-managed close-eligible autoclose with evidence |
-| `🔴 Blocked`     | Cannot proceed because a dependency is unresolved                                                       |
-| `❌ Cancelled`   | Explicitly cancelled; folder preserved                                                                  |
+| Status           | Meaning                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
+| `🟡 Not started` | Created but not activated                                                                            |
+| `🟡 In progress` | Actively being executed                                                                              |
+| `✅ Done`        | Explicit operator/authorized-session completion judgment; not a test, worker or provider certificate |
+| `🔴 Blocked`     | Cannot proceed because a dependency is unresolved                                                    |
+| `❌ Cancelled`   | Explicitly cancelled; folder preserved                                                               |
 
 ## Checklist shape
 
@@ -223,6 +223,6 @@ Use `pivan-harness calc-proposal-cost <input.json>` for deterministic cost. Do n
 
 Read `task-state.md` Step 0 for mandatory friction/learning routing. One high-severity reusable T1/T2 harness event can justify an E0001 `🔵 Proposed` stub; ordinary task/transient noise should not.
 
-Do not mark a task `✅ Done` until the active run contract authorizes lifecycle close and completion evidence appropriate to scope exists. For repo-code/harness tasks, evidence usually means a merged PR plus relevant guardrails/CI on the PR head or merged commit. Local-only implementation work remains `🟡 In progress`.
+Complete only on explicit operator judgment or lifecycle-close authority in the active session contract. Default engineering practice is to finish agreed delivery and assess sufficient validation; intentional acceptance with an open PR, failed result or unchecked work must explain what remains and its disposition. Never mark those facts successful to obtain Done. A selected lifecycle-close human gate still needs its actual approval; merge/deploy/start gates govern their own actions.
 
-When completion is possible, read `task-lifecycle.md` and follow the close ceremony exactly: final task-state sweep first, then `pivan-harness task-finalize <task-path> --close-authorized [--pr-json <file>]` only on an authorized close-eligible path. Do not pre-mark the checklist Done; after validating the close gates, the finalizer owns the Done status transition; percentages remain derived.
+Read `task-lifecycle.md`: sweep first, then use the canonical `task-finalize --close-authorized` operation for the exact task. It attributes the judgment and owns Done; no mandatory report, verifier verdict, merged PR or `succeeded` worker is its certificate. Target/write ownership and supported-state checks remain, and partial effects must be reported. Use matching runtime/guidance; an older installed refusal is a limitation to report, not permission to patch installed files, manufacture evidence or bypass it.

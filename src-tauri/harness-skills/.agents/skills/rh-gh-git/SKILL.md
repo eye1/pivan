@@ -42,7 +42,7 @@ Rules that apply to any PR opened against an external repo (fleet repos today; a
   ```bash
   gh pr edit <number> --title "..." --body "..."
   ```
-- A PR-gated phase is _in progress_ while the PR is open; _complete_ only when the PR is merged and the downstream deploy (if any) is confirmed. Progress is derived from status and eligible phase leaves as specified in `.agents/skills/rh-task/task-state.md` step 4; do not maintain milestone percentages.
+- Report PR/deploy work as unfinished until its actual requested effect is confirmed. An explicitly accepted task lifecycle judgment may coexist with an open PR or failed check; retain those facts and disposition of unfinished delivery. Done grants no merge/deploy/cleanup authority. Progress is derived as specified in `.agents/skills/rh-task/task-state.md` step 4; do not maintain milestone percentages.
 
 **Pivan PR creation:** after committing reviewed source changes, push the feature branch to `origin`, then from the harness checkout/worktree prefer the shared helper with an explicit source worktree:
 
@@ -52,7 +52,7 @@ pivan-harness task-pr --repo <source-worktree> --task <task-path> --title "<task
 
 Pass the exact task folder or `kanban.json` path when it is available; absolute task paths are preferred for clarity, and relative task paths are resolved from the helper's invocation directory before the helper enters the source repo. Relative `--body-file` paths also resolve from the caller's invocation directory before repository entry, so task-local bodies need no absolute-path workaround. The helper detects an existing PR, creates without unsupported `gh pr create --json`, then queries structured metadata with `gh pr view --json`. For Kanban tasks it registers task-linked feature remote-CI metadata. If PR metadata already exists but the task is non-Kanban or lacks `kanban.json`, the helper prints a `WARNING:` that remote CI enrollment is Kanban-only and exits successfully; keep the printed PR URL/JSON as the source PR evidence and continue normal PR state updates. If the shared helper is unavailable or fails before mutation, use the bounded direct sequence `gh pr create --body-file ...` followed by `gh pr view --json ...`; do not improvise create-time JSON flags.
 
-**PR metadata capture:** raw `gh` JSON for terminal verifier/finalizer input is scratch, not durable task evidence. Prefer:
+**PR metadata capture:** raw `gh` JSON is optional scratch observation, not a completion certificate. Prefer:
 
 ```bash
 mkdir -p <workspace>/tmp/<epic-id>/<task-id>
@@ -67,7 +67,7 @@ Keep summaries/links in checklist, trace, kanban, or the PR body; do not save `p
 
 When merging a PR for work done in a task-scoped source worktree, avoid `gh pr merge --delete-branch` from that worktree. In a multi-worktree checkout, `gh` can merge the PR remotely and then fail local cleanup with errors like `fatal: 'main' is already used by worktree ...` because the target branch is checked out in the primary worktree.
 
-Use repo-qualified remote merge first, then cleanup explicitly.
+Use repo-qualified remote merge first, then cleanup explicitly, only when those actions are independently authorized. Attributed task completion does not grant merge or deletion; preserve open delivery, dirty worktrees and live/uncertain worker resources. Existing merge/protection and resource-retention fences still apply.
 
 Worktree path rule: create task worktrees with `pivan-harness task-worktree --repo <repo-name> --branch <feature-branch>`, which resolves an absolute path under the app-owned canonical root (`~/Library/Application Support/com.pivan.app/worktrees` by default). When manually running `git -C <primary-checkout> worktree move/remove`, pass that absolute path. Never pass a relative destination to `git -C <primary-repo>`; Git resolves it under the primary repo and can create accidental nested worktrees. Run cleanup against the source repo that owns the worktree.
 

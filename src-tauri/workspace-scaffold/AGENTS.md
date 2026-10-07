@@ -55,6 +55,10 @@ GUI-started Pi runs inside the macOS app. Avoid broad probes that trigger privac
 
 The operator is final authority for Pivan-authored prompts, skills, commands and workspace process. Identify conflicts; if the override is not already explicit, ask for it. Record relevant overrides in task state, then proceed. This cannot bypass higher-priority model/provider/system/tool constraints, missing credentials/network, protected-branch safety gates, failed guardrails or low-level harness limits.
 
+### Attributed task completion
+
+With matching runtime/guidance, completion is an explicit operator/authorized-session judgment, not a certificate of evidence, successful worker execution or merged PRs. The session still selects sufficient validation, diagnoses failures and reports limitations. Intentionally accepted unfinished delivery needs an explicit disposition; retain failed results, open PRs, unchecked work and monitoring. Done grants no merge, successor/start, deploy or cleanup authority; independent action, target/write/worker and resource-safety controls remain. Follow advertised `rh-task/task-lifecycle.md`; report older installed limitations without patching or bypassing them. Source delivery alone grants no install or historical-task rewrite.
+
 ### Blocked by: format
 
 For task dependencies, write one line per blocker:
