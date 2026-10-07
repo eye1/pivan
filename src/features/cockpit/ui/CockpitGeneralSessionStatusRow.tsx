@@ -5,6 +5,7 @@ import {
   type PiSessionElapsed,
 } from "../../../shared/piSessionStatus";
 import { SessionIndicatorSet } from "../../session-interaction/ui/SessionIndicatorSet";
+import { ResponseMeasurementIndicators } from "../../session-interaction/ui/ResponseMeasurementIndicators";
 
 function statusLabel(status: PiSessionStatusSnapshot["status"]): string {
   return status.charAt(0).toUpperCase() + status.slice(1);
@@ -22,10 +23,13 @@ export function CockpitGeneralSessionStatusRow({
   return (
     <section className="cockpit-general-session-status-row" aria-label="Live AI session status">
       <div className="cockpit-general-session-status-primary">
-        <span className={`pi-status-dot ${snapshot.status}`} aria-hidden="true" />
-        <span className="cockpit-general-session-status-text">
-          {snapshot.waitingForModel ? MODEL_WAIT_LABEL : statusLabel(snapshot.status)}
+        <span className="pi-status-label">
+          <span className={`pi-status-dot ${snapshot.status}`} aria-hidden="true" />
+          <span className="cockpit-general-session-status-text">
+            {snapshot.waitingForModel ? MODEL_WAIT_LABEL : statusLabel(snapshot.status)}
+          </span>
         </span>
+        {measurement ? <ResponseMeasurementIndicators observation={measurement} /> : null}
       </div>
 
       <div className="cockpit-general-session-status-metrics" aria-label="Live AI session metrics">
@@ -36,7 +40,6 @@ export function CockpitGeneralSessionStatusRow({
           turnCount={snapshot.turnCount}
           sessionCost={snapshot.sessionCost}
           elapsed={elapsed}
-          measurement={measurement}
           variant="general-row"
         />
       </div>
