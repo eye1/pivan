@@ -247,13 +247,17 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
 it("forwards session-owned response measurements through the connected General wrappers", async () => {
   const { responseMeasurementReceived } =
     await import("../features/session-interaction/state/piRpcSlice");
-  const { measurementFixture } = await import("./factories/piResponseMeasurement");
+  const { measurementFixture, callStatisticsFixture } =
+    await import("./factories/piResponseMeasurement");
   const { store } = renderCockpitWithAiActivity([]);
   act(() =>
     store.dispatch(
       responseMeasurementReceived({
         sessionId: "rpc-1",
-        measurement: measurementFixture({ phase: "tools" }),
+        measurement: measurementFixture({
+          phase: "tools",
+          callStatistics: callStatisticsFixture(),
+        }),
         receivedAt: Date.now(),
       }),
     ),
@@ -262,9 +266,18 @@ it("forwards session-owned response measurements through the connected General w
   const status = screen.getByLabelText("Live AI session status");
   expect(status.textContent).toContain("Last 20 tok/s");
   expect(status.textContent).toContain("Tools running");
+  const statistics = screen.getByLabelText("Session call statistics");
+  expect(statistics.textContent).toContain("14.3 tok/s");
+  expect(
+    statistics.querySelector(".cockpit-call-statistics-storage")?.getAttribute("title"),
+  ).toContain("saved summary restored");
+  expect(statistics.textContent).toContain("3/4");
+  expect(statistics.querySelector("p, h3")).toBeNull();
+  expect(status.textContent).not.toContain("Calls");
   fireEvent.click(screen.getByRole("button", { name: /^Session/ }));
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
   expect(screen.getByLabelText("Live AI session status").textContent).toContain("Last 20 tok/s");
+  expect(screen.getByLabelText("Session call statistics").textContent).toContain("14.3 tok/s");
 });
 
 function cockpitTabLabels() {

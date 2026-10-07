@@ -188,6 +188,7 @@
         "src/features/cockpit/ui/CockpitAiTracePane.tsx",
         "src/features/cockpit/ui/CockpitDiffPane.tsx",
         "src/features/cockpit/ui/CockpitGeneralSessionStatusRow.tsx",
+        "src/features/cockpit/ui/CockpitCallStatistics.tsx",
         "src/features/cockpit/ui/CockpitGeneralWidgets.tsx",
         "src/features/cockpit/ui/CockpitSessionFileList.tsx",
         "src/features/cockpit/ui/TaskCockpitArtifactPanes.tsx",

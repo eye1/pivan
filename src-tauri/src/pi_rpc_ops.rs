@@ -234,6 +234,8 @@ mod commands;
 mod events;
 #[path = "pi_live/measurement.rs"]
 mod measurement;
+#[path = "pi_live/measurement_storage.rs"]
+mod measurement_storage;
 #[path = "pi_live/notification.rs"]
 pub(crate) mod notification;
 #[path = "pi_live/ownership.rs"]
@@ -1569,14 +1571,37 @@ fn run_stdout_event_loop<R: Runtime>(
     emitter: EventLoopEmitter<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
 ) {
+    let measurement_clock = std::time::Instant::now();
+    let measurement_emitter = emitter.clone();
+    let measurements = measurement_storage::StoredMeasurements::new(
+        emitter
+            .app
+            .path()
+            .app_data_dir()
+            .ok()
+            .map(|root| root.join("response-measurements/v1")),
+        current_workspace_root().ok(),
+        measurement_clock,
+        move |measurement| {
+            measurement_emitter.emit(
+                "pi-rpc:progress",
+                events::PiRpcEventPayload {
+                    session_id: measurement_emitter.sid.clone(),
+                    event_type: Some("response_measurement".into()),
+                    measurement: Some(measurement),
+                    ..Default::default()
+                },
+            )
+        },
+    );
     pi_live::run(&mut NativeLiveStream {
         child,
         reader: stdout,
         emitter,
         state,
         line: String::new(),
-        measurement_clock: std::time::Instant::now(),
-        measurements: Default::default(),
+        measurement_clock,
+        measurements,
         tool_call_acc: HashMap::new(),
         pending_file_edits: HashMap::new(),
     });
@@ -1589,7 +1614,7 @@ struct NativeLiveStream<'a, R: Runtime, B: BufRead> {
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     line: String,
     measurement_clock: std::time::Instant,
-    measurements: measurement::ReceiptMeasurements,
+    measurements: measurement_storage::StoredMeasurements,
     tool_call_acc: ToolCallAccumulator,
     pending_file_edits: PendingFileEditMap,
 }
@@ -1612,17 +1637,7 @@ impl<R: Runtime, B: BufRead> LiveStream for NativeLiveStream<'_, R, B> {
             Ok(_) => {
                 let received_ms = self.measurement_clock.elapsed().as_millis() as u64;
                 if let Ok(value) = serde_json::from_str::<JsonValue>(&self.line) {
-                    if let Some(measurement) = self.measurements.observe(&value, received_ms) {
-                        self.emitter.emit(
-                            "pi-rpc:progress",
-                            events::PiRpcEventPayload {
-                                session_id: self.emitter.sid.clone(),
-                                event_type: Some("response_measurement".into()),
-                                measurement: Some(measurement),
-                                ..Default::default()
-                            },
-                        );
-                    }
+                    self.measurements.observe_at(&value, received_ms);
                     if let Ok(mut sessions) = self.state.lock() {
                         if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
                             if value["type"] == "response"

@@ -172,6 +172,26 @@ def rpc():
         if kind == "set_session_name":
             state["name"] = request["name"]
             persist({"type": "session_info", "name": state["name"]})
+        elif kind in ("new_session", "switch_session"):
+            # Session-identity smoke uses the normal RPC commands, never normalized GUI facts.
+            candidate = (folder / (str(uuid.uuid4()) + ".jsonl") if kind == "new_session"
+                         else Path(request["sessionPath"]).resolve())
+            candidate.relative_to(folder.resolve())  # disposable fixture containment only
+            if kind == "switch_session" and not candidate.is_file():
+                emit({"type": "response", "command": kind, "id": request.get("id"), "success": False,
+                      "error": "Fixture session unavailable"})
+                continue
+            session = candidate
+            if kind == "new_session":
+                persist({"type": "session", "version": 3, "cwd": str(workspace)})
+            retained = [json.loads(line) for line in session.read_text().splitlines() if line]
+            session_id = retained[0]["id"]
+            state["name"] = "Pi error fixture"
+            for entry in retained:
+                if entry.get("type") == "session_info":
+                    state["name"] = entry["name"]
+            (root / "last-session-path").write_text(str(session))
+            data = {"cancelled": False}
         elif kind == "get_state":
             data = {"sessionName": state["name"], "sessionFile": str(session), "sessionId": session_id, "isStreaming": state["active"], "isCompacting": False, "pendingMessageCount": 0, "model": model, "thinkingLevel": "medium", "messageCount": 1}
         elif kind == "get_available_models":

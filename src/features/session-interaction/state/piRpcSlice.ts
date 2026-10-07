@@ -751,7 +751,11 @@ export const piRpcSlice = createSlice({
       const { sessionId: sid, sessionPath } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
-      if (session.activeSessionPath && session.activeSessionPath !== sessionPath)
+      if (
+        session.activeSessionPath &&
+        session.activeSessionPath !== sessionPath &&
+        session.responseMeasurement?.measurement.callStatistics?.sessionPath !== sessionPath
+      )
         session.responseMeasurement = undefined;
       session.activeSessionPath = sessionPath;
     },

@@ -13,6 +13,7 @@ import {
   type LargestFileReadRow,
 } from "../domain/cockpitGeneral";
 import { CockpitGeneralSessionStatusRow } from "./CockpitGeneralSessionStatusRow";
+import { CockpitCallStatistics } from "./CockpitCallStatistics";
 import { workspaceRelativePath } from "../../../utils";
 
 function largestFilesShownLabel(rowsLength: number, exactReadCount: number): string {
@@ -74,6 +75,7 @@ export function CockpitGeneralWidgets({
         elapsed={sessionElapsed}
         measurement={responseMeasurement}
       />
+      <CockpitCallStatistics statistics={responseMeasurement?.measurement.callStatistics} />
       <div className="task-cockpit-general-grid" aria-label="General tab grouped session overview">
         <div
           className="task-cockpit-general-column task-cockpit-general-tools-column"

@@ -17,12 +17,111 @@ import {
 } from "../features/session-interaction/state/piRpcSlice";
 import { SessionIndicatorSet } from "../features/session-interaction/ui/SessionIndicatorSet";
 
-import { measurementFixture } from "./factories/piResponseMeasurement";
+import { measurementFixture, callStatisticsFixture } from "./factories/piResponseMeasurement";
+import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
+import { selectPiResponseMeasurementForSession } from "../features/session-interaction/state/piRpcSelectors";
+import { createTestStore } from "./factories/store";
 const texts = (measurement: PiResponseMeasurement, now = 1000) =>
   responseMeasurementLabels({ measurement, receivedAt: 1000 }, now).map((s) => s.text);
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+describe("session statistics scalar projection", () => {
+  it("renders weighted rates, average/subset durations and explicit coverage without a clock", () => {
+    render(<CockpitCallStatistics statistics={callStatisticsFixture()} />);
+    expect(
+      screen.getByText("14.3 tok/s").title || screen.getByText("14.3 tok/s").parentElement?.title,
+    ).toContain("summed provider-reported output");
+    expect(screen.getByText("1.3 s")).toBeTruthy();
+    expect(screen.getByText("2.5 s")).toBeTruthy();
+    expect(screen.getByText("8.0 s")).toBeTruthy();
+    expect(
+      screen.getByTitle("Measured finalized timings / finalized observed attempts.").textContent,
+    ).toBe("3/4");
+    const widget = screen.getByLabelText("Session call statistics");
+    expect(widget.querySelector("p, h3")).toBeNull();
+    expect(widget.textContent).not.toContain("Observed attempts since collection began");
+    expect(screen.getByText("Restored").title).toContain("saved summary restored");
+    expect(document.querySelector("[aria-live]")).toBeNull();
+  });
+  it("keeps empty, missing and valid zero usage distinct and reports unavailable persistence", () => {
+    const fixture = callStatisticsFixture();
+    const empty = { ...fixture, summary: { ...fixture.summary, outputTokensSum: 0 } };
+    const view = render(<CockpitCallStatistics statistics={empty} />);
+    expect(screen.getByText("0.0 tok/s")).toBeTruthy();
+    view.rerender(
+      <CockpitCallStatistics
+        statistics={{
+          ...fixture,
+          persistence: "unavailable",
+          summary: {
+            ...fixture.summary,
+            outputTokensSum: 0,
+            rateDurationMsSum: 0,
+            rateMeasuredCount: 0,
+          },
+        }}
+      />,
+    );
+    expect(screen.queryByText("0.0 tok/s")).toBeNull();
+    expect(screen.getByText("Unsaved").title).toContain("Local persistence unavailable");
+    view.rerender(<CockpitCallStatistics />);
+    expect(screen.getByText("Unavailable").title).toContain("Collection unavailable");
+  });
+  it("rejects malformed/inconsistent scalars, preserves legacy live facts and isolates session identity", () => {
+    const good = callStatisticsFixture();
+    expect(validResponseMeasurement(measurementFixture({ callStatistics: good }))).toBe(true);
+    for (const summary of [
+      { ...good.summary, calls: 9 },
+      { ...good.summary, firstMsSum: NaN },
+      { ...good.summary, rateDurationMsSum: 0 },
+      { ...good.summary, pending: 2 },
+      { ...good.summary, rateMeasuredCount: 3 },
+    ]) {
+      expect(
+        validResponseMeasurement(measurementFixture({ callStatistics: { ...good, summary } })),
+      ).toBe(false);
+    }
+    expect(validResponseMeasurement(measurementFixture())).toBe(true);
+    const store = createTestStore();
+    for (const id of ["s1", "s2"]) {
+      store.dispatch(sessionConnecting(id));
+      store.dispatch(sessionConnected(id));
+    }
+    store.dispatch(
+      responseMeasurementReceived({
+        sessionId: "s1",
+        measurement: measurementFixture({ callStatistics: good }),
+        receivedAt: 1000,
+      }),
+    );
+    const selected = selectPiResponseMeasurementForSession(store.getState(), "s1");
+    expect(selected?.measurement.callStatistics).toEqual(good);
+    expect(selectPiResponseMeasurementForSession(store.getState(), "s1")).toBe(selected);
+    expect(selectPiResponseMeasurementForSession(store.getState(), "s2")).toBeNull();
+    store.dispatch(clearActivity("s1"));
+    expect(
+      selectPiResponseMeasurementForSession(store.getState(), "s1")?.measurement.callStatistics,
+    ).toEqual(good);
+    store.dispatch(sessionPathUpdated({ sessionId: "s1", sessionPath: "old" }));
+    store.dispatch(sessionPathUpdated({ sessionId: "s1", sessionPath: "different" }));
+    expect(selectPiResponseMeasurementForSession(store.getState(), "s1")).toBeNull();
+    // Native restore may win the race with frontend get_state path projection.
+    const restored = { ...good, sessionPath: "/restored.jsonl" };
+    store.dispatch(
+      responseMeasurementReceived({
+        sessionId: "s1",
+        measurement: measurementFixture({ sequence: 2, callStatistics: restored }),
+        receivedAt: 2000,
+      }),
+    );
+    store.dispatch(sessionPathUpdated({ sessionId: "s1", sessionPath: "/restored.jsonl" }));
+    expect(
+      selectPiResponseMeasurementForSession(store.getState(), "s1")?.measurement.callStatistics,
+    ).toEqual(restored);
+  });
 });
 
 describe("response delivery measurement projection", () => {

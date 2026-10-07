@@ -235,6 +235,7 @@
         "src/pi_live/ownership.rs",
         "src/pi_live/events.rs",
         "src/pi_live/measurement.rs",
+        "src/pi_live/measurement_storage.rs",
         "src/pi_live/wire.rs",
         "src/pi_rpc_ops.rs",
         "src/session_id_ops.rs",
@@ -300,7 +301,8 @@
       "role": "Framework-free capability values/policy and associated pure tests.",
       "paths": [
         "crates/pivan-domain/src/pi_live/mod.rs",
-        "crates/pivan-domain/src/pi_live/measurement.rs"
+        "crates/pivan-domain/src/pi_live/measurement.rs",
+        "crates/pivan-domain/src/pi_live/call_statistics.rs"
       ]
     },
     {
@@ -1254,7 +1256,21 @@
         "reason": "Decode native tool arguments before pure domain diff projection."
       }
     },
+    "src/pi_live/measurement_storage.rs": {
+      "crates/pivan-domain/src/pi_live/measurement.rs": {
+        "owner": "domain:pi_live",
+        "reason": "Publish numeric snapshots and availability through the existing pure measurement contract; all session metadata IO stays native."
+      },
+      "crates/pivan-domain/src/pi_live/call_statistics.rs": {
+        "owner": "domain:pi_live",
+        "reason": "Validate and restore bounded numeric snapshots without moving storage IO into domain."
+      }
+    },
     "src/pi_live/measurement.rs": {
+      "crates/pivan-domain/src/pi_live/call_statistics.rs": {
+        "owner": "domain:pi_live",
+        "reason": "Supply correlated terminal/retry facts to authoritative constant-time domain statistics."
+      },
       "crates/pivan-domain/src/pi_live/measurement.rs": {
         "owner": "domain:pi_live",
         "reason": "Supply raw-receipt times and offline tokenization to pure bounded measurement policy."
