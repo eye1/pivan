@@ -170,6 +170,108 @@ mod contract {
         );
     }
     #[test]
+    fn explicit_failed_task_traverses_real_ready_helper_and_native_launch_without_clearing_facts() {
+        let mut f = Fixture::new();
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let output = std::process::Command::new("python3")
+            .args(["-S", "-c", "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); from task_ready_fixture import finalize; p=finalize(Path(sys.argv[2])); c=p/'checklist.md'; c.write_text(c.read_text().replace('🟡 Not started','🔴 Blocked')); i=p.parent/'INDEX.md'; i.write_text(i.read_text().replace('🟡 Not started','🔴 Blocked'))"])
+            .arg(repo.join("tools/pivan-harness/tests/fixtures"))
+            .arg(&f.b).output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        for name in ["AGENTS.md", "README.md"] {
+            fs::write(f.workspace().join(name), "# Fixture\n").unwrap();
+        }
+        let executable = f.workspace().join(".test-bin/pivan-harness");
+        fs::remove_file(&executable).unwrap();
+        std::os::unix::fs::symlink(repo.join("tools/pivan-harness/cli.py"), &executable).unwrap();
+        let adverse = json!({"scheduler":{"runState":"failed","attempt":9,"runId":"old","lastOutcome":"tests failed"},"guardrails":[{"status":"failed"}],"hitlGates":{"reviewPr":true},"repositories":[{"pullRequests":[{"state":"OPEN","ci":"failed"}]}]});
+        write(&f.b.join("kanban.json"), &adverse).unwrap();
+        let checklist = fs::read(f.b.join("checklist.md")).unwrap();
+        let before = fs::read(f.b.join("kanban.json")).unwrap();
+        let id = f.request("start");
+        assert_eq!(f.op("claim", &id)["status"], "claimed");
+        assert_eq!(f.op("verify", &id)["status"], "claimed");
+        assert_eq!(fs::read(f.b.join("kanban.json")).unwrap(), before);
+        let mut linked = adverse.clone();
+        linked["scheduler"]["runState"] = json!("preflight");
+        linked["scheduler"]["piSession"] = json!("repair");
+        linked["scheduler"]["piSessionPath"] = json!("/session/repair.jsonl");
+        write(&f.b.join("kanban.json"), &linked).unwrap();
+        let mut child = f
+            .channel
+            .launch(
+                &id,
+                f.b.to_str().unwrap(),
+                "repair",
+                "/session/repair.jsonl",
+                |_| {
+                    std::process::Command::new("/bin/echo")
+                        .arg("authorized worker reached")
+                        .stdout(std::process::Stdio::piped())
+                        .spawn()
+                        .map_err(|e| e.to_string())
+                },
+            )
+            .unwrap();
+        assert!(child.wait().unwrap().success());
+        assert_eq!(read(&f.b.join("kanban.json")).unwrap(), linked);
+        assert_eq!(fs::read(f.b.join("checklist.md")).unwrap(), checklist);
+        assert_eq!(f.op("claim", &id)["status"], "already-consumed");
+    }
+
+    #[test]
+    fn explicit_start_preserves_stop_pause_and_active_ownership_refusals() {
+        for control in ["stopRequested", "pauseRequested"] {
+            let mut f = Fixture::new();
+            write(
+                &f.b.join("kanban.json"),
+                &json!({"scheduler":{"runState":"failed",control:true}}),
+            )
+            .unwrap();
+            let before = fs::read(f.b.join("kanban.json")).unwrap();
+            let id = f.request("start");
+            assert_eq!(f.op("claim", &id)["status"], "rejected");
+            assert_eq!(fs::read(f.b.join("kanban.json")).unwrap(), before);
+        }
+        let f = Fixture::new();
+        for state in ["preflight", "running", "stopping", "handoff-writing"] {
+            write(
+                &f.b.join("kanban.json"),
+                &json!({"scheduler":{"runState":state}}),
+            )
+            .unwrap();
+            assert!(verify_target(&f.workspace(), f.b.to_str().unwrap())
+                .unwrap_err()
+                .contains("ownership"));
+        }
+    }
+
+    #[test]
+    fn stop_after_claim_prevents_launch_without_consuming_or_rewriting_observations() {
+        let mut f = Fixture::new();
+        let id = f.request("start");
+        assert_eq!(f.op("claim", &id)["status"], "claimed");
+        write(&f.b.join("kanban.json"), &json!({"scheduler":{"runState":"preflight","piSession":"next","piSessionPath":"/session/b.jsonl","pauseRequested":true}})).unwrap();
+        let before = fs::read(f.b.join("kanban.json")).unwrap();
+        assert!(f
+            .channel
+            .launch(
+                &id,
+                f.b.to_str().unwrap(),
+                "next",
+                "/session/b.jsonl",
+                |_| -> Result<(), String> { panic!("paused worker must not spawn") }
+            )
+            .unwrap_err()
+            .contains("Stop/Pause"));
+        assert_eq!(fs::read(f.b.join("kanban.json")).unwrap(), before);
+    }
+
+    #[test]
     fn generated_or_forged_input_and_replaced_targets_do_not_grant_authority() {
         for case in [
             "forged",

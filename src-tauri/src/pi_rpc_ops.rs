@@ -299,6 +299,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
             .and_then(|context| context.task_path.as_deref())
         {
             ownership.task(Path::new(task))?;
+            crate::task_start::check_worker_controls(task)?;
         }
     }
     if successor_request_id.is_some() || task_start_claim.is_some() {
@@ -581,6 +582,14 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         let workspace_root = &self.workspace_root;
         let session_id = self.session_id;
         let mut spawn = |origin: Option<&crate::task_start::ChannelLease>| {
+            if !self.startup.notification_only {
+                if let Some(task) = shell_context
+                    .as_ref()
+                    .and_then(|context| context.task_path.as_deref())
+                {
+                    crate::task_start::check_worker_controls(task)?;
+                }
+            }
             if let Some(origin) = origin {
                 origin.inherit(&mut prepared.command);
             }

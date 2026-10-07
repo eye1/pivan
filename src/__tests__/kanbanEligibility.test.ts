@@ -32,7 +32,7 @@ describe("pure Kanban eligibility contract", () => {
       },
     };
     const before = structuredClone(input);
-    expect(evaluateDispatcherEligibility(input)).toEqual({
+    expect(evaluateDispatcherEligibility(input, true)).toEqual({
       eligible: false,
       reasons: [
         "Task creation is not finalized; wait for full ticket expansion before starting it.",
@@ -79,7 +79,7 @@ describe("pure Kanban eligibility contract", () => {
     },
   );
 
-  it.each(["✅ Done", "❌ Cancelled", "🔴 Blocked"])("rejects lifecycle %s", (statusText) => {
+  it.each(["✅ Done", "❌ Cancelled"])("rejects lifecycle %s", (statusText) => {
     expect(evaluateDispatcherEligibility({ statusText })).toEqual({
       eligible: false,
       reasons: [`Task lifecycle status is not dispatchable: ${statusText}.`],
@@ -101,19 +101,25 @@ describe("pure Kanban eligibility contract", () => {
   );
   it.each(["blocked", "needs-operator"])("rejects operator run %s", (runState) => {
     expect(
-      evaluateDispatcherEligibility({
-        ...valid,
-        kanban: { ...valid.kanban!, scheduler: { runState } },
-      }),
+      evaluateDispatcherEligibility(
+        {
+          ...valid,
+          kanban: { ...valid.kanban!, scheduler: { runState } },
+        },
+        true,
+      ),
     ).toEqual({ eligible: false, reasons: ["Workflow run unknown needs operator review."] });
   });
   it.each(["failed", "timeout", "cancelled"])("preserves circuit boundary for %s", (runState) => {
     for (const attempt of [0, 2, 3, 4]) {
       expect(
-        evaluateDispatcherEligibility({
-          ...valid,
-          kanban: { ...valid.kanban!, scheduler: { runState, attempt } },
-        }).eligible,
+        evaluateDispatcherEligibility(
+          {
+            ...valid,
+            kanban: { ...valid.kanban!, scheduler: { runState, attempt } },
+          },
+          true,
+        ).eligible,
       ).toBe(attempt < 3);
     }
   });
@@ -146,11 +152,35 @@ describe("pure Kanban eligibility contract", () => {
           guardrails: [{ checked: true, status: "needs-operator" }],
         },
       }).reasons,
-    ).toEqual([
-      "Done lane remains operator-only.",
-      "A failed or needs-operator guardrail blocks dispatch.",
-    ]);
+    ).toEqual(["Done lane remains operator-only."]);
   });
+  it.each(["failed", "timeout", "blocked", "needs-operator"])(
+    "explicit work survives %s without changing observations",
+    (runState) => {
+      const input = {
+        ...valid,
+        statusText: "🔴 Blocked",
+        kanban: {
+          ...valid.kanban!,
+          currentLane: "Integrate",
+          guardrails: [{ status: "failed" }],
+          scheduler: { runState, attempt: 99 },
+        },
+      };
+      const before = structuredClone(input);
+      expect(evaluateDispatcherEligibility(input)).toEqual(allowed);
+      expect(evaluateDispatcherEligibility(input, true).eligible).toBe(false);
+      expect(input).toEqual(before);
+    },
+  );
+  it.each(["stopRequested", "pauseRequested"] as const)(
+    "preserves %s for explicit and automatic work",
+    (control) => {
+      const input = { ...valid, kanban: { ...valid.kanban!, scheduler: { [control]: true } } };
+      expect(evaluateDispatcherEligibility(input).eligible).toBe(false);
+      expect(evaluateDispatcherEligibility(input, true).eligible).toBe(false);
+    },
+  );
   it("projects the existing DTO without leaking extra authority or changing decisions", () => {
     const task = makeTaskSummary({
       taskCreationState: "finalized",

@@ -114,7 +114,7 @@ Source delivery does not update installed tooling or repair historical live task
 
 ## Registered asynchronous failure lifecycle (T1192)
 
-Foreground lifecycle and hosted CI are independent facts. T1229 replaces the former
+Foreground lifecycle, worker outcome, engineering judgment and hosted CI are independent facts. Explicit Start/Resume can request analysis or repair despite adverse observations; no CI event or notification supplies that request. Continuation preserves prior scheduler facts in existing historical execution evidence, current controls and provider history instead of resetting them to green. T1229 replaces the former
 local-sufficient certificate with attributed operator/authorized-session completion.
 The finalizer preserves the current scheduler and existing history, including failed
 outcomes; it neither synthesizes success nor classifies CI-only exemptions. Tests,

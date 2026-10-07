@@ -32,7 +32,7 @@ def test_finalized_digest_changes_with_artifact_bytes(ticket, tmp_path):
 
 @pytest.mark.parametrize("before,after", [
     ("finalized", "creating"), ("🟡 Not started", "🔵 Proposed"),
-    ("🟡 Not started", "🔴 Blocked"), ("🟡 Not started", "✅ Done"),
+    ("🟡 Not started", "❌ Cancelled"), ("🟡 Not started", "✅ Done"),
     ("not applicable — isolated docs fixture", "required"),
     ("[plan](plan.md)", "[plan](missing.md)"),
 ])
@@ -41,6 +41,20 @@ def test_rejects_incomplete_or_ineligible(ticket, tmp_path, before, after):
     path.write_text(path.read_text().replace(before, after))
     with pytest.raises(ValueError):
         ready.verify(ticket, tmp_path)
+
+
+@pytest.mark.parametrize("status", ["🔴 Blocked", "🟡 In progress"])
+def test_unfinished_engineering_state_is_not_a_ready_veto(ticket, tmp_path, status):
+    checklist = ticket / "checklist.md"
+    checklist.write_text(checklist.read_text().replace("🟡 Not started", status))
+    if status == "🔴 Blocked":
+        checklist.write_text(checklist.read_text().replace("## Status: 🔴 Blocked", "## Status: 🔴 Blocked\nBlocked by: E0005/T0001 — delivery approval pending"))
+    sync = ready.load("sync-progress")
+    parsed, _, percent = sync.parse_checklist(checklist)
+    (ticket.parent / "INDEX.md").write_text(sync.format_task_index_row(ticket, "T0951", sync.make_progress_bar(percent), parsed) + "\n")
+    before = {p: p.read_bytes() for p in ticket.iterdir() if p.is_file()}
+    assert len(ready.verify(ticket, tmp_path)) == 64
+    assert {p: p.read_bytes() for p in before} == before
 
 
 def test_rejects_foreign_symlink_locked_and_unsynced(ticket, tmp_path):

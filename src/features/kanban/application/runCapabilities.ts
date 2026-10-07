@@ -42,7 +42,7 @@ type PromptIdentity = { taskId: string; runId: string };
 export type KanbanRunCapabilities = {
   files: {
     read(path: string): Promise<string>;
-    write(path: string, content: string): Promise<unknown>;
+    write(path: string, content: string, expectedContent?: string): Promise<unknown>;
     create(parent: string, name: string, content: string): Promise<unknown>;
     scan(): Promise<{ epics: { tasks: KanbanTask[] }[] } | null>;
   };

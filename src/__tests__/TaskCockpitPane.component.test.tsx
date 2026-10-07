@@ -963,8 +963,10 @@ describe("TaskCockpitPane — with data", () => {
     });
     const detail = screen.getByLabelText("Cockpit task detail");
     expect(within(detail).queryByRole("button", { name: "Start task" })).toBeNull();
-    const blockers = within(detail).getByLabelText("Current blockers and gates");
-    expect(within(blockers).getByText(/guardrail blocks dispatch/)).toBeDefined();
+    expect(within(detail).queryByLabelText("Current blockers and gates")).toBeNull();
+    expect(within(detail).getByLabelText("Engineering observations").textContent).toContain(
+      "Tests: failed",
+    );
   });
 
   it.each([
@@ -1181,12 +1183,8 @@ describe("TaskCockpitPane — with data", () => {
     expect(detail.textContent).not.toContain("Advanced branch diagnostics");
     expect(detail.textContent).not.toContain("Deploy target");
     expect(detail.textContent).not.toContain("Target confidence");
-    const blockers = within(detail).getByLabelText("Current blockers and gates");
-    expect(within(blockers).getAllByRole("listitem")).toHaveLength(1);
-    expect(blockers.textContent).toContain(
-      "Workflow run workflow-20260620-0900 needs operator review.",
-    );
-    expect(blockers.textContent).not.toContain("Recorded feature branch differs");
+    expect(within(detail).queryByLabelText("Current blockers and gates")).toBeNull();
+    expect(detail.textContent).toContain("needs-operator");
     const workspaceContext = within(detail).getByLabelText("Workspace context indicators");
     expect(within(workspaceContext).getByText("Working tree")).toBeTruthy();
     expect(within(workspaceContext).getByText("Git root")).toBeTruthy();
