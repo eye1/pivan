@@ -329,6 +329,9 @@ export function TabEditorPane({
     const timeouts: number[] = [];
     const frames: number[] = [];
     const restore = (remainingFrames: number) => {
+      // A remounted editor can retain Monaco's minimum dimensions even after its
+      // flex/grid container is laid out. Reconcile size before restoring the view.
+      mountedEditor.layout?.();
       restoreEditorViewState(mountedEditor, viewState);
       if (remainingFrames <= 0) return;
       frames.push(window.requestAnimationFrame(() => restore(remainingFrames - 1)));

@@ -28,6 +28,7 @@ const editorMock = vi.hoisted(() => ({
     setValue: ReturnType<typeof vi.fn>;
     saveViewState: ReturnType<typeof vi.fn>;
     restoreViewState: ReturnType<typeof vi.fn>;
+    layout: ReturnType<typeof vi.fn>;
     focus: ReturnType<typeof vi.fn>;
     onDidScrollChange: ReturnType<typeof vi.fn>;
     getScrollHeight: ReturnType<typeof vi.fn>;
@@ -81,6 +82,7 @@ function makeEditor(overrides: Partial<NonNullable<typeof editorMock.current>> =
     setValue: vi.fn(),
     saveViewState: vi.fn(() => ({ cursorState: [{ position: { lineNumber: 5, column: 7 } }] })),
     restoreViewState: vi.fn(),
+    layout: vi.fn(),
     focus: vi.fn(),
     onDidScrollChange: vi.fn(() => ({ dispose: vi.fn() })),
     getScrollHeight: vi.fn(() => 1000),
@@ -157,6 +159,10 @@ describe("TabEditorPane singleton lifecycle", () => {
     });
     expect(restored.restoreViewState).toHaveBeenCalledWith(
       original.saveViewState.mock.results[0].value,
+    );
+    expect(restored.layout).toHaveBeenCalled();
+    expect(restored.layout.mock.invocationCallOrder[0]).toBeLessThan(
+      restored.restoreViewState.mock.invocationCallOrder[0],
     );
     expect(restored.setSelection).toHaveBeenCalledWith(original.getSelection.mock.results[0].value);
     expect(restored.setScrollTop).toHaveBeenCalledWith(240);
