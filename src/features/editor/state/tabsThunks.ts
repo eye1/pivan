@@ -26,6 +26,7 @@ import {
 } from "../../../store/slices/uiPrefsSlice";
 import { selectCockpitVisible } from "../../../store/selectors/uiPrefsSelectors";
 import { selectActiveTab, selectOpenTabs } from "./tabsSelectors";
+import { userOpenLogPreview } from "./logPreviewThunks";
 
 const documents = createDocumentOperations(documentIO);
 function documentState(dispatch: Dispatch<UnknownAction>, getState: () => unknown): DocumentState {
@@ -68,7 +69,14 @@ export const openFileWithSystemApp = command<void, { path: string; sourceCheckou
 );
 export const openFile = command<void, OpenDocumentRequest>(
   "tabs/openFile",
-  (request, { dispatch, getState }) => documents.open(request, documentState(dispatch, getState)),
+  async (request, { dispatch, getState }) => {
+    if (request.source === "project" && request.path.toLowerCase().endsWith(".log")) {
+      const workspace = (getState() as RootState).workspace.summary?.root;
+      if (workspace) await dispatch(userOpenLogPreview({ workspace, path: request.path })).unwrap();
+      return;
+    }
+    await documents.open(request, documentState(dispatch, getState));
+  },
 );
 export const saveTabContent = command<void, SaveDocumentRequest>(
   "tabs/saveTabContent",
