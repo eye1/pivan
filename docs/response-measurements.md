@@ -53,12 +53,65 @@ routing publishes one measurement action without setting run phase or settling.
 Redux owns one transient observation per connected session; history/clear cannot
 create measurements, reconnect/removal/identity replacement discard them. Sequence
 checks reject stale facts. The sibling selector avoids status-snapshot cache churn.
-No persistence, provider request, telemetry upload, retry or navigation is added.
+Live observations remain transient. The separately bounded numeric session summary below
+adds local metadata persistence, not a provider request, telemetry upload, retry or navigation.
 
 The shared indicator child owns only a 250ms presentation clock. Intersection and
 page visibility stop it for hidden docks/windows; clocks never dispatch provider
 facts. Both status regions wrap; labels retain units/approximation and tooltips
 explain bases. There are no per-tick live-region announcements.
+
+## Numbers-only session statistics (T1223)
+
+Indicators (not the compact Session status bar) projects native scalar summaries:
+Calls are distinct observed response attempts, including pending work; Retries are
+observed scheduled retry boundaries; Failures are explicit assistant error finals.
+Cancelled, interrupted and incomplete observations stay separate in coverage.
+First-output average is the sum of known waits divided by their measured count.
+Total first-output wait is a **subset** of total model-response time, not another
+duration to add. Total response time includes reliably observed finalized attempts
+regardless of success, stopping before tools, backoff, questions or compaction.
+It is not whole-session elapsed time.
+
+Effective output tok/s is summed final provider output divided by summed positive
+full durations of **exactly the same eligible successful attempts**. It includes
+wait and gaps, is not an average of per-call rates, and never uses live estimates.
+Known zero usage is eligible; missing/invalid usage, nonpositive duration, failures
+and interruptions are not. Coverage lists measured timings, first outputs and
+successful rates separately; absent measurements render an em dash, not zero.
+
+The pure measurement owner updates counters/sums at start, terminal, retry and
+correlated late-usage boundaries. Streaming updates only existing live observations;
+summary selection copies scalars and causes no history scan or IO. The latest 200
+numeric records use a FIFO plus keyed lookup; eviction never subtracts lifetime
+aggregates. Native correlation metadata is also bounded. Late missing usage fills
+the retained matching record once, without recounting its call or duration; evicted
+and unrelated corrections fail closed. Retry ordinals deduplicate within a retry
+cycle (including reordered lower ordinals); successful completion/new idle calls
+start a fresh cycle. Repeated ordinal-free retry facts are conservatively one
+observed boundary until a reliable new cycle, rather than guessed extra retries.
+
+Native app-data `response-measurements/v1/` holds versioned atomic numeric snapshots
+keyed by a SHA-256 of canonical transcript path, workspace and bounded session-header
+ID. No transcript, UI preference or task-folder writes occur. Only explicit runtime
+saved-session associations trigger restore; paths/header/workspace, schema, byte and
+record bounds, numeric ranges and contribution consistency are validated. Invalid
+or unsupported storage remains unavailable and is never overwritten by delivery.
+Legacy/unsaved sessions have no invented historical timings. Summary provenance
+says whether it was restored, ephemeral, saving/restoring or unavailable; all counts
+are observations since collection began, not a claim to cover the whole transcript.
+
+One native worker serializes asynchronous restore and coalesced atomic replacement
+at semantic boundaries, without holding the receipt lock during IO. Epoch checks
+reject stale restores and status completions; a bounded departing snapshot drains
+before another identity is restored. Fresh runtime contributions merge once with
+saved lifetime scalars. Generation/attempt keys prevent restart collisions, and a
+persisted pending attempt becomes incomplete on reopen, never a wall-clock duration.
+Frontend path projection retains an already-associated restore that arrives before
+its get_state response. New/switch/fork identities remain isolated; clearing activity
+preserves statistics. Normal provider-session deletion leaves no reconstructed
+summary: explicit metadata writes revalidate the saved session, and no new destructive
+cleanup action is introduced.
 
 ## Evidence and limitations
 

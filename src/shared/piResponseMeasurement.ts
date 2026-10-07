@@ -1,4 +1,29 @@
 /** Native monotonic receipt offsets, never provider compute time or transcript timestamps. */
+export interface PiCallSummary {
+  calls: number;
+  retries: number;
+  completed: number;
+  failures: number;
+  cancelled: number;
+  interrupted: number;
+  incomplete: number;
+  pending: number;
+  firstMsSum: number;
+  firstMeasuredCount: number;
+  durationMsSum: number;
+  durationMeasuredCount: number;
+  outputTokensSum: number;
+  rateDurationMsSum: number;
+  rateMeasuredCount: number;
+}
+
+export interface PiCallStatistics {
+  summary: PiCallSummary;
+  persistence: "ephemeral" | "loading" | "saved" | "unavailable";
+  restored: boolean;
+  sessionPath: string | null;
+}
+
 export interface PiResponseMeasurement {
   sequence: number;
   attempt: number;
@@ -11,6 +36,7 @@ export interface PiResponseMeasurement {
   retryAttempt: number | null;
   retryDelayMs: number | null;
   rateLimited: boolean;
+  callStatistics?: PiCallStatistics;
 }
 
 export interface PiResponseObservation {
@@ -21,6 +47,52 @@ export interface PiResponseObservation {
 const nonnegative = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
 const optionalNumber = (value: unknown) => value === null || nonnegative(value);
+
+export function validCallStatistics(value: PiCallStatistics): boolean {
+  const s = value?.summary;
+  if (
+    !s ||
+    !["ephemeral", "loading", "saved", "unavailable"].includes(value.persistence) ||
+    typeof value.restored !== "boolean" ||
+    !(
+      value.sessionPath === null ||
+      (typeof value.sessionPath === "string" &&
+        value.sessionPath.startsWith("/") &&
+        value.sessionPath.length <= 4096)
+    )
+  )
+    return false;
+  const counts = [
+    s.calls,
+    s.retries,
+    s.completed,
+    s.failures,
+    s.cancelled,
+    s.interrupted,
+    s.incomplete,
+    s.pending,
+    s.firstMeasuredCount,
+    s.durationMeasuredCount,
+    s.rateMeasuredCount,
+  ];
+  return (
+    counts.every((n) => Number.isSafeInteger(n) && n >= 0) &&
+    s.pending <= 1 &&
+    s.completed + s.failures + s.cancelled + s.interrupted + s.incomplete + s.pending === s.calls &&
+    s.durationMeasuredCount <= s.calls - s.pending &&
+    s.firstMeasuredCount <= s.durationMeasuredCount &&
+    s.rateMeasuredCount <= Math.min(s.completed, s.durationMeasuredCount) &&
+    [s.firstMsSum, s.durationMsSum, s.outputTokensSum, s.rateDurationMsSum].every(
+      (n) => nonnegative(n) && n <= Number.MAX_SAFE_INTEGER,
+    ) &&
+    s.firstMsSum <= s.durationMsSum &&
+    s.rateDurationMsSum <= s.durationMsSum &&
+    (s.firstMeasuredCount > 0 || s.firstMsSum === 0) &&
+    (s.durationMeasuredCount > 0 || s.durationMsSum === 0) &&
+    (s.rateMeasuredCount > 0 || (s.outputTokensSum === 0 && s.rateDurationMsSum === 0)) &&
+    (s.rateMeasuredCount === 0 || s.rateDurationMsSum > 0)
+  );
+}
 
 /** Additive native facts fail closed when old/partial/malformed payloads arrive. */
 export function validResponseMeasurement(value: PiResponseMeasurement): boolean {
@@ -41,6 +113,7 @@ export function validResponseMeasurement(value: PiResponseMeasurement): boolean 
     optionalNumber(value.retryAttempt) &&
     optionalNumber(value.retryDelayMs) &&
     typeof value.rateLimited === "boolean" &&
+    (value.callStatistics === undefined || validCallStatistics(value.callStatistics)) &&
     Array.isArray(value.samples) &&
     value.samples.length <= 53 &&
     value.samples.every(

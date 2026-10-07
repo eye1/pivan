@@ -1,4 +1,30 @@
-import type { PiResponseMeasurement } from "../../shared/piResponseMeasurement";
+import type { PiCallStatistics, PiResponseMeasurement } from "../../shared/piResponseMeasurement";
+
+export function callStatisticsFixture(overrides: Partial<PiCallStatistics> = {}): PiCallStatistics {
+  return {
+    summary: {
+      calls: 5,
+      retries: 2,
+      completed: 2,
+      failures: 1,
+      cancelled: 0,
+      interrupted: 1,
+      incomplete: 0,
+      pending: 1,
+      firstMsSum: 2500,
+      firstMeasuredCount: 2,
+      durationMsSum: 8000,
+      durationMeasuredCount: 3,
+      outputTokensSum: 100,
+      rateDurationMsSum: 7000,
+      rateMeasuredCount: 2,
+    },
+    persistence: "saved",
+    restored: true,
+    sessionPath: null,
+    ...overrides,
+  };
+}
 
 export function measurementFixture(
   overrides: Partial<PiResponseMeasurement> = {},

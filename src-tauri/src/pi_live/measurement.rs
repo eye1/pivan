@@ -1,18 +1,24 @@
 //! Raw receipt adapter. Never forwards text, provider metadata or wall clocks in measurements.
 use crate::pi_protocol::text_mentions_provider_rate_limit_error;
+use pivan_domain::pi_live::call_statistics::{Key, Outcome, RECORD_LIMIT};
 use pivan_domain::pi_live::measurement::{Measurements, Phase, Snapshot};
 use serde_json::Value;
-use std::{collections::HashSet, sync::LazyLock};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    sync::LazyLock,
+};
 
 static TOKENIZER: LazyLock<Option<tiktoken_rs::CoreBPE>> =
     LazyLock::new(|| tiktoken_rs::cl100k_base().ok());
 
 #[derive(Default)]
 pub(super) struct ReceiptMeasurements {
-    measurements: Measurements,
+    pub(super) measurements: Measurements,
+    finals: HashMap<String, Key>,
+    final_order: VecDeque<String>,
+    retries: HashMap<String, u64>,
+    retries_without_ordinal: HashSet<String>,
     identity: Option<String>,
-    completed_identity: Option<String>,
-    completed_successfully: bool,
     tools: HashSet<String>,
     compacting: bool,
     tools_overflowed: bool,
@@ -36,18 +42,34 @@ fn identity(message: &Value) -> Option<String> {
 }
 
 impl ReceiptMeasurements {
+    pub(super) fn new(generation: u64) -> Self {
+        let mut result = Self::default();
+        result.measurements.generation = generation;
+        result
+    }
+
+    pub(super) fn disconnect(&mut self, now: u64) -> Snapshot {
+        self.measurements
+            .pause_at(now, Phase::Idle, Outcome::Unavailable);
+        self.measurements.snapshot(now)
+    }
+
     pub(super) fn observe(&mut self, value: &Value, now: u64) -> Option<Snapshot> {
         let event = value["type"].as_str()?;
         match event {
             "turn_start" if self.tools.is_empty() && !self.compacting && !self.tools_overflowed => {
                 if !matches!(self.measurements.phase(), Phase::Waiting | Phase::Streaming) {
                     self.identity = None;
+                    if self.measurements.phase() == Phase::Idle {
+                        self.retries.clear();
+                        self.retries_without_ordinal.clear();
+                    }
                 }
                 self.measurements.start(now);
             }
             "message_start" if value["message"]["role"] == "assistant" => {
                 let id = identity(&value["message"]);
-                if id.is_some() && id == self.completed_identity {
+                if id.as_ref().is_some_and(|id| self.finals.contains_key(id)) {
                     return None;
                 }
                 if self.identity.is_none() {
@@ -58,7 +80,7 @@ impl ReceiptMeasurements {
             "message_update" => {
                 let id = identity(&value["message"]);
                 if id.is_some()
-                    && (id == self.completed_identity
+                    && (id.as_ref().is_some_and(|id| self.finals.contains_key(id))
                         || self.identity.is_some() && id != self.identity)
                 {
                     return None;
@@ -88,25 +110,46 @@ impl ReceiptMeasurements {
                 let message = &value["message"];
                 let id = identity(message);
                 // No identity means no final correlation: don't assign stale envelopes to a new attempt.
-                if id.is_some() && id == self.completed_identity && self.completed_successfully {
+                if let Some(key) = id.as_ref().and_then(|id| self.finals.get(id)) {
                     return self
                         .measurements
-                        .late_usage(message["usage"]["output"].as_f64())
+                        .correct_usage(*key, message["usage"]["output"].as_f64())
                         .then(|| self.measurements.snapshot(now));
                 }
-                if id.is_none() || id != self.identity || id == self.completed_identity {
+                if id.is_none() || id != self.identity {
                     return None;
                 }
                 let successful = matches!(
                     message["stopReason"].as_str(),
                     Some("stop" | "length" | "toolUse" | "tool_use")
                 );
-                self.completed_successfully = successful
-                    && matches!(self.measurements.phase(), Phase::Waiting | Phase::Streaming);
+                let key = self.measurements.attempt_key();
+                let active = matches!(self.measurements.phase(), Phase::Waiting | Phase::Streaming);
+                let outcome = if successful {
+                    Outcome::Completed
+                } else {
+                    match message["stopReason"].as_str() {
+                        Some("error") => Outcome::Failed,
+                        Some("aborted") => Outcome::Cancelled,
+                        _ => Outcome::Unavailable,
+                    }
+                };
                 self.measurements
-                    .finish(now, message["usage"]["output"].as_f64(), successful);
-                self.completed_identity = id;
+                    .finish_outcome(now, message["usage"]["output"].as_f64(), outcome);
+                if let Some(id) = id.clone().filter(|_| active) {
+                    if self.final_order.len() == RECORD_LIMIT {
+                        if let Some(old) = self.final_order.pop_front() {
+                            self.finals.remove(&old);
+                        }
+                    }
+                    self.final_order.push_back(id.clone());
+                    self.finals.insert(id, key);
+                }
                 self.identity = None;
+                if successful {
+                    self.retries.clear();
+                    self.retries_without_ordinal.clear();
+                }
             }
             "tool_execution_start" => {
                 if let Some(id) = value["toolCallId"].as_str() {
@@ -117,7 +160,8 @@ impl ReceiptMeasurements {
                         self.tools_overflowed = true;
                     }
                 }
-                self.measurements.pause(Phase::Tools);
+                self.measurements
+                    .pause_at(now, Phase::Tools, Outcome::Interrupted);
             }
             "tool_execution_end" => {
                 if let Some(id) = value["toolCallId"].as_str() {
@@ -131,6 +175,34 @@ impl ReceiptMeasurements {
                     .or(value["error"].as_str())
                     .or(value["message"].as_str())
                     .unwrap_or("");
+                let distinct = if let Some(ordinal) = value["attempt"].as_u64() {
+                    if self.retries.get(event).is_some_and(|&seen| ordinal <= seen) {
+                        false
+                    } else {
+                        let fill = self.retries_without_ordinal.contains(event)
+                            && !self.retries.contains_key(event);
+                        self.retries.insert(event.into(), ordinal);
+                        !fill
+                    }
+                } else {
+                    !self.retries.contains_key(event)
+                        && self.retries_without_ordinal.insert(event.into())
+                };
+                if !distinct {
+                    // Repeated retry snapshots may update live diagnostics, never end a newer attempt.
+                    if self.measurements.phase() != Phase::Retrying {
+                        return None;
+                    }
+                    self.measurements.retry(
+                        value["attempt"].as_u64(),
+                        value["delayMs"].as_u64(),
+                        text_mentions_provider_rate_limit_error(diagnostic),
+                    );
+                    return Some(self.measurements.snapshot(now));
+                }
+                self.measurements.statistics.retry();
+                self.measurements
+                    .pause_at(now, Phase::Retrying, Outcome::Interrupted);
                 self.measurements.retry(
                     value["attempt"].as_u64(),
                     value["delayMs"].as_u64(),
@@ -140,7 +212,8 @@ impl ReceiptMeasurements {
             }
             "compaction_start" => {
                 self.compacting = true;
-                self.measurements.pause(Phase::Compacting);
+                self.measurements
+                    .pause_at(now, Phase::Compacting, Outcome::Interrupted);
             }
             "compaction_end" => {
                 self.compacting = false;
@@ -152,10 +225,12 @@ impl ReceiptMeasurements {
                     Some("select" | "input" | "confirm" | "editor")
                 ) =>
             {
-                self.measurements.pause(Phase::Unavailable)
+                self.measurements
+                    .pause_at(now, Phase::Unavailable, Outcome::Interrupted)
             }
             "agent_settled" | "error" => {
-                self.measurements.pause(Phase::Idle);
+                self.measurements
+                    .pause_at(now, Phase::Idle, Outcome::Unavailable);
                 self.tools.clear();
                 self.tools_overflowed = false;
                 self.compacting = false;
@@ -170,9 +245,11 @@ impl ReceiptMeasurements {
             {
                 // Keep sequence monotonic for this transport while discarding identity-specific results.
                 self.measurements.reset();
+                self.finals.clear();
+                self.final_order.clear();
+                self.retries.clear();
+                self.retries_without_ordinal.clear();
                 self.identity = None;
-                self.completed_identity = None;
-                self.completed_successfully = false;
                 self.tools.clear();
                 self.tools_overflowed = false;
                 self.compacting = false;
@@ -187,6 +264,80 @@ impl ReceiptMeasurements {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn incremental_outcomes_retries_and_chunks_do_not_recompute_aggregates() {
+        let mut m = ReceiptMeasurements::new(10);
+        m.observe(&json!({"type":"turn_start"}), 0);
+        m.observe(&json!({"type":"turn_start"}), 1);
+        m.observe(
+            &json!({"type":"message_start","message":{"role":"assistant","id":"failed"}}),
+            1,
+        );
+        let revision = m.measurements.statistics.revision;
+        for now in 2..1000 {
+            m.observe(&json!({"type":"message_update","message":{"id":"failed"},"assistantMessageEvent":{"type":"text_delta","delta":"a"}}), now);
+        }
+        assert_eq!(m.measurements.statistics.revision, revision);
+        let final_event = json!({"type":"message_end","message":{"role":"assistant","id":"failed","stopReason":"error","usage":{"output":99}}});
+        m.observe(&final_event, 1000);
+        m.observe(&final_event, 2000);
+        let retry = json!({"type":"auto_retry_start","attempt":2,"delayMs":1000});
+        m.observe(&retry, 2100);
+        m.observe(&retry, 2200);
+        let s = &m.measurements.statistics.summary;
+        assert_eq!(s.calls, 1);
+        assert_eq!(s.failures, 1);
+        assert_eq!(s.retries, 1);
+        assert_eq!(s.first_ms_sum, 2.0);
+        assert_eq!(s.duration_ms_sum, 1000.0);
+        assert_eq!(s.rate_measured_count, 0);
+        m.observe(&json!({"type":"turn_start"}), 3000);
+        m.observe(&retry, 3100);
+        assert_eq!(m.measurements.statistics.summary.retries, 1);
+        m.observe(&json!({"type":"turn_start"}), 3200); // duplicate start leaves 3000 boundary intact
+        m.observe(
+            &json!({"type":"extension_ui_request","method":"input"}),
+            4000,
+        );
+        assert_eq!(m.measurements.statistics.summary.interrupted, 1);
+        assert_eq!(m.measurements.statistics.summary.duration_ms_sum, 2000.0);
+        m.observe(
+            &json!({"type":"response","command":"switch_session","success":true}),
+            5000,
+        );
+        assert_eq!(m.measurements.statistics.summary.calls, 0);
+        assert!(m.observe(&final_event, 6000).is_none());
+    }
+
+    #[test]
+    fn older_retained_final_usage_corrects_only_its_eligible_contribution() {
+        let mut m = ReceiptMeasurements::new(11);
+        let mut ends = Vec::new();
+        for attempt in 0..2 {
+            m.observe(&json!({"type":"turn_start"}), attempt * 2000);
+            m.observe(&json!({"type":"message_start","message":{"role":"assistant","id":format!("id{attempt}")}}), attempt * 2000 + 1);
+            let end = json!({"type":"message_end","message":{"role":"assistant","id":format!("id{attempt}"),"stopReason":"stop"}});
+            m.observe(&end, attempt * 2000 + 1000);
+            ends.push(end);
+        }
+        ends[0]["message"]["usage"] = json!({"output":0});
+        m.observe(&ends[0], 5000);
+        assert_eq!(m.measurements.statistics.summary.rate_measured_count, 1);
+        assert_eq!(
+            m.measurements.statistics.summary.rate_duration_ms_sum,
+            1000.0
+        );
+        assert_eq!(
+            m.measurements
+                .snapshot(5000)
+                .completed
+                .unwrap()
+                .output_tokens,
+            None
+        );
+        assert!(m.observe(&ends[0], 6000).is_none());
+    }
 
     #[test]
     fn raw_usage_is_final_only_correlated_and_not_double_counted() {

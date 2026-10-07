@@ -1,4 +1,5 @@
 //! Transient response delivery observations. Times and tokenization are supplied by adapters.
+use super::call_statistics::{Key, Outcome, Record, Statistics, Summary};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -34,6 +35,25 @@ pub struct Completed {
     pub output_tokens: Option<f64>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Persistence {
+    #[default]
+    Ephemeral,
+    Loading,
+    Saved,
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallStatistics {
+    pub summary: Summary,
+    pub persistence: Persistence,
+    pub restored: bool,
+    pub session_path: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
@@ -48,6 +68,7 @@ pub struct Snapshot {
     pub retry_attempt: Option<u64>,
     pub retry_delay_ms: Option<u64>,
     pub rate_limited: bool,
+    pub call_statistics: CallStatistics,
 }
 
 #[derive(Default)]
@@ -66,6 +87,11 @@ pub struct Measurements {
     retry_delay_ms: Option<u64>,
     rate_limited: bool,
     latest_time: u64,
+    pub statistics: Statistics,
+    pub generation: u64,
+    pub persistence: Persistence,
+    pub restored: bool,
+    pub saved_session_path: Option<String>,
 }
 
 impl Measurements {
@@ -75,8 +101,10 @@ impl Measurements {
 
     pub fn reset(&mut self) {
         let sequence = self.sequence;
+        let generation = self.generation + 1;
         *self = Self::default();
         self.sequence = sequence;
+        self.generation = generation;
     }
 
     pub fn start(&mut self, now: u64) {
@@ -85,6 +113,7 @@ impl Measurements {
         }
         self.pause(Phase::Waiting);
         self.attempt += 1;
+        self.statistics.start();
         self.start = Some(now);
         self.latest_time = now;
         self.retry_attempt = None;
@@ -97,6 +126,15 @@ impl Measurements {
     }
 
     pub fn pause(&mut self, phase: Phase) {
+        if self.start.is_some() {
+            self.statistics.finish(Record {
+                key: self.attempt_key(),
+                outcome: Outcome::Unavailable,
+                duration_ms: None,
+                first_ms: None,
+                output_tokens: None,
+            });
+        }
         self.phase = phase;
         self.start = None;
         self.first = None;
@@ -109,6 +147,11 @@ impl Measurements {
             self.retry_delay_ms = None;
             self.rate_limited = false;
         }
+    }
+
+    pub fn pause_at(&mut self, now: u64, phase: Phase, outcome: Outcome) {
+        self.finish_outcome(now, None, outcome);
+        self.pause(phase);
     }
 
     pub fn retry(&mut self, attempt: Option<u64>, delay: Option<u64>, rate_limited: bool) {
@@ -182,21 +225,62 @@ impl Measurements {
     }
 
     pub fn finish(&mut self, now: u64, output: Option<f64>, successful: bool) {
+        self.finish_outcome(
+            now,
+            output,
+            if successful {
+                Outcome::Completed
+            } else {
+                Outcome::Unavailable
+            },
+        );
+    }
+
+    pub fn finish_outcome(&mut self, now: u64, output: Option<f64>, outcome: Outcome) {
         let Some(start) = self.start else {
             return;
         };
-        if now < self.latest_time {
-            return;
-        }
-        if successful {
+        let duration = (now >= self.latest_time).then(|| now.saturating_sub(start));
+        self.statistics.finish(Record {
+            key: self.attempt_key(),
+            outcome,
+            duration_ms: duration,
+            first_ms: duration.and(self.first),
+            output_tokens: (outcome == Outcome::Completed)
+                .then_some(output)
+                .flatten()
+                .filter(|n| n.is_finite() && *n >= 0.0 && *n <= 9_007_199_254_740_991.0),
+        });
+        if outcome == Outcome::Completed && duration.is_some() {
             self.completed = Some(Completed {
                 attempt: self.attempt,
                 duration_ms: now - start,
                 output_tokens: output.filter(|n| n.is_finite() && *n >= 0.0),
             });
         }
-        self.latest_time = now;
+        self.latest_time = self.latest_time.max(now);
         self.pause(Phase::Unavailable);
+    }
+
+    pub fn attempt_key(&self) -> Key {
+        Key {
+            generation: self.generation.max(1),
+            attempt: self.attempt,
+        }
+    }
+
+    pub fn correct_usage(&mut self, key: Key, output: Option<f64>) -> bool {
+        let changed = self.statistics.late_usage(key, output);
+        if changed
+            && key.generation == self.generation.max(1)
+            && self
+                .completed
+                .as_ref()
+                .is_some_and(|c| c.attempt == key.attempt)
+        {
+            self.late_usage(output);
+        }
+        changed
     }
 
     pub fn late_usage(&mut self, output: Option<f64>) -> bool {
@@ -224,6 +308,12 @@ impl Measurements {
             retry_attempt: self.retry_attempt,
             retry_delay_ms: self.retry_delay_ms,
             rate_limited: self.rate_limited,
+            call_statistics: CallStatistics {
+                summary: self.statistics.summary.clone(),
+                persistence: self.persistence,
+                restored: self.restored,
+                session_path: self.saved_session_path.clone(),
+            },
         }
     }
 }

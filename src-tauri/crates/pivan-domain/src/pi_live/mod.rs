@@ -1,4 +1,5 @@
 //! Normalized live Pi facts and bounded tool-argument accumulation. No wire I/O.
+pub mod call_statistics;
 pub mod measurement;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
