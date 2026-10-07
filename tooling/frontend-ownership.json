@@ -574,6 +574,7 @@
       "src/features/session-interaction/ui/PiModelPickerModal.tsx",
       "src/features/session-interaction/ui/PiSessionOverridesFieldset.tsx",
       "src/features/session-interaction/ui/SessionIndicatorSet.tsx",
+      "src/features/session-interaction/ui/ResponseMeasurementIndicators.tsx",
       "src/features/session-interaction/ui/ThinkingLevelPickerModal.tsx",
       "src/store/thunks/toolBoundaryGuardThunks.ts"
     ],

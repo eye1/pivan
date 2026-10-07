@@ -1,6 +1,4 @@
 import { clampContextPct, type PiSessionElapsed } from "../../../shared/piSessionStatus";
-import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
-import { ResponseMeasurementIndicators } from "./ResponseMeasurementIndicators";
 
 /**
  * The shared session indicator set (model, thinking level, context %, turns,
@@ -68,7 +66,6 @@ export function SessionIndicatorSet({
   turnCount,
   sessionCost,
   elapsed,
-  measurement,
   variant,
   onOpenModelPicker,
   onOpenSettings,
@@ -79,7 +76,6 @@ export function SessionIndicatorSet({
   turnCount: number;
   sessionCost: number;
   elapsed: PiSessionElapsed | null;
-  measurement?: PiResponseObservation | null;
   variant: SessionIndicatorSetVariant;
   onOpenModelPicker?: () => void;
   onOpenSettings?: () => void;
@@ -152,7 +148,6 @@ export function SessionIndicatorSet({
           Elapsed {elapsed.label}
         </span>
       ) : null}
-      {measurement ? <ResponseMeasurementIndicators observation={measurement} /> : null}
     </>
   );
 }

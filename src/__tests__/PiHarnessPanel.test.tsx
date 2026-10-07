@@ -252,6 +252,9 @@ describe("connected response measurements", () => {
     const bar = document.querySelector(".pi-status-bar");
     expect(bar?.textContent).toContain("Last 20 tok/s");
     expect(bar?.textContent).toContain("First 2.0s");
+    expect(bar?.querySelector(".pi-status-primary .pi-response-measurements")).toBeTruthy();
+    expect(bar?.querySelector(".pi-status-metrics .pi-response-measurements")).toBeNull();
+    expect(bar?.querySelectorAll(".pi-response-measurements")).toHaveLength(1);
     act(() =>
       store.dispatch(
         responseMeasurementReceived({

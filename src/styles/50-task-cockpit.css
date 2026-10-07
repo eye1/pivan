@@ -719,6 +719,7 @@ button.task-inline-link {
 .cockpit-general-session-status-row {
   flex-shrink: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -741,18 +742,27 @@ button.task-inline-link {
 }
 
 .cockpit-general-session-status-primary {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.cockpit-general-session-status-primary .pi-status-label {
   font-weight: 700;
 }
 
 .cockpit-general-session-status-metrics {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
+  max-width: 100%;
+  margin-left: auto;
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 6px;
 }
 
 .cockpit-general-session-status-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--text-heading);
   font-size: 13px;
 }
@@ -1446,6 +1456,7 @@ button.task-inline-link {
   }
 
   .cockpit-general-session-status-metrics {
+    margin-left: 0;
     justify-content: flex-start;
   }
 
