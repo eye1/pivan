@@ -1196,7 +1196,7 @@ describe("ActivityFeed", () => {
     );
   });
 
-  it("renders completed read tool calls as visible summaries with lazy open-file details", () => {
+  it("renders completed read tool calls as static inline file references", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "tool-use", id: "read-1", name: "read", input: { path: "src/App.tsx" }, ts: 1 },
       {
@@ -1209,25 +1209,19 @@ describe("ActivityFeed", () => {
       },
     ];
 
-    const { container, getByText, queryByText } = renderFeed(log, false);
+    const { container, getByRole, getAllByText } = renderFeed(log, false);
 
-    expect(container.querySelector(".pi-tool-read")).not.toBeNull();
-    expect(container.querySelector("details.pi-tool-entry")?.hasAttribute("open")).toBe(false);
-    expect(container.querySelector("summary.pi-tool-summary")?.textContent).toContain("Read");
-    expect(container.querySelector("summary.pi-tool-summary")?.textContent).toContain(
-      "src/App.tsx",
-    );
-    expect(container.querySelector("summary.pi-tool-summary")?.textContent).toContain(
-      "1 line · 17 chars",
-    );
-    expect(queryByText("Open read file")).toBeNull();
-    fireEvent.click(container.querySelector("summary.pi-tool-summary")!);
-    expect(getByText("Open read file")).toBeDefined();
+    expect(container.querySelector(".pi-tool-read.pi-read-row")).not.toBeNull();
+    expect(container.querySelector("details, summary, [aria-expanded]")).toBeNull();
+    expect(container.querySelector(".pi-read-row")?.textContent).toContain("Read");
+    expect(getAllByText("src/App.tsx")).toHaveLength(1);
+    expect(getAllByText("1 line · 17 chars")).toHaveLength(1);
+    expect(getByRole("button", { name: "Open read file" })).toBeDefined();
     expect(container.querySelector("[data-testid='pi-code-preview']")).toBeNull();
     expect(container.textContent).not.toContain("const app = true");
   });
 
-  it("preserves read as a read-equivalent lazy completed tool entry", () => {
+  it("keeps read content outside the static completed tool entry", () => {
     const log: PiRpcActivityEntry[] = [
       {
         type: "tool-use",
@@ -1247,19 +1241,17 @@ describe("ActivityFeed", () => {
       },
     ];
 
-    const { container, getByText, queryByText } = renderFeed(log, false);
+    const { container, getByRole } = renderFeed(log, false);
 
-    expect(container.querySelector(".pi-tool-read")).not.toBeNull();
-    expect(container.querySelector("summary.pi-tool-summary")?.textContent).toContain("Read");
-    expect(container.querySelector("summary.pi-tool-summary")?.textContent).toContain(
+    expect(container.querySelector(".pi-tool-read.pi-read-row")).not.toBeNull();
+    expect(container.querySelector(".pi-read-row")?.textContent).toContain("Read");
+    expect(container.querySelector(".pi-read-row")?.textContent).toContain(
       "/ws/epics/E0007/plan.md",
     );
-    expect(queryByText("Open read file")).toBeNull();
-    expect(container.textContent).not.toContain("large content should stay out");
+    expect(getByRole("button", { name: "Open read file" })).toBeDefined();
+    expect(container.querySelector("details, .pi-entry-body")).toBeNull();
+    fireEvent.click(container.querySelector(".pi-read-row")!);
 
-    fireEvent.click(container.querySelector("summary.pi-tool-summary")!);
-
-    expect(getByText("Open read file")).toBeDefined();
     expect(container.textContent).not.toContain("large content should stay out");
   });
 
