@@ -869,7 +869,12 @@ wire models, schema changes or persisted permission tokens were introduced.
   cache stay native. Historical projection never rewrites the immutable receipt or
   its original Git object path. Two separate clock observations remain intentional.
 - **Readiness:** only the live consent-gated creation channel calls `ready::verify`.
-  It revalidates publication, helper digest and chain snapshot before approval.
+  It revalidates immutable publication, helper directory-binding digest and chain
+  snapshot before approval. T1232 removes packet quality and generated-progress
+  admission: optional plan/trace/spec/INDEX are not consumed or hashed. Safe
+  checklist/optional supported Kanban, active creator/lifecycle/lock exclusions
+  remain mechanical inputs; lint stays separately invoked. Native launch consumers
+  share this verifier, not an editorial certificate.
   `PlannerEvidence` exposes that fixed sequence, not generic file writes. Native
   consent is captured once and never restored from retained files; its mutex spans
   verification and outcome persistence. Existing finish semantics remain distinct

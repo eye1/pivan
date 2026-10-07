@@ -74,6 +74,7 @@ function fixture(failure?: string) {
       },
       create: async (parent, name, content) => {
         step(`create:${name}`);
+        if (files.has(`${parent}/${name}`)) throw new Error("file already exists");
         files.set(`${parent}/${name}`, content);
       },
       scan: async () => {
@@ -523,6 +524,29 @@ describe("Kanban Start/Resume application contracts", () => {
       }
     },
   );
+  it("creates missing trace through exclusive native-style creation and reaches Start", async () => {
+    const f = fixture();
+    f.files.delete(`${f.task.path}/trace.md`);
+    await f.workflow.start({ task: f.task });
+    expect(f.events).toContain("create:trace.md");
+    expect(f.events).toContain("launch");
+    expect(f.files.get(`${f.task.path}/trace.md`)).toContain("started Pi RPC session");
+    expect(f.metadata().scheduler.runState).toBe("running");
+  });
+  it("does not overwrite a trace added concurrently during missing-file creation", async () => {
+    const f = fixture();
+    f.files.delete(`${f.task.path}/trace.md`);
+    const create = f.ports.files.create;
+    f.ports.files.create = async (parent, name, content) => {
+      if (name === "trace.md") f.files.set(`${parent}/${name}`, "Concurrent author log\n");
+      return create(parent, name, content);
+    };
+    const workflow = createKanbanRunWorkflows(f.ports);
+    await expect(workflow.start({ task: f.task })).rejects.toContain("missing");
+    expect(f.files.get(`${f.task.path}/trace.md`)).toBe("Concurrent author log\n");
+    expect(f.events).not.toContain("launch");
+    expect(f.events).toContain("release");
+  });
   it.each([
     "claim:1",
     "scan:1",

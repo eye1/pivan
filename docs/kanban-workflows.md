@@ -227,6 +227,25 @@ clears claims or adopts a live session. Rollback preserves transcripts and curre
 controls and must reconcile any live/uncertain worker first; prefer a compatible
 forward fix rather than erase observations to satisfy an old reader.
 
+## Mechanical launch readiness (T1232)
+
+The shared app/helper verifier checks the canonical target and actual consumed
+file/representation safety, not packet completeness. Optional plan/trace/spec,
+navigation and generated INDEX/progress may be missing, empty or stale under
+explicit targeted repair. Checklist/plan lint remains separately invoked advisory
+feedback. The directory-binding digest does not certify prose or validation.
+Immutable publication, native message/chain consent, active creator/lifecycle/lock
+exclusions, claims and current Stop/Pause remain separate owners; ready never
+starts a worker. Missing trace is created by exclusive native bookkeeping
+creation before Start/Resume, which refuses existing unreadable/nonregular or
+concurrently added files rather than overwriting them. No installed adoption or
+historical request migration follows from a source merge.
+
+Provider-free real-app coverage adds `--mechanical-readiness` to
+`scripts/smoke_simple_kanban.py`: public CLI/app verify/inspect preserve incomplete
+packet bytes and digest, then actual Start creates missing trace and exact-session
+Resume retains adjacent unsupported records. Inspect captures separately.
+
 ## Semantic session compatibility (T1017)
 
 Five operations cover the existing wire seam: `readCurrentModel`, `setModel`,

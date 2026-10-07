@@ -26,7 +26,7 @@ pub fn verify(
     evidence.revalidate_publication(receipt, workspace)?;
     let task = workspace.join(&receipt.task_path);
     if evidence.verified_digest(&task, workspace)? != request.digest {
-        return Err("task artifacts changed since verification".into());
+        return Err("task target binding changed or app/runtime digest is incompatible; inspect and renew the authorized handoff".into());
     }
     let chain = evidence.chain_snapshot(workspace, &task.to_string_lossy())?;
     if request

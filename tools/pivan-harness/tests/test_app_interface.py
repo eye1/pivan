@@ -170,8 +170,7 @@ def test_ready_inspection_reuses_verifier_without_mutations_or_masking_io_errors
     with (task / "checklist.md").open("a") as file:
         file.write("\nBlocked by: E9999/T0002 — predecessor must finish first\n")
     result = inspect()
-    assert result["ok"] and result["effects"] == [] and not result["result"]["ready"]
-    assert "synchronized" in result["result"]["reason"]
+    assert result["ok"] and result["effects"] == [] and result["result"]["ready"]
     sync = fixture.ready.load("sync-progress")
     status, _, percent = sync.parse_checklist(task / "checklist.md")
     (task.parent / "INDEX.md").write_text(sync.format_task_index_row(task, "T0001", sync.make_progress_bar(percent), status) + "\n")
@@ -184,6 +183,32 @@ def test_ready_inspection_reuses_verifier_without_mutations_or_masking_io_errors
         assert not result["ok"] and "unreadable disk" in result["error"]["message"]
     rejected = app.respond(request(root, "task.ready-inspect", {"taskPath": "/foreign/T0001-task"}), "test")
     assert not rejected["ok"]
+
+
+def test_targeted_ready_consumers_ignore_packet_and_generated_index_quality(tmp_path):
+    root = workspace(tmp_path)
+    fixture = fixture_module("agent/test_rh_task_ready.py")
+    task = fixture.finalize(root / "epics/E9999-demo/T0001-ready")
+    first = app.respond(request(root, "task.ready-verify", {"taskPath": str(task)}), "test")["result"]["digest"]
+    for name in ("plan.md", "trace.md", "tech-spec.md"):
+        (task / name).unlink(missing_ok=True)
+    (task / "checklist.md").write_text("## Status: 🔴 Blocked\n[missing spec](tech-spec.md)\nTechnical specification: required\n")
+    (task.parent / "INDEX.md").write_text("| T001 | malformed stale generated summary |\n")
+    before = {str(p): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    for operation in ("task.ready-verify", "task.ready-inspect"):
+        result = app.respond(request(root, operation, {"taskPath": str(task)}), "test")
+        assert result["ok"] and result["effects"] == []
+        assert result["result"] == ({"digest": first} if operation.endswith("verify") else {"ready": True})
+    legacy = subprocess.run([sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(root), "task-ready", str(task), "--verify-only", str(root)], capture_output=True, text=True, timeout=20)
+    assert legacy.returncode == 0, legacy.stderr
+    assert legacy.stdout.strip() == first
+    assert before == {str(p): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+    (task / "kanban.json").write_text('{"schemaVersion":2}\n')
+    incompatible = (task / "kanban.json").read_bytes()
+    result = app.respond(request(root, "task.ready-inspect", {"taskPath": str(task)}), "test")
+    assert result["ok"] and result["result"]["ready"] is False
+    assert "unsupported" in result["result"]["reason"]
+    assert (task / "kanban.json").read_bytes() == incompatible
 
 
 def fixture_module(relative):

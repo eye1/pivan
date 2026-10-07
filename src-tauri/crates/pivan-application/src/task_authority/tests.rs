@@ -444,7 +444,7 @@ fn ready_digest_and_snapshot_rechecks_precede_any_approval() {
     assert!(
         ready::verify(&e, Path::new("/fixture"), &r.event_id, &r, &request)
             .unwrap_err()
-            .contains("artifacts changed")
+            .contains("target binding changed")
     );
     assert_eq!(*e.calls.borrow(), ["publication", "digest"]);
     request.digest = "digest".into();

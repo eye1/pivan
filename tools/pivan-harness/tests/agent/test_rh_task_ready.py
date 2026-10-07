@@ -23,20 +23,47 @@ def ticket(tmp_path):
     return finalize(tmp_path / "epics/E0005-test/T0951-ready")
 
 
-def test_finalized_digest_changes_with_artifact_bytes(ticket, tmp_path):
+def test_digest_binds_directory_not_editorial_bytes(ticket, tmp_path):
     first = ready.verify(ticket, tmp_path)
     assert len(first) == 64
-    (ticket / "plan.md").write_text((ticket / "plan.md").read_text() + "\nChanged scope.\n")
+    for name in ("checklist.md", "plan.md", "trace.md", "tech-spec.md"):
+        (ticket / name).write_text("Incomplete packet; explicit targeted repair requested.\n")
+    (ticket.parent / "INDEX.md").write_text("stale")
+    assert ready.verify(ticket, tmp_path) == first
+    old = ticket.with_name("T0952-retained")
+    ticket.rename(old)
+    ticket.mkdir()
+    (ticket / "checklist.md").write_text("")
     assert ready.verify(ticket, tmp_path) != first
+
+
+@pytest.mark.parametrize("name", ["plan.md", "trace.md", "tech-spec.md", "../INDEX.md"])
+@pytest.mark.parametrize("shape", ["absent", "empty", "fifo", "symlink"])
+def test_unused_artifacts_do_not_become_launch_inputs(ticket, tmp_path, name, shape):
+    first = ready.verify(ticket, tmp_path)
+    path = ticket / name
+    path.unlink(missing_ok=True)
+    if shape == "empty":
+        path.touch()
+    elif shape == "fifo":
+        os.mkfifo(path)
+    elif shape == "symlink":
+        path.symlink_to(tmp_path / "missing")
+    assert ready.verify(ticket, tmp_path) == first
+
+
+def test_missing_finalization_spec_navigation_and_checklist_style_are_advisory(ticket, tmp_path):
+    (ticket / "checklist.md").write_text("## Status: 🔴 Blocked\nBlocked by: E0005/T0001 — approval pending\n[repair](missing.md)\nTechnical specification: required\n- [ ]\n")
+    before = {p: p.read_bytes() for p in ticket.iterdir() if p.is_file()}
+    assert len(ready.verify(ticket, tmp_path)) == 64
+    assert {p: p.read_bytes() for p in before} == before
 
 
 @pytest.mark.parametrize("before,after", [
     ("finalized", "creating"), ("🟡 Not started", "🔵 Proposed"),
     ("🟡 Not started", "❌ Cancelled"), ("🟡 Not started", "✅ Done"),
-    ("not applicable — isolated docs fixture", "required"),
-    ("[plan](plan.md)", "[plan](missing.md)"),
 ])
-def test_rejects_incomplete_or_ineligible(ticket, tmp_path, before, after):
+def test_active_creation_and_explicit_lifecycle_disposition_remain_excluded(ticket, tmp_path, before, after):
     path = ticket / "checklist.md"
     path.write_text(path.read_text().replace(before, after))
     with pytest.raises(ValueError):
@@ -57,7 +84,7 @@ def test_unfinished_engineering_state_is_not_a_ready_veto(ticket, tmp_path, stat
     assert {p: p.read_bytes() for p in before} == before
 
 
-def test_rejects_foreign_symlink_locked_and_unsynced(ticket, tmp_path):
+def test_rejects_foreign_symlink_and_locked_but_not_unsynced(ticket, tmp_path):
     with pytest.raises(ValueError):
         ready.verify(ticket, tmp_path / "epics/E0005-test")
     lock = ticket / ".lock"
@@ -66,21 +93,46 @@ def test_rejects_foreign_symlink_locked_and_unsynced(ticket, tmp_path):
         ready.verify(ticket, tmp_path)
     lock.unlink()
     (ticket.parent / "INDEX.md").write_text("stale")
-    with pytest.raises(ValueError, match="synchronized"):
-        ready.verify(ticket, tmp_path)
+    assert len(ready.verify(ticket, tmp_path)) == 64
     alias = tmp_path / "alias"
     alias.symlink_to(ticket, target_is_directory=True)
     with pytest.raises(ValueError, match="canonical"):
         ready.verify(alias, tmp_path)
 
 
-@pytest.mark.parametrize("name", ["plan.md", "tech-spec.md", "kanban.json", "../INDEX.md"])
-def test_non_regular_artifacts_fail_closed_without_reading(ticket, tmp_path, name):
+@pytest.mark.parametrize("name", ["checklist.md", "kanban.json"])
+@pytest.mark.parametrize("shape", ["fifo", "symlink", "directory", "oversized"])
+def test_consumed_artifacts_fail_closed_without_blocking(ticket, tmp_path, name, shape):
     path = ticket / name
     path.unlink(missing_ok=True)
-    os.mkfifo(path)
+    if shape == "fifo":
+        os.mkfifo(path)
+    elif shape == "symlink":
+        path.symlink_to(ticket / "plan.md")
+    elif shape == "directory":
+        path.mkdir()
+    else:
+        path.write_bytes(b"x" * (1024 * 1024 + 1))
     with pytest.raises(ValueError, match="unsafe"):
         ready.verify(ticket, tmp_path)
+
+
+@pytest.mark.parametrize("metadata", [{"schemaVersion": 2}, {"schemaVersion": True}, {}, [], "malformed"])
+def test_unsupported_consumed_metadata_refuses_without_mutation(ticket, tmp_path, metadata):
+    path = ticket / "kanban.json"
+    path.write_text(metadata if metadata == "malformed" else json.dumps(metadata))
+    before = path.read_bytes()
+    with pytest.raises(ValueError):
+        ready.verify(ticket, tmp_path)
+    assert path.read_bytes() == before
+
+
+def test_supported_metadata_is_not_an_engineering_quality_gate(ticket, tmp_path):
+    path = ticket / "kanban.json"
+    path.write_text(json.dumps({"schemaVersion": 1, "guardrails": [{"status": "failed"}]}))
+    before = path.read_bytes()
+    assert len(ready.verify(ticket, tmp_path)) == 64
+    assert path.read_bytes() == before
 
 
 def test_no_channel_never_starts(ticket, monkeypatch):

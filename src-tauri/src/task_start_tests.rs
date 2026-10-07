@@ -170,7 +170,8 @@ mod contract {
         );
     }
     #[test]
-    fn explicit_failed_task_traverses_real_ready_helper_and_native_launch_without_clearing_facts() {
+    fn incomplete_failed_task_traverses_real_ready_helper_and_native_launch_without_clearing_facts()
+    {
         let mut f = Fixture::new();
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let output = std::process::Command::new("python3")
@@ -188,7 +189,26 @@ mod contract {
         let executable = f.workspace().join(".test-bin/pivan-harness");
         fs::remove_file(&executable).unwrap();
         std::os::unix::fs::symlink(repo.join("tools/pivan-harness/cli.py"), &executable).unwrap();
-        let adverse = json!({"scheduler":{"runState":"failed","attempt":9,"runId":"old","lastOutcome":"tests failed"},"guardrails":[{"status":"failed"}],"hitlGates":{"reviewPr":true},"repositories":[{"pullRequests":[{"state":"OPEN","ci":"failed"}]}]});
+        for name in ["plan.md", "trace.md", "tech-spec.md"] {
+            fs::remove_file(f.b.join(name)).ok();
+        }
+        fs::write(
+            f.b.join("checklist.md"),
+            "## Status: 🔴 Blocked\nTechnical specification: required\n[repair](missing.md)\n",
+        )
+        .unwrap();
+        fs::write(
+            f.b.parent().unwrap().join("INDEX.md"),
+            "stale generated summary",
+        )
+        .unwrap();
+        write(&f.b.join("kanban.json"), &json!({"schemaVersion":2})).unwrap();
+        let incompatible = fs::read(f.b.join("kanban.json")).unwrap();
+        assert!(verify_target(&f.workspace(), f.b.to_str().unwrap())
+            .unwrap_err()
+            .contains("unsupported"));
+        assert_eq!(fs::read(f.b.join("kanban.json")).unwrap(), incompatible);
+        let adverse = json!({"schemaVersion":1,"scheduler":{"runState":"failed","attempt":9,"runId":"old","lastOutcome":"tests failed"},"guardrails":[{"status":"failed"}],"hitlGates":{"reviewPr":true},"repositories":[{"pullRequests":[{"state":"OPEN","ci":"failed"}]}]});
         write(&f.b.join("kanban.json"), &adverse).unwrap();
         let checklist = fs::read(f.b.join("checklist.md")).unwrap();
         let before = fs::read(f.b.join("kanban.json")).unwrap();
