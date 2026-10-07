@@ -15,7 +15,7 @@ import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
 import type { PiMarkdownLinkHandler } from "./PiActivityEntry";
 import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
-import { PiReadFileReference, PiReadFileRow } from "./PiReadFileReference";
+import { isSuccessfulReadFile, PiReadFileReference, PiReadFileRow } from "./PiReadFileReference";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { QuestionnaireToolWidget } from "./QuestionnaireToolWidget";
 import {
@@ -353,12 +353,7 @@ export function ActivityFeed({
           );
           continue;
         }
-        if (
-          isReadTool &&
-          !tr.isError &&
-          typeof toolFilePath === "string" &&
-          toolFilePath.length > 0
-        ) {
+        if (isSuccessfulReadFile(tu.name, tr.isError, toolFilePath)) {
           rendered.push(
             <PiReadFileRow
               key={i}

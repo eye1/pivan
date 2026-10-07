@@ -3,7 +3,7 @@ import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageI
 import { MessageTraceControl } from "../../../components/MessageTraceControl";
 import type { PiRpcActivityEntry } from "../../../shared/piActivity";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
-import { PiReadFileReference, PiReadFileRow } from "./PiReadFileReference";
+import { isSuccessfulReadFile, PiReadFileReference, PiReadFileRow } from "./PiReadFileReference";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { formatToolResultMeta, getToolDisplayInfo, isReadEquivalentTool } from "../../../shared/pi";
 import { PiToolOutput } from "./PiToolOutput";
@@ -269,12 +269,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       );
       const hasFilePath = Boolean(entry.filePath);
       const resultMeta = entry.resultMeta ?? formatToolResultMeta(entry.content);
-      if (
-        isReadResult &&
-        !entry.isError &&
-        typeof entry.filePath === "string" &&
-        entry.filePath.length > 0
-      ) {
+      if (isSuccessfulReadFile(entry.toolName, entry.isError, entry.filePath)) {
         return (
           <PiReadFileRow
             label="Read result"
