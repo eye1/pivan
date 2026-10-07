@@ -33,7 +33,7 @@ pub(crate) fn structured_consumer_capability(runtime_root: &Path) -> Result<Stri
     let expected: serde_json::Value = serde_json::from_str(include_str!(
         "../../tools/pivan-harness/runtime/terminal-evidence-protocol.json"
     ))
-    .expect("compiled terminal evidence descriptor");
+    .map_err(|error| format!("Invalid compiled terminal evidence descriptor: {error}"))?;
     let path = runtime_root.join("terminal-evidence-protocol.json");
     let actual = fs::symlink_metadata(&path)
         .ok()
