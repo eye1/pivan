@@ -163,6 +163,12 @@ pub struct KanbanRemoteCiRequest {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KanbanRemoteCiRunHistory {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_coverage"
+    )]
+    pub coverage: Option<KanbanRemoteCiCoverage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merge_delegation: Option<KanbanMergeDelegation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -181,6 +187,44 @@ pub struct KanbanRemoteCiRunHistory {
     pub epic_id: String,
     pub task_id: String,
     pub checks: Vec<KanbanRemoteCiCheck>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KanbanRemoteCiCoverage {
+    pub version: u32,
+    pub required_sha: String,
+    pub created_at: String,
+    pub required_checks: Vec<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_coverage_merge"
+    )]
+    pub merge: Option<KanbanRemoteCiCoverageMerge>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KanbanRemoteCiCoverageMerge {
+    pub feature_request_id: String,
+    pub feature_sha: String,
+    pub feature_branch: String,
+    pub merge_sha: String,
+    pub pr_url: String,
+}
+
+// Optional means omitted, not JSON null; deserialize the concrete object first.
+fn deserialize_coverage<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<KanbanRemoteCiCoverage>, D::Error> {
+    KanbanRemoteCiCoverage::deserialize(deserializer).map(Some)
+}
+
+fn deserialize_coverage_merge<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<KanbanRemoteCiCoverageMerge>, D::Error> {
+    KanbanRemoteCiCoverageMerge::deserialize(deserializer).map(Some)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
@@ -465,6 +509,9 @@ impl KanbanRemoteCi {
             if let Some(control) = &history.merge_delegation {
                 control.validate()?;
             }
+            if let Some(coverage) = &history.coverage {
+                validate_remote_ci_coverage(coverage, &format!("{path}.coverage"))?;
+            }
             validate_remote_ci_repository(&history.repository, &format!("{path}.repository"))?;
             validate_remote_ci_workflow(&history.workflow, &format!("{path}.workflow"))?;
             if !is_kanban_timestamp(&history.observed_at) {
@@ -484,6 +531,74 @@ impl KanbanRemoteCi {
         }
         Ok(())
     }
+}
+
+fn validate_remote_ci_coverage(
+    coverage: &KanbanRemoteCiCoverage,
+    path: &str,
+) -> Result<(), String> {
+    if coverage.version != 1 {
+        return Err(format!("{path}.version must be 1"));
+    }
+    require_non_empty(&coverage.required_sha, &format!("{path}.requiredSha"))?;
+    // Chrono admits year zero/leap seconds, unlike the canonical Python calendar.
+    if !is_coverage_calendar_instant(&coverage.created_at) {
+        return Err(format!("{path}.createdAt must be a valid calendar instant"));
+    }
+    if let Some(binding) = &coverage.merge {
+        for (key, value) in [
+            ("featureRequestId", &binding.feature_request_id),
+            ("featureSha", &binding.feature_sha),
+            ("featureBranch", &binding.feature_branch),
+            ("mergeSha", &binding.merge_sha),
+            ("prUrl", &binding.pr_url),
+        ] {
+            require_non_empty(value, &format!("{path}.merge.{key}"))?;
+        }
+        let url = binding.pr_url.to_ascii_lowercase();
+        let parts: Vec<_> = url
+            .strip_prefix("https://github.com/")
+            .unwrap_or("")
+            .split('/')
+            .collect();
+        if parts.len() != 4
+            || parts[2] != "pull"
+            || parts[3].is_empty()
+            || !parts[3].chars().all(|c| c.is_ascii_digit())
+            || parts[..2].iter().any(|part| {
+                part.is_empty()
+                    || part
+                        .chars()
+                        .any(|c| c.is_whitespace() || matches!(c, ';' | ','))
+            })
+        {
+            return Err(format!("{path}.merge.prUrl must be a pull-request URL"));
+        }
+    }
+    Ok(())
+}
+
+fn is_coverage_calendar_instant(value: &str) -> bool {
+    if !value.is_ascii() || !matches!(value.len(), 20 | 25) || value.starts_with("0000-") {
+        return false;
+    }
+    // Match Python fromisoformat's normalized offset, retaining original bytes.
+    let offset_valid = if value.len() == 20 {
+        value.ends_with('Z')
+    } else {
+        let bytes = value.as_bytes();
+        matches!(bytes[19], b'+' | b'-')
+            && bytes[22] == b':'
+            && [bytes[20], bytes[21], bytes[23], bytes[24]]
+                .iter()
+                .all(u8::is_ascii_digit)
+            && value[20..22]
+                .parse::<u32>()
+                .ok()
+                .zip(value[23..25].parse::<u32>().ok())
+                .is_some_and(|(hours, minutes)| hours * 60 + minutes < 24 * 60)
+    };
+    offset_valid && &value[17..19] <= "59" && is_kanban_timestamp(&format!("{}Z", &value[..19]))
 }
 
 fn require_non_empty(value: &str, path: &str) -> Result<(), String> {

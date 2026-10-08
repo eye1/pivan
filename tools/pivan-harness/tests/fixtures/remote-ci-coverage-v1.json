@@ -1,0 +1,399 @@
+{
+  "metadata": {
+    "schemaVersion": 1,
+    "modeType": "Dispatcher-managed",
+    "autonomyLevel": "A3",
+    "ownerSession": null,
+    "lastUpdated": "2026-10-08T12:00:00Z",
+    "allowedActions": [],
+    "forbiddenActions": ["manual-deploy"],
+    "timeBudget": null,
+    "stopConditions": [],
+    "lanePersona": null,
+    "hitlGates": {
+      "qaManualSmoke": false,
+      "reviewPr": false,
+      "deployRelease": false
+    },
+    "currentLane": "Done",
+    "substate": "Complete",
+    "returnCount": 0,
+    "targetReturnLane": null,
+    "repositories": [],
+    "guardrails": [],
+    "handoffNextAction": "No worker launch",
+    "handoffResumePrompt": null,
+    "handoffEvidence": "Disposable coverage fixture",
+    "transitions": [
+      {
+        "at": "2026-10-08T11:30:00Z",
+        "phase": "done",
+        "fromLane": "Review/PR",
+        "toLane": "Done",
+        "reason": "fixture",
+        "evidence": null,
+        "nextAction": null
+      },
+      {
+        "at": "2026-10-08T14:00:00+02:00",
+        "phase": "done",
+        "fromLane": "Review/PR",
+        "toLane": "Done",
+        "reason": "latest fixture Done",
+        "evidence": null,
+        "nextAction": null
+      }
+    ],
+    "pushback": null,
+    "scheduler": null,
+    "warnings": [],
+    "historicalExecutionEvidence": [
+      {
+        "field": "fixture",
+        "value": {
+          "failure": true
+        },
+        "reason": "Preserve adverse facts"
+      }
+    ],
+    "implementationStartedAt": "2026-10-08T11:00:00Z",
+    "planningSessionCostUsd": 0.5,
+    "remoteCi": {
+      "activeRequests": [],
+      "runHistory": [
+        {
+          "coverage": {
+            "version": 1,
+            "requiredSha": "feature-sha",
+            "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+            "createdAt": "2026-10-08T11:00:00Z"
+          },
+          "runId": 1268,
+          "attempt": null,
+          "runUrl": "https://github.com/eye1/pivan/actions/runs/1268",
+          "repository": {
+            "label": "pivan",
+            "owner": "eye1",
+            "name": "pivan"
+          },
+          "workflow": {
+            "name": "CI",
+            "path": ".github/workflows/ci.yaml",
+            "id": null
+          },
+          "branch": "main",
+          "headSha": "merge-sha",
+          "status": "completed",
+          "conclusion": "failure",
+          "observedAt": "2026-10-08T12:00:00Z",
+          "requestIds": ["E0005-T1268-feature"],
+          "epicId": "E0005",
+          "taskId": "T1268",
+          "checks": [
+            {
+              "name": "Frontend Tests (Vitest 1/2)",
+              "status": "completed",
+              "conclusion": "failure",
+              "detailsUrl": null
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "valid": [
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z"
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": [],
+      "createdAt": "2026-10-08T13:00:00+02:00",
+      "merge": {
+        "featureRequestId": "E0005-T1268-feature",
+        "featureSha": "feature-sha",
+        "featureBranch": "t1268-fixture",
+        "mergeSha": "merge-sha",
+        "prUrl": "https://github.com/eye1/pivan/pull/1268"
+      }
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["", "Rust Tests"],
+      "createdAt": "2026-10-08T06:00:00-05:00",
+      "merge": {
+        "featureRequestId": "E0005-T1268-feature",
+        "featureSha": "feature-sha",
+        "featureBranch": "t1268-fixture",
+        "mergeSha": "merge-sha",
+        "prUrl": "HTTPS://GITHUB.COM/eye1/pivan/pull/1268"
+      }
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00+02:60"
+    }
+  ],
+  "invalid": [
+    null,
+    [],
+    "coverage",
+    {
+      "version": true,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z"
+    },
+    {
+      "version": "1",
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z"
+    },
+    {
+      "version": 0,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z"
+    },
+    {
+      "version": 2,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z"
+    },
+    {
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z"
+    },
+    {
+      "version": 1,
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z"
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "createdAt": "2026-10-08T11:00:00Z"
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"]
+    },
+    {
+      "version": 1,
+      "requiredSha": " ",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z"
+    },
+    {
+      "version": 1,
+      "requiredSha": null,
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z"
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": null
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-02-30T11:00:00Z"
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00"
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00.123Z"
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T25:00:00Z"
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": null,
+      "createdAt": "2026-10-08T11:00:00Z"
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": [1],
+      "createdAt": "2026-10-08T11:00:00Z"
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z",
+      "extra": true
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z",
+      "merge": null
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z",
+      "merge": []
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z",
+      "merge": {}
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z",
+      "merge": {
+        "featureRequestId": "E0005-T1268-feature",
+        "featureSha": "feature-sha",
+        "featureBranch": "t1268-fixture",
+        "mergeSha": "merge-sha",
+        "prUrl": "https://github.com/eye1/pivan"
+      }
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z",
+      "merge": {
+        "featureRequestId": "E0005-T1268-feature",
+        "featureSha": "",
+        "featureBranch": "t1268-fixture",
+        "mergeSha": "merge-sha",
+        "prUrl": "https://github.com/eye1/pivan/pull/1268"
+      }
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z",
+      "merge": {
+        "featureRequestId": "E0005-T1268-feature",
+        "featureSha": "feature-sha",
+        "featureBranch": "t1268-fixture",
+        "mergeSha": "merge-sha",
+        "prUrl": "https://github.com/eye1/pivan/pull/1268",
+        "extra": true
+      }
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "0000-10-08T11:00:00Z"
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:60Z"
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00+24:00"
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00+23:60"
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z",
+      "merge": {
+        "featureSha": "feature-sha",
+        "featureBranch": "t1268-fixture",
+        "mergeSha": "merge-sha",
+        "prUrl": "https://github.com/eye1/pivan/pull/1268"
+      }
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z",
+      "merge": {
+        "featureRequestId": "E0005-T1268-feature",
+        "featureBranch": "t1268-fixture",
+        "mergeSha": "merge-sha",
+        "prUrl": "https://github.com/eye1/pivan/pull/1268"
+      }
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z",
+      "merge": {
+        "featureRequestId": "E0005-T1268-feature",
+        "featureSha": "feature-sha",
+        "mergeSha": "merge-sha",
+        "prUrl": "https://github.com/eye1/pivan/pull/1268"
+      }
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z",
+      "merge": {
+        "featureRequestId": "E0005-T1268-feature",
+        "featureSha": "feature-sha",
+        "featureBranch": "t1268-fixture",
+        "prUrl": "https://github.com/eye1/pivan/pull/1268"
+      }
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
+      "createdAt": "2026-10-08T11:00:00Z",
+      "merge": {
+        "featureRequestId": "E0005-T1268-feature",
+        "featureSha": "feature-sha",
+        "featureBranch": "t1268-fixture",
+        "mergeSha": "merge-sha"
+      }
+    }
+  ]
+}

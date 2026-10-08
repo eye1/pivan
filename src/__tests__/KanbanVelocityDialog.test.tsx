@@ -8,6 +8,8 @@ import {
   makeKanbanMetadata as makeMetadata,
 } from "./factories/index";
 
+import { coverageVariants, decodedCoverageMetadata } from "./factories/coverageMetadata";
+
 // Materialize the canonical field in historical display fixtures; the UI never resolves it.
 function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) {
   return makeMetadata({ implementationStartedAt: overrides.transitions?.[0]?.at, ...overrides });
@@ -163,9 +165,9 @@ describe("KanbanVelocityDialog", () => {
     ).toBeTruthy();
   });
 
-  it.each([4, 5])(
-    "renders migrated v1 timing at the %s-sample boundary across Daily/Weekly/navigation",
-    (count) => {
+  it.each(coverageVariants.flatMap((variant) => [4, 5].map((count) => ({ variant, count }))))(
+    "renders decoded $variant coverage at the $count-sample boundary across Daily/Weekly/navigation",
+    ({ count, variant }) => {
       const workspace = makeWorkspaceSummary({
         epics: [
           makeEpicSummary({
@@ -174,13 +176,16 @@ describe("KanbanVelocityDialog", () => {
                 makeTaskSummary({
                   statusText: "✅ Done",
                   completedAt: "2026-07-21T10:00:00Z",
-                  kanban: makeMetadata({ implementationStartedAt: "2026-07-21T09:00:00Z" }),
+                  kanban: decodedCoverageMetadata(
+                    { implementationStartedAt: "2026-07-21T09:00:00Z" },
+                    variant,
+                  ),
                 }),
               ),
               makeTaskSummary({
                 statusText: "✅ Done",
                 completedAt: "2026-07-21T10:00:00Z",
-                kanban: makeMetadata({ implementationStartedAt: null }),
+                kanban: decodedCoverageMetadata({ implementationStartedAt: null }, variant),
               }),
             ],
           }),
@@ -188,6 +193,16 @@ describe("KanbanVelocityDialog", () => {
       });
       const before = JSON.stringify(workspace);
       render(<KanbanVelocityDialog workspace={workspace} onClose={vi.fn()} />);
+      expect(
+        screen.getByText(
+          new RegExp(`Median execution time 60 min · ${count} tickets · 1 excluded`),
+        ),
+      ).toBeTruthy();
+      const chart = screen.getByRole("img", {
+        name: "Velocity completion and median execution time chart",
+      });
+      expect(chart).toHaveAttribute("data-execution-time-samples", String(count));
+      expect(chart).toHaveAttribute("data-execution-time-excluded", "1");
       const bucket =
         count === 5
           ? /median execution time 60 min \(5 tickets, 1 ticket excluded\)/
