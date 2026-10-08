@@ -218,9 +218,15 @@ def read_metadata(path: Path, *, bookkeeping: bool = False) -> dict[str, Any]:
         raise SystemExit(f"could not parse {path}: {error}") from error
 
 
-def write_metadata(path: Path, metadata: dict[str, Any], *, bookkeeping: bool = False) -> None:
+def write_metadata(path: Path, metadata: dict[str, Any], *, bookkeeping: bool = False,
+                   expected: bytes | None = None) -> None:
     normalized = normalize_metadata(metadata, profile=schema_validator().lifecycle_profile(path), bookkeeping=bookkeeping)
-    path.write_text(json.dumps(normalized, indent=2, ensure_ascii=False) + "\n")
+    content = json.dumps(normalized, indent=2, ensure_ascii=False) + "\n"
+    if expected is not None:
+        from task_completion import replace
+        replace(path, expected, content)
+    else:
+        path.write_text(content)
 
 
 def find_harness_workspace(path: Path) -> Path:
@@ -289,7 +295,7 @@ def parse_transition(args: argparse.Namespace) -> Transition | None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", type=Path)
-    parser.add_argument("--bookkeeping", action="store_true", help="reaffirm existing lane/substate; preserve scheduler and ownership; no execution controls")
+    parser.add_argument("--bookkeeping", action="store_true", help="descriptive reaffirmation, including agreeing already-Done/Complete tasks; preserve scheduler/attribution; no execution controls")
     parser.add_argument("--phase", choices=sorted(PHASE_DEFAULTS))
     parser.add_argument("--lane", choices=sorted(schema_validator().CURRENT_LANES))
     parser.add_argument("--substate")
@@ -355,18 +361,35 @@ def mark_runner_merge_pending_requests(metadata: dict[str, Any]) -> None:
 def main(selected_workspace: str | None = None) -> int:
     args = build_parser().parse_args()
     parse_transition(args)  # Reject malformed input before admission bookkeeping.
-    kanban_path = resolve_kanban_path(args.path).resolve()
+    kanban_path = resolve_kanban_path(args.path).absolute()
+    root_bookkeeping = args.bookkeeping and re.fullmatch(r"T\d{4}-.+", kanban_path.parent.name)
+    if not root_bookkeeping:
+        kanban_path = kanban_path.resolve()  # Retain ordinary execution/legacy resolution.
     from task_resource_fence import admission, invalidate
     workspace = find_harness_workspace(kanban_path)
     if selected_workspace and workspace != Path(selected_workspace).resolve():
         raise SystemExit("kanban-transition: target is outside the selected workspace; pass the matching --workspace")
+    # Canonicalize workspace aliases (e.g. macOS /var), not task descendants:
+    # task_writer must still see and reject redirected task/file components.
+    for root in kanban_path.parents:
+        if root.resolve() == workspace:
+            kanban_path = workspace / kanban_path.relative_to(root)
+            break
+
+    def before_write():
+        invalidate(workspace, kanban_path.parent if (kanban_path.parent / "checklist.md").is_file() else None)
+
     with admission(workspace):
-        return apply_transition(
-            args, kanban_path,
-            before_write=lambda: invalidate(
-                workspace, kanban_path.parent if (kanban_path.parent / "checklist.md").is_file() else None,
-            ),
-        )
+        # Canonical descriptive writers cooperate with the finalizer without
+        # manufacturing an execution .lock or performing a lifecycle operation.
+        if root_bookkeeping:
+            from task_completion import task_writer
+            try:
+                with task_writer(kanban_path.parent, workspace) as writer_state:
+                    return apply_transition(args, kanban_path, before_write=before_write, writer_state=writer_state)
+            except (ValueError, OSError) as error:
+                raise SystemExit(f"kanban-transition: {error}") from error
+        return apply_transition(args, kanban_path, before_write=before_write)
 
 
 def implementation_instant(value):
@@ -407,7 +430,7 @@ def first_implementation_start(metadata, at):
     return first
 
 
-def apply_transition(args, kanban_path, before_write=None) -> int:
+def apply_transition(args, kanban_path, before_write=None, *, writer_state=None) -> int:
     transition = parse_transition(args)
     metadata = read_metadata(kanban_path, bookkeeping=args.bookkeeping)
     previous_lane = metadata["currentLane"]
@@ -416,7 +439,12 @@ def apply_transition(args, kanban_path, before_write=None) -> int:
         if (args.lane is not None and args.lane != previous_lane) or (
                 args.substate is not None and args.substate != metadata["substate"]):
             raise SystemExit("--bookkeeping must reaffirm the existing lane/substate; use an explicit execution transition for movement")
-        if previous_lane in {"Done", "Cancelled"} or metadata["substate"] in {"Complete", "Done evidence pending"}:
+        if previous_lane == "Done":
+            from task_scratch import task_workspace
+            task_workspace(kanban_path.parent)
+            if metadata["substate"] != "Complete" or schema_validator().checklist_status(kanban_path) != "✅ Done":
+                raise SystemExit("--bookkeeping requires agreeing already-Done/Complete Kanban and root checklist; no lifecycle repair")
+        elif previous_lane == "Cancelled" or metadata["substate"] in {"Complete", "Done evidence pending"}:
             raise SystemExit("--bookkeeping cannot reaffirm terminalization; use the canonical terminal verifier/finalizer")
         transition = Transition(previous_lane, metadata["substate"], None)
     if args.phase in {"implementation", "coding"}:
@@ -435,7 +463,10 @@ def apply_transition(args, kanban_path, before_write=None) -> int:
         scheduler["lastOutcome"] = outcome
         metadata["scheduler"] = scheduler
     metadata["handoffNextAction"] = args.next_action
-    metadata["handoffEvidence"] = args.evidence
+    if args.bookkeeping and previous_lane == "Done" and metadata["handoffEvidence"]:
+        metadata["handoffEvidence"] += "\n" + args.evidence
+    else:
+        metadata["handoffEvidence"] = args.evidence
     if args.resume_prompt:
         metadata["handoffResumePrompt"] = args.resume_prompt
 
@@ -488,6 +519,8 @@ def apply_transition(args, kanban_path, before_write=None) -> int:
         mark_runner_merge_pending_requests(metadata)
 
     note = normalize_single_line(args.transition_note or outcome)
+    if args.bookkeeping and previous_lane == "Done":
+        note = "bookkeeping — " + note
     metadata["transitions"].append({
         "at": at,
         "phase": args.phase,
@@ -497,10 +530,16 @@ def apply_transition(args, kanban_path, before_write=None) -> int:
     })
     # Validate completely before either admission invalidation or durable mutation.
     normalize_metadata(metadata, profile=schema_validator().lifecycle_profile(kanban_path), bookkeeping=args.bookkeeping)
+    expected = None
+    if writer_state is not None:
+        from task_completion import unchanged
+        snapshot, identity = writer_state
+        unchanged(kanban_path.parent, snapshot, identity=identity)
+        expected = snapshot["kanban.json"]
     if before_write is not None:
         before_write()
-    write_metadata(kanban_path, metadata, bookkeeping=args.bookkeeping)
-    if transition.lane == "Done" and transition.substate == "Complete":
+    write_metadata(kanban_path, metadata, bookkeeping=args.bookkeeping, expected=expected)
+    if not args.bookkeeping and transition.lane == "Done" and transition.substate == "Complete":
         sync_index_row_on_done(kanban_path)
     print(
         f"updated {kanban_path}: {format_lane(previous_lane)} -> "
