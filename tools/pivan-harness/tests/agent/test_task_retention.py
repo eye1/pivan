@@ -39,6 +39,7 @@ def workspace(tmp_path, monkeypatch):
     (scratch / "evidence.log").write_text("intentional temporary evidence")
     monkeypatch.setattr(retention, "participant_conflict", lambda *_args: None)
     monkeypatch.setattr(retention, "live_use", lambda *_args: None)
+    monkeypatch.setattr(retention, "worktree_live_use", lambda *_args: None)
     monkeypatch.setattr(retention, "_CANCELLED", False)
     return root, task, scratch
 

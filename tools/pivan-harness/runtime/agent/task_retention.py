@@ -209,6 +209,18 @@ def participant_conflict(app_pid, root):
     return conflict(root, command, app_pid)
 
 
+def worktree_participant_conflict(app_pid, root, resources=()):
+    from task_retention_processes import conflict
+    return conflict(root, command, app_pid, paths=[root, *resources])
+
+
+def worktree_live_use(root, task, resources, app_pid=None):
+    """Scheduled physical disposal scopes unknown participants, not real claims."""
+    from task_retention_processes import file_use
+    return (worktree_participant_conflict(app_pid, root, resources)
+            or file_use(command, [task, *resources]))
+
+
 def live_use(root, task, resources, app_pid=None):
     conflict = participant_conflict(app_pid, root)
     if conflict:
@@ -355,14 +367,19 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                 return report(root, physical + rows, now, False)
         with maintenance(root) as fd:
             conflict = participant_conflict(app_pid, root)
-            if conflict:
-                return report(root, [{"task": None, "state": "skipped", "reason": conflict}], now, True)
             # Single-flight remains held, but planning does not exclude Pi/writers.
             with admission(root):
                 ledger = read_ledger(root)
-                rows, records = inspect(root, now, ledger, app_pid, parent_stream)
+                rows, records = ([], {}) if conflict else inspect(root, now, ledger, app_pid, parent_stream)
                 import task_retention_scheduled as scheduled
                 physical, clocks = scheduled.inspect(root, now, ledger, SimpleNamespace(**globals()), app_pid, parent_stream)
+                if conflict:
+                    # Scratch retains its global fence and no clock changes. Only
+                    # scheduled physical worktrees use scoped participant proof.
+                    scoped = worktree_participant_conflict(app_pid, root) if physical else conflict
+                    if scoped:
+                        return report(root, [{"task": None, "state": "skipped", "reason": scoped}], now, True)
+                    rows = [{"task": None, "state": "skipped", "reason": conflict}]
                 rows = physical + rows
             if cancelled(app_pid, parent_stream):
                 return report(root, rows, now, True)

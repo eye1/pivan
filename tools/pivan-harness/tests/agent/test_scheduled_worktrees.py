@@ -216,7 +216,7 @@ def test_fallback_does_not_override_current_safety(resources, monkeypatch, prote
     if protection == "lock":
         (task / ".lock").write_text("{}")
     elif protection == "live":
-        monkeypatch.setattr(retention, "live_use", lambda *_args: "fixture live use")
+        monkeypatch.setattr(retention, "worktree_live_use", lambda *_args: "fixture live use")
     elif protection == "cancelled":
         monkeypatch.setattr(retention, "_CANCELLED", True)
     else:
@@ -256,7 +256,7 @@ def test_apply_revalidates_lifecycle_ownership_and_live_use_at_boundary(resource
     receipt_path.write_text(json.dumps(receipt))
     original = worktrees.remove
     late = {"claimed": False}
-    monkeypatch.setattr(retention, "live_use", lambda *_args: "late target claim" if late["claimed"] else None)
+    monkeypatch.setattr(retention, "worktree_live_use", lambda *_args: "late target claim" if late["claimed"] else None)
     def racing_remove(*args, **kwargs):
         if race == "reopen":
             metadata["currentLane"] = "Coding"

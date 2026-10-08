@@ -30,8 +30,58 @@ def file_use(probe, paths, *, own_pins=()):
     return None
 
 
-def processes(probe, app_pid):
-    groups, records, conflict = set(), {}, None
+def participant_use(probe, participants, paths):
+    """Exclude unrelated participants only with complete current open-file evidence.
+
+    A disappearing/uninspectable PID is uncertainty, not permission. Command-path
+    references are checked by the caller too; cwd alone does not prove non-use.
+    """
+    prefixes = [str(path) for path in paths]
+    path_types = {"DIR", "REG", "CHR", "BLK", "FIFO", "LINK"}
+    non_path_types = {"PIPE", "unix", "IPv4", "IPv6", "KQUEUE", "PSXSEM", "PSXSHM", "systm"}
+    seen, cwd = set(), set()
+    pid, descriptor, kind, names = None, None, None, []
+    conflict = None
+
+    def finish_file():
+        nonlocal conflict
+        if pid not in participants or descriptor is None:
+            return
+        if kind not in path_types | non_path_types:
+            raise ValueError("unproven participant open-file ownership")
+        if kind in path_types and (not names or any(not name.startswith("/") for name in names)):
+            raise ValueError("unproven participant open-file ownership")
+        if descriptor == "cwd":
+            if kind != "DIR" or not names:
+                raise ValueError("unproven participant cwd ownership")
+            cwd.add(pid)
+        for name in names:
+            if any(name == prefix or name.startswith(prefix + "/") for prefix in prefixes):
+                conflict = participants[pid]
+
+    for line in probe(["lsof", "-nP", "-F", "ftn"]).splitlines():
+        if line.startswith("p"):
+            finish_file()
+            if not line[1:].isdigit():
+                raise ValueError("unrecognized open-file ownership probe")
+            pid = int(line[1:])
+            seen.add(pid)
+            descriptor, kind, names = None, None, []
+        elif line.startswith("f"):
+            finish_file()
+            descriptor, kind, names = line[1:], None, []
+        elif line.startswith("t"):
+            kind = line[1:]
+        elif line.startswith("n"):
+            names.append(line[1:])
+    finish_file()
+    if os.getpid() not in seen or not participants.keys() <= cwd:
+        raise ValueError("incomplete participant open-file ownership probe")
+    return conflict
+
+
+def processes(probe, app_pid, *, paths=None):
+    groups, records, participants = set(), {}, {}
     for line in probe(["ps", "-axo", "pid=,ppid=,pgid=,command="]).splitlines():
         if not line.strip():
             continue
@@ -55,11 +105,18 @@ def processes(probe, app_pid):
         executable = text.split(" --", 1)[0]
         if (re.search(r"(?:^|/)Pivan(?:\s|$)", executable)
                 or "pi-coding-agent" in text or re.search(r"(?:^|/)pi\s+--mode\s+rpc", text)):
-            conflict = "uncoordinated app/Pi process; compatible quiescence required"
+            participants[pid] = "uncoordinated app/Pi process; compatible quiescence required"
         if pid not in ancestors and re.search(
                 r"(?:^|/)(?:pivan-harness|rh-[a-z-]+\.(?:py|sh)|kanban_session_transition\.py|task_worktree\.sh)(?:\s|$)|/pivan-harness/cli\.py(?:\s|$)", executable):
-            conflict = "uncoordinated operational helper; compatible quiescence required"
-    return groups, conflict
+            participants[pid] = "uncoordinated operational helper; compatible quiescence required"
+    if not participants:
+        return groups, None
+    if paths is None:
+        return groups, next(reversed(participants.values()))  # unchanged scratch guard
+    for pid, reason in participants.items():
+        if any(re.search(re.escape(str(path)) + r"(?:/|(?=[\s\"']|$))", records[pid][1]) for path in paths):
+            return groups, reason
+    return groups, participant_use(probe, participants, paths)
 
 
 def receipts(root, directory):
@@ -83,8 +140,8 @@ def receipts(root, directory):
     return result
 
 
-def conflict(root, probe, app_pid):
-    groups, unknown = processes(probe, app_pid)
+def conflict(root, probe, app_pid, *, paths=None):
+    groups, unknown = processes(probe, app_pid, paths=paths)
     if unknown:
         return unknown
     try:

@@ -138,7 +138,7 @@ def apply(root, root_fd, fd, ledger, row, now, retention, app_pid, parent_stream
                 raise ValueError("workspace sweep cancelled before worktree disposal")
             if retention.read_task(root, task, now) != (checklist, metadata, revision) or protected(task):
                 raise ValueError("task/admission generation changed before worktree disposal")
-            reason = retention.live_use(root, task, [task_scratch_path(task, root), resource["path"]], app_pid)
+            reason = retention.worktree_live_use(root, task, [task_scratch_path(task, root), resource["path"]], app_pid)
             if reason:
                 raise ValueError(reason)
             verify_admission(root, root_fd)
