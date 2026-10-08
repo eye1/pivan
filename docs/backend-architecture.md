@@ -283,7 +283,11 @@ owner. A directory/file disappearing during dynamic registration is reconciled
 through retained parent interest; unexpected/partial failures are not silent
 success. All batch receipts are checked. Scalar lifetime diagnostics expose the
 vnode descriptor/resource tradeoff without changing OS limits or claiming a
-fseventsd incident cause. See the [event/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
+fseventsd incident cause. Where the existing descriptor limit permits it, macOS
+reserves close-on-exec vnode descriptors above Darwin's `OPEN_MAX` spawn-file-action
+boundary so ordinary child stdio retains low descriptor numbers. Smaller existing
+limits use the low range and still report capacity/registration failures; there is
+no limit increase or broad-observer fallback. See the [event/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
 
 ### Evidence and local reasoning
 

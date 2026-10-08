@@ -362,10 +362,14 @@ mod macos {
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     use std::os::unix::fs::OpenOptionsExt;
     pub(super) const BACKEND: &str = "explicit-kqueue-vnode";
+    // Darwin SDK sys/syslimits.h OPEN_MAX (not libc FOPEN_MAX or dynamic
+    // RLIMIT_NOFILE); posix_spawn file-action descriptor admission uses this ABI.
+    const SPAWN_DESCRIPTOR_BOUNDARY: libc::c_int = 10_240;
     pub(super) struct Native {
         queue: OwnedFd,
         files: BTreeMap<PathBuf, fs::File>,
         directories: BTreeSet<PathBuf>,
+        vnode_floor: libc::c_int,
         batches: u64,
         additions: u64,
         raw_events: u64,
@@ -373,6 +377,23 @@ mod macos {
     }
     impl Native {
         pub(super) fn new() -> Result<Self, String> {
+            // Darwin spawn file actions reject stdio descriptors >= OPEN_MAX,
+            // even when RLIMIT_NOFILE permits them. Keep long-lived vnode fds
+            // above that ABI boundary where the existing limit allows it, so
+            // ordinary child pipes keep using the low range. Never raise limits.
+            let mut limit: libc::rlimit = unsafe { std::mem::zeroed() };
+            // SAFETY: valid initialized output pointer; read-only limit query.
+            if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } != 0 {
+                return Err(format!(
+                    "Failed to read native descriptor limit: {}",
+                    std::io::Error::last_os_error()
+                ));
+            }
+            let vnode_floor = if limit.rlim_cur > SPAWN_DESCRIPTOR_BOUNDARY as libc::rlim_t {
+                SPAWN_DESCRIPTOR_BOUNDARY
+            } else {
+                3
+            };
             // SAFETY: kqueue returns a fresh descriptor, owned exactly once.
             let fd = unsafe { libc::kqueue() };
             if fd < 0 {
@@ -385,6 +406,7 @@ mod macos {
                 queue: unsafe { OwnedFd::from_raw_fd(fd) },
                 files: BTreeMap::new(),
                 directories: BTreeSet::new(),
+                vnode_floor,
                 batches: 0,
                 additions: 0,
                 raw_events: 0,
@@ -437,6 +459,19 @@ mod macos {
                     self.vanished += 1;
                     continue;
                 }
+                // SAFETY: duplicate the live file with close-on-exec; ownership
+                // transfers once, and dropping the original releases its low fd.
+                let fd = unsafe {
+                    libc::fcntl(file.as_raw_fd(), libc::F_DUPFD_CLOEXEC, self.vnode_floor)
+                };
+                if fd < 0 {
+                    return Err(format!(
+                        "Failed to reserve vnode descriptor for {}: {}",
+                        path.display(),
+                        std::io::Error::last_os_error()
+                    ));
+                }
+                let file = unsafe { fs::File::from_raw_fd(fd) };
                 // SAFETY: kevent is a C value; all fields are initialized below.
                 let mut change: libc::kevent = unsafe { std::mem::zeroed() };
                 change.ident = file.as_raw_fd() as libc::uintptr_t;
@@ -761,6 +796,35 @@ mod tests {
             .unwrap_err()
             .contains("README.md"));
         drop(partial);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn representative_vnode_scope_preserves_child_stdio_spawn() {
+        use std::os::unix::process::CommandExt;
+        use std::process::{Command, Stdio};
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        for index in 0..11_000 {
+            fs::write(root.join(format!("artifact-{index}")), "required").unwrap();
+        }
+        let scope = WatchScope::new(root.clone(), None, None);
+        let plan = collect_plan(&scope, &[WatchRoot::recursive(root, false)], &[]).unwrap();
+        let mut native = Native::new().unwrap();
+        native.reconcile(&Plan::new(), &plan).unwrap();
+        assert_eq!(native.registered_paths().len(), 11_001);
+        let mut command = Command::new("/usr/bin/true");
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        command.process_group(0);
+        let mut child = command
+            .spawn()
+            .expect("vnode scope must not consume Darwin child stdio range");
+        drop(child.stdin.take());
+        assert!(child.wait().unwrap().success());
+        drop(native);
     }
 
     #[test]
