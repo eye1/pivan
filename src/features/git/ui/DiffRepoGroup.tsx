@@ -83,7 +83,10 @@ export function DiffRepoGroup({
   const activeNotice = selectedCommitNotice
     ? { tone: "success" as const, message: selectedCommitNotice }
     : commitNotice;
-  const selectedCount = selectedPaths.size;
+  const selectedFiles = repoStatus.files.filter((file) => selectedPaths.has(file.path));
+  const selectedCount = selectedFiles.length;
+  const allSelected = repoStatus.files.length > 0 && selectedCount === repoStatus.files.length;
+  const partiallySelected = selectedCount > 0 && !allSelected;
   const trimmedSelectedMessage = selectedCommitMessage.trim();
   const canCommitSelected =
     selectedCount > 0 && trimmedSelectedMessage.length > 0 && !isCommittingSelected;
@@ -141,7 +144,10 @@ export function DiffRepoGroup({
     setIsCommittingSelected(true);
     setSelectedCommitError(null);
     try {
-      const result = await onCommitSelected(Array.from(selectedPaths), trimmedSelectedMessage);
+      const result = await onCommitSelected(
+        selectedFiles.map((file) => file.path),
+        trimmedSelectedMessage,
+      );
       setSelectedCommitNotice(result);
       setSelectedModalOpen(false);
     } catch (error) {
@@ -324,6 +330,24 @@ export function DiffRepoGroup({
                 }}
                 disabled={isCommittingSelected}
               />
+            </label>
+            <label className="selected-commit-master">
+              <input
+                type="checkbox"
+                checked={allSelected}
+                aria-checked={partiallySelected ? "mixed" : allSelected}
+                ref={(input) => {
+                  if (input) input.indeterminate = partiallySelected;
+                }}
+                onChange={() => {
+                  setSelectedCommitError(null);
+                  setSelectedPaths(
+                    allSelected ? new Set() : new Set(repoStatus.files.map((file) => file.path)),
+                  );
+                }}
+                disabled={isCommittingSelected || repoStatus.files.length === 0}
+              />
+              Select all
             </label>
             <div className="selected-commit-file-list" aria-label="Changed harness files">
               {repoStatus.files.map((file) => (

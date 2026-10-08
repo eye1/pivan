@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { installClipboardMock } from "./test-utils";
 import { DiffRepoGroup } from "../features/git/ui/DiffRepoGroup";
 import type { GitRepoStatus } from "../shared/git";
@@ -200,9 +200,11 @@ describe("DiffRepoGroup", () => {
     );
 
     fireEvent.click(screen.getByLabelText("Commit selected files in pivan-workspace (harness)"));
-    fireEvent.click(screen.getByLabelText(/ai-mvps\/new.txt/));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+    fireEvent.click(screen.getByLabelText(/ai-mvps\/README.md/));
+    expect(onCommitSelected).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Commit message"), {
-      target: { value: "wip: selected files" },
+      target: { value: "  wip: selected files  " },
     });
     fireEvent.click(screen.getByText("Commit selected"));
 
@@ -211,6 +213,156 @@ describe("DiffRepoGroup", () => {
       ["/ws/repos/ai-mvps/README.md"],
       "wip: selected files",
     );
+  });
+
+  function renderSelectedDialog(
+    status = repoStatus,
+    onCommitSelected = vi.fn().mockResolvedValue("selected ok"),
+  ) {
+    const props = {
+      label: "harness",
+      repoStatus: status,
+      selectedDiffPath: null,
+      isExpanded: true,
+      showCommitAction: true,
+      onToggleExpanded: vi.fn(),
+      onOpenDiff: vi.fn(),
+      onCommitAndPush: vi.fn().mockResolvedValue("ok"),
+      onCommitSelected,
+    };
+    const view = render(<DiffRepoGroup {...props} />);
+    fireEvent.click(screen.getByLabelText("Commit selected files in harness"));
+    return { ...view, props };
+  }
+
+  it("derives checked, mixed and none states and preserves the message through bulk selection", () => {
+    const { props } = renderSelectedDialog();
+    const master = screen.getByRole<HTMLInputElement>("checkbox", { name: "Select all" });
+    const first = screen.getByLabelText(/ai-mvps\/README.md/);
+    const second = screen.getByLabelText(/ai-mvps\/new.txt/);
+    expect(master).toBeChecked();
+    expect(master.indeterminate).toBe(false);
+    expect(master).toHaveAttribute("aria-checked", "true");
+    expect(first).toBeChecked();
+    expect(second).toBeChecked();
+    expect(master.closest(".selected-commit-file-list")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "keep me" } });
+
+    fireEvent.click(first);
+    expect(master).not.toBeChecked();
+    expect(master.indeterminate).toBe(true);
+    expect(master).toHaveAttribute("aria-checked", "mixed");
+    fireEvent.click(master);
+    expect(first).toBeChecked();
+    expect(second).toBeChecked();
+    expect(master.indeterminate).toBe(false);
+    fireEvent.click(master);
+    expect(screen.getByText("0 selected")).toBeDefined();
+    expect(screen.getByText("Commit selected")).toBeDisabled();
+    expect(master).toHaveAttribute("aria-checked", "false");
+    expect(first).not.toBeChecked();
+    expect(second).not.toBeChecked();
+    fireEvent.click(first);
+    expect(master.indeterminate).toBe(true);
+    fireEvent.click(second);
+    expect(master).toBeChecked();
+    expect(master.indeterminate).toBe(false);
+    fireEvent.click(first);
+    fireEvent.click(second);
+    expect(master.indeterminate).toBe(false);
+    fireEvent.click(master);
+    expect(screen.getByText("2 selected")).toBeDefined();
+    expect(screen.getByLabelText("Commit message")).toHaveValue("keep me");
+    expect(props.onCommitSelected).not.toHaveBeenCalled();
+    expect(props.onCommitAndPush).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: " " } });
+    fireEvent.click(master);
+    fireEvent.click(master);
+    expect(screen.getByText("Commit selected")).toBeDisabled();
+  });
+
+  it("resets selection and message on cancel/reopen", () => {
+    renderSelectedDialog();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all" }));
+    fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "edited" } });
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Commit selected files in harness"));
+    expect(screen.getByRole("checkbox", { name: "Select all" })).toBeChecked();
+    expect(screen.getByText("2 selected")).toBeDefined();
+    expect(screen.getByLabelText("Commit message")).toHaveValue(
+      "wip: commit selected harness files",
+    );
+  });
+
+  it("disables selection while pending, retains failure selection and clears error on bulk action", async () => {
+    let rejectCommit!: (reason: Error) => void;
+    const onCommitSelected = vi.fn(
+      () =>
+        new Promise<string>((_resolve, reject) => {
+          rejectCommit = reject;
+        }),
+    );
+    renderSelectedDialog(repoStatus, onCommitSelected);
+    fireEvent.click(screen.getByLabelText(/ai-mvps\/new.txt/));
+    fireEvent.click(screen.getByText("Commit selected"));
+    for (const checkbox of screen.getAllByRole("checkbox")) expect(checkbox).toBeDisabled();
+    expect(screen.getByLabelText("Commit message")).toBeDisabled();
+    expect(screen.getByText("Cancel")).toBeDisabled();
+    expect(screen.getByText("Committing…")).toBeDisabled();
+    await act(async () => rejectCommit(new Error("commit failed")));
+    expect(screen.getByText(/commit failed/)).toBeDefined();
+    expect(screen.getByLabelText(/ai-mvps\/README.md/)).toBeChecked();
+    expect(screen.getByLabelText(/ai-mvps\/new.txt/)).not.toBeChecked();
+    const master = screen.getByRole<HTMLInputElement>("checkbox", { name: "Select all" });
+    expect(master.indeterminate).toBe(true);
+    expect(master).not.toBeDisabled();
+    fireEvent.click(master);
+    expect(screen.queryByText(/commit failed/)).toBeNull();
+    expect(onCommitSelected).toHaveBeenCalledTimes(1);
+  });
+
+  it("handles single-file and empty-after-open lists without stale selection enabling commit", () => {
+    const { rerender, props } = renderSelectedDialog({
+      ...repoStatus,
+      files: [repoStatus.files[0]],
+    });
+    const master = screen.getByRole<HTMLInputElement>("checkbox", { name: "Select all" });
+    fireEvent.click(master);
+    expect(master).not.toBeChecked();
+    expect(master.indeterminate).toBe(false);
+    fireEvent.click(master);
+    expect(master).toBeChecked();
+    rerender(<DiffRepoGroup {...props} repoStatus={{ ...repoStatus, files: [] }} />);
+    expect(master).toBeDisabled();
+    expect(master).not.toBeChecked();
+    expect(master.indeterminate).toBe(false);
+    expect(screen.getByText("0 selected")).toBeDefined();
+    expect(screen.getByText("Commit selected")).toBeDisabled();
+  });
+
+  it("selects all displayed mixed-status paths, including beyond the viewport, but not newly arriving paths", async () => {
+    const files = Array.from({ length: 40 }, (_, index) => ({
+      path: `/ws/file-${index}.md`,
+      repoRelativePath: `file-${index}.md`,
+      status: ["M", "??", "D", "R"][index % 4],
+    }));
+    const { rerender, props } = renderSelectedDialog({ ...repoStatus, files: files.slice(0, 39) });
+    rerender(<DiffRepoGroup {...props} repoStatus={{ ...repoStatus, files }} />);
+    expect(screen.getByText("39 selected")).toBeDefined();
+    expect(screen.getByLabelText(/file-39.md/)).not.toBeChecked();
+    const master = screen.getByRole<HTMLInputElement>("checkbox", { name: "Select all" });
+    expect(master.indeterminate).toBe(true);
+    fireEvent.click(master);
+    expect(screen.getByText("40 selected")).toBeDefined();
+    expect(screen.getByLabelText(/file-39.md/)).toBeChecked();
+    fireEvent.click(screen.getByText("Commit selected"));
+    await screen.findByText("selected ok");
+    expect(props.onCommitSelected).toHaveBeenCalledWith(
+      files.map((file) => file.path),
+      "wip: commit selected harness files",
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("opens file context actions from a diff row right-click without changing primary click behavior", () => {

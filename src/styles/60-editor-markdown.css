@@ -656,6 +656,14 @@
   gap: 10px;
 }
 
+.selected-commit-master {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-main);
+  font-size: 12px;
+}
+
 .selected-commit-file-list {
   display: flex;
   max-height: 260px;
