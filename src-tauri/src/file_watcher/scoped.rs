@@ -613,8 +613,43 @@ mod macos {
 mod portable {
     use super::{BTreeSet, Duration, PathBuf, Plan};
     use notify::{Event, EventKind, RecursiveMode, Watcher};
+    use std::path::Path;
     use std::sync::mpsc::{channel, Receiver};
     pub(super) const BACKEND: &str = "explicit-notify-paths";
+
+    fn retire_result(path: &Path, result: notify::Result<()>) -> Result<(), String> {
+        match result {
+            Ok(()) => Ok(()),
+            // inotify automatically removes watches when Git deletes its last
+            // worktrees directory. This path belongs to the old plan and is
+            // intentionally being retired; an already-retired watch is success.
+            Err(error) if matches!(&error.kind, notify::ErrorKind::WatchNotFound) => Ok(()),
+            Err(error) => Err(format!(
+                "Failed to retire watch path {}: {error}",
+                path.display()
+            )),
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{retire_result, PathBuf};
+
+        #[test]
+        fn owned_watch_retirement_accepts_only_already_removed_interest() {
+            let path = PathBuf::from("owned-git-metadata");
+            assert!(retire_result(&path, Ok(())).is_ok());
+            assert!(retire_result(
+                &path,
+                Err(notify::Error::new(notify::ErrorKind::WatchNotFound))
+            )
+            .is_ok());
+            let error = retire_result(&path, Err(notify::Error::generic("unexpected failure")))
+                .unwrap_err();
+            assert!(error.contains("owned-git-metadata"));
+            assert!(error.contains("unexpected failure"));
+        }
+    }
     pub(super) struct Native {
         watcher: notify::RecommendedWatcher,
         events: Receiver<notify::Result<Event>>,
@@ -631,9 +666,7 @@ mod portable {
         pub(super) fn reconcile(&mut self, old: &Plan, next: &Plan) -> Result<(), String> {
             for path in old.keys() {
                 if !next.contains_key(path) {
-                    self.watcher.unwatch(path).map_err(|error| {
-                        format!("Failed to retire watch path {}: {error}", path.display())
-                    })?;
+                    retire_result(path, self.watcher.unwatch(path))?;
                 }
             }
             let mut batch = self.watcher.paths_mut();
