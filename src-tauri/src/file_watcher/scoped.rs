@@ -688,6 +688,12 @@ mod portable {
             let mut topology = false;
             for event in std::iter::once(first).chain(self.events.try_iter()) {
                 let event = event.map_err(|error| error.to_string())?;
+                // Discovery opens watched directories. Access is observation,
+                // not mutation; feeding it back into discovery self-triggers
+                // indefinitely on inotify and publishes false change hints.
+                if matches!(event.kind, EventKind::Access(_)) {
+                    continue;
+                }
                 topology |= matches!(
                     event.kind,
                     EventKind::Create(_)
@@ -709,7 +715,45 @@ mod portable {
 
     #[cfg(test)]
     mod tests {
-        use super::{retire_result, PathBuf};
+        use super::{retire_result, Native, PathBuf};
+        use notify::event::{AccessKind, AccessMode, DataChange, ModifyKind};
+        use notify::{Config, Event, EventKind, RecommendedWatcher, Watcher};
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+
+        #[test]
+        fn directory_access_neither_publishes_nor_triggers_discovery() {
+            let (tx, events) = channel();
+            let native = Native {
+                watcher: RecommendedWatcher::new(|_| {}, Config::default()).unwrap(),
+                events,
+            };
+            // A real existing directory makes the former path.is_dir branch
+            // observable without relying on platform-specific kernel timing.
+            let directory = std::env::current_dir().unwrap();
+            for access in [
+                AccessKind::Open(AccessMode::Any),
+                AccessKind::Close(AccessMode::Read),
+                AccessKind::Close(AccessMode::Write),
+            ] {
+                tx.send(Ok(
+                    Event::new(EventKind::Access(access)).add_path(directory.clone())
+                ))
+                .unwrap();
+            }
+            let (paths, topology) = native.receive(Duration::from_millis(1)).unwrap();
+            assert!(paths.is_empty());
+            assert!(!topology);
+
+            let file = directory.join("changed-file");
+            tx.send(Ok(Event::new(EventKind::Modify(ModifyKind::Data(
+                DataChange::Any,
+            )))
+            .add_path(file.clone())))
+                .unwrap();
+            let (paths, _) = native.receive(Duration::from_millis(1)).unwrap();
+            assert_eq!(paths, [file].into_iter().collect());
+        }
 
         #[test]
         fn owned_watch_retirement_accepts_only_already_removed_interest() {
