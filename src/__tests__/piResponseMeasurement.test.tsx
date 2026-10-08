@@ -112,9 +112,37 @@ describe("session statistics scalar projection", () => {
       />,
     );
     expect(screen.queryByText("0.0 tok/s")).toBeNull();
-    expect(screen.getByText("Unsaved").title).toContain("Local persistence unavailable");
+    expect(screen.queryByText("Unsaved")).toBeNull();
+    expect(document.querySelector(".cockpit-call-statistics-storage")).toBeNull();
+    expect(
+      screen.getByLabelText("Session call statistics").querySelector("dl > div")?.textContent,
+    ).toBe("Calls5");
     view.rerender(<CockpitCallStatistics />);
     expect(screen.getByText("Unavailable").title).toContain("Collection unavailable");
+  });
+  it.each([
+    ["saved", false, "Saved", "Saved locally."],
+    ["saved", true, "Restored", "saved summary restored"],
+    ["loading", false, "Saving…", "Saving/restoring local summary."],
+    ["ephemeral", false, "Ephemeral", "Ephemeral (not yet saved)."],
+  ] as const)(
+    "retains %s persistence status and provenance",
+    (persistence, restored, label, title) => {
+      render(
+        <CockpitCallStatistics statistics={callStatisticsFixture({ persistence, restored })} />,
+      );
+      expect(screen.getByText(label).title).toContain(title);
+      expect(document.querySelectorAll(".cockpit-call-statistics-storage")).toHaveLength(1);
+    },
+  );
+  it("updates the storage badge across unavailable and retained status transitions", () => {
+    const fixture = callStatisticsFixture({ persistence: "unavailable", restored: false });
+    const view = render(<CockpitCallStatistics statistics={fixture} />);
+    expect(document.querySelector(".cockpit-call-statistics-storage")).toBeNull();
+    view.rerender(<CockpitCallStatistics statistics={{ ...fixture, persistence: "saved" }} />);
+    expect(screen.getByText("Saved")).toBeTruthy();
+    view.rerender(<CockpitCallStatistics statistics={fixture} />);
+    expect(document.querySelector(".cockpit-call-statistics-storage")).toBeNull();
   });
   it("rejects malformed/inconsistent scalars, preserves legacy live facts and isolates session identity", () => {
     const good = callStatisticsFixture();
