@@ -38,6 +38,18 @@ impl WatchScope {
         }
     }
 
+    /// Positive Workspace tree admission for native subscription planning.
+    /// Scratch/legacy repositories and Git metadata have separate explicit owners.
+    pub fn accepts_native_workspace_path(&self, path: &Path) -> bool {
+        let Ok(relative) = path.strip_prefix(&self.workspace_root) else {
+            return false;
+        };
+        !relative
+            .components()
+            .any(|part| matches!(part.as_os_str().to_str(), Some("tmp" | "repos" | ".git")))
+            && !is_ignored(path)
+    }
+
     pub fn contains(&self, path: &Path) -> bool {
         path.starts_with(&self.workspace_root)
             || self
@@ -110,6 +122,20 @@ pub fn is_git_metadata_path(path: &Path) -> bool {
         || matches!(rest, [dir, name] if dir == "logs" && name == "HEAD")
         || matches!(rest, [dir, _worktree, name] if dir == "worktrees" && (name == "index" || name == "HEAD"))
         || matches!(rest, [dir, _worktree, logs, name] if dir == "worktrees" && logs == "logs" && name == "HEAD")
+}
+
+/// Directory inodes needed to discover narrow Git metadata; not recursive roots
+/// and not delivered Git facts merely because their topology changes.
+pub fn is_git_watch_container(path: &Path) -> bool {
+    let parts: Vec<_> = path.components().map(|part| part.as_os_str()).collect();
+    let Some(index) = parts.iter().position(|part| *part == ".git") else {
+        return false;
+    };
+    let rest = &parts[index + 1..];
+    rest.is_empty()
+        || matches!(rest, [name] if *name == "logs" || *name == "worktrees")
+        || matches!(rest, [dir, _] if *dir == "worktrees")
+        || matches!(rest, [dir, _, logs] if *dir == "worktrees" && *logs == "logs")
 }
 
 pub fn is_ignored(path: &Path) -> bool {

@@ -1,6 +1,6 @@
 use super::*;
 use std::sync::mpsc::{channel, Receiver};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 // Native notification transport is best-effort (not a write acknowledgment).
 // Drive the exact fixture path until its real callback is observed, within the
@@ -111,19 +111,19 @@ fn replacement_drops_obsolete_subscription_and_failure_leaves_none() {
     let state = FileWatcherState::default();
     let (tx, rx) = channel();
     state
-        .replace_with(&old, || {
+        .replace_with(&old, |_| {
             FileWatcher::start_with_sink(WatchScope::new(old.clone(), None, None), move |n, p| {
                 tx.send((n.into(), p)).map_err(|e| e.to_string())
             })
         })
         .unwrap();
     state
-        .replace_with(&old, || panic!("same-root watcher must be retained"))
+        .replace_with(&old, |_| panic!("same-root watcher must be retained"))
         .unwrap();
     write_until_received(&rx, &old.join("ready.txt"), "file-changed", "ready");
     let (tx2, rx2) = channel();
     state
-        .replace_with(&new, || {
+        .replace_with(&new, |_| {
             FileWatcher::start_with_sink(WatchScope::new(new.clone(), None, None), move |n, p| {
                 tx2.send((n.into(), p)).map_err(|e| e.to_string())
             })
@@ -138,14 +138,14 @@ fn replacement_drops_obsolete_subscription_and_failure_leaves_none() {
     assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
     assert_eq!(
         state
-            .replace_with(&root.join("fail"), || Err("subscription failure".into()))
+            .replace_with(&root.join("fail"), |_| Err("subscription failure".into()))
             .unwrap_err(),
         "subscription failure"
     );
     assert!(state.watcher.lock().unwrap().is_none());
     let (tx3, rx3) = channel();
     state
-        .replace_with(&new, || {
+        .replace_with(&new, |_| {
             FileWatcher::start_with_sink(WatchScope::new(new.clone(), None, None), move |n, p| {
                 tx3.send((n.to_string(), p)).map_err(|e| e.to_string())
             })
@@ -154,6 +154,197 @@ fn replacement_drops_obsolete_subscription_and_failure_leaves_none() {
     state.stop().unwrap();
     fs::write(new.join("stopped.txt"), "after stop").unwrap();
     assert!(rx3.recv_timeout(Duration::from_millis(300)).is_err());
+}
+
+#[test]
+fn native_directory_growth_atomic_replacement_and_live_scratch_converge() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    fs::create_dir_all(root.join("tmp/task")).unwrap();
+    let live = root.join("tmp/task/open.md");
+    fs::write(&live, "before").unwrap();
+    let (tx, rx) = channel();
+    let watcher = FileWatcher::start_with_interests(
+        WatchScope::new(root.clone(), None, None),
+        WatchInterests {
+            git_live: false,
+            live_workspace_files: vec![live.clone()],
+        },
+        move |name, payload| {
+            tx.send((name.into(), payload))
+                .map_err(|error| error.to_string())
+        },
+    )
+    .unwrap();
+    let artifact = root.join("epics/E0001/T0001/checklist.md");
+    fs::create_dir_all(artifact.parent().unwrap()).unwrap();
+    write_until_received(&rx, &artifact, "file-changed", "new task");
+    let replacement = root.join("epics/E0001/T0001/replacement.md");
+    fs::write(&replacement, "atomic content").unwrap();
+    fs::rename(&replacement, &artifact).unwrap();
+    write_until_received(&rx, &artifact, "file-changed", "after atomic replacement");
+    write_until_received(&rx, &live, "file-changed", "live scratch");
+    watcher._scoped.update(WatchInterests::default()).unwrap();
+    while rx.try_recv().is_ok() {}
+    fs::write(&live, "after scope removal").unwrap();
+    let events = write_until_received(
+        &rx,
+        &artifact,
+        "file-changed",
+        "workspace survives interest changes",
+    );
+    assert!(!events
+        .iter()
+        .any(|(_, payload)| payload.path == live.display().to_string()));
+    drop(watcher);
+}
+
+#[test]
+fn native_git_interest_and_new_removed_worktree_topology_stay_live() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let ws = root.join("workspace");
+    let repos = root.join("repositories");
+    let trees = root.join("worktrees");
+    let repo = repos.join("repo");
+    fs::create_dir_all(&repo).unwrap();
+    fs::create_dir_all(&ws).unwrap();
+    fs::write(repo.join("README.md"), "source").unwrap();
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&repo)
+            .args([
+                "-c",
+                "init.templateDir=",
+                "-c",
+                "user.name=Native fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "core.hooksPath=/dev/null",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    git(&["init", "-b", "main"]);
+    git(&["add", "README.md"]);
+    git(&["commit", "-m", "fixture"]);
+    let (tx, rx) = channel();
+    let watcher = FileWatcher::start_with_interests(
+        WatchScope::new(ws.clone(), Some(repos), Some(trees.clone())),
+        WatchInterests::default(),
+        move |name, payload| {
+            tx.send((name.into(), payload))
+                .map_err(|error| error.to_string())
+        },
+    )
+    .unwrap();
+    fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    assert!(
+        rx.recv_timeout(Duration::from_millis(300)).is_err(),
+        "Sources-only must not observe external metadata"
+    );
+    watcher
+        ._scoped
+        .update(WatchInterests {
+            git_live: true,
+            ..Default::default()
+        })
+        .unwrap();
+    write_until_received(
+        &rx,
+        &repo.join(".git/HEAD"),
+        "git-metadata-changed",
+        "ref: refs/heads/main\n",
+    );
+    fs::create_dir_all(trees.join("repo")).unwrap();
+    let worktree = trees.join("repo/task");
+    git(&["worktree", "add", "-b", "task", worktree.to_str().unwrap()]);
+    let head = repo.join(".git/worktrees/task/HEAD");
+    write_until_received(&rx, &head, "git-metadata-changed", "ref: refs/heads/task\n");
+    git(&["worktree", "remove", worktree.to_str().unwrap()]);
+    let deadline = Instant::now() + Duration::from_secs(8);
+    loop {
+        let event = rx
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .expect("removed worktree metadata event");
+        if event.0 == "git-metadata-changed"
+            && event.1.path == head.display().to_string()
+            && event.1.kind == "deleted"
+        {
+            break;
+        }
+    }
+    watcher._scoped.update(WatchInterests::default()).unwrap();
+    while rx.try_recv().is_ok() {}
+    fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    let late_event = rx.recv_timeout(Duration::from_millis(300));
+    assert!(
+        late_event.is_err(),
+        "late event after Git release: {late_event:?}"
+    );
+    write_until_received(&rx, &ws.join("README.md"), "file-changed", "still live");
+    drop(watcher);
+}
+
+#[test]
+fn selected_workspace_metadata_remains_live_without_external_git_consumers() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    fs::create_dir(root.join(".git")).unwrap();
+    fs::write(root.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    let (tx, rx) = channel();
+    let watcher = FileWatcher::start_with_interests(
+        WatchScope::new(root.clone(), None, None),
+        WatchInterests::default(),
+        move |name, payload| {
+            tx.send((name.into(), payload))
+                .map_err(|error| error.to_string())
+        },
+    )
+    .unwrap();
+    write_until_received(
+        &rx,
+        &root.join(".git/HEAD"),
+        "git-metadata-changed",
+        "ref: refs/heads/task\n",
+    );
+    drop(watcher);
+}
+
+#[test]
+fn watcher_lifecycle_serializes_selection_and_interest_admission() {
+    let state = std::sync::Arc::new(FileWatcherState::default());
+    let (entered_tx, entered_rx) = channel();
+    let (release_tx, release_rx) = channel();
+    let first_state = state.clone();
+    let first = std::thread::spawn(move || {
+        first_state.with_lifecycle(|| {
+            entered_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+            Ok(())
+        })
+    });
+    entered_rx.recv().unwrap();
+    let (second_tx, second_rx) = channel();
+    let second = std::thread::spawn(move || {
+        state.with_lifecycle(|| {
+            second_tx.send(()).unwrap();
+            Ok(())
+        })
+    });
+    assert!(second_rx.recv_timeout(Duration::from_millis(100)).is_err());
+    release_tx.send(()).unwrap();
+    second_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    first.join().unwrap().unwrap();
+    second.join().unwrap().unwrap();
 }
 
 #[test]

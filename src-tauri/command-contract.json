@@ -12,6 +12,7 @@
   "get_pivan_worktree_root_info": [],
   "validate_workspace_root": ["path"],
   "select_workspace_root": ["app", "path"],
+  "set_file_watcher_interests": ["app", "workspace_root", "interests"],
   "clear_workspace_selection": ["app"],
   "reset_workspace_and_restart": ["app"],
   "restart_app_for_memory_reclaim": ["app"],

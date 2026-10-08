@@ -227,7 +227,7 @@ export function computeFileWatchRoutes(
 
   if (kind === "directory-changed") {
     // Includes non-recursive repository/worktree listing changes (removal or creation).
-    routes.refreshGitData = (state.git?.detailsConsumers ?? 0) > 0;
+    routes.refreshGitData = isGitSurfaceLive(state);
     const parent = path.substring(0, path.lastIndexOf("/"));
 
     if (state.workspace.expandedPaths.includes(path)) {

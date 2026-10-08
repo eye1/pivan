@@ -212,7 +212,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
     await vi.advanceTimersByTimeAsync(60);
     expect(mockRefreshWorkspaceSummary).toHaveBeenCalledTimes(1);
     stopSecond();
-    expect(unlisten).toHaveBeenCalledTimes(3);
+    expect(unlisten).toHaveBeenCalledTimes(4);
   });
 
   it("serializes concurrent starts and retains only the final instance", async () => {
@@ -231,7 +231,27 @@ describe("fileWatcherListener pending git sync tracking", () => {
     await vi.advanceTimersByTimeAsync(60);
     expect(mockRefreshWorkspaceSummary).toHaveBeenCalledTimes(1);
     stops[2]();
-    expect(unlisten).toHaveBeenCalledTimes(3);
+    expect(unlisten).toHaveBeenCalledTimes(4);
+  });
+
+  it("reports current native observer failure without stale-workspace notifications", async () => {
+    const dispatch = vi.fn();
+    const stop = await startFileWatcherListener(dispatch as never, state);
+    handlers["file-watcher-failed"]?.({
+      payload: { path: "/obsolete", kind: "failed registration" },
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+    handlers["file-watcher-failed"]?.({ payload: { path: "/ws", kind: "failed registration" } });
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "uiPrefs/notificationPush",
+        payload: expect.objectContaining({
+          type: "error",
+          message: expect.stringContaining("failed registration"),
+        }),
+      }),
+    );
+    stop();
   });
 
   it("marks watcher-observed workspace files as pending native git sync paths", async () => {

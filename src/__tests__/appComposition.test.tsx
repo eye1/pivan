@@ -54,8 +54,14 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   });
   const workspace = makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [task] })] });
   const unexpected = new Set<string>();
-  native.invoke.mockImplementation(async (command: string) => {
+  native.invoke.mockImplementation(async (command: string, args?: unknown) => {
     switch (command) {
+      case "set_file_watcher_interests":
+        expect(args).toEqual({
+          workspaceRoot: workspace.root,
+          interests: { gitLive: expect.any(Boolean), liveWorkspaceFiles: [] },
+        });
+        return undefined;
       case "scan_current_workspace":
         return workspace;
       case "get_workspace_auto_sync":
