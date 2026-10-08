@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createEmptyQuestionnaireDraft,
   isEmptyQuestionnaireDraft,
@@ -65,6 +65,84 @@ describe("questionnaire helpers", () => {
         })}\n~~~`,
       ),
     ).toEqual(parseQuestionnairePayload(tracePayload));
+  });
+
+  it("skips fence extraction and JSON decoding for ordinary non-protocol history", () => {
+    const ordinaryJson = JSON.stringify({
+      type: "ordinary-data",
+      rows: Array.from({ length: 128 }, (_, index) => ({ index, value: "synthetic data" })),
+    });
+    const messages = [
+      "Ordinary assistant text",
+      ordinaryJson,
+      `Before\n\`\`\`json\n${ordinaryJson}\n\`\`\`\nAfter`,
+      `~~~json\n${ordinaryJson}\n~~~`,
+      "```bash\nprintf synthetic\n```",
+    ];
+    const decode = vi.spyOn(JSON, "parse");
+    const extractFences = vi.spyOn(String.prototype, "matchAll");
+    try {
+      for (const message of messages) {
+        expect(parsePivanQuestionnaireMessageParts(message)).toBeNull();
+      }
+      expect(extractFences).not.toHaveBeenCalled();
+      expect(decode).not.toHaveBeenCalled();
+    } finally {
+      extractFences.mockRestore();
+      decode.mockRestore();
+    }
+  });
+
+  it.each(["pivan-questionnaire", "repohub-questionnaire"])(
+    "preserves inline, fenced and escaped protocol blocks for %s",
+    (type) => {
+      const raw = JSON.stringify({ type, ...tracePayload });
+      const escapedType = type
+        .split("")
+        .map((char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`)
+        .join("");
+      const variants = [
+        raw,
+        raw.replace('"type"', '"\\u0074ype"'),
+        raw.replace(type, escapedType),
+        raw.replace('"questions"', '"\\u0071uestions"'),
+      ];
+      for (const variant of variants) {
+        for (const message of [
+          `  ${variant}  `,
+          `Before\n\`\`\`json\n${variant}\n\`\`\`\nAfter`,
+          `~~~json\n${variant}\n~~~`,
+        ]) {
+          expect(firstProtocolPayload(message)).toEqual(parseQuestionnairePayload(tracePayload));
+        }
+      }
+    },
+  );
+
+  it("preserves surrounding text, multiple blocks and irrelevant-marker rejection", () => {
+    const raw = JSON.stringify({ type: "pivan-questionnaire", ...tracePayload });
+    const parts = parsePivanQuestionnaireMessageParts(
+      `Before\n~~~json\n${raw}\n~~~\nBetween\n~~~json\n${raw}\n~~~\nAfter`,
+    );
+    expect(parts?.map((part) => part.type)).toEqual([
+      "text",
+      "questionnaire",
+      "text",
+      "questionnaire",
+      "text",
+    ]);
+    expect(parts?.filter((part) => part.type === "text").map((part) => part.text)).toEqual([
+      "Before\n",
+      "\nBetween\n",
+      "\nAfter",
+    ]);
+    for (const message of [
+      '~~~json\n{"type":"other","note":"pivan-questionnaire"}\n~~~',
+      '~~~json\n{"type":"pivan-questionnaire",broken}\n~~~',
+      '~~~json\n{"ordinary":"escaped\\nvalue"}\n~~~',
+    ]) {
+      expect(parsePivanQuestionnaireMessageParts(message)).toBeNull();
+    }
   });
 
   it("parses an optional protocol title without requiring one", () => {

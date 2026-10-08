@@ -66,6 +66,16 @@ blindly retried. See [monitoring workflows](monitoring-workflows.md#remote-failu
 for persistence, failure handling and evidence limits. The existing explicit repair
 button and ordinary Resume suppression remain unchanged.
 
+## Questionnaire detection allocation cost (T1239)
+
+Ordinary assistant history without an accepted protocol-type literal or a backslash
+returns before fence extraction and JSON decoding. Escaped JSON keys/type values,
+legacy `repohub-questionnaire` blocks, inline/fenced questionnaires and surrounding
+text keep the original decoder. This avoids repeatedly constructing and discarding
+non-questionnaire JSON objects as history is rendered; it adds no text cache or
+history truncation. Synthetic JavaScriptCore cost controls are not a production
+retainer census or proof that the background-memory termination is fixed.
+
 ## Ownership invariants
 
 Redux retains session facts and hydration settlement. React retains focus/scroll,

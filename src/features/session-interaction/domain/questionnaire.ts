@@ -226,6 +226,15 @@ function parsePivanQuestionnaireBlocks(text: string) {
 export function parsePivanQuestionnaireMessageParts(
   text: string,
 ): PivanQuestionnaireMessagePart[] | null {
+  // Without a literal protocol type or an escaped string, no block can match.
+  // Keep the original decoder for escaped JSON keys and values.
+  if (
+    !text.includes(PIVAN_QUESTIONNAIRE_TYPE) &&
+    !text.includes(LEGACY_QUESTIONNAIRE_TYPE) &&
+    !text.includes("\\")
+  ) {
+    return null;
+  }
   const blocks = parsePivanQuestionnaireBlocks(text).sort((a, b) => a.start - b.start);
   if (blocks.length === 0) return null;
 
