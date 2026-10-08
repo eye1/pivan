@@ -36,6 +36,8 @@ vi.mock("../services/piRpc", () => ({
   })),
   piRpcGetAvailableModelsSnapshot: () => mockGetAvailableModels(),
   piRpcGetSettingsSnapshot: () => mockGetSettings(),
+  piRpcGetConfigControls: () => mockGetSettings(),
+  piRpcSetConfigControl: vi.fn(),
   piRpcSendRaw: vi.fn(),
 }));
 
@@ -71,7 +73,14 @@ beforeEach(() => {
     ],
   });
   mockGetSettings.mockResolvedValue({
-    settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
+    settings: {
+      compactionEnabled: true,
+      retryEnabled: true,
+      hideThinking: false,
+      enableSkillCommands: true,
+      autoResizeImages: true,
+      blockImages: false,
+    },
   });
   mockResetWorkspaceAndRestart.mockResolvedValue(undefined);
   mockGetPivanWorktreeRootInfo.mockResolvedValue({

@@ -58,9 +58,6 @@ export function executeSessionCommand(action: PiCommandAction | null, ports: Com
       break;
     case "show-settings":
       ports.requestSettings();
-      void Promise.resolve(ports.sendRaw(JSON.stringify({ type: "get_settings" }))).catch(
-        (error: unknown) => ports.failed(error, "load Pi settings"),
-      );
       break;
     case "auth-login":
       ports.requestAuth?.({ mode: "login", providerRef: action.providerRef });

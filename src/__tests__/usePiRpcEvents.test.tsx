@@ -195,6 +195,45 @@ describe("usePiRpcEvents", () => {
     vi.useRealTimers();
   });
 
+  it("refreshes only originating thinking state without starting a turn and rejects foreign/disposed events", async () => {
+    const store = configureStore({
+      reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },
+    });
+    store.dispatch(sessionConnecting("sid-1"));
+    const { unmount } = renderHook(() =>
+      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
+    );
+    await flush();
+    vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
+    act(() =>
+      handlers.progress?.({
+        sessionId: "foreign",
+        eventType: "thinking_level_changed",
+        message: "changed",
+      }),
+    );
+    expect(refreshPiRpcSessionSnapshot).not.toHaveBeenCalled();
+    act(() =>
+      handlers.progress?.({
+        sessionId: "sid-1",
+        eventType: "thinking_level_changed",
+        message: "changed",
+      }),
+    );
+    expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledExactlyOnceWith("sid-1");
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
+    unmount();
+    vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
+    act(() =>
+      handlers.progress?.({
+        sessionId: "sid-1",
+        eventType: "thinking_level_changed",
+        message: "changed",
+      }),
+    );
+    expect(refreshPiRpcSessionSnapshot).not.toHaveBeenCalled();
+  });
+
   it("accepts deferred work after settlement without reentrant start or duplicate git flush", async () => {
     const store = configureStore({
       reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },

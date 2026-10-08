@@ -619,12 +619,17 @@ module. Shared serde values retain their original fields, nulls and omissions.
   outer. Recorded-path resolution never falls back to a name; selecting a search
   result still resumes that exact file. Discovery changes neither launch identity
   nor durable content.
-- `SettingsStore` retains one resolved global settings path per operation. Reads
-  propagate failure; writes read-modify-write, falling back to an empty object for
-  unreadable/malformed input while preserving unrelated keys in valid objects.
-  Valid non-object JSON is rewritten without adding a key. No parent creation,
-  atomic write, rollback or concurrency guarantee is added. Domain owns aliases
-  and the existing frontend defaults; failures keep their original text.
+- `SettingsStore` retains one resolved global settings path per operation. App
+  Settings exposes only six typed boolean controls through session-independent
+  snapshot/write commands (T1261). Domain maps canonical nested Pi keys and rejects
+  malformed/non-object/wrong-type content; unknown keys, siblings and model/thinking
+  defaults remain unchanged. Native holds Pi's `settings.json.lock` directory for
+  the complete read/modify/write, never steals a busy lock, and publishes a synced
+  same-directory temporary by atomic rename with preserved permissions. Only a
+  genuinely missing regular file starts empty; uncertain reads and failed writes
+  surface errors. Legacy permissive writer behavior remains test-only native
+  characterization, not the App Settings path. Direct and legacy thinking commands
+  go to live RPC, preserving IDs and genuine failures, without settings-file writes.
 - `AttachmentStorage` exposes opaque decoded images and byte-size observations;
   bytes/base64, filesystem, PID/time IDs and canonical containment remain native.
   Application checks supported MIME before decode, then empty/50 MiB bounds before

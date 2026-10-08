@@ -153,6 +153,7 @@ describe("input intent and transport contract", () => {
     expect(ports.sendRaw).toHaveBeenCalledWith('{"type":"compact"}');
     executeSessionCommand(routePiCommand("/settings"), ports);
     expect(ports.requestSettings).toHaveBeenCalledTimes(1);
+    expect(ports.sendRaw).toHaveBeenCalledTimes(1); // /settings is navigation, not RPC/provider input.
     executeSessionCommand(routePiCommand("/tree"), ports);
     expect(ports.rejected).toHaveBeenCalledWith(
       "/tree is not supported in GUI mode. Use /rewind or /fork to browse session entries.",

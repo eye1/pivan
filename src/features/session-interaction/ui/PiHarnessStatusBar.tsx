@@ -16,7 +16,7 @@ export function PiHarnessStatusBar({
   elapsed,
   measurement,
   onOpenModelPicker,
-  onOpenSettings,
+  onOpenThinkingPicker,
 }: {
   status: string;
   waitingForModel?: boolean;
@@ -30,7 +30,7 @@ export function PiHarnessStatusBar({
   elapsed: PiSessionElapsed | null;
   measurement?: PiResponseObservation | null;
   onOpenModelPicker: () => void;
-  onOpenSettings: () => void;
+  onOpenThinkingPicker: () => void;
 }) {
   return (
     <div className="pi-status-bar">
@@ -63,7 +63,7 @@ export function PiHarnessStatusBar({
           elapsed={elapsed}
           variant="status-bar"
           onOpenModelPicker={onOpenModelPicker}
-          onOpenSettings={onOpenSettings}
+          onOpenThinkingPicker={onOpenThinkingPicker}
         />
       </div>
     </div>

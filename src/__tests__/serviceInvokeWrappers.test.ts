@@ -47,6 +47,8 @@ import {
   piRpcBuildKanbanSessionPath,
   piRpcGetAvailableModelsSnapshot,
   piRpcGetSettingsSnapshot,
+  piRpcGetConfigControls,
+  piRpcSetConfigControl,
   piRpcCreateTempImageAttachment,
   piRpcDeleteTempImageAttachment,
   piRpcSendInput,
@@ -71,6 +73,28 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 }));
 
 describe("service invoke wrappers", () => {
+  it("reads/writes only typed global controls without a session and surfaces malformed replies", async () => {
+    const snapshot = {
+      settings: {
+        compactionEnabled: true,
+        retryEnabled: false,
+        hideThinking: true,
+        enableSkillCommands: true,
+        autoResizeImages: true,
+        blockImages: false,
+      },
+    };
+    mockInvoke.mockResolvedValueOnce(snapshot).mockResolvedValueOnce(snapshot);
+    expect(await piRpcGetConfigControls()).toEqual(snapshot);
+    expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_get_settings_snapshot");
+    expect(await piRpcSetConfigControl("retryEnabled", false)).toEqual(snapshot);
+    expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_set_config_control", {
+      key: "retryEnabled",
+      value: false,
+    });
+    mockInvoke.mockResolvedValueOnce({ settings: { thinkingLevel: "high" } });
+    await expect(piRpcGetConfigControls()).rejects.toThrow("invalid");
+  });
   it("serializes narrow task screenshot identity and selected-image version", async () => {
     const root = "/workspace Ü with spaces";
     const task = `${root}/epics/E0005-test/T1180-test`;

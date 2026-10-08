@@ -12,6 +12,7 @@ export function SelectPickerModal({
   filterMatch,
   onSelect,
   onClose,
+  emptyMessage,
 }: {
   title: string;
   items: unknown[];
@@ -20,6 +21,7 @@ export function SelectPickerModal({
   filterMatch: (item: unknown, query: string) => boolean;
   onSelect: (item: unknown) => void;
   onClose: () => void;
+  emptyMessage?: string;
 }) {
   const [filter, setFilter] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(-1);
@@ -136,7 +138,9 @@ export function SelectPickerModal({
           aria-label={`${title} options`}
         >
           {filtered.length === 0 && (
-            <div className="pi-placeholder-text pi-select-empty">No matches for "{filter}"</div>
+            <div className="pi-placeholder-text pi-select-empty" role="status">
+              {items.length === 0 && emptyMessage ? emptyMessage : `No matches for "${filter}"`}
+            </div>
           )}
           {filtered.map((item, i) => (
             <button
