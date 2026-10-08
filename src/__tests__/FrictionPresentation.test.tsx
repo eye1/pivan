@@ -1,0 +1,153 @@
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, within } from "@testing-library/react";
+import {
+  TaskCockpitFrictionTab,
+  TaskCockpitPlanTab,
+} from "../features/cockpit/ui/TaskCockpitArtifactPanes";
+import { MarkdownPreviewPane } from "../features/editor/ui/MarkdownPreviewPane";
+import {
+  countFrictionEntries,
+  parseFrictionEntries,
+} from "../features/cockpit/domain/friction-parser";
+import { makeTaskArtifactTab, makeTaskSummary } from "./factories/index";
+
+vi.mock("../services/workspace", () => ({
+  readWorkspaceAssetDataUrl: vi.fn(async () => "data:image/png;base64,abc"),
+}));
+
+const path = "/ws/epics/E0005/T1263/friction.md";
+const intro =
+  "# Friction — Task\n\nRetained context and [intro link](checklist.md).\n\n```md\n### 2099-01-01 10:00 — Intro example\n```";
+const content = [
+  intro,
+  "### 2026-10-08 13:04 — Earlier tie",
+  "- Scope: task\n- Category: learning\n- Finding: Earlier body\n- Evidence: test\n- Routed to: E0001 proposal",
+  "### 2026-10-08 11:50 — Older finding",
+  "- Finding: Older body",
+  "### 2026-10-08 13:04 — Latest finding",
+  "- Scope: epic\n- Category: learning\n- Finding: **Latest body**\n  continuation\n- Evidence: [plan](plan.md)\n- Routed to: epic task\n\n#### Details\n\n> nested markdown\n\n```md\n### 2099-01-01 10:00 — Body example\n```",
+].join("\r\n\r\n");
+
+function cockpit(text = content, onOpenMarkdownLink = vi.fn()) {
+  return (
+    <TaskCockpitFrictionTab
+      task={makeTaskSummary()}
+      tab={makeTaskArtifactTab({ path })}
+      content={text}
+      onOpenMarkdownLink={onOpenMarkdownLink}
+    />
+  );
+}
+
+describe("Cockpit Friction real presentation", () => {
+  it("uses strict findings as newest-first cards with badge agreement and intact content/links", () => {
+    const open = vi.fn();
+    const original = content;
+    const { container } = render(cockpit(content, open));
+    const cards = Array.from(container.querySelectorAll<HTMLElement>(".trace-entry-card"));
+    expect(cards).toHaveLength(countFrictionEntries(content));
+    expect(cards).toHaveLength(3);
+    expect(cards.map((card) => card.querySelector(".trace-entry-title")?.textContent)).toEqual([
+      "Latest finding",
+      "Earlier tie",
+      "Older finding",
+    ]);
+    expect(within(container).getAllByText("Latest entry")).toHaveLength(1);
+    expect(within(container).getAllByText("Friction entry")).toHaveLength(2);
+    expect(
+      within(container).getByText("Friction", { selector: ".checklist-overview-label" }),
+    ).toBeDefined();
+    expect(within(container).getByText("Newest first")).toBeDefined();
+    expect(
+      within(container).getByText("3", { selector: ".checklist-overview-value" }),
+    ).toBeDefined();
+    expect(cards[0].querySelector(".trace-entry-timestamp")?.textContent).toBe("2026-10-08 13:04");
+    expect(cards[0].textContent).toContain("Scope: epic");
+    expect(cards[0].textContent).toContain("Category: learning");
+    expect(cards[0].textContent).toContain("continuation");
+    expect(cards[0].textContent).toContain("Routed to: epic task");
+    expect(cards[0].querySelector("strong")?.textContent).toBe("Latest body");
+    expect(cards[0].querySelector("blockquote")?.textContent).toContain("nested markdown");
+    expect(cards[0].querySelector("pre")?.textContent).toContain("Body example");
+    expect(cards[0].querySelector("h3")).toBeNull();
+    expect(within(cards[0]).getByRole("heading", { name: "Details" })).toBeDefined();
+    const overview = container.querySelector<HTMLElement>(".checklist-markdown-panel")!;
+    expect(overview.textContent).toContain("Retained context");
+    expect(overview.querySelector("pre")?.textContent).toContain("Intro example");
+    fireEvent.click(within(overview).getByRole("button", { name: "intro link" }));
+    fireEvent.click(within(cards[0]).getByRole("button", { name: "plan" }));
+    expect(open.mock.calls).toEqual([
+      [path, "checklist.md"],
+      [path, "plan.md"],
+    ]);
+    expect(content).toBe(original);
+    expect(parseFrictionEntries(content)[0].heading).toContain("Earlier tie");
+    expect(container.querySelector(".task-cockpit-entry-preview")).not.toBeNull();
+  });
+
+  it("renders a single finding with only one latest marker", () => {
+    const { container } = render(cockpit("### 2026-10-08 11:50 — Only finding\n- Finding: only"));
+    expect(container.querySelectorAll(".trace-entry-card")).toHaveLength(1);
+    expect(within(container).getAllByText("Latest entry")).toHaveLength(1);
+    expect(within(container).queryByText("Friction entry")).toBeNull();
+  });
+
+  it.each([
+    "",
+    "# Ordinary markdown\n\nReadable fallback",
+    "```md\n### 2026-10-08 11:50 — Example\n```",
+    "## 2026-10-08 11:50 — Trace-only grammar",
+  ])("keeps readable noncanonical fallback: %j", (text) => {
+    const { container } = render(cockpit(text));
+    expect(container.querySelector(".trace-entry-card")).toBeNull();
+    expect(
+      container.querySelector(".task-cockpit-friction-preview.task-cockpit-entry-preview"),
+    ).not.toBeNull();
+    expect(within(container).queryByText("No friction findings")).toBeNull();
+  });
+
+  it("preserves missing and no-task states", () => {
+    const tab = makeTaskArtifactTab({ path });
+    const { rerender } = render(
+      <TaskCockpitFrictionTab
+        task={null}
+        tab={tab}
+        content={content}
+        onOpenMarkdownLink={vi.fn()}
+      />,
+    );
+    expect(within(document.body).getByText("No friction")).toBeDefined();
+    rerender(
+      <TaskCockpitFrictionTab
+        task={makeTaskSummary()}
+        tab={tab}
+        content={null}
+        onOpenMarkdownLink={vi.fn()}
+      />,
+    );
+    expect(within(document.body).getByText("No friction findings")).toBeDefined();
+  });
+
+  it("leaves editor Friction and adjacent Cockpit Plan as ordinary markdown", () => {
+    const { container } = render(
+      <>
+        <MarkdownPreviewPane
+          tab={makeTaskArtifactTab({ path, content })}
+          onOpenMarkdownLink={vi.fn()}
+        />
+        <TaskCockpitPlanTab
+          task={makeTaskSummary()}
+          tab={makeTaskArtifactTab({ path: "/ws/plan.md" })}
+          content="# Plan"
+          onOpenMarkdownLink={vi.fn()}
+        />
+      </>,
+    );
+    expect(container.querySelector(".task-cockpit-entry-preview")).toBeNull();
+    expect(container.querySelector(".trace-entry-card")).toBeNull();
+    expect(
+      within(container).getByRole("heading", { name: "2026-10-08 13:04 — Latest finding" }),
+    ).toBeDefined();
+    expect(within(container).getByRole("heading", { name: "Plan" })).toBeDefined();
+  });
+});

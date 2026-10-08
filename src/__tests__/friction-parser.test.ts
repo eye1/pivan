@@ -2,11 +2,26 @@ import { describe, expect, it } from "vitest";
 import {
   countFrictionEntries,
   parseFrictionEntries,
+  parseFrictionDocument,
 } from "../features/cockpit/domain/friction-parser";
 
 const heading = "### 2026-09-06 08:10 — Finding";
 
 describe("countFrictionEntries", () => {
+  it("retains all introductory markdown without changing canonical bodies or count", () => {
+    const intro =
+      "← [checklist](checklist.md)\n# Friction — Task\n\nKeep this context.\n```md\n" +
+      heading +
+      "\n```";
+    const content = intro + "\n\n" + heading + "\n- Finding: real\n- Routed to: epic task";
+    const document = parseFrictionDocument(content);
+    expect(document.intro).toBe(intro);
+    expect(document.entries).toEqual(parseFrictionEntries(content));
+    expect(document.entries).toHaveLength(countFrictionEntries(content));
+    expect(document.entries[0].body).toBe("- Finding: real\n- Routed to: epic task");
+    expect(parseFrictionDocument(null)).toEqual({ intro: "", entries: [] });
+    expect(parseFrictionDocument(intro)).toEqual({ intro, entries: [] });
+  });
   it("extracts bodies and unfenced scope/routing without promoting examples", () => {
     const content = [
       "# Friction",

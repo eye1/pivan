@@ -5,6 +5,7 @@ import type { OpenTab } from "../../../shared/editorTabs";
 import type { TaskSummary } from "../../../types";
 import { ChecklistStructuredPane } from "../../../shared/ui/StructuredChecklistPane";
 import { TracePreviewPane } from "../../../shared/ui/StructuredTracePane";
+import { parseFrictionDocument } from "../domain/friction-parser";
 
 export type MarkdownLinkHandler = (tabPath: string, href: string | undefined) => void;
 
@@ -96,6 +97,7 @@ export function TaskCockpitTraceTab({
       <TracePreviewPane
         tab={tab}
         document={structuredTrace}
+        className="task-cockpit-entry-preview"
         onOpenMarkdownLink={(href) => onOpenMarkdownLink(tab.path, href)}
       />
     );
@@ -105,6 +107,7 @@ export function TaskCockpitTraceTab({
       <MarkdownArtifactPreview
         tab={tab}
         content={content ?? ""}
+        className="task-cockpit-entry-preview"
         onOpenMarkdownLink={onOpenMarkdownLink}
       />
     );
@@ -141,11 +144,32 @@ export function TaskCockpitFrictionTab({
       />
     );
   }
+  const friction = parseFrictionDocument(content);
+  if (friction.entries.length > 0) {
+    return (
+      <TracePreviewPane
+        tab={tab}
+        document={{
+          intro: friction.intro,
+          entries: friction.entries.map((entry, sourceIndex) => ({
+            heading: entry.heading.slice("### ".length),
+            body: entry.body,
+            sourceIndex,
+          })),
+          hasStructuredSurface: true,
+        }}
+        className="task-cockpit-friction-preview task-cockpit-entry-preview"
+        overviewLabel="Friction"
+        entryLabel="Friction entry"
+        onOpenMarkdownLink={(href) => onOpenMarkdownLink(tab.path, href)}
+      />
+    );
+  }
   return (
     <MarkdownArtifactPreview
       tab={tab}
       content={content}
-      className="task-cockpit-friction-preview"
+      className="task-cockpit-friction-preview task-cockpit-entry-preview"
       onOpenMarkdownLink={onOpenMarkdownLink}
     />
   );

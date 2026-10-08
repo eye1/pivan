@@ -42,6 +42,9 @@ for (const [name, consumer] of Object.entries(consumers)) {
       const { container } = render(consumer(mixedTraceContent));
       const cards = Array.from(container.querySelectorAll<HTMLElement>(".trace-entry-card"));
       expect(cards).toHaveLength(5);
+      expect(container.querySelector(".task-cockpit-entry-preview") !== null).toBe(
+        name === "cockpit",
+      );
       expect(within(container).getAllByText("Latest entry")).toHaveLength(1);
       expect(within(container).getByText("Newest first")).toBeDefined();
       expect(within(container).getByText("5")).toBeDefined();
@@ -89,6 +92,9 @@ for (const [name, consumer] of Object.entries(consumers)) {
       it("falls back to ordinary markdown without valid entries", () => {
         const { container } = render(consumer("# Plain trace\n\nFallback body"));
         expect(container.querySelector(".trace-structured-preview")).toBeNull();
+        expect(container.querySelector(".task-cockpit-entry-preview") !== null).toBe(
+          name === "cockpit",
+        );
         expect(within(container).getByRole("heading", { name: "Plain trace" })).toBeDefined();
         expect(within(container).getByText("Fallback body")).toBeDefined();
       });
