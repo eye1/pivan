@@ -496,8 +496,8 @@
     {
       "capability": "watching",
       "layer": "outer",
-      "role": "Native notify subscription, stat, callback lifetime and Tauri event delivery.",
-      "paths": ["src/file_watcher.rs"]
+      "role": "Explicit native subscription planning/registration, stat, callback lifetime and Tauri event delivery.",
+      "paths": ["src/file_watcher.rs", "src/file_watcher/scoped.rs"]
     },
     {
       "capability": "watching",
@@ -987,6 +987,12 @@
       "src/workspace_ops.rs": {
         "owner": "outer:workspace",
         "reason": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
+      }
+    },
+    "src/file_watcher/scoped.rs": {
+      "crates/pivan-domain/src/watching.rs": {
+        "owner": "domain:watching",
+        "reason": "Native explicit subscription plans apply pure Workspace/Git admission before traversal; native descriptors and delivery remain outer."
       }
     },
     "src/git_image.rs": {

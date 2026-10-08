@@ -1,4 +1,17 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
+
+export interface FileWatcherInterests {
+  gitLive: boolean;
+  liveWorkspaceFiles: string[];
+}
+
+export function setFileWatcherInterests(
+  workspaceRoot: string,
+  interests: FileWatcherInterests,
+): Promise<void> {
+  return invoke("set_file_watcher_interests", { workspaceRoot, interests });
+}
 
 export interface NativeFileWatchPayload {
   path: string;
@@ -8,6 +21,8 @@ export interface FileWatcherHandlers {
   fileChanged(payload: NativeFileWatchPayload): void;
   directoryChanged(payload: NativeFileWatchPayload): void;
   gitMetadataChanged(payload: NativeFileWatchPayload): void;
+  /** Failed observation: path is the workspace root, kind is the native error. */
+  failed?(payload: NativeFileWatchPayload): void;
 }
 
 /** Transport only: no route policy, Redux, navigation or filesystem-scope authority. */
@@ -28,6 +43,14 @@ export async function subscribeFileWatcher(handlers: FileWatcherHandlers): Promi
       subscriptions.push(
         await listen<NativeFileWatchPayload>(name, (event) => {
           if (!disposed) handle(event.payload);
+        }),
+      );
+    }
+    if (handlers.failed) {
+      const failed = handlers.failed;
+      subscriptions.push(
+        await listen<NativeFileWatchPayload>("file-watcher-failed", (event) => {
+          if (!disposed) failed(event.payload);
         }),
       );
     }

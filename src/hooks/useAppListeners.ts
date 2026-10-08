@@ -5,6 +5,7 @@ import { listenForNotificationSessions } from "../app/events/remoteCiNotificatio
 import { store, type RootState } from "../store/store";
 import {
   startFileWatcherListener,
+  startFileWatcherScope,
   syncNativeGitStartupForWorkspaceRoot,
 } from "../app/events/fileWatcher";
 import { useAppSelector } from "../store/hooks";
@@ -20,6 +21,8 @@ export function useAppListeners() {
   }, [workspaceRoot]);
 
   useEffect(() => listenForNotificationSessions(store.dispatch, store.getState), []);
+
+  useEffect(() => startFileWatcherScope(store.getState, store.subscribe, store.dispatch), []);
 
   // Start file watcher listener on mount
   useEffect(() => {

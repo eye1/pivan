@@ -187,31 +187,70 @@ pub(crate) fn validate_workspace_root(
 }
 
 #[tauri::command]
-pub(crate) fn select_workspace_root(
+pub(crate) async fn select_workspace_root(
     app: AppHandle,
     path: String,
 ) -> Result<WorkspaceSummary, String> {
-    source_browser_ops::cancel_lifecycle()?;
-    let summary = workspace_ops::select_workspace_root(path)?;
-    task_retention_ops::cancel_current(&app.state::<task_retention_ops::SchedulerState>())?;
-    start_workspace_runtime(&app, std::path::Path::new(&summary.root))?;
-    Ok(summary)
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<file_watcher::FileWatcherState>()
+            .with_lifecycle(|| {
+                source_browser_ops::cancel_lifecycle()?;
+                let summary = workspace_ops::select_workspace_root(path)?;
+                task_retention_ops::cancel_current(
+                    &app.state::<task_retention_ops::SchedulerState>(),
+                )?;
+                start_workspace_runtime(&app, std::path::Path::new(&summary.root))?;
+                Ok(summary)
+            })
+    })
+    .await
+    .map_err(|error| format!("Workspace selection task failed: {error}"))?
 }
 
 #[tauri::command]
-pub(crate) fn clear_workspace_selection(app: AppHandle) -> Result<(), String> {
-    source_browser_ops::cancel_lifecycle()?;
-    app.state::<file_watcher::FileWatcherState>().stop()?;
-    task_retention_ops::cancel_current(&app.state::<task_retention_ops::SchedulerState>())?;
-    workspace_ops::clear_workspace_selection()
+pub(crate) async fn set_file_watcher_interests(
+    app: AppHandle,
+    workspace_root: String,
+    interests: file_watcher::WatchInterests,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let watcher = app.state::<file_watcher::FileWatcherState>();
+        watcher.with_lifecycle(|| {
+            watcher.set_interests(
+                std::path::Path::new(&workspace_root),
+                interests,
+                app.clone(),
+            )
+        })
+    })
+    .await
+    .map_err(|error| format!("Watcher scope update failed: {error}"))?
+}
+
+#[tauri::command]
+pub(crate) async fn clear_workspace_selection(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let watcher = app.state::<file_watcher::FileWatcherState>();
+        watcher.with_lifecycle(|| {
+            source_browser_ops::cancel_lifecycle()?;
+            watcher.stop()?;
+            task_retention_ops::cancel_current(&app.state::<task_retention_ops::SchedulerState>())?;
+            workspace_ops::clear_workspace_selection()
+        })
+    })
+    .await
+    .map_err(|error| format!("Workspace clear task failed: {error}"))?
 }
 
 #[tauri::command]
 pub(crate) fn reset_workspace_and_restart(app: AppHandle) -> Result<(), String> {
-    source_browser_ops::cancel_lifecycle()?;
-    app.state::<file_watcher::FileWatcherState>().stop()?;
-    task_retention_ops::cancel_current(&app.state::<task_retention_ops::SchedulerState>())?;
-    workspace_ops::clear_workspace_selection()?;
+    let watcher = app.state::<file_watcher::FileWatcherState>();
+    watcher.with_lifecycle(|| {
+        source_browser_ops::cancel_lifecycle()?;
+        watcher.stop()?;
+        task_retention_ops::cancel_current(&app.state::<task_retention_ops::SchedulerState>())?;
+        workspace_ops::clear_workspace_selection()
+    })?;
     app.restart();
 }
 
