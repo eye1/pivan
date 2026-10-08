@@ -50,11 +50,11 @@ def captured_query(args, root=Path('.')):
     return query(args, {key: entry['receipt']})
 
 
-def setup(root):
+def setup(root, *, dataset=None):
     from fixtures.task_completion_workspace import make_workspace
     seed = make_workspace(root, run_state="failed", substate="CI failed")
     template = json.loads((seed / "kanban.json").read_text())
-    dataset = load()
+    dataset = load() if dataset is None else dataset
     tasks = {}
     for task_id, incident in dataset["contracts"].items():
         task = root / "epics/E0005-pivan" / (task_id + "-incident")
