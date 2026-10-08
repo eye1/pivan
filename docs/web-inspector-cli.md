@@ -61,6 +61,14 @@ Safari app section can still be named `Pivan`; ambiguous instances are refused.
 Use the [owned disposable launcher](dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures),
 not the installed app. Fixture Git/HOME/catalog/auto-sync isolation is still required.
 
+The bridge's compile-time **loaded-process** app version and the helper's **on-disk**
+bundle version are separate provenance. Installing a newer bundle while an older
+app keeps running does not require restarting the target or fail version equality.
+Admission cross-checks the bridge PID/start identity against fresh public native
+rusage identity; every native UI request also retains BSD birth, bundle and executable
+guards. Origin, native opt-in, supported Safari/macOS, WebContent cohort and all
+resource/focus/ownership gates still apply.
+
 The controller:
 
 1. Records source/tool fingerprints, app/Safari versions and pre-attachment
@@ -103,8 +111,8 @@ Memory mode enables **only Memory**, explicitly disabling JavaScript Allocations
 and every other instrument. It starts once, observes, stops, and saves one native
 `memory/native-timeline.json`. It never invokes the camera, resumes recording,
 forces GC or requests a heap graph. Safari 26.6.2 still exports an implicit
-rendering-frame instrument and incidental network/script/frame records with only
-Memory selected. The parser counts these as `incidentalRecords` without copying
+rendering-frame instrument and incidental network/script/frame/layout records with
+only Memory selected. The parser counts these as `incidentalRecords` without copying
 URLs or script payloads into analysis. Raw exports must therefore remain private.
 It accepts only this observed envelope or Memory alone. The validator refuses
 heap records/snapshot fields, other instruments or record types, discontinuities,
@@ -113,6 +121,10 @@ or missing categories and invalid byte counts. Safari may export sampling interv
 starting before recording start: these are validated but excluded from summaries,
 with `excludedLeadingSamples` reported explicitly. At least two in-window samples are required;
 a very short recording can fail that requirement rather than fabricate evidence.
+Legacy three-counter summaries normalize missing layout to zero; newly produced
+summaries always include all four counters. A rejected live export remains rejected
+in its original manifest even if a later, separately recorded offline analysis
+validates the observed closed envelope.
 
 `capture`/`status` mark `captureMode: memory`, `validatedMemoryTimeline`, and retain
 `validatedCheckpoints: 0` (no A/B/C heap checkpoints). On validated exports,
