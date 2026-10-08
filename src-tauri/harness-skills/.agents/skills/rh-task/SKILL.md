@@ -16,7 +16,7 @@ Task truth is root `plan.md`, `trace.md`, `checklist.md`, applicable `tech-spec.
 
 ## Helper refs — read on demand
 
-- `task-state.md` — mandatory state sweep, friction scan, checklist sync, terminal verifier, generated progress sync.
+- `task-state.md` — mandatory state sweep, friction scan, checklist sync, optional terminal inspection, generated progress sync.
 - `task-lifecycle.md` — task creation, next iteration, close ceremony, release ceremony, and close preconditions.
 - `e0001-proposals.md` — E0001 proposed-stub shape and cost-script rules when the task-state scan surfaces a harness-scope finding.
 
@@ -27,6 +27,8 @@ Before the first source/test/script/schema/build/config/packaged-behavior implem
 ## Task selection and activation
 
 **Known task path fast path:** use an exact supplied `epics/E000N-<epic>/TNNNN-slug/` directly for locking/reads. Read `INDEX.md` only for listing/creation, ambiguous selectors, or progress sync/verification that requires it—not to rediscover a known task.
+
+**Launch boundary:** readiness binds the canonical target and supported consumed files, not packet completeness or engineering adequacy. Missing/empty optional plan, trace, spec, navigation or stale INDEX/progress can be the authorized repair work; inspect available task truth and repair required gaps, never invent a spec exemption. Existing packet prerequisites and real scope/human gates still bind the session. Native request provenance, directory identity, active creation/worker exclusion, Stop/Pause and exact successor consent remain independent controls; readiness and ticket publication grant no Start consent. An older participant's refusal is an operation-specific compatibility limitation, not permission to patch it, rewrite historical records or launch another worker.
 
 **Argument resolution:** bare number → zero-pad + `T` prefix. Full `TNNNN` is used as-is. Cross-epic forms like `E000N/TNNNN` or `TNNNN in epic N` first resolve the epic through the epic workflow.
 
