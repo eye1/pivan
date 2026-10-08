@@ -9,10 +9,70 @@ import {
   makeKanbanMetadata as makeMetadata,
 } from "./factories/index";
 
+import { coverageVariants, decodedCoverageMetadata } from "./factories/coverageMetadata";
+
 // Historical chart fixtures explicitly carry the now-canonical persisted start.
 function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) {
   return makeMetadata({ implementationStartedAt: overrides.transitions?.[0]?.at, ...overrides });
 }
+
+it.each(
+  coverageVariants.flatMap((variant) =>
+    [4, 5].flatMap((count) =>
+      (["daily", "weekly"] as const).map((mode) => ({ variant, count, mode })),
+    ),
+  ),
+)(
+  "projects decoded $variant coverage into $mode tooltip at $count tickets",
+  ({ variant, count, mode }) => {
+    const tasks = Array.from({ length: count }, () =>
+      makeTaskSummary({
+        statusText: "✅ Done",
+        completedAt: "2026-07-21T10:00:00Z",
+        kanban: decodedCoverageMetadata(
+          { implementationStartedAt: "2026-07-21T09:00:00Z" },
+          variant,
+        ),
+      }),
+    );
+    tasks.push(
+      makeTaskSummary({
+        statusText: "✅ Done",
+        completedAt: "2026-07-21T10:00:00Z",
+        kanban: decodedCoverageMetadata({ implementationStartedAt: null }, variant),
+      }),
+    );
+    const model = deriveKanbanVelocity(
+      makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks })] }),
+      mode,
+      new Date(2026, 6, 21, 12),
+    );
+    const bucket = model.buckets.find((bucket) => bucket.total > 0)!;
+    expect(bucket.executionTime).toMatchObject({
+      includedCount: count,
+      excludedCount: 1,
+      medianMs: 3600000,
+    });
+    const option = buildKanbanVelocityChartOption(model);
+    const formatter = (option.tooltip as { formatter: (params: unknown) => string }).formatter;
+    const index = model.buckets.indexOf(bucket);
+    const series = option.series as Array<{ name: string; data: unknown[] }>;
+    const text = formatter(
+      series.map((entry) => ({
+        seriesName: entry.name,
+        axisValueLabel: bucket.label,
+        data: entry.data[index],
+      })),
+    );
+    expect(text).toContain(
+      count === 5
+        ? "60 min (5 tickets, 1 excluded)"
+        : "fewer than 5 tickets (4 tickets, 1 excluded)",
+    );
+    const median = series.at(-1)!.data[index] as { value: number | null };
+    expect(median.value).toBe(count === 5 ? 1 : null);
+  },
+);
 
 function chartWorkspace() {
   return makeWorkspaceSummary({

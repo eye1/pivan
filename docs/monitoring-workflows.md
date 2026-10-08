@@ -223,6 +223,24 @@ Source delivery requires a separately authorized compatible release/install befo
 installed monitoring adopts this behavior. It neither rewrites live incident tasks
 nor launches repair/recovery sessions.
 
+### Canonical coverage reader compatibility (T1275)
+
+Schema-v1 history may include an optional typed `coverage` witness: version 1,
+nonempty `requiredSha`, timezone-aware calendar `createdAt`, string-array
+`requiredChecks`, and optional exact `merge` binding (`featureRequestId`,
+`featureSha`, `featureBranch`, `mergeSha`, canonical GitHub `prUrl`). Native and
+frontend readers preserve this value through serialization and ordinary metadata
+updates, including adjacent merge delegation/error and raw adverse history.
+Omitted witnesses remain omitted; null, malformed and unknown fields still produce
+strict diagnostics. Request SHA need not equal the provider history SHA.
+
+Acceptance is representation only, not coverage proof, merge consent or CI success.
+Valid witnesses no longer trigger false metadata warnings or discard stored timing;
+real saved warnings remain visible. Velocity still uses only the persisted start
+and ordinary Done completion, with unchanged exclusions and five-ticket bucket
+median floor. No historical writes or render-time timing recovery occur. Source
+merge needs a separately authorized compatible release/install for app adoption.
+
 ## Stranded feature reconciliation (T1245)
 
 Normal observation also evaluates retained successful base receipts when only an

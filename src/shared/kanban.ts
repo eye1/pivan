@@ -119,7 +119,22 @@ export type KanbanRemoteCiRequest = {
   mergeDelegation?: KanbanMergeDelegation;
 };
 
+export type KanbanRemoteCiCoverage = {
+  version: 1;
+  requiredSha: string;
+  createdAt: string;
+  requiredChecks: string[];
+  merge?: {
+    featureRequestId: string;
+    featureSha: string;
+    featureBranch: string;
+    mergeSha: string;
+    prUrl: string;
+  };
+};
+
 export type KanbanRemoteCiRunHistory = {
+  coverage?: KanbanRemoteCiCoverage;
   mergeDelegation?: KanbanMergeDelegation;
   mergeError?: string;
   runId: number | null;

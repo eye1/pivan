@@ -28,6 +28,37 @@ import {
 import { readAppCssWithImports, renderWithProviders } from "./test-utils";
 import type { KanbanMetadata } from "../shared/kanban";
 
+import { coverageVariants, decodedCoverageMetadata } from "./factories/coverageMetadata";
+
+it.each(
+  coverageVariants.flatMap((variant) => [false, true].map((warning) => ({ variant, warning }))),
+)(
+  "keeps Done card/detail warnings truthful with $variant coverage (saved warning $warning)",
+  ({ variant, warning }) => {
+    const kanban = decodedCoverageMetadata(
+      {
+        currentLane: "Done",
+        substate: "Complete",
+        warnings: warning ? ["genuine saved diagnostic"] : [],
+      },
+      variant,
+    );
+    const workspace = makePivanWorkspaceWithTasks([
+      makeTaskSummary({ statusText: "✅ Done", kanban }),
+    ]);
+    const card = deriveKanbanCards(workspace.epics)[0];
+    const view = renderWithProviders(
+      <KanbanCardView card={card} selected={false} onShowDetails={vi.fn()} />,
+    );
+    expect(Boolean(screen.queryByText("metadata warning"))).toBe(warning);
+    view.unmount();
+    renderWithProviders(
+      <KanbanTaskDetailContent card={card} mode="kanban" onOpenArtifact={vi.fn()} />,
+    );
+    expect(Boolean(screen.queryByText("genuine saved diagnostic"))).toBe(warning);
+  },
+);
+
 function setStatus(
   store: ReturnType<typeof createTestStore>,
   status: string,
