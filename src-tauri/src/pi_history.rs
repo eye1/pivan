@@ -367,6 +367,11 @@ impl pivan_application::pi_history::HistoryRead for NativeHistory {
     }
 }
 impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
+    fn resume_settings_entry(&self) -> Option<JsonValue> {
+        Some(pivan_domain::pi_history::resume_settings_entry(
+            &self.current,
+        ))
+    }
     fn advance(&mut self) -> Option<(usize, Option<String>)> {
         if self.current["message"]["role"] == "toolResult" {
             if let Some(call) = self.current["message"]["toolCallId"].as_str() {
@@ -527,14 +532,10 @@ fn index_session_activity_tool_calls(
 fn parse_session_activity_line(line: std::io::Result<String>) -> Option<JsonValue> {
     let raw = line.ok()?;
     let val: JsonValue = serde_json::from_str(&raw).ok()?;
-    let activity = matches!(
-        val.get("type").and_then(|v| v.as_str()),
-        Some("message" | "error" | "extension_error")
-    );
-    let origin = val["type"] == "custom"
-        && val["customType"] == "pivan-tool-origin"
-        && val["data"]["schemaVersion"] == 1;
-    (activity || origin).then_some(val)
+    // Structural entries carry the current-branch parent chain and settings.
+    // Retain their minimal facts for Resume; activity projection still emits only
+    // the existing supported message/error/origin surfaces, never these records.
+    val.is_object().then_some(val)
 }
 
 fn append_session_activity_entries(

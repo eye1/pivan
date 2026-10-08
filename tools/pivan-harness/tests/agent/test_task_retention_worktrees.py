@@ -58,7 +58,7 @@ def test_expired_merged_worktree_and_scratch_removed_branches_unchanged(resource
     remote = git(primary, "ls-remote", "--refs", "origin")
     retention.sweep(root, apply=True, now=NOW)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
-    assert result["counts"]["deleted"] == 1, result
+    assert result["counts"]["deleted"] == 2, result  # separate physical and scratch rows
     assert result["items"][0]["removedWorktreeCount"] == 1
     assert not path.exists() and not scratch.exists()
     assert (task / "checklist.md").is_file()
@@ -68,7 +68,7 @@ def test_expired_merged_worktree_and_scratch_removed_branches_unchanged(resource
 
 
 @pytest.mark.parametrize("protection", ["dirty", "untracked", "legacy", "closed-pr", "shared-reference"])
-def test_unsafe_worktree_keeps_its_scratch_aliases(resources, protection):
+def test_fallback_discards_contents_but_never_overrides_ownership(resources, protection):
     root, task, scratch, primary, path, metadata = resources
     if protection == "dirty":
         (path / "source.txt").write_text("uncommitted work")
@@ -94,8 +94,12 @@ def test_unsafe_worktree_keeps_its_scratch_aliases(resources, protection):
         git(root, "commit", "-m", "conflicting reference")
     retention.sweep(root, apply=True, now=NOW)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
-    assert result["counts"]["deleted"] == 0, result
-    assert path.exists() and (scratch / "source-worktree").is_symlink()
+    if protection in ("dirty", "untracked", "closed-pr"):
+        assert result["counts"]["deleted"] == 2, result
+        assert not path.exists() and not scratch.exists()
+    else:
+        assert result["counts"]["deleted"] == 0, result
+        assert path.exists() and (scratch / "source-worktree").is_symlink()
     assert git(primary, "branch", "--list", "t0001-feature")
 
 
@@ -110,7 +114,7 @@ def test_ownership_refuses_other_workspace_and_task(resources, tmp_path):
     assert ownership.owner(path)["workspace"] == str(root)
 
 
-def test_unpushed_head_is_not_authorized_by_an_old_merged_pr(resources, monkeypatch):
+def test_fallback_discards_unpushed_contents_without_deleting_the_ref(resources, monkeypatch):
     root, task, scratch, primary, path, _ = resources
     (path / "source.txt").write_text("new unpushed work\n")
     git(path, "commit", "-am", "unpushed")
@@ -122,12 +126,13 @@ def test_unpushed_head_is_not_authorized_by_an_old_merged_pr(resources, monkeypa
     monkeypatch.setattr(worktrees.subprocess, "run", run)
     retention.sweep(root, apply=True, now=NOW)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
-    assert result["counts"]["skipped"] == 1, result
-    assert path.exists() and scratch.exists()
-    assert "merged PR proof" in result["items"][0]["reason"]
+    assert result["counts"]["deleted"] == 2, result
+    assert not path.exists() and not scratch.exists()
+    assert result["items"][0]["reason"] == "seven-day-fallback"
+    assert git(primary, "show", "t0001-feature:source.txt") == "new unpushed work"
 
 
-def test_failed_ordinary_git_removal_reports_failure_and_keeps_aliases(resources, monkeypatch):
+def test_failed_scheduled_git_removal_reports_failure_and_keeps_aliases(resources, monkeypatch):
     root, task, scratch, primary, path, _ = resources
     real_run = subprocess.run
     def run(args, **kwargs):
@@ -140,4 +145,5 @@ def test_failed_ordinary_git_removal_reports_failure_and_keeps_aliases(resources
     assert result["counts"]["failed"] == 1, result
     assert path.exists() and scratch.exists()
     ledger = json.loads((root / "tmp/.pivan-maintenance/retention-v1.json").read_text())
-    assert ledger["reports"][-1]["state"] == "failed"
+    assert any(row["state"] == "failed" and row.get("resource") == "worktree" for row in ledger["reports"])
+    assert ledger["reports"][-1]["state"] == "skipped"  # scratch preserved independently

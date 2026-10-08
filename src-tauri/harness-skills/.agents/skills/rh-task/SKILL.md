@@ -132,6 +132,10 @@ Execution defaults:
 
 For tasks with a technical specification, the coder may deviate from proposed files, functions, pseudocode, or local design when repository evidence shows a safer, simpler, or more correct implementation and the change stays within the task goal, scope, acceptance criteria, policy gates, and safety constraints. Record minor adaptations in the next normal task-state update. Update `tech-spec.md` and task state before phase completion or handoff for a material technical-contract change. Stop for clarification before changing scope, acceptance, public behavior not already authorized, policy/safety boundaries, deploy/release authority, or another explicit human gate.
 
+### Scheduler-owned worktree disposal
+
+Pivan's scheduler exclusively owns automatic task-worktree disposal. Do not initiate task-worktree deletion: never invoke worktree removal, retention apply/sweep or broad filesystem deletion for cleanup, including after Done. Create/use worktrees and report source/worktree/CI facts and independent process keep/stop decisions only. Preserve recorded worktrees/aliases while validation/delivery remains. Completion itself does not delete them; the scheduler revalidates terminal state, ownership/admission and genuine live use for CI-qualified disposal or a seven-day physical-creation-age fallback. The separate confirmed operator manual-removal UI remains independent.
+
 ### Worktree topology
 
 Keep the primary workspace checkout on `main` for operational task-state sync. This is mandatory for every repo-changing task, including changes to `pivan-workspace` itself. Do not perform feature-branch implementation or create feature branches in the primary checkout.

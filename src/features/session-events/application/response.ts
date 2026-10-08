@@ -135,6 +135,7 @@ function publishStateResponse(
 ): void {
   const state = data as {
     model?: { provider?: string; id?: string; modelId?: string } | null;
+    thinkingLevel?: unknown;
     tokensUsed?: number;
     contextWindow?: number;
     cost?: number;
@@ -156,6 +157,9 @@ function publishStateResponse(
   if (modelLabel) {
     present({ kind: "currentModel", value: modelLabel });
     present({ kind: "thinkingCapabilitiesRequested", value: modelLabel });
+  }
+  if (typeof state?.thinkingLevel === "string") {
+    present({ kind: "currentThinkingLevel", value: normalizeThinkingLevel(state.thinkingLevel) });
   }
   if (typeof state?.cost === "number") present({ kind: "sessionCost", value: state.cost });
   if (typeof state?.messageCount === "number")

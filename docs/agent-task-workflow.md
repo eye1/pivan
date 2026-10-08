@@ -371,7 +371,9 @@ Declare one workspace-relative `successor` per task in canonical Kanban metadata
 
 ## Cleanup pointers
 
-For stale dev processes or leftover worktree directories, prefer the repo helpers instead of broad process/file deletion:
+Automatic task-worktree disposal belongs exclusively to Pivan's scheduler, not model task-close execution. Do not invoke worktree removal, retention apply/sweep or broad filesystem deletion to clean task worktrees, including after Done. Report resource/source/CI facts and independent process keep/stop decisions; preserve recorded source worktrees/aliases while validation/delivery remains. See [physical disposal and unchanged scratch expiry](task-scratch.md#automatic-terminal-task-retention) for CI-qualified cleanup, seven-day physical-age fallback and live-use/ownership fences. The separate confirmed operator manual-removal UI remains independent.
+
+For independently authorized owned dev-process work and read-only leftover inventory, use the repo helpers instead of broad process/file deletion:
 
 ```bash
 node scripts/dev_process_audit.mjs inventory

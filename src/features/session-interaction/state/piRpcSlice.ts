@@ -1,5 +1,10 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
+import {
+  createInitialSessionState,
+  sessionRestorationStarted as startSessionRestoration,
+  sessionRestorationCompleted as completeSessionRestoration,
+} from "./piSessionInitialization";
 import { receiveResponseMeasurement, endResponseMeasurement } from "./piResponseMeasurementState";
 import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
@@ -32,6 +37,8 @@ interface PiThinkingCapabilitiesState {
 export type PiRpcSessionState = {
   sessionId: string;
   isConnected: boolean;
+  /** Transient Resume configuration barrier; never persisted or cleared by RPC snapshots. */
+  isRestoringSession?: boolean;
   isRunning: boolean;
   status: PiSessionStatusSnapshot["status"];
   currentModel?: string | null;
@@ -62,23 +69,6 @@ export interface PiRpcState {
 }
 
 // ── Initial state ──
-
-const createInitialSessionState = (sessionId: string): PiRpcSessionState => ({
-  sessionId,
-  isConnected: false,
-  isRunning: false,
-  status: "disconnected",
-  currentModel: null,
-  currentThinkingLevel: null,
-  thinkingCapabilities: null,
-  contextPct: 0,
-  turnCount: 0,
-  sessionCost: 0,
-  activityLog: [],
-  activeQuestion: null,
-  error: null,
-  activeSessionPath: null,
-});
 
 const initialState: PiRpcState = {
   sessions: {},
@@ -144,6 +134,9 @@ export const piRpcSlice = createSlice({
       state.sessions[sid] ??= createInitialSessionState(sid);
       applyPiRpcStatusSnapshot(state.sessions[sid], snapshot);
     },
+
+    sessionRestorationStarted: startSessionRestoration,
+    sessionRestorationCompleted: completeSessionRestoration,
 
     sessionConnected(state, action: PayloadAction<string>) {
       const sid = action.payload;
@@ -933,6 +926,8 @@ export const {
   responseMeasurementReceived,
   sessionStatusSnapshotUpdated,
   sessionConnecting,
+  sessionRestorationStarted,
+  sessionRestorationCompleted,
   sessionConnected,
   sessionDisconnected,
   sessionError,

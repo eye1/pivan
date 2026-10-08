@@ -71,6 +71,7 @@ export type KanbanRunCapabilities = {
     loadActivity(path: string): Promise<{
       entries: PiRpcActivityEntry[];
       editEntries?: PiRpcActivityEntry[];
+      savedSettings?: { model: Model | null; thinkingLevel: string | null };
     }>;
     input(sessionId: string, input: string): Promise<void>;
     start(
@@ -85,6 +86,12 @@ export type KanbanRunCapabilities = {
     ): Promise<number>;
   };
   preferences: {
+    restoreResume(input: {
+      sessionId: string;
+      savedSettings?: { model: Model | null; thinkingLevel: string | null };
+      defaultModel: Model | null | undefined;
+      defaultThinking: string | null | undefined;
+    }): Promise<void>;
     defaultModel(): Model | null | undefined;
     defaultThinking(): string | null | undefined;
     modelLabel(model: Model): string;
