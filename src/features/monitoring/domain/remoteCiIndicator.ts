@@ -14,14 +14,9 @@ export type RemoteCiIndicatorView = {
 const REMOTE_CI_LABEL_PREFIX = "☁ CI";
 const TOOLTIP_TASK_LIMIT = 5;
 
-type RawItemState = "pending" | "mergePending" | "failed" | "unavailable";
-
 type RemoteCiRawItem = {
   path?: unknown;
-  active?: unknown;
-  mergePending?: unknown;
   failed?: unknown;
-  unavailable?: unknown;
 };
 
 function toneFor(
@@ -81,65 +76,22 @@ function remoteCiTaskLabelFromPath(pathValue: unknown): string {
   return segments.slice(-3).join("/") || "unknown task";
 }
 
-function itemStateCount(item: RemoteCiRawItem, state: RawItemState): number {
-  if (state === "pending") return numericCount(item.active);
-  if (state === "mergePending") return numericCount(item.mergePending);
-  if (state === "failed") return numericCount(item.failed);
-  return numericCount(item.unavailable);
-}
-
-function taskRowsForState(items: RemoteCiRawItem[], state: RawItemState): string[] {
-  return items
+function remoteCiTaskTooltipLines(raw: unknown): string[] {
+  const rows = rawItems(raw)
     .map((item) => ({
       label: remoteCiTaskLabelFromPath(item.path),
-      count: itemStateCount(item, state),
+      count: numericCount(item.failed),
     }))
     .filter((item) => item.count > 0)
     .map((item) => `- ${item.label}${item.count > 1 ? ` (${item.count})` : ""}`);
-}
+  if (rows.length === 0) return [];
 
-function cappedTaskSection(title: string, rows: string[], remainingBudget: number): string[] {
-  if (rows.length === 0 || remainingBudget <= 0) return [];
-  const visible = rows.slice(0, remainingBudget);
-  const omitted = rows.length - visible.length;
-  return [title, ...visible, omitted > 0 ? `…and ${omitted} more` : null].filter(
-    (line): line is string => Boolean(line),
-  );
-}
-
-function remoteCiTaskTooltipLines(raw: unknown, limit = TOOLTIP_TASK_LIMIT): string[] {
-  const items = rawItems(raw);
-  if (items.length === 0 || limit <= 0) return [];
-
-  const pending = taskRowsForState(items, "pending");
-  const mergePending = taskRowsForState(items, "mergePending");
-  const failed = taskRowsForState(items, "failed");
-  const unavailable = taskRowsForState(items, "unavailable");
-  const sections: string[] = [];
-  let remaining = limit;
-
-  for (const [title, rows] of [
-    ["Runner-owned merge pending tasks:", mergePending],
-    ["Pending remote CI tasks:", pending],
-    ["Failed remote CI tasks:", failed],
-    ["Unavailable remote CI tasks:", unavailable],
-  ] as const) {
-    const section = cappedTaskSection(title, rows, remaining);
-    sections.push(...section);
-    remaining -= rows.length > 0 ? section.filter((line) => line.startsWith("- ")).length : 0;
-    if (
-      remaining <= 0 &&
-      (mergePending.length > 0 || failed.length > 0 || unavailable.length > 0 || pending.length > 0)
-    )
-      break;
-  }
-
-  const totalRows = mergePending.length + pending.length + failed.length + unavailable.length;
-  const shownRows = sections.filter((line) => line.startsWith("- ")).length;
-  if (totalRows > shownRows && !sections.some((line) => line.startsWith("…and "))) {
-    sections.push(`…and ${totalRows - shownRows} more`);
-  }
-  return sections;
+  const omitted = rows.length - TOOLTIP_TASK_LIMIT;
+  return [
+    "Failed remote CI tasks:",
+    ...rows.slice(0, TOOLTIP_TASK_LIMIT),
+    ...(omitted > 0 ? [`…and ${omitted} more failed tasks`] : []),
+  ];
 }
 
 export function describeRemoteCiIndicator({
@@ -156,13 +108,24 @@ export function describeRemoteCiIndicator({
   const visible = Boolean((snapshot?.failed ?? 0) > 0 || error);
   const tone = toneFor(snapshot, error);
   const label = statusLabelFor(snapshot, inFlight, error);
+  const failed = snapshot?.failed ?? 0;
+  const headline =
+    failed > 0
+      ? `Remote CI: ${failed} failed request${failed === 1 ? "" : "s"}`
+      : error
+        ? "Remote CI monitoring error"
+        : summary;
   const tooltip = [
-    summary,
-    snapshot?.mergePending ? `Runner merge pending: ${snapshot.mergePending}` : null,
-    snapshot ? `Changed task files: ${snapshot.changedTasks}` : null,
+    headline,
+    error ? `Error: ${error}` : null,
     ...remoteCiTaskTooltipLines(snapshot?.raw),
     snapshot ? `Checked: ${snapshot.checkedAt}` : null,
-    error ? `Error: ${error}` : null,
+    // Active counts all retained unresolved requests, including failures; it is not queued work.
+    snapshot?.active
+      ? `Monitoring: ${snapshot.active} unresolved request${snapshot.active === 1 ? "" : "s"}${failed > 0 ? " (includes failed requests)" : ""}`
+      : null,
+    snapshot?.mergePending ? `Runner merge pending: ${snapshot.mergePending}` : null,
+    snapshot?.unavailable ? `Unavailable requests: ${snapshot.unavailable}` : null,
   ]
     .filter((line): line is string => Boolean(line))
     .join("\n");
@@ -173,6 +136,6 @@ export function describeRemoteCiIndicator({
     label,
     summary,
     tooltip,
-    ariaLabel: `Remote CI hygiene. ${summary}${error ? `. Error: ${error}` : ""}`,
+    ariaLabel: `Remote CI hygiene. ${headline}${error ? `. Error: ${error}` : ""}`,
   };
 }

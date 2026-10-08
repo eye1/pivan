@@ -55,6 +55,15 @@ dependency. Harness divergence remains the existing Git-owned indicator, not CI 
   counts alone (including active/runner-merge-pending combinations) render no badge
   or warning. Counts, bounded diagnostic details and native task evidence remain
   unchanged; hidden unavailable observations do not imply success or waive CI gates.
+- The error tooltip leads with the failed **request** count or a monitoring-error
+  explanation, then the exact selected error. Only failed task rows share the five-row
+  allowance, preserving source order, task identity and request multiplicity; overflow
+  explicitly counts omitted failed tasks. Missing/malformed details never hide aggregate
+  failures. Checked time and nonzero monitoring/merge/unavailable aggregates follow the
+  failures; active means retained unresolved requests (including failures), not queued
+  or running workflows. Routine task-row lists and Changed task files plumbing are
+  omitted from this presentation, not from native evidence. Accessibility retains the
+  same headline/error facts; displayed tooltip details and clipboard text are identical.
 
 ## Exact revocable unattended merge (T1230)
 
