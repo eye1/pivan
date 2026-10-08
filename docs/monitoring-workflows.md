@@ -48,19 +48,27 @@ dependency. Harness divergence remains the existing Git-owned indicator, not CI 
 - Local failure visibility retains the 60-second delay, recoverable-warning
   suppression and immediate hiding on recovery. Remote failure remains independent.
   Only explicit repair gestures navigate/open confirmation; snapshots never navigate.
-- Remote toolbar attention is errors-only: failed hosted checks show `☁ CI ! <count>`;
-  explicit listener/start/snapshot monitor errors show `☁ CI !` with danger styling
-  and the actual message in tooltip/accessibility details. Failed counts take label
-  priority; `lastError` retains precedence over snapshot error. Unavailable request
-  counts alone (including active/runner-merge-pending combinations) render no badge
-  or warning. Counts, bounded diagnostic details and native task evidence remain
-  unchanged; hidden unavailable observations do not imply success or waive CI gates.
-- The error tooltip leads with the failed **request** count or a monitoring-error
-  explanation, then the exact selected error. Only failed task rows share the five-row
-  allowance, preserving source order, task identity and request multiplicity; overflow
-  explicitly counts omitted failed tasks. Missing/malformed details never hide aggregate
-  failures. Checked time and nonzero monitoring/merge/unavailable aggregates follow the
-  failures; active means retained unresolved requests (including failures), not queued
+- Remote toolbar attention is errors-only: failed hosted checks show `☁ CI ! <count>`
+  for distinct tasks with failed CI, not failed requests. Full normalized task paths
+  (separators and optional `/kanban.json` suffix) are identities; display labels and
+  equal task IDs across epics/workspaces are not. Detail request totals must reconcile
+  with the native failed aggregate before an exact task count is shown. Missing,
+  malformed or inconsistent detail shows nonnumeric `☁ CI !` and explains that the
+  task count is unavailable, without hiding known failures. Explicit listener/start/
+  snapshot monitor errors also show `☁ CI !` with danger styling and the actual message
+  in tooltip/accessibility details. Known task counts take label priority; `lastError`
+  retains precedence over snapshot error. Unavailable request counts alone (including
+  active/runner-merge-pending combinations) render no badge or warning. Native request
+  counts/evidence remain unchanged; hidden observations do not imply success or waive gates.
+- The error tooltip leads with tasks with failed CI (or task-count-unavailable or
+  monitoring-error explanation), then the exact selected error and explicitly labeled
+  aggregate failed requests. Only identifiable failed task rows share the five-row
+  allowance, preserving first-seen order and combining normalized duplicate paths;
+  multiplicity is labeled `(N failed requests)`. Overflow counts unique omitted failed
+  tasks, while the headline uses the full array, never the clipped row count. Partial
+  detail may retain useful rows but cannot promise an exact task total. Zero native
+  failed requests never invents task failures from contradictory raw rows. Checked time
+  and nonzero monitoring/merge/unavailable aggregates follow the failures; active means retained unresolved requests (including failures), not queued
   or running workflows. Routine task-row lists and Changed task files plumbing are
   omitted from this presentation, not from native evidence. Accessibility retains the
   same headline/error facts; displayed tooltip details and clipboard text are identical.

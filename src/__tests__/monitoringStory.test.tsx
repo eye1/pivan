@@ -160,11 +160,11 @@ it("protects connected unavailable, network recovery, distinct indicators and wo
   expect(store.getState().remoteCiMonitor.snapshot).toEqual(remote);
   act(() => vi.advanceTimersByTime(60_000));
   expect(screen.getByText("CI —")).toBeInTheDocument();
-  const remoteStatus = screen.getByText("☁ CI ! 1").closest("[role='status']")!;
+  const remoteStatus = screen.getByText("☁ CI !").closest("[role='status']")!;
   expect(remoteStatus).toHaveClass("workspace-ci-indicator--danger");
   expect(remoteStatus).toHaveAttribute(
     "aria-label",
-    "Remote CI hygiene. Remote CI: 1 failed request. Error: remote check failed",
+    "Remote CI hygiene. Remote CI: failed CI (task count unavailable). Error: remote check failed",
   );
   act(() =>
     localCallbacks[0](
@@ -173,7 +173,7 @@ it("protects connected unavailable, network recovery, distinct indicators and wo
   );
   expect(store.getState().networkAvailability.outage).toBeNull();
   expect(screen.queryByText("CI —")).not.toBeInTheDocument();
-  expect(screen.getByText("☁ CI ! 1")).toBeInTheDocument();
+  expect(screen.getByText("☁ CI !")).toBeInTheDocument();
   expect(store.getState().tabs).toEqual(tabs); // monitor facts do not mutate editor state
   await act(async () => {
     store.dispatch(workspaceLoaded({ ...workspace, root: "/next" }));
