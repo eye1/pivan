@@ -442,7 +442,7 @@
       "capability": "task-metadata",
       "layer": "test",
       "role": "Canonical runtime/association observations and retained native parser tests; domain owns lexical identity.",
-      "paths": ["src/task_metadata.rs"]
+      "paths": ["src/coverage_metadata_tests.rs", "src/task_metadata.rs"]
     },
     {
       "capability": "task_authority",

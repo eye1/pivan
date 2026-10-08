@@ -3,6 +3,8 @@ mod app_operations;
 mod bundled_skills;
 mod ci_monitor_ops;
 mod ci_notifications;
+#[cfg(test)]
+mod coverage_metadata_tests;
 mod dev_bridge;
 mod dev_process_ops;
 mod diagnostic_probe;

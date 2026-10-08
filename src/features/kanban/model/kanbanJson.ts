@@ -13,6 +13,7 @@ import type {
   KanbanTransition,
   KanbanRemoteCi,
   KanbanRemoteCiCheck,
+  KanbanRemoteCiCoverage,
   KanbanRemoteCiObservation,
   KanbanRemoteCiRepository,
   KanbanRemoteCiWorkflow,
@@ -403,6 +404,68 @@ function mergeDelegation(value: unknown, path: string): KanbanMergeDelegation {
   };
 }
 
+function isCoverageCalendarInstant(value: string): boolean {
+  // Python's canonical fromisoformat normalizes offset minutes (e.g. +02:60).
+  // Validate its bounded total offset without changing the retained wire value
+  // or broadening the unrelated implementation-start timestamp contract.
+  const offsetMinutes = value.endsWith("Z")
+    ? 0
+    : Number(value.slice(20, 22)) * 60 + Number(value.slice(23, 25));
+  return (
+    !value.startsWith("0000-") &&
+    offsetMinutes < 24 * 60 &&
+    parseImplementationTimestamp(`${value.slice(0, 19)}Z`) !== null
+  );
+}
+
+function remoteCiCoverage(value: unknown, path: string): KanbanRemoteCiCoverage {
+  const item = record(value, path);
+  exactKeys(
+    item,
+    [
+      "version",
+      "requiredSha",
+      "createdAt",
+      "requiredChecks",
+      ...("merge" in item ? ["merge"] : []),
+    ],
+    path,
+  );
+  if (item.version !== 1) throw new Error(`${path}.version must be 1.`);
+  const createdAt = timestamp(item.createdAt, `${path}.createdAt`);
+  if (!createdAt || !isCoverageCalendarInstant(createdAt)) {
+    throw new Error(`${path}.createdAt must be a valid calendar instant.`);
+  }
+  let merge: KanbanRemoteCiCoverage["merge"];
+  if ("merge" in item) {
+    const mergePath = `${path}.merge`;
+    const binding = record(item.merge, mergePath);
+    exactKeys(
+      binding,
+      ["featureRequestId", "featureSha", "featureBranch", "mergeSha", "prUrl"],
+      mergePath,
+    );
+    const prUrl = typedString(binding.prUrl, `${mergePath}.prUrl`);
+    if (!/^https:\/\/github\.com\/[^/\s;,]+\/[^/\s;,]+\/pull\/\d+$/i.test(prUrl)) {
+      throw new Error(`${mergePath}.prUrl must be a pull-request URL.`);
+    }
+    merge = {
+      featureRequestId: typedString(binding.featureRequestId, `${mergePath}.featureRequestId`),
+      featureSha: typedString(binding.featureSha, `${mergePath}.featureSha`),
+      featureBranch: typedString(binding.featureBranch, `${mergePath}.featureBranch`),
+      mergeSha: typedString(binding.mergeSha, `${mergePath}.mergeSha`),
+      prUrl,
+    };
+  }
+  return {
+    version: 1,
+    requiredSha: typedString(item.requiredSha, `${path}.requiredSha`),
+    createdAt,
+    requiredChecks: strings(item.requiredChecks, `${path}.requiredChecks`),
+    ...(merge ? { merge } : {}),
+  };
+}
+
 function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi {
   const item = record(value, path);
   exactKeys(item, REMOTE_CI_KEYS, path);
@@ -489,6 +552,7 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
       history,
       [
         ...REMOTE_CI_HISTORY_KEYS,
+        ...("coverage" in history ? ["coverage"] : []),
         ...("mergeDelegation" in history ? ["mergeDelegation"] : []),
         ...("mergeError" in history ? ["mergeError"] : []),
       ],
@@ -499,6 +563,9 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
     if (!Array.isArray(history.checks))
       throw new Error(`${path}.runHistory[${index}].checks must be an array.`);
     return {
+      ...("coverage" in history
+        ? { coverage: remoteCiCoverage(history.coverage, `${path}.runHistory[${index}].coverage`) }
+        : {}),
       ...("mergeDelegation" in history
         ? {
             mergeDelegation: mergeDelegation(
