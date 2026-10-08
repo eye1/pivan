@@ -4,6 +4,7 @@ import {
   refreshPiRpcSettings,
   refreshPiRpcSessionSnapshot,
   refreshPiRpcStats,
+  probePiRpcState,
 } from "../services/piRpcRefresh";
 
 const { mockSendRaw } = vi.hoisted(() => ({
@@ -20,6 +21,23 @@ vi.mock("../services/piRpc", () => ({
 describe("piRpcRefresh helpers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("sends unique correlated read-only probes and preserves send rejection", async () => {
+    mockSendRaw.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("disconnected"));
+    const first = probePiRpcState("sid-1");
+    const second = probePiRpcState("sid-1");
+    expect(first.requestId).not.toBe(second.requestId);
+    expect(JSON.parse(mockSendRaw.mock.calls[0][1])).toEqual({
+      type: "get_state",
+      id: first.requestId,
+    });
+    expect(JSON.parse(mockSendRaw.mock.calls[1][1])).toEqual({
+      type: "get_state",
+      id: second.requestId,
+    });
+    await expect(first.sent).resolves.toBeUndefined();
+    await expect(second.sent).rejects.toThrow("disconnected");
   });
 
   it("requests session stats", () => {

@@ -122,7 +122,7 @@ vi.mock("../services/piRpcRefresh", () => ({
   refreshPiRpcSessionSnapshot: vi.fn(),
   refreshPiRpcSettings: vi.fn(),
   refreshPiRpcStats: vi.fn(),
-  refreshPiRpcState: vi.fn(),
+  probePiRpcState: vi.fn(() => ({ requestId: "quiet-probe", sent: Promise.resolve() })),
 }));
 
 vi.mock("../store/thunks/harnessThunks", () => ({
@@ -145,7 +145,7 @@ import {
   refreshPiRpcSessionSnapshot,
   refreshPiRpcSettings,
   refreshPiRpcStats,
-  refreshPiRpcState,
+  probePiRpcState,
 } from "../services/piRpcRefresh";
 import { onPiRpcResponse, onPiRpcStatus } from "../services/piRpcEvents";
 
@@ -183,6 +183,9 @@ describe("usePiRpcEvents", () => {
     vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     pendingPromptRef.current = null;
     vi.clearAllMocks();
+    vi.mocked(probePiRpcState)
+      .mockReset()
+      .mockImplementation(() => ({ requestId: "quiet-probe", sent: Promise.resolve() }));
     Object.keys(handlers).forEach((key) => delete handlers[key]);
     mockSyncOnStart.mockResolvedValue("Workspace already up to date.");
   });
@@ -1069,6 +1072,87 @@ describe("usePiRpcEvents", () => {
     },
   );
 
+  it("connects dropped-reply recovery, exhaustion and manual restart to real state without navigation", async () => {
+    vi.useFakeTimers();
+    for (let i = 1; i <= 6; i++)
+      vi.mocked(probePiRpcState).mockReturnValueOnce({
+        requestId: `probe-${i}`,
+        sent: Promise.resolve(),
+      });
+    const store = configureStore({
+      reducer: {
+        ...syncReducers,
+        piRpc: piRpcSlice.reducer,
+        harness: harnessSlice.reducer,
+        selection: selectionSlice.reducer,
+        tabs: tabsSlice.reducer,
+      },
+    });
+    store.dispatch(sessionConnecting("sid-1"));
+    const intent = {
+      selection: store.getState().selection,
+      tabs: store.getState().tabs,
+      live: store.getState().harness.liveCockpitSessionId,
+    };
+    const { unmount } = renderHook(() =>
+      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, makeSetters()),
+    );
+    await flush();
+    act(() => {
+      handlers.agentStart?.({ sessionId: "sid-1" });
+      handlers.text?.({ sessionId: "sid-1", delta: "Complete answer" });
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(probePiRpcState).toHaveBeenCalledTimes(2);
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+    const idleReply = (responseId: string) =>
+      handlers.response?.({
+        sessionId: "sid-1",
+        command: "get_state",
+        responseId,
+        success: true,
+        data: { isStreaming: false, isCompacting: false, pendingMessageCount: 0 },
+      });
+    act(() => idleReply("probe-1"));
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+    act(() => {
+      idleReply("probe-2");
+      idleReply("probe-2");
+    });
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
+    expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(1);
+    act(() => {
+      handlers.agentStart?.({ sessionId: "sid-1" });
+      vi.advanceTimersByTime(200_000);
+    });
+    expect(probePiRpcState).toHaveBeenCalledTimes(5);
+    const stalled = store.getState().piRpc.sessions["sid-1"];
+    expect(stalled.isRunning).toBe(true);
+    expect(
+      stalled.activityLog.filter(
+        (entry) => entry.type === "status" && entry.status.includes("after 3 checks"),
+      ),
+    ).toHaveLength(1);
+    expect(stalled.activityLog).toContainEqual(
+      expect.objectContaining({ type: "text", delta: "Complete answer" }),
+    );
+    act(() => {
+      handlers.response?.({ sessionId: "sid-1", command: "abort", success: true, data: {} });
+      handlers.agentStart?.({ sessionId: "sid-1" });
+      vi.advanceTimersByTime(30_000);
+      idleReply("probe-5");
+    });
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+    act(() => idleReply("probe-6"));
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
+    expect({
+      selection: store.getState().selection,
+      tabs: store.getState().tabs,
+      live: store.getState().harness.liveCockpitSessionId,
+    }).toEqual(intent);
+    unmount();
+  });
+
   it("checks quiet running sessions and reconciles a missed settlement from get_state", async () => {
     vi.useFakeTimers();
     const dispatch = makeDispatch();
@@ -1082,7 +1166,7 @@ describe("usePiRpcEvents", () => {
       vi.advanceTimersByTime(30_000);
     });
 
-    expect(refreshPiRpcState).toHaveBeenCalledWith("sid-1");
+    expect(probePiRpcState).toHaveBeenCalledWith("sid-1");
     expect(dispatch).toHaveBeenCalledWith(
       statusReceived({
         sessionId: "sid-1",
@@ -1097,6 +1181,7 @@ describe("usePiRpcEvents", () => {
         sessionId: "sid-1",
         command: "get_state",
         success: true,
+        responseId: "quiet-probe",
         data: { isStreaming: false, isCompacting: false, pendingMessageCount: 0 },
       });
     });
@@ -1127,13 +1212,14 @@ describe("usePiRpcEvents", () => {
       vi.advanceTimersByTime(30_000);
     });
 
-    expect(refreshPiRpcState).toHaveBeenCalledWith("sid-1");
+    expect(probePiRpcState).toHaveBeenCalledWith("sid-1");
 
     act(() => {
       handlers.response?.({
         sessionId: "sid-1",
         command: "get_state",
         success: true,
+        responseId: "quiet-probe",
         data: { isStreaming: false, isCompacting: false, pendingMessageCount: 0 },
       });
     });
@@ -1174,6 +1260,7 @@ describe("usePiRpcEvents", () => {
         sessionId: "sid-1",
         command: "get_state",
         success: true,
+        responseId: "quiet-probe",
         data: { isStreaming: true, isCompacting: false, pendingMessageCount: 2 },
       });
     });
@@ -1204,6 +1291,7 @@ describe("usePiRpcEvents", () => {
         sessionId: "sid-1",
         command: "get_state",
         success: true,
+        responseId: "quiet-probe",
         data: { isStreaming: false, isCompacting: false, pendingMessageCount: 0 },
       });
     });

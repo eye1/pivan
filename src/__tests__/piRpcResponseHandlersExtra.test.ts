@@ -14,6 +14,7 @@ vi.mock("../services/piRpcRefresh", () => ({
   refreshPiRpcAvailableThinkingLevels: vi.fn(),
   refreshPiRpcStats: vi.fn(),
   refreshPiRpcState: vi.fn(),
+  probePiRpcState: vi.fn(() => ({ requestId: "probe", sent: Promise.resolve() })),
   refreshPiRpcSettings: vi.fn(),
   refreshPiRpcCommands: vi.fn(),
   refreshPiRpcSessionSnapshot: vi.fn(),

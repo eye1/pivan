@@ -142,12 +142,13 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
     clearActivity: record("clearActivity"),
     sessionPathUpdated: record("sessionPathUpdated"),
   };
+  let probeSequence = 0;
   const effects: SessionEffects = {
     refreshSnapshot: vi.fn(),
     refreshStats: vi.fn(),
     refreshCommands: vi.fn(),
     refreshSettings: vi.fn(),
-    refreshState: vi.fn(),
+    probeState: vi.fn(() => ({ requestId: `probe-${++probeSequence}`, sent: Promise.resolve() })),
     canonicalPath: (path) => path,
     diffRecordId: (sid, tool, path) => `${sid}:${tool}:${path}`,
     processPiRpcFileEdited: vi.fn(),
@@ -179,6 +180,17 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
   const memory = createSessionEventMemory();
   const start = () => createSessionEventWorkflow(context, transport.source, memory, ready, errors);
   return { clock, published, present, effects, context, ...transport, start, ready, errors };
+}
+
+const inactiveState = { isStreaming: false, isCompacting: false, pendingMessageCount: 0 };
+function reply(f: ReturnType<typeof fixture>, responseId: unknown, data: unknown = inactiveState) {
+  f.handlers.handleResponse!({
+    sessionId: "s1",
+    command: "get_state",
+    success: true,
+    responseId,
+    data,
+  });
 }
 
 describe("session event application workflow", () => {
@@ -278,18 +290,315 @@ describe("session event application workflow", () => {
     workflow.dispose();
   });
 
+  it("retries an unanswered quiet-state check instead of holding its latch forever", async () => {
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    f.handlers.handleAgentStart!({ sessionId: "s1" });
+    await f.clock.advance(60_000);
+    expect(f.effects.probeState).toHaveBeenCalledTimes(2);
+    expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
+    workflow.dispose();
+  });
+
+  it("recovers from a dropped reply via a correlated retry exactly once", async () => {
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    f.handlers.handleAgentStart!({ sessionId: "s1" });
+    await f.clock.advance(60_000);
+    reply(f, "probe-1"); // expired first attempt
+    reply(f, undefined); // ordinary refresh
+    reply(f, "unrelated");
+    expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
+    reply(f, "probe-2");
+    reply(f, "probe-2");
+    f.handlers.handleDone!({ sessionId: "s1" });
+    expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
+    expect(f.effects.flushGitSync).toHaveBeenCalledTimes(1);
+    await f.clock.advance(150);
+    expect(f.effects.flushGitSync).toHaveBeenCalledTimes(2); // existing bounded Git retry
+    await f.clock.advance(120_000);
+    expect(f.effects.probeState).toHaveBeenCalledTimes(2);
+    workflow.dispose();
+    expect(f.clock.jobs.size).toBe(0);
+  });
+
+  it("exhausts unanswered checks once, ignores metadata chatter, and re-arms on real activity", async () => {
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    f.handlers.handleAgentStart!({ sessionId: "s1" });
+    for (let i = 0; i < 20; i++) {
+      await f.clock.advance(10_000);
+      reply(f, undefined);
+      f.handlers.handleResponse!({ sessionId: "s1", command: "get_session_stats", data: {} });
+      f.handlers.handleStatus!({ sessionId: "s1", status: "idle" });
+      f.handlers.handleProgress!({ sessionId: "s1", eventType: "response_measurement" });
+    }
+    expect(f.effects.probeState).toHaveBeenCalledTimes(3);
+    expect(f.published.filter((e) => e.kind === "sessionDiagnostic")).toEqual([
+      {
+        kind: "sessionDiagnostic",
+        payload: { sessionId: "s1", message: expect.stringContaining("use Stop or Escape") },
+      },
+    ]);
+    expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
+    reply(f, "probe-3");
+    expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
+    f.handlers.handleText!({ sessionId: "s1", delta: "continuing" });
+    await f.clock.advance(30_000);
+    expect(f.effects.probeState).toHaveBeenCalledTimes(4);
+    reply(f, "probe-4");
+    expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
+    workflow.dispose();
+  });
+
+  it.each(["reject", "throw", "failed-response"])(
+    "bounds %s failures without settling",
+    async (failure) => {
+      const probeState = vi.fn(() => {
+        if (failure === "throw") throw new Error("send unavailable");
+        return {
+          requestId: "failed-probe",
+          sent:
+            failure === "reject"
+              ? Promise.reject(new Error("send unavailable"))
+              : Promise.resolve(),
+        };
+      });
+      const f = fixture({ probeState });
+      const workflow = f.start();
+      await workflow.ready;
+      f.handlers.handleAgentStart!({ sessionId: "s1" });
+      for (let i = 0; i < 3; i++) {
+        await f.clock.advance(i === 0 ? 30_000 : 15_000);
+        if (failure === "failed-response")
+          f.handlers.handleResponse!({
+            sessionId: "s1",
+            command: "get_state",
+            responseId: "failed-probe",
+            success: false,
+            data: null,
+            error: "unavailable",
+          });
+      }
+      await f.clock.advance(120_000);
+      expect(probeState).toHaveBeenCalledTimes(3);
+      expect(
+        f.published.filter(
+          (e) =>
+            e.kind === "sessionDiagnostic" && JSON.stringify(e.payload).includes("after 3 checks"),
+        ),
+      ).toHaveLength(1);
+      expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
+      workflow.dispose();
+    },
+  );
+
+  it.each([
+    null,
+    {},
+    [],
+    { isStreaming: false },
+    { ...inactiveState, pendingMessageCount: -1 },
+    { ...inactiveState, pendingMessageCount: 0.5 },
+    { ...inactiveState, pendingMessageCount: NaN },
+    { ...inactiveState, isCompacting: "false" },
+  ])("rejects incomplete or invalid inactivity evidence: %j", async (data) => {
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    f.handlers.handleAgentStart!({ sessionId: "s1" });
+    await f.clock.advance(30_000);
+    reply(f, "probe-1", data);
+    expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
+    await f.clock.advance(15_000);
+    reply(f, "probe-2");
+    expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
+    workflow.dispose();
+  });
+
+  it.each([
+    { ...inactiveState, isStreaming: true },
+    { ...inactiveState, isCompacting: true },
+    { ...inactiveState, pendingMessageCount: 1 },
+  ])("keeps long quiet active work running: %j", async (data) => {
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    f.handlers.handleAgentStart!({ sessionId: "s1" });
+    for (let i = 1; i <= 5; i++) {
+      await f.clock.advance(30_000);
+      reply(f, `probe-${i}`, data);
+    }
+    expect(f.effects.probeState).toHaveBeenCalledTimes(5);
+    expect(f.published.some((e) => e.kind === "turnIdle" || e.kind === "sessionDiagnostic")).toBe(
+      false,
+    );
+    workflow.dispose();
+  });
+
+  it.each(["question", "tool", "compaction"])(
+    "does not settle an outstanding %s from a contradictory idle snapshot",
+    async (boundary) => {
+      const f = fixture();
+      const workflow = f.start();
+      await workflow.ready;
+      f.handlers.handleAgentStart!({ sessionId: "s1" });
+      if (boundary === "question")
+        f.handlers.handleQuestion!({
+          sessionId: "s1",
+          id: "q",
+          method: "confirm",
+          title: "Continue?",
+        });
+      if (boundary === "tool")
+        f.handlers.handleToolUse!({ sessionId: "s1", id: "tool", name: "bash", input: {} });
+      if (boundary === "compaction")
+        f.handlers.handleCompactionStart!({ sessionId: "s1", reason: "manual" });
+      await f.clock.advance(30_000);
+      reply(f, "probe-1");
+      expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
+      if (boundary === "question")
+        f.handlers.handleProgress!({ sessionId: "s1", eventType: "ui_prompt_end" });
+      if (boundary === "tool")
+        f.handlers.handleToolResult!({
+          sessionId: "s1",
+          toolUseId: "tool",
+          content: "done",
+          isError: false,
+        });
+      if (boundary === "compaction")
+        f.handlers.handleCompactionEnd!({ sessionId: "s1", reason: "manual" });
+      expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
+      await f.clock.advance(30_000);
+      reply(f, "probe-2");
+      expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
+      workflow.dispose();
+    },
+  );
+
+  it.each(["question", "ui-prompt"])(
+    "keeps a pending %s exclusion across unrelated output",
+    async (boundary) => {
+      const f = fixture();
+      const workflow = f.start();
+      await workflow.ready;
+      f.handlers.handleAgentStart!({ sessionId: "s1" });
+      if (boundary === "question")
+        f.handlers.handleQuestion!({
+          sessionId: "s1",
+          id: "q",
+          method: "confirm",
+          title: "Continue?",
+        });
+      else f.handlers.handleProgress!({ sessionId: "s1", eventType: "ui_prompt_start" });
+      f.handlers.handleText!({
+        sessionId: "s1",
+        delta: "Other output does not answer the question",
+      });
+      await f.clock.advance(30_000);
+      reply(f, "probe-1");
+      expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
+      f.handlers.handleProgress!({ sessionId: "s1", eventType: "ui_prompt_end" });
+      await f.clock.advance(30_000);
+      reply(f, "probe-2");
+      expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
+      workflow.dispose();
+    },
+  );
+
+  it.each(["done", "disconnect", "abort", "error"])(
+    "cleans probes after %s and rejects replies in a new manual run",
+    async (boundary) => {
+      const pending = deferred<void>();
+      const f = fixture({
+        probeState: vi
+          .fn()
+          .mockReturnValueOnce({ requestId: "old", sent: pending.promise })
+          .mockReturnValue({ requestId: "new", sent: Promise.resolve() }),
+      });
+      const workflow = f.start();
+      await workflow.ready;
+      f.handlers.handleAgentStart!({ sessionId: "s1" });
+      await f.clock.advance(30_000);
+      if (boundary === "done") f.handlers.handleDone!({ sessionId: "s1" });
+      if (boundary === "disconnect")
+        f.handlers.handleStatus!({ sessionId: "s1", status: "disconnected" });
+      if (boundary === "abort")
+        f.handlers.handleResponse!({ sessionId: "s1", command: "abort", success: true, data: {} });
+      if (boundary === "error")
+        f.handlers.handleError!({ sessionId: "s1", message: "terminal failure" });
+      await f.clock.advance(150);
+      const idleCount = f.published.filter((e) => e.kind === "turnIdle").length;
+      f.handlers.handleAgentStart!({ sessionId: "s1" });
+      await f.clock.advance(30_000);
+      pending.reject(new Error("late send failure"));
+      await settle();
+      reply(f, "old");
+      f.handlers.handleResponse!({
+        sessionId: "foreign",
+        command: "get_state",
+        responseId: "new",
+        success: true,
+        data: inactiveState,
+      });
+      expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(idleCount);
+      reply(f, "new");
+      expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(idleCount + 1);
+      workflow.dispose();
+    },
+  );
+
+  it("rejects late send failure/reply after disposal and uses new correlation after reconnect", async () => {
+    const pending = deferred<void>();
+    const f = fixture({
+      probeState: vi
+        .fn()
+        .mockReturnValueOnce({ requestId: "old", sent: pending.promise })
+        .mockReturnValue({ requestId: "new", sent: Promise.resolve() }),
+    });
+    const first = f.start();
+    await first.ready;
+    f.handlers.handleAgentStart!({ sessionId: "s1" });
+    await f.clock.advance(30_000);
+    first.dispose();
+    const before = [...f.published];
+    pending.reject(new Error("late send failure"));
+    await settle();
+    f.retained.handleResponse!({
+      sessionId: "s1",
+      command: "get_state",
+      responseId: "old",
+      success: true,
+      data: inactiveState,
+    });
+    expect(f.published).toEqual(before);
+    expect(f.clock.jobs.size).toBe(0);
+    const second = f.start();
+    await second.ready;
+    f.handlers.handleAgentStart!({ sessionId: "s1" });
+    await f.clock.advance(30_000);
+    reply(f, "old");
+    expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
+    reply(f, "new");
+    expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
+    second.dispose();
+  });
+
   it("keeps newer progress authoritative over a delayed quiet-state response", async () => {
     const f = fixture();
     const workflow = f.start();
     await workflow.ready;
     f.handlers.handleText!({ sessionId: "s1", delta: "start" });
     await f.clock.advance(30_000);
-    expect(f.effects.refreshState).toHaveBeenCalledTimes(1);
+    expect(f.effects.probeState).toHaveBeenCalledTimes(1);
     f.handlers.handleText!({ sessionId: "s1", delta: "new" });
-    f.handlers.handleResponse!({ sessionId: "s1", command: "get_state", success: true, data: {} });
+    reply(f, "probe-1");
     expect(f.published.some((e) => e.kind === "turnIdle")).toBe(false);
     await f.clock.advance(30_000);
-    f.handlers.handleResponse!({ sessionId: "s1", command: "get_state", success: true, data: {} });
+    reply(f, "probe-2");
     expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
     workflow.dispose();
   });
@@ -303,13 +612,16 @@ describe("session event application workflow", () => {
     f.handlers.handleResponse!({
       sessionId: "s1",
       command: "get_state",
-      data: { isCompacting: true },
+      responseId: "probe-1",
+      success: true,
+      data: { isStreaming: false, isCompacting: true, pendingMessageCount: 0 },
     });
     await f.clock.advance(30_000);
     f.handlers.handleResponse!({
       sessionId: "s1",
       command: "get_state",
       success: false,
+      responseId: "probe-2",
       error: "unavailable",
       data: null,
     });
@@ -331,7 +643,7 @@ describe("session event application workflow", () => {
     expect(f.published.filter((e) => e.kind === "compactionStarted")).toHaveLength(1);
     expect(f.present).toContainEqual({ kind: "isCompacting", value: false });
     await f.clock.advance(30_000);
-    f.handlers.handleResponse!({ sessionId: "s1", command: "get_state", data: {} });
+    reply(f, "probe-1");
     expect(f.published.filter((e) => e.kind === "turnIdle")).toHaveLength(1);
     expect(JSON.stringify(f.published)).not.toContain("reconciling missed settlement");
     workflow.dispose();

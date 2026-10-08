@@ -4,7 +4,7 @@ import {
   refreshPiRpcCommands,
   refreshPiRpcSessionSnapshot,
   refreshPiRpcSettings,
-  refreshPiRpcState,
+  probePiRpcState,
   refreshPiRpcStats,
 } from "../../../services/piRpcRefresh";
 import {
@@ -70,7 +70,7 @@ export function createSessionEffects(
     refreshStats: refreshPiRpcStats,
     refreshCommands: refreshPiRpcCommands,
     refreshSettings: refreshPiRpcSettings,
-    refreshState: refreshPiRpcState,
+    probeState: probePiRpcState,
     canonicalPath: (path) => canonicalizeDiffPath(path, workspaceRoot),
     diffRecordId: (sessionId, toolCallId, path, payload) =>
       buildPiRpcDiffRecordId({
