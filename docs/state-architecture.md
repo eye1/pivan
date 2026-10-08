@@ -323,7 +323,7 @@ Current frontend routes include:
 | Directory changed under expanded project tree                                                                         | reload the affected directory                                                               |
 | `.lock` changed for live registered Pi RPC session                                                                    | remember/activate the task for that live session unless explicit Kanban context conflicts   |
 
-A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent. Canonical repository/worktree source-file churn is intentionally not a watcher route; those roots are kept fresh through non-recursive listing observation, narrow `.git` metadata events, and explicit Git/Diff refresh paths.
+A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent. Canonical repository/worktree source-file churn is intentionally not a watcher route. Existing Details consumer counts, Diff visibility and git-diff tabs derive transient native Git interest; Sources does not. macOS uses explicit vnode paths and directory-only topology interest, not FSEvents ancestors. Scope changes preserve Workspace descriptors, reject stale ownership and never change tabs/selection/session intent. Exact open Workspace scratch files may retain freshness without recursive scratch/alias observation. Current observer failures publish error facts. Metadata/topology refresh remains automatic while Git is live; arbitrary external unstaged edits remain mount/focus/manual-refresh-driven. See the [native/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
 
 ## Pi RPC event facts
 

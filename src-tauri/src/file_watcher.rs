@@ -1,13 +1,11 @@
-use notify::RecursiveMode;
-use notify_debouncer_mini::{new_debouncer, DebounceEventResult};
+mod scoped;
 use pivan_application::watching::route;
 use pivan_domain::watching::{PathState, WatchScope};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
 use crate::workspace_ops::{pivan_repositories_root, pivan_worktrees_root};
@@ -44,75 +42,77 @@ impl WatchRoot {
             create_if_missing,
         }
     }
-
-    fn recursive_mode(&self) -> RecursiveMode {
-        if self.recursive {
-            RecursiveMode::Recursive
-        } else {
-            RecursiveMode::NonRecursive
-        }
-    }
 }
 
-/// Owns the debouncer; dropping stops the internal watcher thread.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct WatchInterests {
+    pub(crate) git_live: bool,
+    pub(crate) live_workspace_files: Vec<PathBuf>,
+}
+
+/// Dropping invalidates publication and joins the native owner thread.
 pub(crate) struct FileWatcher {
     workspace_root: PathBuf,
-    _debouncer: notify_debouncer_mini::Debouncer<notify::RecommendedWatcher>,
+    interests: WatchInterests,
+    _scoped: scoped::ScopedWatch,
 }
 
 impl FileWatcher {
-    fn start(workspace_root: PathBuf, app_handle: AppHandle) -> Result<Self, String> {
+    fn start(
+        workspace_root: PathBuf,
+        interests: WatchInterests,
+        app_handle: AppHandle,
+    ) -> Result<Self, String> {
         let scope = WatchScope::new(
             workspace_root.clone(),
             pivan_repositories_root(),
             pivan_worktrees_root(),
         );
-        Self::start_with_sink(scope, move |name, payload| {
+        Self::start_with_interests(scope, interests, move |name, payload| {
             app_handle.emit(name, payload).map_err(|e| e.to_string())
         })
     }
 
+    #[cfg(test)]
     fn start_with_sink(
         scope: WatchScope,
         sink: impl Fn(&str, FileWatchEvent) -> Result<(), String> + Send + 'static,
     ) -> Result<Self, String> {
-        let workspace_root = scope.workspace_root.clone();
-        let watch_roots = collect_watch_roots(
-            workspace_root.clone(),
-            scope.repositories_root.clone(),
-            scope.worktrees_root.clone(),
-        );
-
-        let mut debouncer = new_debouncer(
-            Duration::from_millis(DEBOUNCE_WINDOW_MS),
-            move |res: DebounceEventResult| {
-                handle_debounced_events(res, &sink, &scope);
+        Self::start_with_interests(
+            scope,
+            WatchInterests {
+                git_live: true,
+                ..Default::default()
             },
+            sink,
         )
-        .map_err(|e| format!("Failed to create file watcher debouncer: {}", e))?;
+    }
 
-        for root in watch_roots {
-            if root.create_if_missing {
-                fs::create_dir_all(&root.path).map_err(|e| {
-                    format!(
-                        "Failed to prepare watch root {}: {}",
-                        root.path.display(),
-                        e
-                    )
-                })?;
-            }
-            if !root.path.exists() {
-                continue;
-            }
-            debouncer
-                .watcher()
-                .watch(&root.path, root.recursive_mode())
-                .map_err(|e| format!("Failed to watch {}: {}", root.path.display(), e))?;
-        }
-
-        Ok(FileWatcher {
+    fn start_with_interests(
+        scope: WatchScope,
+        interests: WatchInterests,
+        sink: impl Fn(&str, FileWatchEvent) -> Result<(), String> + Send + 'static,
+    ) -> Result<Self, String> {
+        let workspace_root = scope.workspace_root.clone();
+        let discovery_scope = scope.clone();
+        let watcher = scoped::ScopedWatch::start(
+            scope,
+            move |git_live| {
+                collect_watch_roots(
+                    discovery_scope.workspace_root.clone(),
+                    discovery_scope.repositories_root.clone(),
+                    discovery_scope.worktrees_root.clone(),
+                    git_live,
+                )
+            },
+            interests.clone(),
+            sink,
+        )?;
+        Ok(Self {
             workspace_root,
-            _debouncer: debouncer,
+            interests,
+            _scoped: watcher,
         })
     }
 }
@@ -121,6 +121,7 @@ impl FileWatcher {
 #[derive(Default)]
 pub(crate) struct FileWatcherState {
     watcher: Mutex<Option<FileWatcher>>,
+    lifecycle: Mutex<()>,
 }
 
 fn watcher_root_needs_replacement(current_root: Option<&Path>, requested_root: &Path) -> bool {
@@ -128,39 +129,116 @@ fn watcher_root_needs_replacement(current_root: Option<&Path>, requested_root: &
 }
 
 impl FileWatcherState {
+    /// Keep off-thread selection/clear and interest admission atomic with respect
+    /// to each other; the selected root and its observer cannot diverge.
+    pub(crate) fn with_lifecycle<T>(
+        &self,
+        action: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, String> {
+        let _guard = self
+            .lifecycle
+            .lock()
+            .map_err(|_| "Watcher lifecycle lock was poisoned")?;
+        action()
+    }
+
     pub(crate) fn start_or_replace(
         &self,
         workspace_root: PathBuf,
         app_handle: AppHandle,
     ) -> Result<(), String> {
-        self.replace_with(&workspace_root, || {
-            FileWatcher::start(workspace_root.clone(), app_handle)
+        self.replace_with(&workspace_root, |interests| {
+            FileWatcher::start(workspace_root.clone(), interests, app_handle)
         })
     }
 
     fn replace_with(
         &self,
         workspace_root: &Path,
-        start: impl FnOnce() -> Result<FileWatcher, String>,
+        start: impl FnOnce(WatchInterests) -> Result<FileWatcher, String>,
     ) -> Result<(), String> {
         let mut watcher = self
             .watcher
             .lock()
             .map_err(|_| "File watcher state lock was poisoned".to_string())?;
-        if !watcher_root_needs_replacement(
-            watcher
-                .as_ref()
-                .map(|current| current.workspace_root.as_path()),
-            workspace_root,
-        ) {
+        if watcher
+            .as_ref()
+            .is_some_and(|current| current._scoped.is_active())
+            && !watcher_root_needs_replacement(
+                watcher
+                    .as_ref()
+                    .map(|current| current.workspace_root.as_path()),
+                workspace_root,
+            )
+        {
             return Ok(());
         }
 
         // Drop the obsolete root before registering the replacement so there is
         // never a duplicate selected-workspace watcher.
+        let interests = watcher
+            .as_ref()
+            .filter(|current| current.workspace_root == workspace_root)
+            .map(|current| current.interests.clone())
+            .unwrap_or_default();
         watcher.take();
-        *watcher = Some(start()?);
+        *watcher = Some(start(interests)?);
         Ok(())
+    }
+
+    pub(crate) fn set_interests(
+        &self,
+        workspace_root: &Path,
+        mut interests: WatchInterests,
+        app_handle: AppHandle,
+    ) -> Result<(), String> {
+        let mut watcher = self
+            .watcher
+            .lock()
+            .map_err(|_| "File watcher state lock was poisoned")?;
+        let current = watcher
+            .as_mut()
+            .ok_or("Selected workspace watcher is stopped")?;
+        if current.workspace_root != workspace_root {
+            return Err("Watcher workspace changed".into());
+        }
+        interests.live_workspace_files.sort();
+        interests.live_workspace_files.dedup();
+        let mut rejected = Vec::new();
+        interests.live_workspace_files.retain(|file| {
+            match validate_live_file(workspace_root, file) {
+                Ok(()) => true,
+                Err(error) => {
+                    rejected.push(format!("{}: {error}", file.display()));
+                    false
+                }
+            }
+        });
+        let outcome = || {
+            if rejected.is_empty() {
+                Ok(())
+            } else {
+                Err(format!(
+                    "Native Workspace/Git interest reconciled; rejected scratch interests: {}",
+                    rejected.join("; ")
+                ))
+            }
+        };
+        if current.interests == interests && current._scoped.is_active() {
+            return outcome();
+        }
+        if current._scoped.is_active() {
+            current.interests = interests.clone();
+            current._scoped.update(interests)?;
+        } else {
+            watcher.take();
+            *watcher = Some(FileWatcher::start(
+                workspace_root.to_path_buf(),
+                interests,
+                app_handle,
+            )?);
+        }
+        outcome()
     }
 
     pub(crate) fn stop(&self) -> Result<(), String> {
@@ -172,61 +250,162 @@ impl FileWatcherState {
     }
 }
 
+fn validate_live_file(workspace_root: &Path, file: &Path) -> Result<(), String> {
+    if !file.starts_with(workspace_root.join("tmp"))
+        || file.components().any(|part| {
+            matches!(
+                part,
+                std::path::Component::ParentDir | std::path::Component::CurDir
+            )
+        })
+    {
+        return Err("Live file must be a lexical selected-workspace tmp path".into());
+    }
+    let mut chain = Vec::new();
+    let mut ancestor = file;
+    while ancestor != workspace_root {
+        chain.push(ancestor);
+        ancestor = ancestor
+            .parent()
+            .ok_or("Live file has no workspace ancestor")?;
+    }
+    // Parent proof precedes child observation: do not even stat through aliases.
+    for ancestor in chain.into_iter().rev() {
+        match fs::symlink_metadata(ancestor) {
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                return Err("Live scratch paths must not traverse aliases".into())
+            }
+            Ok(metadata) if ancestor == file && metadata.is_dir() => {
+                return Err("Live scratch interest must name a file".into())
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
+            Err(error) => return Err(format!("Failed to validate live scratch path: {error}")),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 fn collect_watch_roots(
     workspace_root: PathBuf,
     repositories_root: Option<PathBuf>,
     worktrees_root: Option<PathBuf>,
-) -> Vec<WatchRoot> {
+    git_live: bool,
+) -> Result<Vec<WatchRoot>, String> {
+    let allowed_roots: Vec<_> = [
+        Some(workspace_root.clone()),
+        repositories_root.clone(),
+        worktrees_root.clone(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     let mut roots = Vec::new();
     push_watch_root(
         &mut roots,
         WatchRoot::recursive(workspace_root.clone(), true),
     );
 
+    // Selected-workspace metadata also supplies native maintenance hints; that
+    // authority is independent of transient external Git/Diff consumers.
+    collect_checkout_git_watch_roots(&mut roots, &workspace_root, &allowed_roots);
+
     if let Some(root) = repositories_root {
         push_watch_root(&mut roots, WatchRoot::non_recursive(root.clone(), true));
-        collect_checkout_git_watch_roots(&mut roots, &root);
-        if let Ok(entries) = fs::read_dir(&root) {
-            for entry in entries.flatten() {
-                if entry.file_type().map(|ty| ty.is_dir()).unwrap_or(false) {
-                    collect_checkout_git_watch_roots(&mut roots, &entry.path());
-                }
-            }
+        if !git_live {
+            return Ok(roots_with_worktree_listing(roots, worktrees_root));
+        }
+        collect_checkout_git_watch_roots(&mut roots, &root, &allowed_roots);
+        for checkout in shallow_directories(&root)? {
+            push_watch_root(
+                &mut roots,
+                WatchRoot::non_recursive(checkout.clone(), false),
+            );
+            collect_checkout_git_watch_roots(&mut roots, &checkout, &allowed_roots);
         }
     }
 
     if let Some(root) = worktrees_root {
         push_watch_root(&mut roots, WatchRoot::non_recursive(root.clone(), true));
-        if let Ok(repo_entries) = fs::read_dir(&root) {
-            for repo_entry in repo_entries.flatten() {
-                if !repo_entry
-                    .file_type()
-                    .map(|ty| ty.is_dir())
-                    .unwrap_or(false)
-                {
-                    continue;
-                }
-                let repo_dir = repo_entry.path();
+        if !git_live {
+            return Ok(roots);
+        }
+        for repo_dir in shallow_directories(&root)? {
+            push_watch_root(
+                &mut roots,
+                WatchRoot::non_recursive(repo_dir.clone(), false),
+            );
+            for checkout in shallow_directories(&repo_dir)? {
                 push_watch_root(
                     &mut roots,
-                    WatchRoot::non_recursive(repo_dir.clone(), false),
+                    WatchRoot::non_recursive(checkout.clone(), false),
                 );
-                if let Ok(worktree_entries) = fs::read_dir(&repo_dir) {
-                    for worktree_entry in worktree_entries.flatten() {
-                        if worktree_entry
-                            .file_type()
-                            .map(|ty| ty.is_dir())
-                            .unwrap_or(false)
-                        {
-                            collect_checkout_git_watch_roots(&mut roots, &worktree_entry.path());
-                        }
-                    }
-                }
+                collect_checkout_git_watch_roots(&mut roots, &checkout, &allowed_roots);
             }
         }
     }
 
+    Ok(roots)
+}
+
+fn roots_with_worktree_listing(
+    mut roots: Vec<WatchRoot>,
+    worktrees_root: Option<PathBuf>,
+) -> Vec<WatchRoot> {
+    if let Some(root) = worktrees_root {
+        push_watch_root(&mut roots, WatchRoot::non_recursive(root, true));
+    }
     roots
+}
+
+fn shallow_directories(root: &Path) -> Result<Vec<PathBuf>, String> {
+    match fs::symlink_metadata(root) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            return Err(format!(
+                "Configured watch root is aliased: {}",
+                root.display()
+            ))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => {
+            return Err(format!(
+                "Failed to inspect watch root {}: {error}",
+                root.display()
+            ))
+        }
+        _ => {}
+    }
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => {
+            return Err(format!(
+                "Failed to discover watch roots in {}: {error}",
+                root.display()
+            ))
+        }
+    };
+    let mut directories = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| {
+            format!(
+                "Failed to discover watch roots in {}: {error}",
+                root.display()
+            )
+        })?;
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => directories.push(entry.path()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(format!(
+                    "Failed to inspect watch entry {}: {error}",
+                    entry.path().display()
+                ))
+            }
+            _ => {}
+        }
+    }
+    Ok(directories)
 }
 
 fn push_watch_root(roots: &mut Vec<WatchRoot>, root: WatchRoot) {
@@ -241,16 +420,80 @@ fn push_watch_root(roots: &mut Vec<WatchRoot>, root: WatchRoot) {
     roots.push(root);
 }
 
-fn collect_checkout_git_watch_roots(roots: &mut Vec<WatchRoot>, checkout_root: &Path) {
+fn collect_checkout_git_watch_roots(
+    roots: &mut Vec<WatchRoot>,
+    checkout_root: &Path,
+    allowed_roots: &[PathBuf],
+) {
     let git_path = checkout_root.join(".git");
+    if fs::symlink_metadata(&git_path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+        return;
+    }
     if git_path.is_dir() {
         push_watch_root(roots, WatchRoot::recursive(git_path, false));
     } else if git_path.is_file() {
         push_watch_root(roots, WatchRoot::non_recursive(git_path.clone(), false));
-        if let Some(git_dir) = resolve_gitdir_file(&git_path) {
-            push_watch_root(roots, WatchRoot::recursive(git_dir, false));
+        if let Some(git_dir) = resolve_gitdir_file(&git_path)
+            .and_then(|path| configured_git_directory(&path, allowed_roots))
+        {
+            if allowed_roots.iter().any(|root| git_dir.starts_with(root)) {
+                push_watch_root(roots, WatchRoot::recursive(git_dir.clone(), false));
+                if let Ok(common) = fs::read_to_string(git_dir.join("commondir")) {
+                    push_watch_root(
+                        roots,
+                        WatchRoot::non_recursive(git_dir.join("commondir"), false),
+                    );
+                    if let Some(common) =
+                        configured_git_directory(&git_dir.join(common.trim()), allowed_roots)
+                    {
+                        if allowed_roots.iter().any(|root| common.starts_with(root)) {
+                            push_watch_root(roots, WatchRoot::recursive(common, false));
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+fn configured_git_directory(path: &Path, allowed_roots: &[PathBuf]) -> Option<PathBuf> {
+    // Admit the normalized lexical target before any foreign-path observation.
+    // Git pointer text is not permission to stat arbitrary locations or aliases.
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                if !normalized.pop() {
+                    return None;
+                }
+            }
+            component => normalized.push(component.as_os_str()),
+        }
+    }
+    let root = allowed_roots
+        .iter()
+        .find(|root| normalized.starts_with(root))?;
+    let mut ancestor = normalized.as_path();
+    let mut chain = Vec::new();
+    loop {
+        chain.push(ancestor);
+        if ancestor == root {
+            break;
+        }
+        ancestor = ancestor.parent()?;
+    }
+    for ancestor in chain.into_iter().rev() {
+        if fs::symlink_metadata(ancestor)
+            .ok()?
+            .file_type()
+            .is_symlink()
+        {
+            return None;
+        }
+    }
+    let canonical = normalized.canonicalize().ok()?;
+    (canonical.starts_with(root) && canonical.is_dir()).then_some(canonical)
 }
 
 fn resolve_gitdir_file(git_file: &Path) -> Option<PathBuf> {
@@ -266,23 +509,6 @@ fn resolve_gitdir_file(git_file: &Path) -> Option<PathBuf> {
         Some(path)
     } else {
         git_file.parent().map(|parent| parent.join(path))
-    }
-}
-
-fn handle_debounced_events(
-    res: DebounceEventResult,
-    sink: &impl Fn(&str, FileWatchEvent) -> Result<(), String>,
-    scope: &WatchScope,
-) {
-    let events = match res {
-        Ok(events) => events,
-        Err(error) => {
-            eprintln!("[file_watcher] Watch error: {:?}", error);
-            return;
-        }
-    };
-    for event in events {
-        emit_event_for_path(&event.path, sink, scope);
     }
 }
 
@@ -325,7 +551,7 @@ mod tests {
     use pivan_domain::watching::is_ignored;
 
     #[test]
-    fn watcher_uses_recursive_selected_root_and_nonrecursive_external_roots() {
+    fn logical_discovery_roots_are_not_native_coverage_assertions() {
         let dir = tempfile::tempdir().unwrap();
         let workspace = dir.path().join("workspace");
         let repositories = dir.path().join("application support").join("repositories");
@@ -343,7 +569,9 @@ mod tests {
             workspace.clone(),
             Some(repositories.clone()),
             Some(worktrees.clone()),
-        );
+            true,
+        )
+        .unwrap();
 
         assert!(roots.contains(&WatchRoot::recursive(workspace, true)));
         assert!(roots.contains(&WatchRoot::non_recursive(repositories.clone(), true)));
@@ -353,9 +581,57 @@ mod tests {
         )));
         assert!(roots.contains(&WatchRoot::non_recursive(worktrees.clone(), true)));
         assert!(roots.contains(&WatchRoot::non_recursive(worktrees.join("repo-a"), false)));
-        assert!(!roots.iter().any(|root| {
-            root.path == repositories.join("repo-a") || root.path == worktrees.join("repo-a/task-a")
-        }));
+        assert!(roots.contains(&WatchRoot::non_recursive(
+            repositories.join("repo-a"),
+            false
+        )));
+        assert!(roots.contains(&WatchRoot::non_recursive(
+            worktrees.join("repo-a/task-a"),
+            false
+        )));
+    }
+
+    #[test]
+    fn git_pointer_targets_reject_foreign_paths_and_aliases_before_subscription() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let allowed = root.join("configured");
+        let foreign = root.join("foreign/.git");
+        fs::create_dir_all(allowed.join("repo/.git/worktrees/task")).unwrap();
+        fs::create_dir_all(&foreign).unwrap();
+        assert!(configured_git_directory(&foreign, std::slice::from_ref(&allowed)).is_none());
+        let direct = allowed.join("repo/.git/worktrees/task");
+        assert_eq!(
+            configured_git_directory(&direct.join("../task"), std::slice::from_ref(&allowed)),
+            Some(direct.clone())
+        );
+        #[cfg(unix)]
+        {
+            let alias = allowed.join("alias");
+            std::os::unix::fs::symlink(&foreign, &alias).unwrap();
+            assert!(configured_git_directory(&alias, std::slice::from_ref(&allowed)).is_none());
+        }
+    }
+
+    #[test]
+    fn live_scratch_admission_rejects_aliases_foreign_paths_and_directories() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        fs::create_dir_all(root.join("tmp/task")).unwrap();
+        assert!(validate_live_file(&root, &root.join("tmp/task/missing.md")).is_ok());
+        assert!(validate_live_file(&root, &root.join("tmp/task")).is_err());
+        assert!(validate_live_file(&root, &root.join("tmp/../foreign.md")).is_err());
+        assert!(validate_live_file(&root, Path::new("/foreign/file.md")).is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("foreign-target"), root.join("tmp/source-alias"))
+                .unwrap();
+            assert!(
+                validate_live_file(&root, &root.join("tmp/source-alias/never-stat.md"))
+                    .unwrap_err()
+                    .contains("aliases")
+            );
+        }
     }
 
     #[test]

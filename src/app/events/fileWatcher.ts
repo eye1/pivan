@@ -1,4 +1,9 @@
-import { subscribeFileWatcher, type NativeFileWatchPayload } from "../../services/fileWatcher";
+import {
+  subscribeFileWatcher,
+  setFileWatcherInterests,
+  type FileWatcherInterests,
+  type NativeFileWatchPayload,
+} from "../../services/fileWatcher";
 import { createWatcherQueue } from "../../features/workspace/application/watcherQueue";
 import type { AppDispatch, RootState } from "../../store/store";
 import type {
@@ -22,6 +27,7 @@ import {
   selectWorkspaceAutoSyncEnabled,
   selectWorkspaceAutoSyncRequest,
 } from "../../store/selectors/uiPrefsSelectors";
+import { notificationPush } from "../../store/slices/uiPrefsSlice";
 import type { WorkspaceAutoSyncPreference } from "../../shared/workspaceAutoSync";
 import { wasRecentlySaved } from "../../features/editor/saveEcho";
 import { recordLocalCiHistoryError, requestCiMonitorRun } from "../../services/ciMonitor";
@@ -41,6 +47,88 @@ import {
   requestStaleDevProcessCleanup,
   resetStaleDevProcessCleanupScheduler,
 } from "../../store/staleDevProcessCleanupScheduler";
+
+// Transport sequencing only; Redux consumers/tabs remain the interest authority.
+let scopeOwner: object | null = null;
+let scopeUpdates: Promise<void> = Promise.resolve();
+
+export function startFileWatcherScope(
+  getState: () => RootState,
+  subscribe: (changed: () => void) => () => void,
+  dispatch?: AppDispatch,
+): () => void {
+  const owner = {};
+  scopeOwner = owner;
+  let previous: string | null = null;
+  let disposed = false;
+  const update = () => {
+    const state = getState();
+    const root = state.workspace.summary?.root;
+    if (!root || disposed) return;
+    const interests: FileWatcherInterests = {
+      gitLive: isGitSurfaceLive(state),
+      liveWorkspaceFiles: [
+        ...new Set(
+          Object.values(state.tabs.byId)
+            .filter(
+              (tab) =>
+                (tab.kind === "project-file" || tab.kind === "task-artifact") &&
+                tab.path.startsWith(`${root}/tmp/`),
+            )
+            .map((tab) => tab.path),
+        ),
+      ].sort(),
+    };
+    const key = JSON.stringify([root, interests]);
+    if (key === previous) return;
+    previous = key;
+    scopeUpdates = scopeUpdates
+      .then(async () => {
+        if (
+          disposed ||
+          scopeOwner !== owner ||
+          previous !== key ||
+          getState().workspace.summary?.root !== root
+        )
+          return;
+        await setFileWatcherInterests(root, interests);
+      })
+      .catch((error: unknown) => {
+        tracePerformance("fileWatcherScopeFailed", { workspaceRoot: root, error: String(error) });
+        console.error("File watcher scope update failed", error);
+        if (!disposed && scopeOwner === owner && getState().workspace.summary?.root === root) {
+          dispatch?.(
+            notificationPush({
+              id: `file-watcher:${root}`,
+              type: "error",
+              message: `File observation scope failed: ${String(error)}`,
+            }),
+          );
+        }
+        if (previous === key) previous = null;
+      });
+  };
+  const unsubscribe = subscribe(update);
+  update();
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    unsubscribe();
+    if (scopeOwner !== owner) return;
+    scopeOwner = null;
+    const root = getState().workspace.summary?.root;
+    if (root) {
+      scopeUpdates = scopeUpdates
+        .then(async () => {
+          // A replacement owns its own desired scope; obsolete cleanup cannot
+          // disable it, including cleanup queued behind an admitted native call.
+          if (scopeOwner !== null || getState().workspace.summary?.root !== root) return;
+          await setFileWatcherInterests(root, { gitLive: false, liveWorkspaceFiles: [] });
+        })
+        .catch((error: unknown) => console.error("File watcher scope cleanup failed", error));
+    }
+  };
+}
 
 let activeDisposer: (() => void) | null = null;
 let startPromise: Promise<() => void> | null = null;
@@ -189,6 +277,7 @@ export function startFileWatcherListener(
     const coalescedDispatch = queue.schedule;
 
     const refreshGitFromMetadata = () => {
+      if (!isGitSurfaceLive(getState())) return;
       dispatch(loadAllGitStatus({ background: true, throttle: true }));
       const selectedDiffPath = getState().git.selectedDiffPath;
       if (selectedDiffPath) {
@@ -344,7 +433,10 @@ export function startFileWatcherListener(
       if (routes.refreshGitData) {
         coalescedDispatch(
           "loadAllGitStatus",
-          () => dispatch(loadAllGitStatus({ background: true, throttle: true })),
+          () => {
+            if (isGitSurfaceLive(getState()))
+              dispatch(loadAllGitStatus({ background: true, throttle: true }));
+          },
           GIT_DEBOUNCE_MS,
           1000,
         );
@@ -408,6 +500,16 @@ export function startFileWatcherListener(
         profileUiEventHandler("file-watcher", "git-metadata-changed", () =>
           handleGitMetadataEvent(payload),
         ),
+      failed: (payload) => {
+        if (getState().workspace.summary?.root !== payload.path) return;
+        dispatch(
+          notificationPush({
+            id: `file-watcher:${payload.path}`,
+            type: "error",
+            message: `File observation stopped: ${payload.kind}. Re-select this workspace to recover.`,
+          }),
+        );
+      },
     }).catch((error: unknown) => {
       queue.dispose();
       throw error;

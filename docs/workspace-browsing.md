@@ -26,6 +26,11 @@ watching, native cancellation or backend admission is introduced.
   enforcement and has no navigation authority. Each start is serialized and owns
   its disposer: an old disposer cannot unsubscribe its replacement. Partially
   registered transport subscriptions are released if registration fails.
+  Transient native scope derives from existing Git consumers and open Workspace
+  scratch files; Sources never supplies interest. Serialized control lifetime
+  rejects obsolete requests/cleanup, and macOS explicit vnode registration excludes
+  generated/source descendants before delivery. Current native observation errors
+  become workspace-bound notifications. See the [event/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
 - `app/hooks/useTaskRetention.ts` retains selected-workspace lifetime and exact
   native `runId` start/stop matching. It is not a frontend scheduler or Kanban
   authority. Workspace auto-refresh and search remain feature-local React adapters.

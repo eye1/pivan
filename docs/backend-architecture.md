@@ -256,8 +256,10 @@ creates remain exclusive. Sorting, JSON results, error precedence, and partial
 filesystem failures are unchanged. There is no new atomicity or symlink-race claim.
 Source operations have no watcher, selected-workspace mutation, or native-sync port.
 
-`file_watcher.rs` owns notify subscriptions, native gitdir-file resolution, the
-100 ms debouncer, event-time stat and Tauri delivery. Domain `watching::WatchScope`
+`file_watcher.rs` owns configured topology/gitdir resolution, typed transient
+interest admission, replacement and Tauri delivery. `file_watcher/scoped.rs` owns
+explicit path planning, a bounded 100 ms native window, topology reconciliation
+and batched native registration (macOS vnode/kqueue; portable notify otherwise). Domain `watching::WatchScope`
 owns lexical acceptance (selected workspace, shallow external catalog listings,
 narrow Git metadata, no legacy repos or noisy paths). Application `watching::route`
 rejects before invoking the stat closure and maps observed file/directory/missing/
@@ -265,12 +267,23 @@ unavailable state into the unchanged event name/kind; unavailable means no event
 The native delivery closure emits the existing `{path, kind}` payload and logs
 failures. Scope classification cannot register watchers or write files.
 
-Subscription discovery stays outer: selected workspace recursive; external roots
-and worktree groups shallow; discovered Git directories recursive and Git files
-nonrecursive. Root deduplication and create-if-missing behavior are unchanged.
-`FileWatcherState` retains its mutex, same-root reuse, drop-before-start replacement,
-and empty state after replacement failure. Dropping/stop owns callback lifetime;
-no new generation filter or stale-event semantics was silently introduced.
+Subscription discovery stays outer, separate from delivered-event admission.
+Domain also supplies pure positive Workspace/Git-container plan admission; native
+materializes only symlink-free explicit paths. Logical recursive discovery is not
+a native recursive subscription. macOS directory interest is inode-only, excluding
+scratch, generated/source descendants and Git objects rather than discarding them
+after FSEvents delivery. External Git metadata discovery is live-consumer-driven;
+shallow catalog inode interest remains independent of manual Sources.
+`FileWatcherState` retains its mutex, same-root active reuse, drop-before-start root
+replacement and empty state after replacement setup failure. Interest updates
+reconcile deltas on the same owner, preserving Workspace descriptors. Dynamic
+failure retires observation and reports a workspace-bound diagnostic; re-selection
+recovers the last requested scope. Stop invalidates publication before joining the
+owner. A directory/file disappearing during dynamic registration is reconciled
+through retained parent interest; unexpected/partial failures are not silent
+success. All batch receipts are checked. Scalar lifetime diagnostics expose the
+vnode descriptor/resource tradeoff without changing OS limits or claiming a
+fseventsd incident cause. See the [event/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
 
 ### Evidence and local reasoning
 

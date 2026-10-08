@@ -130,6 +130,7 @@ pub fn run() {
             transport::get_pivan_worktree_root_info,
             transport::validate_workspace_root,
             transport::select_workspace_root,
+            transport::set_file_watcher_interests,
             transport::clear_workspace_selection,
             transport::reset_workspace_and_restart,
             transport::restart_app_for_memory_reclaim,
