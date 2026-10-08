@@ -35,6 +35,19 @@ def test_native_matrix_fixture_needs_no_site_packages(tmp_path):
     assert sorted(check["name"] for check in request["lastObservation"]["checks"]) == sorted(CHECKS)
 
 
+@pytest.mark.parametrize("catalog_kind", ["keyed", "list"])
+def test_native_provider_selects_exact_pr_from_supported_catalogs(tmp_path, catalog_kind):
+    native.setup(tmp_path)
+    original = json.loads((tmp_path / "pr.json").read_text())
+    correction = {**original, "number": 13, "url": original["url"].replace("/12", "/13")}
+    catalog = {"12": original, "13": correction} if catalog_kind == "keyed" else [original, correction]
+    (tmp_path / "prs.json").write_text(json.dumps(catalog))
+    result = subprocess.run(["gh", "pr", "view", "13", "--json", "number,url"],
+        cwd=tmp_path, env=native.environment(tmp_path), capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(result.stdout) == correction
+
+
 def story(root):
     native.setup(root)
     task = root / "epics/E9999-fixture/T0999-fixture"
