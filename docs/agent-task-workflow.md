@@ -10,6 +10,12 @@ Implementation changes cannot use this exception. Worktree/PR/protection/publica
 
 ## Mandatory task path
 
+Ordinary task creation publishes plan/checklist/trace, not a certification seed or
+selector. No terminal-evidence record/validate/assess or report handshake is required
+for creation, Start, Resume or attributed completion. Historical reports remain
+optional and unchanged; supported mutating formats are checked by each actual
+operation owner, never evidence adequacy. See [retirement and compatible participants](terminal-evidence.md#future-task-defaults-and-explicit-adoption-t1207).
+
 1. **Create the task source alias with installed Pivan tooling** and record the printed facts before edits:
    ```bash
    pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0123-task-slug

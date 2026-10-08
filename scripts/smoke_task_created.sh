@@ -69,4 +69,12 @@ capture() {
   PIVAN_CAPTURE_BRIDGE_PORT="${PIVAN_DEV_BRIDGE_PORT:?}" "$REPO/scripts/capture_app_window.sh" "$ROOT/screenshots/resumed-assignment.png"
 }
 capture || capture
-printf 'PASS: real helper/native/Redux assignment, final artifacts, separate origins and resume replay. Inspect the screenshot before accepting visual evidence.\n'
+# Exercise actual attributed completion on the resumed source app's created task.
+# This mutation is never retried by bridge(); optional report files remain absent.
+bridge click-selector '.task-cockpit-tab' 0
+bridge send-pi-input complete
+bridge click-selector '.task-cockpit-tab' 4
+bridge wait-for-text 'Done' 30000 '.task-cockpit-pane'
+pivan_python "$DRIVER" --verify "$ROOT"
+PIVAN_CAPTURE_BRIDGE_PORT="${PIVAN_DEV_BRIDGE_PORT:?}" "$REPO/scripts/capture_app_window.sh" "$ROOT/screenshots/completed-without-certification.png"
+printf 'PASS: actual creation/work/Resume/attributed completion without certification, separate receipt origins and retained worker facts. Inspect both screenshots.\n'

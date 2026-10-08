@@ -1,14 +1,13 @@
-"""Explicit mode admission and canonical read-only declaration assessment.
+"""Optional historical report selection and read-only declaration diagnostics.
 
-Evidence remains session-reported, never operation authority. Provider/CI owners
-and the finalizer retain their effects; legacy narrative has no role in this mode.
+No creation, Start, Resume, lifecycle or merge operation consumes this utility.
+It validates only its own input; legacy consumer labels are storage compatibility.
 """
 from dataclasses import dataclass, field
 import fcntl
 import json
 import os
 import subprocess
-from pathlib import Path
 import uuid
 
 import terminal_evidence as evidence
@@ -33,12 +32,6 @@ class Assessment:
     @property
     def sufficient(self):
         return not self.findings
-
-    @property
-    def local_evidence_sufficient(self):
-        # Only the provider-aware verifier can recognize/reconcile CI-only
-        # scheduler failure. It still checks every independent finding.
-        return not any(item["category"] != "scheduler-failure" for item in self.findings)
 
 
 def selected(task):
@@ -68,7 +61,7 @@ def check_policy(raw):
 
 
 def assess(task, snapshots=None):
-    """One result for verifier, finalizer and delegated local readiness; no writes."""
+    """Optional report diagnostics only; no operation admission or writes."""
     result = Assessment()
     try:
         workspace = task.parents[2]
@@ -122,36 +115,6 @@ def assess(task, snapshots=None):
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
         result.findings.append(gates.diagnostic("task/source/receipt", "Restore inspectable supported inputs: " + str(error), "access"))
     return result
-
-
-def provider_bindings(assessment, prs, *, single=False):
-    """PR identity/current head come from provider DTOs, never saved state prose."""
-    findings = []
-    if not any(item["applicability"] == "required" for item in assessment.payload["operational"]["pullRequests"]):
-        return ["provider-binding: no declared PR scope"] if single or prs else []
-    raw = gates.metadata(Path(assessment.payload["workspace"]) / assessment.payload["task"])
-    for scope in assessment.payload["operational"]["pullRequests"]:
-        if scope["applicability"] != "required":
-            continue
-        source = next(item for item in assessment.payload["sources"] if item["name"] == scope["source"])
-        repository = next(item for item in raw["repositories"] if item["name"] == scope["source"])
-        for saved in repository["pullRequests"]:
-            matches = [pr for pr in prs if str(pr.number) == str(saved["number"]) and pr.url == saved["url"]]
-            if single and not matches:
-                continue
-            if len(matches) != 1 or matches[0].head_ref_oid != source["revision"]:
-                findings.append(f"provider-binding: {scope['source']} PR #{saved['number']}: supply current matching provider identity/head metadata")
-            elif matches[0].merged is None:
-                findings.append(f"provider-state: PR #{saved['number']}: provider merge state is unknown")
-    if not single:
-        for pr in prs:
-            if not any(str(pr.number) == str(saved["number"]) and pr.url == saved["url"]
-                       for repo in raw["repositories"] for saved in repo["pullRequests"]):
-                findings.append("provider-binding: undeclared/foreign provider PR metadata")
-    if single and not any(str(pr.number) == str(saved["number"]) and pr.url == saved["url"]
-                          for repo in raw["repositories"] for saved in repo["pullRequests"] for pr in prs):
-        findings.append("provider-binding: delegated PR is not a declared canonical PR")
-    return findings
 
 
 def activate(workspace, task, snapshots, expected, capability, *, allow_unchanged=False):

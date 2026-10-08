@@ -18,13 +18,18 @@ import subprocess
 import uuid
 
 import local_smoke_evidence
-from terminal_defaults import CAPABILITY
 from task_resource_fence import admission, invalidate
 from task_scratch import task_workspace, task_scratch_path
 
 FILENAME = "terminal-evidence.json"
 MAX_JSON = 1024 * 1024
 MAX_RECEIPT = 16 * 1024 * 1024
+# Historical optional report/selector format only. This is not a task-operation
+# capability and is never a prerequisite for creation, launch, merge or completion.
+CAPABILITY = {
+    "protocol": "pivan-terminal-readiness", "version": 1,
+    "consumers": ["terminal-verifier/1", "task-finalizer/1", "delegated-merge/1", "app-handoff/1"],
+}
 CAPABILITIES = {"protocol": "pivan-terminal-evidence", "versions": [1],
                 "storage": FILENAME, "modes": ["draft"], "readiness": False,
                 "extensions": ["gate-facts/1"],

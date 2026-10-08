@@ -1,9 +1,0 @@
-{
-  "schemaVersion": 1,
-  "initialization": 1,
-  "consumerCapability": {
-    "protocol": "pivan-terminal-readiness",
-    "version": 1,
-    "consumers": ["terminal-verifier/1", "task-finalizer/1", "delegated-merge/1", "app-handoff/1"]
-  }
-}
