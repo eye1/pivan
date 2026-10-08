@@ -607,11 +607,18 @@ module. Shared serde values retain their original fields, nulls and omissions.
   or an unbounded transcript view. There is no event emitter, live state, process or
   sync capability.
 - `SessionCatalog` returns native paths in descending filesystem-mtime/path order.
-  Application takes at most 30 before metadata reads and then sorts that bounded
-  set by transcript timestamp/path. Native recursion, filesystem failures, label
-  decoding and explicit session-file existence checks remain outer. Lookup by
-  name still searches only this bounded set; recorded-path resolution never falls
-  back to a name. Neither operation changes session identity or durable content.
+  Blank queries and legacy name lookup take at most 30 before metadata reads;
+  nonempty Resume queries evaluate all local candidates, matching label, full path
+  or persisted session-header ID with trimmed, case-insensitive substring search.
+  Run IDs are discoverable through generated filenames. Native metadata reads
+  extract only the first valid nonempty string ID from a `session` header, never
+  message/tool/body IDs, in the same read-only pass as labels/timestamps. Results
+  sort by transcript timestamp/path and retain filename-derived public IDs and
+  distinct paths even when header IDs repeat. Native recursion, filesystem
+  failures, label decoding and explicit session-file existence checks remain
+  outer. Recorded-path resolution never falls back to a name; selecting a search
+  result still resumes that exact file. Discovery changes neither launch identity
+  nor durable content.
 - `SettingsStore` retains one resolved global settings path per operation. Reads
   propagate failure; writes read-modify-write, falling back to an empty object for
   unreadable/malformed input while preserving unrelated keys in valid objects.

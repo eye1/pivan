@@ -72,7 +72,119 @@ fn search_snapshot_covers_older_cross_workspace_labels_paths_and_changing_files(
         None
     );
     // A file lost between enumeration and metadata reading retains the established fallback.
-    assert_eq!(read_session_meta(&older).0, "older-path");
+    assert_eq!(read_session_meta(&older).label, "older-path");
+}
+
+#[test]
+fn search_snapshot_finds_header_identity_beyond_recent_without_changing_wire_id() {
+    let _env = env_guard();
+    let home = tempdir().unwrap();
+    let _home = HomeGuard::set(home.path());
+    let root = home.path().join(".pi/agent/sessions");
+    fs::create_dir_all(&root).unwrap();
+    let older = root.join("unrelated-archive.jsonl");
+    let bytes = b"{\"type\":\"session\",\"id\":\"01a11a5b-26f9-75a4-b119-486b42ea7233\",\"timestamp\":\"2026-01-01T00:00:00Z\"}\n{\"type\":\"session_info\",\"name\":\"Archived design\"}\n";
+    fs::write(&older, bytes).unwrap();
+    fs::File::open(&older)
+        .unwrap()
+        .set_times(fs::FileTimes::new().set_modified(SystemTime::UNIX_EPOCH))
+        .unwrap();
+    for index in 0..40 {
+        fs::write(
+            root.join(format!("recent-{index}.jsonl")),
+            "{\"type\":\"session_info\",\"name\":\"Recent\"}\n",
+        )
+        .unwrap();
+    }
+    assert!(!sessions_snapshot("").unwrap()["sessions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|session| session["id"] == "unrelated-archive"));
+    let found = sessions_snapshot("  01A11A5B-26F9-75A4-B119-486B42EA7233  ").unwrap();
+    assert_eq!(found["sessions"].as_array().unwrap().len(), 1);
+    assert_eq!(found["sessions"][0]["id"], "unrelated-archive");
+    assert_eq!(
+        found["sessions"][0]["path"],
+        older.to_string_lossy().as_ref()
+    );
+    assert_eq!(sessions_snapshot("26f9-75a4").unwrap(), found);
+    assert_eq!(fs::read(&older).unwrap(), bytes);
+}
+
+#[test]
+fn session_identity_uses_first_valid_header_only_and_tolerates_legacy_records() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("legacy.jsonl");
+    for id in [
+        serde_json::json!(null),
+        serde_json::json!(123),
+        serde_json::json!(""),
+        serde_json::json!("  "),
+    ] {
+        let bytes = format!("{}\nmalformed\n{{\"type\":\"session_info\",\"id\":\"info-only\",\"name\":\"Legacy name\"}}\n{{\"type\":\"message\",\"id\":\"message-only\",\"message\":{{\"role\":\"assistant\",\"content\":\"body-only\"}}}}\n", serde_json::json!({"type":"session","id":id}));
+        fs::write(&path, &bytes).unwrap();
+        let meta = read_session_meta(&path);
+        assert_eq!(meta.session_id, None);
+        assert_eq!(meta.label, "Legacy name");
+        assert_eq!(fs::read_to_string(&path).unwrap(), bytes);
+    }
+    fs::write(&path, "{\"type\":\"session\"}\n{\"type\":\"session\",\"id\":\"first-valid\"}\n{\"type\":\"session\",\"id\":\"contradictory\"}\n").unwrap();
+    assert_eq!(
+        read_session_meta(&path).session_id.as_deref(),
+        Some("first-valid")
+    );
+}
+
+#[test]
+fn search_snapshot_does_not_match_non_header_identifiers() {
+    let _env = env_guard();
+    let home = tempdir().unwrap();
+    let _home = HomeGuard::set(home.path());
+    let root = home.path().join(".pi/agent/sessions");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("legacy.jsonl"), "{\"type\":\"session\"}\n{\"type\":\"session_info\",\"id\":\"info-only\",\"name\":\"Legacy name\"}\n{\"type\":\"message\",\"id\":\"message-only\",\"message\":{\"role\":\"assistant\",\"content\":\"body-only\"}}\n{\"type\":\"tool_execution_end\",\"id\":\"tool-only\"}\n").unwrap();
+    for query in ["info-only", "message-only", "body-only", "tool-only"] {
+        assert!(sessions_snapshot(query).unwrap()["sessions"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+    }
+    assert_eq!(
+        sessions_snapshot("legacy name").unwrap()["sessions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn search_snapshot_run_id_paths_keep_attempts_distinct() {
+    let _env = env_guard();
+    let home = tempdir().unwrap();
+    let _home = HomeGuard::set(home.path());
+    let root = home.path().join(".pi/agent/sessions");
+    fs::create_dir_all(&root).unwrap();
+    let run_id = "workflow-20261007-133225-T1239-a2c7728d";
+    for attempt in 1..=2 {
+        fs::write(
+            root.join(format!(
+                "kanban__{run_id}__attempt-{attempt}__E0005__epic.md__T1239.jsonl"
+            )),
+            "{\"type\":\"session_info\",\"name\":\"Saved attempt\"}\n",
+        )
+        .unwrap();
+    }
+    let found = sessions_snapshot(&format!("  {}  ", run_id.to_uppercase())).unwrap();
+    let sessions = found["sessions"].as_array().unwrap();
+    assert_eq!(sessions.len(), 2);
+    assert_ne!(sessions[0]["path"], sessions[1]["path"]);
+    assert!(sessions[0]["path"].as_str().unwrap().contains("attempt-2"));
+    assert!(sessions_snapshot("unknown-run").unwrap()["sessions"]
+        .as_array()
+        .unwrap()
+        .is_empty());
 }
 
 #[test]
@@ -296,7 +408,7 @@ fn pi_087_structural_entries_preserve_raw_history_and_visible_originals() {
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0]["text"], "original user");
     assert_eq!(entries[1]["delta"], "original answer");
-    assert_eq!(read_session_meta(&path).0, "original user");
+    assert_eq!(read_session_meta(&path).label, "original user");
     assert_eq!(fs::read_to_string(&path).unwrap(), raw);
 }
 
@@ -754,7 +866,12 @@ fn test_read_session_meta_uses_first_user_message_and_last_timestamp() {
         ];
     fs::write(&session_path, lines.join("\n")).unwrap();
 
-    let (label, created_ts, last_ts) = read_session_meta(&session_path);
+    let SessionCatalogMeta {
+        label,
+        created_ts,
+        last_ts,
+        ..
+    } = read_session_meta(&session_path);
 
     assert_eq!(created_ts, "2026-05-23T06:00:00Z");
     assert_eq!(last_ts, "2026-05-23T06:03:00Z");
@@ -772,7 +889,12 @@ fn test_read_session_meta_falls_back_to_filename_and_created_timestamp() {
         )
         .unwrap();
 
-    let (label, created_ts, last_ts) = read_session_meta(&session_path);
+    let SessionCatalogMeta {
+        label,
+        created_ts,
+        last_ts,
+        ..
+    } = read_session_meta(&session_path);
 
     assert_eq!(label, "fallback");
     assert_eq!(created_ts, "2026-05-23T06:00:00Z");
