@@ -58,6 +58,89 @@ def complete_tree(query: Callable, repository: dict, revision: str) -> dict[str,
     return result
 
 
+def push_classification(query: Callable, repository: dict, revision: str):
+    """Supported main push inputs: the exact commit's single parent, not net ancestry."""
+    prefix = f"repos/{repository['owner']}/{repository['name']}"
+    commit = query(["api", f"{prefix}/commits/{revision}"])
+    if (not isinstance(commit, dict) or commit.get("sha") != revision
+        or len(commit.get("parents") or []) != 1 or not commit["parents"][0].get("sha")):
+        raise RuntimeError("incremental CI proof unavailable: ambiguous push input parent")
+    old = complete_tree(query, repository, commit["parents"][0]["sha"])
+    new = complete_tree(query, repository, revision)
+    paths = sorted(path for path in old.keys() | new.keys() if old.get(path) != new.get(path))
+    if not paths:
+        raise RuntimeError("incremental CI proof unavailable: empty push classification inputs")
+    return _classifier.classify_paths(paths)
+
+
+def conditional_skip_applies(query: Callable, repository: dict, success: dict, name: str) -> bool:
+    if name not in {"Scaffold ownership", "Harness tooling (Linux)", "Release-note fragments"}:
+        return False
+    rid = success.get("runId") or success.get("databaseId")
+    revision = success.get("headSha")
+    prefix = f"repos/{repository['owner']}/{repository['name']}"
+    run = query(["api", f"{prefix}/actions/runs/{rid}"])
+    if (not isinstance(run, dict) or run.get("id") != rid or run.get("head_sha") != revision
+        or run.get("head_branch") != "main" or run.get("event") != "push"
+        or run.get("path") != ".github/workflows/ci.yaml" or run.get("run_attempt") != 1
+        or (run.get("repository") or {}).get("full_name") != f"{repository['owner']}/{repository['name']}"
+        or run.get("status") != "completed" or run.get("conclusion") != "success"):
+        return False
+    classification = push_classification(query, repository, revision)
+    if name == "Harness tooling (Linux)":
+        return not classification.harness_ci
+    if name == "Release-note fragments":
+        return not classification.release_notes_changed
+    return not _classifier.has_scaffold_changes(classification.files)
+
+
+def matrix_obligation_checks(query: Callable, request: dict, success: dict, checks: list[dict], failed_placeholder: bool) -> set[str]:
+    """Resolve the two reviewed matrix job slots, never a skipped-as-pass label.
+
+    A cancelled/failed unexpanded slot conservatively requires actual children
+    from both domains. For a pinned base slot, complete parent/input trees prove
+    original applicability; ordinary per-child proof still owns carry-forward.
+    Duplicate placeholder labels remain separate raw slots.
+    """
+    repository = request["repository"]
+    revision = success.get("headSha") or success.get("head_sha")
+    complete_tree(query, repository, revision)  # binds the reviewed two-matrix topology
+    groups = {domain: {name for name, owner in DOMAINS.items() if owner == domain}
+              for domain in ("node_ci", "rust_ci")}
+    executed = set()
+    for domain, names in groups.items():
+        jobs = [job for job in checks if job.get("name") in names]
+        if jobs:
+            if (len(jobs) != len(names) or {job.get("name") for job in jobs} != names
+                or any(job.get("status") != "completed" or job.get("conclusion") != "success" for job in jobs)):
+                raise RuntimeError("incremental CI proof unavailable: incomplete/ambiguous matrix children")
+            executed.add(domain)
+    placeholders = [job for job in checks if job.get("name") == "matrix.name"]
+    if (len(placeholders) != len(groups) - len(executed)
+        or any(job.get("status") != "completed" or job.get("conclusion") != "skipped" for job in placeholders)):
+        raise RuntimeError("incremental CI proof unavailable: unsupported matrix placeholder topology")
+    if len(executed) == len(groups):
+        return set().union(*groups.values())
+    rid = success.get("runId") or success.get("databaseId")
+    prefix = f"repos/{repository['owner']}/{repository['name']}"
+    run = query(["api", f"{prefix}/actions/runs/{rid}"])
+    if (not isinstance(run, dict) or run.get("id") != rid or run.get("head_sha") != revision
+        or run.get("head_branch") != (success.get("branch") or success.get("headBranch"))
+        or run.get("event") != "push" or run.get("path") != ".github/workflows/ci.yaml"
+        or (run.get("repository") or {}).get("full_name") != f"{repository['owner']}/{repository['name']}"
+        or run.get("status") != "completed" or run.get("conclusion") != "success" or run.get("run_attempt") != 1):
+        raise RuntimeError("incremental CI proof unavailable: matrix push identity/attempt mismatch")
+    applicability = push_classification(query, repository, revision)
+    if executed != {domain for domain in groups if getattr(applicability, domain)}:
+        raise RuntimeError("incremental CI proof unavailable: matrix slots disagree with push applicability")
+    if failed_placeholder:
+        return set().union(*groups.values())  # per-child failing replacement cannot inherit a skip
+    if request.get("kind") != "base":
+        raise RuntimeError("incremental CI proof unavailable: missing original matrix applicability")
+    original = push_classification(query, repository, request.get("requiredSha"))
+    return set().union(*(names for domain, names in groups.items() if getattr(original, domain)))
+
+
 def unchanged_inputs(query: Callable, repository: dict, before: str, after: str, name: str) -> bool:
     """Complete trees prove input equality even across verified squash bridges.
 

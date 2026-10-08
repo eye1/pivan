@@ -223,8 +223,7 @@ def retired_request_id(request: dict[str, Any], history: list[dict[str, Any]],
         if not isinstance(entry, dict) or entry.get("status") != "completed" or entry.get("conclusion") != "success":
             continue
         if (entry.get("epicId") != request.get("epicId") or entry.get("taskId") != request.get("taskId")
-            or not repository_equal(entry.get("repository"), request.get("repository"))
-            or not workflow_equal(entry.get("workflow"), request.get("workflow"))):
+            or not repository_equal(entry.get("repository"), request.get("repository"))):
             continue
         identity = None
         for original in history:
@@ -238,7 +237,7 @@ def retired_request_id(request: dict[str, Any], history: list[dict[str, Any]],
                 identity = candidate
                 identity["requestId"] = rid
                 break
-        if identity is None:
+        if identity is None or not workflow_equal(identity.get("workflow"), entry.get("workflow")):
             continue
         rid = identity["requestId"]
         if request.get("kind") == "feature" and entry.get("branch") != request_target_branch(request):
@@ -544,6 +543,7 @@ def history_success_covers_failure(failed: dict[str, Any], success: dict[str, An
                 and workflow_equal(success.get("workflow"), failed.get("workflow"))
                 and contracts & set(success.get("requestIds") or []) and success.get("branch") in branches
                 and effective_checks_passed({"repository": success.get("repository"), "requiredChecks": checks,
+                                             "kind": "base" if failed.get("branch") == success.get("branch") else "feature",
                                              "requiredSha": failed.get("headSha")}, success,
                                             success.get("checks") or [], [failed])[0]
                 and not required_check_failed(success.get("checks") or []))
@@ -815,7 +815,19 @@ def effective_checks_passed(request: dict[str, Any], success: dict[str, Any], ch
     failed_names = {job.get("name") for failure in failures for job in failure.get("checks") or []
                     if job.get("conclusion") in FAILURE_CONCLUSIONS}
     required |= failed_names
+    if "matrix.name" in required:
+        try:
+            import incremental_ci_coverage
+            matrix_checks = incremental_ci_coverage.matrix_obligation_checks(
+                gh_json, request, success, checks, "matrix.name" in failed_names)
+            required = (required - {"matrix.name"}) | matrix_checks
+            if "matrix.name" in failed_names:
+                failed_names = (failed_names - {"matrix.name"}) | matrix_checks
+        except (RuntimeError, KeyError, TypeError, ValueError) as exc:
+            return False, str(exc)
     by_name = {job.get("name"): job for job in checks}
+    if any(sum(job.get("name") == name for job in checks) > 1 for name in required):
+        return False, "incremental CI proof unavailable: ambiguous duplicate executable job"
     for name in sorted(required, key=str):
         actual = by_name.get(name) or {}
         if actual.get("status") == "completed" and actual.get("conclusion") == "success":
@@ -830,8 +842,12 @@ def effective_checks_passed(request: dict[str, Any], success: dict[str, Any], ch
             return False, f"incremental CI unresolved: missing prior success/input proof for {name}"
         witnesses = prior or [{"headSha": request.get("requiredSha")}]
         try:
-            if not all(unchanged_check_inputs(request["repository"], witness.get("headSha"),
-                                             success.get("headSha") or run_head_sha(success), name) for witness in witnesses):
+            unchanged = all(unchanged_check_inputs(request["repository"], witness.get("headSha"),
+                                                  success.get("headSha") or run_head_sha(success), name) for witness in witnesses)
+            if not unchanged and actual.get("conclusion") == "skipped":
+                import incremental_ci_coverage
+                unchanged = incremental_ci_coverage.conditional_skip_applies(gh_json, request["repository"], success, name)
+            if not unchanged:
                 return False, f"incremental CI unresolved: missing unchanged-input/applicability proof for {name}"
         except (RuntimeError, KeyError, TypeError, ValueError) as exc:
             return False, str(exc)
@@ -914,6 +930,8 @@ def dedupe_history(history: list[dict[str, Any]], entry: dict[str, Any], cap: in
     for item in history:
         item_key = (item.get("runId"), tuple(item.get("requestIds") or []), item.get("conclusion"), item.get("status"),
                     (item.get("mergeDelegation") or {}).get("generation"), item.get("mergeError"))
+        if item_key == key and {k: v for k, v in item.items() if k != "observedAt"} == {k: v for k, v in entry.items() if k != "observedAt"}:
+            return history  # Re-observation must not replace an unchanged raw receipt.
         if item_key != key:
             retained.append(item)
     retained.append(entry)
@@ -947,6 +965,42 @@ def candidate_runs(request: dict[str, Any]) -> list[dict[str, Any]]:
     ]
     data = gh_json(args)
     return sorted(data, key=run_sort_key, reverse=True) if isinstance(data, list) else []
+
+
+@provider_cached
+def retained_provider_run(request: dict[str, Any], receipt: dict[str, Any], runs: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Bounded exact lookup, not archival search or trust in a retained ID alone."""
+    matches = [run for run in runs if run_id(run) == receipt.get("runId")]
+    if not matches:
+        rid = receipt.get("runId")
+        if not isinstance(rid, int):
+            return None
+        repository = request["repository"]
+        try:
+            raw = gh_json(["api", f"repos/{repository['owner']}/{repository['name']}/actions/runs/{rid}"])
+        except RuntimeError:
+            return None  # A genuinely unavailable exact witness remains conservative.
+        # Schema1 cannot attest an earlier retry attempt. A contradictory current
+        # attempt or identity is never repaired by a green aggregate badge.
+        if (not isinstance(raw, dict) or raw.get("id") != rid or raw.get("run_attempt") != 1
+            or (raw.get("repository") or {}).get("full_name") != f"{repository['owner']}/{repository['name']}"
+            or raw.get("event") != "push"
+            or (request["workflow"].get("path") and raw.get("path") != request["workflow"]["path"])
+            or (request["workflow"].get("id") and str(raw.get("workflow_id")) != str(request["workflow"]["id"]))):
+            return None
+        matches = [{"databaseId": raw["id"], "url": raw.get("html_url"), "headSha": raw.get("head_sha"),
+                    "headBranch": raw.get("head_branch"), "workflowName": raw.get("name"),
+                    "status": raw.get("status"), "conclusion": raw.get("conclusion"),
+                    "createdAt": raw.get("created_at"), "updatedAt": raw.get("updated_at")}]
+    if len(matches) != 1:
+        return None
+    run = matches[0]
+    if (not replacement_run_matches_request(request, run)
+        or run_head_sha(run) != receipt.get("headSha") or run_branch(run) != receipt.get("branch")
+        or run.get("status") != receipt.get("status") or run.get("conclusion") != receipt.get("conclusion")
+        or run_url(run) != receipt.get("runUrl")):
+        return None
+    return run
 
 
 def replacement_run_matches_request(request: dict[str, Any], run: dict[str, Any]) -> bool:
@@ -1005,15 +1059,18 @@ def successful_replaces_failure(request: dict[str, Any], failed: dict[str, Any],
 
 def provider_success_is_newer(failed: dict[str, Any], success: dict[str, Any]) -> bool:
     """Identity/coverage are caller-owned; timestamps must be actual provider creation order."""
+    return bool(run_terminal_failure(failed) and run_terminal_success(success)
+                and provider_creation_precedes(failed, success))
+
+
+def provider_creation_precedes(older_run: dict[str, Any], newer_run: dict[str, Any]) -> bool:
     from datetime import datetime
 
-    if not run_terminal_failure(failed) or success.get("conclusion") != "success" or not run_terminal_success(success):
-        return False
-    if run_id(failed) is None or run_id(success) is None or run_id(failed) == run_id(success):
+    if run_id(older_run) is None or run_id(newer_run) is None or run_id(older_run) == run_id(newer_run):
         return False
     try:
-        older = datetime.fromisoformat(str(failed.get("createdAt") or "").replace("Z", "+00:00"))
-        newer = datetime.fromisoformat(str(success.get("createdAt") or "").replace("Z", "+00:00"))
+        older = datetime.fromisoformat(str(older_run.get("createdAt") or "").replace("Z", "+00:00"))
+        newer = datetime.fromisoformat(str(newer_run.get("createdAt") or "").replace("Z", "+00:00"))
         return older.utcoffset() is not None and newer.utcoffset() is not None and newer > older
     except (ValueError, TypeError):
         return False
@@ -1080,7 +1137,8 @@ def retrospective_feature_success(metadata: dict[str, Any], feature: dict[str, A
     A repair PR need not be the original PR: its run must include the original
     merge. Tree equality is job applicability only, never the inclusion bridge.
     """
-    reason = "stranded CI proof unavailable: no applicable retained base success"
+    reason = "stranded CI proof unavailable: no applicable base success"
+    coverage_reason = None
     branch = request_base_branch(metadata, feature)
     if not branch or feature.get("requestId") != deterministic_request_id(feature):
         return None, "stranded CI proof unavailable: missing base or immutable feature identity"
@@ -1092,8 +1150,6 @@ def retrospective_feature_success(metadata: dict[str, Any], feature: dict[str, A
 
     candidates = [entry for entry in history if same_scope(entry) and entry.get("branch") == branch
                   and entry.get("status") == "completed" and entry.get("conclusion") == "success"]
-    if not candidates:
-        return None, reason
     try:
         pr = pr_view_for_request(feature, fresh=False)
         if (str(pr.get("state") or "").lower() != "merged"
@@ -1124,57 +1180,73 @@ def retrospective_feature_success(metadata: dict[str, Any], feature: dict[str, A
         failures = []
         for failed, context, runs in ([(item, feature, feature_runs) for item in retained_failures]
                                       + [(item, query, base_runs) for item in retained_base_failures]):
-            matches = [run for run in runs if replacement_run_matches_request(context, run)
-                       and run_id(run) == failed.get("runId") and run_head_sha(run) == failed.get("headSha")
-                       and run.get("conclusion") == failed.get("conclusion")
-                       and run_branch(run) == failed.get("branch") and run_terminal_failure(run)]
-            if len(matches) != 1:
+            provider = retained_provider_run(context, failed, runs)
+            if provider is None or not run_terminal_failure(provider):
                 return None, "stranded CI proof unavailable: missing/ambiguous original provider run or attempt"
-            failures.append((matches[0], failed.get("checks") or []))
-        # Include independent applicable failures, even if not yet observed.
+            failures.append((provider, failed.get("checks") or [], context is query))
         for context, runs in ((feature, feature_runs), (query, base_runs)):
             for run in runs:
                 if (not replacement_run_matches_request(context, run)
                     or not (run_terminal_failure(run) or run_pending(run))
                     or not base_sha_covered(feature["repository"], context["requiredSha"], run_head_sha(run))):
                     continue
-                jobs = relevant_checks(feature["repository"], run, feature.get("requiredChecks") or [])
-                if run_pending(run) and not required_check_failed(jobs):
+                failures.append((run, None, context is query))
+        # Both retained successes and ordinary provider successes are candidates.
+        # A pinned delivery settles at the first complete proof, not at the newest
+        # unrelated main run. Original-revision and feature failures still bind.
+        successes = [(run, None) for run in base_runs if replacement_run_matches_request(query, run)
+                     and run_terminal_success(run)]
+        for entry in candidates:
+            provider = retained_provider_run(query, entry, base_runs)
+            if provider is not None:
+                successes = [(run, receipt) for run, receipt in successes if run_id(run) != run_id(provider)]
+                successes.append((provider, entry))
+        for success, entry in sorted(successes, key=lambda pair: run_sort_key(pair[0])):
+            try:
+                if not base_sha_covered(feature["repository"], query["requiredSha"], run_head_sha(success)):
+                    reason = "stranded CI proof unavailable: original merge not included in replacement"
                     continue
-                if not jobs:
-                    return None, "stranded CI proof unavailable: missing original provider jobs"
-                failures.append((run, jobs))
-        for entry in reversed(candidates):
-            matches = [run for run in base_runs if replacement_run_matches_request(query, run)
-                       and run_id(run) == entry.get("runId") and run_head_sha(run) == entry.get("headSha")
-                       and run_terminal_success(run)]
-            if len(matches) != 1:
-                reason = "stranded CI proof unavailable: missing/ambiguous retained success provider run"
-                continue
-            success = matches[0]
-            if not base_sha_covered(feature["repository"], query["requiredSha"], run_head_sha(success)):
-                reason = "stranded CI proof unavailable: original merge not included in replacement"
-                continue
-            if not all(provider_success_is_newer(failed, success) for failed, _ in failures):
+                scoped = [(failed, jobs) for failed, jobs, is_base in failures
+                          if not (is_base and run_terminal_failure(failed) and run_head_sha(failed) != query["requiredSha"]
+                                  and provider_creation_precedes(success, failed))]
+                evidence = []
+                for failed, jobs in scoped:
+                    jobs = jobs if jobs is not None else relevant_checks(feature["repository"], failed, feature.get("requiredChecks") or [])
+                    if run_pending(failed) and not required_check_failed(jobs):
+                        continue
+                    if not jobs or not provider_success_is_newer(failed, success):
+                        break
+                    evidence.append({**failed, "headSha": run_head_sha(failed), "checks": jobs})
+                else:
+                    jobs = relevant_checks(feature["repository"], success, feature.get("requiredChecks") or [])
+                    if entry is not None and jobs != entry.get("checks"):
+                        reason = "stranded CI proof unavailable: retained success jobs differ from provider"
+                        continue
+                    receipt = entry or history_from_observation(feature, observation_from_run(feature, success, jobs))
+                    covered, error = effective_checks_passed(feature, receipt, jobs, evidence)
+                    if covered:
+                        return receipt, ""
+                    reason = f"stranded CI unresolved: {error}"
+                    if coverage_reason is None:
+                        coverage_reason = reason
+                    continue
                 reason = "stranded CI proof unavailable: distinct newer provider order or attempt not proven"
-                continue
-            jobs = relevant_checks(feature["repository"], success, feature.get("requiredChecks") or [])
-            if jobs != entry.get("checks"):
-                reason = "stranded CI proof unavailable: retained success jobs differ from provider"
-                continue
-            covered, error = effective_checks_passed(feature, entry, jobs,
-                             [{**failed, "headSha": run_head_sha(failed), "checks": checks} for failed, checks in failures])
-            if covered:
-                return entry, ""
-            reason = f"stranded CI unresolved: {error}"
+            except (RuntimeError, KeyError, TypeError, ValueError) as exc:
+                reason = f"stranded CI proof unavailable: {exc}"
     except (RuntimeError, KeyError, TypeError, ValueError) as exc:
         reason = f"stranded CI proof unavailable: {exc}"
-    return None, reason[:500]
+    return None, (coverage_reason or reason)[:500]
 
 
-def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None, dict[str, Any] | list[dict[str, Any]] | None]:
+def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = ()) -> tuple[str, dict[str, Any] | None, dict[str, Any] | list[dict[str, Any]] | None]:
     # Returns action: success-cleared | retained | unchanged, updated request, optional history.
     runs = candidate_runs(request)
+    for receipt in [*(entry for entry in history if request["requestId"] in (entry.get("requestIds") or [])),
+                    request.get("lastObservation") or {}]:
+        if receipt.get("runId") and not any(run_id(run) == receipt["runId"] for run in runs):
+            retained = retained_provider_run(request, receipt, runs)
+            if retained is not None:
+                runs.append(retained)
     pending_observation = None
     failure_observation = None
     pending_runs = []
@@ -1200,22 +1272,13 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
             checks = relevant_checks(request["repository"], run, request.get("requiredChecks") or [])
         except RuntimeError as exc:
             coverage_errors.append(str(exc))
-            checks_unavailable = True
+            checks_unavailable |= request.get("kind") == "feature" or head_sha == request.get("requiredSha")
             if run_terminal_failure(run):
                 failed_runs.append((run, []))
             continue
-        allow_missing_required_checks = bool(
-            request.get("kind") == "base"
-            and run_terminal_success(run)
-            and head_sha
-            and head_sha != request.get("requiredSha")
-        )
-        if required_checks_passed(
-            checks,
-            request.get("requiredChecks") or [],
-            run,
-            allow_missing_required_checks=allow_missing_required_checks,
-        ):
+        # Literal display labels (notably skipped matrix placeholders) are not
+        # the effective executable contract. The shared proof below owns it.
+        if run_terminal_success(run) and not any(job.get("status") in PENDING_STATUSES for job in checks):
             successful_runs.append((run, checks))
         if run_terminal_failure(run) or (run_pending(run) and required_check_failed(checks)):
             failed_runs.append((run, checks))
@@ -1223,19 +1286,22 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
             pending_runs.append((run, checks))
     previous = request.get("lastObservation") or {}
     previous_failed = str(previous.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS or required_check_failed(previous.get("checks") or [])
-    for success, checks in sorted(successful_runs, key=lambda pair: run_sort_key(pair[0]), reverse=True):
+    for success, checks in sorted(successful_runs, key=lambda pair: run_sort_key(pair[0]), reverse=request.get("kind") != "base"):
         if checks_unavailable:
             continue
         if previous_failed and not any(run_id(failed) == previous.get("runId") for failed, _ in failed_runs):
             continue  # Evicted failure or same-ID attempt lacks older provider provenance.
-        if failed_runs and not all(successful_replaces_failure(request, failed, success) for failed, _ in failed_runs):
+        scoped_failures = [(failed, jobs) for failed, jobs in failed_runs
+                           if not (request.get("kind") == "base" and run_terminal_failure(failed) and run_head_sha(failed) != request["requiredSha"]
+                                   and provider_creation_precedes(success, failed))]
+        if any(not jobs or not successful_replaces_failure(request, failed, success) for failed, jobs in scoped_failures):
             continue
         covered, reason = effective_checks_passed(request, success, checks,
-                           [{**failed, "headSha": run_head_sha(failed), "checks": jobs} for failed, jobs in failed_runs])
+                           [{**failed, "headSha": run_head_sha(failed), "checks": jobs} for failed, jobs in scoped_failures])
         if not covered:
             coverage_errors.append(reason)
             continue
-        entries = [history_from_observation(request, observation_from_run(request, failed, jobs)) for failed, jobs in failed_runs]
+        entries = [history_from_observation(request, observation_from_run(request, failed, jobs)) for failed, jobs in scoped_failures]
         entries.append(history_from_observation(request, observation_from_run(request, success, checks)))
         return "success-cleared", None, entries if len(entries) > 1 else entries[0]
     if request.get("state") == "failed" and (
@@ -1694,10 +1760,9 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
             if receipt is not None:
                 # Keep the exact raw successful jobs/identity. Only attribution
                 # changes; move the receipt after its retained original failures.
-                index = history.index(receipt)
                 attributed = copy.deepcopy(receipt)
                 attributed["requestIds"] = list(dict.fromkeys([*receipt["requestIds"], feature["requestId"]]))
-                history = history[:index] + history[index + 1:] + [attributed]
+                history = [item for item in history if item is not receipt] + [attributed]
                 resolved += 1
                 continue
             diagnostics[feature["requestId"]] = reason
@@ -1725,7 +1790,7 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
                     base_request = updated
                     updated = None
             else:
-                action, updated, entry = observe_request(request)
+                action, updated, entry = observe_request(request, history=history)
         except RuntimeError as exc:
             updated = dict(request)
             delegated = is_delegated_request(request)
@@ -1771,6 +1836,11 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
         if request.get("requestId") in diagnostics and updated.get("lastObservation"):
             updated = copy.deepcopy(updated)
             updated["lastObservation"]["error"] = diagnostics[request["requestId"]]
+        old_observation = request.get("lastObservation") or {}
+        new_observation = updated.get("lastObservation") or {}
+        if (old_observation and {k: v for k, v in old_observation.items() if k != "observedAt"}
+            == {k: v for k, v in new_observation.items() if k != "observedAt"}):
+            updated = {**updated, "lastObservation": old_observation}
         active.append(updated)
     active, covered_features = remove_superseded_feature_requests(metadata, active, history)
     resolved += covered_features
