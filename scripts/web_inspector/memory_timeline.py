@@ -9,7 +9,7 @@ from .model import CaptureError, Limits
 
 MEMORY = "timeline-record-type-memory"
 FRAME = "timeline-record-type-rendering-frame"
-INCIDENTAL = ("network", "script", "rendering-frame")
+INCIDENTAL = ("network", "script", "rendering-frame", "layout")
 CATEGORIES = ("javascript", "jit", "images", "layers", "page", "other")
 BYTE_FIELDS = ("firstBytes", "lastBytes", "minBytes", "maxBytes", "deltaBytes")
 
@@ -31,7 +31,8 @@ def public_summary(value):
                 <= 100_000 - value["samples"]):
             raise ValueError
         incidental = value["incidentalRecords"]
-        if (not isinstance(incidental, dict) or set(incidental) != set(INCIDENTAL)
+        if (not isinstance(incidental, dict)
+                or set(incidental) not in (set(INCIDENTAL), set(INCIDENTAL) - {"layout"})
                 or any(type(v) is not int or not 0 <= v <= 100_000 for v in incidental.values())
                 or sum(incidental.values()) + value["samples"] + value["excludedLeadingSamples"] > 100_000):
             raise ValueError
@@ -54,7 +55,7 @@ def public_summary(value):
                 raise ValueError
             safe[name] = {key: row[key] for key in BYTE_FIELDS}
         return {"samples": value["samples"], "excludedLeadingSamples": value["excludedLeadingSamples"],
-                "incidentalRecords": {k: incidental[k] for k in INCIDENTAL},
+                "incidentalRecords": {k: incidental.get(k, 0) for k in INCIDENTAL},
                 "durationSeconds": value["durationSeconds"], "categories": safe}
     except (KeyError, TypeError, ValueError, OverflowError) as error:
         raise CaptureError("invalid-memory-summary") from error

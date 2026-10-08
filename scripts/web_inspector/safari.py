@@ -196,6 +196,8 @@ class Safari:
         self.app = self.call("identity", pid=self.pid)
         diagnostic = self.diagnostic()
         self.baseline = admission(diagnostic, self.pid)
+        if self.app.get("processIdentity") != self.baseline["appIdentity"]:
+            raise CaptureError("native-process-changed", "identity")
         origin = urlsplit(self.baseline["origin"])
         if origin.username or origin.password or origin.hostname not in ("localhost", "pivan.localhost"):
             raise CaptureError("unsupported-webview-origin", "identity")
@@ -209,8 +211,11 @@ class Safari:
                     or str(self.port) != str(diagnostic["identity"].get("bridgePort"))):
                 raise CaptureError("development-instance-mismatch", "identity")
         else:
-            if origin.scheme != "pivan" or self.baseline["appVersion"] != self.app["version"]:
-                raise CaptureError("app-origin-or-version-mismatch", "identity")
+            # NSBundle version describes files on disk, which an updater can replace
+            # while the admitted older process keeps running. PID/start plus native
+            # status bind the live target; keep both versions as separate provenance.
+            if origin.scheme != "pivan":
+                raise CaptureError("app-origin-mismatch", "identity")
         if not self.app["bundle"] and development and self.app["executable"].endswith("/src-tauri/target/debug/Pivan"):
             self.app["allowUnbundledDevelopment"] = True
         elif not (self.app["bundle"] == "com.pivan.app" or self.app["bundle"].startswith("com.pivan.app.")):
@@ -226,7 +231,7 @@ class Safari:
     def observation(self):
         for expected in (self.app, self.safari):
             actual = self.call("identity", pid=expected["pid"])
-            if any(actual[k] != expected[k] for k in ("pid", "birth", "bundle", "executable")):
+            if any(actual[k] != expected[k] for k in ("pid", "birth", "processIdentity", "bundle", "executable")):
                 raise CaptureError("native-process-changed", "identity")
         diagnostic = self.diagnostic()
         current = admission(diagnostic, self.pid)
