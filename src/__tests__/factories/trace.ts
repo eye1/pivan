@@ -1,6 +1,8 @@
 // Synthetic canonical append-helper output: optional notes and same-minute ties.
 export const mixedTraceContent = `# Trace — Reproduction
 
+Trace pre-entry context.
+
 ### 2026-10-05 14:42 — Dispatcher
 
 - dispatcher only

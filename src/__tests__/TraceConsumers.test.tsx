@@ -45,6 +45,8 @@ for (const [name, consumer] of Object.entries(consumers)) {
       expect(container.querySelector(".task-cockpit-entry-preview") !== null).toBe(
         name === "cockpit",
       );
+      expect(within(container).getByText("Trace pre-entry context.")).toBeDefined();
+      expect(container.querySelector(".checklist-markdown-panel")).not.toBeNull();
       expect(within(container).getAllByText("Latest entry")).toHaveLength(1);
       expect(within(container).getByText("Newest first")).toBeDefined();
       expect(within(container).getByText("5")).toBeDefined();
