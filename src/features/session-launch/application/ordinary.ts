@@ -12,6 +12,7 @@ export interface OrdinaryLaunchCapabilities {
   start(): Promise<number>;
   name(name: string): Promise<void>;
   configure(isCurrent: () => boolean): Promise<string[]>;
+  restore(isCurrent: () => boolean): Promise<void>;
   connected(cockpitSessionId: number, warnings: string[]): void;
   recordInitialPrompt(cockpitSessionId: number, prompt: string): void;
   resumeSelected(cockpitSessionId: number): Promise<void>;
@@ -27,6 +28,7 @@ export async function launchOrdinarySession(
   lifetime: LaunchLifetime,
   ports: OrdinaryLaunchCapabilities,
 ): Promise<void> {
+  const initialPrompt = request.resume ? undefined : request.initialPrompt;
   let cockpitSessionId: number;
   try {
     cockpitSessionId = await ports.start();
@@ -48,9 +50,17 @@ export async function launchOrdinarySession(
     }
   }
   if (!lifetime.isCurrent()) return;
-  const warnings = await ports.configure(lifetime.isCurrent);
+  let warnings: string[] = [];
+  try {
+    if (request.resume === "selected") await ports.restore(lifetime.isCurrent);
+    else if (!request.resume) warnings = await ports.configure(lifetime.isCurrent);
+  } catch (error) {
+    if (lifetime.isCurrent()) ports.failed(error, "restore resumed session preferences");
+    lifetime.cancel();
+    return;
+  }
   if (!lifetime.isCurrent()) return;
-  if (request.initialPrompt) ports.recordInitialPrompt(cockpitSessionId, request.initialPrompt);
+  if (initialPrompt) ports.recordInitialPrompt(cockpitSessionId, initialPrompt);
   ports.connected(cockpitSessionId, warnings);
   if (request.resume) {
     if (!(await lifetime.waitUntilReady()) || !lifetime.isCurrent()) return;
@@ -70,12 +80,13 @@ export async function launchOrdinarySession(
           error,
           request.resume === "selected" ? "resume selected session" : "open resume picker",
         );
+        lifetime.cancel();
       }
     }
   }
-  if (request.initialPrompt && lifetime.isCurrent()) {
+  if (initialPrompt && lifetime.isCurrent()) {
     ports.running();
-    await ports.sendPrompt(request.initialPrompt);
+    await ports.sendPrompt(initialPrompt);
   }
 }
 

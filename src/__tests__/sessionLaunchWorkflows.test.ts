@@ -35,6 +35,9 @@ function ordinary(overrides: Partial<OrdinaryLaunchCapabilities> = {}) {
       effects.push("preferences");
       return ["warning"];
     },
+    restore: async () => {
+      effects.push("restore");
+    },
     connected: (id, warnings) => effects.push(`connected:${id}:${warnings.join()}`),
     recordInitialPrompt: (id, prompt) => effects.push(`record:${id}:${prompt}`),
     resumeSelected: async (id) => {
@@ -59,7 +62,7 @@ const request = {
   resume: null,
 } as const;
 
-async function reachConnected(effects: string[]) {
+async function reachConnected(effects: string[], warnings = "") {
   // Deterministic promise turns only; no timers, transport or React/store setup.
   for (
     let turn = 0;
@@ -67,7 +70,7 @@ async function reachConnected(effects: string[]) {
     turn++
   )
     await Promise.resolve();
-  expect(effects).toContain("connected:7:warning");
+  expect(effects).toContain(`connected:7:${warnings}`);
 }
 
 describe("ordinary launch lifetime", () => {
@@ -110,15 +113,16 @@ describe("ordinary launch lifetime", () => {
       expect(effects).not.toContain("prompt:hello");
       lifetime.ready();
       await pending;
-      expect(effects).toContain("preferences");
+      expect(effects).not.toContain("preferences");
       expect(effects.filter((effect) => effect.startsWith("name:"))).toEqual(
         resume === "selected" ? [] : ["name:Pi 1"],
       );
-      expect(effects.slice(resume === "selected" ? 4 : 5)).toEqual(
+      expect(effects).toEqual(
         resume === "selected"
-          ? ["history:7", "get_state", "get_messages", "running", "prompt:hello"]
-          : ["list_sessions", "running", "prompt:hello"],
+          ? ["start", "restore", "connected:7:", "history:7", "get_state", "get_messages"]
+          : ["start", "name:Pi 1", "connected:7:", "list_sessions"],
       );
+      expect(effects).not.toContain("prompt:hello");
     },
   );
   it.each(["start", "name", "configure"] as const)(

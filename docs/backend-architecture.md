@@ -601,7 +601,7 @@ module. Shared serde values retain their original fields, nulls and omissions.
   errors propagate; missing/unsupported target errors and zero-entry bounds stay
   exact. The additive `editEntries` reply companion preserves successful correlated
   edit/write pairs and their original prompt context independently of the transcript
-  tail for selected-resume Cockpit reconstruction. It uses the same normalized facts
+  tail for selected-resume Cockpit reconstruction. The additive `savedSettings` companion projects only provider-qualified model and thinking facts along the reopened last-entry parent chain, not an unrelated physical branch. It retains no transcript bodies, honors the same stop boundary, treats settings-only history as absent and never rewrites original bytes; Pi still owns runtime context, authentication and restoration. Callers capture it before startup can append fallback choices. It uses the same normalized facts
   and stop-message boundary, excludes failed/unfinished calls and unrelated bodies,
   and never reads today's files/Git as historical evidence. It is not a second store
   or an unbounded transcript view. There is no event emitter, live state, process or

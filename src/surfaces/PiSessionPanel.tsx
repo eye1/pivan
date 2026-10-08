@@ -6,6 +6,10 @@ import {
   type LaunchLifetime,
 } from "../features/session-launch/application/index";
 import { launchPreferenceCapabilities } from "../features/session-launch/index";
+import {
+  restorePiResumePreferences,
+  type SavedSessionSettings,
+} from "../features/session-interaction/adapters/resumePreferences";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
@@ -29,6 +33,7 @@ import {
 import { userTabActivated } from "../features/editor/state/tabsSlice";
 import {
   piRpcStartSession,
+  piRpcLoadSessionActivity,
   piRpcCloseSession,
   piRpcSendRaw,
   piRpcSendInput,
@@ -38,6 +43,8 @@ import type { PiRpcShellContext } from "../services/piRpc";
 import {
   initialPromptSent,
   sessionConnecting,
+  sessionRestorationStarted,
+  sessionRestorationCompleted,
   sessionConnected,
   sessionDisconnected,
   sessionRemoved,
@@ -345,15 +352,20 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       const sid = `pi-session-${crypto.randomUUID()}`;
       const label = options?.label?.trim() || options?.sessionName?.trim() || generatedLabel;
       const sessionName = label;
-      const initialPrompt = options?.initialPrompt?.trim();
+      const initialPrompt =
+        options?.resumeSession || options?.openResumePicker
+          ? undefined
+          : options?.initialPrompt?.trim();
       const shellContext = options?.shellContext ?? null;
       const openResumePicker = Boolean(options?.openResumePicker);
       const resumeSession = options?.resumeSession?.path.trim() ? options.resumeSession : null;
-      const overrides = options?.overrides;
+      const overrides = resumeSession || openResumePicker ? undefined : options?.overrides;
+      let savedSettings: SavedSessionSettings | undefined;
       const responseReadiness = createLaunchLifetime();
       responseReadinessBySessionIdRef.current.set(sid, responseReadiness);
 
       dispatch(sessionConnecting(sid));
+      if (resumeSession) dispatch(sessionRestorationStarted(sid));
       setPiTabs((prev) => [...prev, { sessionId: sid, cockpitSessionId: null, label }]);
       setActivePiSessionId(sid);
 
@@ -370,7 +382,21 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
         },
         responseReadiness,
         {
-          start: () => piRpcStartSession(sid, undefined, selectedResumeSessionStartOptions),
+          start: async () => {
+            if (resumeSession) {
+              savedSettings = (await piRpcLoadSessionActivity(resumeSession.path)).savedSettings;
+              if (!responseReadiness.isCurrent()) throw new Error("Resume cancelled.");
+            }
+            return piRpcStartSession(sid, undefined, selectedResumeSessionStartOptions);
+          },
+          restore: (isCurrent) =>
+            restorePiResumePreferences({
+              sessionId: sid,
+              savedSettings,
+              defaultModel: defaultPiModel,
+              defaultThinking: defaultPiThinkingLevel,
+              isCurrent,
+            }),
           name: (name) =>
             piRpcSendRawAndWaitForResponse(
               sid,
@@ -424,6 +450,8 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
             ),
         },
       ).finally(() => {
+        if (resumeSession && responseReadiness.isCurrent())
+          dispatch(sessionRestorationCompleted(sid));
         if (responseReadinessBySessionIdRef.current.get(sid) === responseReadiness) {
           responseReadinessBySessionIdRef.current.delete(sid);
         }

@@ -136,6 +136,9 @@ function fixture(failure?: string) {
       },
     },
     preferences: {
+      restoreResume: async () => {
+        step("restoreResume");
+      },
       defaultModel: () => null,
       defaultThinking: () => null,
       modelLabel: formatPiModelLabel,
@@ -466,6 +469,34 @@ describe("Kanban Start/Resume application contracts", () => {
     expect(setModel).not.toHaveBeenCalled();
     expect(defaults).toHaveBeenCalledOnce();
   });
+  it("captures saved B/high before startup and waits for restoration before any Resume publication/input", async () => {
+    const f = fixture();
+    await f.workflow.start({ task: f.task });
+    f.events.length = 0;
+    const savedSettings = { model: { provider: "fixture", id: "B" }, thinkingLevel: "high" };
+    f.ports.sessions.loadActivity = async () => {
+      f.events.push("savedRead");
+      return { entries: [], savedSettings };
+    };
+    let release!: () => void;
+    const restore = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    f.ports.preferences.restoreResume = restore;
+    const pending = createKanbanRunWorkflows(f.ports).resume({ task: f.task });
+    await vi.waitFor(() => expect(restore).toHaveBeenCalled());
+    expect(restore.mock.calls[0]).toEqual([expect.objectContaining({ savedSettings })]);
+    expect(f.events.indexOf("savedRead")).toBeLessThan(f.events.indexOf("launch"));
+    expect(f.events).not.toContain("register");
+    expect(f.events).not.toContain("input");
+    release();
+    await pending;
+    expect(f.events).toContain("input");
+  });
+
   it("names only an unnamed Resume and waits for confirmation before publishing or input", async () => {
     const f = fixture();
     await f.workflow.start({ task: f.task });

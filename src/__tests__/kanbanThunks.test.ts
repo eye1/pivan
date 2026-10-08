@@ -112,7 +112,12 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendRawAndWaitForResponsePayload: vi.fn(async () => ({
     sessionId: "kanban-task-workflow-1",
     command: "get_state",
-    data: { sessionName: "T0207 preserved operator name" },
+    data: {
+      sessionName: "T0207 preserved operator name",
+      model: { provider: "fixture", id: "saved" },
+      thinkingLevel: "off",
+      levels: ["off"],
+    },
   })),
   piRpcSendInput: vi.fn(async () => undefined),
   piRpcGetAvailableModelsSnapshot: vi.fn(async () => ({ models: [] })),
@@ -947,6 +952,17 @@ describe("kanbanThunks — scheduler dispatchers", () => {
 
   describe("Resume from a freshly scanned recorded task", () => {
     beforeEach(() => {
+      vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockResolvedValue({
+        sessionId: "kanban-task-workflow-1",
+        command: "get_state",
+        success: true,
+        data: {
+          sessionName: "T0207 preserved operator name",
+          model: { provider: "fixture", id: "saved" },
+          thinkingLevel: "off",
+          levels: ["off"],
+        },
+      });
       // Resume requires the recorded metadata on disk, not only a stale scan projection.
       vi.mocked(readWorkspaceFile).mockImplementation(async (path) =>
         path.endsWith("kanban.json") ? JSON.stringify(metadata()) : "# Trace\n",
@@ -976,10 +992,14 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     });
 
     it("persists a generated Pi N name when a resumed legacy session is unnamed", async () => {
-      vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockResolvedValueOnce({
+      vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockResolvedValue({
         sessionId: "kanban-task-workflow-1-resume-2",
         command: "get_state",
-        data: {},
+        data: {
+          model: { provider: "fixture", id: "saved" },
+          thinkingLevel: "off",
+          levels: ["off"],
+        },
         success: true,
       });
       const store = createTestStore();
@@ -1191,7 +1211,9 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       await vi.waitFor(() => expect(piRpcStartSession).toHaveBeenCalledTimes(1));
 
       expect(piRpcSendInput).not.toHaveBeenCalled();
-      expect(piRpcLoadSessionActivity).not.toHaveBeenCalled();
+      expect(piRpcLoadSessionActivity).toHaveBeenCalledExactlyOnceWith(
+        "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
+      );
       markSwitchReady();
       await dispatched;
 

@@ -71,6 +71,7 @@ function kanbanPiSessionContext(task: Pick<TaskSummary, "path" | "id" | "slug">,
 }
 
 import type { AppDispatch } from "../../../store/store";
+import { restorePiResumePreferences } from "../../session-interaction/adapters/resumePreferences";
 import type { KanbanRunCapabilities, KanbanStartRequest } from "../application/runCapabilities";
 import { createKanbanRunWorkflows } from "../application/runWorkflows";
 function createRunCapabilities(
@@ -101,6 +102,7 @@ function createRunCapabilities(
       start: piRpcStartSession,
     },
     preferences: {
+      restoreResume: restorePiResumePreferences,
       defaultModel: () => getState().uiPrefs.defaultPiModel,
       defaultThinking: () => getState().uiPrefs.defaultPiThinkingLevel,
       modelLabel: formatPiModelLabel,

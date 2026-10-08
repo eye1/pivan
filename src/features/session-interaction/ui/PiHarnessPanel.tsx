@@ -20,6 +20,7 @@ import {
   piRpcSendInput,
   piRpcSendAnswer,
   piRpcSendRaw,
+  piRpcSendRawAndWaitForResponse,
   piRpcGetAvailableThinkingLevels,
 } from "../../../services/piRpc";
 import {
@@ -36,6 +37,8 @@ import {
   compactHydrationStarted,
   compactHydrationSucceeded,
   sessionError,
+  sessionRestorationStarted,
+  sessionRestorationCompleted,
   sessionStatusSnapshotUpdated,
   thinkingCapabilitiesReceived,
   thinkingCapabilitiesRequested,
@@ -57,6 +60,7 @@ import {
 } from "../../../store/slices/uiPrefsSlice";
 import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
 import { loadSelectedResumeSessionState } from "../../../store/thunks/piResumeSessionThunks";
+import { restorePiResumePreferences } from "../adapters/resumePreferences";
 import { openFile } from "../../editor/commands";
 
 // ── Extracted sub-components ──
@@ -256,7 +260,17 @@ export function PiHarnessPanel({
     sessionId && isActive ? s.piRpc.sessions[sessionId] : null,
   );
   const isRunning = sessionState?.isRunning ?? false;
-  const isConnected = sessionState?.isConnected ?? false;
+  const isRestoringSession = useAppSelector((s: RootState) =>
+    Boolean(s.piRpc.sessions[sessionId]?.isRestoringSession),
+  );
+  const isConnected = !isRestoringSession && Boolean(sessionState?.isConnected);
+  const resumeGeneration = useRef(0);
+  const invalidateResume = useCallback(() => {
+    resumeGeneration.current += 1;
+  }, []);
+  useEffect(() => invalidateResume, [invalidateResume, sessionId]);
+  const defaultPiModel = useAppSelector((s: RootState) => s.uiPrefs.defaultPiModel);
+  const defaultPiThinking = useAppSelector((s: RootState) => s.uiPrefs.defaultPiThinkingLevel);
   const status = sessionState?.status ?? "disconnected";
   const sessionStatusSnapshot = useAppSelector((s: RootState) =>
     selectPiSessionStatusSnapshotForSession(s, sessionId),
@@ -593,6 +607,7 @@ export function PiHarnessPanel({
     inputRef,
     pendingCockpitPromptRef,
     isRunning,
+    canSend: !isRestoringSession,
     isCompacting,
     setIsCompacting,
     setCompactionLabel,
@@ -607,7 +622,7 @@ export function PiHarnessPanel({
   const handleQuestionnaireAnswers = useCallback(
     (message: string) => {
       const text = message.trim();
-      if (!text || isRunning || isCompacting) return;
+      if (!text || isRestoringSession || isRunning || isCompacting) return;
       void submitSessionPrompt(
         { sessionId, text, displayText: text },
         {
@@ -620,7 +635,7 @@ export function PiHarnessPanel({
         },
       );
     },
-    [dispatch, isCompacting, isRunning, pendingCockpitPromptRef, sessionId],
+    [dispatch, isRestoringSession, isCompacting, isRunning, pendingCockpitPromptRef, sessionId],
   );
 
   // ── Answer a question ──
@@ -868,22 +883,49 @@ export function PiHarnessPanel({
           }}
           onSelect={(item) => {
             const s = item as (typeof resumeSessions)[0];
-            setActiveSessionPath(s.path);
-            dispatch(sessionPathUpdated({ sessionId, sessionPath: s.path }));
-            void loadSelectedResumeSessionState({
-              dispatch,
-              rpcSessionId: sessionId,
-              cockpitSessionId,
-              session: s,
-              workspace: workspaceSummary ?? null,
-              workspaceRoot,
-            }).catch((error: unknown) => {
-              console.warn("Failed to load Pi session activity", error);
+            if (isRestoringSession) return;
+            const generation = ++resumeGeneration.current;
+            const isCurrent = () => generation === resumeGeneration.current;
+            dispatch(sessionRestorationStarted(sessionId));
+            void (async () => {
+              const history = await piRpcLoadSessionActivity(s.path);
+              if (!isCurrent()) return;
+              await piRpcSendRawAndWaitForResponse(
+                sessionId,
+                JSON.stringify({
+                  type: "switch_session",
+                  sessionPath: s.path,
+                  id: crypto.randomUUID(),
+                }),
+                ["resume_session", "switch_session"],
+              );
+              if (!isCurrent()) return;
+              await restorePiResumePreferences({
+                sessionId,
+                savedSettings: history.savedSettings,
+                defaultModel: defaultPiModel,
+                defaultThinking: defaultPiThinking,
+                isCurrent,
+              });
+              if (!isCurrent()) return;
+              setActiveSessionPath(s.path);
+              dispatch(sessionPathUpdated({ sessionId, sessionPath: s.path }));
+              await loadSelectedResumeSessionState({
+                dispatch,
+                rpcSessionId: sessionId,
+                cockpitSessionId,
+                session: s,
+                workspace: workspaceSummary ?? null,
+                workspaceRoot,
+                isCurrent,
+              });
+              if (isCurrent()) dispatch(sessionRestorationCompleted(sessionId));
+            })().catch((error: unknown) => {
+              if (isCurrent())
+                dispatch(
+                  sessionError({ sessionId, message: formatError(error, "resume session") }),
+                );
             });
-            void piRpcSendRaw(
-              sessionId,
-              JSON.stringify({ type: "resume_session", sessionPath: s.path }),
-            );
             setUserClosedResumePicker(true);
             setResumeSessions([]);
           }}
