@@ -10,11 +10,13 @@ function TraceEntryCard({
   tab,
   entry,
   isLatest,
+  entryLabel,
   onOpenMarkdownLink,
 }: {
   tab: OpenTab;
   entry: ParsedTraceEntry;
   isLatest: boolean;
+  entryLabel: string;
   onOpenMarkdownLink: (href: string | undefined) => void;
 }) {
   const parsedHeading = parseTraceEntryHeading(entry.heading);
@@ -22,7 +24,7 @@ function TraceEntryCard({
     <article className="trace-entry-card">
       <div className="trace-entry-header">
         <div>
-          <div className="trace-entry-eyebrow">{isLatest ? "Latest entry" : "Trace entry"}</div>
+          <div className="trace-entry-eyebrow">{isLatest ? "Latest entry" : entryLabel}</div>
           {parsedHeading.timestamp ? (
             <div className="trace-entry-timestamp">{parsedHeading.timestamp}</div>
           ) : null}
@@ -45,18 +47,29 @@ export function TracePreviewPane({
   document,
   onOpenMarkdownLink,
   scrollRef,
+  className,
+  overviewLabel = "Trace",
+  entryLabel = "Trace entry",
 }: {
   tab: OpenTab;
   document: ParsedTraceDocument;
   onOpenMarkdownLink: (href: string | undefined) => void;
   scrollRef?: RefObject<HTMLDivElement | null>;
+  className?: string;
+  overviewLabel?: string;
+  entryLabel?: string;
 }) {
   const entries = useMemo(() => buildNewestFirstTraceEntries(document.entries), [document.entries]);
   return (
-    <div className="markdown-preview trace-structured-preview" ref={scrollRef}>
+    <div
+      className={["markdown-preview", "trace-structured-preview", className]
+        .filter(Boolean)
+        .join(" ")}
+      ref={scrollRef}
+    >
       <section className="trace-overview-bar">
         <span className="checklist-overview-chip">
-          <span className="checklist-overview-label">Trace</span>
+          <span className="checklist-overview-label">{overviewLabel}</span>
           <span className="checklist-overview-value">Newest first</span>
         </span>
         <span className="checklist-overview-chip">
@@ -81,6 +94,7 @@ export function TracePreviewPane({
             tab={tab}
             entry={entry}
             isLatest={index === 0}
+            entryLabel={entryLabel}
             onOpenMarkdownLink={onOpenMarkdownLink}
           />
         ))}
