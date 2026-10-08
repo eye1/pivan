@@ -1681,6 +1681,63 @@ describe("EditorArea component", () => {
     );
   });
 
+  it.each(["01a11a5b-26f9-75a4-b119-486b42ea7233", "workflow-20261007-133225-T1239-a2c7728d"])(
+    "accepts pasted identifier %s without selecting or launching a match",
+    async (identifier) => {
+      const matches = [1, 2].map((attempt) => ({
+        id: `archive-${attempt}`,
+        path: `/other-workspace/archive-${attempt}.jsonl`,
+        label: `Saved attempt ${attempt}`,
+        timestamp: "",
+      }));
+      const fallback = mockTauriInvoke.getMockImplementation();
+      mockTauriInvoke.mockImplementation((command, args) =>
+        command === "pi_rpc_list_sessions_snapshot"
+          ? Promise.resolve({ sessions: args?.query ? matches : [] })
+          : fallback(command, args),
+      );
+      renderEditorArea(createTestStore(makeTabStoreState([])));
+      fireEvent.click(screen.getByTitle("New AI Session (⌘⇧N)"));
+      const dialog = await screen.findByRole("dialog", { name: "New AI Session" });
+      fireEvent.click(within(dialog).getByLabelText(/Resume existing session/));
+      await within(dialog).findByText("No recent AI sessions are available to resume.");
+      const search = within(dialog).getByLabelText("Search all local sessions");
+      expect(search).toHaveAttribute("placeholder", "Label, path, session ID or run ID…");
+      const pasted = `  ${identifier.toUpperCase()}  `;
+      fireEvent.paste(search, { clipboardData: { getData: () => pasted } });
+      // jsdom has no browser default paste insertion; supply the resulting input event.
+      fireEvent.change(search, { target: { value: pasted } });
+      const first = await within(dialog).findByRole("radio", { name: /Saved attempt 1/ });
+      const second = within(dialog).getByRole("radio", { name: /Saved attempt 2/ });
+      expect(mockTauriInvoke).toHaveBeenCalledWith("pi_rpc_list_sessions_snapshot", {
+        query: identifier.toUpperCase(),
+      });
+      const start = within(dialog).getByRole("button", { name: "Start resume existing session" });
+      expect(first).not.toBeChecked();
+      expect(second).not.toBeChecked();
+      expect(start).toBeDisabled();
+      expect(mockOpenPiSession).not.toHaveBeenCalled();
+      fireEvent.click(first);
+      expect(start).toBeEnabled();
+      fireEvent.change(search, { target: { value: "" } });
+      expect(start).toBeDisabled();
+      await within(dialog).findByText("No recent AI sessions are available to resume.");
+      fireEvent.change(search, { target: { value: identifier } });
+      fireEvent.click(await within(dialog).findByRole("radio", { name: /Saved attempt 2/ }));
+      fireEvent.click(start);
+      await waitFor(() =>
+        expect(mockOpenPiSession).toHaveBeenCalledWith({
+          showCockpit: true,
+          overrides: undefined,
+          resumeSession: matches[1],
+        }),
+      );
+      expect(mockTauriInvoke).toHaveBeenCalledWith("pi_rpc_resolve_session_path", {
+        sessionPath: matches[1].path,
+      });
+    },
+  );
+
   it("discards stale searches after query changes, clearing, mode exit and dialog close", async () => {
     const pending = new Map();
     const fallback = mockTauriInvoke.getMockImplementation();

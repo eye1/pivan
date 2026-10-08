@@ -356,7 +356,7 @@ export function NewPiSessionResumeFields({
             className="modal-input"
             value={resumeFilter}
             onChange={(event) => onResumeFilterChange(event.target.value)}
-            placeholder="Search by label or path…"
+            placeholder="Label, path, session ID or run ID…"
             disabled={starting}
           />
         </label>
