@@ -5,6 +5,7 @@ certificate. Public CLI fixtures are disposable; no installed runtime or live
 task is mutated. Existing ownership/refusal tests remain in their original suites.
 """
 from copy import deepcopy
+import shutil
 import json
 import os
 import subprocess
@@ -135,6 +136,68 @@ def test_repeated_completion_does_not_duplicate_lifecycle_effects(completion_tas
     second = public_finalize(workspace, task, "--close-authorized")
     assert second.returncode == 0, second.stdout + second.stderr
     assert snapshot(task) == before
+
+
+@pytest.mark.parametrize("copied_package", [False, True])
+@pytest.mark.parametrize("worker", [None, "running", "failed"])
+def test_close_then_descriptive_bookkeeping_public_cli(completion_task, tmp_path, copied_package, worker):
+    workspace, task = completion_task
+    package = HARNESS_ROOT
+    if copied_package:
+        package = tmp_path / "copied package"
+        shutil.copytree(HARNESS_ROOT, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+    path = task / "kanban.json"
+    metadata = json.loads(path.read_text())
+    if worker is None:
+        metadata["scheduler"] = None
+    else:
+        metadata["scheduler"].update(runState=worker, pauseRequested=True, stopRequested=True,
+                                     sessionCostUsd=0.4, lastOutcome="Original worker result")
+    metadata["handoffNextAction"] = "Run the finalizer."
+    metadata["ownerSession"] = "original-owner"
+    metadata["repositories"] = [{"name": "fixture", "baseBranch": "main", "featureBranch": "feature",
+        "deployTarget": None, "pullRequests": [{"number": 12, "url": "https://github.com/fixture/repo/pull/12",
+            "state": "open", "ci": "failure", "taskLink": str(task)}]}]
+    metadata["successor"] = "epics/E9999-fixture/T0998-successor"
+    path.write_text(json.dumps(metadata))
+    env = {k: v for k, v in os.environ.items() if k not in {
+        "PIVAN_TASK_START_CHANNEL", "PIVAN_TASK_SUCCESSOR_CHANNEL", "PIVAN_TASK_CREATED_CHANNEL", "PIVAN_TASK_PATH"}}
+    def invoke(command, *args):
+        return subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(workspace),
+                               command, str(task), *args], cwd=workspace, env=env,
+                              capture_output=True, text=True, timeout=30)
+    closed = invoke("task-finalize", "--close-authorized", "--judgment", "Fixture lifecycle accepted.")
+    assert closed.returncode == 0, closed.stdout + closed.stderr
+    assert not (task / ".lock").exists()
+    before = json.loads(path.read_text())
+    assert "Task completion accepted by tester" in before["handoffEvidence"]
+    assert before["handoffNextAction"] == "Run the finalizer."
+    def protected_snapshot():
+        return {str(p.relative_to(workspace)): (p.read_bytes(), p.stat().st_ino, p.stat().st_mtime_ns)
+                for p in workspace.rglob("*") if p.is_file() and
+                (p.parent == task or p.name in {"INDEX.md", "README.md", "epic.md"}) and p != path}
+    protected = protected_snapshot()
+    for flags in ([], ["--lane", "Done", "--substate", "Complete"]):
+        result = invoke("kanban-transition", "--bookkeeping", "--next-action", "Native settlement only.",
+                        "--evidence", "Descriptive update; original failures and open PR retained.", *flags)
+        assert result.returncode == 0, result.stdout + result.stderr
+        saved = json.loads(path.read_text())
+        allowed = {"lastUpdated", "handoffNextAction", "handoffEvidence", "transitions"}
+        assert {k: v for k, v in saved.items() if k not in allowed} == {k: v for k, v in before.items() if k not in allowed}
+        assert saved["transitions"][:-1] == before["transitions"]
+        assert saved["handoffEvidence"].startswith(before["handoffEvidence"])
+        assert saved["transitions"][-1]["reason"].startswith("bookkeeping — ")
+        assert saved["transitions"][-1]["fromLane"] == saved["transitions"][-1]["toLane"] == "Done"
+        assert protected_snapshot() == protected
+        assert not (task / ".lock").exists()
+        before = saved
+    for flags in (["--lane", "Coding"], ["--substate", "Done evidence pending"], ["--phase", "done"],
+                  ["--run-state", "succeeded"], ["--last-outcome", "success"], ["--repo", "fixture"]):
+        original = (path.read_bytes(), path.stat().st_ino, path.stat().st_mtime_ns)
+        refused = invoke("kanban-transition", "--bookkeeping", "--next-action", "No movement.", "--evidence", "Refuse.", *flags)
+        assert refused.returncode != 0
+        assert (path.read_bytes(), path.stat().st_ino, path.stat().st_mtime_ns) == original
+        assert protected_snapshot() == protected
 
 
 def test_failed_tail_reports_persisted_completion_not_failed_lifecycle(completion_task):

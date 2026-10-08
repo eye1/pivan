@@ -251,7 +251,13 @@ pivan-harness kanban-transition <task-path> --bookkeeping --next-action "Packet 
 
 This requires an existing valid schema-v1 record. Optional `--lane` and `--substate`
 must exactly reaffirm its current values; neither lane movement nor terminalization
-is permitted. Only `lastUpdated`, `handoffNextAction`, `handoffEvidence` and an
+is permitted. An already-Done/Complete canonical root task with an agreeing Done
+checklist also accepts this descriptive update, including after finalization removes
+its execution lock. Done bookkeeping appends evidence without replacing completion
+attribution or prior history; its history reason is prefixed `bookkeeping —`, not a
+new close event. It performs no finalizer, evidence certification or Done/index sync.
+Cancelled, pre-close Done-evidence-pending and disagreeing lifecycle states refuse;
+this command never repairs lifecycle state. Only `lastUpdated`, `handoffNextAction`, `handoffEvidence` and an
 appended typed same-lane transition may change (`--timestamp` and
 `--transition-note` customize descriptive history). Scheduler and owner remain
 unchanged, including null scheduler and inert legacy deadline. Bookkeeping cannot
@@ -265,6 +271,10 @@ profile, without local-check-only relaxation, before resource-generation
 invalidation or writes. Supported optional metadata and independent gates/Stop/Pause
 controls are preserved; missing records, newer schemas, malformed input and invalid
 candidates refuse without changing task/index bytes or admission-generation evidence.
+Canonical root bookkeeping uses the maintained task-directory writer lease,
+pre-write snapshot checks and atomic metadata replacement; competing/stale writes
+refuse without overwriting them or creating an execution lock. Resource admission
+and selected-workspace checks remain independent of completion judgment.
 `done` means Review/PR + Done evidence pending, not lifecycle finalization, chain
 approval or session launch.
 

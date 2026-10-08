@@ -79,6 +79,42 @@ class TestKanbanSessionTransition(unittest.TestCase):
             self.assertEqual(saved["transitions"][-1]["fromLane"], "Intake")
             self.assertEqual(saved["transitions"][-1]["toLane"], "Intake")
 
+    def test_done_bookkeeping_preserves_attribution_and_independent_state(self):
+        for worker in (None, "running", "failed"):
+            with self.subTest(worker=worker), tempfile.TemporaryDirectory() as root:
+                task = self.make_workspace(Path(root))
+                record = canonical_kanban()
+                record.update(currentLane="Done", substate="Complete", ownerSession="retained-owner")
+                if worker is None:
+                    record["scheduler"] = None
+                else:
+                    record["scheduler"].update(runState=worker, pauseRequested=True, stopRequested=True,
+                                               sessionCostUsd=0.4, lastOutcome="Original observation")
+                record["handoffEvidence"] = "Original multiline\nTask completion accepted by tester."
+                record["transitions"] = [{"at": "2026-06-24T10:00:00Z", "fromLane": "Review/PR",
+                    "toLane": "Done", "reason": "finalize helper — task closed", "evidence": "tester accepted"}]
+                path = task / "kanban.json"
+                path.write_text(json.dumps(record))
+                protected = {p: p.read_bytes() for p in (task / "checklist.md", task.parent / "INDEX.md")}
+                for flags in ([], ["--lane", "Done", "--substate", "Complete"]):
+                    before = json.loads(path.read_text())
+                    result = subprocess.run([sys.executable, str(SCRIPT), str(task), "--bookkeeping",
+                        "--next-action", "Native settlement only.", "--evidence", "Descriptive update.",
+                        "--timestamp", "2026-06-24T10:05:00Z", *flags], capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    saved = json.loads(path.read_text())
+                    self.assertEqual({k: v for k, v in saved.items() if k not in
+                        {"lastUpdated", "handoffNextAction", "handoffEvidence", "transitions"}},
+                        {k: v for k, v in before.items() if k not in
+                        {"lastUpdated", "handoffNextAction", "handoffEvidence", "transitions"}})
+                    self.assertEqual(saved["transitions"][:-1], before["transitions"])
+                    self.assertTrue(saved["handoffEvidence"].startswith(before["handoffEvidence"]))
+                    self.assertEqual(saved["transitions"][-1]["reason"], "bookkeeping — Descriptive update.")
+                    self.assertEqual(saved["transitions"][-1]["fromLane"], "Done")
+                    self.assertEqual(saved["transitions"][-1]["toLane"], "Done")
+                    self.assertFalse((task / ".lock").exists())
+                    self.assertEqual({p: p.read_bytes() for p in protected}, protected)
+
     def test_invalid_candidate_refuses_before_invalidation_callback(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location("transition_under_test", SCRIPT.parents[1] / "tools/pivan-harness/runtime/agent/kanban_transition.py")
