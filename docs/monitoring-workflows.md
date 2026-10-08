@@ -226,9 +226,10 @@ proves only check applicability, never revision inclusion.
 
 Successful attribution adds the original immutable feature ID to the retained raw
 success receipt after its original failures; neither failures nor skipped/missing
-jobs become fictional passes. Later applicable independent failures, evicted or
-same-run ambiguous attempts, unknown job mappings and incomplete input/job evidence
-keep the obligation active. The current observation explains the bounded refusal
+jobs become fictional passes. Unresolved original-revision/feature failures, missing
+or same-run ambiguous attempts, unknown job mappings and incomplete input/job evidence
+keep the obligation active. A proved complete pinned delivery does not inherit a later
+independent descendant-main regression; see the real-data reconciliation below. The current observation explains the bounded refusal
 with a `stranded CI` diagnostic. Provider queries share the existing operation-local
 cache, timeout and bounded lists; concurrent writes refuse and settled observation/
 equivalent registration are no-ops. Merge admission still uses fresh uncached reads.
@@ -241,6 +242,40 @@ and actual successful jobs, and leaves negative obligations with concrete reason
 Do not force a provider rerun, edit live metadata, start a worker or clear gates to
 obtain that result. Native snapshots and read-only consumers project the existing
 attributed receipts without a new schema or lifecycle authority.
+
+## Captured real-data proof reconciliation (T1255)
+
+The same observer evaluates both retained and ordinarily discovered provider successes
+in actual creation order. It can settle a pinned obligation at its first complete
+successful coverage, before an independent later descendant-main regression. All
+original-revision and applicable feature failures remain binding, as do incomplete
+pending runs with actual failed jobs. Earlier success never replaces a later failure
+in the same obligation. Raw adverse receipts remain intact; unchanged observations,
+restart and equivalent registration do not resurrect satisfied IDs.
+
+A historical witness missing from the bounded 20-run list permits one operation-cached
+exact run lookup. Repository, workflow, branch, revision, URL, conclusion, event and
+single-attempt identity must agree with the retained receipt. Contradictions, retries
+whose original attempt cannot be proved and unavailable witnesses refuse. This is not
+archival search or a new persisted proof protocol.
+
+The supported workflow has two conditional matrix job slots. A skipped `matrix.name`
+label is not an executable required check or a green exemption. Complete named child
+groups, the distinct raw placeholder count, reviewed workflow/classifier blob bindings
+and complete actual push-parent input trees prove applicability. Unknown/duplicate
+slot topology, partial or skipped children, ambiguous inputs and failed-slot replacement
+without actual successful children refuse. Omitted previously successful children still
+need unchanged relevant inputs. Conditional Scaffold/Harness/fragments may also prove
+current main-push N/A; a previously failed/cancelled job still needs actual replacement.
+
+[Captured incident provenance and oracle](../tools/pivan-harness/tests/fixtures/remote-ci-incidents.md)
+records the five actual contracts, baseline refusals and source replay: four retire;
+T1239 remains active with missing actual Scaffold ownership replacement. The same
+public/native replay projects active=1, failed=1, resolved=4, retains raw histories and
+unrelated controls, and converges across restart/registration. No universal mocked
+inclusion/input success supplies the oracle. No all-five-clear or installed-runtime
+claim is made. Compatible release/install and any live observation remain separately
+authorized; source delivery grants no worker, merge, lifecycle or deployment effect.
 
 ## Remote failure notifications (T1041)
 
