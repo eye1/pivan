@@ -249,8 +249,10 @@ def retired_request_id(request: dict[str, Any], history: list[dict[str, Any]],
             continue
         failures = [(i, item) for i, item in enumerate(history) if rid in (item.get("requestIds") or [])
                     and item.get("conclusion") in FAILURE_CONCLUSIONS]
+        failures = scoped_retained_failures(request, entry, failures)
         if any(i >= index or not history_success_covers_failure(item, entry, {rid},
-                   {request_target_branch(request)}, request.get("requiredChecks") or []) for i, item in failures):
+                   {request_target_branch(request)}, request.get("requiredChecks") or [],
+                   witnesses=[item for _, item in failures]) for i, item in failures):
             continue
         try:
             if entry.get("headSha") == request.get("requiredSha") and effective_checks_passed(
@@ -519,7 +521,8 @@ def success_history_supersedes_feature(metadata: dict[str, Any], feature: dict[s
                                        [failed for _, failed in failed_history])[0]:
             continue
         if failed_history and not all(index < success_index and history_success_covers_failure(
-            failed, entry, {feature["requestId"]}, {base_branch}, feature.get("requiredChecks") or []
+            failed, entry, {feature["requestId"]}, {base_branch}, feature.get("requiredChecks") or [],
+            witnesses=[failed for _, failed in failed_history]
         ) for index, failed in failed_history):
             continue
         return True
@@ -527,7 +530,8 @@ def success_history_supersedes_feature(metadata: dict[str, Any], feature: dict[s
 
 
 def history_success_covers_failure(failed: dict[str, Any], success: dict[str, Any], contracts: set[str],
-                                  branches: set[str], checks: list[str]) -> bool:
+                                  branches: set[str], checks: list[str], *,
+                                  witnesses: list[dict[str, Any]] | None = None) -> bool:
     """Consume ordered, provider-verified writer receipts; never infer provider order.
 
     Callers establish an earlier attributed failure and a later success receipt.
@@ -546,8 +550,35 @@ def history_success_covers_failure(failed: dict[str, Any], success: dict[str, An
                 and effective_checks_passed({"repository": success.get("repository"), "requiredChecks": checks,
                                              "kind": "base" if failed.get("branch") == success.get("branch") else "feature",
                                              "requiredSha": failed.get("headSha")}, success,
-                                            success.get("checks") or [], [failed])[0]
+                                            success.get("checks") or [], witnesses if witnesses is not None else [failed])[0]
                 and not required_check_failed(success.get("checks") or []))
+
+
+def scoped_retained_failures(request: dict[str, Any], success: dict[str, Any],
+                             failures: list[tuple[int, dict[str, Any]]]) -> list[tuple[int, dict[str, Any]]]:
+    """Reuse pinned-delivery chronology when consuming writer coverage on restart.
+
+    A later independent main regression stays raw but cannot resurrect a proved
+    delivery. Exact provider identity/order is required; append time is not proof.
+    """
+    coverage = success.get("coverage") or {}
+    if request.get("kind") != "base" or coverage.get("requiredSha") != request.get("requiredSha"):
+        return failures
+    try:
+        runs = candidate_runs(request)
+        provider = retained_provider_run(request, success, runs)
+        if provider is None or not run_terminal_success(provider):
+            return failures
+        scoped = []
+        for index, failed in failures:
+            witness = retained_provider_run(request, failed, runs)
+            if (failed.get("headSha") != request["requiredSha"] and witness is not None
+                and run_terminal_failure(witness) and provider_creation_precedes(provider, witness)):
+                continue
+            scoped.append((index, failed))
+        return scoped
+    except (RuntimeError, KeyError, TypeError, ValueError):
+        return failures
 
 
 def retained_contract_passed(metadata: dict[str, Any], request: dict[str, Any]) -> bool:
@@ -577,10 +608,12 @@ def retained_contract_passed(metadata: dict[str, Any], request: dict[str, Any]) 
             if (request.get("kind") != "base" or entry.get("branch") != request_target_branch(request)
                     or coverage.get("requiredSha") != request.get("requiredSha")):
                 continue
-        if not effective_checks_passed(request, entry, entry.get("checks") or [], [item for _, item in failures])[0]:
+        scoped = scoped_retained_failures(request, entry, failures)
+        if not effective_checks_passed(request, entry, entry.get("checks") or [], [item for _, item in scoped])[0]:
             continue
         if all(i < index and history_success_covers_failure(item, entry, {rid},
-               {entry.get("branch")}, request.get("requiredChecks") or []) for i, item in failures):
+               {entry.get("branch")}, request.get("requiredChecks") or [],
+               witnesses=[item for _, item in scoped]) for i, item in scoped):
             return True
     return False
 
@@ -888,15 +921,20 @@ def effective_checks_passed(request: dict[str, Any], success: dict[str, Any], ch
         return False, "incremental CI proof unavailable: incomplete provider job data"
     required = set(request.get("requiredChecks") or []) or {job.get("name") for job in checks}
     failed_names = {job.get("name") for failure in failures for job in failure.get("checks") or []
-                    if job.get("conclusion") in FAILURE_CONCLUSIONS}
-    required |= failed_names
+                    if job.get("conclusion") in FAILURE_CONCLUSIONS - {"cancelled"}}
+    cancelled_names = {job.get("name") for failure in failures for job in failure.get("checks") or []
+                       if job.get("conclusion") == "cancelled"}
+    # Identity-proven pre-enumeration cancellations still owe the whole contract.
+    if any(failure.get("conclusion") == "cancelled" and not failure.get("checks") for failure in failures):
+        cancelled_names |= required
+    required |= failed_names | cancelled_names
     if "matrix.name" in required:
         try:
             import incremental_ci_coverage
             matrix_checks = incremental_ci_coverage.matrix_obligation_checks(
-                gh_json, request, success, checks, "matrix.name" in failed_names)
+                gh_json, request, success, checks, "matrix.name" in failed_names | cancelled_names)
             required = (required - {"matrix.name"}) | matrix_checks
-            if "matrix.name" in failed_names:
+            if "matrix.name" in failed_names | cancelled_names:
                 failed_names = (failed_names - {"matrix.name"}) | matrix_checks
         except (RuntimeError, KeyError, TypeError, ValueError) as exc:
             return False, str(exc)
@@ -909,6 +947,21 @@ def effective_checks_passed(request: dict[str, Any], success: dict[str, Any], ch
             continue
         if name in failed_names:
             return False, f"incremental CI unresolved: missing actual failing-job replacement for {name}"
+        if name in cancelled_names:
+            originals = [failure for failure in failures
+                         if any(job.get("name") == name and job.get("conclusion") == "cancelled"
+                                for job in failure.get("checks") or [])
+                         or (failure.get("conclusion") == "cancelled" and not failure.get("checks"))]
+            try:
+                import incremental_ci_coverage
+                if (actual.get("conclusion") == "skipped"
+                    and incremental_ci_coverage.classified_skip_applies(gh_json, request["repository"], success, checks, name)
+                    and all(incremental_ci_coverage.cancelled_check_not_applicable(
+                        gh_json, request["repository"], original, failures, name) for original in originals)):
+                    continue
+            except (RuntimeError, KeyError, TypeError, ValueError) as exc:
+                return False, str(exc)
+            return False, f"incremental CI unresolved: missing original/replacement cancellation applicability for {name}"
         if actual and (actual.get("status") != "completed" or actual.get("conclusion") != "skipped"):
             return False, f"incremental CI unresolved: nonpassing required job {name}"
         prior = [failure for failure in failures if any(job.get("name") == name and job.get("status") == "completed"
@@ -921,7 +974,7 @@ def effective_checks_passed(request: dict[str, Any], success: dict[str, Any], ch
                                                   success.get("headSha") or run_head_sha(success), name) for witness in witnesses)
             if not unchanged and actual.get("conclusion") == "skipped":
                 import incremental_ci_coverage
-                unchanged = incremental_ci_coverage.conditional_skip_applies(gh_json, request["repository"], success, name)
+                unchanged = incremental_ci_coverage.classified_skip_applies(gh_json, request["repository"], success, checks, name)
             if not unchanged:
                 return False, f"incremental CI unresolved: missing unchanged-input/applicability proof for {name}"
         except (RuntimeError, KeyError, TypeError, ValueError) as exc:
@@ -954,7 +1007,7 @@ def feature_run_covers_required(request: dict[str, Any], run: dict[str, Any], he
     required_sha = request["requiredSha"]
     if head_sha == required_sha:
         return True
-    if not head_sha or not (run_terminal_success(run) or run_pending(run)):
+    if not head_sha or not (run_terminal_success(run) or run_pending(run) or run_terminal_failure(run)):
         return False
     target_branch = request_target_branch(request)
     branch = run_branch(run)
@@ -1144,6 +1197,16 @@ def pending_replaces_cancelled(
         return False
 
 
+def proven_empty_cancellation(request: dict[str, Any], run: dict[str, Any], checks: list[dict[str, Any]]) -> bool:
+    if checks or run.get("conclusion") != "cancelled" or not replacement_run_matches_request(request, run):
+        return False
+    try:
+        import incremental_ci_coverage
+        return incremental_ci_coverage.cancelled_before_jobs(gh_json, request["repository"], run)
+    except (RuntimeError, KeyError, TypeError, ValueError):
+        return False
+
+
 def successful_replaces_failure(request: dict[str, Any], failed: dict[str, Any], success: dict[str, Any]) -> bool:
     """Provider-created order plus already-checked inclusion; v1 cannot prove same-run attempts."""
     return bool(all(replacement_run_matches_request(request, run) for run in (failed, success))
@@ -1307,7 +1370,7 @@ def retrospective_feature_success(metadata: dict[str, Any], feature: dict[str, A
                     jobs = jobs if jobs is not None else relevant_checks(feature["repository"], failed, feature.get("requiredChecks") or [])
                     if run_pending(failed) and not required_check_failed(jobs):
                         continue
-                    if not jobs or not provider_success_is_newer(failed, success):
+                    if (not jobs and not proven_empty_cancellation(query if run_branch(failed) == branch else feature, failed, jobs)) or not provider_success_is_newer(failed, success):
                         break
                     evidence.append({**failed, "headSha": run_head_sha(failed), "checks": jobs})
                 else:
@@ -1387,7 +1450,8 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
         scoped_failures = [(failed, jobs) for failed, jobs in failed_runs
                            if not (request.get("kind") == "base" and run_terminal_failure(failed) and run_head_sha(failed) != request["requiredSha"]
                                    and provider_creation_precedes(success, failed))]
-        if any(not jobs or not successful_replaces_failure(request, failed, success) for failed, jobs in scoped_failures):
+        if any((not jobs and not proven_empty_cancellation(request, failed, jobs))
+               or not successful_replaces_failure(request, failed, success) for failed, jobs in scoped_failures):
             continue
         covered, reason = effective_checks_passed(request, success, checks,
                            [{**failed, "headSha": run_head_sha(failed), "checks": jobs} for failed, jobs in scoped_failures])

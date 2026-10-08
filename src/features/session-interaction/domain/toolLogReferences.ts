@@ -142,6 +142,23 @@ function resolve(raw: string, values: Record<string, string>, cwd?: string): str
   if (!path) return undefined;
   return normalize(path.startsWith("/") ? path : cwd ? `${cwd}/${path}` : "");
 }
+function scratchAfterCommand(
+  command: string,
+  firstOperand: Word | undefined,
+  values: Record<string, string>,
+): Record<string, string> {
+  // Bounded ordinary-tooling support, not an assumption about arbitrary shell
+  // programs. Compound programs/functions are excluded by the input recognizer.
+  // printf may assign via -v, including a quoted or expanded option; require a
+  // proven non-assignment first argument before preserving scratch.
+  const firstArgument = isOperand(firstOperand) ? expand(firstOperand.raw, values) : undefined;
+  const preservesScratch =
+    ["npx", "python3", "tail"].includes(command) ||
+    (command === "printf" && firstArgument !== undefined && !firstArgument.startsWith("-v"));
+  return preservesScratch && values.PIVAN_TASK_SCRATCH
+    ? { PIVAN_TASK_SCRATCH: values.PIVAN_TASK_SCRATCH }
+    : {};
+}
 export function toolLogReferences(
   text: string,
   mode: "input" | "output",
@@ -236,6 +253,7 @@ export function toolLogReferences(
   let commandStart = true,
     mayMutateContext = false,
     tee = false;
+  let preservedScratch: Record<string, string> = {};
   let pendingAssignments: Record<string, string | undefined> = {};
   for (let i = 0; i < tokens.length; i++) {
     const word = tokens[i];
@@ -258,12 +276,16 @@ export function toolLogReferences(
         }
       }
       if (mayMutateContext && [";", "&&"].includes(word.raw)) {
-        values = {};
+        // Retain only the current proven scratch binding, never restore origin
+        // after an unknown command or assignment invalidated it. Other facts
+        // retain their existing conservative cwd/value/alias lifetime.
+        values = preservedScratch;
         cwd = undefined;
         aliasesProven = false;
       }
       pendingAssignments = {};
       mayMutateContext = false;
+      preservedScratch = {};
       commandStart = true;
       tee = false;
       continue;
@@ -278,6 +300,7 @@ export function toolLogReferences(
       }
       commandStart = false;
       mayMutateContext = word.raw !== "cd";
+      preservedScratch = scratchAfterCommand(word.raw, tokens[i + 1], values);
       if (word.raw === "cd") {
         const next = tokens[++i];
         const separator = tokens[i + 1];

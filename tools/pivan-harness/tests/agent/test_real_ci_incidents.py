@@ -21,11 +21,7 @@ def test_captured_incident_settles_without_resurrection(tmp_path, task_id):
     responses = incidents.load()["responses"]
     with patch.object(mod, "gh_json", side_effect=lambda args: incidents.query(args, responses)):
         result = mod.observe_kanban(task / "kanban.json")
-        expected = (1, 1, 0) if task_id == "T1239" else (0, 0, 1)
-        assert (result["active"], result["failed"], result["resolved"]) == expected
-        if task_id == "T1239":
-            current = json.loads((task / "kanban.json").read_text())["remoteCi"]["activeRequests"][0]
-            assert "missing actual failing-job replacement for Scaffold ownership" in current["lastObservation"]["error"]
+        assert (result["active"], result["failed"], result["resolved"]) == (0, 0, 1)
         after = json.loads((task / "kanban.json").read_text())
         assert {k: v for k, v in after.items() if k != "remoteCi"} == {k: v for k, v in before.items() if k != "remoteCi"}
         for old in before["remoteCi"]["runHistory"]:
@@ -53,10 +49,10 @@ def test_public_captured_replay_restart(tmp_path):
         assert result.returncode == 0, result.stdout + result.stderr
         return json.loads(result.stdout)
     first = observe()
-    assert (first["active"], first["failed"], first["resolved"]) == (1, 1, 4)
+    assert (first["active"], first["failed"], first["resolved"]) == (0, 0, 5)
     settled = {key:(task / "kanban.json").read_bytes() for key,task in tasks.items()}
     second = observe()
-    assert (second["active"], second["resolved"], second["changed"]) == (1, 0, 0)
+    assert (second["active"], second["resolved"], second["changed"]) == (0, 0, 0)
     assert {key:(task / "kanban.json").read_bytes() for key,task in tasks.items()} == settled
 
 
