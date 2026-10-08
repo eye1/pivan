@@ -618,8 +618,34 @@ describe("EditorArea component", () => {
     );
     expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
       "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Open Editor" }).className).toContain(" active");
+    for (const name of ["Open live cockpit", "Open Kanban board"])
+      expect(screen.getByRole("button", { name })).toHaveAttribute("aria-pressed", "false");
+    const logId = store.getState().tabs.activeTabId!;
+    fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" }));
+    expect(store.getState().tabs.activeTabId).toBe(logId);
+    expect(screen.getByRole("button", { name: "Open Kanban board" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
+      "aria-pressed",
       "false",
     );
+    act(() => store.dispatch(userTabActivated(logId)));
+    fireEvent.click(screen.getByRole("button", { name: "Open live cockpit" }));
+    expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    act(() => store.dispatch(gitDiffTabOpened({ path: "/ws/change.ts" })));
+    expect(screen.getByRole("button", { name: "Open Editor" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    act(() => store.dispatch(userTabActivated(logId)));
     fireEvent.click(screen.getByRole("button", { name: "Open Editor" }));
     expect(screen.getByRole("img", { name: "sample.png" })).toBeDefined();
     act(() => store.dispatch(userTabClosed(image.id)));

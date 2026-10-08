@@ -52,9 +52,9 @@ exercise the real ESLint configuration.
 ## Editor return navigation (T1236)
 
 EditorArea exposes Editor after Cockpit/Kanban, with command-only ⌘7. Its selected
-state projects an eligible document or explicit empty Editor, not the last clicked
-control. Diff/log presentations retain their explicit routes and select no main
-control. Startup remains Kanban.
+state projects a document, read-only log preview or explicit empty Editor, not the
+last clicked control. A visible Kanban overlay takes precedence; diff presentations
+retain their explicit routes and select no main control. Startup remains Kanban.
 
 `tabsSlice.documentViewHistory` is a transient, open-tab-bounded MRU of explicit
 project-file/task-artifact views (including readonly documents/images and Sources
@@ -113,6 +113,14 @@ refresh, Sources watcher, or system-open fallback. Revisit from either tree or t
 links reuses the preview and its setting/view; existing dirty document tabs remain
 intact rather than being migrated or replaced.
 
+Explicit readable log opens/revisits also record their admitted canonical path in
+⌘E Recent files, using the existing path-deduplicated, 20-entry MRU. Click and keyboard
+selection reopen through the same read-only log route; closed previews start Off,
+while retained previews keep their snapshot and Auto-refresh choice. Rejected,
+unavailable, canceled and stale opens do not enroll/reorder recents; passive snapshot
+refresh never records visits. Existing recent entries remain when a path later fails.
+Logs highlight Editor but remain excluded from document-only Editor/⌘7 recall.
+
 Bash inputs recognize complete simple ordinary operands ending in `.log`, including
 quoted paths, proven originating-call PIVAN values, straight-line aliases and cwd.
 Command names, attached options, assignments, embedded programs, directories and
@@ -121,13 +129,16 @@ and printed output keep their existing non-`.log` simple-file recognition. Unkno
 or invalidated origin facts remain inert; recognition never consults current shell
 state or probes files, and incomplete streaming operands wait for a terminator.
 
-Repeated task-scratch operands retain their proven binding across newline, `;` and
-`&&` boundaries after `npx`, `python3`, `tail`, and `printf` with a proven first
-argument that is not `-v` assignment mode (T1267). Unrelated status assignments
-such as `result=$?` do not erase that binding. This bounded support preserves only
-the current scratch value, not cwd, other variables or alias mappings; unknown
-commands and unsupported mutation still invalidate context, and later ordinary
-commands never restore the originating value after invalidation.
+Simple `.log` operands retain recorded PIVAN values and proven straight-line
+bindings across newline, `;`, `&&` and pipeline boundaries independently of CLI
+names (T1271). Unrelated status assignments such as `result=$?` do not erase log
+bindings. Explicit reassignment uses the proven new value, or removes the affected
+binding when unsupported; later ordinary commands never restore stale origin.
+`printf` assignment mode (including quoted/expanded `-v`) and unproven options
+invalidate log bindings; compound/unsafe expressions remain excluded. Cwd and
+physical-alias proof remain conservative, and non-log destinations/output retain
+their existing recognition/context policy. This is origin-based file navigation,
+not certification of hidden shell-function effects or executed shell state.
 
 `workspace_ops/log_tail.rs` authorizes each read against the current selected
 workspace, concrete catalog Git checkouts, registered app-owned worktrees and
