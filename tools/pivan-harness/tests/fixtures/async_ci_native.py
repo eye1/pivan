@@ -16,7 +16,12 @@ def setup(root, *, matrix=False):
     if (root / "pr.json").exists():
         return
     matrix = matrix or (root / "provider-matrix").exists()
-    task, metadata, pr = fixture(root, failed_scheduler=True)
+    stranded_marker = root / "provider-stranded"
+    if stranded_marker.exists():
+        from fixtures.stranded_ci_workspace import stranded
+        task, metadata, pr, _ = stranded(root, stranded_marker.read_text().strip())
+    else:
+        task, metadata, pr = fixture(root, failed_scheduler=True)
     if matrix:
         from incremental_ci_jobs import CHECKS, RUST, CONDITIONAL, job
         from test_rh_kanban_remote_ci import mod
@@ -50,6 +55,8 @@ def setup(root, *, matrix=False):
     provider.write_text('''#!/usr/bin/env python3
 import json, pathlib, sys
 args = sys.argv[1:]
+with pathlib.Path('queries.jsonl').open('a') as log:
+    log.write(json.dumps(args) + '\\n')
 green = pathlib.Path('provider-green').exists()
 if args == ['--version']:
     print('gh version 2.98.0')
@@ -76,10 +83,17 @@ elif args[:1] == ['api'] and '/git/trees/' in args[1]:
     revision = args[1].split('/git/trees/')[1].split('?')[0]
     print(json.dumps(json.loads(pathlib.Path('trees.json').read_text())[revision]))
 elif args[:2] == ['pr', 'view']:
-    print(pathlib.Path('pr.json').read_text())
+    if pathlib.Path('prs.json').exists():
+        print(json.dumps(json.loads(pathlib.Path('prs.json').read_text())[args[2]]))
+    else:
+        print(pathlib.Path('pr.json').read_text())
 elif args[:1] == ['api'] and '/compare/' in args[1]:
     before, after = args[1].split('/compare/')[1].split('...')
-    print(json.dumps(dict(status='behind' if before == 'correction123' and after != before else 'ahead')))
+    if pathlib.Path('comparisons.json').exists():
+        status = json.loads(pathlib.Path('comparisons.json').read_text()).get(before + '...' + after, 'diverged')
+    else:
+        status = 'behind' if before == 'correction123' and after != before else 'ahead'
+    print(json.dumps(dict(status=status)))
 else:
     print('Unexpected GitHub operation', file=sys.stderr)
     sys.exit(2)
@@ -97,6 +111,9 @@ def environment(root):
 
 def main():
     mode, *args = sys.argv[1:]
+    if mode == "setup":
+        setup(Path(args[0]).resolve(strict=True))
+        return 0
     if mode == "--cli":
         # Substitute the external tool-selection root only. Production CLI, app
         # protocol, adapter creation and version checks remain real; never select
@@ -114,17 +131,25 @@ def main():
         setup(root)
         process = subprocess.run([sys.executable, str(Path(__file__)), "--cli", "app"],
             input=request, cwd=root, env=environment(root), capture_output=True, text=True, timeout=30)
-    elif mode in {"finalize", "verify", "verify-no-provider", "register-base"}:
+    elif mode in {"finalize", "verify", "verify-no-provider", "register-base", "register-feature"}:
         root = Path(args[0]).resolve(strict=True)
         task = root / "epics/E9999-fixture/T0999-fixture"
         if mode == "register-base":
             command = [sys.executable, str(Path(__file__)), "--cli", "kanban-remote-ci", "register-pr-json",
                        "--task", str(task), "--kind", "base", "--pr-json", str(root / "pr.json")]
+        elif mode == "register-feature":
+            feature = json.loads((root / "enrolled-feature.json").read_text())
+            command = [sys.executable, str(Path(__file__)), "--cli", "kanban-remote-ci", "register", "--task", str(task),
+                       "--repository", "example-org/repohub-gui", "--kind", "feature", "--workflow-name", "CI",
+                       "--target-branch", "feature", "--target-ref", "refs/heads/feature", "--required-sha", feature["requiredSha"],
+                       "--pr-number", "12", "--pr-url", feature["pullRequest"]["url"], "--registered-at", feature["registeredAt"]]
+            for name in feature["requiredChecks"]:
+                command.extend(["--required-check", name])
         else:
             command = [sys.executable, str(Path(__file__)), "--cli", "task-finalize" if mode == "finalize" else "kanban-terminal-state", str(task)]
-        if mode not in {"verify-no-provider", "register-base"}:
+        if mode not in {"verify-no-provider", "register-base", "register-feature"}:
             command.extend(["--pr-json", str(root / "pr.json")])
-        if mode != "register-base":
+        if mode not in {"register-base", "register-feature"}:
             command.append("--close-authorized" if mode == "finalize" else "--soft-exit")
         process = subprocess.run(command, cwd=root, env=environment(root), capture_output=True, text=True, timeout=30)
     else:

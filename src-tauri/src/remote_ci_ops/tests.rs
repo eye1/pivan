@@ -199,6 +199,107 @@ fn native_incremental_matrix_stays_settled_after_finalizer_and_restart() {
 }
 
 #[test]
+fn native_stranded_history_converges_without_base_enrollment_or_authority_changes() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tools/pivan-harness/tests/fixtures/async_ci_native.py");
+    for scenario in ["repair", "old-head", "release", "missing-inclusion"] {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(
+            root.path().join("provider-stranded"),
+            if scenario == "missing-inclusion" {
+                "old-head"
+            } else {
+                scenario
+            },
+        )
+        .unwrap();
+        let invoke = |mode: &str| {
+            let result = Command::new("python3")
+                .arg(&fixture)
+                .arg(mode)
+                .arg(root.path())
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&result.stdout),
+                String::from_utf8_lossy(&result.stderr)
+            );
+        };
+        invoke("setup");
+        if scenario == "missing-inclusion" {
+            std::fs::write(root.path().join("comparisons.json"), "{}").unwrap();
+        }
+        let wrapper = root.path().join(".test-bin/pivan-harness");
+        std::fs::write(
+            &wrapper,
+            format!("#!/bin/sh\nexec python3 '{}' \"$@\"\n", fixture.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let task = root.path().join("epics/E9999-fixture/T0999-fixture");
+        let read = || {
+            serde_json::from_slice::<Value>(&std::fs::read(task.join("kanban.json")).unwrap())
+                .unwrap()
+        };
+        let before = read();
+        let snapshot = query_remote_ci_monitor_snapshot(RemoteCiMonitorStartRequest {
+            workspace_root: root.path().display().to_string(),
+            interval_ms: None,
+        });
+        let projected = serde_json::to_value(snapshot).unwrap();
+        assert_eq!(
+            projected["active"],
+            if scenario == "missing-inclusion" {
+                1
+            } else {
+                0
+            }
+        );
+        assert_eq!(
+            projected["failed"],
+            if scenario == "missing-inclusion" {
+                1
+            } else {
+                0
+            }
+        );
+        let after = read();
+        for key in [
+            "scheduler",
+            "currentLane",
+            "substate",
+            "hitlGates",
+            "historicalExecutionEvidence",
+            "repositories",
+        ] {
+            assert_eq!(after[key], before[key]);
+        }
+        assert!(after["remoteCi"]["runHistory"]
+            .as_array()
+            .unwrap()
+            .contains(&before["remoteCi"]["runHistory"][0]));
+        if scenario == "missing-inclusion" {
+            assert!(
+                after["remoteCi"]["activeRequests"][0]["lastObservation"]["error"]
+                    .as_str()
+                    .unwrap()
+                    .contains("stranded CI")
+            );
+        } else {
+            invoke("register-feature");
+            let restarted = run_remote_ci_observer(root.path(), None).unwrap();
+            let result: Value = serde_json::from_slice(&restarted.stdout).unwrap();
+            assert_eq!(result["active"], 0);
+            assert_eq!(result["changed"], 0);
+            assert_eq!(read(), after);
+        }
+    }
+}
+
+#[test]
 fn scheduler_replacement_revokes_old_workspace_operation() {
     let mut scheduler = RemoteCiMonitorScheduler::default();
     let (first, _) = scheduler_channel();
