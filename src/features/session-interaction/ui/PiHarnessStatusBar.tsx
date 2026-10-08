@@ -1,4 +1,5 @@
 import { MODEL_WAIT_LABEL, type PiSessionElapsed } from "../../../shared/piSessionStatus";
+import type { PiToolExecution } from "../../../shared/piActivity";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import { SessionIndicatorSet } from "./SessionIndicatorSet";
 import { ResponseMeasurementIndicators } from "./ResponseMeasurementIndicators";
@@ -15,8 +16,9 @@ export function PiHarnessStatusBar({
   sessionCost,
   elapsed,
   measurement,
+  execution,
   onOpenModelPicker,
-  onOpenSettings,
+  onOpenThinkingPicker,
 }: {
   status: string;
   waitingForModel?: boolean;
@@ -29,8 +31,9 @@ export function PiHarnessStatusBar({
   sessionCost: number;
   elapsed: PiSessionElapsed | null;
   measurement?: PiResponseObservation | null;
+  execution?: PiToolExecution | null;
   onOpenModelPicker: () => void;
-  onOpenSettings: () => void;
+  onOpenThinkingPicker: () => void;
 }) {
   return (
     <div className="pi-status-bar">
@@ -51,7 +54,9 @@ export function PiHarnessStatusBar({
                 : status}
           </span>
         </span>
-        {measurement ? <ResponseMeasurementIndicators observation={measurement} /> : null}
+        {measurement || execution ? (
+          <ResponseMeasurementIndicators observation={measurement} execution={execution} />
+        ) : null}
       </div>
       <div className="pi-status-metrics">
         <SessionIndicatorSet
@@ -63,7 +68,7 @@ export function PiHarnessStatusBar({
           elapsed={elapsed}
           variant="status-bar"
           onOpenModelPicker={onOpenModelPicker}
-          onOpenSettings={onOpenSettings}
+          onOpenThinkingPicker={onOpenThinkingPicker}
         />
       </div>
     </div>

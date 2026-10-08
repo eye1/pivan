@@ -212,11 +212,25 @@ export function handlePiRpcResponse({
   }
 
   if (command === "set_model" || command === "cycle_model") {
-    const modelLabel = formatModelLabel(data as { provider?: string; id?: string } | null);
+    const model = command === "cycle_model" && isRecord(data) ? data.model : data;
+    const modelLabel = formatModelLabel(model as { provider?: string; id?: string } | null);
     if (modelLabel) {
       present({ kind: "currentModel", value: modelLabel });
       present({ kind: "thinkingCapabilitiesRequested", value: modelLabel });
     }
+    if (command === "cycle_model" && isRecord(data) && typeof data.thinkingLevel === "string") {
+      present({ kind: "currentThinkingLevel", value: normalizeThinkingLevel(data.thinkingLevel) });
+    }
+    // set_model returns the model, not the effective clamped thinking value.
+    effects.refreshSnapshot(sessionId);
+    return;
+  }
+
+  if (command === "set_thinking_level" || command === "cycle_thinking_level") {
+    if (command === "cycle_thinking_level" && isRecord(data) && typeof data.level === "string") {
+      present({ kind: "currentThinkingLevel", value: normalizeThinkingLevel(data.level) });
+    }
+    effects.refreshSnapshot(sessionId);
     return;
   }
 
@@ -284,10 +298,7 @@ export function handlePiRpcResponse({
     const settings = data as { settings?: Record<string, unknown> };
     if (settings?.settings) {
       present({ kind: "settings", value: settings.settings });
-      present({
-        kind: "currentThinkingLevel",
-        value: normalizeThinkingLevel(settings.settings.thinkingLevel),
-      });
+      // Global startup defaults are not this session's effective runtime value.
     }
     return;
   }
@@ -297,7 +308,7 @@ export function handlePiRpcResponse({
     if (setting?.key) {
       present({ kind: "settingChanged", key: setting.key, value: setting.value });
       if (setting.key === "thinkingLevel") {
-        present({ kind: "currentThinkingLevel", value: normalizeThinkingLevel(setting.value) });
+        effects.refreshSnapshot(sessionId);
       }
       effects.refreshCommands(sessionId);
     }

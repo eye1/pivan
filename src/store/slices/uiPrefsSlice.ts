@@ -100,6 +100,8 @@ export interface UiPrefsState {
   cockpitVisible: boolean;
   /** T083 — recents picker modal visibility; purely user-driven */
   recentsPickerVisible: boolean;
+  /** User-owned App Settings route; shared toolbar and /settings, never persisted. */
+  appSettingsSection: "general" | "pi" | null;
   /** T379 — user-owned Latest AI category filters; session-scoped, not persisted. */
   cockpitAiActivityEnabledCategories: CockpitAiActivityEnabledCategories;
   /** Exact inspection pin; null follows Latest. One bounded, nonpersisted UI intent. */
@@ -168,6 +170,7 @@ const initialState: UiPrefsState = {
   defaultPiThinkingLevel: loadPref<DefaultPiThinkingLevel>("default-pi-thinking-level", null),
   cockpitVisible: false, // not persisted — cockpit opens only through explicit user action
   recentsPickerVisible: false, // not persisted — ephemeral UI state
+  appSettingsSection: null,
   cockpitAiActivityEnabledCategories: DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES, // not persisted — reset on app restart
   cockpitAiSelection: null,
   notifications: [],
@@ -187,6 +190,12 @@ export const uiPrefsSlice = createSlice({
     guidedCreateAutostart: loadPref<unknown>("guided-create-autostart", false) === true,
   }),
   reducers: {
+    appSettingsOpened(state, action: PayloadAction<"general" | "pi">) {
+      state.appSettingsSection = action.payload;
+    },
+    appSettingsClosed(state) {
+      state.appSettingsSection = null;
+    },
     workspaceAutoSyncRequested(
       state,
       action: PayloadAction<{ root: string | null; requestId: string }>,
@@ -387,6 +396,8 @@ export const uiPrefsSlice = createSlice({
 });
 
 export const {
+  appSettingsOpened,
+  appSettingsClosed,
   workspaceAutoSyncRequested,
   workspaceAutoSyncReceived,
   workspaceAutoSyncFailed,

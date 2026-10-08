@@ -12,7 +12,7 @@ import { clampContextPct, type PiSessionElapsed } from "../../../shared/piSessio
  * - "general-row" — `cockpit-general-session-status-*` pills inside
  *   `CockpitGeneralSessionStatusRow`.
  *
- * Click behaviors are opt-in via `onOpenModelPicker` / `onOpenSettings` and
+ * Click behaviors are opt-in via `onOpenModelPicker` / `onOpenThinkingPicker` and
  * are only wired by surfaces that need them (the status bar). The General tab
  * row keeps plain, non-interactive indicators.
  */
@@ -37,7 +37,7 @@ const VARIANT_STYLES: Record<SessionIndicatorSetVariant, SessionIndicatorVariant
     model: "cockpit-general-session-status-pill mono pi-status-indicator-interactive",
     modelTitle: "Click to change model",
     thinking: "cockpit-general-session-status-pill pi-status-indicator-interactive",
-    thinkingTitle: "Open Pi settings",
+    thinkingTitle: "Change thinking for this session",
     contextWrapper: "cockpit-general-session-context pi-status-indicator-context",
     contextValue: "cockpit-general-session-status-value",
     turns: "cockpit-general-session-status-value",
@@ -68,7 +68,7 @@ export function SessionIndicatorSet({
   elapsed,
   variant,
   onOpenModelPicker,
-  onOpenSettings,
+  onOpenThinkingPicker,
 }: {
   currentModel: string | null;
   currentThinkingLevel: string | null;
@@ -78,7 +78,7 @@ export function SessionIndicatorSet({
   elapsed: PiSessionElapsed | null;
   variant: SessionIndicatorSetVariant;
   onOpenModelPicker?: () => void;
-  onOpenSettings?: () => void;
+  onOpenThinkingPicker?: () => void;
 }) {
   const style = VARIANT_STYLES[variant];
   const clampedContextPct = clampContextPct(contextPct);
@@ -109,12 +109,12 @@ export function SessionIndicatorSet({
         )
       ) : null}
       {currentThinkingLevel ? (
-        onOpenSettings ? (
+        onOpenThinkingPicker ? (
           <button
             type="button"
             className={style.thinking}
             title={style.thinkingTitle}
-            onClick={onOpenSettings}
+            onClick={onOpenThinkingPicker}
           >
             Think: {currentThinkingLevel}
           </button>

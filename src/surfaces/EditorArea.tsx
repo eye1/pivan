@@ -33,6 +33,7 @@ import { LogPreview, LogPreviewToolbar } from "../features/editor/ui/LogPreview"
 import { KanbanVelocityDialog } from "../features/kanban/ui/KanbanVelocityDialog";
 import { AboutDialog } from "../features/preferences/ui/AboutDialog";
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
+import { appSettingsOpened, appSettingsClosed } from "../store/slices/uiPrefsSlice";
 import { HarnessDivergenceIndicator } from "../features/preferences/ui/HarnessDivergenceIndicator";
 import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
@@ -71,7 +72,8 @@ export function EditorArea() {
   const kanban = useEditorKanban();
   const { visible: showKanbanBoard, open: openKanbanBoard, hide: hideKanbanBoard } = kanban;
   const [showAbout, setShowAbout] = useState(false);
-  const [showAppSettings, setShowAppSettings] = useState(false);
+  const appSettingsSection = useAppSelector((s) => s.uiPrefs.appSettingsSection);
+  const showAppSettings = appSettingsSection != null;
   const {
     openPiSession,
     canOpenPiSession,
@@ -400,7 +402,7 @@ export function EditorArea() {
             {/* App settings */}
             <button
               className={`editor-action-btn${showAppSettings ? " active" : ""}`}
-              onClick={() => setShowAppSettings(true)}
+              onClick={() => dispatch(appSettingsOpened("general"))}
               title="App Settings"
               aria-label="App Settings"
             >
@@ -545,7 +547,12 @@ export function EditorArea() {
         />
       ) : null}
       {showAbout ? <AboutDialog onClose={() => setShowAbout(false)} /> : null}
-      {showAppSettings ? <AppSettingsModal onClose={() => setShowAppSettings(false)} /> : null}
+      {showAppSettings ? (
+        <AppSettingsModal
+          initialSection={appSettingsSection ?? "general"}
+          onClose={() => dispatch(appSettingsClosed())}
+        />
+      ) : null}
       {piSessionLaunchActions.newSessionDialog.open ? (
         <NewPiSessionModeDialog
           workspace={workspaceSummary}

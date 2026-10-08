@@ -83,21 +83,25 @@ describe("SessionIndicatorSet", () => {
 
   it("wires click handlers on the status-bar variant only", () => {
     const onOpenModelPicker = vi.fn();
-    const onOpenSettings = vi.fn();
+    const onOpenThinkingPicker = vi.fn();
 
     const { rerender } = render(
       <SessionIndicatorSet
         {...FULL_SET}
         variant="status-bar"
         onOpenModelPicker={onOpenModelPicker}
-        onOpenSettings={onOpenSettings}
+        onOpenThinkingPicker={onOpenThinkingPicker}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "deepseek/deepseek-v4-flash" }));
     fireEvent.click(screen.getByRole("button", { name: "Think: medium" }));
     expect(onOpenModelPicker).toHaveBeenCalledTimes(1);
-    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    expect(onOpenThinkingPicker).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Think: medium" })).toHaveAttribute(
+      "title",
+      "Change thinking for this session",
+    );
 
     rerender(<SessionIndicatorSet {...FULL_SET} variant="general-row" />);
 

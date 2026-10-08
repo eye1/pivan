@@ -312,6 +312,10 @@ export function createPiRpcEventRouter(
 
     handleProgress(payload: PiRpcProgressPayload, receivedAt = clock.now()) {
       if (!shouldHandle(payload.sessionId)) return;
+      if (payload.eventType === "thinking_level_changed") {
+        effects.refreshSnapshot(payload.sessionId);
+        return; // Configuration changes never establish liveness or UI intent.
+      }
       if (payload.eventType === "response_measurement") {
         if (payload.measurement)
           facts.responseMeasurementReceived({

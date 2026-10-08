@@ -1,0 +1,125 @@
+import { describe, expect, it, vi } from "vitest";
+import { act, screen } from "@testing-library/react";
+import { useAppSelector } from "../store/hooks";
+import { createTestStore } from "./factories/store";
+import { renderWithProviders } from "./test-utils";
+import {
+  sessionConnecting,
+  sessionConnected,
+  sessionStatusSnapshotUpdated,
+  sessionDisconnected,
+  thinkingCapabilitiesRequested,
+  thinkingCapabilitiesReceived,
+} from "../features/session-interaction/state/piRpcSlice";
+import { selectPiSessionStatusSnapshotForSession } from "../features/session-interaction/state/piRpcSelectors";
+import { SessionIndicatorSet } from "../features/session-interaction/ui/SessionIndicatorSet";
+import { handlePiRpcResponse } from "./factories/sessionEventAdapterHarness";
+import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
+
+vi.mock("../services/piRpcRefresh", () => ({
+  refreshPiRpcSessionSnapshot: vi.fn(),
+  refreshPiRpcCommands: vi.fn(),
+  refreshPiRpcStats: vi.fn(),
+  refreshPiRpcState: vi.fn(),
+  refreshPiRpcSettings: vi.fn(),
+  probePiRpcState: vi.fn(),
+}));
+function Indicators({ sessionId }: { sessionId: string }) {
+  const snapshot = useAppSelector((state) =>
+    selectPiSessionStatusSnapshotForSession(state, sessionId),
+  );
+  return (
+    <div data-testid={sessionId}>
+      <SessionIndicatorSet {...snapshot} elapsed={null} variant="general-row" />
+    </div>
+  );
+}
+it("keeps two real session state owners isolated across global replies, ack, clamp and tab projections", () => {
+  const store = createTestStore();
+  for (const sessionId of ["A", "B"]) store.dispatch(sessionConnecting(sessionId));
+  const apply = (sessionId: string, command: string, data: unknown) => {
+    const setters: PiRpcEventSetters = {
+      setCurrentModel: (currentModel) =>
+        store.dispatch(sessionStatusSnapshotUpdated({ sessionId, currentModel })),
+      setCurrentThinkingLevel: (currentThinkingLevel) =>
+        store.dispatch(sessionStatusSnapshotUpdated({ sessionId, currentThinkingLevel })),
+      setContextPct: vi.fn(),
+      setSessionCost: vi.fn(),
+      setTurnCount: vi.fn(),
+      setAvailableModels: vi.fn(),
+      setAllCommands: vi.fn(),
+      setResumeSessions: vi.fn(),
+      setInputText: vi.fn(),
+      setSettingsData: vi.fn(),
+      setTreeEntries: vi.fn(),
+      setIsCompacting: vi.fn(),
+      setCompactionLabel: vi.fn(),
+      setConfirmedSessionName: vi.fn(),
+      prepareSessionNameChange: vi.fn(),
+      inputRef: { current: null },
+    };
+    handlePiRpcResponse({
+      sessionId,
+      payload: { sessionId, command, data, success: true },
+      dispatch: store.dispatch,
+      setters,
+      setRpcCommands: vi.fn(),
+    });
+  };
+  apply("A", "get_state", { thinkingLevel: "high", model: { provider: "p", id: "A" } });
+  apply("B", "get_state", { thinkingLevel: "low", model: { provider: "p", id: "B" } });
+  const b = store.getState().piRpc.sessions.B;
+  renderWithProviders(
+    <>
+      <Indicators sessionId="A" />
+      <Indicators sessionId="B" />
+    </>,
+    { store },
+  );
+  act(() => {
+    apply("A", "get_settings", { settings: { thinkingLevel: "medium" } });
+    apply("B", "get_settings", { settings: { thinkingLevel: "medium" } });
+    apply("A", "set_thinking_level", undefined);
+  });
+  expect(screen.getByTestId("A")).toHaveTextContent("Think: high");
+  act(() => apply("A", "get_state", { thinkingLevel: "max", model: { provider: "p", id: "A" } }));
+  expect(screen.getByTestId("A")).toHaveTextContent("Think: max");
+  act(() =>
+    apply("A", "cycle_model", {
+      thinkingLevel: "off",
+      model: { provider: "p", id: "nonreasoning" },
+    }),
+  );
+  expect(screen.getByTestId("A")).toHaveTextContent("Think: off");
+  expect(screen.getByTestId("B")).toHaveTextContent("Think: low");
+  expect(store.getState().piRpc.sessions.B).toEqual(b);
+  expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBeNull();
+});
+
+describe("capability generations", () => {
+  it("rejects superseded same-model and disconnected replies", () => {
+    const store = createTestStore();
+    store.dispatch(sessionConnecting("A"));
+    // Exercise the real connected state, not a capability-as-current-value shortcut.
+    store.dispatch(sessionConnected("A"));
+    store.dispatch(
+      sessionStatusSnapshotUpdated({
+        sessionId: "A",
+        currentModel: "p/A",
+        currentThinkingLevel: "low",
+      }),
+    );
+    store.dispatch(thinkingCapabilitiesRequested({ sessionId: "A", model: "p/A", requestId: 1 }));
+    store.dispatch(thinkingCapabilitiesRequested({ sessionId: "A", model: "p/A", requestId: 2 }));
+    store.dispatch(
+      thinkingCapabilitiesReceived({ sessionId: "A", model: "p/A", levels: ["max"], requestId: 1 }),
+    );
+    expect(store.getState().piRpc.sessions.A.thinkingCapabilities?.status).toBe("loading");
+    store.dispatch(sessionDisconnected("A"));
+    store.dispatch(
+      thinkingCapabilitiesReceived({ sessionId: "A", model: "p/A", levels: ["max"], requestId: 2 }),
+    );
+    expect(store.getState().piRpc.sessions.A.thinkingCapabilities).toBeNull();
+    expect(store.getState().piRpc.sessions.A.currentThinkingLevel).toBe("low");
+  });
+});

@@ -87,6 +87,100 @@ fn history_is_retained_only_bounded_and_hydration_matches_line_or_identity() {
         "Referenced session entry was not found in the session history file"
     );
 }
+#[test]
+fn global_controls_round_trip_only_canonical_keys_and_preserve_unknown_defaults_siblings() {
+    let original = serde_json::json!({"defaultThinkingLevel":"low", "defaultModel":"saved", "compactionEnabled":false, "retryEnabled":false, "imageAutoResize":false, "blockImages":true, "compaction":{"reserveTokens":99}, "retry":{"maxRetries":4}, "images":{"extra":"kept"}, "unknown":{"secret":"synthetic"}});
+    let store = Settings {
+        content: RefCell::new(original.to_string()),
+        fail: false,
+    };
+    let initial =
+        pivan_domain::pi_history::settings::parse_control_settings(&store.content.borrow())
+            .unwrap();
+    assert_eq!(initial["settings"]["compactionEnabled"], true); // flat legacy key is ignored by Pi
+    for (key, parent, child) in [
+        ("compactionEnabled", "compaction", "enabled"),
+        ("retryEnabled", "retry", "enabled"),
+        ("autoResizeImages", "images", "autoResize"),
+        ("blockImages", "images", "blockImages"),
+    ] {
+        let snapshot = settings::write_control_key(&store, key, &serde_json::json!(false)).unwrap();
+        assert_eq!(snapshot["settings"][key], false);
+        let stored: Value = serde_json::from_str(&store.content.borrow()).unwrap();
+        assert_eq!(stored[parent][child], false);
+        assert_eq!(stored["defaultThinkingLevel"], "low");
+        assert_eq!(stored["defaultModel"], "saved");
+        assert_eq!(stored["unknown"], original["unknown"]);
+        assert_eq!(stored["images"]["extra"], "kept");
+        assert_eq!(stored["compaction"]["reserveTokens"], 99);
+        assert_eq!(stored["retry"]["maxRetries"], 4);
+        assert_eq!(stored["blockImages"], true);
+    }
+    settings::write_control_key(&store, "hideThinking", &serde_json::json!(true)).unwrap();
+    settings::write_control_key(&store, "enableSkillCommands", &serde_json::json!(false)).unwrap();
+    let stored: Value = serde_json::from_str(&store.content.borrow()).unwrap();
+    assert_eq!(stored["hideThinkingBlock"], true);
+    assert_eq!(stored["enableSkillCommands"], false);
+}
+
+#[test]
+fn global_controls_reject_uncertain_input_and_read_write_failures_without_mutation() {
+    for raw in [
+        "not json",
+        "[]",
+        "{\"images\":false}",
+        "{\"retry\":{\"enabled\":\"false\"}}",
+    ] {
+        let store = Settings {
+            content: RefCell::new(raw.into()),
+            fail: false,
+        };
+        assert!(
+            settings::write_control_key(&store, "blockImages", &serde_json::json!(true)).is_err()
+        );
+        assert_eq!(*store.content.borrow(), raw);
+    }
+    let store = Settings {
+        content: RefCell::new("{}".into()),
+        fail: false,
+    };
+    for key in [
+        "thinkingLevel",
+        "defaultThinkingLevel",
+        "defaultModel",
+        "arbitrary",
+    ] {
+        assert!(settings::write_control_key(&store, key, &serde_json::json!(true)).is_err());
+    }
+    assert!(
+        settings::write_control_key(&store, "retryEnabled", &serde_json::json!("true")).is_err()
+    );
+    assert_eq!(*store.content.borrow(), "{}");
+    let failing = Settings {
+        content: RefCell::new("{}".into()),
+        fail: true,
+    };
+    assert_eq!(
+        settings::write_control_key(&failing, "retryEnabled", &serde_json::json!(true))
+            .unwrap_err(),
+        "write failed"
+    );
+    struct Unreadable;
+    impl SettingsStore for Unreadable {
+        fn read(&self) -> Result<String, String> {
+            Err("read failed".into())
+        }
+        fn write(&self, _: &str) -> Result<(), String> {
+            panic!("must not write after read failure")
+        }
+    }
+    assert_eq!(
+        settings::write_control_key(&Unreadable, "retryEnabled", &serde_json::json!(true))
+            .unwrap_err(),
+        "read failed"
+    );
+}
+
 struct Settings {
     content: RefCell<String>,
     fail: bool,

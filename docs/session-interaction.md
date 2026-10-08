@@ -74,6 +74,31 @@ remains the single per-session draft owner; component keys and lifetime are unch
 A released compact entry rejects late hydration through existing reducer guards; no
 new request-generation policy or native cancellation semantics are introduced.
 
+## Thinking and global Pi configuration (T1261)
+
+The Session status-bar thinking indicator opens a dedicated model-aware picker for
+that originating session. It uses correlated `set_thinking_level`, never a global
+settings write. Effective indicators in Session and read-only General project the
+existing session Redux owner from runtime state, model/cycle responses and bounded
+state refreshes after thinking acknowledgments/events. Global defaults and capability
+lists cannot set the current level. Capability request generations and model/identity
+changes reject stale choices; failures retain the last confirmed runtime value.
+
+`/settings` is a user navigation gesture to **App Settings → Pi configuration**, the
+only editor for the six existing non-thinking global controls. It needs no connected
+session and does not launch or broadcast to workers. The toolbar and command share
+one nonpersisted App Settings route in `uiPrefs`; background events never open it.
+Default Pi model/thinking rows remain Pivan fresh-session preferences. Resume uses
+the separate saved-settings restoration policy, not those fresh defaults.
+
+Global controls use typed services and canonical pinned-Pi keys: `compaction.enabled`,
+`retry.enabled`, `hideThinkingBlock`, `enableSkillCommands`, `images.autoResize` and
+`images.blockImages`. Legacy flat compaction/retry/image keys are preserved but ignored
+in the projection, as Pi ignores them. Future processes read these global values;
+project configuration may override them. Already connected processes are unchanged.
+Malformed/unreadable configuration, wrong types, busy locks and failed writes are
+visible errors, never permission to erase the file or report success.
+
 ## Change-impact probe
 
 Before: explain a questionnaire interaction change through `lib/questionnaire`,

@@ -13,7 +13,6 @@ import { StreamingToolCallCard } from "./StreamingToolCallCard";
 import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
 import { PiTextBody, type PiMarkdownLinkHandler } from "./PiMarkdown";
 import type { PiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
-import { pendingToolElapsedSeconds } from "../../../shared/pendingToolElapsed";
 export { PiTextBody } from "./PiMarkdown";
 export type { PiMarkdownLinkHandler } from "./PiMarkdown";
 
@@ -213,12 +212,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                     <span className="pi-tool-meta">
                       {entry.name === "write" ? "writing" : "editing"}…
                     </span>
-                    <LiveTimer startedAt={entry.startedAt ?? entry.ts} />
-                    <ToolRouteIndicator
-                      status="running"
-                      startedAt={entry.startedAt ?? entry.ts}
-                      onInspect={onInspect}
-                    />
+                    <ToolRouteIndicator status="running" onInspect={onInspect} />
                   </>
                 ) : null}
               </>
@@ -250,14 +244,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
               </span>
             )}
             {isPendingTool && isRunning ? (
-              <>
-                <LiveTimer startedAt={entry.startedAt ?? entry.ts} />
-                <ToolRouteIndicator
-                  status="running"
-                  startedAt={entry.startedAt ?? entry.ts}
-                  onInspect={onInspect}
-                />
-              </>
+              <ToolRouteIndicator status="running" onInspect={onInspect} />
             ) : null}
           </summary>
           <div className="pi-entry-body pi-tool-body">
@@ -418,7 +405,6 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           onInspect={onInspect}
           autoFollow={autoFollowToolContent}
           isRunning={isRunning}
-          liveTimer={<LiveTimer startedAt={entry.startedAt ?? entry.ts} />}
         />
       );
 
@@ -427,7 +413,6 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         <StreamingToolOutputEntry
           entry={entry}
           collapsed={collapsed}
-          isRunning={isRunning}
           onInspect={onInspect}
           sessionOutputPreview={sessionOutputPreview}
         />
@@ -535,13 +520,11 @@ export const ActivityEntry = React.memo(function ActivityEntry({
 function StreamingToolOutputEntry({
   entry,
   collapsed,
-  isRunning,
   onInspect,
   sessionOutputPreview,
 }: {
   entry: Extract<PiRpcActivityEntry, { type: "tool-output-streaming" }>;
   collapsed?: boolean;
-  isRunning?: boolean;
   onInspect?: () => void;
   sessionOutputPreview: boolean;
 }) {
@@ -552,7 +535,6 @@ function StreamingToolOutputEntry({
       <summary className="pi-entry-summary pi-tool-summary pi-tool-summary-has-route">
         <span className="pi-tool-icon">↳</span>
         <strong>{entry.toolName ? `${entry.toolName} output` : "Tool output"}</strong>
-        {isRunning && <LiveTimer startedAt={entry.startedAt ?? entry.ts} />}
         <ToolRouteIndicator status="streaming" onInspect={onInspect} />
       </summary>
       {!hideEmptyBody && (
@@ -569,20 +551,4 @@ function StreamingToolOutputEntry({
       )}
     </details>
   );
-}
-
-// ── Live elapsed timer for pending tool calls ──
-// Derives elapsed wall-clock time from the activity-owned pending start.
-
-function LiveTimer({ startedAt }: { startedAt: number }) {
-  const [now, setNow] = React.useState(() => Date.now());
-  const elapsed = pendingToolElapsedSeconds(startedAt, now);
-
-  React.useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(tick);
-  }, [startedAt]);
-
-  if (elapsed < 2) return null;
-  return <span className="dimmed"> ⏱ {elapsed}s</span>;
 }

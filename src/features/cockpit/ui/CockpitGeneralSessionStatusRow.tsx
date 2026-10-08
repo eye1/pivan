@@ -1,3 +1,4 @@
+import type { PiToolExecution } from "../../../shared/piActivity";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import {
   MODEL_WAIT_LABEL,
@@ -15,10 +16,12 @@ export function CockpitGeneralSessionStatusRow({
   snapshot,
   elapsed,
   measurement,
+  execution,
 }: {
   snapshot: PiSessionStatusSnapshot;
   elapsed: PiSessionElapsed | null;
   measurement?: PiResponseObservation | null;
+  execution?: PiToolExecution | null;
 }) {
   return (
     <section className="cockpit-general-session-status-row" aria-label="Live AI session status">
@@ -29,7 +32,9 @@ export function CockpitGeneralSessionStatusRow({
             {snapshot.waitingForModel ? MODEL_WAIT_LABEL : statusLabel(snapshot.status)}
           </span>
         </span>
-        {measurement ? <ResponseMeasurementIndicators observation={measurement} /> : null}
+        {measurement || execution ? (
+          <ResponseMeasurementIndicators observation={measurement} execution={execution} />
+        ) : null}
       </div>
 
       <div className="cockpit-general-session-status-metrics" aria-label="Live AI session metrics">

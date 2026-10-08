@@ -3327,12 +3327,30 @@ mod tests {
         assert_eq!(json["enabled"], false);
 
         let output = capture_send_raw_output(
-            r#"{"type":"set_setting","key":"thinkingLevel","value":"high"}"#,
+            r#"{"id":"thinking-1","type":"set_setting","key":"thinkingLevel","value":"high"}"#,
         )
         .unwrap();
         let json: JsonValue = serde_json::from_str(output.trim()).unwrap();
         assert_eq!(json["type"], "set_thinking_level");
         assert_eq!(json["level"], "high");
+        assert_eq!(json["id"], "thinking-1");
+        for value in [
+            serde_json::json!(null),
+            serde_json::json!(true),
+            serde_json::json!("bogus"),
+        ] {
+            assert!(capture_send_raw_output(
+                &serde_json::json!({"type":"set_setting", "key":"thinkingLevel", "value":value})
+                    .to_string()
+            )
+            .unwrap_err()
+            .contains("Invalid Pi thinking level"));
+            assert!(capture_send_raw_output(
+                &serde_json::json!({"type":"set_thinking_level", "level":value}).to_string()
+            )
+            .unwrap_err()
+            .contains("Invalid Pi thinking level"));
+        }
     }
 
     #[test]
