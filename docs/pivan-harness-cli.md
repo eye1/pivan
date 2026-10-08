@@ -283,8 +283,9 @@ workspace-relative task identity, scenario, source revision/dirty fact, local im
 reference, capture/inspection outcomes, visual analysis, inspection timestamp,
 size/hash and temporary-storage declaration. Images are not remotely viewable and
 expire under existing scratch retention; valid recorded inspection evidence does
-not fail retrospectively after expiration. Malformed/foreign/failed evidence and
-contradictory smoke failures still fail terminal verification. Legacy remote assets
+not fail retrospectively after expiration. Malformed/foreign input refuses this
+utility only. The session assesses actual smoke failures for delivery; terminal
+inspection and lifecycle completion do not certify evidence. Legacy remote assets
 remain readable and untouched. Deprecated `--repo`, `--head`, `--durable-ref` are
 accepted with diagnostics but generate no Git links. `--dry-run` validates inputs
 without writing or emitting success evidence. Both commands expose `--help`.
@@ -440,11 +441,11 @@ fall back when data/capability is unsupported. Canonical provider/CI, saved cont
 merge/close authority and legacy behavior for unselected tasks remain independent.
 Source capability does not prove installed adoption; no release/install is authorized.
 
-Compatible `create-task-stub` initializes structured selection plus unresolved evidence
-before publication. The matching app/runtime descriptor and app-channel handshake are
-required; incompatible participants refuse rather than creating legacy tasks silently.
-Existing tasks are unchanged. Explicit single-task `adopt` reuses completed-evidence
-activation, reports adopted/unchanged/refused and grants no execution authority.
+Ordinary `create-task-stub` publishes plan/checklist/trace without report or selector.
+No terminal-evidence descriptor or report handshake gates CLI creation or native Pi
+Start/Resume. Existing operation-specific identity/publication/Start/app protocols
+remain. Historical files stay untouched; optional single-task `adopt` reuses its
+retained report-format/CAS validation and grants no operation authority.
 See [defaults, participant admission and rollback limits](terminal-evidence.md#future-task-defaults-and-explicit-adoption-t1207).
 
 ## Attributed task completion

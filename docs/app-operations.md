@@ -122,6 +122,14 @@ For isolated contributor smoke, debug builds accept an absolute
 builds ignore it. Mutation smoke must use fixture GitHub/signal adapters, never
 unrelated real PRs or processes.
 
+Terminal evidence is not an app-operation or Pi preparation prerequisite (T1233).
+The retired creation initializer/descriptor/global report handshake has no alternate
+legacy admission route. Optional utilities refuse only their own damaged input;
+absent/present/damaged historical records remain unchanged through ordinary work.
+Existing app wire, task identity/publication, Start, target/writer/worker and provider
+controls still protect their concrete operations, including unknown mutating formats.
+No new universal capability handshake replaces the removed one.
+
 New app/new runtime is the supported pair. For mechanical launch readiness
 (T1232), pair the source helper/native participants: existing content-digest ready
 requests are retained and rejected as incompatible target bindings, never migrated

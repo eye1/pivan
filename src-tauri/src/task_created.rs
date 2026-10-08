@@ -27,26 +27,6 @@ pub(crate) fn producer_supports_receipts(runtime_root: &Path) -> bool {
         .is_some_and(|value| value["schemaVersion"] == 1 && value["taskCreatedReceipt"] == 1)
 }
 
-/// A supported app/runtime pair is required before any Pi writer can create or
-/// resume structured tasks. A descriptor is compatibility, never task authority.
-pub(crate) fn structured_consumer_capability(runtime_root: &Path) -> Result<String, String> {
-    let expected: serde_json::Value = serde_json::from_str(include_str!(
-        "../../tools/pivan-harness/runtime/terminal-evidence-protocol.json"
-    ))
-    .map_err(|error| format!("Invalid compiled terminal evidence descriptor: {error}"))?;
-    let path = runtime_root.join("terminal-evidence-protocol.json");
-    let actual = fs::symlink_metadata(&path)
-        .ok()
-        .filter(|metadata| metadata.is_file() && metadata.len() <= 4096)
-        .and_then(|_| fs::read(&path).ok())
-        .filter(|raw| raw.len() <= 4096)
-        .and_then(|raw| serde_json::from_slice::<serde_json::Value>(&raw).ok());
-    if actual.as_ref() != Some(&expected) {
-        return Err("Incompatible structured-evidence runtime: select matching app/harness readers and writers before starting or resuming a session; do not remove task evidence or fall back to legacy.".into());
-    }
-    Ok(expected["consumerCapability"].to_string())
-}
-
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Context {
@@ -640,27 +620,6 @@ mod tests {
     }
 
     #[test]
-    fn structured_runtime_requires_exact_participants() {
-        let temp = tempfile::tempdir().unwrap();
-        assert!(structured_consumer_capability(temp.path()).is_err());
-        let path = temp.path().join("terminal-evidence-protocol.json");
-        let descriptor =
-            include_str!("../../tools/pivan-harness/runtime/terminal-evidence-protocol.json");
-        fs::write(&path, descriptor).unwrap();
-        let capability = structured_consumer_capability(temp.path()).unwrap();
-        assert!(capability.contains("app-handoff/1"));
-        for invalid in [
-            "{broken",
-            "{}",
-            &descriptor.replace("app-handoff/1", "app-handoff/0"),
-        ] {
-            fs::write(&path, invalid).unwrap();
-            assert!(structured_consumer_capability(temp.path()).is_err());
-            assert_eq!(fs::read_to_string(&path).unwrap(), invalid);
-        }
-    }
-
-    #[test]
     fn shared_wire_contract_decodes() {
         let receipt: Receipt = serde_json::from_str(include_str!(
             "../../tools/pivan-harness/tests/fixtures/task-created-v1.json"
@@ -701,7 +660,7 @@ mod tests {
             ])
             .env(
                 "PIVAN_TERMINAL_READINESS_CAPABILITY",
-                structured_consumer_capability(&repo.join("tools/pivan-harness/runtime")).unwrap(),
+                "{obsolete malformed report capability",
             )
             .env("PIVAN_WORKSPACE_ROOT", &workspace)
             .env("PIVAN_TASK_CREATED_CHANNEL", &channel.directory)
@@ -724,6 +683,15 @@ mod tests {
         assert_eq!(snapshot.receipts.len(), 1);
         let receipt = &snapshot.receipts[0];
         assert_eq!(receipt.task_id, "T0001");
+        let task = workspace.join(&receipt.task_path);
+        for name in [
+            "terminal-evidence.json",
+            "terminal-readiness.json",
+            "kanban.json",
+            ".lock",
+        ] {
+            assert!(!task.join(name).exists(), "Publication created {name}");
+        }
         assert_eq!(
             channel.snapshot(&workspace).receipts[0].event_id,
             receipt.event_id
@@ -767,10 +735,7 @@ mod tests {
                 "--title",
                 "Second publication",
             ])
-            .env(
-                "PIVAN_TERMINAL_READINESS_CAPABILITY",
-                structured_consumer_capability(&repo.join("tools/pivan-harness/runtime")).unwrap(),
-            )
+            .env_remove("PIVAN_TERMINAL_READINESS_CAPABILITY")
             .env("PIVAN_WORKSPACE_ROOT", &workspace)
             .env("PIVAN_TASK_CREATED_CHANNEL", &channel.directory)
             .env_remove("PIVAN_HARNESS_RUNTIME_ROOT")

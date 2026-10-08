@@ -55,22 +55,18 @@ def verify(root):
         assert int((directory / "acknowledged").read_text()) == receipt["sequence"] == 1
         workspace = Path(context["workspaceRoot"])
         task = workspace / receipt["taskPath"]
-        evidence = json.loads((task / "terminal-evidence.json").read_text())
-        selector = json.loads((task / "terminal-readiness.json").read_text())
-        assert selector["mode"] == "structured" and selector["task"] == receipt["taskPath"]
-        assert evidence["workspace"] == selector["workspace"] == str(workspace)
-        assert evidence["sources"] == evidence["declarations"] == evidence["receipts"] == []
-        assert evidence["observations"] == {} and evidence["revision"] == 1
         metadata = json.loads((task / "kanban.json").read_text())
         assert metadata["scheduler"] is None and metadata["ownerSession"] is None
         assert metadata["planningSessionCostUsd"] == 0
-        # Publication, planning-cost writes, artifact edits and Resume must leave
-        # the two creation records byte-exact; receipt commit identity is unchanged.
+        # Publication/cost/artifact edits/Resume must not recreate certification.
+        # The immutable receipt still refers to its original publication object.
         for name in ("terminal-evidence.json", "terminal-readiness.json"):
-            published = subprocess.run(["git", "show", receipt["commit"] + ":" + receipt["taskPath"] + "/" + name],
+            assert not (task / name).exists()
+            published = subprocess.run(["git", "ls-tree", "--name-only", receipt["commit"], "--",
+                                        receipt["taskPath"] + "/" + name],
                                        cwd=workspace, capture_output=True, check=True).stdout
-            assert published == (task / name).read_bytes()
-    print("PASS: native publication, incomplete structured defaults, null scheduler/cost write, byte-exact records and Resume replay")
+            assert published == b""
+    print("PASS: native publication without certification, null scheduler/cost write, artifact updates and Resume replay")
 
 
 def rpc():
@@ -115,9 +111,27 @@ def rpc():
         channel = Path(os.environ["PIVAN_TASK_CREATED_CHANNEL"])
         existing = sorted(channel.glob("receipt-*.json"))
         message = request.get("message", "")
-        if message == "finalize" or message == "replay":
+        if message in {"finalize", "replay", "complete"}:
             receipt = json.loads(existing[-1].read_text())
-            if message == "finalize":
+            if message == "complete":
+                task = workspace / receipt["taskPath"]
+                checklist = task / "checklist.md"
+                checklist.write_text(checklist.read_text().replace("creation state:** creating", "creation state:** finalized")
+                                     .replace("## Status: 🟡 Not started", "## Status: 🟡 In progress"))
+                env = {key: value for key, value in os.environ.items()
+                       if key not in {"PIVAN_TASK_SUCCESSOR_CHANNEL", "PIVAN_TASK_START_CHANNEL", "PIVAN_TASK_PATH"}}
+                result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/cli.py"),
+                                         "--workspace", str(workspace), "task-finalize", str(task),
+                                         "--close-authorized", "--judgment", "Accept disposable fixture work; no report certification"],
+                                        cwd=workspace, env=env, capture_output=True, text=True, timeout=30)
+                (channel / "completion.log").write_text(result.stdout + result.stderr)
+                assert result.returncode == 0, result.stdout + result.stderr
+                assert "## Status: ✅ Done" in checklist.read_text()
+                metadata = json.loads((task / "kanban.json").read_text())
+                assert metadata["currentLane"] == "Done" and metadata["scheduler"] is None
+                for filename in ("terminal-evidence.json", "terminal-readiness.json"):
+                    assert not (task / filename).exists()
+            elif message == "finalize":
                 task = workspace / receipt["taskPath"]
                 for artifact in ("plan.md", "trace.md", "checklist.md", "friction.md", "tech-spec.md"):
                     path = task / artifact

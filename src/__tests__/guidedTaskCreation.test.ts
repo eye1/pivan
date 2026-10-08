@@ -353,7 +353,7 @@ function expectPostCreationArtifactLinks(prompt: string) {
   for (const token of [
     "terminal-readiness.json",
     "terminal-evidence.json",
-    "terminal-evidence adopt",
+    "record/validate/assess",
   ]) {
     expect(prompt).toContain(token);
   }

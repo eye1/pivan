@@ -16,10 +16,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
-CAPABILITY = json.loads((HARNESS_ROOT / "runtime/terminal-evidence-protocol.json").read_text())["consumerCapability"]
 SCRIPT_NAMES = [
     "rh-create-task-stub.py",
-    "terminal_defaults.py",
     "rh-reserve-task-id.py",
     "task_ids.py",
     "checklist_progress.py",
@@ -30,9 +28,6 @@ SCRIPT_NAMES = [
 
 
 def run(args, cwd=None, check=False, env=None):
-    # Publication fixtures model a compatible app participant, including their
-    # private receipt channel. Incompatible handshakes have separate refusal cases.
-    env = {"PIVAN_TERMINAL_READINESS_CAPABILITY": json.dumps(CAPABILITY), **(env if env is not None else os.environ)}
     return subprocess.run(args, cwd=cwd, text=True, capture_output=True, check=check, env=env)
 
 
@@ -54,7 +49,6 @@ def write_workspace_skeleton(ws: Path) -> None:
     for name in SCRIPT_NAMES:
         shutil.copy2(HARNESS_ROOT / "runtime" / "agent" / name, scripts / name)
 
-    shutil.copy2(HARNESS_ROOT / "runtime/terminal-evidence-protocol.json", scripts.parent / "terminal-evidence-protocol.json")
     epic = ws / "epics" / "E9999-test-epic"
     epic.mkdir(parents=True)
     (epic / "INDEX.md").write_text(
@@ -825,8 +819,7 @@ class TestCreateTaskStub(unittest.TestCase):
             channel = root / "channel"
             channel.mkdir()
             (channel / "context.json").write_text(json.dumps({"schemaVersion": 1, "origin": "origin-test", "workspaceRoot": str(ws.resolve())}))
-            env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel),
-                   "PIVAN_TERMINAL_READINESS_CAPABILITY": json.dumps(CAPABILITY)}
+            env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
             processes = [subprocess.Popen([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", slug, "--title", slug], cwd=ws, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for slug in ("first", "second")]
             for process in processes:
                 _stdout, stderr = process.communicate(timeout=30)

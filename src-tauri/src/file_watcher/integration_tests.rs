@@ -2,23 +2,40 @@ use super::*;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Instant;
 
-fn receive_until(
+// Native notification transport is best-effort (not a write acknowledgment).
+// Drive the exact fixture path until its real callback is observed, within the
+// original deadline. This tests routing/subscription ownership, not delivery of
+// one particular write during FSEvents root startup/coalescing. Never synthesize
+// an event or retry the negative old-root/stop assertions.
+fn write_until_received(
     rx: &Receiver<(String, FileWatchEvent)>,
     path: &Path,
     name: &str,
+    contents: &str,
 ) -> Vec<(String, FileWatchEvent)> {
     let deadline = Instant::now() + Duration::from_secs(8);
     let mut events = Vec::new();
     loop {
-        let event = rx
-            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-            .unwrap_or_else(|e| {
-                panic!("missing {name} for {}: {e}; got {events:?}", path.display())
-            });
-        let found = event.0 == name && event.1.path == path.display().to_string();
-        events.push(event);
-        if found {
-            return events;
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        assert!(
+            !remaining.is_zero(),
+            "missing {name} for {}: got {events:?}",
+            path.display()
+        );
+        fs::write(path, contents).unwrap();
+        match rx.recv_timeout(remaining.min(Duration::from_millis(200))) {
+            Ok(event) => {
+                let found = event.0 == name && event.1.path == path.display().to_string();
+                events.push(event);
+                if found {
+                    return events;
+                }
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(error) => panic!(
+                "missing {name} for {}: {error}; got {events:?}",
+                path.display()
+            ),
         }
     }
 }
@@ -55,10 +72,13 @@ fn native_subscriptions_deliver_workspace_and_git_but_never_source_churn() {
     fs::write(&source, "source edit").unwrap();
     fs::write(ws.join("repos/legacy/noise.txt"), "ignored").unwrap();
     fs::write(ws.join(".pivan-state-log/noise"), "ignored").unwrap();
-    fs::write(&artifact, "workspace edit").unwrap();
-    let mut events = receive_until(&rx, &artifact, "file-changed");
-    fs::write(&git, "ref: refs/heads/task\n").unwrap();
-    events.extend(receive_until(&rx, &git, "git-metadata-changed"));
+    let mut events = write_until_received(&rx, &artifact, "file-changed", "workspace edit");
+    events.extend(write_until_received(
+        &rx,
+        &git,
+        "git-metadata-changed",
+        "ref: refs/heads/task\n",
+    ));
     // Finite observation window asserts absence after actual native delivery.
     let deadline = Instant::now() + Duration::from_millis(500);
     while let Ok(event) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
@@ -100,8 +120,7 @@ fn replacement_drops_obsolete_subscription_and_failure_leaves_none() {
     state
         .replace_with(&old, || panic!("same-root watcher must be retained"))
         .unwrap();
-    fs::write(old.join("ready.txt"), "ready").unwrap();
-    receive_until(&rx, &old.join("ready.txt"), "file-changed");
+    write_until_received(&rx, &old.join("ready.txt"), "file-changed", "ready");
     let (tx2, rx2) = channel();
     state
         .replace_with(&new, || {
@@ -112,8 +131,7 @@ fn replacement_drops_obsolete_subscription_and_failure_leaves_none() {
         .unwrap();
     while rx.try_recv().is_ok() {}
     fs::write(old.join("after.txt"), "old edit").unwrap();
-    fs::write(new.join("after.txt"), "new edit").unwrap();
-    let events = receive_until(&rx2, &new.join("after.txt"), "file-changed");
+    let events = write_until_received(&rx2, &new.join("after.txt"), "file-changed", "new edit");
     assert!(events
         .iter()
         .all(|(_, p)| !Path::new(&p.path).starts_with(&old)));

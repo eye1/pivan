@@ -24,6 +24,8 @@ For the division between adaptive session reasoning and stable harness mechanics
 - Manual release/deploy/production mutation or operator-app install/restart needs explicit scope/authority. Routine release smoke is artifact-only: no app launch/quit/restart/install or installer opening. Read the complete release runbook before release actions.
 - Readiness distinguishes model availability from provider authentication. Use non-refreshing auth checks for an unambiguous target, never credential output/catalog size as proof. GUI login/logout is Pi-owned; keep keys masked and never infer configuration-deletion permission.
 
+Ordinary task creation/work/attributed completion needs no terminal report, selector or report-capability handshake. Optional capture/history tools validate their own input only; existing operation-specific target/write/worker/transport controls remain. Historical records stay untouched and old mandatory-evidence participants require compatible readers or a forward-fix, not manufactured certificates.
+
 Built-in skill packaging, native precedence, optional plugins and legacy-copy compatibility are described in [Bundled harness skills](bundled-harness-skills.md). Resolve built-in instructions using advertised native Pi locations, not workspace scaffold copies.
 
 ## How to select and read sections

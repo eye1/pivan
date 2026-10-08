@@ -34,23 +34,23 @@ separately checks ownership, active use and dirty state; Done grants no deletion
 | Optional v1 report tooling                       | Existing record/validate/assess wire contract, diagnostics only |
 
 No task/report migration, installation, release or historical rewrite is performed.
-New-task reporting seeds remain compatible but non-authoritative. Deploy matching
-participants plus the paired S1 shared-guidance increment; source tests do not prove
-installed adoption. Roll back app/runtime/guidance together only after reviewing
+Ordinary new tasks publish no report or selector. Matching current app/runtime
+participants use the existing operation-specific identity, publication, Start and
+app-operation protocols, not report adequacy. Source tests do not prove installed
+adoption. Roll back app/runtime/guidance together only after reviewing
 already-authored completion state. Prefer forward-fix if old readers would reinterpret
 it; never manufacture passing certificates or delete adverse evidence for rollback.
 
 The remaining sections document the retained **optional reporting API**, including its
 historical selector/capability names. They do not restore any lifecycle admission edge.
 
-`pivan-harness terminal-evidence record|validate` handles explicit session reports without changing
-mode or granting readiness. Compatible new tasks select structured mode during creation; existing
-tasks remain legacy until explicit adoption. It does **not** run tests, interpret explanation text, select a readiness
-mode, change Kanban, clear failures, grant consent, merge or close a task. Existing
-legacy consumers ignore the draft, including damaged drafts. Explicit opt-in
-activation and supported consumer assessment are described under
-[Structured consumer admission](#structured-consumer-admission-t1206). Recording
-alone never selects readiness or causes a lifecycle operation.
+`pivan-harness terminal-evidence record|validate` handles explicitly requested
+optional reports, without changing mode or granting authority. It does **not** run
+tests, interpret explanation text, change Kanban, clear failures, grant consent,
+merge or close. No ordinary task needs record/validate/assess or selector activation.
+Historical selectors remain inspectable through the retained
+[optional compatibility utility](#structured-consumer-admission-t1206), never a
+legacy versus structured choice of operation authority.
 
 ## Commands and capability boundary
 
@@ -139,12 +139,11 @@ Each declaration has exactly:
 - `receipts`: distinct receipt ids; passed/failed required entries need at least one.
 - `smokeKind`: `visual` or `nonvisual` for smoke; JSON null otherwise.
 
-A fresh creation record has empty sources/declarations/receipts and empty operational
-reference lists. It is **unresolved**, never valid/sufficient; requirements have not yet
-been supplied, not judged non-applicable. `validate` and `assess` can inspect that seed
-without `--source`. When recording real evidence, select actual sources (for a non-code
-task this may be its workspace Git repository), retain declarationId, increment revision
-and use the seed's current hash. Do not reactivate an already selected new task.
+Historical creation seeds can contain empty sources/declarations/receipts and
+operational lists. Those reports remain **unresolved**, never passes; optional
+`validate` and `assess` can diagnose them without `--source`. Current creation
+writes no seed. If explicitly recording a new optional report, use `--expect absent`;
+updates retain declarationId/history, increment revision and use the current hash.
 
 Every selected source needs all three categories, including explicit
 not-applicable entries where justified. Not-applicable requires the matching result,
@@ -382,9 +381,9 @@ Each authority has exactly `id`, `kind`, `task`, `declaration`, `requirementRef`
 `hosted-ci-exception` and all other authority kinds explicitly return
 `authority-unavailable`. The existing legacy hosted approval predicate has no
 machine-checkable scoped grant source; treating an arbitrary quote as one would
-manufacture authority. This batch does not add that service or change the legacy
-path. T1206 must refuse structured exception-dependent readiness for this case,
-not infer it or silently fall back. Ordinary canonical asynchronous CI ownership
+manufacture authority. This optional utility adds no authority service or operation
+admission. Unsupported report provenance refuses only its invocation; it cannot
+require a legacy fallback or prevent compatible lifecycle, Start or diagnosis. Ordinary canonical asynchronous CI ownership
 remains available to its existing consumers independently of exceptions.
 
 Stale references fail read-only validation. An explicit CAS update may refresh or
@@ -428,8 +427,9 @@ origin spellings are HTTPS with/without `.git`, `git@github.com:owner/name.git`,
 
 All provider/check/CI-only reconciliation decisions stay with existing owners.
 This conservative draft diagnostic matrix is **not** a second lifecycle evaluator.
-T1206 must combine supported structured reports with those canonical owners rather
-than treating `validate` exit 0/2 or a hash as permission or independent test proof.
+The session interprets those observations; no lifecycle, Start or merge caller
+combines this optional assessment into admission. `validate` exit 0/2 or a hash
+is neither permission nor independent test proof.
 
 Executable accepted/refused extension and public CLI fixtures are in
 [`test_terminal_gate_facts.py`](../tools/pivan-harness/tests/agent/test_terminal_gate_facts.py).
@@ -438,17 +438,19 @@ installed capability; release/install/adoption remains separately authorized.
 
 ## Structured consumer admission (T1206)
 
-The single evidence envelope remains `mode: draft`. A separate **mode selector**,
-not another evidence record or scheduler, is exactly `<task>/terminal-readiness.json`.
-Absence selects legacy. A present damaged/unknown/foreign selector refuses with no
-legacy or prose retry; a selected task with missing/damaged evidence likewise refuses.
+This retained **optional utility** uses `mode: draft` and the historical selector
+`<task>/terminal-readiness.json`. Absence means no optional selection, not legacy
+operation authority. A damaged/unknown/foreign selector or missing/damaged report
+refuses only that utility; supported ordinary operations neither consume it nor
+fall back to prose classification.
 Only optional report assessment uses `terminal_readiness.assess` for declarations,
 finite facts and receipts/source diagnostics. Since T1229 the finalizer, terminal
 inspector, delegated merge and frontend handoff do not consume it for admission.
 
-Explicit activation requires a complete bound final envelope including gate-facts/1,
-no unresolved declaration/control, and the exact consumer capability report from the
-runtime **selected for this task**. Do not use source capability output to claim an
+If explicitly invoking historical `activate`/`adopt`, its retained wire validation
+requires a complete bound envelope including gate-facts/1 and the exact optional
+report capability. The legacy consumer names are format labels, not live operation
+consumers or an app-launch handshake. Do not use source capability output to claim an
 older installed app has been upgraded. Older consumers ignore selectors; mixed-runtime
 operation on selected tasks is unsupported. Select the compatible source runtime only
 for disposable contributor fixtures, or obtain a separately authorized installation
@@ -516,34 +518,34 @@ neither installed adoption nor live GitHub provider outcomes.
 
 ## Future-task defaults and explicit adoption (T1207)
 
-Canonical `create-task-stub` now publishes the exact selector and an unresolved v1
-seed alongside plan/checklist/trace, in the existing reservation/publication transaction.
-Both records are in the scoped commit/recovery inventory. Publication receipts keep
-their original schema, commit identity and retry semantics. Creating versus finalized
-packet readiness versus execution consent remain distinct. Initialization creates no
-Kanban, scheduler, owner, authority or success receipt. GUI planning-cost writes can
-subsequently initialize ordinary Intake metadata without changing either record.
+T1233 retires T1207's certification defaults. `create-task-stub` publishes only
+plan/checklist/trace and existing generated summaries. It creates no evidence seed,
+selector, Kanban, scheduler, worker, approval, merge or cleanup authority. GUI
+planning-cost writes may later initialize ordinary Intake metadata independently.
+Reservation/publication recovery and immutable receipt identity are unchanged.
+Public command and compatibility `run agent/rh-create-task-stub.py` routes share
+this behavior, with or without guided cost metadata.
 
 ### Supported participant admission
 
-The packaged `runtime/terminal-evidence-protocol.json` declares integer schemaVersion 1,
-initialization 1 and the exact `consumerCapability` above. Native Pi preparation compares
-it with the compiled contract before starting/resuming a writer, refusing absent or
-incompatible harness participants. It passes the admitted consumer contract in
-`PIVAN_TERMINAL_READINESS_CAPABILITY`. The producer verifies its own descriptor and
-any supplied app report before reservation, Git changes or publication. An app receipt
-channel without that handshake (including an older app) refuses; no legacy creation
-fallback is attempted. Standalone CLI creation uses its compatible packaged runtime,
-not an inferred app version. These reports establish supported protocol participation,
-not authentication, semantic evidence or permission.
+The obsolete `terminal-evidence-protocol.json`, initializer and global Pi
+preparation/Resume evidence handshake are removed. Optional report validity is not
+a CLI/app startup prerequisite. Actual operation compatibility stays with existing
+identity/publication/Start/app-operation owners; unknown mutating formats refuse
+that operation, not unrelated read-only diagnosis.
 
-This admission is not a sandbox against arbitrary old executables. A complete rollback
-to a historical app **and** harness that ignore selectors is unsupported on selected
-tasks. Do not claim it is safe, remove records, or reinterpret structured failures as
-prose. Deployment owners must retain compatible consumers while selected tasks exist;
-any rollback requires explicit review preserving evidence and saved controls. Reverting
-only the future creation default must leave already-selected consumers/records intact.
-No installation, restart, live adoption or bulk historical conversion is performed here.
+| Participants                                                      | Behavior / limitation                                                                                                     |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Current app + runtime + owned guidance                            | Creation/work/attributed completion without report artifacts; existing target, worker, control and provider checks remain |
+| Current report utility + absent/present/damaged historical record | Explicit record/inspect may validate/refuse its own input; ordinary operations preserve bytes and remain independent      |
+| Old or mixed mandatory-evidence participants                      | Unsupported for this contract; may refuse startup/new artifact-free tasks or reimpose certification                       |
+
+No automatic selector/report conversion, deletion or restoration occurs. Old
+mandatory consumers cannot be made compatible by manufacturing certificates.
+Roll back affected app/runtime/guidance together only after reviewing live state,
+queued controls and retained observations; prefer a compatible reader/forward-fix.
+Source/dev/package evidence is not installed adoption. Release/install/restart
+and historical-task adoption require separate authority.
 
 ### One-task adoption
 
@@ -565,7 +567,10 @@ rechecked before selection so an intervening cost/owner/gate write is preserved 
 causes refusal, not a lost update. Normal advisory writer limits still apply.
 Neither reads, Resume, scans, planning-cost updates nor an app update adopts old tasks.
 
-Creation/refusal/adoption fixtures: `test_terminal_defaults.py`; publication retries:
-`test_rh_create_task_stub.py`. The real source-app receipt fixture additionally checks
-both published records remain byte-exact through planning cost, artifact updates and
-Resume, with null scheduler/owner. Its provider is disposable, never the operator app.
+Public creation/completion and absent/present/damaged/unknown record fixtures:
+`test_certification_retirement.py`; optional adoption CAS: `test_terminal_defaults.py`;
+publication recovery: `test_rh_create_task_stub.py`. Real source-app receipt smoke
+checks no certification artifacts through planning cost, artifact updates and Resume,
+with null scheduler/owner; disposable Kanban smoke checks attributed completion and
+adverse historical byte preservation. Only Pi/provider transport is synthetic,
+never the operator workspace/app.

@@ -404,7 +404,6 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
         if !crate::task_identity::runtime_supports_ids(&harness_runtime_root) {
             return Err("Incompatible Pivan harness: install/rebuild the app and four-digit task-ID runtime together before starting a writer. For contributor verification select the matching PIVAN_HARNESS_RUNTIME_ROOT.".into());
         }
-        let terminal_capability = crate::task_created::structured_consumer_capability(&harness_runtime_root)?;
         let guard_config = app_handle
             .state::<crate::tool_boundary_guard::ToolBoundaryGuardState>()
             .config_path()?;
@@ -515,7 +514,8 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             .env("PIVAN_TOOL_BOUNDARY_GUARD_CONFIG", &guard_config)
             .env("PIVAN_BUILTIN_SKILLS_ROOT", skill_package.join(".agents/skills"))
             .env("PIVAN_WORKSPACE_ROOT", &workspace_root)
-            .env("PIVAN_TERMINAL_READINESS_CAPABILITY", &terminal_capability)
+            // Retired report compatibility is unrelated to Pi preparation.
+            .env_remove("PIVAN_TERMINAL_READINESS_CAPABILITY")
             .env("PIVAN_REPOSITORIES_ROOT", &repositories_root)
             .env("PIVAN_WORKTREE_ROOT", &worktree_root)
             .env("PIVAN_HARNESS_PYTHON", installed_harness_python())
