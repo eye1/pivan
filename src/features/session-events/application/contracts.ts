@@ -30,7 +30,7 @@ export interface SessionEffects {
   refreshStats(sessionId: string): void;
   refreshCommands(sessionId: string): void;
   refreshSettings(sessionId: string): void;
-  refreshState(sessionId: string): void;
+  probeState(sessionId: string): { requestId: string; sent: Promise<void> };
   canonicalPath(path: string): string;
   diffRecordId(
     sessionId: number,

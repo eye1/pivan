@@ -13,7 +13,19 @@ function sendPiRpcRequest(sessionId: string, request: PiRpcRequest): void {
   void piRpcSendRaw(sessionId, JSON.stringify(request));
 }
 
-export function refreshPiRpcState(sessionId: string): void {
+/** Read-only probe; send acceptance is not a runtime-state response. */
+export function probePiRpcState(sessionId: string): {
+  requestId: string;
+  sent: Promise<void>;
+} {
+  const requestId = `quiet-state-${crypto.randomUUID()}`;
+  return {
+    requestId,
+    sent: piRpcSendRaw(sessionId, JSON.stringify({ type: "get_state", id: requestId })),
+  };
+}
+
+function refreshPiRpcState(sessionId: string): void {
   sendPiRpcRequest(sessionId, PI_RPC_REQUESTS.getState);
 }
 

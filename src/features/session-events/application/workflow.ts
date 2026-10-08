@@ -15,6 +15,8 @@ export type SessionEventSource = {
 };
 const QUIET_RUN_RECONCILE_AFTER_MS = 20_000;
 const QUIET_RUN_RECONCILE_INTERVAL_MS = 15_000;
+const QUIET_STATE_RESPONSE_TIMEOUT_MS = 15_000;
+const QUIET_STATE_MAX_ATTEMPTS = 3;
 
 /** One subscription lifetime. Disposal flushes accepted streams, then rejects late work. */
 export function createSessionEventWorkflow(
@@ -59,28 +61,75 @@ export function createSessionEventWorkflow(
   }, 1_000);
   void reconcileReceipts();
   let lastProgressAt = clock.now();
-  let pendingLivenessCheckAt = 0;
+  let pendingProbe: { requestId: string; deadline: number } | null = null;
+  let probeTimer: unknown | null = null;
+  let probeAttempts = 0;
+  let nextProbeAt = 0;
+  let questionPending = false;
+  const executingTools = new Set<string>();
   let compactSettlementPending = false;
+  const clearProbe = () => {
+    pendingProbe = null;
+    if (probeTimer !== null) clock.clearTimeout(probeTimer);
+    probeTimer = null;
+  };
+  const rearmProbes = () => {
+    clearProbe();
+    probeAttempts = 0;
+    nextProbeAt = 0;
+  };
   const markProgress = () => {
     lastProgressAt = clock.now();
     compactSettlementPending = false;
+    rearmProbes();
+  };
+  const resetRunSafety = () => {
+    rearmProbes();
+    questionPending = false;
+    executingTools.clear();
+    compactSettlementPending = false;
+  };
+  const failProbe = () => {
+    clearProbe();
+    nextProbeAt = clock.now() + QUIET_RUN_RECONCILE_INTERVAL_MS;
+    if (probeAttempts === QUIET_STATE_MAX_ATTEMPTS) {
+      facts.sessionDiagnostic({
+        sessionId: sid,
+        message:
+          "Pi RPC state could not be confirmed after 3 checks. No work was replayed. If unresponsive, use Stop or Escape, then send a new message for manual recovery.",
+      });
+    }
   };
   const cleanupListeners = () => {
     listeners.splice(0).forEach((unlisten) => unlisten());
   };
 
   livenessInterval = clock.interval(() => {
-    if (cancelled || !state.turnActive || pendingLivenessCheckAt > 0) return;
+    if (cancelled || !state.turnActive || pendingProbe || probeAttempts >= QUIET_STATE_MAX_ATTEMPTS)
+      return;
     const now = clock.now();
-    if (now - lastProgressAt < QUIET_RUN_RECONCILE_AFTER_MS) return;
-    pendingLivenessCheckAt = now;
+    if (now - lastProgressAt < QUIET_RUN_RECONCILE_AFTER_MS || now < nextProbeAt) return;
+    probeAttempts += 1;
     facts.statusReceived({
       sessionId: sid,
       status:
         "Pi is quiet; checking RPC state. If it stays unresponsive, use Ctrl+C or Escape for manual recovery.",
       running: true,
     });
-    effects.refreshState(sid);
+    try {
+      const { requestId, sent } = effects.probeState(sid);
+      const probe = { requestId, deadline: now + QUIET_STATE_RESPONSE_TIMEOUT_MS };
+      pendingProbe = probe;
+      probeTimer = clock.timeout(() => {
+        probeTimer = null;
+        if (!cancelled && pendingProbe === probe) failProbe();
+      }, QUIET_STATE_RESPONSE_TIMEOUT_MS);
+      void sent.catch(() => {
+        if (!cancelled && pendingProbe === probe) failProbe();
+      });
+    } catch {
+      failProbe();
+    }
   }, QUIET_RUN_RECONCILE_INTERVAL_MS);
 
   const runGitSync = (phase: "start" | "turn-done") => {
@@ -209,44 +258,45 @@ export function createSessionEventWorkflow(
     scheduleBufferedStreamFlush();
   };
 
-  const isActiveGetState = (data: unknown): boolean => {
-    const state = data as {
-      isStreaming?: boolean;
-      isCompacting?: boolean;
-      pendingMessageCount?: number;
-    } | null;
-    return Boolean(
-      state?.isStreaming || state?.isCompacting || (state?.pendingMessageCount ?? 0) > 0,
-    );
+  const livenessSnapshot = (data: unknown): "active" | "inactive" | "unknown" => {
+    if (!data || typeof data !== "object" || Array.isArray(data)) return "unknown";
+    const snapshot = data as Record<string, unknown>;
+    if (
+      typeof snapshot.isStreaming !== "boolean" ||
+      typeof snapshot.isCompacting !== "boolean" ||
+      typeof snapshot.pendingMessageCount !== "number" ||
+      !Number.isSafeInteger(snapshot.pendingMessageCount) ||
+      snapshot.pendingMessageCount < 0
+    )
+      return "unknown";
+    return snapshot.isStreaming || snapshot.isCompacting || snapshot.pendingMessageCount > 0
+      ? "active"
+      : "inactive";
   };
 
   const handleResponseWithLiveness = (payload: Parameters<typeof router.handleResponse>[0]) => {
-    const pendingAt = pendingLivenessCheckAt;
-    const isPendingLivenessState = pendingAt > 0 && payload.command === "get_state";
-    if (!isPendingLivenessState) {
-      markProgress();
-      router.handleResponse(payload);
+    const probe = pendingProbe;
+    // Ordinary/stale metadata still projects normally, but never owns quiet time or settlement.
+    router.handleResponse(payload);
+    if (!state.turnActive) {
+      resetRunSafety();
       return;
     }
-
-    pendingLivenessCheckAt = 0;
-    if (lastProgressAt >= pendingAt) {
-      router.handleResponse(payload);
+    if (!probe || payload.command !== "get_state" || payload.responseId !== probe.requestId) return;
+    const snapshot = livenessSnapshot(payload.data);
+    if (clock.now() >= probe.deadline || payload.success !== true || snapshot === "unknown") {
+      failProbe();
       return;
     }
-    if (payload.success === false) {
-      router.handleResponse(payload);
-      facts.statusReceived({
-        sessionId: payload.sessionId,
-        status:
-          "Pi RPC did not answer quiet-session reconciliation; use Ctrl+C or Escape for manual recovery if it remains unresponsive.",
-        running: true,
-      });
-      return;
-    }
-    if (isActiveGetState(payload.data)) {
-      markProgress();
-      router.handleResponse(payload);
+    clearProbe();
+    if (
+      snapshot === "active" ||
+      questionPending ||
+      executingTools.size > 0 ||
+      state.compactionActive
+    ) {
+      rearmProbes();
+      lastProgressAt = clock.now();
       return;
     }
     if (!compactSettlementPending) {
@@ -257,9 +307,8 @@ export function createSessionEventWorkflow(
         running: true,
       });
     }
-    compactSettlementPending = false;
-    router.handleResponse(payload);
     router.handleDone({ sessionId: payload.sessionId });
+    resetRunSafety();
   };
 
   // Transport registration is an outbound capability. The workflow owns order,
@@ -267,14 +316,16 @@ export function createSessionEventWorkflow(
   const register = async <T extends { sessionId: string }>(
     subscribe: (handler: (payload: T) => void, sessionId: string) => Promise<() => void>,
     handle: (payload: T) => void,
-    options: { buffered?: boolean; response?: boolean } = {},
+    options: { buffered?: boolean; response?: boolean; activity?: boolean } = {},
   ) => {
     if (cancelled) return;
     const unlisten = await subscribe((payload) => {
       if (cancelled || payload.sessionId !== sid) return;
-      if (!options.response) markProgress();
+      if (!options.response && options.activity !== false) markProgress();
       if (!options.buffered) flushBufferedStreams();
+      const wasActive = state.turnActive;
       handle(payload);
+      if (wasActive && !state.turnActive) resetRunSafety();
     }, sid);
     if (cancelled) unlisten();
     else listeners.push(unlisten);
@@ -284,25 +335,40 @@ export function createSessionEventWorkflow(
     await register(source.handleResponse, handleResponseWithLiveness, { response: true });
     if (cancelled) return;
     onResponseListenerReady();
-    await register(source.handleStatus, router.handleStatus);
+    await register(source.handleStatus, router.handleStatus, { activity: false });
     await register(source.handleText, enqueueText, { buffered: true });
     await register(source.handleThinking, enqueueThinking, { buffered: true });
     await register(source.handleThinkingEnd, router.handleThinkingEnd);
     await register(source.handleMessageEnd, router.handleMessageEnd);
-    await register(source.handleToolUse, router.handleToolUse);
+    await register(source.handleToolUse, (payload) => {
+      executingTools.add(payload.id);
+      router.handleToolUse(payload);
+    });
     await register(source.handleToolCallUpdate, enqueueToolCallUpdate, { buffered: true });
-    await register(source.handleToolResult, router.handleToolResult);
+    await register(source.handleToolResult, (payload) => {
+      executingTools.delete(payload.toolUseId);
+      router.handleToolResult(payload);
+    });
     await register(source.handleFileEditing, router.handleFileEditing);
     await register(source.handleFileEdited, router.handleFileEdited);
-    await register(source.handleQuestion, router.handleQuestion);
+    await register(source.handleQuestion, (payload) => {
+      questionPending = true;
+      router.handleQuestion(payload);
+    });
     await register(source.handleDone, router.handleDone);
     await register(source.handleAgentStart, router.handleAgentStart);
     await register(source.handleAgentEnd, router.handleAgentEnd);
-    await register(source.handleToolOutputUpdate, router.handleToolOutputUpdate);
+    await register(source.handleToolOutputUpdate, (payload) => {
+      executingTools.add(payload.toolUseId);
+      router.handleToolOutputUpdate(payload);
+    });
     await register(source.handleQueueUpdate, router.handleQueueUpdate);
     await register(
       source.handleProgress,
       (payload) => {
+        if (payload.eventType !== "response_measurement") markProgress();
+        if (payload.eventType === "ui_prompt_start") questionPending = true;
+        if (payload.eventType === "ui_prompt_end") questionPending = false;
         if (
           payload.eventType === "response_measurement" &&
           payload.measurement?.phase === "streaming"
@@ -316,7 +382,7 @@ export function createSessionEventWorkflow(
           router.handleProgress(payload);
         }
       },
-      { buffered: true },
+      { buffered: true, activity: false },
     );
     await register(source.handleCompactionStart, router.handleCompactionStart);
     await register(source.handleCompactionEnd, (payload) => {
@@ -324,7 +390,9 @@ export function createSessionEventWorkflow(
       compactSettlementPending = !payload.aborted && !payload.willRetry && !payload.errorMessage;
     });
     await register(source.handleError, router.handleError);
-    await register(source.handleWorkspaceCommands, router.handleWorkspaceCommands);
+    await register(source.handleWorkspaceCommands, router.handleWorkspaceCommands, {
+      activity: false,
+    });
     if (cancelled) {
       cleanupListeners();
       return;
@@ -344,6 +412,7 @@ export function createSessionEventWorkflow(
   const dispose = () => {
     flushBufferedStreams();
     cancelled = true;
+    resetRunSafety();
     if (delayedGitSyncRetry !== null) {
       clock.clearTimeout(delayedGitSyncRetry);
       delayedGitSyncRetry = null;

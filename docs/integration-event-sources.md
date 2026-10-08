@@ -51,6 +51,15 @@ Pi session naming follows the RPC state contract: `set_session_name` persists a 
 | `pi-rpc:file-editing`                                                                                          | `tool_execution_start` for `edit` / `write`                                    | Sets cockpit `editingNowPath` for the numeric Pi RPC cockpit session.                                                                                                                                                                                               |
 | `pi-rpc:file-edited`                                                                                           | `tool_execution_end` for successful `edit` / `write`                           | Records deterministic before/after diff models plus hunk metadata, refreshes touched open tabs, and rereads matching task artifacts for the exact originating cockpit session.                                                                                      |
 
+Quiet-run reconciliation uses correlated read-only `get_state` probes with finite
+15-second deadlines and at most three uncertain attempts, spaced 15 seconds apart.
+Only explicit complete inactive evidence from the current probe can recover a
+missed settlement; partial snapshots, ordinary refreshes and prior-run replies
+cannot. Active questions/tools/compaction remain nonterminal. Exhaustion preserves
+Running and emits one visible manual-recovery diagnostic; it never restarts or
+replays work. Fresh activity/new runs re-arm checks. See the workflow lifetime
+contract in [Session event workflows](session-event-workflows.md).
+
 ### Response delivery measurements (T1203)
 
 The native raw-receipt adapter emits bounded additive `response_measurement`
