@@ -8,6 +8,8 @@ struct Fixture {
     runs: usize,
     waits: Vec<Duration>,
     cancel_during_sweep: bool,
+    wake: bool,
+    due: Option<Duration>,
 }
 impl Maintenance for Fixture {
     fn cancelled(&mut self) -> bool {
@@ -19,17 +21,22 @@ impl Maintenance for Fixture {
     fn sample_clock(&mut self) -> SystemTime {
         self.clock
     }
-    fn sweep(&mut self) {
+    fn wake_requested(&mut self) -> bool {
+        std::mem::take(&mut self.wake)
+    }
+    fn sweep(&mut self) -> Option<Duration> {
         self.runs += 1;
         self.clock += Duration::from_secs(10);
         if self.cancel_during_sweep {
             self.cancelled = true;
         }
+        self.due
     }
     fn wait(&mut self, duration: Duration) -> bool {
         self.waits.push(duration);
         if let Some(advance) = self.advances.pop_front() {
             self.clock += advance;
+            self.wake = self.due.is_none();
             true
         } else {
             false
@@ -44,6 +51,8 @@ fn fixture() -> Fixture {
         runs: 0,
         waits: vec![],
         cancel_during_sweep: false,
+        wake: false,
+        due: None,
     }
 }
 #[test]
@@ -53,6 +62,22 @@ fn first_open_and_missed_days_do_not_stack_sweeps() {
     run(DAY, &mut effects);
     assert_eq!(effects.runs, 2);
     assert_eq!(effects.waits, [Duration::from_secs(60); 3]);
+}
+#[test]
+fn committed_hints_coalesce_but_wake_before_daily_deadline() {
+    let mut effects = fixture();
+    effects.advances = [Duration::from_secs(1), Duration::from_secs(59)].into();
+    run(DAY, &mut effects);
+    assert_eq!(effects.runs, 2);
+    assert_eq!(effects.waits.len(), 3);
+}
+#[test]
+fn physical_deadline_runs_without_an_event_and_without_stacking() {
+    let mut effects = fixture();
+    effects.due = Some(Duration::from_secs(120));
+    effects.advances = [Duration::from_secs(119), Duration::from_secs(1), DAY * 5].into();
+    run(DAY, &mut effects);
+    assert_eq!(effects.runs, 3);
 }
 #[test]
 fn cancellation_during_sweep_prevents_next_wait_and_run() {

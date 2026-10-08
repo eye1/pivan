@@ -13,6 +13,7 @@ import hashlib
 import fcntl
 from functools import wraps
 from contextlib import contextmanager, nullcontext
+from datetime import datetime
 import importlib.util
 import json
 import os
@@ -549,6 +550,80 @@ def history_success_covers_failure(failed: dict[str, Any], success: dict[str, An
                 and not required_check_failed(success.get("checks") or []))
 
 
+def retained_contract_passed(metadata: dict[str, Any], request: dict[str, Any]) -> bool:
+    """Read-only consumer of ordered writer receipts; no enrollment or polling.
+
+    Identity, revision inclusion and provider order were verified by the writer.
+    Retained adverse facts still require the shared actual/inherited coverage proof.
+    """
+    if request.get("requestId") != deterministic_request_id(request):
+        return False
+    history = (metadata.get("remoteCi") or {}).get("runHistory") or []
+    rid = request["requestId"]
+    failures = [(i, item) for i, item in enumerate(history) if rid in (item.get("requestIds") or [])
+                and item.get("conclusion") in FAILURE_CONCLUSIONS]
+    for index, entry in enumerate(history):
+        if (rid not in (entry.get("requestIds") or []) or entry.get("epicId") != request.get("epicId")
+                or entry.get("taskId") != request.get("taskId")
+                or not repository_equal(request.get("repository"), entry.get("repository"))
+                or not workflow_equal(request.get("workflow"), entry.get("workflow"))):
+            continue
+        same_revision = entry.get("headSha") == request.get("requiredSha")
+        if entry.get("branch") != request_target_branch(request) or not same_revision:
+            if request.get("kind") == "feature" and success_history_supersedes_feature(metadata, request, history):
+                return True
+            # Later base inclusion needs the existing explicit coverage witness.
+            coverage = entry.get("coverage") or {}
+            if (request.get("kind") != "base" or entry.get("branch") != request_target_branch(request)
+                    or coverage.get("requiredSha") != request.get("requiredSha")):
+                continue
+        if not effective_checks_passed(request, entry, entry.get("checks") or [], [item for _, item in failures])[0]:
+            continue
+        if all(i < index and history_success_covers_failure(item, entry, {rid},
+               {entry.get("branch")}, request.get("requiredChecks") or []) for i, item in failures):
+            return True
+    return False
+
+
+def worktree_ci_satisfied(kanban_path: Path, metadata: dict[str, Any], resource: dict[str, Any], head: str) -> bool:
+    """Bind positive retained coverage to every recorded PR and this physical HEAD.
+
+    Legacy history lacks full retired contracts. Reconstruct only candidates whose
+    immutable digest is actually attributed in retained history; missing evidence
+    is unknown, never an empty-enrollment pass. No provider run polling/mutation.
+    """
+    remote = metadata.get("remoteCi") or {}
+    history = remote.get("runHistory") or []
+    if not history or any(not retained_contract_passed(metadata, request)
+                          for request in remote.get("activeRequests") or []):
+        return False
+    prs = resource["metadata"].get("pullRequests") or []
+    if not prs:
+        return False  # no established no-applicable-CI proof
+    for pr in prs:
+        owner, name = repository_from_pr_url(pr.get("url"))
+        matches = [entry for entry in history if repository_equal(entry.get("repository"), {"owner": owner, "name": name})]
+        covered = False
+        for entry in matches:
+            scopes = [[], sorted({job["name"] for job in entry.get("checks") or []})]
+            if entry.get("coverage"):
+                scopes.append(entry["coverage"]["requiredChecks"])
+            for scope in scopes:
+                request = build_request(kanban_path=kanban_path, owner=owner, name=name,
+                    repo_label=entry["repository"].get("label"), kind="feature", workflow=entry["workflow"],
+                    required_checks=scope, target_branch=resource["branch"], target_ref="refs/heads/" + resource["branch"],
+                    required_sha=head, pull_request={"number": pr["number"], "url": pr["url"]},
+                    registered_at=entry["observedAt"])
+                if retained_contract_passed(metadata, request):
+                    covered = True
+                    break
+            if covered:
+                break
+        if not covered:
+            return False
+    return True
+
+
 def remove_superseded_feature_requests(
     metadata: dict[str, Any], active: list[Any], history: list[dict[str, Any]] | None = None
 ) -> tuple[list[Any], int]:
@@ -902,8 +977,21 @@ def observation_from_run(request: dict[str, Any], run: dict[str, Any], checks: l
     }
 
 
-def history_from_observation(request: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:
+def history_from_observation(request: dict[str, Any], observation: dict[str, Any], *, run: dict[str, Any] | None = None) -> dict[str, Any]:
+    coverage = None
+    created = first_nonempty((run or {}).get("createdAt"), (run or {}).get("created_at"))
+    if created and run_id(run) == observation.get("runId"):
+        try:
+            dated = datetime.fromisoformat(created.replace("Z", "+00:00"))
+            if dated.tzinfo is not None:
+                # Existing schema-v1 witness preserves original check scope after
+                # retirement. Observation time is never provider creation order.
+                coverage = {"version": 1, "requiredSha": request["requiredSha"],
+                            "requiredChecks": list(request.get("requiredChecks") or []), "createdAt": created}
+        except ValueError:
+            pass  # Missing/malformed provider age remains unproven legacy history.
     return {
+        **({"coverage": coverage} if coverage is not None else {}),
         **({"mergeDelegation": copy.deepcopy(request["mergeDelegation"])} if request.get("mergeDelegation") else {}),
         **({"mergeError": observation["error"]} if is_delegated_request(request) and observation.get("error") else {}),
         "runId": observation["runId"],
@@ -930,8 +1018,13 @@ def dedupe_history(history: list[dict[str, Any]], entry: dict[str, Any], cap: in
     for item in history:
         item_key = (item.get("runId"), tuple(item.get("requestIds") or []), item.get("conclusion"), item.get("status"),
                     (item.get("mergeDelegation") or {}).get("generation"), item.get("mergeError"))
-        if item_key == key and {k: v for k, v in item.items() if k != "observedAt"} == {k: v for k, v in entry.items() if k != "observedAt"}:
-            return history  # Re-observation must not replace an unchanged raw receipt.
+        if item_key == key:
+            original = {k: v for k, v in item.items() if k != "observedAt"}
+            observed = {k: v for k, v in entry.items() if k != "observedAt"}
+            if original == observed or ("coverage" not in original and original == {k: v for k, v in observed.items() if k != "coverage"}):
+                # Never retrofit an unchanged legacy raw receipt just to add a
+                # cleanup witness. New observations carry scope at first append.
+                return history
         if item_key != key:
             retained.append(item)
     retained.append(entry)
@@ -1222,7 +1315,7 @@ def retrospective_feature_success(metadata: dict[str, Any], feature: dict[str, A
                     if entry is not None and jobs != entry.get("checks"):
                         reason = "stranded CI proof unavailable: retained success jobs differ from provider"
                         continue
-                    receipt = entry or history_from_observation(feature, observation_from_run(feature, success, jobs))
+                    receipt = entry or history_from_observation(feature, observation_from_run(feature, success, jobs), run=success)
                     covered, error = effective_checks_passed(feature, receipt, jobs, evidence)
                     if covered:
                         return receipt, ""
@@ -1301,8 +1394,8 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
         if not covered:
             coverage_errors.append(reason)
             continue
-        entries = [history_from_observation(request, observation_from_run(request, failed, jobs)) for failed, jobs in scoped_failures]
-        entries.append(history_from_observation(request, observation_from_run(request, success, checks)))
+        entries = [history_from_observation(request, observation_from_run(request, failed, jobs), run=failed) for failed, jobs in scoped_failures]
+        entries.append(history_from_observation(request, observation_from_run(request, success, checks), run=success))
         return "success-cleared", None, entries if len(entries) > 1 else entries[0]
     if request.get("state") == "failed" and (
         str(previous.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS
@@ -1318,7 +1411,7 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
         if checks_unavailable or (failed_runs and not all(pending_replaces_cancelled(request, failed, pending, checks, jobs) for failed, jobs in failed_runs)):
             continue
         pending_observation = observation_from_run(request, pending, checks)
-        superseded_history = [history_from_observation(request, observation_from_run(request, failed, jobs)) for failed, jobs in failed_runs]
+        superseded_history = [history_from_observation(request, observation_from_run(request, failed, jobs), run=failed) for failed, jobs in failed_runs]
         break
     if failed_runs and pending_observation is None:
         failed, checks = failed_runs[0]

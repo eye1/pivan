@@ -118,6 +118,7 @@ describe("selected saved-session Cockpit Diff integration", () => {
         start: async () => 42,
         name: vi.fn(),
         configure: async () => [],
+        restore: async () => {},
         connected: (cockpitSessionId) => {
           store.dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: "rpc-resume" }));
           store.dispatch(userLiveSessionChanged(cockpitSessionId));

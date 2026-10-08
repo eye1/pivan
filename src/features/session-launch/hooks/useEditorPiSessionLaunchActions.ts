@@ -143,7 +143,7 @@ export function useEditorPiSessionLaunchActions({
       if (mode === "resume") {
         if (!resumeSession?.path.trim()) throw new Error("Choose a session to resume.");
         setShowManualPiSession(false);
-        startOrdinaryPiSession({ overrides, resumeSession });
+        startOrdinaryPiSession({ resumeSession });
         return;
       }
 

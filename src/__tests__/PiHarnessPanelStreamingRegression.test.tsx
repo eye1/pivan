@@ -63,6 +63,17 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendInput: vi.fn(),
   piRpcSendAnswer: vi.fn(),
   piRpcSendRaw: vi.fn(() => Promise.resolve()),
+  piRpcSendRawAndWaitForResponse: async (sessionId: string, json: string) => {
+    await vi.mocked(piRpcSendRaw)(sessionId, json);
+  },
+  piRpcSendRawAndWaitForResponsePayload: vi.fn(async () => ({
+    success: true,
+    data: {
+      model: { provider: "fixture", id: "saved" },
+      thinkingLevel: "off",
+      levels: ["off"],
+    },
+  })),
 }));
 
 vi.mock("../services/workspace", () => ({
@@ -388,13 +399,12 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("option", { name: /T0554 controlled resume/ }));
     });
-    expect(piRpcSendRaw).toHaveBeenCalledWith(
+    expect(
+      vi.mocked(piRpcSendRaw).mock.calls.map(([sid, json]) => [sid, JSON.parse(json)]),
+    ).toContainEqual([
       "s1",
-      JSON.stringify({
-        type: "resume_session",
-        sessionPath: "/tmp/t0554-resume.jsonl",
-      }),
-    );
+      { type: "switch_session", sessionPath: "/tmp/t0554-resume.jsonl", id: expect.any(String) },
+    ]);
   });
 
   it("renders and submits an exact questionnaire streamed across a parent rerender", async () => {

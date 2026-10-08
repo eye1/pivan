@@ -321,15 +321,19 @@ describe("PiSessionPanel", () => {
     installResizeObserverMock();
     mockPiRpcStartSession.mockResolvedValue(7);
     mockPiRpcSendRaw.mockResolvedValue(undefined);
-    mockPiRpcSendRawAndWaitForResponsePayload.mockResolvedValue({
-      sessionId: "s1",
-      command: "set_session_name",
-      data: {},
+    mockPiRpcSendRawAndWaitForResponsePayload.mockImplementation(async (sessionId, json) => ({
+      sessionId,
+      command: JSON.parse(json).type,
       success: true,
-    });
+      data:
+        JSON.parse(json).type === "get_available_thinking_levels"
+          ? { levels: ["off", "low", "medium", "high"] }
+          : { model: { provider: "fixture", id: "saved-B" }, thinkingLevel: "high" },
+    }));
     mockPiRpcLoadSessionActivity.mockResolvedValue({
       sessionPath: "/tmp/session.jsonl",
       entries: [],
+      savedSettings: { model: { provider: "fixture", id: "saved-B" }, thinkingLevel: "high" },
     });
     mockPiRpcGetAvailableModelsSnapshot.mockResolvedValue({ models: [] });
     mockPiRpcGetSettingsSnapshot.mockResolvedValue({
@@ -837,7 +841,7 @@ describe("PiSessionPanel", () => {
     expect(screen.getByRole("tab", { name: /Harness sync repair/ })).toBeDefined();
   });
 
-  it("applies overrides before opening the existing resume picker for a new manual Pi session", async () => {
+  it("ignores stale overrides before opening the existing Resume picker", async () => {
     renderPiSessionPanel();
 
     fireEvent.click(screen.getByTitle("New Pi Session with Resume Picker"));
@@ -852,20 +856,18 @@ describe("PiSessionPanel", () => {
       ([, payload]) => payload === JSON.stringify({ type: "list_sessions" }),
     );
     const sessionId = mockPiRpcSendRaw.mock.calls[resumeCall][0];
-    const thinkingCall = mockPiRpcSendRaw.mock.calls.findIndex(
-      ([sid, payload]) =>
-        sid === sessionId &&
-        payload === JSON.stringify({ type: "set_thinking_level", level: "high" }),
-    );
-    expect(thinkingCall).toBeGreaterThanOrEqual(0);
-    expect(mockPiRpcSendRaw.mock.invocationCallOrder[thinkingCall]).toBeLessThan(
-      mockPiRpcSendRaw.mock.invocationCallOrder[resumeCall],
-    );
+    expect(
+      mockPiRpcSendRaw.mock.calls.filter(
+        ([sid, payload]) =>
+          sid === sessionId &&
+          ["set_model", "set_thinking_level"].includes(JSON.parse(payload).type),
+      ),
+    ).toEqual([]);
     expect(mockPiRpcSendInput).not.toHaveBeenCalled();
     expect(screen.getByTitle(/^Pi Harness · Pi \d+$/)).toBeDefined();
   });
 
-  it("starts in the selected resume file, then refreshes after overrides without switching origins", async () => {
+  it("starts in the exact saved file, retains B/high and ignores obsolete Resume overrides", async () => {
     renderPiSessionPanel();
 
     fireEvent.click(screen.getByTitle("New Pi Session with Selected Resume"));
@@ -892,31 +894,76 @@ describe("PiSessionPanel", () => {
       ([, payload]) => payload === JSON.stringify({ type: "get_messages" }),
     );
     const sessionId = mockPiRpcSendRaw.mock.calls[resumeCall][0];
-    const modelCall = mockPiRpcSendRaw.mock.calls.findIndex(
-      ([sid, payload]) =>
-        sid === sessionId &&
-        payload === JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+    expect(
+      mockPiRpcSendRawAndWaitForResponsePayload.mock.calls.filter(
+        ([sid, payload]) =>
+          sid === sessionId &&
+          ["set_model", "set_thinking_level"].includes(JSON.parse(payload).type),
+      ),
+    ).toEqual([]);
+    expect(mockPiRpcLoadSessionActivity.mock.invocationCallOrder[0]).toBeLessThan(
+      mockPiRpcStartSession.mock.invocationCallOrder[0],
     );
-    const thinkingCall = mockPiRpcSendRaw.mock.calls.findIndex(
-      ([sid, payload]) =>
-        sid === sessionId &&
-        payload === JSON.stringify({ type: "set_thinking_level", level: "high" }),
-    );
-    expect(modelCall).toBeGreaterThanOrEqual(0);
-    expect(thinkingCall).toBeGreaterThanOrEqual(0);
-    expect(mockPiRpcSendRaw.mock.invocationCallOrder[modelCall]).toBeLessThan(
-      mockPiRpcSendRaw.mock.invocationCallOrder[resumeCall],
-    );
-    expect(mockPiRpcSendRaw.mock.invocationCallOrder[thinkingCall]).toBeLessThan(
-      mockPiRpcSendRaw.mock.invocationCallOrder[resumeCall],
-    );
+    expect(
+      mockPiRpcSendRawAndWaitForResponsePayload.mock.calls.some(
+        ([sid, payload]) => sid === sessionId && JSON.parse(payload).type === "get_state",
+      ),
+    ).toBe(true);
     expect(
       mockPiRpcSendRaw.mock.calls.some(([, json]) => JSON.parse(json).type === "list_sessions"),
     ).toBe(false);
     expect(mockPiRpcSendInput).not.toHaveBeenCalled();
   });
 
-  it.each(["Saved investigation", "", "failed", "unavailable"])(
+  it("keeps Resume input blocked until authoritative preferences finish, even after native connected", async () => {
+    let release;
+    const waiting = new Promise((resolve) => {
+      release = resolve;
+    });
+    mockPiRpcSendRawAndWaitForResponsePayload.mockImplementationOnce(() => waiting);
+    const { store } = renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Session with Selected Resume"));
+    await waitFor(() => expect(mockPiRpcStartSession).toHaveBeenCalled());
+    const sid = mockPiRpcStartSession.mock.calls[0][0];
+    act(() => store.dispatch(piRpcSlice.actions.sessionConnected(sid)));
+    const input = await waitForActivePiTextarea();
+    expect(input.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "must not send" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(mockPiRpcSendInput).not.toHaveBeenCalled();
+    await act(async () =>
+      release({
+        success: true,
+        data: {
+          model: { provider: "fixture", id: "saved-B" },
+          thinkingLevel: "high",
+        },
+      }),
+    );
+    await waitFor(() =>
+      expect(store.getState().piRpc.sessions[sid].isRestoringSession).toBe(false),
+    );
+    expect(mockPiRpcSendInput).not.toHaveBeenCalled();
+  });
+
+  it("preserves a genuine Resume state failure without registration, continuation or automatic cleanup", async () => {
+    mockPiRpcSendRawAndWaitForResponsePayload.mockResolvedValueOnce({
+      success: false,
+      error: "transport admission failed",
+    });
+    const { store } = renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Session with Selected Resume"));
+    await waitFor(() => expect(mockPiRpcStartSession).toHaveBeenCalled());
+    const sid = mockPiRpcStartSession.mock.calls[0][0];
+    await waitFor(() =>
+      expect(store.getState().piRpc.sessions[sid].error).toContain("transport admission failed"),
+    );
+    expect(store.getState().harness.piRpcSessionIds).toEqual([]);
+    expect(mockPiRpcSendInput).not.toHaveBeenCalled();
+    expect(mockPiRpcCloseSession).not.toHaveBeenCalled();
+  });
+
+  it.each(["Saved investigation", "", "unavailable"])(
     "preserves selected resume identity and projects confirmed state: %s",
     async (scenario) => {
       let savedName =
@@ -938,7 +985,15 @@ describe("PiSessionPanel", () => {
           sessionId,
           command: command.type,
           success: scenario !== "failed",
-          data: { sessionName: savedName, sessionFile: "/tmp/session.jsonl" },
+          data:
+            command.type === "get_available_thinking_levels"
+              ? { levels: ["high"] }
+              : {
+                  sessionName: savedName,
+                  sessionFile: "/tmp/session.jsonl",
+                  model: { provider: "fixture", id: "saved-B" },
+                  thinkingLevel: "high",
+                },
         };
         if (command.type === "get_state" && scenario !== "unavailable") {
           handlePiRpcResponse({
@@ -964,7 +1019,7 @@ describe("PiSessionPanel", () => {
         const sid = store.getState().harness.piRpcSessionIdByCockpitId[7];
         await waitFor(() => expect(readyById.has(sid)).toBe(true));
         const writesBeforeState = [...writes];
-        expect(writesBeforeState).toEqual(attempt === 0 || scenario !== "" ? [] : [savedName]);
+        expect(writesBeforeState).toEqual(scenario !== "" ? [] : [savedName]);
         await act(async () => readyById.get(sid)?.());
         await waitFor(() =>
           expect(mockPiRpcSendRaw).toHaveBeenCalledWith(

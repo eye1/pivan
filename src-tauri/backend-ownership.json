@@ -571,7 +571,8 @@
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/file_watcher.rs": {
-      "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
+      "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift.",
+      "task_retention_ops": "Coalesced selected-workspace committed Git fact hint; retention independently revalidates eligibility and resource safety."
     },
     "src/git_image.rs": {
       "git_ops": "Read-only native Git diff/path adapter shared with image preview.",
@@ -610,6 +611,9 @@
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
     "src/prompt_template_ops.rs": {},
+    "src/remote_ci_ops/delivery.rs": {
+      "task_retention_ops": "Settled persisted CI fact hint to serial maintenance; observation grants no deletion authority."
+    },
     "src/source_browser_ops.rs": {
       "workspace_ops": "Fresh selected/configured-root or canonical-path observations; no cached authorization. Readiness additionally observes embedded scaffold drift."
     },
@@ -968,6 +972,10 @@
       }
     },
     "src/file_watcher.rs": {
+      "src/task_retention_ops.rs": {
+        "owner": "outer:ci-maintenance",
+        "reason": "Coalesced committed selected-workspace Git fact wake only; no eligibility decision or filesystem effect moves into watching."
+      },
       "crates/pivan-application/src/watching.rs": {
         "owner": "application:watching",
         "reason": "Native adapter implements/delegates the watching use-case contract; effects remain outer."

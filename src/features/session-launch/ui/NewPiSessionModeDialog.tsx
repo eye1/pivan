@@ -335,7 +335,7 @@ export function NewPiSessionModeDialog({
       }
       await onStart({
         mode,
-        overrides: overridesRef.current?.buildOverrides(),
+        overrides: mode === "resume" ? undefined : overridesRef.current?.buildOverrides(),
         implementationOverrides:
           mode === "create-task" && autostartImplementation
             ? implementationOverridesRef.current?.buildOverrides()
@@ -367,8 +367,8 @@ export function NewPiSessionModeDialog({
       >
         <h2>New AI Session</h2>
         <p className="modal-help-text">
-          Choose how this manual AI session should start. Optional model and thinking overrides
-          apply to every mode before any resume picker or initial prompt.
+          Choose how this manual AI session should start. Resume restores the session's last-used
+          model and thinking; new sessions can use optional overrides.
         </p>
 
         <NewPiSessionModeOptions mode={mode} disabled={starting} onChooseMode={chooseMode} />
@@ -457,23 +457,7 @@ export function NewPiSessionModeDialog({
           />
         ) : null}
 
-        {mode === "resume" ? (
-          <details className="new-pi-session-resume-overrides">
-            <summary>Optional model/thinking overrides</summary>
-            <PiSessionOverridesFieldset
-              ref={overridesRef}
-              disabled={starting}
-              legend="Optional AI session overrides"
-              onPickerOpenChange={setPlanningPickerOpen}
-              modelPickerTitle="Choose session model"
-              thinkingPickerTitle="Choose session thinking"
-              className="manual-pi-session-overrides compact"
-            />
-            <p className="modal-help-text manual-pi-session-overrides-help compact">
-              Leave unset to use App Settings defaults before the selected session resumes.
-            </p>
-          </details>
-        ) : (
+        {mode === "resume" ? null : (
           <>
             <PiSessionOverridesFieldset
               ref={overridesRef}

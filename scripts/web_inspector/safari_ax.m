@@ -3,6 +3,7 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <libproc.h>
 #import <sys/proc_info.h>
+#import <sys/resource.h>
 #import <unistd.h>
 
 static NSDictionary *failure(NSString *code) { return @{ @"error": code }; }
@@ -21,9 +22,15 @@ static NSDictionary *identity(pid_t pid) {
     NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
     if (!app || proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof(info)) != sizeof(info))
         return failure(@"process-unavailable");
+    struct rusage_info_v0 usage = {0};
+    if (proc_pid_rusage(pid, RUSAGE_INFO_V0, (rusage_info_t *)&usage) != 0 ||
+        !usage.ri_proc_start_abstime || usage.ri_proc_exit_abstime)
+        return failure(@"process-identity-unavailable");
     NSString *birth = [NSString stringWithFormat:@"%llu:%llu", info.pbi_start_tvsec, info.pbi_start_tvusec];
+    NSString *processIdentity = [NSString stringWithFormat:@"%d:%llu", pid, usage.ri_proc_start_abstime];
     NSBundle *bundle = [NSBundle bundleWithURL:app.bundleURL];
-    return @{ @"pid": @(pid), @"birth": birth, @"bundle": app.bundleIdentifier ?: @"",
+    return @{ @"pid": @(pid), @"birth": birth, @"processIdentity": processIdentity,
+              @"bundle": app.bundleIdentifier ?: @"",
               @"name": app.localizedName ?: @"", @"executable": app.executableURL.path ?: @"",
               @"version": [bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"",
               @"build": [bundle objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"" };
@@ -31,6 +38,7 @@ static NSDictionary *identity(pid_t pid) {
 static BOOL validIdentity(NSDictionary *request) {
     NSDictionary *current = identity([request[@"pid"] intValue]);
     return !current[@"error"] && [current[@"birth"] isEqual:request[@"birth"]]
+        && [current[@"processIdentity"] isEqual:request[@"processIdentity"]]
         && [current[@"bundle"] isEqual:request[@"bundle"]]
         && [current[@"executable"] isEqual:request[@"executable"]];
 }

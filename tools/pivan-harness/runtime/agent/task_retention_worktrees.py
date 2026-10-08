@@ -354,14 +354,16 @@ def legacy_candidate(root, path, tasks):
     return task, resource, proof
 
 
-def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False):
+def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False, scheduled=False):
+    if scheduled and (manual or manual_legacy is not None):
+        raise ValueError("scheduled disposal cannot borrow manual exceptions")
     path, primary = resource["path"], resource["primary"]
     tasks = tuple(tasks)
     no_symlink_components(path, canonical_root())
     if path_identity(path)[0] != path_identity(canonical_root())[0]:
         raise ValueError("worktree mount/device boundary")
     references = shared_reference(root, task, resource, tasks, manual=manual, manual_legacy=manual_legacy)
-    if path == primary or not path.is_dir():
+    if path in (primary, root) or not path.is_dir():
         raise ValueError("primary or missing worktree is protected")
     if manual_legacy is None:
         exclusive_owner(root, task, path)
@@ -376,18 +378,25 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False)
         raise ValueError("Git operation/worktree lock present")
     if git(path, "branch", "--show-current") != resource["branch"]:
         raise ValueError("worktree branch ownership changed")
-    if git(path, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"):
-        raise ValueError("dirty or untracked worktree content")
-    head = merged_proof(primary, path, resource["branch"], resource["base"], resource["metadata"])
+    if scheduled:
+        head = git(path, "rev-parse", "HEAD")
+    else:
+        if git(path, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"):
+            raise ValueError("dirty or untracked worktree content")
+        head = merged_proof(primary, path, resource["branch"], resource["base"], resource["metadata"])
     proof = {"identity": path_identity(path), "parent": path_identity(path.parent),
              "registration": path_identity(admin), "head": head}
+    if scheduled:
+        proof["owner"] = exclusive_owner(root, task, path)
+        proof["primary"] = path_identity(primary)
+        proof["common"] = [str(expected_common), path_identity(expected_common)]
     if manual:
         proof["references"] = references
     return proof
 
 
-def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_legacy=None, manual=False):
-    if inspect(root, task, resource, tasks, manual_legacy=manual_legacy, manual=manual) != proof:
+def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_legacy=None, manual=False, scheduled=False):
+    if inspect(root, task, resource, tasks, manual_legacy=manual_legacy, manual=manual, scheduled=scheduled) != proof:
         raise ValueError("worktree changed immediately before removal")
     if before_remove is not None:
         before_remove()
@@ -397,7 +406,18 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
             or path_identity(registration(path)) != proof["registration"]
             or git(path, "rev-parse", "HEAD") != proof["head"]):
         raise ValueError("worktree identity/HEAD changed immediately before removal")
-    result = subprocess.run(["git", "-C", str(resource["primary"]), "worktree", "remove", "--", str(path)],
+    if scheduled:
+        if inspect(root, task, resource, tasks, scheduled=True) != proof:
+            raise ValueError("scheduled ownership/topology changed at effect boundary")
+        if before_remove is not None:
+            before_remove()  # parent/task/live-use after the final bounded Git probes
+    admin = registration(path)
+    args = ["git", "-C", str(resource["primary"]), "worktree", "remove"]
+    if scheduled:
+        args.append("--force")
+    result = subprocess.run([*args, "--", str(path)],
                             text=True, capture_output=True, timeout=60, check=False)
     if result.returncode:
-        raise RuntimeError("ordinary Git worktree removal failed; preserve residuals: " + result.stderr.strip()[:500])
+        raise RuntimeError("Git worktree removal failed; preserve residuals: " + result.stderr.strip()[:500])
+    if scheduled and (os.path.lexists(path) or os.path.lexists(admin)):
+        raise RuntimeError("Git reported success but worktree/registration residuals remain")

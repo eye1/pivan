@@ -104,11 +104,12 @@ class MemoryArtifacts(unittest.TestCase):
         data = memory_data()
         recording = data["recording"]
         recording["instrumentTypes"].insert(0, "timeline-record-type-rendering-frame")
-        for kind in ("network", "script", "rendering-frame"):
+        for kind in ("network", "script", "rendering-frame", "layout"):
             recording["records"].append({"type": "timeline-record-type-" + kind,
                                           "url": "PRIVATE_SENTINEL", "details": "PRIVATE_SCRIPT"})
         result = self.validate(data)
-        self.assertEqual({"network": 1, "script": 1, "rendering-frame": 1}, result.summary["incidentalRecords"])
+        self.assertEqual({"network": 1, "script": 1, "rendering-frame": 1, "layout": 1},
+                         result.summary["incidentalRecords"])
         self.assertEqual(3, result.summary["samples"])
         self.assertNotIn("PRIVATE", json.dumps(result.summary))
         self.assertNotIn("PRIVATE", json.dumps(result.metadata))
@@ -123,6 +124,24 @@ class MemoryArtifacts(unittest.TestCase):
         bad["incidentalRecords"]["url"] = "PRIVATE_SENTINEL"
         with self.assertRaises(CaptureError):
             public_summary(bad)
+
+    def test_legacy_three_counter_summary_normalizes_only_missing_layout(self):
+        summary = self.validate(memory_data()).summary
+        legacy = copy.deepcopy(summary)
+        del legacy["incidentalRecords"]["layout"]
+        self.assertEqual(summary, public_summary(legacy))
+        del legacy["incidentalRecords"]["network"]
+        with self.assertRaises(CaptureError):
+            public_summary(legacy)
+        summary["incidentalRecords"]["layout"] = True
+        with self.assertRaises(CaptureError):
+            public_summary(summary)
+
+    def test_layout_counting_does_not_admit_unknown_records(self):
+        data = memory_data()
+        data["recording"]["records"].append({"type": "timeline-record-type-layout-private"})
+        with self.assertRaisesRegex(CaptureError, "non-memory-record-rejected"):
+            self.validate(data)
 
     def test_native_leading_interval_is_validated_excluded_and_counted(self):
         data = memory_data()
@@ -764,8 +783,9 @@ class NativeInspectionBridge(unittest.TestCase):
             self.backend.inspection(revoke=True)
         self.factory.assert_not_called()
 
-    def test_preflight_native_enabled_and_disabled_without_any_app_tree(self):
-        app = {"pid": 123, "birth": "1:2", "bundle": "com.pivan.app", "name": "Pivan",
+    def preflight_fixture(self):
+        app = {"pid": 123, "birth": "1:2", "processIdentity": "123:456",
+               "bundle": "com.pivan.app", "name": "Pivan",
                "version": "1", "executable": "/fixture/Pivan"}
         safari = {"pid": 99, "version": "26.6.2"}
         self.backend.compile = mock.Mock()
@@ -773,12 +793,65 @@ class NativeInspectionBridge(unittest.TestCase):
             {"accessibility": True, "postEvents": True, "macOS": "26.6.2", "safari": [safari]}
             if operation == "probe" else app)
         self.backend.diagnostic = mock.Mock(return_value=diagnostic())
+        return app, safari
+
+    def test_preflight_native_enabled_and_disabled_without_any_app_tree(self):
+        self.preflight_fixture()
         self.reply(enabled=True)
         self.assertEqual("123:456", self.backend.preflight()["identity"]["appIdentity"])
         self.reply(enabled=False)
         with self.assertRaisesRegex(CaptureError, "native-inspection-not-enabled"):
             self.backend.preflight()
         self.backend.tree.assert_not_called()
+
+    def test_running_app_with_newer_disk_bundle_stays_exactly_bound(self):
+        app, _ = self.preflight_fixture()
+        app["version"] = "2"  # updated bundle, still running version 1
+        self.reply(enabled=True)
+        result = self.backend.preflight()
+        self.assertEqual("1", result["identity"]["appVersion"])
+        self.assertEqual("2", result["nativeApp"]["version"])
+        self.assertEqual(result["identity"]["appIdentity"], result["nativeApp"]["processIdentity"])
+        self.backend.tree.assert_not_called()
+
+    def test_missing_or_wrong_native_birth_refuses_before_inspection(self):
+        app, _ = self.preflight_fixture()
+        for identity in (None, "123:999", "999:456", 456):
+            with self.subTest(identity=identity):
+                app["processIdentity"] = identity
+                self.connection.request.reset_mock()
+                with self.assertRaisesRegex(CaptureError, "native-process-changed"):
+                    self.backend.preflight()
+                self.connection.request.assert_not_called()
+        self.backend.tree.assert_not_called()
+
+    def test_disk_update_does_not_admit_bad_origin_bundle_or_tool_version(self):
+        app, safari = self.preflight_fixture()
+        app["version"] = "2"
+        self.reply(enabled=True)
+        self.backend.diagnostic.return_value["webview"]["origin"] = "http://localhost"
+        with self.assertRaisesRegex(CaptureError, "app-origin-mismatch"):
+            self.backend.preflight()
+        self.backend.diagnostic.return_value["webview"]["origin"] = "pivan://localhost"
+        app["bundle"] = "com.other.app"
+        with self.assertRaisesRegex(CaptureError, "unsupported-target-bundle"):
+            self.backend.preflight()
+        app["bundle"] = "com.pivan.app"
+        safari["version"] = "unsupported"
+        with self.assertRaisesRegex(CaptureError, "unvalidated-native-tool-version"):
+            self.backend.preflight()
+        self.backend.tree.assert_not_called()
+
+    def test_observation_refuses_changed_native_public_birth(self):
+        self.backend.app = {"pid": 123, "birth": "1:2", "processIdentity": "123:456",
+                            "bundle": "com.pivan.app", "executable": "/fixture/Pivan"}
+        self.backend.safari = {"pid": 99, "birth": "1:1", "processIdentity": "99:400",
+                               "bundle": "com.apple.Safari", "executable": "/fixture/Safari"}
+        self.backend.call = mock.Mock(return_value={**self.backend.app, "processIdentity": "123:999"})
+        self.backend.diagnostic = mock.Mock()
+        with self.assertRaisesRegex(CaptureError, "native-process-changed"):
+            self.backend.observation()
+        self.backend.diagnostic.assert_not_called()
 
 
 class Cli(unittest.TestCase):
