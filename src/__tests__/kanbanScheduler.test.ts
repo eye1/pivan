@@ -395,6 +395,44 @@ describe("kanbanScheduler", () => {
     ).toContain("cockpit session 7 / Pi RPC session kanban-task-workflow-1");
   });
 
+  it.each([false, true])(
+    "delivers equivalent conditional stop guidance in both renderers (review gate: %s)",
+    async (reviewPr) => {
+      vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
+        id: "kanban-dispatcher",
+        relativePath: "harness-prompts/kanban-dispatcher.md",
+        path: "pivan-bundled://harness-prompts/kanban-dispatcher.md",
+        content: readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8"),
+      });
+      const input = {
+        task: task(),
+        metadata: metadata(),
+        runId: "stop-context-run",
+        hitlGates: { reviewPr },
+      };
+      const bundled = await renderWorkspaceSingleCardDispatcherPrompt(input);
+      const synchronous = renderSingleCardDispatcherPrompt(input);
+      // Protect delivery/parity and placement, not an editorial sentence snapshot.
+      const stopGuidance = (prompt: string) =>
+        prompt.match(
+          /Plain-language explanation[^\n]*:\n([\s\S]+?)\nFinal operator-facing response:/,
+        )?.[1];
+      expect(stopGuidance(bundled)).toBeTruthy();
+      expect(stopGuidance(synchronous)).toBe(stopGuidance(bundled));
+      for (const prompt of [bundled, synchronous]) {
+        expect(prompt).toContain(input.runId);
+        expect(prompt).toContain(input.task.path);
+        expect(prompt).toContain("Task-specific forbidden actions: merge, deploy.");
+        expect(prompt).toContain(reviewPr ? "Review/PR gate:" : "Selected HITL gates: none");
+        expect(prompt).not.toMatch(/{{|}}/);
+        const finalResponse = prompt.split("Final operator-facing response:")[1];
+        expect(finalResponse).toMatch(/first content line[^\n]+PR: <url>/);
+        expect(finalResponse).toContain("PR: N/A — <reason>");
+        expect(finalResponse).toContain("validation commands/results");
+      }
+    },
+  );
+
   it("renders reworded bundled templates without losing dynamic context", async () => {
     const content = readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8");
     vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({

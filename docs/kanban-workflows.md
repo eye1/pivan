@@ -227,6 +227,28 @@ clears claims or adopts a live session. Rollback preserves transcripts and curre
 controls and must reconcile any live/uncertain worker first; prefer a compatible
 forward fix rather than erase observations to satisfy an old reader.
 
+## Plain-language stop explanations (T1260)
+
+When a task session intentionally stops unfinished or needs operator input, its
+explanation assumes the operator has not read the trace. It leads with the task's
+purpose, relevant progress and remaining work, then explains the actual issue,
+practical impact and diagnostic attempts, distinguishing facts from unknowns.
+The operator gets a concrete action or decision, why it is needed and what can
+continue afterward. App/runner/external waits name the owner and say when no
+operator action is needed; they do not invent an approval gate.
+
+Use ordinary language, define necessary jargon and keep detail proportionate.
+An unfinished final reply puts this context before `Terminal handoff`; that
+section still starts with `PR: <url>` or `PR: N/A — <reason>` and retains its
+technical evidence. Mid-session questions supply context without a terminal
+summary or changes to questionnaire transport. Successful completion reporting,
+current controls and authorized diagnosis/repair are unchanged.
+
+This guidance ships in the app-owned dispatcher corpus and its synchronous
+renderer. Rendering tests and dev-app prompt inspection establish delivery, not
+a guarantee of future model compliance. Already-delivered prompts/transcripts
+remain historical; source merge does not update the installed operator app.
+
 ## Mechanical launch readiness (T1232)
 
 The shared app/helper verifier checks the canonical target and actual consumed
