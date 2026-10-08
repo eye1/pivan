@@ -614,12 +614,20 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       const resumeInput = "resume work";
 
       await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
+      // Capture saved authority before Pi startup can append fallback settings.
+      const history = await piRpcLoadSessionActivity(sessionPath);
+      await currentRun(task, runId, previousPiSession, scheduler.piSessionPath);
       facts.connecting(rpcSessionId);
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
         sessionPath,
         sessionContext: buildTaskPiRpcShellContext(task),
       });
-      const history = await piRpcLoadSessionActivity(sessionPath);
+      await ports.preferences.restoreResume({
+        sessionId: rpcSessionId,
+        savedSettings: history.savedSettings,
+        defaultModel: ports.preferences.defaultModel(),
+        defaultThinking: ports.preferences.defaultThinking(),
+      });
       const autoPromptDecision = deriveKanbanResumeAutoPromptDecision(history.entries);
       let sessionName = await sessions.readSessionName(rpcSessionId);
       if (!sessionName) {

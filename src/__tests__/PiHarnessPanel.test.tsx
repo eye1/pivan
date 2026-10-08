@@ -115,6 +115,17 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendAnswer: (...args: unknown[]) => mockSendAnswer(...args),
   piRpcSendAbort: (...args: unknown[]) => mockSendAbort(...args),
   piRpcSendRaw: (...args: unknown[]) => mockSendRaw(...args),
+  piRpcSendRawAndWaitForResponse: async (sessionId: string, json: string) => {
+    await mockSendRaw(sessionId, json);
+  },
+  piRpcSendRawAndWaitForResponsePayload: vi.fn(async () => ({
+    success: true,
+    data: {
+      model: { provider: "fixture", id: "saved" },
+      thinkingLevel: "off",
+      levels: ["off"],
+    },
+  })),
   piRpcLoadSessionActivity: (...args: unknown[]) => mockLoadSessionActivity(...args),
   piRpcUpdateSessionShellContext: vi.fn(async () => undefined),
   piRpcHydrateActivityEntry: (...args: unknown[]) => mockHydrateActivityEntry(...args),
@@ -1009,10 +1020,10 @@ describe("PiHarnessPanel — manual /resume task association", () => {
       fireEvent.click(screen.getByRole("button", { name: /T0356 workflow/ }));
     });
 
-    expect(mockSendRaw).toHaveBeenCalledWith(
+    expect(mockSendRaw.mock.calls.map(([sid, json]) => [sid, JSON.parse(json)])).toContainEqual([
       "s1",
-      JSON.stringify({ type: "resume_session", sessionPath: "/tmp/session.jsonl" }),
-    );
+      { type: "switch_session", sessionPath: "/tmp/session.jsonl", id: expect.any(String) },
+    ]);
     expect(mockSendInput).not.toHaveBeenCalled();
     expect(onRename).not.toHaveBeenCalled();
     expect(store.getState().sessions.byId[7]?.taskPath).toBe(task.path);

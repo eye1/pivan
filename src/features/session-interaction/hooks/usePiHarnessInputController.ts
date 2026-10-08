@@ -41,6 +41,7 @@ interface UsePiHarnessInputControllerArgs {
   inputRef: MutableRefObject<HTMLTextAreaElement | null>;
   pendingCockpitPromptRef: MutableRefObject<string | null>;
   isRunning: boolean;
+  canSend?: boolean;
   isCompacting: boolean;
   setIsCompacting: (compacting: boolean) => void;
   setCompactionLabel: (label: string | null) => void;
@@ -59,6 +60,7 @@ export function usePiHarnessInputController({
   inputRef,
   pendingCockpitPromptRef,
   isRunning,
+  canSend = true,
   isCompacting,
   setIsCompacting,
   setCompactionLabel,
@@ -288,7 +290,7 @@ export function usePiHarnessInputController({
       const text = raw.trim();
       const attachments = pendingImageAttachments;
       const hasAttachments = attachments.length > 0;
-      if ((!text && !hasAttachments) || isRunning || isCompacting) return;
+      if ((!text && !hasAttachments) || !canSend || isRunning || isCompacting) return;
 
       const action = text ? routePiCommand(text) : null;
       if (action && action.type !== "send-prompt") {
@@ -340,6 +342,7 @@ export function usePiHarnessInputController({
     [
       cleanupImageAttachments,
       dispatch,
+      canSend,
       executeAction,
       inputText,
       isCompacting,

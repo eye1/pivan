@@ -29,6 +29,18 @@ vi.mock("../services/piRpc", async (original) => ({
   piRpcLoadSessionActivity: (...args: unknown[]) => io.history(...args),
   piRpcUpdateSessionShellContext: vi.fn(async () => undefined),
   piRpcSendRaw: (...args: unknown[]) => io.raw(...args),
+  piRpcSendRawAndWaitForResponsePayload: vi.fn(async (sessionId: string, json: string) => ({
+    sessionId,
+    command: JSON.parse(json).type,
+    success: true,
+    data:
+      JSON.parse(json).type === "get_available_thinking_levels"
+        ? { levels: ["off", "medium"] }
+        : {
+            model: { provider: "fixture", id: "saved" },
+            thinkingLevel: "off",
+          },
+  })),
   piRpcGetAvailableModelsSnapshot: vi.fn(async () => ({ models: [] })),
   piRpcGetSettingsSnapshot: vi.fn(async () => ({ settings: {} })),
 }));

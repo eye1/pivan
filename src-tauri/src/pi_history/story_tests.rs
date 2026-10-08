@@ -1,6 +1,42 @@
 //! Connected non-live story; real filesystem and protocol projection throughout.
 
 #[test]
+fn saved_resume_settings_survive_cold_reads_branching_and_tail_bounds() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("resume.jsonl");
+    let records = serde_json::json!([
+        {"type":"session","version":3,"id":"header"},
+        {"type":"model_change","id":"a","parentId":null,"provider":"p","modelId":"A"},
+        {"type":"thinking_level_change","id":"x","parentId":"a","thinkingLevel":"low"},
+        {"type":"message","id":"user","parentId":"x","message":{"role":"user","content":"fixture"}},
+        {"type":"model_change","id":"b","parentId":"user","provider":"p","modelId":"B"},
+        {"type":"thinking_level_change","id":"y","parentId":"b","thinkingLevel":"high"},
+        {"type":"model_change","id":"foreign","parentId":"user","provider":"other","modelId":"wrong"},
+        {"type":"session_info","id":"leaf","parentId":"y","name":"preserved"}
+    ]);
+    let bytes = records
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| format!("{entry}\n"))
+        .collect::<String>();
+    std::fs::write(&path, &bytes).unwrap();
+    for _ in 0..2 {
+        let history = load_session_activity(&path, 0, None).unwrap();
+        assert_eq!(
+            history["savedSettings"],
+            serde_json::json!({"model":{"provider":"p","id":"B"},"thinkingLevel":"high"})
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), bytes);
+    }
+    let stopped = load_session_activity(&path, 400, Some("user")).unwrap();
+    assert_eq!(
+        stopped["savedSettings"],
+        serde_json::json!({"model":{"provider":"p","id":"A"},"thinkingLevel":"low"})
+    );
+}
+
+#[test]
 fn resumed_edit_history_survives_the_activity_tail_without_rewriting_transcript() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("saved.jsonl");
