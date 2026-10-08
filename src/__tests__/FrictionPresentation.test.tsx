@@ -71,15 +71,12 @@ describe("Cockpit Friction real presentation", () => {
     expect(cards[0].querySelector("pre")?.textContent).toContain("Body example");
     expect(cards[0].querySelector("h3")).toBeNull();
     expect(within(cards[0]).getByRole("heading", { name: "Details" })).toBeDefined();
-    const overview = container.querySelector<HTMLElement>(".checklist-markdown-panel")!;
-    expect(overview.textContent).toContain("Retained context");
-    expect(overview.querySelector("pre")?.textContent).toContain("Intro example");
-    fireEvent.click(within(overview).getByRole("button", { name: "intro link" }));
+    expect(container.querySelector(".checklist-markdown-panel")).toBeNull();
+    expect(within(container).queryByRole("heading", { name: "Friction — Task" })).toBeNull();
+    expect(within(container).queryByText("Retained context")).toBeNull();
+    expect(within(container).queryByRole("button", { name: "intro link" })).toBeNull();
     fireEvent.click(within(cards[0]).getByRole("button", { name: "plan" }));
-    expect(open.mock.calls).toEqual([
-      [path, "checklist.md"],
-      [path, "plan.md"],
-    ]);
+    expect(open.mock.calls).toEqual([[path, "plan.md"]]);
     expect(content).toBe(original);
     expect(parseFrictionEntries(content)[0].heading).toContain("Earlier tie");
     expect(container.querySelector(".task-cockpit-entry-preview")).not.toBeNull();
@@ -129,11 +126,12 @@ describe("Cockpit Friction real presentation", () => {
   });
 
   it("leaves editor Friction and adjacent Cockpit Plan as ordinary markdown", () => {
+    const editorOpen = vi.fn();
     const { container } = render(
       <>
         <MarkdownPreviewPane
           tab={makeTaskArtifactTab({ path, content })}
-          onOpenMarkdownLink={vi.fn()}
+          onOpenMarkdownLink={editorOpen}
         />
         <TaskCockpitPlanTab
           task={makeTaskSummary()}
@@ -145,6 +143,10 @@ describe("Cockpit Friction real presentation", () => {
     );
     expect(container.querySelector(".task-cockpit-entry-preview")).toBeNull();
     expect(container.querySelector(".trace-entry-card")).toBeNull();
+    expect(within(container).getByRole("heading", { name: "Friction — Task" })).toBeDefined();
+    expect(within(container).getByText(/Retained context/)).toBeDefined();
+    fireEvent.click(within(container).getByRole("button", { name: "intro link" }));
+    expect(editorOpen).toHaveBeenCalledWith("checklist.md");
     expect(
       within(container).getByRole("heading", { name: "2026-10-08 13:04 — Latest finding" }),
     ).toBeDefined();
