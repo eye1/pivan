@@ -48,6 +48,7 @@ describe("unverified preference submission and authoritative launch", () => {
           {
             start: async () => 7,
             name: async () => {},
+            restore: async () => {},
             configure: () =>
               applyLaunchPreferences(
                 {

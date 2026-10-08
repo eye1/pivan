@@ -1615,9 +1615,11 @@ describe("EditorArea component", () => {
       name: "Start resume existing session",
     });
     expect(startButton).toBeDisabled();
-    const compactOverridesSummary = within(dialog).getByText("Optional model/thinking overrides");
-    expect(compactOverridesSummary).toBeInTheDocument();
-    expect(compactOverridesSummary.closest("details")?.hasAttribute("open")).toBe(false);
+    expect(within(dialog).queryByText("Optional model/thinking overrides")).toBeNull();
+    expect(
+      within(dialog).queryByRole("group", { name: "Optional AI session overrides" }),
+    ).toBeNull();
+    expect(within(dialog).getByText(/Resume restores the session's last-used/)).toBeInTheDocument();
     await screen.findByText("Resume me");
     fireEvent.click(within(dialog).getByRole("radio", { name: /Resume me/ }));
     await waitFor(() => expect(startButton).not.toBeDisabled());

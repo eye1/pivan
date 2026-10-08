@@ -367,6 +367,11 @@ impl pivan_application::pi_history::HistoryRead for NativeHistory {
     }
 }
 impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
+    fn resume_settings_entry(&self) -> Option<JsonValue> {
+        Some(pivan_domain::pi_history::resume_settings_entry(
+            &self.current,
+        ))
+    }
     fn advance(&mut self) -> Option<(usize, Option<String>)> {
         if self.current["message"]["role"] == "toolResult" {
             if let Some(call) = self.current["message"]["toolCallId"].as_str() {

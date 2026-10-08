@@ -115,6 +115,8 @@
       "responsibility": "Session interaction, authentication and transcript",
       "files": [
         "src/features/session-interaction/adapters/piAuth.ts",
+        "src/features/session-interaction/adapters/resumePreferences.ts",
+        "src/features/session-interaction/application/resumePreferences.ts",
         "src/features/session-interaction/application/hydrateActivity.ts",
         "src/features/session-interaction/application/inputCommands.ts",
         "src/features/session-interaction/application/liveAuth.ts",
@@ -567,6 +569,7 @@
       "src/surfaces/PiSessionPanel.tsx"
     ],
     "session-interaction": [
+      "src/features/session-interaction/adapters/resumePreferences.ts",
       "src/features/session-interaction/domain/piMarkdown.ts",
       "src/features/session-interaction/domain/questionnaire.ts",
       "src/features/session-interaction/state/piRpcSelectors.ts",

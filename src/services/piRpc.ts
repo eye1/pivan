@@ -295,11 +295,16 @@ export function piRpcLoadSessionActivity(
   sessionPath: string;
   entries: PiRpcActivityEntry[];
   editEntries?: PiRpcActivityEntry[];
+  savedSettings?: { model: { provider: string; id: string } | null; thinkingLevel: string | null };
 }> {
   return invoke<{
     sessionPath: string;
     entries: PiRpcActivityEntry[];
     editEntries?: PiRpcActivityEntry[];
+    savedSettings?: {
+      model: { provider: string; id: string } | null;
+      thinkingLevel: string | null;
+    };
   }>("pi_rpc_load_session_activity", { sessionPath, stopMessageId: stopMessageId ?? null });
 }
 

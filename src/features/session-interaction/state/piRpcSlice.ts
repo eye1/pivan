@@ -32,6 +32,8 @@ interface PiThinkingCapabilitiesState {
 export type PiRpcSessionState = {
   sessionId: string;
   isConnected: boolean;
+  /** Transient Resume configuration barrier; never persisted or cleared by RPC snapshots. */
+  isRestoringSession?: boolean;
   isRunning: boolean;
   status: PiSessionStatusSnapshot["status"];
   currentModel?: string | null;
@@ -143,6 +145,13 @@ export const piRpcSlice = createSlice({
       const { sessionId: sid, ...snapshot } = action.payload;
       state.sessions[sid] ??= createInitialSessionState(sid);
       applyPiRpcStatusSnapshot(state.sessions[sid], snapshot);
+    },
+
+    sessionRestorationStarted(state, action: PayloadAction<string>) {
+      if (state.sessions[action.payload]) state.sessions[action.payload].isRestoringSession = true;
+    },
+    sessionRestorationCompleted(state, action: PayloadAction<string>) {
+      if (state.sessions[action.payload]) state.sessions[action.payload].isRestoringSession = false;
     },
 
     sessionConnected(state, action: PayloadAction<string>) {
@@ -933,6 +942,8 @@ export const {
   responseMeasurementReceived,
   sessionStatusSnapshotUpdated,
   sessionConnecting,
+  sessionRestorationStarted,
+  sessionRestorationCompleted,
   sessionConnected,
   sessionDisconnected,
   sessionError,

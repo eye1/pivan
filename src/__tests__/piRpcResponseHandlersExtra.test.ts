@@ -46,6 +46,38 @@ describe("handlePiRpcResponse extra branches", () => {
     vi.clearAllMocks();
   });
 
+  it("projects confirmed resumed thinking including off, never substituting a capability list", () => {
+    const setters = makeSetters();
+    for (const thinkingLevel of ["high", "off"]) {
+      handlePiRpcResponse({
+        payload: {
+          sessionId: "sid-1",
+          command: "get_state",
+          success: true,
+          data: { model: { provider: "p", id: "B" }, thinkingLevel, sessionFile: "/saved.jsonl" },
+        },
+        sessionId: "sid-1",
+        dispatch: vi.fn(),
+        setters,
+        setRpcCommands: vi.fn(),
+      });
+      expect(setters.setCurrentThinkingLevel).toHaveBeenLastCalledWith(thinkingLevel);
+    }
+    handlePiRpcResponse({
+      payload: {
+        sessionId: "sid-1",
+        command: "get_available_thinking_levels",
+        success: true,
+        data: { levels: ["low", "medium", "high"] },
+      },
+      sessionId: "sid-1",
+      dispatch: vi.fn(),
+      setters,
+      setRpcCommands: vi.fn(),
+    });
+    expect(setters.setCurrentThinkingLevel).toHaveBeenCalledTimes(2);
+  });
+
   it("routes failed prompt responses to a visible session error", () => {
     const dispatch = vi.fn();
     handlePiRpcResponse({

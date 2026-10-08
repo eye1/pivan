@@ -14,6 +14,9 @@ pub trait HistoryCursor {
     fn advance(&mut self) -> Option<(usize, Option<String>)>;
     fn project(&mut self) -> Vec<Value>;
     fn index_tool_calls(&mut self);
+    fn resume_settings_entry(&self) -> Option<Value> {
+        None
+    }
     /// Optional additive facts following a call's stored message. Legacy cursors
     /// need no new storage/schema; native lookup consumes only the remaining file.
     fn origin_for(&mut self, _tool_call_id: &str) -> Option<Value> {
@@ -33,7 +36,11 @@ pub fn load_session_activity(
 ) -> Result<Value, String> {
     let mut cursor = store.open(path)?;
     let mut entries = Vec::new();
+    let mut setting_entries = Vec::new();
     while let Some((_, message_id)) = cursor.advance() {
+        if let Some(entry) = cursor.resume_settings_entry() {
+            setting_entries.push(entry);
+        }
         let should_stop =
             stop_message_id.is_some_and(|id| id == message_id.as_deref().unwrap_or(""));
         entries.extend(cursor.project());
@@ -48,7 +55,7 @@ pub fn load_session_activity(
         resumed_edit_activity_entries(&entries)
     };
     Ok(
-        serde_json::json!({"sessionPath": path.to_string_lossy(), "entries": bounded_session_activity_entries(entries, max_entries), "editEntries": edit_entries}),
+        serde_json::json!({"sessionPath": path.to_string_lossy(), "entries": bounded_session_activity_entries(entries, max_entries), "editEntries": edit_entries, "savedSettings": pivan_domain::pi_history::saved_session_settings(&setting_entries)}),
     )
 }
 

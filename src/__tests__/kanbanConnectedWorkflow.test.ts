@@ -110,11 +110,20 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendRawAndWaitForResponse: vi.fn(async (_id: string, raw: string) => {
     boundary.order.push(JSON.parse(raw).type);
   }),
-  piRpcSendRawAndWaitForResponsePayload: vi.fn(async () => {
-    boundary.order.push("get_state");
+  piRpcSendRawAndWaitForResponsePayload: vi.fn(async (_id: string, json: string) => {
+    const command = JSON.parse(json).type;
+    boundary.order.push(command);
     return {
-      command: "get_state",
-      data: { sessionName: "Fixture retained name", model: { provider: "fixture", id: "model" } },
+      command,
+      success: true,
+      data:
+        command === "get_available_thinking_levels"
+          ? { levels: ["off", "medium"] }
+          : {
+              sessionName: "Fixture retained name",
+              model: { provider: "fixture", id: "model" },
+              thinkingLevel: "off",
+            },
     };
   }),
   piRpcGetAvailableModelsSnapshot: vi.fn(async () => ({ models: [] })),
@@ -194,7 +203,15 @@ describe("connected Kanban workflow baseline", () => {
       boundary.order.filter((event) =>
         ["set_session_name", "get_state", "resume_session", "input"].includes(event),
       ),
-    ).toEqual(["set_session_name", "get_state", "input", "get_state", "input"]);
+    ).toEqual([
+      "set_session_name",
+      "get_state",
+      "input",
+      "get_state",
+      "get_state",
+      "get_state",
+      "input",
+    ]);
   });
   it("restores recorded source-alias diffs on the incident's clean-shell Kanban Resume route", async () => {
     const store = createTestStore();
@@ -512,7 +529,9 @@ describe("connected Kanban workflow baseline", () => {
       expect.objectContaining({ sessionPath: "/fixture/session.jsonl" }),
     );
     expect(piRpcSendInput).not.toHaveBeenCalled();
-    expect(piRpcLoadSessionActivity).not.toHaveBeenCalled();
+    expect(piRpcLoadSessionActivity).toHaveBeenCalledExactlyOnceWith("/fixture/session.jsonl");
+    // Read-only capture precedes attempted startup; no configuration or input follows refusal.
+    expect(boundary.order).not.toContain("get_available_thinking_levels");
     expect([...boundary.files]).toEqual(before);
     expect(persisted().hitlGates).toEqual(saved.hitlGates);
     expect(coldStore.getState().harness.piRpcSessionIds).toEqual([]);
