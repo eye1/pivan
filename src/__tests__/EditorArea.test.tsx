@@ -1190,70 +1190,80 @@ describe("EditorArea component", () => {
     expect(container.querySelector("button.workspace-ci-indicator")).toBeNull();
   });
 
-  it("delays local Workspace CI failures in the status group while Remote CI remains immediate", () => {
-    vi.useFakeTimers();
-    const state = makeTabStoreState([]);
-    state.ciMonitor = {
-      recordsByTaskPath: {},
-      workspaceHealth: {
-        source: "local-harness",
-        repository: null,
-        branch: "selected workspace",
-        state: "failed",
-        summary: "Local harness checks failed: Harness validation",
-        checkedAt: "2026-07-10T13:08:00Z",
-        runId: null,
-        runName: "Local harness checks",
-        runUrl: null,
-        headSha: null,
-        failingChecks: [
-          {
-            name: "Harness validation",
-            status: "completed",
-            conclusion: "failure",
-            detailsUrl: null,
-          },
-        ],
-        pendingChecks: [],
-        error: "INDEX audit failed",
-      },
-      inFlight: false,
-      lastSweepAt: "2026-07-10T13:08:00Z",
-      lastError: null,
-    };
-    state.remoteCiMonitor = {
-      snapshot: {
-        checkedAt: "2026-07-10T13:09:00Z",
-        workspaceRoot: "/ws",
-        state: "failed",
-        summary: "Remote CI hygiene: 0 active, 0 resolved, 2 failed, 0 unavailable",
-        active: 0,
-        resolved: 0,
-        failed: 2,
-        unavailable: 0,
-        mergePending: 0,
-        changedTasks: 2,
-        raw: null,
-        error: null,
-      },
-      inFlight: false,
-      lastSweepAt: "2026-07-10T13:09:00Z",
-      lastError: null,
-    };
-    renderEditorArea(createTestStore(state));
+  it.each([false, true])(
+    "delays local Check while Remote CI remains immediate (task detail: %s)",
+    (withTaskDetail) => {
+      vi.useFakeTimers();
+      const state = makeTabStoreState([]);
+      state.ciMonitor = {
+        recordsByTaskPath: {},
+        workspaceHealth: {
+          source: "local-harness",
+          repository: null,
+          branch: "selected workspace",
+          state: "failed",
+          summary: "Local harness checks failed: Harness validation",
+          checkedAt: "2026-07-10T13:08:00Z",
+          runId: null,
+          runName: "Local harness checks",
+          runUrl: null,
+          headSha: null,
+          failingChecks: [
+            {
+              name: "Harness validation",
+              status: "completed",
+              conclusion: "failure",
+              detailsUrl: null,
+            },
+          ],
+          pendingChecks: [],
+          error: "INDEX audit failed",
+        },
+        inFlight: false,
+        lastSweepAt: "2026-07-10T13:08:00Z",
+        lastError: null,
+      };
+      state.remoteCiMonitor = {
+        snapshot: {
+          checkedAt: "2026-07-10T13:09:00Z",
+          workspaceRoot: "/ws",
+          state: "failed",
+          summary: "Remote CI hygiene: 0 active, 0 resolved, 2 failed, 0 unavailable",
+          active: 0,
+          resolved: 0,
+          failed: 2,
+          unavailable: 0,
+          mergePending: 0,
+          changedTasks: 2,
+          raw: withTaskDetail
+            ? { items: [{ path: "/ws/epics/E0005-pivan/T1258-scope/kanban.json", failed: 2 }] }
+            : null,
+          error: null,
+        },
+        inFlight: false,
+        lastSweepAt: "2026-07-10T13:09:00Z",
+        lastError: null,
+      };
+      renderEditorArea(createTestStore(state));
 
-    expect(screen.queryByRole("button", { name: /click to start local Check repair/i })).toBeNull();
-    const remoteStatus = screen.getByRole("status", { name: /Remote CI hygiene/i });
-    expect(remoteStatus).toHaveTextContent("☁ CI ! 2");
+      expect(
+        screen.queryByRole("button", { name: /click to start local Check repair/i }),
+      ).toBeNull();
+      const remoteStatus = screen.getByRole("status", { name: /Remote CI hygiene/i });
+      expect(remoteStatus.textContent).toBe(withTaskDetail ? "☁ CI ! 1" : "☁ CI !");
+      expect(remoteStatus.getAttribute("aria-label")).toContain(
+        withTaskDetail ? "1 task with failed CI" : "task count unavailable",
+      );
 
-    advanceWorkspaceCiDelay();
+      advanceWorkspaceCiDelay();
 
-    expect(
-      screen.getByRole("button", { name: /click to start local Check repair/i }),
-    ).toHaveTextContent("CI !");
-    expect(screen.queryByText("CI ✓")).toBeNull();
-    expect(screen.queryByText("☁ CI ✓")).toBeNull();
-  });
+      expect(
+        screen.getByRole("button", { name: /click to start local Check repair/i }),
+      ).toHaveTextContent("CI !");
+      expect(screen.queryByText("CI ✓")).toBeNull();
+      expect(screen.queryByText("☁ CI ✓")).toBeNull();
+    },
+  );
 
   it("does not open Create task directly with the deprecated ⌘⇧T shortcut", async () => {
     const store = createTestStore(makeTabStoreState([]));

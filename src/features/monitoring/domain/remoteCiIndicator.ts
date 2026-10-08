@@ -14,10 +14,8 @@ export type RemoteCiIndicatorView = {
 const REMOTE_CI_LABEL_PREFIX = "☁ CI";
 const TOOLTIP_TASK_LIMIT = 5;
 
-type RemoteCiRawItem = {
-  path?: unknown;
-  failed?: unknown;
-};
+type FailedTask = { path: string; requests: number };
+type FailedTaskDetails = { count: number | null; rows: FailedTask[] };
 
 function toneFor(
   snapshot: RemoteCiMonitorSnapshot | null,
@@ -34,9 +32,10 @@ function statusLabelFor(
   snapshot: RemoteCiMonitorSnapshot | null,
   inFlight: boolean,
   error: string | null,
+  taskCount: number | null,
 ): string {
   if (snapshot?.failed && snapshot.failed > 0)
-    return `${REMOTE_CI_LABEL_PREFIX} ! ${snapshot.failed}`;
+    return `${REMOTE_CI_LABEL_PREFIX} !${taskCount === null ? "" : ` ${taskCount}`}`;
   if (error) return `${REMOTE_CI_LABEL_PREFIX} !`;
   if (snapshot?.unavailable && snapshot.unavailable > 0)
     return `${REMOTE_CI_LABEL_PREFIX} — ${snapshot.unavailable}`;
@@ -51,21 +50,55 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function numericCount(value: unknown): number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
-}
-
-function rawItems(raw: unknown): RemoteCiRawItem[] {
-  if (!isRecord(raw) || !Array.isArray(raw.items)) return [];
-  return raw.items.filter(isRecord);
-}
-
-function remoteCiTaskLabelFromPath(pathValue: unknown): string {
-  if (typeof pathValue !== "string") return "unknown task";
-  const path = pathValue.trim().replace(/\\/g, "/");
-  if (!path) return "unknown task";
-
+function taskIdentity(pathValue: unknown): string | null {
+  if (typeof pathValue !== "string") return null;
+  const path = pathValue
+    .trim()
+    .replace(/\\/g, "/")
+    .replace(/\/{2,}/g, "/")
+    .replace(/\/$/, "");
   const taskDir = path.endsWith("/kanban.json") ? path.slice(0, -"/kanban.json".length) : path;
+  const segments = taskDir.split("/").filter(Boolean);
+  // No filesystem canonicalization or label-based identity inference at this boundary.
+  if (segments.length < 2 || segments.some((segment) => segment === "." || segment === ".."))
+    return null;
+  return taskDir;
+}
+
+function failedTaskDetails(raw: unknown, failed: number): FailedTaskDetails {
+  if (failed <= 0 || !isRecord(raw) || !Array.isArray(raw.items)) return { count: null, rows: [] };
+
+  const tasks = new Map<string, FailedTask>();
+  let requests = 0;
+  let complete = true;
+  for (const item of raw.items) {
+    if (!isRecord(item)) {
+      complete = false;
+      continue;
+    }
+    // Routine rows may omit failed; explicit malformed counts cannot prove completeness.
+    const count = item.failed === undefined ? 0 : item.failed;
+    if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) {
+      complete = false;
+      continue;
+    }
+    requests += count;
+    if (count === 0) continue;
+    const path = taskIdentity(item.path);
+    if (!path) {
+      complete = false;
+      continue;
+    }
+    const task = tasks.get(path);
+    if (task) task.requests += count;
+    else tasks.set(path, { path, requests: count });
+  }
+  // Native failed remains request-level authority; partial or contradictory detail is not a total.
+  const count = complete && requests === failed && tasks.size > 0 ? tasks.size : null;
+  return { count, rows: [...tasks.values()] };
+}
+
+function remoteCiTaskLabelFromPath(taskDir: string): string {
   const epicTaskMatch = taskDir.match(/\/(E\d{4})-[^/]+\/(T(?!0000)[0-9]{4})-([^/]+)$/);
   if (epicTaskMatch) return `${epicTaskMatch[1]}/${epicTaskMatch[2]} ${epicTaskMatch[3]}`;
 
@@ -76,21 +109,18 @@ function remoteCiTaskLabelFromPath(pathValue: unknown): string {
   return segments.slice(-3).join("/") || "unknown task";
 }
 
-function remoteCiTaskTooltipLines(raw: unknown): string[] {
-  const rows = rawItems(raw)
-    .map((item) => ({
-      label: remoteCiTaskLabelFromPath(item.path),
-      count: numericCount(item.failed),
-    }))
-    .filter((item) => item.count > 0)
-    .map((item) => `- ${item.label}${item.count > 1 ? ` (${item.count})` : ""}`);
+function remoteCiTaskTooltipLines(details: FailedTaskDetails): string[] {
+  const rows = details.rows.map(
+    (task) =>
+      `- ${remoteCiTaskLabelFromPath(task.path)}${task.requests > 1 ? ` (${task.requests} failed requests)` : ""}`,
+  );
   if (rows.length === 0) return [];
 
   const omitted = rows.length - TOOLTIP_TASK_LIMIT;
   return [
     "Failed remote CI tasks:",
     ...rows.slice(0, TOOLTIP_TASK_LIMIT),
-    ...(omitted > 0 ? [`…and ${omitted} more failed tasks`] : []),
+    ...(omitted > 0 ? [`…and ${omitted} more failed task${omitted === 1 ? "" : "s"}`] : []),
   ];
 }
 
@@ -107,18 +137,22 @@ export function describeRemoteCiIndicator({
   const error = lastError ?? snapshot?.error ?? null;
   const visible = Boolean((snapshot?.failed ?? 0) > 0 || error);
   const tone = toneFor(snapshot, error);
-  const label = statusLabelFor(snapshot, inFlight, error);
   const failed = snapshot?.failed ?? 0;
+  const tasks = failedTaskDetails(snapshot?.raw, failed);
+  const label = statusLabelFor(snapshot, inFlight, error, tasks.count);
   const headline =
     failed > 0
-      ? `Remote CI: ${failed} failed request${failed === 1 ? "" : "s"}`
+      ? tasks.count === null
+        ? "Remote CI: failed CI (task count unavailable)"
+        : `Remote CI: ${tasks.count} task${tasks.count === 1 ? "" : "s"} with failed CI`
       : error
         ? "Remote CI monitoring error"
         : summary;
   const tooltip = [
     headline,
     error ? `Error: ${error}` : null,
-    ...remoteCiTaskTooltipLines(snapshot?.raw),
+    failed > 0 ? `Failed requests: ${failed}` : null,
+    ...remoteCiTaskTooltipLines(tasks),
     snapshot ? `Checked: ${snapshot.checkedAt}` : null,
     // Active counts all retained unresolved requests, including failures; it is not queued work.
     snapshot?.active
