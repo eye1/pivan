@@ -8,6 +8,24 @@ import type { MemoryDiagnosticLifecycleStats } from "../shared/diagnostics/memor
 export { getMemoryDiagnosticLifecycleStats } from "../shared/diagnostics/memoryDiagnosticExport";
 export type { MemoryDiagnosticLifecycleStats } from "../shared/diagnostics/memoryDiagnosticExport";
 
+import {
+  projectMemoryOwnership,
+  type MemoryOwnershipInput,
+  type MemoryOwnershipStats,
+} from "../shared/diagnostics/memoryOwnership";
+import { getPiRpcListenerCounts } from "../services/piRpcEvents";
+import { getPiRpcPendingResponseWaitCount } from "../services/piRpc";
+import { getPiRpcPendingMutationSessionCount } from "../services/piRpcMutations";
+
+/** Sample once on explicit export; retains no extra buffer/request references. */
+export function getMemoryDiagnosticOwnershipStats(input: MemoryOwnershipInput) {
+  return projectMemoryOwnership(input, {
+    ...getPiRpcListenerCounts(),
+    pendingResponseWaits: getPiRpcPendingResponseWaitCount(),
+    pendingMutationSessions: getPiRpcPendingMutationSessionCount(),
+  });
+}
+
 type CountRow = { name: string; count: number };
 type MemoryDiagnosticDomStats = ReturnType<typeof getMemoryDiagnosticDomStats>;
 
@@ -15,6 +33,7 @@ export interface MemoryDiagnosticExportInput {
   about: AboutInfo;
   memory: MemorySnapshot;
   dom?: MemoryDiagnosticDomStats | null;
+  ownership?: MemoryOwnershipStats | null;
   profiler?: UiProfilerSummary | null;
   webview?: WebviewOriginIdentity | null;
   generatedAt?: string;

@@ -23,7 +23,7 @@ then projects with an explicit timestamp. Clipboard availability, collection and
 write failures produce the existing copied/failed result. About captures lifecycle
 facts before its native await, as before. Dev bridge retains its existing parallel
 About/memory load and its distinct DOM schema; both export paths use the same pure
-projection. No new telemetry or generic diagnostic framework is introduced.
+projection. Additive T1239 ownership counters read current store indexes synchronously at sampling time, without new full-buffer subscriptions/caches; service getters return shared-listener/registration and pending response/mutation-session numbers only. The pure `shared/diagnostics/memoryOwnership.ts` projection is fixed-key and length-only, with bounded index/hunk scans and explicit lower-bound truncation. Export projection closes the numeric fields again; older callers have null ownership, not zero. Logical UTF-16 slots can overlap/alias, and intentionally open review snapshots may outlive sessions; neither is a physical-memory or leak claim. See [memory export interpretation](dev-bridge.md#production-memory-diagnostic-export). No new telemetry, polling, generic diagnostic framework or session/reclaim effects are introduced.
 
 ## About workspace-template observation
 

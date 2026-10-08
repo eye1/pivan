@@ -11,7 +11,7 @@ import {
 import { getAboutInfo } from "../services/about";
 import { readWorkspacePromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
 import { getMemorySnapshot } from "../services/workspace";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { useAppDispatch, useAppSelector, useAppStore } from "../store/hooks";
 import type {
   PiRpcActivityEntry,
   PiRpcSessionState,
@@ -27,7 +27,10 @@ import {
   resetUiResponsivenessProfiler,
   setUiResponsivenessProfilerEnabled,
 } from "../lib/uiResponsivenessProfiler";
-import { buildMemoryDiagnosticExport } from "../lib/memoryDiagnosticExport";
+import {
+  buildMemoryDiagnosticExport,
+  getMemoryDiagnosticOwnershipStats,
+} from "../lib/memoryDiagnosticExport";
 
 const DEFAULT_WAIT_TIMEOUT_MS = 5_000;
 const WAIT_POLL_MS = 50;
@@ -331,6 +334,7 @@ function fail(message: string, extra: Record<string, unknown> = {}): DevBridgeRe
 }
 
 export function useDevBridge() {
+  const store = useAppStore();
   const dispatch = useAppDispatch();
   const cockpitVisible = useAppSelector(selectCockpitVisible);
   const activeTabId = useAppSelector(selectActiveTabId);
@@ -599,12 +603,19 @@ export function useDevBridge() {
             ),
           );
           const profiler = getUiResponsivenessProfilerSummary(profilerLimit);
+          const state = store.getState();
           return {
             ok: true,
             export: buildMemoryDiagnosticExport({
               about,
               memory,
               dom,
+              ownership: getMemoryDiagnosticOwnershipStats({
+                tabs: state.tabs.byId,
+                tabIds: state.tabs.order,
+                diffRecords: state.diffRecords.byId,
+                diffRecordIds: state.diffRecords.order,
+              }),
               profiler,
               webview: getWebviewOriginIdentity(window.location),
               generatedVia: "dev-bridge",
@@ -717,6 +728,7 @@ export function useDevBridge() {
     piRpcSessions,
     registeredCockpitSessionIds,
     selectedDiffPath,
+    store,
   ]);
 
   useEffect(() => {

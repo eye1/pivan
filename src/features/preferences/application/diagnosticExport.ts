@@ -1,11 +1,17 @@
 import type { AboutInfo, MemorySnapshot } from "../../../shared/diagnostics";
 import { projectMemoryDiagnosticExport } from "../../../shared/diagnostics/memoryDiagnosticExport";
+import type { MemoryOwnershipStats } from "../../../shared/diagnostics/memoryOwnership";
 
 export async function collectMemoryDiagnostic<Dom, Profiler, Webview>(
   source: { generatedVia: "about-dialog" | "dev-bridge" | "script"; profilerLimit: number },
   capabilities: {
     load: () => Promise<{ about: AboutInfo; memory: MemorySnapshot }>;
-    sample: () => { dom: Dom; profiler: Profiler; webview: Webview };
+    sample: () => {
+      dom: Dom;
+      profiler: Profiler;
+      webview: Webview;
+      ownership?: MemoryOwnershipStats | null;
+    };
     timestamp: () => string;
   },
 ) {
