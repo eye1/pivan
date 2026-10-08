@@ -1,9 +1,8 @@
 import { SelectPickerModal } from "./PiSelectPickerModal";
 
 /**
- * Thinking-level picker — wraps SelectPickerModal for the App Settings
- * Default Pi thinking level chooser. Items are the Pi-provided levels (or the
- * safe fallback list when Pi settings are unavailable).
+ * Presentation-only picker for thinking choices. The caller distinguishes exact
+ * capabilities from unverified preferences; this picker grants no runtime support.
  */
 export function ThinkingLevelPickerModal({
   title,
