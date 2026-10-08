@@ -18,7 +18,7 @@ import {
   networkUnavailableDetected,
 } from "../state/networkAvailabilitySlice";
 
-const CI_MONITOR_INTERVAL_MS = 60 * 1000;
+const CI_MONITOR_INTERVAL_MS = 3 * 60 * 1000;
 
 export function useCiFailureMonitor() {
   const dispatch = useAppDispatch();

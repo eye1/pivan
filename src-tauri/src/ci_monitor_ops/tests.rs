@@ -365,14 +365,28 @@ fn local_monitor_stage_classifies_prerequisite_launch_and_exit_failures() {
 }
 
 #[test]
-fn scheduler_interval_enforces_one_minute_minimum() {
-    let request = CiMonitorStartRequest {
-        workspace_root: "/tmp/ws".to_string(),
-        tracked_pr_tasks: vec![],
-        interval_ms: Some(1_000),
-    };
+fn scheduler_interval_defaults_to_three_minutes_and_enforces_minimum() {
+    for (requested_interval_ms, expected_interval_ms) in [
+        (None, 180_000),
+        (Some(0), 180_000),
+        (Some(1_000), 180_000),
+        (Some(60_000), 180_000),
+        (Some(179_999), 180_000),
+        (Some(180_000), 180_000),
+        (Some(240_000), 240_000),
+    ] {
+        let request = CiMonitorStartRequest {
+            workspace_root: "/tmp/ws".to_string(),
+            tracked_pr_tasks: vec![],
+            interval_ms: requested_interval_ms,
+        };
 
-    assert_eq!(scheduler_interval(&request), Duration::from_millis(60_000));
+        assert_eq!(
+            scheduler_interval(&request),
+            Duration::from_millis(expected_interval_ms),
+            "requested interval {requested_interval_ms:?} ms"
+        );
+    }
 }
 
 #[test]

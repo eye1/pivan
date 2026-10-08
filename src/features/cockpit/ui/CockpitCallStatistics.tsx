@@ -63,7 +63,7 @@ export function CockpitCallStatistics({ statistics }: { statistics?: PiCallStati
       : statistics.persistence === "loading"
         ? "Saving…"
         : statistics.persistence === "unavailable"
-          ? "Unsaved"
+          ? null
           : "Ephemeral";
   return (
     <section
@@ -83,9 +83,11 @@ export function CockpitCallStatistics({ statistics }: { statistics?: PiCallStati
           </div>
         ))}
       </dl>
-      <span className="cockpit-call-statistics-storage" title={provenance}>
-        {status}
-      </span>
+      {status && (
+        <span className="cockpit-call-statistics-storage" title={provenance}>
+          {status}
+        </span>
+      )}
     </section>
   );
 }

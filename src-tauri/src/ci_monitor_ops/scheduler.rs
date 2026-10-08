@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-const MIN_LOCAL_CHECK_INTERVAL_MS: u64 = 60_000;
+const MIN_LOCAL_CHECK_INTERVAL_MS: u64 = 180_000;
 #[derive(Debug)]
 pub(crate) enum CiMonitorSchedulerCommand {
     RunRequested,

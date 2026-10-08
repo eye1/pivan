@@ -31,6 +31,12 @@ all owners. Git and session-event adapters consume public network facts/classifi
 session-launch consumes public repair builders. Monitoring has no reverse feature
 dependency. Harness divergence remains the existing Git-owned indicator, not CI state.
 
+The workspace local Check scheduler starts immediately, then waits three minutes
+between scheduled runs; requested reruns share that three-minute cooldown and remain
+coalesced by the native scheduler. Native omitted intervals default to three minutes
+and shorter requests are clamped to that floor. Remote CI polling, network recovery,
+and local failure-visibility timing are independent and unchanged.
+
 ## Preserved lifecycle and error semantics
 
 - Missing workspace does nothing. Remote idle stops without subscribing. Active
