@@ -1,4 +1,3 @@
-import type React from "react";
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
 import { ToolLogText } from "./ToolLogText";
 import { ToolRouteIndicator } from "../../../components/ToolRouteIndicator";
@@ -11,7 +10,6 @@ interface StreamingToolCallCardProps {
   partialArgs: string;
   origin?: ToolLogOrigin;
   isRunning?: boolean;
-  liveTimer: React.ReactNode;
   onInspect?: () => void;
   autoFollow?: boolean;
 }
@@ -26,7 +24,6 @@ export function StreamingToolCallCard({
   partialArgs,
   origin,
   isRunning,
-  liveTimer,
   onInspect,
   autoFollow = true,
 }: StreamingToolCallCardProps) {
@@ -47,7 +44,6 @@ export function StreamingToolCallCard({
         <strong>{toolDisplay.label}</strong>
         {path && <span className="pi-tool-detail pi-tool-detail-path">{path}</span>}
         <span className="pi-tool-meta">{metaLabel}</span>
-        {isRunning ? liveTimer : null}
         <ToolRouteIndicator status="streaming" onInspect={onInspect} />
       </summary>
       <div className="pi-entry-body pi-tool-body">

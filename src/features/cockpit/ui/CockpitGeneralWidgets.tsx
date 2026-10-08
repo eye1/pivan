@@ -1,5 +1,5 @@
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
-import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import type { PiToolExecution, PiRpcActivityEntry } from "../../../shared/piActivity";
 import type { AiSessionContext } from "../../../shared/aiSessionContext";
 import {
   deriveSessionElapsed,
@@ -35,6 +35,7 @@ export function CockpitGeneralWidgets({
   piRpcActivityLog,
   piSessionStatusSnapshot,
   responseMeasurement,
+  execution,
   aiSessionContext,
   workspaceRoot,
   onOpenReadFile,
@@ -43,6 +44,7 @@ export function CockpitGeneralWidgets({
   piRpcActivityLog: PiRpcActivityEntry[];
   piSessionStatusSnapshot: PiSessionStatusSnapshot;
   responseMeasurement?: PiResponseObservation | null;
+  execution?: PiToolExecution | null;
   aiSessionContext: AiSessionContext;
   workspaceRoot: string | null;
   onOpenReadFile: (path: string) => void;
@@ -74,6 +76,7 @@ export function CockpitGeneralWidgets({
         snapshot={piSessionStatusSnapshot}
         elapsed={sessionElapsed}
         measurement={responseMeasurement}
+        execution={execution}
       />
       <CockpitCallStatistics statistics={responseMeasurement?.measurement.callStatistics} />
       <div className="task-cockpit-general-grid" aria-label="General tab grouped session overview">

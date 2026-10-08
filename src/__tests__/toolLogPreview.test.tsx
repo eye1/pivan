@@ -593,7 +593,6 @@ describe("production tool event → shared rendering → editor command", () => 
         <StreamingToolCallCard
           name="bash"
           partialArgs={JSON.stringify({ command: `${prefix} /tmp/partial.log` })}
-          liveTimer={null}
         />,
         { store: result },
       );
@@ -602,7 +601,6 @@ describe("production tool event → shared rendering → editor command", () => 
         <StreamingToolCallCard
           name="bash"
           partialArgs={JSON.stringify({ command: `${prefix} /tmp/complete.log ` })}
-          liveTimer={null}
         />,
       );
       expect(screen.getByRole("button", { name: "/tmp/complete.log" })).toBeTruthy();

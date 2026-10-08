@@ -243,6 +243,27 @@ function renderPanel(opts: RenderOptions = {}) {
 }
 
 describe("connected response measurements", () => {
+  it("projects execution-only starts without measurements and hides the last result in the actual Session bar", async () => {
+    const { toolCallUpdate, toolUseStarted, toolUseEnded, turnRunning } =
+      await import("../features/session-interaction/state/piRpcSlice");
+    const { store } = renderPanel({ sessionStatus: "running", isRunning: true });
+    act(() => {
+      store.dispatch(turnRunning("s1"));
+      store.dispatch(toolCallUpdate({ sessionId: "s1", id: "one", name: "bash", input: "{}" }));
+    });
+    expect(screen.queryByText(/Executing/)).toBeNull();
+    act(() =>
+      store.dispatch(toolUseStarted({ sessionId: "s1", id: "one", name: "bash", input: {} })),
+    );
+    const bar = document.querySelector(".pi-status-bar")!;
+    expect(bar.querySelector(".pi-status-primary")?.textContent).toContain("Executing 0s");
+    act(() =>
+      store.dispatch(
+        toolUseEnded({ sessionId: "s1", toolUseId: "one", content: "ok", isError: false }),
+      ),
+    );
+    expect(bar.textContent).not.toContain("Executing");
+  });
   it("delivers session-owned measurements to the actual status bar without foreign leakage", async () => {
     const { responseMeasurementReceived } =
       await import("../features/session-interaction/state/piRpcSlice");

@@ -4,7 +4,6 @@ import { act, fireEvent, screen, within } from "@testing-library/react";
 import { createTestStore } from "./factories/index";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import { createPiMarkdownFileReferenceResolver } from "../features/session-interaction/domain/piMarkdown";
-import { pendingToolElapsedSeconds } from "../shared/pendingToolElapsed";
 import { buildActivityFeedRenderPlan } from "../features/session-interaction/domain/piRpcActivityFeedPlan";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import type { QuestionnaireDraftsByInstance } from "../features/session-interaction/domain/questionnaire";
@@ -16,7 +15,6 @@ import {
 } from "./test-utils";
 
 const appCssSource = readAppCssWithImports();
-const STALE_TOOL_ROUTE_THRESHOLD_SECONDS = 60;
 
 function renderFeed(
   activityLog: PiRpcActivityEntry[],
@@ -111,12 +109,6 @@ describe("ActivityFeed", () => {
     expect(screen.queryByRole("button", { name: "unknown.md" })).toBeNull();
   });
 
-  it("derives safe pending elapsed seconds from wall-clock time", () => {
-    expect(pendingToolElapsedSeconds(1_000, 6_999)).toBe(5);
-    expect(pendingToolElapsedSeconds(10_000, 5_000)).toBe(0);
-    expect(pendingToolElapsedSeconds(Number.NaN, 5_000)).toBe(0);
-  });
-
   it("renders a compact streaming route indicator for live tool-call rows", () => {
     const entry: PiRpcActivityEntry = {
       type: "tool-call-streaming",
@@ -134,7 +126,7 @@ describe("ActivityFeed", () => {
     expect(view.container.querySelectorAll(".pi-entry-status")).toHaveLength(0);
   });
 
-  it("renders running and stale route indicators for pending edit/write tools", () => {
+  it("keeps pending edit/write routes running beyond 627 seconds without missing-result claims", () => {
     vi.useFakeTimers();
     vi.setSystemTime(10_000);
     const runningEdit: PiRpcActivityEntry = {
@@ -151,17 +143,18 @@ describe("ActivityFeed", () => {
       name: "write",
       input: { path: "notes.md", content: "hello" },
       ts: 1_000,
-      startedAt: 10_000 - (STALE_TOOL_ROUTE_THRESHOLD_SECONDS + 1) * 1000,
+      startedAt: 10_000 - 627_000,
     };
 
     renderFeed([runningEdit, staleWrite], true);
 
-    const runningIndicator = screen.getByLabelText("Tool route: executing");
-    const staleIndicator = screen.getByLabelText("Tool route: missing terminal result");
-    expectTrailingRouteIndicator(runningIndicator);
-    expectTrailingRouteIndicator(staleIndicator);
-    expect(runningIndicator).toHaveTextContent("running");
-    expect(staleIndicator).toHaveTextContent("stale");
+    for (const indicator of screen.getAllByLabelText("Tool route: executing")) {
+      expectTrailingRouteIndicator(indicator);
+      expect(indicator).toHaveTextContent("running");
+    }
+    act(() => vi.advanceTimersByTime(627_000));
+    expect(screen.queryByLabelText("Tool route: missing terminal result")).toBeNull();
+    expect(screen.getAllByLabelText("Tool route: executing")).toHaveLength(2);
   });
 
   it("renders success and error route indicators on paired tool rows", () => {
@@ -211,7 +204,7 @@ describe("ActivityFeed", () => {
     expect(screen.queryByText("editing…")).toBeNull();
   });
 
-  it("keeps the timer quiet until two wall-clock seconds have elapsed", () => {
+  it("never shows a preparation timer even after long argument streaming", () => {
     vi.useFakeTimers();
     vi.setSystemTime(10_000);
     const entry: PiRpcActivityEntry = {
@@ -226,11 +219,11 @@ describe("ActivityFeed", () => {
     const view = renderFeed([entry], true);
     expect(view.container.textContent).not.toContain("⏱");
 
-    act(() => vi.advanceTimersByTime(1_000));
-    expect(view.container.textContent).toContain("⏱ 2s");
+    act(() => vi.advanceTimersByTime(627_000));
+    expect(view.container.textContent).not.toContain("⏱");
   });
 
-  it("shows time spent away immediately after a navigation-equivalent remount", () => {
+  it("does not restore a live feed timer on remount", () => {
     vi.useFakeTimers();
     vi.setSystemTime(10_000);
     const entry: PiRpcActivityEntry = {
@@ -243,16 +236,16 @@ describe("ActivityFeed", () => {
     };
 
     const firstView = renderFeed([entry], true);
-    expect(firstView.container.textContent).toContain("⏱ 5s");
+    expect(firstView.container.textContent).not.toContain("⏱");
     firstView.unmount();
 
     vi.setSystemTime(15_000);
     const returnedView = renderFeed([entry], true);
-    expect(returnedView.container.textContent).toContain("⏱ 10s");
+    expect(returnedView.container.textContent).not.toContain("⏱");
   });
 
   it.each(["bash", "read", "edit", "write", "custom-tool"])(
-    "uses the stable pending timestamp for %s tool cards",
+    "omits live elapsed timing from %s tool cards",
     (name) => {
       vi.useFakeTimers();
       vi.setSystemTime(10_000);
@@ -266,9 +259,29 @@ describe("ActivityFeed", () => {
       };
 
       const view = renderFeed([entry], true);
-      expect(view.container.textContent).toContain("⏱ 5s");
+      expect(view.container.textContent).not.toContain("⏱");
     },
   );
+  it("omits elapsed timing from live output rows while preserving output and route inspection", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(727_000);
+    const view = renderFeed(
+      [
+        {
+          type: "tool-output-streaming",
+          toolUseId: "one",
+          toolName: "bash",
+          content: "working output",
+          ts: 100_000,
+          startedAt: 100_000,
+        },
+      ],
+      true,
+    );
+    expect(view.container.textContent).not.toContain("⏱");
+    expect(screen.getByText("working output")).toBeTruthy();
+    expect(screen.getByLabelText("Tool route: streaming arguments")).toBeTruthy();
+  });
   it("classifies routine and actionable status activity conservatively", () => {
     const statuses = [
       "",

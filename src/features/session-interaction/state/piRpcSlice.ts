@@ -2,10 +2,12 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import {
   createInitialSessionState,
+  replaceSessionPath,
   sessionRestorationStarted as startSessionRestoration,
   sessionRestorationCompleted as completeSessionRestoration,
 } from "./piSessionInitialization";
 import { receiveResponseMeasurement, endResponseMeasurement } from "./piResponseMeasurementState";
+import { recordToolExecution, completeToolExecution } from "./piToolExecutionState";
 import {
   requestThinkingCapabilities,
   receiveThinkingCapabilities,
@@ -65,6 +67,8 @@ export type PiRpcSessionState = {
   liveResponse?: {
     phase: "unknown" | "waiting" | "streaming" | "settling" | "paused";
     tools: Record<string, "executing" | "completed">;
+    /** Confirmed execution receipts only; preparation/output timestamps stay in the transcript. */
+    executions?: Record<string, import("../../../shared/piActivity").PiToolExecution>;
     compacting: boolean;
   };
 };
@@ -517,8 +521,7 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid]) return;
       // Ignore tool events arriving after abort
       if (!state.sessions[sid].isRunning) return;
-      const live = state.sessions[sid].liveResponse;
-      if (live && live.tools[id] !== "completed") live.tools[id] = "executing";
+      recordToolExecution(state.sessions[sid], id, name);
       // Remove all streaming entries — full tool-use replaces them. Preserve the
       // matching call's first pending timestamp across that representation change.
       const slog = state.sessions[sid].activityLog;
@@ -568,13 +571,7 @@ export const piRpcSlice = createSlice({
       } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
-      const live = session.liveResponse;
-      if (session.isRunning && live?.tools[toolUseId] === "executing") {
-        live.tools[toolUseId] = "completed";
-        if (live.phase !== "paused" && !Object.values(live.tools).includes("executing")) {
-          live.phase = "waiting";
-        }
-      }
+      completeToolExecution(session, toolUseId);
       for (let i = session.activityLog.length - 1; i >= 0; i--) {
         const entry = session.activityLog[i];
         if (entry.type === "tool-output-streaming" && entry.toolUseId === toolUseId) {
@@ -756,7 +753,7 @@ export const piRpcSlice = createSlice({
         session.responseMeasurement?.measurement.callStatistics?.sessionPath !== sessionPath
       )
         session.responseMeasurement = undefined;
-      session.activeSessionPath = sessionPath;
+      replaceSessionPath(session, sessionPath);
     },
 
     activityLoaded(
@@ -782,7 +779,7 @@ export const piRpcSlice = createSlice({
         }),
       );
       state.sessions[sid].error = null;
-      if (sessionPath) state.sessions[sid].activeSessionPath = sessionPath;
+      if (sessionPath) replaceSessionPath(state.sessions[sid], sessionPath);
     },
 
     activityHydrateRefsRestored(
@@ -797,7 +794,7 @@ export const piRpcSlice = createSlice({
       const session = state.sessions[sid];
       if (!session) return;
       session.activityLog = restoreHydrateRefsFromDurableActivity(session.activityLog, entries);
-      if (sessionPath) session.activeSessionPath = sessionPath;
+      if (sessionPath) replaceSessionPath(session, sessionPath);
     },
 
     compactHydrationStarted(

@@ -18,6 +18,13 @@ export const createInitialSessionState = (sessionId: string): PiRpcSessionState 
   activeSessionPath: null,
 });
 
+/** History representation may change without changing the live RPC identity. */
+export function replaceSessionPath(session: PiRpcSessionState, sessionPath: string | null) {
+  if (session.activeSessionPath && session.activeSessionPath !== sessionPath)
+    session.liveResponse = undefined;
+  session.activeSessionPath = sessionPath;
+}
+
 export function sessionRestorationStarted(state: PiRpcState, action: PayloadAction<string>) {
   if (state.sessions[action.payload]) state.sessions[action.payload].isRestoringSession = true;
 }

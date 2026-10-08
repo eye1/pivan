@@ -78,6 +78,7 @@ import {
   selectPiRpcActivityLogForSession,
   selectPiSessionStatusSnapshotForSession,
   selectPiResponseMeasurementForSession,
+  selectPiToolExecutionForSession,
 } from "../state/piRpcSelectors";
 import { ActivityFeed } from "./ActivityFeed";
 import { createPiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
@@ -132,6 +133,7 @@ export function PiHarnessPanel({
 }: PiHarnessPanelProps) {
   const dispatch = useAppDispatch();
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
+  const execution = useAppSelector((state) => selectPiToolExecutionForSession(state, sessionId));
   const responseMeasurement = useAppSelector((state) =>
     selectPiResponseMeasurementForSession(state, sessionId),
   );
@@ -789,6 +791,7 @@ export function PiHarnessPanel({
         sessionCost={sessionCost}
         elapsed={sessionElapsed}
         measurement={responseMeasurement}
+        execution={execution}
         onOpenModelPicker={() => {
           setUserClosedModelPicker(false);
           void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_available_models" }));
@@ -836,9 +839,7 @@ export function PiHarnessPanel({
         <ModelPickerModal
           models={availableModels}
           sessionId={sessionId}
-          onClose={() => {
-            setUserClosedModelPicker(true);
-          }}
+          onClose={() => setUserClosedModelPicker(true)}
         />
       )}
 
@@ -911,9 +912,7 @@ export function PiHarnessPanel({
             setUserClosedResumePicker(true);
             setResumeSessions([]);
           }}
-          onClose={() => {
-            setUserClosedResumePicker(true);
-          }}
+          onClose={() => setUserClosedResumePicker(true)}
         />
       )}
 
@@ -951,9 +950,7 @@ export function PiHarnessPanel({
             setUserClosedTree(true);
             setTreeEntries([]);
           }}
-          onClose={() => {
-            setUserClosedTree(true);
-          }}
+          onClose={() => setUserClosedTree(true)}
         />
       )}
     </div>
