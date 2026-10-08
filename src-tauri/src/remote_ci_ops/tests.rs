@@ -301,10 +301,25 @@ fn native_stranded_history_converges_without_base_enrollment_or_authority_change
 
 #[test]
 fn native_real_incident_replay_projects_proof_and_preserves_controls() {
+    assert_native_incident_replay(
+        "real_ci_incidents.py",
+        &["T1223", "T1239", "T1242", "T1244", "T1245"],
+        5,
+    );
+}
+
+#[test]
+fn native_current_cohort_replay_preserves_each_contract_and_controls() {
+    assert_native_incident_replay("current_ci_cohort.py", &["T1239", "T1249", "T1251"], 4);
+}
+
+fn assert_native_incident_replay(fixture_name: &str, ids: &[&str], resolved: u64) {
     use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../tools/pivan-harness/tests/fixtures/real_ci_incidents.py");
+    let fixture_root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/pivan-harness/tests/fixtures");
+    let fixture = fixture_root.join(fixture_name);
+    let provider = fixture_root.join("real_ci_incidents.py");
     let setup = Command::new("python3")
         .arg(&fixture)
         .arg("--setup")
@@ -321,7 +336,7 @@ fn native_real_incident_replay_projects_proof_and_preserves_controls() {
         &wrapper,
         format!(
             "#!/bin/sh\nexec python3 '{}' --harness \"$@\"\n",
-            fixture.display()
+            provider.display()
         ),
     )
     .unwrap();
@@ -333,7 +348,6 @@ fn native_real_incident_replay_projects_proof_and_preserves_controls() {
         )
         .unwrap()
     };
-    let ids = ["T1223", "T1239", "T1242", "T1244", "T1245"];
     let before: Vec<Value> = ids
         .iter()
         .map(|id| serde_json::from_slice(&read(id)).unwrap())
@@ -343,9 +357,9 @@ fn native_real_incident_replay_projects_proof_and_preserves_controls() {
         interval_ms: None,
     });
     let projected = serde_json::to_value(snapshot).unwrap();
-    assert_eq!(projected["active"], 1);
-    assert_eq!(projected["failed"], 1);
-    assert_eq!(projected["resolved"], 4);
+    assert_eq!(projected["active"], 0);
+    assert_eq!(projected["failed"], 0);
+    assert_eq!(projected["resolved"], resolved);
     let settled: Vec<Vec<u8>> = ids.iter().map(|id| read(id)).collect();
     for (original, bytes) in before.iter().zip(&settled) {
         let after: Value = serde_json::from_slice(bytes).unwrap();
@@ -353,6 +367,23 @@ fn native_real_incident_replay_projects_proof_and_preserves_controls() {
             if key != "remoteCi" {
                 assert_eq!(&after[key], value);
             }
+        }
+        assert!(after["remoteCi"]["activeRequests"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+        for request in original["remoteCi"]["activeRequests"].as_array().unwrap() {
+            assert!(after["remoteCi"]["runHistory"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|receipt| {
+                    receipt["conclusion"] == "success"
+                        && receipt["requestIds"]
+                            .as_array()
+                            .unwrap()
+                            .contains(&request["requestId"])
+                }));
         }
         for receipt in original["remoteCi"]["runHistory"].as_array().unwrap() {
             let mut expected = receipt.clone();
@@ -368,16 +399,14 @@ fn native_real_incident_replay_projects_proof_and_preserves_controls() {
                 }));
         }
     }
-    let negative: Value = serde_json::from_slice(&read("T1239")).unwrap();
-    assert!(
-        negative["remoteCi"]["activeRequests"][0]["lastObservation"]["error"]
-            .as_str()
-            .unwrap()
-            .contains("missing actual failing-job replacement for Scaffold ownership")
-    );
+    let settled_t1239: Value = serde_json::from_slice(&read("T1239")).unwrap();
+    assert!(settled_t1239["remoteCi"]["activeRequests"]
+        .as_array()
+        .unwrap()
+        .is_empty());
     let restarted = run_remote_ci_observer(root.path(), None).unwrap();
     let result: Value = serde_json::from_slice(&restarted.stdout).unwrap();
-    assert_eq!(result["active"], 1);
+    assert_eq!(result["active"], 0);
     assert_eq!(result["resolved"], 0);
     assert_eq!(result["changed"], 0);
     for (id, bytes) in ids.iter().zip(settled) {

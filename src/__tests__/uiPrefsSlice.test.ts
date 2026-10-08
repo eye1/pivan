@@ -22,6 +22,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     defaultPiThinkingLevel: null,
     cockpitVisible: false,
     recentsPickerVisible: false,
+    appSettingsSection: null,
     cockpitAiActivityEnabledCategories: { assistant: true, thinking: false, tool: false },
     cockpitAiSelection: null,
     notifications: [],

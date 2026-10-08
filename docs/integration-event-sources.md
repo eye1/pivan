@@ -60,6 +60,15 @@ Running and emits one visible manual-recovery diagnostic; it never restarts or
 replays work. Fresh activity/new runs re-arm checks. See the workflow lifetime
 contract in [Session event workflows](session-event-workflows.md).
 
+Thinking changes are session facts (T1261). `thinking_level_changed` requests a
+bounded originating-session state refresh without establishing a turn or navigation.
+Successful set/cycle thinking and model commands reconcile effective state; wrapped
+`cycle_model` data includes both model and clamped thinking. `get_state.thinkingLevel`
+is authoritative; global `get_settings` and capability lists never publish it. The
+legacy thinking setting alias preserves request IDs and uses the same live command,
+not global storage. The dedicated picker uses the originating model's capabilities;
+`/settings` is user-owned App Settings navigation, not an RPC event.
+
 ### Response delivery measurements (T1203)
 
 The native raw-receipt adapter emits bounded additive `response_measurement`

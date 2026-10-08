@@ -1232,6 +1232,10 @@
       }
     },
     "src/pi_history.rs": {
+      "crates/pivan-domain/src/pi_history/settings.rs": {
+        "owner": "domain:pi_history",
+        "reason": "Validate and project six pure global configuration controls at their domain owner before native locking/atomic storage; no live session or navigation authority."
+      },
       "crates/pivan-domain/src/pi_history/origin.rs": {
         "owner": "domain:pi_history",
         "reason": "Validate bounded non-secret invocation facts while reading compatible custom entries without transcript rewriting."
@@ -1725,10 +1729,6 @@
         "reason": "Command wire values import their pure domain owner directly."
       },
       "crates/pivan-domain/src/pi_history/mod.rs": {
-        "owner": "domain:pi_history",
-        "reason": "Command wire values import their pure domain owner directly."
-      },
-      "crates/pivan-domain/src/pi_history/settings.rs": {
         "owner": "domain:pi_history",
         "reason": "Command wire values import their pure domain owner directly."
       },

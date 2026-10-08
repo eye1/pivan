@@ -88,12 +88,31 @@ export function piRpcBuildKanbanSessionPath(
   return invoke<string>("pi_rpc_build_kanban_session_path", { taskPath, runId, attempt });
 }
 
+import {
+  validatedPiConfigSnapshot,
+  type PiConfigSnapshot,
+  type PiConfigControlKey,
+} from "../shared/piConfigControls";
+
 export function piRpcGetAvailableModelsSnapshot(): Promise<{ models: AvailableModel[] }> {
   return invoke<{ models: AvailableModel[] }>("pi_rpc_get_available_models_snapshot");
 }
 
 export function piRpcGetSettingsSnapshot(): Promise<{ settings: Record<string, unknown> }> {
   return invoke<{ settings: Record<string, unknown> }>("pi_rpc_get_settings_snapshot");
+}
+
+export function piRpcGetConfigControls(): Promise<PiConfigSnapshot> {
+  return piRpcGetSettingsSnapshot().then(validatedPiConfigSnapshot);
+}
+
+export function piRpcSetConfigControl(
+  key: PiConfigControlKey,
+  value: boolean,
+): Promise<PiConfigSnapshot> {
+  return invoke<unknown>("pi_rpc_set_config_control", { key, value }).then(
+    validatedPiConfigSnapshot,
+  );
 }
 
 export function piRpcListSessionsSnapshot(
@@ -256,6 +275,18 @@ function makePiRpcRequestId(command: string): string {
       ? cryptoApi.randomUUID()
       : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   return `pivan-${command}-${suffix}`;
+}
+
+export function piRpcSetSessionThinkingLevel(sessionId: string, level: string): Promise<void> {
+  return piRpcSendRawAndWaitForResponse(
+    sessionId,
+    JSON.stringify({
+      id: makePiRpcRequestId("set_thinking_level"),
+      type: "set_thinking_level",
+      level,
+    }),
+    ["set_thinking_level"],
+  );
 }
 
 export async function piRpcGetAvailableThinkingLevels(

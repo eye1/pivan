@@ -108,6 +108,94 @@ def conditional_skip_applies(query: Callable, repository: dict, success: dict, n
     return not _classifier.has_scaffold_changes(classification.files)
 
 
+def supported_push_witness(query: Callable, repository: dict, witness: dict) -> dict:
+    """Bind an applicability output to the exact reviewed push and single attempt."""
+    rid = witness.get("runId") or witness.get("databaseId")
+    revision = witness.get("headSha")
+    branch = witness.get("branch") or witness.get("headBranch")
+    prefix = f"repos/{repository['owner']}/{repository['name']}"
+    run = query(["api", f"{prefix}/actions/runs/{rid}"])
+    if (type(rid) is not int or rid <= 0 or not isinstance(run, dict)
+        or run.get("id") != rid or run.get("head_sha") != revision
+        or not branch or run.get("head_branch") != branch or run.get("event") != "push"
+        or run.get("path") != ".github/workflows/ci.yaml" or run.get("run_attempt") != 1
+        or (run.get("repository") or {}).get("full_name") != f"{repository['owner']}/{repository['name']}"
+        or run.get("status") != "completed" or run.get("name") != "CI"
+        or run.get("conclusion") not in {"success", "failure", "cancelled"}
+        or (witness.get("status") == "completed" and run.get("conclusion") != witness.get("conclusion"))):
+        raise RuntimeError("incremental CI proof unavailable: applicability push identity/attempt mismatch")
+    complete_tree(query, repository, revision)
+    return run
+
+
+def classified_skip_applies(query: Callable, repository: dict, witness: dict, checks: list[dict], name: str) -> bool:
+    """Supported conditional output, not skipped-as-pass or a feature-parent guess.
+
+    The reviewed workflow gates these jobs solely on classifier outputs. Feature
+    classification uses the whole branch delta, not a guessed push parent. Bind
+    its actual successful classification and skipped output to the reviewed tree.
+    Main retains the additional complete push-parent input proof.
+    """
+    if name not in {"Scaffold ownership", "Harness tooling (Linux)", "Release-note fragments"}:
+        return False
+    classified = [job for job in checks if job.get("name") == "Classify changed paths"]
+    conditional = [job for job in checks if job.get("name") == name]
+    if (len(classified) != 1 or len(conditional) != 1
+        or classified[0].get("status") != "completed" or classified[0].get("conclusion") != "success"
+        or conditional[0].get("status") != "completed" or conditional[0].get("conclusion") != "skipped"):
+        return False
+    run = supported_push_witness(query, repository, witness)
+    # Re-read the two provider outputs, not just a retained observation's labels.
+    raw = query(["run", "view", str(run["id"]), "--repo",
+                 f"{repository['owner']}/{repository['name']}", "--json", "jobs"])
+    jobs = raw.get("jobs") if isinstance(raw, dict) else None
+    if not isinstance(jobs, list) or any(not isinstance(job, dict) for job in jobs):
+        return False
+    for label, conclusion in (("Classify changed paths", "success"), (name, "skipped")):
+        outputs = [job for job in jobs if job.get("name") == label]
+        if len(outputs) != 1 or outputs[0].get("status") != "completed" or outputs[0].get("conclusion") != conclusion:
+            return False
+    if run["head_branch"] != "main":
+        return True
+    return push_job_not_applicable(query, repository, run["head_sha"], name)
+
+
+def push_job_not_applicable(query: Callable, repository: dict, revision: str, name: str) -> bool:
+    classification = push_classification(query, repository, revision)
+    if name == "Harness tooling (Linux)":
+        return not classification.harness_ci
+    if name == "Release-note fragments":
+        return not classification.release_notes_changed
+    return name == "Scaffold ownership" and not _classifier.has_scaffold_changes(classification.files)
+
+
+def cancelled_check_not_applicable(query: Callable, repository: dict, cancelled: dict,
+                                   witnesses: list[dict], name: str) -> bool:
+    """Original obligation N/A requires positive evidence at its own revision."""
+    if name not in {"Scaffold ownership", "Harness tooling (Linux)", "Release-note fragments"}:
+        return False
+    run = supported_push_witness(query, repository, cancelled)
+    if run["conclusion"] != "cancelled":
+        return False
+    if run["head_branch"] == "main":
+        return push_job_not_applicable(query, repository, run["head_sha"], name)
+    return any(witness.get("headSha") == cancelled.get("headSha")
+               and (witness.get("branch") or witness.get("headBranch")) == run["head_branch"]
+               and classified_skip_applies(query, repository, witness, witness.get("checks") or [], name)
+               for witness in witnesses)
+
+
+def cancelled_before_jobs(query: Callable, repository: dict, witness: dict) -> bool:
+    """No empty-failure exemption: prove exact cancelled run and complete zero jobs."""
+    run = supported_push_witness(query, repository, witness)
+    if run["conclusion"] != "cancelled":
+        return False
+    prefix = f"repos/{repository['owner']}/{repository['name']}"
+    jobs = query(["api", f"{prefix}/actions/runs/{run['id']}/jobs?per_page=100"])
+    return (isinstance(jobs, dict) and type(jobs.get("total_count")) is int
+            and jobs["total_count"] == 0 and jobs.get("jobs") == [])
+
+
 def matrix_obligation_checks(query: Callable, request: dict, success: dict, checks: list[dict], failed_placeholder: bool) -> set[str]:
     """Resolve the two reviewed matrix job slots, never a skipped-as-pass label.
 

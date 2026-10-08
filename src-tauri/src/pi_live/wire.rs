@@ -80,7 +80,15 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
         "extension_ui_request" => map_extension_ui_request_event(&val),
         "extension_error" => map_progress_event(&val),
         "error" => map_error_event(&val),
-        "entry_appended" | "session_info_changed" | "thinking_level_changed" => {
+        "thinking_level_changed" => PiRpcEvent::Progress {
+            event_type: "thinking_level_changed".into(),
+            message: "Pi effective thinking changed".into(),
+            attempt: None,
+            max_attempts: None,
+            delay_ms: None,
+            will_retry: None,
+        },
+        "entry_appended" | "session_info_changed" => {
             PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
         }
         "response" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),

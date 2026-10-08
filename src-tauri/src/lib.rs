@@ -205,6 +205,7 @@ pub fn run() {
             transport::pi_rpc_build_kanban_session_path,
             transport::pi_rpc_get_available_models_snapshot,
             transport::pi_rpc_get_settings_snapshot,
+            transport::pi_rpc_set_config_control,
             transport::pi_rpc_list_sessions_snapshot,
             transport::pi_rpc_create_temp_image_attachment,
             transport::pi_rpc_delete_temp_image_attachment,

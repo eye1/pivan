@@ -227,6 +227,75 @@ describe("tool log references", () => {
   ])("does not enroll non-log, non-operand or embedded-program text: %s", (text) => {
     expect(toolLogReferences(text, "input", origin)).toEqual([]);
   });
+  it.each(["\n", ";", "&&"])(
+    "retains scratch proof through ordinary tooling separated by %s",
+    (separator) => {
+      const text =
+        'cd "$PIVAN_SOURCE_WORKTREE" && npx prettier --write file.ts > "${PIVAN_TASK_SCRATCH}/format-repair.log" 2>&1' +
+        separator +
+        'cd "$PIVAN_SOURCE_WORKTREE" && npx eslint file.ts > "$PIVAN_TASK_SCRATCH/lint-repair.log" 2>&1; printf \'lint repair exit=%s\\n\' "$?"; tail -n 14 "${PIVAN_TASK_SCRATCH}/lint-repair.log"';
+      const refs = toolLogReferences(text, "input", origin);
+      expect(refs.map((ref) => ref.target)).toEqual(
+        ["format-repair.log", "lint-repair.log", "lint-repair.log"].map(
+          (name) => `${origin.values.PIVAN_TASK_SCRATCH}/${name}`,
+        ),
+      );
+      expect(refs.map((ref) => text.slice(ref.start, ref.end))).toEqual([
+        '"${PIVAN_TASK_SCRATCH}/format-repair.log"',
+        '"$PIVAN_TASK_SCRATCH/lint-repair.log"',
+        '"${PIVAN_TASK_SCRATCH}/lint-repair.log"',
+      ]);
+      expect(new Set(refs.map((ref) => ref.start)).size).toBe(3);
+    },
+  );
+  it("keeps status assignments independent of scratch proof, including quoted spaces", () => {
+    const text =
+      'python3 captures.py > "$PIVAN_TASK_SCRATCH/final-captures.log" 2>&1; result=$?; printf \'captures exit=%s\\n\' "$result"; tail -n 12 "$PIVAN_TASK_SCRATCH/final-captures.log"';
+    const spaced = { ...origin, values: { PIVAN_TASK_SCRATCH: "/workspace/a directory" } };
+    expect(toolLogReferences(text, "input", spaced).map((ref) => ref.target)).toEqual([
+      "/workspace/a directory/final-captures.log",
+      "/workspace/a directory/final-captures.log",
+    ]);
+    expect(toolLogReferences(text, "input").map((ref) => ref.target)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+  it.each([
+    "mutator",
+    "unknown-program",
+    "printf -v PIVAN_TASK_SCRATCH /other",
+    'printf "-v" PIVAN_TASK_SCRATCH /other',
+    '"printf" -v PIVAN_TASK_SCRATCH /other',
+    'printf "$UNKNOWN" PIVAN_TASK_SCRATCH /other',
+    "printf -vPIVAN_TASK_SCRATCH /other",
+    'PIVAN_TASK_SCRATCH="$UNKNOWN"',
+    'PIVAN_TASK_SCRATCH="$UNKNOWN"; npx prettier file.ts',
+    "mutator; python3 captures.py; printf done",
+  ])("never restores scratch after mutation or unknown context: %s", (prefix) => {
+    expect(
+      toolLogReferences(`${prefix}; tail "$PIVAN_TASK_SCRATCH/run.log"`, "input", origin).slice(
+        -1,
+      )[0]?.target,
+    ).toBeUndefined();
+  });
+  it("uses a proven reassignment rather than restoring the originating scratch", () => {
+    const text =
+      'PIVAN_TASK_SCRATCH=/different; python3 captures.py; tail "$PIVAN_TASK_SCRATCH/run.log"';
+    expect(toolLogReferences(text, "input", origin).slice(-1)[0]?.target).toBe(
+      "/different/run.log",
+    );
+  });
+  it("does not broaden cwd, other values or alias proof after ordinary tooling", () => {
+    const bound = { ...origin, pathAliases: { "/source-alias": "/physical/original" } };
+    expect(
+      toolLogReferences(
+        'npx eslint file.ts; tail relative.log "$PIVAN_SOURCE_WORKTREE/run.log" /source-alias/run.log',
+        "input",
+        bound,
+      ).map((ref) => ref.target),
+    ).toEqual([undefined, undefined, undefined]);
+  });
   it("keeps unproven ordinary operands inert and freezes alias/context proof", () => {
     for (const text of [
       "tail relative.log",
@@ -255,6 +324,19 @@ describe("tool log references", () => {
       toolLogReferences("cd /missing; tail relative.log", "input", origin)[0].target,
     ).toBeUndefined();
     expect(toolLogReferences("tail /tmp/run.log", "input")[0].target).toBe("/tmp/run.log");
+  });
+  it("retains complete repeated scratch spans while a later streaming operand is partial", () => {
+    const prefix = 'python3 captures.py > "$PIVAN_TASK_SCRATCH/run.log"; tail ';
+    for (const suffix of ['"$PIVAN_TASK_SCRATCH/run.log', '"$PIVAN_TASK_SCRATCH/run.log"']) {
+      expect(
+        toolLogReferences(prefix + suffix, "input", origin, true).map((ref) => ref.target),
+      ).toEqual([`${origin.values.PIVAN_TASK_SCRATCH}/run.log`]);
+    }
+    expect(
+      toolLogReferences(prefix + '"$PIVAN_TASK_SCRATCH/run.log" ', "input", origin, true).map(
+        (ref) => ref.target,
+      ),
+    ).toEqual(Array(2).fill(`${origin.values.PIVAN_TASK_SCRATCH}/run.log`));
   });
   it("keeps ordinary streaming and scan/reference budgets bounded", () => {
     for (const text of ["tail /tmp/run.log", 'tail "/tmp/run.log', 'tail "$PIVAN_TASK_SCR'])
