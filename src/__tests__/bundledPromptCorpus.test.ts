@@ -60,6 +60,31 @@ beforeEach(() => {
 });
 
 describe("app-owned prompt corpus", () => {
+  it("keeps automatic worktree disposal scheduler-owned in rendered guidance", () => {
+    const template = asset("kanban-dispatcher");
+    const keys = [
+      ...new Set(
+        [...template.content.matchAll(/{{\s*([A-Za-z0-9_]+)\s*}}/g)].map((match) => match[1]),
+      ),
+    ];
+    const rendered = renderWorkspacePromptTemplate(
+      template,
+      keys,
+      keys,
+      Object.fromEntries(keys.map((key) => [key, "fixture"])),
+    );
+    const skills = "src-tauri/harness-skills/.agents/skills";
+    for (const text of [
+      rendered,
+      readFileSync(join(skills, "rh-task/SKILL.md"), "utf8"),
+      readFileSync(join(skills, "rh-task/task-lifecycle.md"), "utf8"),
+      readFileSync(join(skills, "rh-gh-git/SKILL.md"), "utf8"),
+    ]) {
+      expect(text).toContain("scheduler exclusively owns automatic task-worktree disposal");
+      expect(text).toContain("Do not initiate task-worktree deletion");
+      expect(text).toContain("including after Done");
+    }
+  });
   it("enrolls exactly eleven assets, including backend-only transition, with strict single-pass syntax", () => {
     expect(readdirSync(root).sort()).toEqual(ids.map((id) => `${id}.md`).sort());
     for (const id of ids) {
@@ -118,7 +143,9 @@ describe("app-owned prompt corpus", () => {
       hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
     });
     expect(dispatcher).toContain(`${task.path}/tech-spec.md`);
-    expect(dispatcher).toContain("keep the recorded source worktree");
+    expect(dispatcher).toContain(
+      "Keep worktrees and aliases inspectable while validation/delivery remains",
+    );
     for (const gate of ["QA manual smoke gate:", "Review/PR gate:", "Deploy/release gate:"]) {
       expect(dispatcher).toContain(gate);
     }

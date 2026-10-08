@@ -6,6 +6,7 @@ preserved; an alias or a branch-name match alone cannot establish exclusive owne
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import subprocess
@@ -77,6 +78,9 @@ def bind(worktree, workspace, task, *, created):
             "taskIdentity": path_identity(task) if task else None,
             "exclusive": bool(created and task), "identity": path_identity(worktree),
             "registration": path_identity(admin)}
+    if created and task:
+        # Written only on successful physical creation, never on reuse/rebind.
+        data["createdAt"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     # A reuser encountering an unowned worktree writes a nonexclusive receipt.
     # O_EXCL arbitrates with a concurrent creator: ownership can never be upgraded
     # after another caller was admitted. An incomplete receipt fails closed.
