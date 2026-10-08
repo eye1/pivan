@@ -51,6 +51,15 @@ When opening or updating the task PR, include this backlink section so GitHub â†
 
 {{pivanTaskBacklinkBlock}}
 
+Plain-language explanation at unfinished stops or operator-input boundaries:
+
+- Apply this only when intentionally stopping with unfinished work or asking for operator input; normal successful completion needs no additional explanation block. Do not create a stop or approval gate to provide this explanation.
+- Assume the operator has not read the trace or followed the session. Lead with what this task is trying to achieve and why it matters, the relevant work completed and what remains.
+- Explain why work stopped: the actual issue or gate, its practical impact and relevant diagnostic attempts already made. Distinguish observed facts, diagnosis and unknowns; never invent a cause or call failed/pending work successful. Continue authorized routine diagnosis and eligible repair rather than asking permission to begin debugging.
+- State exactly what the operator must do or decide, with actionable targets/links or bounded choices when relevant, why that input is necessary and what can continue afterward. If the next action belongs to the app, runner or an external system instead, name that owner and explicitly say no operator action is needed; do not turn asynchronous observation into invented operator approval.
+- Use ordinary language and define necessary jargon inline. Short paragraphs or helpful labels are welcome, proportionate to the issue; no arbitrary one-sentence limit, fixed word count or trace/log dump. Links and technical identifiers support the explanation, never replace it.
+- For an ending unfinished response, put this explanation before the existing `Terminal handoff` section, keeping its PR line first within that section and all technical evidence afterward. For a mid-session question, give context at that boundary without pretending the task is terminal or duplicating the full handoff; preserve any applicable questionnaire transport shape. Explanation grants no execution authority and changes no current controls or gates.
+
 Final operator-facing response:
 
 - End the session with a `Terminal handoff` section; this is the operator's fast task-close summary, not a replacement for canonical task-state updates.
