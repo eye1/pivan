@@ -142,15 +142,13 @@ function resolve(raw: string, values: Record<string, string>, cwd?: string): str
   if (!path) return undefined;
   return normalize(path.startsWith("/") ? path : cwd ? `${cwd}/${path}` : "");
 }
-function scratchAfterCommand(
+function nonLogValuesAfterCommand(
   command: string,
   firstOperand: Word | undefined,
   values: Record<string, string>,
 ): Record<string, string> {
-  // Bounded ordinary-tooling support, not an assumption about arbitrary shell
-  // programs. Compound programs/functions are excluded by the input recognizer.
-  // printf may assign via -v, including a quoted or expanded option; require a
-  // proven non-assignment first argument before preserving scratch.
+  // Keep the legacy non-log destination policy separate from simple .log
+  // navigation. This command catalog is never used for log binding lifetime.
   const firstArgument = isOperand(firstOperand) ? expand(firstOperand.raw, values) : undefined;
   const preservesScratch =
     ["npx", "python3", "tail"].includes(command) ||
@@ -158,6 +156,26 @@ function scratchAfterCommand(
   return preservesScratch && values.PIVAN_TASK_SCRATCH
     ? { PIVAN_TASK_SCRATCH: values.PIVAN_TASK_SCRATCH }
     : {};
+}
+function applyAssignments(
+  values: Record<string, string>,
+  assignments: Record<string, string | undefined>,
+): void {
+  for (const [name, value] of Object.entries(assignments)) {
+    delete values[name];
+    if (value !== undefined) values[name] = value;
+  }
+}
+function invalidatesLogBindings(
+  command: Word,
+  first: Word | undefined,
+  values: Record<string, string>,
+): boolean {
+  if (expand(command.raw, values) !== "printf") return false;
+  const argument = isOperand(first) ? expand(first.raw, values) : undefined;
+  // Assignment mode (also quoted/expanded) or an unproven option cannot
+  // preserve bindings. Later ordinary commands never restore origin.
+  return argument === undefined || argument.startsWith("-v");
 }
 export function toolLogReferences(
   text: string,
@@ -168,6 +186,11 @@ export function toolLogReferences(
   let values = Object.fromEntries(
     Object.entries(origin?.values ?? {}).filter(([name]) => PATH_NAMES.test(name)),
   );
+  // Logs use recorded bindings across ordinary commands, not inferred command
+  // effects. Explicit straight-line assignments replace/delete these values;
+  // unsafe constructs are rejected below. Non-log destinations retain their
+  // existing conservative context independently.
+  let logValues = { ...values };
   let cwd = origin?.cwd;
   let aliasesProven = true;
   const result: ToolLogReference[] = [];
@@ -180,13 +203,17 @@ export function toolLogReferences(
       return;
     // Check before normalization loses trailing slashes. Unavailable/unsupported
     // expansion still retains the existing unresolved-origin explanation.
-    const expanded = expand(word.raw, values);
+    const logPath = expand(word.raw, logValues);
+    const referenceValues = (logPath ?? word.raw.replace(/^["']|["']$/g, "")).endsWith(".log")
+      ? logValues
+      : values;
+    const expanded = expand(word.raw, referenceValues);
     if (
       isDiagnosticReference(word.raw.replace(/^["']|["']$/g, "")) ||
       (expanded !== undefined && !isSimpleFilePath(expanded))
     )
       return;
-    let target = resolve(word.raw, values, cwd);
+    let target = resolve(word.raw, referenceValues, cwd);
     if (target) {
       for (const [alias, physical] of Object.entries(origin?.pathAliases ?? {}).sort(
         ([a], [b]) => b.length - a.length,
@@ -255,6 +282,7 @@ export function toolLogReferences(
     tee = false;
   let preservedScratch: Record<string, string> = {};
   let pendingAssignments: Record<string, string | undefined> = {};
+  let pendingLogAssignments: Record<string, string | undefined> = {};
   for (let i = 0; i < tokens.length; i++) {
     const word = tokens[i];
     if (/^(?:\d*>>?|&>>?)$/.test(word.raw)) {
@@ -270,20 +298,18 @@ export function toolLogReferences(
     }
     if (word.operator) {
       if (commandStart && (word.raw === ";" || word.raw === "&&")) {
-        for (const [name, value] of Object.entries(pendingAssignments)) {
-          delete values[name];
-          if (value !== undefined) values[name] = value;
-        }
+        applyAssignments(values, pendingAssignments);
+        applyAssignments(logValues, pendingLogAssignments);
       }
       if (mayMutateContext && [";", "&&"].includes(word.raw)) {
-        // Retain only the current proven scratch binding, never restore origin
-        // after an unknown command or assignment invalidated it. Other facts
-        // retain their existing conservative cwd/value/alias lifetime.
+        // Only non-log destination values depend on command spelling. Logs keep
+        // their current bindings, but cwd/physical aliases remain conservative.
         values = preservedScratch;
         cwd = undefined;
         aliasesProven = false;
       }
       pendingAssignments = {};
+      pendingLogAssignments = {};
       mayMutateContext = false;
       preservedScratch = {};
       commandStart = true;
@@ -296,11 +322,14 @@ export function toolLogReferences(
         if (assignment[1] === "IFS") return [];
         const value = expand(assignment[2], values, true);
         pendingAssignments[assignment[1]] = value && word.complete ? value : undefined;
+        const logValue = expand(assignment[2], logValues, true);
+        pendingLogAssignments[assignment[1]] = logValue && word.complete ? logValue : undefined;
         continue;
       }
       commandStart = false;
       mayMutateContext = word.raw !== "cd";
-      preservedScratch = scratchAfterCommand(word.raw, tokens[i + 1], values);
+      preservedScratch = nonLogValuesAfterCommand(word.raw, tokens[i + 1], values);
+      if (invalidatesLogBindings(word, tokens[i + 1], logValues)) logValues = {};
       if (word.raw === "cd") {
         const next = tokens[++i];
         const separator = tokens[i + 1];
@@ -310,7 +339,7 @@ export function toolLogReferences(
       tee = word.raw === "tee";
       continue;
     }
-    if ((tee && !word.raw.startsWith("-")) || isOrdinaryLogOperand(word.raw, values)) add(word);
+    if ((tee && !word.raw.startsWith("-")) || isOrdinaryLogOperand(word.raw, logValues)) add(word);
   }
   return result;
 }

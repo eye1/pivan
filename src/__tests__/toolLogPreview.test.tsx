@@ -270,20 +270,34 @@ describe("production tool event → shared rendering → editor command", () => 
     },
   );
   it.each([
-    ["Session", "origin-only"],
-    ["Debug", "origin-only"],
-    ["Session", "final"],
-    ["Debug", "final"],
+    ["Session", "origin-only", "reported"],
+    ["Debug", "origin-only", "reported"],
+    ["Session", "final", "reported"],
+    ["Debug", "final", "reported"],
+    ["Session", "origin-only", "legacy"],
+    ["Debug", "origin-only", "legacy"],
+    ["Session", "final", "legacy"],
+    ["Debug", "final", "legacy"],
   ] as const)(
-    "%s resolves every repeated scratch occurrence from %s facts without cross-call contamination",
-    async (surface, delivery) => {
+    "%s resolves every repeated scratch occurrence from %s facts (%s) without cross-call contamination",
+    async (surface, delivery, pattern) => {
       const result = store(),
         events = router(result);
       const command =
-        'cd "$PIVAN_SOURCE_WORKTREE" && npx prettier file.ts > "${PIVAN_TASK_SCRATCH}/format.log" 2>&1\n' +
-        'cd "$PIVAN_SOURCE_WORKTREE" && npx eslint file.ts > "$PIVAN_TASK_SCRATCH/lint.log"; printf \'exit=%s\\n\' "$?"; tail "${PIVAN_TASK_SCRATCH}/lint.log"';
+        pattern === "reported"
+          ? 'cd "$PIVAN_SOURCE_WORKTREE" && gh run view 37820759569 --job 113461094810 --log-failed > "${PIVAN_TASK_SCRATCH}/hosted-clippy-repair-1.log" 2>&1 && rg -n --max-columns 180 \'error|after|clippy|scoped.rs\' "${PIVAN_TASK_SCRATCH}/hosted-clippy-repair-1.log" | tail -n 22'
+          : 'cd "$PIVAN_SOURCE_WORKTREE" && npx prettier file.ts > "${PIVAN_TASK_SCRATCH}/format.log" 2>&1\n' +
+            'cd "$PIVAN_SOURCE_WORKTREE" && npx eslint file.ts > "$PIVAN_TASK_SCRATCH/lint.log"; printf \'exit=%s\\n\' "$?"; tail "${PIVAN_TASK_SCRATCH}/lint.log"';
       const second =
-        'python3 captures.py > "$PIVAN_TASK_SCRATCH/captures.log"; result=$?; printf \'exit=%s\\n\' "$result"; tail "$PIVAN_TASK_SCRATCH/captures.log"';
+        'some-new-cli > "$PIVAN_TASK_SCRATCH/captures.log"; result=$?; another-new-cli "$PIVAN_TASK_SCRATCH/captures.log"';
+      const firstPaths =
+        pattern === "reported"
+          ? Array(2).fill("/ws/tmp/E0005/T1185/hosted-clippy-repair-1.log")
+          : [
+              "/ws/tmp/E0005/T1185/format.log",
+              "/ws/tmp/E0005/T1185/lint.log",
+              "/ws/tmp/E0005/T1185/lint.log",
+            ];
       const firstOrigin = {
         ...origin,
         values: { ...origin.values, PIVAN_SOURCE_WORKTREE: "/worktrees/one" },
@@ -311,7 +325,9 @@ describe("production tool event → shared rendering → editor command", () => 
       ])
         events.handleToolUse({ sessionId: "rpc", id, name: "bash", input: { command: input } });
       const { container, rerender } = renderWithProviders(view(), { store: result });
-      expect(container.querySelectorAll(".tool-log-unresolved")).toHaveLength(5);
+      expect(container.querySelectorAll(".tool-log-unresolved")).toHaveLength(
+        firstPaths.length + 2,
+      );
       events.handleToolOutputUpdate({
         sessionId: "rpc",
         toolUseId: "call-b",
@@ -356,9 +372,7 @@ describe("production tool event → shared rendering → editor command", () => 
       ).toEqual([`$ ${command}`, `$ ${second}`]);
       const links = [...container.querySelectorAll<HTMLButtonElement>(".tool-log-link")];
       const paths = [
-        "/ws/tmp/E0005/T1185/format.log",
-        "/ws/tmp/E0005/T1185/lint.log",
-        "/ws/tmp/E0005/T1185/lint.log",
+        ...firstPaths,
         "/ws/tmp/E0005/T1267/captures.log",
         "/ws/tmp/E0005/T1267/captures.log",
       ];
@@ -377,7 +391,7 @@ describe("production tool event → shared rendering → editor command", () => 
           autoRefresh: false,
         });
       }
-      expect(result.getState().tabs.order).toHaveLength(3);
+      expect(result.getState().tabs.order).toHaveLength(new Set(paths).size);
       expect(
         invoke.mock.calls
           .filter(([name]) => name === "read_log_tail")
@@ -390,7 +404,7 @@ describe("production tool event → shared rendering → editor command", () => 
         )!;
       if (use.type !== "tool-use") throw new Error("Expected originating tool use");
       rerender(<ActivityEntry entry={use} isStreaming={false} />);
-      expect(container.querySelectorAll(".tool-log-link")).toHaveLength(3);
+      expect(container.querySelectorAll(".tool-log-link")).toHaveLength(firstPaths.length);
       const compact = trimAndCompactActivity([
         use,
         ...Array.from(
@@ -400,7 +414,7 @@ describe("production tool event → shared rendering → editor command", () => 
       ])[0];
       if (compact.type !== "compact") throw new Error("Expected compaction");
       rerender(<ActivityEntry entry={{ ...compact, hydratedEntry: use }} isStreaming={false} />);
-      expect(container.querySelectorAll(".tool-log-link")).toHaveLength(3);
+      expect(container.querySelectorAll(".tool-log-link")).toHaveLength(firstPaths.length);
       act(() => {
         result.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/other" })));
       });
@@ -410,6 +424,36 @@ describe("production tool event → shared rendering → editor command", () => 
         fireEvent.click(link);
       }
       expect(invoke.mock.calls).toHaveLength(reads);
+    },
+  );
+  it.each(["Session", "Debug"] as const)(
+    "%s keeps explicitly mutated repeated logs inert without restoring origin",
+    async (surface) => {
+      const result = store();
+      const command =
+        'PIVAN_TASK_SCRATCH="$UNKNOWN"; some-new-cli > "$PIVAN_TASK_SCRATCH/run.log"; another-new-cli "$PIVAN_TASK_SCRATCH/run.log"';
+      const entry: PiRpcActivityEntry = {
+        type: "tool-use",
+        id: "call",
+        name: "bash",
+        input: { command },
+        origin,
+        ts: 1,
+      };
+      const { container } = renderWithProviders(
+        surface === "Session" ? (
+          <ActivityFeed activityLog={[entry]} isRunning />
+        ) : (
+          <ActivityEntry entry={entry} isStreaming={false} />
+        ),
+        { store: result },
+      );
+      expect(container.querySelector(".pi-bash-command")?.textContent).toBe(`$ ${command}`);
+      expect(container.querySelectorAll(".tool-log-unresolved")).toHaveLength(2);
+      expect(container.querySelectorAll(".tool-log-link")).toHaveLength(0);
+      await act(flush);
+      expect(result.getState().tabs.order).toHaveLength(0);
+      expect(invoke).not.toHaveBeenCalled();
     },
   );
   it.each(["Session", "Debug"] as const)(

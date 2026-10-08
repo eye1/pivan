@@ -227,6 +227,37 @@ describe("tool log references", () => {
   ])("does not enroll non-log, non-operand or embedded-program text: %s", (text) => {
     expect(toolLogReferences(text, "input", origin)).toEqual([]);
   });
+  it("resolves both reported gh/rg occurrences with exact original offsets", () => {
+    const operand = '"${PIVAN_TASK_SCRATCH}/hosted-clippy-repair-1.log"';
+    const text =
+      `cd "$PIVAN_SOURCE_WORKTREE" && gh run view 37820759569 --job 113461094810 --log-failed > ${operand} 2>&1 && ` +
+      `rg -n --max-columns 180 'error|after|clippy|scoped.rs' ${operand} | tail -n 22`;
+    const refs = toolLogReferences(text, "input", origin);
+    expect(refs.map((ref) => ref.target)).toEqual(
+      Array(2).fill(`${origin.values.PIVAN_TASK_SCRATCH}/hosted-clippy-repair-1.log`),
+    );
+    expect(refs.map((ref) => [ref.start, ref.end])).toEqual(
+      [text.indexOf(operand), text.lastIndexOf(operand)].map((start) => [
+        start,
+        start + operand.length,
+      ]),
+    );
+    expect(refs.map((ref) => text.slice(ref.start, ref.end))).toEqual([operand, operand]);
+  });
+  it.each(["\n", ";", "&&", "|"])(
+    "keeps recorded log bindings independent of CLI names across %s",
+    (separator) => {
+      const text =
+        'some-new-cli --flag > "$PIVAN_TASK_SCRATCH/run.log"' +
+        separator +
+        'another-new-cli "$PIVAN_TASK_SCRATCH/run.log" "$PIVAN_SOURCE_WORKTREE/second.log"';
+      expect(toolLogReferences(text, "input", origin).map((ref) => ref.target)).toEqual([
+        `${origin.values.PIVAN_TASK_SCRATCH}/run.log`,
+        `${origin.values.PIVAN_TASK_SCRATCH}/run.log`,
+        `${origin.values.PIVAN_SOURCE_WORKTREE}/second.log`,
+      ]);
+    },
+  );
   it.each(["\n", ";", "&&"])(
     "retains scratch proof through ordinary tooling separated by %s",
     (separator) => {
@@ -262,8 +293,6 @@ describe("tool log references", () => {
     ]);
   });
   it.each([
-    "mutator",
-    "unknown-program",
     "printf -v PIVAN_TASK_SCRATCH /other",
     'printf "-v" PIVAN_TASK_SCRATCH /other',
     '"printf" -v PIVAN_TASK_SCRATCH /other',
@@ -271,13 +300,37 @@ describe("tool log references", () => {
     "printf -vPIVAN_TASK_SCRATCH /other",
     'PIVAN_TASK_SCRATCH="$UNKNOWN"',
     'PIVAN_TASK_SCRATCH="$UNKNOWN"; npx prettier file.ts',
-    "mutator; python3 captures.py; printf done",
+    'PIVAN_TASK_SCRATCH="$UNKNOWN"; some-new-cli; another-new-cli',
+    'PIVAN_TASK_SCRATCH="$UNKNOWN"; some-new-cli | another-new-cli',
+    "printf '-vPIVAN_TASK_SCRATCH' /other; some-new-cli",
+    'OPTION=-v; printf "$OPTION" PIVAN_TASK_SCRATCH /other',
+    "printf -v PIVAN_SOURCE_WORKTREE /other; some-new-cli",
   ])("never restores scratch after mutation or unknown context: %s", (prefix) => {
     expect(
       toolLogReferences(`${prefix}; tail "$PIVAN_TASK_SCRATCH/run.log"`, "input", origin).slice(
         -1,
       )[0]?.target,
     ).toBeUndefined();
+  });
+  it("retains proven aliases and all recorded PIVAN values across ordinary commands", () => {
+    const text =
+      'LOG="$PIVAN_TASK_SCRATCH/a directory/日本語.log"; some-new-cli "$LOG"; another-new-cli "$LOG"';
+    expect(toolLogReferences(text, "input", origin).map((ref) => ref.target)).toEqual(
+      Array(2).fill(`${origin.values.PIVAN_TASK_SCRATCH}/a directory/日本語.log`),
+    );
+    for (const [name, value] of Object.entries(origin.values)) {
+      expect(
+        toolLogReferences(`some-new-cli; another-new-cli "$${name}/run.log"`, "input", origin)[0]
+          .target,
+      ).toBe(`${value}/run.log`);
+    }
+    expect(
+      toolLogReferences(
+        'LOG=/tmp/old.log; some-new-cli; LOG="$UNKNOWN"; another-new-cli "$LOG"',
+        "input",
+        origin,
+      ),
+    ).toEqual([]);
   });
   it("uses a proven reassignment rather than restoring the originating scratch", () => {
     const text =
@@ -286,7 +339,7 @@ describe("tool log references", () => {
       "/different/run.log",
     );
   });
-  it("does not broaden cwd, other values or alias proof after ordinary tooling", () => {
+  it("preserves log values without broadening cwd, alias or non-log destination proof", () => {
     const bound = { ...origin, pathAliases: { "/source-alias": "/physical/original" } };
     expect(
       toolLogReferences(
@@ -294,7 +347,21 @@ describe("tool log references", () => {
         "input",
         bound,
       ).map((ref) => ref.target),
-    ).toEqual([undefined, undefined, undefined]);
+    ).toEqual([undefined, "/worktrees/pivan/task/run.log", undefined]);
+    expect(
+      toolLogReferences(
+        'some-new-cli; command > "$PIVAN_TASK_SCRATCH/out.txt" > "$PIVAN_SOURCE_WORKTREE/out.jsonl"',
+        "input",
+        bound,
+      ).map((ref) => ref.target),
+    ).toEqual([undefined, undefined]);
+    expect(
+      toolLogReferences(
+        'npx eslint file.ts; command > "$PIVAN_TASK_SCRATCH/out.txt"',
+        "input",
+        bound,
+      )[0].target,
+    ).toBe(`${origin.values.PIVAN_TASK_SCRATCH}/out.txt`);
   });
   it("keeps unproven ordinary operands inert and freezes alias/context proof", () => {
     for (const text of [
@@ -319,7 +386,7 @@ describe("tool log references", () => {
     ).toBeUndefined();
     expect(
       toolLogReferences('mutator; tail "$PIVAN_TASK_SCRATCH/run.log"', "input", origin)[0].target,
-    ).toBeUndefined();
+    ).toBe(`${origin.values.PIVAN_TASK_SCRATCH}/run.log`);
     expect(
       toolLogReferences("cd /missing; tail relative.log", "input", origin)[0].target,
     ).toBeUndefined();
