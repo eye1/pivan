@@ -18,7 +18,8 @@ mod = remote.mod
 def provider(root, pr, runs, *, inclusion=True):
     jobs = json.loads((root / "jobs.json").read_text())
     with patch.object(mod, "candidate_runs", side_effect=lambda request: runs[request["targetBranch"]]), patch.object(
-        mod, "pr_view_for_request", return_value=pr
+        mod, "gh_json", side_effect=RuntimeError("fixture historical witness unavailable")
+    ), patch.object(mod, "pr_view_for_request", return_value=pr
     ), patch.object(mod, "relevant_checks", side_effect=lambda repo, run, names: jobs[str(mod.run_id(run))]), patch.object(
         mod, "base_sha_covered", return_value=inclusion
     ), patch.object(mod, "unchanged_check_inputs", return_value=True):
@@ -54,15 +55,14 @@ def test_history_only_incidents_converge_and_reregister_without_resurrection(tmp
         assert (task / "kanban.json").read_bytes() == settled
 
 
-@pytest.mark.parametrize("mismatch", ["task", "repo", "workflow", "branch", "head", "pr", "base", "inclusion", "order", "same-run", "evicted", "jobs", "failed-job", "later-failure"])
+@pytest.mark.parametrize("mismatch", ["pr", "base", "inclusion", "order", "same-run", "evicted", "jobs", "failed-job", "later-failure", "provider-repo", "provider-workflow", "provider-branch", "provider-head"])
 def test_missing_proof_keeps_feature_and_concrete_diagnostic(tmp_path, mismatch):
     task, raw, pr, runs = stranded(tmp_path, "old-head")
     success = raw["remoteCi"]["runHistory"][-1]
-    if mismatch == "task": success["taskId"] = "T0001"
-    elif mismatch == "repo": success["repository"]["owner"] = "foreign"
-    elif mismatch == "workflow": success["workflow"]["path"] = ".github/workflows/other.yaml"
-    elif mismatch == "branch": success["branch"] = "other"
-    elif mismatch == "head": success["headSha"] = "other"
+    if mismatch == "provider-repo": runs["main"][0]["url"] = "https://github.com/foreign/repo/actions/runs/201"
+    elif mismatch == "provider-workflow": runs["main"][0]["workflowName"] = "foreign"
+    elif mismatch == "provider-branch": runs["main"][0]["headBranch"] = "other"
+    elif mismatch == "provider-head": runs["main"][0]["headSha"] = "other"
     elif mismatch == "pr": pr["number"] = 99
     elif mismatch == "base": pr["baseRefName"] = "other"
     elif mismatch == "order": runs["main"][0]["createdAt"] = "2026-10-06T11:00:00Z"
@@ -80,7 +80,7 @@ def test_missing_proof_keeps_feature_and_concrete_diagnostic(tmp_path, mismatch)
         jobs["102"] = jobs["100"]
         (tmp_path / "jobs.json").write_text(json.dumps(jobs))
     (task / "kanban.json").write_text(json.dumps(raw))
-    with provider(tmp_path, pr, runs, inclusion=mismatch != "inclusion"):
+    with provider(tmp_path, pr, runs, inclusion=mismatch not in {"inclusion", "provider-head"}):
         result = mod.observe_kanban(task / "kanban.json")
     assert result["active"] == 1
     after = json.loads((task / "kanban.json").read_text())
@@ -88,6 +88,26 @@ def test_missing_proof_keeps_feature_and_concrete_diagnostic(tmp_path, mismatch)
     assert raw["remoteCi"]["runHistory"][0] in after["remoteCi"]["runHistory"]
     assert not any(raw["remoteCi"]["activeRequests"][0]["requestId"] in entry["requestIds"]
                    for entry in after["remoteCi"]["runHistory"] if entry["conclusion"] == "success")
+
+
+@pytest.mark.parametrize("mismatch", ["task", "repo", "workflow", "branch", "head"])
+def test_independent_provider_proof_does_not_borrow_unusable_receipt(tmp_path, mismatch):
+    task, raw, pr, runs = stranded(tmp_path, "old-head")
+    success = raw["remoteCi"]["runHistory"][-1]
+    if mismatch == "task": success["taskId"] = "T0001"
+    elif mismatch == "repo": success["repository"]["owner"] = "foreign"
+    elif mismatch == "workflow": success["workflow"]["path"] = ".github/workflows/other.yaml"
+    elif mismatch == "branch": success["branch"] = "other"
+    else: success["headSha"] = "other"
+    saved = copy.deepcopy(success)
+    (task / "kanban.json").write_text(json.dumps(raw))
+    with provider(tmp_path, pr, runs):
+        result = mod.observe_kanban(task / "kanban.json")
+    assert result["active"] == 0
+    after = json.loads((task / "kanban.json").read_text())
+    assert saved in after["remoteCi"]["runHistory"]
+    assert raw["remoteCi"]["activeRequests"][0]["requestId"] not in saved["requestIds"]
+    assert after["remoteCi"]["runHistory"][-1] != saved
 
 
 @pytest.mark.parametrize("scenario", ["repair", "old-head", "release"])
@@ -155,7 +175,7 @@ def test_public_negative_proof_is_visible_without_rewriting_raw_history(tmp_path
     assert {k:v for k,v in before.items() if k != "remoteCi"} == {k:v for k,v in after.items() if k != "remoteCi"}
 
 
-@pytest.mark.parametrize("variant", ["optional-details", "same-base-attempt", "later-base-failure", "incomplete-inputs", "concurrent"])
+@pytest.mark.parametrize("variant", ["optional-details", "same-base-attempt", "later-base-failure", "later-original-failure", "incomplete-inputs", "concurrent"])
 def test_retrospective_identity_inputs_and_write_guards(tmp_path, variant):
     task, raw, pr, runs = stranded(tmp_path, "repair")
     feature = raw["remoteCi"]["activeRequests"][0]
@@ -164,12 +184,14 @@ def test_retrospective_identity_inputs_and_write_guards(tmp_path, variant):
         feature["workflow"]["path"] = None
         feature["requestId"] = mod.deterministic_request_id(feature)
         raw["remoteCi"]["runHistory"][0] = mod.history_from_observation(feature, feature["lastObservation"])
-    elif variant in {"same-base-attempt", "later-base-failure"}:
+    elif variant in {"same-base-attempt", "later-base-failure", "later-original-failure"}:
         failed = copy.deepcopy(raw["remoteCi"]["runHistory"][-1])
         failed["conclusion"] = "failure"
-        if variant == "later-base-failure":
+        if variant in {"later-base-failure", "later-original-failure"}:
             failed["runId"] = 202
-            runs["main"].append({**runs["main"][0], "databaseId": 202,
+            failed["runUrl"] = "https://github.com/example-org/repohub-gui/actions/runs/202"
+            if variant == "later-original-failure": failed["headSha"] = "merge123"
+            runs["main"].append({**runs["main"][0], "databaseId": 202, "headSha": failed["headSha"],
                                 "url": "https://github.com/example-org/repohub-gui/actions/runs/202",
                                 "conclusion": "failure", "createdAt": "2026-10-06T12:10:00Z"})
             jobs = json.loads((tmp_path / "jobs.json").read_text())
@@ -194,4 +216,4 @@ def test_retrospective_identity_inputs_and_write_guards(tmp_path, variant):
             return
         else:
             result = mod.observe_kanban(task / "kanban.json")
-    assert result["active"] == (0 if variant == "optional-details" else 1)
+    assert result["active"] == (0 if variant in {"optional-details", "later-base-failure"} else 1)

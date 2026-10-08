@@ -1,0 +1,132 @@
+"""Actual incident receipts and provider data; inclusion/input proofs stay real."""
+import copy
+import json
+import subprocess
+import sys
+from unittest.mock import patch
+
+import pytest
+import test_rh_kanban_remote_ci as remote
+from fixtures import async_ci_native, real_ci_incidents as incidents
+
+mod = remote.mod
+
+
+@pytest.mark.parametrize("task_id", ["T1223", "T1239", "T1242", "T1244", "T1245"])
+def test_captured_incident_settles_without_resurrection(tmp_path, task_id):
+    tasks = incidents.setup(tmp_path)
+    task = tasks[task_id]
+    before = json.loads((task / "kanban.json").read_text())
+    request = copy.deepcopy(before["remoteCi"]["activeRequests"][0])
+    responses = incidents.load()["responses"]
+    with patch.object(mod, "gh_json", side_effect=lambda args: incidents.query(args, responses)):
+        result = mod.observe_kanban(task / "kanban.json")
+        expected = (1, 1, 0) if task_id == "T1239" else (0, 0, 1)
+        assert (result["active"], result["failed"], result["resolved"]) == expected
+        if task_id == "T1239":
+            current = json.loads((task / "kanban.json").read_text())["remoteCi"]["activeRequests"][0]
+            assert "missing actual failing-job replacement for Scaffold ownership" in current["lastObservation"]["error"]
+        after = json.loads((task / "kanban.json").read_text())
+        assert {k: v for k, v in after.items() if k != "remoteCi"} == {k: v for k, v in before.items() if k != "remoteCi"}
+        for old in before["remoteCi"]["runHistory"]:
+            assert any({k:v for k,v in old.items() if k != "requestIds"} ==
+                       {k:v for k,v in current.items() if k != "requestIds"}
+                       for current in after["remoteCi"]["runHistory"])
+        settled = (task / "kanban.json").read_bytes()
+        assert not mod.observe_kanban(task / "kanban.json")["changed"]
+        assert not mod.upsert_request(task / "kanban.json", request)["changed"]
+        light = copy.deepcopy(request)
+        light["repository"]["label"] = None
+        light["workflow"]["path"] = None
+        light["requestId"] = mod.deterministic_request_id(light)
+        assert not mod.upsert_request(task / "kanban.json", light)["changed"]
+        assert (task / "kanban.json").read_bytes() == settled
+
+
+def test_public_captured_replay_restart(tmp_path):
+    tasks = incidents.setup(tmp_path)
+    command = [sys.executable, "-S", str(async_ci_native.__file__), "--cli",
+               "kanban-remote-ci", "observe", "--workspace", str(tmp_path)]
+    def observe():
+        result = subprocess.run(command, cwd=tmp_path, env=async_ci_native.environment(tmp_path),
+                                capture_output=True, text=True, timeout=60)
+        assert result.returncode == 0, result.stdout + result.stderr
+        return json.loads(result.stdout)
+    first = observe()
+    assert (first["active"], first["failed"], first["resolved"]) == (1, 1, 4)
+    settled = {key:(task / "kanban.json").read_bytes() for key,task in tasks.items()}
+    second = observe()
+    assert (second["active"], second["resolved"], second["changed"]) == (1, 0, 0)
+    assert {key:(task / "kanban.json").read_bytes() for key,task in tasks.items()} == settled
+
+
+@pytest.mark.parametrize("fault", ["no-success", "unsupported-inputs", "truncated-inputs", "failed-job", "foreign-inclusion"])
+def test_real_data_perturbations_retain_missing_proof(tmp_path, fault):
+    tasks = incidents.setup(tmp_path)
+    task = tasks["T1242" if "inputs" in fault else "T1245"]
+    before = json.loads((task / "kanban.json").read_text())
+    responses = incidents.load()["responses"]
+    for key, receipt in responses.items():
+        args = json.loads(key)
+        data = receipt.get("data")
+        if fault == "no-success" and args[:2] == ["run", "list"]:
+            receipt["data"] = [run for run in data if run["conclusion"] != "success"]
+        elif fault in {"unsupported-inputs", "truncated-inputs"} and args[0] == "api" and "/git/trees/" in args[1]:
+            if fault == "truncated-inputs": data["truncated"] = True
+            else:
+                for item in data["tree"]:
+                    if item["path"] == ".github/workflows/ci.yaml": item["sha"] = "unknown-workflow"
+        elif fault == "failed-job" and args[:2] == ["run", "view"]:
+            data["jobs"] = [job for job in data["jobs"] if job["name"] != "Harness tooling (Linux)" or job["conclusion"] != "success"]
+        elif fault == "foreign-inclusion" and args[0] == "api" and "/compare/" in args[1]:
+            data["status"] = "diverged"
+    with patch.object(mod, "gh_json", side_effect=lambda args: incidents.query(args, responses)):
+        result = mod.observe_kanban(task / "kanban.json")
+    assert result["active"] == 1
+    after = json.loads((task / "kanban.json").read_text())
+    assert before["remoteCi"]["runHistory"] == after["remoteCi"]["runHistory"][:len(before["remoteCi"]["runHistory"])]
+
+
+@pytest.mark.parametrize("fault", ["attempt", "repository", "workflow", "branch", "head", "id", "conclusion", "unavailable"])
+def test_exact_historical_witness_checks_actual_identity(tmp_path, fault):
+    tasks = incidents.setup(tmp_path)
+    task = tasks["T1223"]
+    responses = incidents.load()["responses"]
+    key = json.dumps(["api", "repos/eye1/pivan/actions/runs/37596577356"], separators=(",", ":"))
+    receipt = responses[key]
+    if fault == "unavailable": receipt.clear(); receipt["error"] = "captured witness unavailable"
+    else:
+        field, value = {"attempt": ("run_attempt", 2), "repository": ("repository", {"full_name": "foreign/repo"}),
+                        "workflow": ("path", ".github/workflows/foreign.yaml"), "branch": ("head_branch", "foreign"),
+                        "head": ("head_sha", "foreign"), "id": ("id", 1), "conclusion": ("conclusion", "success")}[fault]
+        receipt["data"][field] = value
+    with patch.object(mod, "gh_json", side_effect=lambda args: incidents.query(args, responses)):
+        result = mod.observe_kanban(task / "kanban.json")
+    assert result["active"] == 1
+    current = json.loads((task / "kanban.json").read_text())["remoteCi"]["activeRequests"][0]
+    assert "missing/ambiguous original provider run or attempt" in current["lastObservation"]["error"]
+
+
+@pytest.mark.parametrize("fault", ["duplicate-slot", "missing-child", "skipped-child", "pending-child"])
+def test_actual_matrix_slots_do_not_hide_missing_executable_coverage(tmp_path, fault):
+    task = incidents.setup(tmp_path)["T1242"]
+    responses = incidents.load()["responses"]
+    for key, receipt in responses.items():
+        args = json.loads(key)
+        if args[:2] == ["run", "list"]:
+            receipt["data"] = [run for run in receipt["data"] if run["databaseId"] == 37743621292]
+    key = json.dumps(["run", "view", "37743621292", "--repo", "eye1/pivan", "--json", "jobs"], separators=(",", ":"))
+    jobs = responses[key]["data"]["jobs"]
+    if fault == "duplicate-slot": jobs.append(copy.deepcopy(next(job for job in jobs if job["name"] == "matrix.name")))
+    elif fault == "missing-child": jobs[:] = [job for job in jobs if job["name"] != "Frontend Tests (Vitest 1/2)"]
+    else:
+        job = next(job for job in jobs if job["name"] == "Frontend Tests (Vitest 1/2)")
+        job.update(status="in_progress" if fault == "pending-child" else "completed", conclusion=None if fault == "pending-child" else "skipped")
+    with patch.object(mod, "gh_json", side_effect=lambda args: incidents.query(args, responses)):
+        result = mod.observe_kanban(task / "kanban.json")
+    assert result["active"] == 1
+
+
+def test_unknown_provider_query_is_not_generic_green():
+    with pytest.raises(RuntimeError, match="uncaptured"):
+        incidents.query(["api", "repos/foreign/repo/compare/a...b"], incidents.load()["responses"])

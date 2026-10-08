@@ -1,0 +1,86 @@
+"""Frozen T1255 incident/provider replay. No live queries or implicit green answers."""
+import copy
+import gzip
+import json
+from pathlib import Path
+import sys
+import subprocess
+
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]),
+                str(Path(__file__).resolve().parents[2] / "runtime/agent")]
+DATA = Path(__file__).with_name("remote_ci_incidents.json.gz")
+
+
+def load():
+    with gzip.open(DATA, "rt") as stream:
+        return json.load(stream)
+
+
+def query(args, responses):
+    key = json.dumps(args, separators=(",", ":"))
+    receipt = responses.get(key)
+    if receipt is None:
+        raise RuntimeError("uncaptured provider query: " + key)
+    if "error" in receipt:
+        raise RuntimeError(receipt["error"])
+    return copy.deepcopy(receipt["data"])
+
+
+def setup(root):
+    from fixtures.task_completion_workspace import make_workspace
+    seed = make_workspace(root, run_state="failed", substate="CI failed")
+    template = json.loads((seed / "kanban.json").read_text())
+    dataset = load()
+    tasks = {}
+    for task_id, incident in dataset["contracts"].items():
+        task = root / "epics/E0005-pivan" / (task_id + "-incident")
+        task.mkdir(parents=True)
+        metadata = copy.deepcopy(template)
+        metadata.update(copy.deepcopy(incident))
+        metadata["scheduler"]["taskPath"] = str(task)
+        metadata["handoffEvidence"] = "Sentinel unrelated control: preserve this exact value."
+        (task / "kanban.json").write_text(json.dumps(metadata, indent=2) + "\n")
+        (task / "checklist.md").write_text(f"# Task {task_id} — Incident fixture\n\n## Status: ✅ Done\n**Epic:** E0005-pivan\n\n## Phases\n\n### Phase 1 — Fixture\n- [x] Frozen incident.\n\n## Notes\n\nNo workers.\n")
+        tasks[task_id] = task
+    epic = root / "epics/E0005-pivan"
+    (epic / "epic.md").write_text("# Epic — Incident proof replay\n\n**Status:** 🔵 Active — ongoing\n")
+    rows = [f"| {key} | [incident]({key}-incident/checklist.md) | ✅ Done |" for key in tasks]
+    (epic / "INDEX.md").write_text("# Incident fixtures\n\n| # | Slug | Status |\n|---|---|---|\n" + "\n".join(rows) + "\n")
+    (root / ".agents/skills").mkdir(parents=True)
+    (root / "responses.json").write_text(json.dumps(dataset["responses"]))
+    provider = root / ".test-bin/gh"
+    provider.parent.mkdir()
+    provider.write_text("#!/usr/bin/env python3\nimport runpy, sys\n" +
+                        "sys.path.insert(0, " + repr(str(Path(__file__).resolve().parents[1])) + ")\n" +
+                        "runpy.run_path(" + repr(str(Path(__file__).resolve())) + ", run_name='__main__')\n")
+    provider.chmod(0o755)
+    return tasks
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if args[:1] == ["--setup"]:
+        setup(Path(args[1]).resolve(strict=True))
+        sys.exit(0)
+    if args[:1] == ["--harness"]:
+        from fixtures import async_ci_native
+        request = sys.stdin.read() if args[1:2] == ["app"] else None
+        with Path("harness-invocations.jsonl").open("a") as stream:
+            stream.write(json.dumps({"source": str(async_ci_native.HARNESS), "argv": args[1:],
+                                     "operation": json.loads(request)["operation"] if request else None}) + "\n")
+        process = subprocess.run([sys.executable, "-S", str(async_ci_native.__file__), "--cli", *args[1:]],
+                                 input=request, cwd=Path.cwd(), env=async_ci_native.environment(Path.cwd()),
+                                 capture_output=True, text=True, timeout=60)
+        sys.stdout.write(process.stdout)
+        sys.stderr.write(process.stderr)
+        sys.exit(process.returncode)
+    with Path("queries.jsonl").open("a") as stream:
+        stream.write(json.dumps(args) + "\n")
+    if args == ["--version"]:
+        print("gh version 2.98.0")
+    else:
+        try:
+            print(json.dumps(query(args, json.loads(Path("responses.json").read_text()))))
+        except RuntimeError as error:
+            print(str(error), file=sys.stderr)
+            sys.exit(2)

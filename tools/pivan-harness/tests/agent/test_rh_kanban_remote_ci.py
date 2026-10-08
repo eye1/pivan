@@ -242,7 +242,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                     runs = runs[1:]
                     runs[0]["databaseId"] = 100
                     runs[0]["url"] = request["lastObservation"]["runUrl"]
-                with patch.object(mod, "candidate_runs", return_value=runs), patch.object(mod, "base_sha_covered", return_value=True), patch.object(mod, "relevant_checks", side_effect=RuntimeError("jobs unavailable") if case == "jobs-error" else None, return_value=[]):
+                with patch.object(mod, "candidate_runs", return_value=runs), patch.object(mod, "gh_json", side_effect=RuntimeError("historical witness unavailable")), patch.object(mod, "base_sha_covered", return_value=True), patch.object(mod, "relevant_checks", side_effect=RuntimeError("jobs unavailable") if case == "jobs-error" else None, return_value=[]):
                     _, updated, _ = mod.observe_request(request)
                 self.assertEqual(updated["state"], "failed")
                 self.assertEqual(updated["lastObservation"]["runId"], 100)
@@ -282,7 +282,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                     return [{"name": "CI", "status": "in_progress" if case == "pending-job" else "completed",
                              "conclusion": "failure" if run["databaseId"] == 100 or case == "failed-job" else
                              None if case == "pending-job" else "success", "detailsUrl": None}]
-                with patch.object(mod, "candidate_runs", return_value=sorted(runs, key=mod.run_sort_key, reverse=True)), patch.object(
+                with patch.object(mod, "candidate_runs", return_value=sorted(runs, key=mod.run_sort_key, reverse=True)), patch.object(mod, "gh_json", side_effect=RuntimeError("historical witness unavailable")), patch.object(
                     mod, "base_sha_covered", side_effect=lambda _repo, required, head: head == required or case != "not-covered"
                 ), patch.object(mod, "relevant_checks", side_effect=jobs):
                     action, updated, entries = mod.observe_request(request)

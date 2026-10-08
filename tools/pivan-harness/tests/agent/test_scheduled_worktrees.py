@@ -114,6 +114,8 @@ def test_retired_subset_contract_uses_existing_provider_coverage_witness(resourc
     assert entry["coverage"]["requiredChecks"] == ["Build"]
     assert entry["checks"] == observation["checks"]
     assert "coverage" not in remote.history_from_observation(request, observation, run={"databaseId": 2, "createdAt": run["createdAt"]})
+    legacy = remote.history_from_observation(request, observation)
+    assert remote.dedupe_history([legacy], entry) == [legacy]  # no historical receipt retrofit
     metadata["remoteCi"]["runHistory"] = [entry]
     resource = worktrees.associated(root, task, metadata, scratch)[0]
     assert remote.worktree_ci_satisfied(task / "kanban.json", metadata, resource, request["requiredSha"])
