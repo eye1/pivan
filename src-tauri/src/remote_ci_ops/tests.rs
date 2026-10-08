@@ -300,6 +300,94 @@ fn native_stranded_history_converges_without_base_enrollment_or_authority_change
 }
 
 #[test]
+fn native_real_incident_replay_projects_proof_and_preserves_controls() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tools/pivan-harness/tests/fixtures/real_ci_incidents.py");
+    let setup = Command::new("python3")
+        .arg(&fixture)
+        .arg("--setup")
+        .arg(root.path())
+        .output()
+        .unwrap();
+    assert!(
+        setup.status.success(),
+        "{}",
+        String::from_utf8_lossy(&setup.stderr)
+    );
+    let wrapper = root.path().join(".test-bin/pivan-harness");
+    std::fs::write(
+        &wrapper,
+        format!(
+            "#!/bin/sh\nexec python3 '{}' --harness \"$@\"\n",
+            fixture.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let read = |id: &str| {
+        std::fs::read(
+            root.path()
+                .join(format!("epics/E0005-pivan/{id}-incident/kanban.json")),
+        )
+        .unwrap()
+    };
+    let ids = ["T1223", "T1239", "T1242", "T1244", "T1245"];
+    let before: Vec<Value> = ids
+        .iter()
+        .map(|id| serde_json::from_slice(&read(id)).unwrap())
+        .collect();
+    let snapshot = query_remote_ci_monitor_snapshot(RemoteCiMonitorStartRequest {
+        workspace_root: root.path().display().to_string(),
+        interval_ms: None,
+    });
+    let projected = serde_json::to_value(snapshot).unwrap();
+    assert_eq!(projected["active"], 1);
+    assert_eq!(projected["failed"], 1);
+    assert_eq!(projected["resolved"], 4);
+    let settled: Vec<Vec<u8>> = ids.iter().map(|id| read(id)).collect();
+    for (original, bytes) in before.iter().zip(&settled) {
+        let after: Value = serde_json::from_slice(bytes).unwrap();
+        for (key, value) in original.as_object().unwrap() {
+            if key != "remoteCi" {
+                assert_eq!(&after[key], value);
+            }
+        }
+        for receipt in original["remoteCi"]["runHistory"].as_array().unwrap() {
+            let mut expected = receipt.clone();
+            expected.as_object_mut().unwrap().remove("requestIds");
+            assert!(after["remoteCi"]["runHistory"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| {
+                    let mut actual = item.clone();
+                    actual.as_object_mut().unwrap().remove("requestIds");
+                    actual == expected
+                }));
+        }
+    }
+    let negative: Value = serde_json::from_slice(&read("T1239")).unwrap();
+    assert!(
+        negative["remoteCi"]["activeRequests"][0]["lastObservation"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("missing actual failing-job replacement for Scaffold ownership")
+    );
+    let restarted = run_remote_ci_observer(root.path(), None).unwrap();
+    let result: Value = serde_json::from_slice(&restarted.stdout).unwrap();
+    assert_eq!(result["active"], 1);
+    assert_eq!(result["resolved"], 0);
+    assert_eq!(result["changed"], 0);
+    for (id, bytes) in ids.iter().zip(settled) {
+        assert_eq!(read(id), bytes);
+    }
+    let calls = std::fs::read_to_string(root.path().join("harness-invocations.jsonl")).unwrap();
+    assert!(!calls.contains("execute-delegation"));
+}
+
+#[test]
 fn scheduler_replacement_revokes_old_workspace_operation() {
     let mut scheduler = RemoteCiMonitorScheduler::default();
     let (first, _) = scheduler_channel();
