@@ -31,7 +31,11 @@ pub fn run(interval: Duration, effects: &mut impl Maintenance) {
         // Coalesce hints with a minimum interval; sustained writes cannot create
         // parallel sweeps or a busy retry loop. Startup is always immediate.
         if remaining.is_zero() || (wake && delay(last, sampled, WAKE_CHECK).is_zero()) {
-            cadence = effects.sweep().unwrap_or(interval).max(WAKE_CHECK).min(interval);
+            cadence = effects
+                .sweep()
+                .unwrap_or(interval)
+                .max(WAKE_CHECK)
+                .min(interval);
             last = Some(effects.sample_clock());
             wake = false;
         }
