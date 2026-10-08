@@ -11,6 +11,7 @@ import { formatWorkspaceSelectionDiagnostics } from "../../onboarding/domain/wor
 import {
   getMemoryDiagnosticDomStats,
   getMemoryDiagnosticLifecycleStats,
+  getMemoryDiagnosticOwnershipStats,
 } from "../../../lib/memoryDiagnosticExport";
 import { getUiResponsivenessProfilerSummary } from "../../../lib/uiResponsivenessProfiler";
 import { getWebviewOriginIdentity } from "../../../lib/webviewOrigin";
@@ -20,7 +21,7 @@ import {
   valueOrDash,
   warningDetails,
 } from "../domain/aboutSummary";
-import { useAppSelector } from "../../../store/hooks";
+import { useAppSelector, useAppStore } from "../../../store/hooks";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import { useWebContentMemoryReclaim } from "../hooks/useWebContentMemoryReclaim";
 import { WebInspectorControl } from "./WebInspectorControl";
@@ -41,6 +42,7 @@ const APP_SHORTCUTS = [
 ];
 
 export function AboutDialog({ onClose }: { onClose: () => void }) {
+  const store = useAppStore();
   const [tools, setTools] = useState<RuntimeToolDiagnostic[] | null>(null);
   const [toolError, setToolError] = useState<string | null>(null);
   const [aboutInfo, setAboutInfo] = useState<AboutInfo | null>(null);
@@ -143,11 +145,20 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
       { generatedVia, profilerLimit: 15 },
       {
         load: async () => ({ about: aboutInfo, memory: await getMemorySnapshot() }),
-        sample: () => ({
-          dom: getMemoryDiagnosticDomStats(lifecycle),
-          profiler: getUiResponsivenessProfilerSummary(15),
-          webview: getWebviewOriginIdentity(window.location),
-        }),
+        sample: () => {
+          const state = store.getState();
+          return {
+            dom: getMemoryDiagnosticDomStats(lifecycle),
+            ownership: getMemoryDiagnosticOwnershipStats({
+              tabs: state.tabs.byId,
+              tabIds: state.tabs.order,
+              diffRecords: state.diffRecords.byId,
+              diffRecordIds: state.diffRecords.order,
+            }),
+            profiler: getUiResponsivenessProfilerSummary(15),
+            webview: getWebviewOriginIdentity(window.location),
+          };
+        },
         timestamp: () => new Date().toISOString(),
       },
     );

@@ -11,6 +11,28 @@ export function selectPiResponseMeasurementForSession(state: RootState, sessionI
   return sessionId ? (state.piRpc.sessions[sessionId]?.responseMeasurement ?? null) : null;
 }
 
+export const selectPiToolExecutionForSession = createSelector(
+  [
+    (state: RootState, sessionId: string | null) =>
+      sessionId ? state.piRpc.sessions[sessionId] : undefined,
+  ],
+  (session) => {
+    if (!session?.isConnected || !session.isRunning || session.status !== "running") return null;
+    const live = session.liveResponse;
+    return (
+      Object.values(live?.executions ?? {})
+        .filter(
+          (execution) =>
+            live?.tools[execution.toolId] === "executing" && Number.isFinite(execution.startedAt),
+        )
+        .sort(
+          (a, b) =>
+            a.startedAt - b.startedAt || (a.toolId < b.toolId ? -1 : a.toolId > b.toolId ? 1 : 0),
+        )[0] ?? null
+    );
+  },
+);
+
 const selectPiRpcSessions = (s: RootState) => s.piRpc.sessions;
 const EMPTY_ACTIVITY_LOG: PiRpcActivityEntry[] = [];
 

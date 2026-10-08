@@ -107,7 +107,7 @@ describe("Session tool inspection", () => {
       expect(screen.getByText("unrelated newest")).toBeInTheDocument();
     },
   );
-  it.each<ToolRouteStatus>(["streaming", "running", "done", "error", "stale"])(
+  it.each<ToolRouteStatus>(["streaming", "running", "done", "error"])(
     "makes %s a native focusable button without disclosure activation",
     (status) => {
       const onInspect = vi.fn();

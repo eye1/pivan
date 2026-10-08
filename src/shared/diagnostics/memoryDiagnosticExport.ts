@@ -1,5 +1,10 @@
 import type { AboutInfo, MemorySnapshot } from "../diagnostics";
 import { selectMemoryDisplay } from "./memoryDisplay";
+import {
+  MEMORY_OWNERSHIP_SCAN_LIMITS,
+  memoryOwnershipForExport,
+  type MemoryOwnershipStats,
+} from "./memoryOwnership";
 
 type MinimalPiRpcSession = {
   activityLog?: unknown[];
@@ -110,6 +115,7 @@ interface MemoryDiagnosticExportInput<Dom, Profiler, Webview> {
   about: AboutInfo;
   memory: MemorySnapshot;
   dom?: Dom | null;
+  ownership?: MemoryOwnershipStats | null;
   profiler?: Profiler | null;
   webview?: Webview | null;
   generatedAt: string;
@@ -136,6 +142,7 @@ export function projectMemoryDiagnosticExport<Dom, Profiler, Webview>(
     redactionPolicy: {
       promptsTranscriptsToolBodiesFileContents: "excluded",
       activityLog: "counts-and-estimated-character-size-only",
+      ownership: "aggregate-counts-and-logical-UTF-16-character-slots-only",
       profilerMetadata: "bounded-and-redacted-by-ui-profiler",
       dom: "counts-classes-and-layout-boxes-only",
       paths: "about/workspace/repo identity paths may be included for operator attribution",
@@ -143,6 +150,7 @@ export function projectMemoryDiagnosticExport<Dom, Profiler, Webview>(
     bounds: {
       profilerLimit: input.profilerLimit ?? null,
       domTopLimit: 12,
+      ownershipScanLimits: MEMORY_OWNERSHIP_SCAN_LIMITS,
       rawPromptContentIncluded: false,
       rawTranscriptContentIncluded: false,
       rawToolContentIncluded: false,
@@ -165,6 +173,7 @@ export function projectMemoryDiagnosticExport<Dom, Profiler, Webview>(
     webview: input.webview ?? null,
     memory: footprintOnly(input.memory) as MemorySnapshot,
     dom: input.dom ?? null,
+    ownership: memoryOwnershipForExport(input.ownership),
     profiler: input.profiler ?? null,
     interpretation: {
       primaryMetric: selectMemoryDisplay(input.memory)
@@ -174,6 +183,7 @@ export function projectMemoryDiagnosticExport<Dom, Profiler, Webview>(
         diagnosticFootprintCaveat,
         "WebKit attribution uses the app PID-domain XPC services, validated before and after native footprint collection. Missing or changed ownership is unavailable, never an approximate total.",
         "Stable WebContent or GPU plateaus are not leak proof without repeated repro growth and settle windows.",
+        "Ownership counters count logical UTF-16 slots, including aliases across owners/content/saved-content/hunks, not physical bytes or reachable heap. Truncated groups are lower bounds; null means not sampled. Open review tabs may intentionally outlive sessions. RPC counts cover JS-owned shared registrations/helper response waits/serialized mutation sessions only, not all SDK/native IPC or late native cleanup.",
         "Pi child buckets contain counts and identities only, separate from measured WebKit helpers; defunct children indicate reaping cleanup evidence.",
       ],
     },

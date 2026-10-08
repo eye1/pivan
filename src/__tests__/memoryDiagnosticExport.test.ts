@@ -199,6 +199,13 @@ describe("memoryDiagnosticExport", () => {
     });
 
     expect(report.schemaVersion).toBe("pivan.memory-diagnostic.v2");
+    expect(report.ownership).toBeNull();
+    expect(report.bounds.ownershipScanLimits).toEqual({
+      tabs: 512,
+      indexedDiffRecords: 10_000,
+      agentDiffSnapshots: 10_000,
+      hunksPerGroup: 10_000,
+    });
     expect(JSON.stringify(report)).not.toMatch(/rss/i);
     expect(report.bounds.rawPromptContentIncluded).toBe(false);
     expect(report.dom?.lifecycle.activityLogEntryCount).toBe(3);

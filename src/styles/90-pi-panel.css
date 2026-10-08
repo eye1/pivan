@@ -567,8 +567,7 @@
   color: #86efac;
 }
 
-.pi-tool-route-error,
-.pi-tool-route-stale {
+.pi-tool-route-error {
   color: #ff8a8a;
 }
 

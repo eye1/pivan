@@ -244,6 +244,28 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
   return { ...result, store };
 }
 
+it("projects exact live session execution starts without measurements through Indicators and clears terminal timing", async () => {
+  const { toolUseStarted, toolUseEnded, turnRunning, sessionConnected } =
+    await import("../features/session-interaction/state/piRpcSlice");
+  const { store } = renderCockpitWithAiActivity([]);
+  act(() => {
+    store.dispatch(sessionConnected("rpc-1"));
+    store.dispatch(turnRunning("rpc-1"));
+    store.dispatch(toolUseStarted({ sessionId: "rpc-1", id: "one", name: "bash", input: {} }));
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
+  const status = screen.getByLabelText("Live AI session status");
+  expect(status.querySelector(".cockpit-general-session-status-primary")?.textContent).toContain(
+    "Executing 0s",
+  );
+  act(() =>
+    store.dispatch(
+      toolUseEnded({ sessionId: "rpc-1", toolUseId: "one", content: "failed", isError: true }),
+    ),
+  );
+  expect(status.textContent).not.toContain("Executing");
+});
+
 it("forwards session-owned response measurements through the connected General wrappers", async () => {
   const { responseMeasurementReceived } =
     await import("../features/session-interaction/state/piRpcSlice");
