@@ -30,7 +30,7 @@ function surface(
       measurement={measurement}
       execution={execution}
       onOpenModelPicker={vi.fn()}
-      onOpenSettings={vi.fn()}
+      onOpenThinkingPicker={vi.fn()}
     />
   ) : (
     <CockpitGeneralSessionStatusRow
@@ -134,7 +134,7 @@ it("preserves Session compaction/model-wait precedence and interactive metric bu
     compactionLabel: "Compacting fixture",
     elapsed,
     onOpenModelPicker,
-    onOpenSettings,
+    onOpenThinkingPicker: onOpenSettings,
   };
   const { rerender } = render(<PiHarnessStatusBar {...props} isCompacting={true} />);
   expect(screen.getByText("Compacting fixture")).toBeTruthy();

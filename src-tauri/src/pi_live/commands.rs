@@ -13,7 +13,7 @@ pub(super) fn intent(kind: &str) -> CommandIntent {
 
 pub(super) fn encode(original: &str, value: &Value) -> Result<String, String> {
     let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
-    let command = match kind {
+    let mut command = match kind {
         "resume_session" => {
             serde_json::json!({"type":"switch_session", "sessionPath":value.get("sessionPath").and_then(Value::as_str).unwrap_or("")})
         }
@@ -33,7 +33,7 @@ pub(super) fn encode(original: &str, value: &Value) -> Result<String, String> {
             let value = value.get("value").cloned().unwrap_or(Value::Null);
             match key {
                 "thinkingLevel" => {
-                    serde_json::json!({"type":"set_thinking_level", "level":value.as_str().unwrap_or("medium")})
+                    serde_json::json!({"type":"set_thinking_level", "level":validated_thinking_level(&value)?})
                 }
                 "compactionEnabled" => {
                     serde_json::json!({"type":"set_auto_compaction", "enabled":value.as_bool().unwrap_or(true)})
@@ -47,8 +47,24 @@ pub(super) fn encode(original: &str, value: &Value) -> Result<String, String> {
         "get_settings" | "list_sessions" | "get_extensions" => {
             return Err(format!("{kind} handled at Tauri command level"))
         }
+        "set_thinking_level" => {
+            validated_thinking_level(value.get("level").unwrap_or(&Value::Null))?;
+            return Ok(original.to_owned());
+        }
         // Direct RPC commands and unknown extensions preserve original bytes.
         _ => return Ok(original.to_owned()),
     };
+    if let Some(id) = value.get("id") {
+        command["id"] = id.clone();
+    }
     serde_json::to_string(&command).map_err(|error| error.to_string())
+}
+
+fn validated_thinking_level(value: &Value) -> Result<&str, String> {
+    match value.as_str() {
+        Some(level @ ("off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")) => {
+            Ok(level)
+        }
+        _ => Err("Invalid Pi thinking level".into()),
+    }
 }

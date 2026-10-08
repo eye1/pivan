@@ -267,7 +267,7 @@ describe("response delivery measurement projection", () => {
             elapsed={elapsed}
             measurement={measurement}
             onOpenModelPicker={vi.fn()}
-            onOpenSettings={vi.fn()}
+            onOpenThinkingPicker={vi.fn()}
           />
         ) : (
           <CockpitGeneralSessionStatusRow

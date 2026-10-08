@@ -984,10 +984,15 @@ pub(crate) fn pi_rpc_get_available_models_snapshot<R: Runtime>(
 
 #[tauri::command]
 pub(crate) fn pi_rpc_get_settings_snapshot() -> Result<serde_json::Value, String> {
-    let content = pi_history::read_settings_json()?;
-    Ok(pivan_domain::pi_history::settings::parse_settings_response(
-        &content,
-    ))
+    pi_history::control_settings_snapshot()
+}
+
+#[tauri::command]
+pub(crate) fn pi_rpc_set_config_control(
+    key: String,
+    value: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    pi_history::write_control_setting(&key, &value)
 }
 
 #[tauri::command]
@@ -1113,9 +1118,7 @@ pub(crate) fn pi_rpc_send_raw_inner<R: Runtime>(
                 return crate::ci_notifications::mark_ready(&app, &session_id)
             }
             "get_settings" => {
-                let content = pi_history::read_settings_json()?;
-                let settings =
-                    pivan_domain::pi_history::settings::parse_settings_response(&content);
+                let settings = pi_history::control_settings_snapshot()?;
                 let _ = app.emit(
                     "pi-rpc:response",
                     serde_json::json!({
@@ -1126,17 +1129,16 @@ pub(crate) fn pi_rpc_send_raw_inner<R: Runtime>(
                 );
                 return Ok(());
             }
-            "set_setting" => {
-                // Only file-only settings fall through to here
-                // (thinkingLevel/compactionEnabled/retryEnabled handled in send_raw via RPC commands)
+            "set_setting" if val.get("key").and_then(|v| v.as_str()) != Some("thinkingLevel") => {
                 let key = val.get("key").and_then(|v| v.as_str()).unwrap_or("");
                 let value = val.get("value").cloned().unwrap_or(serde_json::Value::Null);
-                pi_history::write_settings_key(key, &value)?;
+                pi_history::write_control_setting(key, &value)?;
                 let _ = app.emit(
                     "pi-rpc:response",
                     serde_json::json!({
                         "sessionId": session_id,
                         "command": "set_setting",
+                        "id": val.get("id"),
                         "success": true,
                         "data": { "key": key, "value": value },
                     }),
@@ -1664,7 +1666,7 @@ mod tests {
         std::fs::create_dir_all(&agent_dir).unwrap();
         std::fs::write(
             agent_dir.join("settings.json"),
-            "{\"defaultThinkingLevel\":\"high\",\"retryEnabled\":false}",
+            "{\"defaultThinkingLevel\":\"high\",\"retry\":{\"enabled\":false},\"retryEnabled\":true}",
         )
         .unwrap();
         let app = test_app();
@@ -1684,8 +1686,38 @@ mod tests {
         let event: serde_json::Value = serde_json::from_str(&payloads[0]).unwrap();
         assert_eq!(event["sessionId"], "s1");
         assert_eq!(event["command"], "get_settings");
-        assert_eq!(event["data"]["settings"]["thinkingLevel"], "high");
+        assert!(event["data"]["settings"].get("thinkingLevel").is_none());
         assert_eq!(event["data"]["settings"]["retryEnabled"], false);
+    }
+
+    #[test]
+    fn thinking_alias_and_direct_commands_never_write_global_settings_or_fake_success() {
+        let _env = env_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let agent_dir = dir.path().join(".pi/agent");
+        std::fs::create_dir_all(&agent_dir).unwrap();
+        let path = agent_dir.join("settings.json");
+        let original = "{\"defaultThinkingLevel\":\"low\",\"unknown\":7}";
+        std::fs::write(&path, original).unwrap();
+        let app = test_app();
+        let (payloads, id) = collect_event_payloads(&app, "pi-rpc:response");
+        for json in [
+            serde_json::json!({"id":"alias", "type":"set_setting", "key":"thinkingLevel", "value":"high"}),
+            serde_json::json!({"id":"direct", "type":"set_thinking_level", "level":"off"}),
+        ] {
+            let error = pi_rpc_send_raw_inner(
+                "missing".into(),
+                json.to_string(),
+                app.handle().clone(),
+                app.state::<RpcGlobalState>(),
+            )
+            .unwrap_err();
+            assert!(error.contains("Session missing not found"));
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+        }
+        app.unlisten(id);
+        assert!(payloads.lock().unwrap().is_empty());
     }
 
     #[test]

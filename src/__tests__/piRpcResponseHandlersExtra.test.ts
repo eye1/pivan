@@ -217,6 +217,29 @@ describe("handlePiRpcResponse extra branches", () => {
     expect(setters.setCurrentModel).toHaveBeenCalledWith("anthropic/sonnet");
   });
 
+  it("reconciles acknowledged thinking and wrapped model clamping without trusting the request", () => {
+    const setters = makeSetters();
+    const handle = (command: string, data?: unknown, success = true) =>
+      handlePiRpcResponse({
+        payload: { sessionId: "sid-1", command, data, success },
+        sessionId: "sid-1",
+        dispatch: vi.fn(),
+        setters,
+        setRpcCommands: vi.fn(),
+      });
+    handle("set_thinking_level");
+    expect(setters.setCurrentThinkingLevel).not.toHaveBeenCalled();
+    expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+    handle("cycle_thinking_level", { level: "off" });
+    expect(setters.setCurrentThinkingLevel).toHaveBeenLastCalledWith("off");
+    handle("cycle_model", { model: { provider: "p", id: "no-reasoning" }, thinkingLevel: "off" });
+    expect(setters.setCurrentModel).toHaveBeenLastCalledWith("p/no-reasoning");
+    expect(setters.setCurrentThinkingLevel).toHaveBeenLastCalledWith("off");
+    vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
+    handle("set_thinking_level", undefined, false);
+    expect(refreshPiRpcSessionSnapshot).not.toHaveBeenCalled();
+  });
+
   it("handles available models, sessions, settings, and session tree payloads", () => {
     const setters = makeSetters();
     handlePiRpcResponse({
@@ -262,7 +285,7 @@ describe("handlePiRpcResponse extra branches", () => {
       autoRetry: true,
       thinkingLevel: " high ",
     });
-    expect(setters.setCurrentThinkingLevel).toHaveBeenCalledWith("high");
+    expect(setters.setCurrentThinkingLevel).not.toHaveBeenCalled();
 
     handlePiRpcResponse({
       payload: {
@@ -336,7 +359,8 @@ describe("handlePiRpcResponse extra branches", () => {
       setRpcCommands: vi.fn(),
     });
     expect(setters.setSettingsData).toHaveBeenCalledWith(expect.any(Function));
-    expect(setters.setCurrentThinkingLevel).toHaveBeenCalledWith("medium");
+    expect(setters.setCurrentThinkingLevel).not.toHaveBeenCalled();
+    expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
     expect(refreshPiRpcCommands).toHaveBeenCalledWith("sid-1");
 
     handlePiRpcResponse({

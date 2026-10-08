@@ -35,7 +35,15 @@ import { getModelThinkingLevelPreview } from "../../../lib/piThinkingCapabilitie
 import type { PivanWorktreeRootInfo } from "../../../types";
 import type { AvailableModel } from "../../../types/piRpc";
 
-export function AppSettingsModal({ onClose }: { onClose: () => void }) {
+import { PiConfigSettingsSection } from "./PiConfigSettingsSection";
+
+export function AppSettingsModal({
+  onClose,
+  initialSection = "general",
+}: {
+  onClose: () => void;
+  initialSection?: "general" | "pi";
+}) {
   const dispatch = useAppDispatch();
   const toolBoundaryGuardEnabled = useAppSelector(selectToolBoundaryGuardEnabled);
   const toolBoundaryGuardApplying = useAppSelector(selectToolBoundaryGuardApplying);
@@ -177,7 +185,7 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
             </h2>
             <p className="app-settings-intro">
               Restart-persistent Pivan preferences for GUI-launched sessions. Changes apply
-              immediately.
+              according to each setting’s scope.
             </p>
           </div>
 
@@ -441,6 +449,7 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
               </span>
             </div>
           </section>
+          <PiConfigSettingsSection focusOnOpen={initialSection === "pi"} />
         </div>
 
         {modelPickerOpen ? (

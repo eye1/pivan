@@ -3,6 +3,59 @@ use crate::test_support::{env_guard, HomeGuard};
 use tempfile::tempdir;
 
 #[test]
+fn global_control_storage_handles_missing_corrupt_busy_and_failed_replace_safely() {
+    let _env = env_guard();
+    let home = tempdir().unwrap();
+    let _home = HomeGuard::set(home.path());
+    assert_eq!(
+        control_settings_snapshot().unwrap()["settings"]["retryEnabled"],
+        true
+    );
+    write_control_setting("retryEnabled", &serde_json::json!(false)).unwrap();
+    let path = home.path().join(".pi/agent/settings.json");
+    assert_eq!(
+        control_settings_snapshot().unwrap()["settings"]["retryEnabled"],
+        false
+    );
+    fs::write(&path, "malformed-original").unwrap();
+    assert!(
+        write_control_setting("hideThinking", &serde_json::json!(true))
+            .unwrap_err()
+            .contains("parse")
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), "malformed-original");
+    let lock = path.with_extension("json.lock");
+    fs::create_dir(&lock).unwrap();
+    assert!(
+        write_control_setting("hideThinking", &serde_json::json!(true))
+            .unwrap_err()
+            .contains("locked")
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), "malformed-original");
+    fs::remove_dir(&lock).unwrap();
+    let directory_target = home.path().join("directory-settings.json");
+    fs::create_dir(&directory_target).unwrap();
+    use pivan_application::pi_history::settings::SettingsStore;
+    assert!(NativeControlSettings(directory_target.clone())
+        .write("{}")
+        .is_err());
+    assert!(directory_target.is_dir());
+    #[cfg(unix)]
+    {
+        let target = home.path().join("foreign.json");
+        fs::write(&target, "{}").unwrap();
+        fs::remove_file(&path).unwrap();
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        assert!(
+            write_control_setting("hideThinking", &serde_json::json!(true))
+                .unwrap_err()
+                .contains("regular file")
+        );
+        assert_eq!(fs::read_to_string(target).unwrap(), "{}");
+    }
+}
+
+#[test]
 fn search_snapshot_covers_older_cross_workspace_labels_paths_and_changing_files() {
     let _env = env_guard();
     let home = tempdir().unwrap();
