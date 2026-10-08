@@ -549,6 +549,80 @@ def history_success_covers_failure(failed: dict[str, Any], success: dict[str, An
                 and not required_check_failed(success.get("checks") or []))
 
 
+def retained_contract_passed(metadata: dict[str, Any], request: dict[str, Any]) -> bool:
+    """Read-only consumer of ordered writer receipts; no enrollment or polling.
+
+    Identity, revision inclusion and provider order were verified by the writer.
+    Retained adverse facts still require the shared actual/inherited coverage proof.
+    """
+    if request.get("requestId") != deterministic_request_id(request):
+        return False
+    history = (metadata.get("remoteCi") or {}).get("runHistory") or []
+    rid = request["requestId"]
+    failures = [(i, item) for i, item in enumerate(history) if rid in (item.get("requestIds") or [])
+                and item.get("conclusion") in FAILURE_CONCLUSIONS]
+    for index, entry in enumerate(history):
+        if (rid not in (entry.get("requestIds") or []) or entry.get("epicId") != request.get("epicId")
+                or entry.get("taskId") != request.get("taskId")
+                or not repository_equal(request.get("repository"), entry.get("repository"))
+                or not workflow_equal(request.get("workflow"), entry.get("workflow"))):
+            continue
+        same_revision = entry.get("headSha") == request.get("requiredSha")
+        if entry.get("branch") != request_target_branch(request) or not same_revision:
+            if request.get("kind") == "feature" and success_history_supersedes_feature(metadata, request, history):
+                return True
+            # Later base inclusion needs the existing explicit coverage witness.
+            coverage = entry.get("coverage") or {}
+            if (request.get("kind") != "base" or entry.get("branch") != request_target_branch(request)
+                    or coverage.get("requiredSha") != request.get("requiredSha")):
+                continue
+        if not effective_checks_passed(request, entry, entry.get("checks") or [], [item for _, item in failures])[0]:
+            continue
+        if all(i < index and history_success_covers_failure(item, entry, {rid},
+               {entry.get("branch")}, request.get("requiredChecks") or []) for i, item in failures):
+            return True
+    return False
+
+
+def worktree_ci_satisfied(kanban_path: Path, metadata: dict[str, Any], resource: dict[str, Any], head: str) -> bool:
+    """Bind positive retained coverage to every recorded PR and this physical HEAD.
+
+    Legacy history lacks full retired contracts. Reconstruct only candidates whose
+    immutable digest is actually attributed in retained history; missing evidence
+    is unknown, never an empty-enrollment pass. No provider run polling/mutation.
+    """
+    remote = metadata.get("remoteCi") or {}
+    history = remote.get("runHistory") or []
+    if not history or any(not retained_contract_passed(metadata, request)
+                          for request in remote.get("activeRequests") or []):
+        return False
+    prs = resource["metadata"].get("pullRequests") or []
+    if not prs:
+        return False  # no established no-applicable-CI proof
+    for pr in prs:
+        owner, name = repository_from_pr_url(pr.get("url"))
+        matches = [entry for entry in history if repository_equal(entry.get("repository"), {"owner": owner, "name": name})]
+        covered = False
+        for entry in matches:
+            scopes = [[], sorted({job["name"] for job in entry.get("checks") or []})]
+            if entry.get("coverage"):
+                scopes.append(entry["coverage"]["requiredChecks"])
+            for scope in scopes:
+                request = build_request(kanban_path=kanban_path, owner=owner, name=name,
+                    repo_label=entry["repository"].get("label"), kind="feature", workflow=entry["workflow"],
+                    required_checks=scope, target_branch=resource["branch"], target_ref="refs/heads/" + resource["branch"],
+                    required_sha=head, pull_request={"number": pr["number"], "url": pr["url"]},
+                    registered_at=entry["observedAt"])
+                if retained_contract_passed(metadata, request):
+                    covered = True
+                    break
+            if covered:
+                break
+        if not covered:
+            return False
+    return True
+
+
 def remove_superseded_feature_requests(
     metadata: dict[str, Any], active: list[Any], history: list[dict[str, Any]] | None = None
 ) -> tuple[list[Any], int]:

@@ -63,7 +63,7 @@ Terminalization:
 
 - Do not leave terminal states in Implementation and do not start another worker/session.
 - Ordinary delivery still evaluates selected HITL and task/repo safe-auto-merge rules. A separately accepted lifecycle judgment with an open PR does not merge it or authorize any follow-on action; record the remaining delivery obligation.
-- While validation or delivery remains, keep the recorded source worktree and task-scratch source alias inspectable. Completion alone grants no resource deletion; cleanup independently checks ownership, active use, dirty state and retention fences through its supported helpers.
+- Pivan's scheduler exclusively owns automatic task-worktree disposal. Do not initiate task-worktree deletion: never invoke worktree removal, retention apply/sweep, or broad filesystem deletion for cleanup, including after Done. Report source/worktree/CI facts and independent process keep/stop decisions only. Keep worktrees and aliases inspectable while validation/delivery remains; completion itself does not delete them. The scheduler revalidates terminal state, exact ownership and genuine live use before CI-qualified disposal or the seven-day physical-creation-age fallback. That fallback discards dirty/untracked/ignored/unmerged/unpushed contents but preserves refs, task state, scratch and CI history; the separate confirmed operator UI remains independent.
 - Optional read-only structural inspection:
   {{terminalVerifierCommand}}
   Its `close-eligible` result describes saved representation, not consent, evidence adequacy, PR merge or worker success. A failed inspector input is not a failed product test; it does not adjudicate an unrelated supported operation.

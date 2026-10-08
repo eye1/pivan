@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::workspace_ops::{pivan_repositories_root, pivan_worktrees_root};
 
@@ -68,6 +68,14 @@ impl FileWatcher {
             pivan_worktrees_root(),
         );
         Self::start_with_sink(scope, move |name, payload| {
+            // Committed lifecycle/CI updates can touch only Git metadata. A
+            // watcher event is a coalesced hint, never deletion permission;
+            // retention re-reads committed task truth under exclusive admission.
+            if name == "git-metadata-changed"
+                && Path::new(&payload.path).starts_with(workspace_root.join(".git"))
+            {
+                crate::task_retention_ops::wake(&app_handle.state(), &workspace_root);
+            }
             app_handle.emit(name, payload).map_err(|e| e.to_string())
         })
     }

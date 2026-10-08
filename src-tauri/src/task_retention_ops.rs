@@ -1,11 +1,16 @@
 //! Workspace-open maintenance, independent of Pi and Remote CI readiness.
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+#[derive(Clone, Copy)]
+enum Signal {
+    Stop,
+    Wake,
+}
 use pivan_application::task_retention::{self as application, Maintenance};
 #[cfg(test)]
 use pivan_domain::task_retention::delay;
@@ -14,7 +19,7 @@ use pivan_domain::task_retention::delay;
 pub(crate) struct Scheduler {
     identity: Option<(PathBuf, String)>,
     cancelled: Arc<AtomicBool>,
-    stop: Option<Sender<()>>,
+    stop: Option<SyncSender<Signal>>,
 }
 
 pub(crate) type SchedulerState = Mutex<Scheduler>;
@@ -23,7 +28,7 @@ impl Scheduler {
     fn cancel(&mut self) {
         self.cancelled.store(true, Ordering::Release);
         if let Some(stop) = self.stop.take() {
-            let _ = stop.send(());
+            let _ = stop.try_send(Signal::Stop);
         }
         self.identity = None;
     }
@@ -47,7 +52,7 @@ pub(crate) fn start(
     if requested != selected || run_id.is_empty() || run_id.len() > 200 {
         return Err("Retention start does not match the selected workspace/lifecycle".into());
     }
-    let (send, receive) = channel();
+    let (send, receive) = sync_channel(1);
     let cancelled = Arc::new(AtomicBool::new(false));
     {
         let mut scheduler = state.lock().map_err(|error| error.to_string())?;
@@ -63,7 +68,7 @@ pub(crate) fn start(
         run_loop(receive, &cancelled, DAY, SystemTime::now, || {
             if crate::workspace_ops::current_workspace_root().ok().as_ref() != Some(&requested) {
                 cancelled.store(true, Ordering::Release);
-                return;
+                return None;
             }
             let result = crate::app_operations::call_cancellable(
                 &requested,
@@ -96,16 +101,41 @@ pub(crate) fn start(
                         report["counts"],
                         diagnostics
                     );
+                    report["nextSweepSeconds"]
+                        .as_f64()
+                        .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+                        .map(|seconds| {
+                            Duration::from_secs_f64(seconds.clamp(60.0, DAY.as_secs_f64()))
+                        })
                 }
-                Err(error) => eprintln!(
-                    "Task retention {}: {}",
-                    requested.display(),
-                    error.chars().take(1000).collect::<String>()
-                ),
+                Err(error) => {
+                    eprintln!(
+                        "Task retention {}: {}",
+                        requested.display(),
+                        error.chars().take(1000).collect::<String>()
+                    );
+                    Some(Duration::from_secs(900))
+                }
             }
         });
     });
     Ok(())
+}
+
+/// A fact hint after committed workspace/CI changes, never cleanup permission.
+/// The bounded channel coalesces bursts; foreign workspaces cannot wake a run.
+pub(crate) fn wake(state: &SchedulerState, workspace: &Path) {
+    if let Ok(scheduler) = state.lock() {
+        if scheduler
+            .identity
+            .as_ref()
+            .is_some_and(|(root, _)| root == workspace)
+        {
+            if let Some(send) = &scheduler.stop {
+                let _ = send.try_send(Signal::Wake);
+            }
+        }
+    }
 }
 
 pub(crate) fn cancel_current(state: &SchedulerState) -> Result<(), String> {
@@ -126,16 +156,22 @@ pub(crate) fn stop(
     Ok(())
 }
 
-fn run_loop<N, F>(receive: Receiver<()>, cancelled: &AtomicBool, interval: Duration, now: N, run: F)
-where
+fn run_loop<N, F>(
+    receive: Receiver<Signal>,
+    cancelled: &AtomicBool,
+    interval: Duration,
+    now: N,
+    run: F,
+) where
     N: FnMut() -> SystemTime,
-    F: FnMut(),
+    F: FnMut() -> Option<Duration>,
 {
     application::run(
         interval,
         &mut NativeMaintenance {
             receive,
             cancelled,
+            pending_wake: false,
             now,
             run,
         },
@@ -143,29 +179,47 @@ where
 }
 
 struct NativeMaintenance<'a, N, F> {
-    receive: Receiver<()>,
+    receive: Receiver<Signal>,
     cancelled: &'a AtomicBool,
+    pending_wake: bool,
     now: N,
     run: F,
 }
-impl<N: FnMut() -> SystemTime, F: FnMut()> Maintenance for NativeMaintenance<'_, N, F> {
+impl<N: FnMut() -> SystemTime, F: FnMut() -> Option<Duration>> Maintenance
+    for NativeMaintenance<'_, N, F>
+{
     fn cancelled(&mut self) -> bool {
         self.cancelled.load(Ordering::Acquire)
     }
     fn stop_requested(&mut self) -> bool {
-        self.receive.try_recv().is_ok()
+        match self.receive.try_recv() {
+            Ok(Signal::Stop) => true,
+            Ok(Signal::Wake) => {
+                self.pending_wake = true;
+                false
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => true,
+            Err(std::sync::mpsc::TryRecvError::Empty) => false,
+        }
     }
     fn sample_clock(&mut self) -> SystemTime {
         (self.now)()
     }
-    fn sweep(&mut self) {
-        (self.run)();
+    fn wake_requested(&mut self) -> bool {
+        std::mem::take(&mut self.pending_wake)
+    }
+    fn sweep(&mut self) -> Option<Duration> {
+        (self.run)()
     }
     fn wait(&mut self, duration: Duration) -> bool {
-        matches!(
-            self.receive.recv_timeout(duration),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
-        )
+        match self.receive.recv_timeout(duration) {
+            Ok(Signal::Wake) => {
+                self.pending_wake = true;
+                true
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => true,
+            _ => false,
+        }
     }
 }
 
@@ -187,7 +241,7 @@ mod tests {
 
     #[test]
     fn no_pi_or_remote_requests_required_and_stop_cancels_next_run() {
-        let (send, receive) = channel();
+        let (send, receive) = sync_channel(1);
         let cancelled = AtomicBool::new(false);
         let mut runs = 0;
         run_loop(
@@ -197,10 +251,30 @@ mod tests {
             SystemTime::now,
             || {
                 runs += 1;
-                send.send(()).unwrap();
+                send.send(Signal::Stop).unwrap();
+                None
             },
         );
         assert_eq!(runs, 1);
+    }
+
+    #[test]
+    fn committed_wake_is_bounded_and_workspace_scoped() {
+        let (send, receive) = sync_channel(1);
+        let state = Mutex::new(Scheduler {
+            identity: Some((PathBuf::from("/selected"), "run".into())),
+            cancelled: Arc::new(AtomicBool::new(false)),
+            stop: Some(send),
+        });
+        wake(&state, Path::new("/foreign"));
+        assert!(receive.try_recv().is_err());
+        for _ in 0..100 {
+            wake(&state, Path::new("/selected"));
+        }
+        assert!(matches!(receive.try_recv(), Ok(Signal::Wake)));
+        assert!(receive.try_recv().is_err());
+        cancel_current(&state).unwrap();
+        assert!(state.lock().unwrap().cancelled.load(Ordering::Acquire));
     }
 
     #[test]

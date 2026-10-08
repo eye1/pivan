@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from copy import deepcopy
 from functools import lru_cache
+from types import SimpleNamespace
 import importlib.util
 import json
 import os
@@ -105,6 +106,8 @@ def read_ledger(root):
                     raise ValueError("invalid clock source")
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("corrupt retention generation ledger; preserve resources") from exc
+    import task_retention_scheduled as scheduled
+    scheduled.validate_records(data.get("worktrees", {}))
     return data
 
 
@@ -309,31 +312,14 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
         resources = worktrees.associated(root, task, metadata, scratch)
         if len(resources) > 64:
             raise ValueError("task worktree set exceeds bounded retention scope")
-        proofs = [worktrees.inspect(root, task, resource, canonical_tasks(root)) for resource in resources]
+        if resources:
+            raise ValueError("physical worktree retained; preserve scratch aliases/evidence")
         safety = legacy_safety()
         scratch_proof = scratch_preflight(root, scratch, safety) if scratch.exists() else None
         if scratch_proof is None and not resources:
             row.update(state="retained", reason="task resources already absent")
             return
         paths = [scratch, *(resource["path"] for resource in resources)]
-        for resource, proof in zip(resources, proofs):
-            reason = live_use(root, task, paths, app_pid)
-            if reason:
-                raise ValueError(reason)
-            if cancelled(app_pid, parent_stream):
-                raise ValueError("workspace sweep cancelled before next worktree removal")
-            if read_task(root, task, now) != (checklist, metadata, revision) or protected(task, metadata):
-                raise ValueError("task state changed before worktree removal")
-            mutation_started = True
-            ledger["reports"] = (ledger["reports"] + [{"at": iso(now), "task": row["task"], "state": "started", "resource": str(resource["path"])[:512]}])[-REPORT_LIMIT:]
-            persist(fd, ledger)
-            verify_admission(root, root_fd)
-            verify_maintenance(root, fd)
-            worktrees.remove(root, task, resource, proof, canonical_tasks(root))
-            row["removedWorktreeCount"] = row.get("removedWorktreeCount", 0) + 1
-            row["removedWorktrees"] = (row.get("removedWorktrees", []) + [str(resource["path"])[:512]])[-16:]
-            ledger["reports"] = (ledger["reports"] + [{"at": iso(now), **row}])[-REPORT_LIMIT:]
-            persist(fd, ledger)
         if scratch_proof is not None:
             reason = live_use(root, task, paths, app_pid)
             if reason:
@@ -362,8 +348,11 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
     try:
         if not apply:
             with admission(root):
-                rows, _ = inspect(root, now, read_ledger(root))
-                return report(root, rows, now, False)
+                ledger = read_ledger(root)
+                rows, _ = inspect(root, now, ledger)
+                import task_retention_scheduled as scheduled
+                physical, _ = scheduled.inspect(root, now, ledger, SimpleNamespace(**globals()))
+                return report(root, physical + rows, now, False)
         with maintenance(root) as fd:
             conflict = participant_conflict(app_pid, root)
             if conflict:
@@ -372,11 +361,16 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
             with admission(root):
                 ledger = read_ledger(root)
                 rows, records = inspect(root, now, ledger, app_pid, parent_stream)
+                import task_retention_scheduled as scheduled
+                physical, clocks = scheduled.inspect(root, now, ledger, SimpleNamespace(**globals()), app_pid, parent_stream)
+                rows = physical + rows
             if cancelled(app_pid, parent_stream):
                 return report(root, rows, now, True)
             # Missing/reopened identities retain bounded tombstones. Discarding
             # them could resurrect an expired clock after a task is restored.
             ledger["tasks"].update(records)
+            ledger.setdefault("worktrees", {}).update(clocks)
+            scheduled.validate_records(ledger["worktrees"])
             if len(ledger["tasks"]) > 100000:
                 raise ValueError("retention ledger exceeds safety bound; preserve resources")
             with admission(root, exclusive=True):
@@ -393,8 +387,11 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                 try:
                     with admission(root, exclusive=True) as root_fd:
                         verify_maintenance(root, fd)
-                        apply_candidate(root, root_fd, fd, ledger, row, records.get(row["task"]),
-                                        now, app_pid, parent_stream)
+                        if row.get("resource") == "worktree":
+                            scheduled.apply(root, root_fd, fd, ledger, row, now, SimpleNamespace(**globals()), app_pid, parent_stream)
+                        else:
+                            apply_candidate(root, root_fd, fd, ledger, row, records.get(row["task"]),
+                                            now, app_pid, parent_stream)
                 except AdmissionBusy as exc:
                     row.update(state="skipped", reason=str(exc))
             result = report(root, rows, now, True)
@@ -412,7 +409,14 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
 
 def report(root, rows, now, applied):
     states = ("deleted", "skipped", "failed", "cancelled", "eligible", "retained", "nonterminal")
+    # Daily scratch cadence remains; future physical deadlines and bounded safety
+    # deferrals may bring the next serial sweep forward. No hot retry loop.
+    future = [(instant(row["eligibleAt"]) - now).total_seconds() for row in rows
+              if row.get("eligibleAt") and instant(row["eligibleAt"]) > now]
+    retry = [900] if any(row["state"] in ("failed", "skipped") for row in rows) else []
+    next_seconds = max(60, min([86400, *future, *retry]))
     return {"schemaVersion": 1, "workspace": str(root), "at": iso(now), "applied": applied,
+            "nextSweepSeconds": next_seconds,
             "counts": {state: sum(row["state"] == state for row in rows) for state in states},
             "items": rows[-REPORT_LIMIT:], "omitted": max(0, len(rows) - REPORT_LIMIT),
-            "eligibility": "age-only; apply always repeats ownership and live-use checks"}
+            "eligibility": "scratch age; physical worktree CI or creation-age fallback; fresh safety checks on apply"}

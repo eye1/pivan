@@ -67,35 +67,23 @@ Keep summaries/links in checklist, trace, kanban, or the PR body; do not save `p
 
 When merging a PR for work done in a task-scoped source worktree, avoid `gh pr merge --delete-branch` from that worktree. In a multi-worktree checkout, `gh` can merge the PR remotely and then fail local cleanup with errors like `fatal: 'main' is already used by worktree ...` because the target branch is checked out in the primary worktree.
 
-Use repo-qualified remote merge first, then cleanup explicitly, only when those actions are independently authorized. Attributed task completion does not grant merge or deletion; preserve open delivery, dirty worktrees and live/uncertain worker resources. Existing merge/protection and resource-retention fences still apply.
+Use repo-qualified remote merge without resource deletion. Pivan's scheduler exclusively owns automatic task-worktree disposal. Do not initiate task-worktree deletion: never invoke worktree removal, retention apply/sweep or broad filesystem deletion for cleanup, including after Done. Report source/worktree/CI facts and independent process keep/stop decisions only; preserve worktrees/aliases while validation/delivery remains. Completion grants neither merge nor deletion. The separate confirmed operator manual-removal UI remains independent.
 
-Worktree path rule: create task worktrees with `pivan-harness task-worktree --repo <repo-name> --branch <feature-branch>`, which resolves an absolute path under the app-owned canonical root (`~/Library/Application Support/com.pivan.app/worktrees` by default). When manually running `git -C <primary-checkout> worktree move/remove`, pass that absolute path. Never pass a relative destination to `git -C <primary-repo>`; Git resolves it under the primary repo and can create accidental nested worktrees. Run cleanup against the source repo that owns the worktree.
+Create task worktrees with `pivan-harness task-worktree --repo <repo-name> --branch <feature-branch>`; the helper resolves absolute app-owned paths. Branch/ref deletion is not part of automatic task-worktree cleanup and requires its own explicit scope.
 
 ```bash
 # From any directory; --repo avoids relying on the current worktree checkout.
 gh pr merge <pr-number> --repo <owner>/<repo> --squash
 
-# Verify remote merge state before deleting anything.
+# Verify the actual remote merge state; do not clean task worktrees.
 gh pr view <pr-number> --repo <owner>/<repo> --json state,mergedAt,mergeCommit,url
-
-# Delete the remote feature branch only after the PR is confirmed merged.
-git -C <source-worktree> push origin --delete <feature-branch>
-
-# Remove the local feature worktree by qualifying the owning repo and using its absolute path,
-# then delete the now-unchecked-out local branch.
-git -C <primary-checkout> worktree remove <absolute-source-worktree>
-git -C <primary-checkout> branch -d <feature-branch>
-
-# If -d refuses after a squash/rebase merge, re-check that the PR is MERGED above,
-# then force-delete only the local feature branch (remote branch is already deleted).
-git -C <primary-checkout> branch -D <feature-branch>
 
 # Sync the primary checkout that owns the target branch; use the repo's canonical base.
 git -C <primary-checkout> fetch origin <base-branch>
 git -C <primary-checkout> merge --ff-only origin/<base-branch>
 ```
 
-If `gh pr merge --delete-branch` was already run and returned the worktree collision after a remote merge attempt, do not rerun blindly. First check `gh pr view <pr-number> --repo <owner>/<repo> --json state,mergedAt,mergeCommit`; if merged, continue with the explicit cleanup steps above. If still open, resolve the reported merge/check gate before retrying the repo-qualified merge without `--delete-branch`.
+If `gh pr merge --delete-branch` was already run and returned the worktree collision after a remote merge attempt, do not rerun blindly. First check `gh pr view <pr-number> --repo <owner>/<repo> --json state,mergedAt,mergeCommit`; if merged, report the confirmed state and leave worktree disposal to Pivan's scheduler. If still open, resolve the reported merge/check gate before retrying the repo-qualified merge without `--delete-branch`.
 
 ---
 
