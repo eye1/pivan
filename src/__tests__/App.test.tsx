@@ -38,6 +38,9 @@ beforeEach(() => {
 
 vi.mock("../store/hooks", () => ({
   useAppDispatch: () => mocks.dispatch,
+  useAppStore: () => ({
+    getState: () => ({ tabs: { byId: {}, order: [] }, diffRecords: { byId: {}, order: [] } }),
+  }),
   useAppSelector: vi.fn((selector: (state: unknown) => unknown) => {
     return selector({
       harness: {

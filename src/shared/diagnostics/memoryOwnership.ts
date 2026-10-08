@@ -58,7 +58,7 @@ export function projectMemoryOwnership(
       break;
     }
     const id = input.tabIds[index];
-    if (!Object.hasOwn(input.tabs, id)) continue;
+    if (!Object.prototype.hasOwnProperty.call(input.tabs, id)) continue;
     const tab = input.tabs[id];
     editor.tabs += 1;
     editor.contentChars += tab.content.length;
@@ -79,7 +79,9 @@ export function projectMemoryOwnership(
       break;
     }
     const id = input.diffRecordIds[index];
-    if (Object.hasOwn(input.diffRecords, id)) addDiffText(indexedDiff, input.diffRecords[id]);
+    if (Object.prototype.hasOwnProperty.call(input.diffRecords, id)) {
+      addDiffText(indexedDiff, input.diffRecords[id]);
+    }
   }
   return {
     editor,

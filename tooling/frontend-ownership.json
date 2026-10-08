@@ -741,6 +741,7 @@
     "src/shared/diagnostics.ts",
     "src/shared/diagnostics/memoryDiagnosticExport.ts",
     "src/shared/diagnostics/memoryDisplay.ts",
+    "src/shared/diagnostics/memoryOwnership.ts",
     "src/shared/diagnostics/memoryTrend.ts",
     "src/shared/diagnostics/actionLogPayload.ts",
     "src/shared/diagnostics/preferenceCodec.ts"
