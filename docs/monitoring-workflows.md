@@ -213,6 +213,35 @@ Source delivery requires a separately authorized compatible release/install befo
 installed monitoring adopts this behavior. It neither rewrites live incident tasks
 nor launches repair/recovery sessions.
 
+## Stranded feature reconciliation (T1245)
+
+Normal observation also evaluates retained successful base receipts when only an
+old merged-feature contract remains active. No base re-enrollment, task execution,
+finalization or provider rerun is necessary. The observer rechecks task/repository/
+workflow identity, the original merged PR/base bridge, old-to-final head inclusion,
+merge-to-success inclusion, distinct provider creation order and actual job/input
+coverage. A separate repair PR can cover the original merge; its number and retired
+check enrollment need not equal the original feature's contract. Tree equality
+proves only check applicability, never revision inclusion.
+
+Successful attribution adds the original immutable feature ID to the retained raw
+success receipt after its original failures; neither failures nor skipped/missing
+jobs become fictional passes. Later applicable independent failures, evicted or
+same-run ambiguous attempts, unknown job mappings and incomplete input/job evidence
+keep the obligation active. The current observation explains the bounded refusal
+with a `stranded CI` diagnostic. Provider queries share the existing operation-local
+cache, timeout and bounded lists; concurrent writes refuse and settled observation/
+equivalent registration are no-ops. Merge admission still uses fresh uncached reads.
+
+Adoption requires a separately authorized compatible release/install. Source merge
+does not settle the operator's installed incidents, rewrite historical tasks or
+authorize app restart. After adoption, verify read-only that ordinary observation
+reduces the three positive active counts, preserves original failure/cancellation
+and actual successful jobs, and leaves negative obligations with concrete reasons.
+Do not force a provider rerun, edit live metadata, start a worker or clear gates to
+obtain that result. Native snapshots and read-only consumers project the existing
+attributed receipts without a new schema or lifecycle authority.
+
 ## Remote failure notifications (T1041)
 
 After the existing native remote snapshot is published, `ci_notifications` observes
