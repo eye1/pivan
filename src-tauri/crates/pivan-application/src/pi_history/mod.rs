@@ -93,18 +93,27 @@ pub fn hydrate_session_activity_entry(
     Err("Referenced session entry was not found in the session history file".to_string())
 }
 
+/// Read-only discovery metadata; persisted identity is not the public filename-derived ID.
+#[derive(Default)]
+pub struct SessionCatalogMeta {
+    pub label: String,
+    pub created_ts: String,
+    pub last_ts: String,
+    pub session_id: Option<String>,
+}
+
 /// Native adapter returns candidates in descending mtime/path order; metadata is read lazily
 /// only after the picker bound. Paths remain native values through filename admission.
 pub trait SessionCatalog {
     fn candidates(&self) -> Vec<PathBuf>;
-    fn read_meta(&mut self, path: &Path) -> (String, String, String);
+    fn read_meta(&mut self, path: &Path) -> SessionCatalogMeta;
 }
 pub fn collect_sessions(catalog: &mut impl SessionCatalog, limit: usize) -> Vec<Value> {
     collect_matching_sessions(catalog, limit, "")
 }
 
 /// Blank queries retain bounded recent discovery. Search evaluates every candidate;
-/// matching labels/paths are never silently truncated to the recent window.
+/// matching labels/paths/session-header IDs are never silently truncated to the recent window.
 pub fn search_sessions(
     catalog: &mut impl SessionCatalog,
     recent_limit: usize,
@@ -130,10 +139,16 @@ fn collect_matching_sessions(
         .take(limit)
         .filter_map(|path| {
             let name = path.file_stem()?.to_str()?;
-            let (label, created_ts, last_ts) = catalog.read_meta(&path);
+            let SessionCatalogMeta {
+                label,
+                created_ts,
+                last_ts,
+                session_id,
+            } = catalog.read_meta(&path);
             if !query.is_empty()
                 && !label.to_lowercase().contains(query)
                 && !path.to_string_lossy().to_lowercase().contains(query)
+                && !session_id.is_some_and(|id| id.to_lowercase().contains(query))
             {
                 return None;
             }

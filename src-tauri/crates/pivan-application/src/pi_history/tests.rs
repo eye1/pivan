@@ -208,14 +208,21 @@ impl SessionCatalog for SearchCatalog {
             .map(|index| PathBuf::from(format!("workspace-{}/session-{index:03}.jsonl", index % 2)))
             .collect()
     }
-    fn read_meta(&mut self, path: &Path) -> (String, String, String) {
+    fn read_meta(&mut self, path: &Path) -> SessionCatalogMeta {
         self.reads += 1;
         let label = if path.ends_with("session-064.jsonl") {
             "Older saved name"
         } else {
             "Duplicate label"
         };
-        (label.into(), "2026-01-01".into(), String::new())
+        SessionCatalogMeta {
+            label: label.into(),
+            created_ts: "2026-01-01".into(),
+            session_id: path
+                .ends_with("session-064.jsonl")
+                .then(|| "01a11a5b-26f9-75a4-b119-486b42ea7233".into()),
+            ..Default::default()
+        }
     }
 }
 #[test]
@@ -248,6 +255,52 @@ fn search_covers_all_candidates_by_normalized_label_or_path_without_a_match_cap(
 }
 
 #[test]
+fn search_matches_normalized_header_identity_beyond_recent_and_keeps_filename_identity() {
+    let mut catalog = SearchCatalog { reads: 0 };
+    let sessions = search_sessions(&mut catalog, 30, "  01A11A5B-26F9-75A4-B119-486B42EA7233  ");
+    assert_eq!(catalog.reads, 65);
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0]["id"], "session-064");
+    assert_eq!(sessions[0]["label"], "Older saved name");
+    assert_eq!(search_sessions(&mut catalog, 30, "26F9-75A4"), sessions);
+    assert!(search_sessions(&mut catalog, 30, "unknown-identity").is_empty());
+}
+
+#[test]
+fn identifier_matches_do_not_deduplicate_paths_and_sort_by_timestamp_then_path() {
+    struct Catalog;
+    impl SessionCatalog for Catalog {
+        fn candidates(&self) -> Vec<PathBuf> {
+            vec![
+                "kanban__workflow-example__attempt-1.jsonl".into(),
+                "kanban__workflow-example__attempt-2.jsonl".into(),
+                "archive.jsonl".into(),
+            ]
+        }
+        fn read_meta(&mut self, path: &Path) -> SessionCatalogMeta {
+            SessionCatalogMeta {
+                label: "Saved".into(),
+                last_ts: if path == Path::new("archive.jsonl") {
+                    "z"
+                } else {
+                    "a"
+                }
+                .into(),
+                session_id: Some("shared-header-id".into()),
+                ..Default::default()
+            }
+        }
+    }
+    let sessions = search_sessions(&mut Catalog, 1, "SHARED-HEADER-ID");
+    assert_eq!(sessions.len(), 3);
+    assert_eq!(sessions[0]["id"], "archive");
+    assert_eq!(sessions[1]["id"], "kanban__workflow-example__attempt-2");
+    let run = search_sessions(&mut Catalog, 1, " WORKFLOW-EXAMPLE ");
+    assert_eq!(run.len(), 2);
+    assert_ne!(run[0]["path"], run[1]["path"]);
+}
+
+#[test]
 fn catalog_bounds_before_metadata_and_uses_timestamp_order_inside_candidate_set() {
     struct Catalog {
         reads: Vec<String>,
@@ -260,18 +313,19 @@ fn catalog_bounds_before_metadata_and_uses_timestamp_order_inside_candidate_set(
                 "excluded.jsonl".into(),
             ]
         }
-        fn read_meta(&mut self, path: &Path) -> (String, String, String) {
+        fn read_meta(&mut self, path: &Path) -> SessionCatalogMeta {
             self.reads.push(path.to_string_lossy().into_owned());
-            (
-                "label".into(),
-                "created".into(),
-                if path == Path::new("old-mtime.jsonl") {
+            SessionCatalogMeta {
+                label: "label".into(),
+                created_ts: "created".into(),
+                last_ts: if path == Path::new("old-mtime.jsonl") {
                     "z"
                 } else {
                     "a"
                 }
                 .into(),
-            )
+                session_id: None,
+            }
         }
     }
     let mut catalog = Catalog { reads: vec![] };
