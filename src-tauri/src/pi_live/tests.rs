@@ -2,6 +2,14 @@ use super::*;
 use tauri::test::{mock_builder, mock_context, noop_assets};
 use tauri::Listener;
 
+#[test]
+fn thinking_change_is_a_refresh_fact_not_skipped_or_terminal() {
+    match wire::map_raw_event(r#"{"type":"thinking_level_changed","level":"max"}"#) {
+        PiRpcEvent::Progress { event_type, .. } => assert_eq!(event_type, "thinking_level_changed"),
+        event => panic!("Unexpected thinking change event: {event:?}"),
+    }
+}
+
 fn prepare_raw_driver(root: &Path) {
     let prepared = Command::new("python3")
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("test-fixtures/pi_error_rpc_driver.py"))

@@ -21,7 +21,6 @@ import {
   piRpcSendAnswer,
   piRpcSendRaw,
   piRpcSendRawAndWaitForResponse,
-  piRpcGetAvailableThinkingLevels,
 } from "../../../services/piRpc";
 import {
   turnRunning,
@@ -40,9 +39,6 @@ import {
   sessionRestorationStarted,
   sessionRestorationCompleted,
   sessionStatusSnapshotUpdated,
-  thinkingCapabilitiesReceived,
-  thinkingCapabilitiesRequested,
-  thinkingCapabilitiesUnavailable,
   type PiRpcActivityEntry,
 } from "../state/piRpcSlice";
 
@@ -54,6 +50,7 @@ import { derivePromptHistoryEntriesFromActivityLog } from "../domain/piPromptHis
 import { resolveMarkdownLinkTarget } from "../../editor/domain/markdownLinks";
 import type { AiActivityMessageTarget } from "../../../shared/aiActivityMessageIdentity";
 import {
+  appSettingsOpened,
   cockpitAiMessageInspected,
   cockpitAiToolInspected,
   workspaceErrorSet,
@@ -68,7 +65,8 @@ import { openFile } from "../../editor/commands";
 import { SelectPickerModal } from "./PiSelectPickerModal";
 import { ModelPickerModal } from "./PiModelPickerModal";
 import { SessionTreeModal } from "./PiSessionTreeModal";
-import { SettingsModal } from "./PiSettingsModal";
+import { SessionThinkingPicker } from "./SessionThinkingPicker";
+import { usePiThinkingCapabilities } from "../hooks/usePiThinkingCapabilities";
 
 // ── Hooks ──
 
@@ -80,7 +78,6 @@ import {
   selectPiRpcActivityLogForSession,
   selectPiSessionStatusSnapshotForSession,
   selectPiResponseMeasurementForSession,
-  selectPiThinkingCapabilitiesForSession,
 } from "../state/piRpcSelectors";
 import { ActivityFeed } from "./ActivityFeed";
 import { createPiMarkdownFileReferenceResolver } from "../domain/piMarkdown";
@@ -199,8 +196,11 @@ export function PiHarnessPanel({
   const [userClosedModelPicker, setUserClosedModelPicker] = useState(false);
   const [userClosedResumePicker, setUserClosedResumePicker] = useState(false);
   const [userClosedTree, setUserClosedTree] = useState(false);
-  const [userClosedSettings, setUserClosedSettings] = useState(false);
-  const [userRequestedSettings, setUserRequestedSettings] = useState(false);
+  const [thinkingPickerTarget, setThinkingPickerTarget] = useState<{
+    sessionId: string;
+    model: string | null;
+  } | null>(null);
+  const refreshThinkingCapabilities = usePiThinkingCapabilities(sessionId);
   const [questionDismissed, setQuestionDismissed] = useState(false);
   const [authDialogRequest, setAuthDialogRequest] = useState<{
     mode: "login" | "logout";
@@ -223,7 +223,6 @@ export function PiHarnessPanel({
   const showModelPicker = availableModels.length > 0 && !userClosedModelPicker;
   const showResumePicker = resumeSessions.length > 0 && !userClosedResumePicker;
   const showTree = treeEntries.length > 0 && !userClosedTree;
-  const showSettings = settingsData !== null && userRequestedSettings && !userClosedSettings;
 
   // ── Autocomplete hook (extracted from inline state) ──
   const ac = usePiAutocomplete(
@@ -277,9 +276,6 @@ export function PiHarnessPanel({
   );
   const { currentModel, currentThinkingLevel, contextPct, turnCount, sessionCost } =
     sessionStatusSnapshot;
-  const thinkingCapabilities = useAppSelector((s: RootState) =>
-    selectPiThinkingCapabilitiesForSession(s, sessionId),
-  );
   const durableSessionPath = sessionState?.activeSessionPath ?? activeSessionPath;
   const activityLog = useAppSelector((s: RootState) =>
     isActive ? selectPiRpcActivityLogForSession(s, sessionId) : EMPTY_ACTIVITY_LOG,
@@ -426,7 +422,7 @@ export function PiHarnessPanel({
   // ── Restore focus when pickers close ──
   useEffect(() => {
     inputRef.current?.focus();
-  }, [userClosedModelPicker, userClosedResumePicker, userClosedTree, userClosedSettings]);
+  }, [userClosedModelPicker, userClosedResumePicker, userClosedTree, thinkingPickerTarget]);
 
   useEffect(() => {
     const nextDefault = defaultSessionName?.trim();
@@ -466,25 +462,12 @@ export function PiHarnessPanel({
     [dispatch, sessionId],
   );
 
-  const refreshThinkingCapabilities = useCallback(
-    (model: string | null) => {
-      dispatch(thinkingCapabilitiesRequested({ sessionId, model }));
-      void piRpcGetAvailableThinkingLevels(sessionId)
-        .then((result) => {
-          dispatch(thinkingCapabilitiesReceived({ sessionId, model, levels: result.levels }));
-        })
-        .catch((error: unknown) => {
-          dispatch(
-            thinkingCapabilitiesUnavailable({
-              sessionId,
-              model,
-              warning: formatError(error, "load available thinking levels"),
-            }),
-          );
-        });
-    },
-    [dispatch, sessionId],
-  );
+  useLayoutEffect(() => {
+    // Invalidate user picker intent across runtime identity/model/connection changes,
+    // including A→B→A; stale capability replies cannot revive old choices.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setThinkingPickerTarget(null);
+  }, [sessionId, currentModel, isConnected, activeSessionPath]);
 
   // ── Tauri event listeners (hook delegates transport and detailed routing) ──
   const rpcSetters = useMemo(
@@ -542,7 +525,7 @@ export function PiHarnessPanel({
     cockpitSessionId == null ? undefined : onResponseListenerReady,
   );
 
-  // Keep status-bar settings indicators fresh without opening the settings modal.
+  // Global display/command configuration only; never seeds effective thinking.
   useEffect(() => {
     if (!isActive || !isConnected || settingsData !== null) return;
     void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
@@ -590,9 +573,8 @@ export function PiHarnessPanel({
   }, [inputText, isActive]);
 
   const openSettings = useCallback(() => {
-    setUserRequestedSettings(true);
-    setUserClosedSettings(false);
-  }, [setUserClosedSettings, setUserRequestedSettings]);
+    dispatch(appSettingsOpened("pi"));
+  }, [dispatch]);
 
   const {
     handleSend,
@@ -811,9 +793,9 @@ export function PiHarnessPanel({
           setUserClosedModelPicker(false);
           void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_available_models" }));
         }}
-        onOpenSettings={() => {
-          openSettings();
-          void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
+        onOpenThinkingPicker={() => {
+          if (!isConnected || !isActive || isRestoringSession) return;
+          setThinkingPickerTarget({ sessionId, model: currentModel });
           refreshThinkingCapabilities(currentModel);
         }}
       />
@@ -935,21 +917,12 @@ export function PiHarnessPanel({
         />
       )}
 
-      {/* Settings modal — visibility derived from data presence */}
-      {showSettings && (
-        <SettingsModal
-          settings={settingsData!}
-          sessionId={sessionId}
-          thinkingLevels={
-            thinkingCapabilities?.status === "ready" ? thinkingCapabilities.levels : null
-          }
-          thinkingLevelsUnavailable={thinkingCapabilities?.warning ?? null}
-          onClose={() => {
-            setUserClosedSettings(true);
-            setUserRequestedSettings(false);
-          }}
-        />
-      )}
+      <SessionThinkingPicker
+        sessionId={sessionId}
+        target={thinkingPickerTarget}
+        isActive={isActive}
+        onClose={() => setThinkingPickerTarget(null)}
+      />
 
       {/* Session tree modal — visibility derived from data presence */}
       {showTree && (

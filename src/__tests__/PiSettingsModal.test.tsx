@@ -1,65 +1,79 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import { SettingsModal } from "../features/session-interaction/ui/PiSettingsModal";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PiConfigSettingsSection } from "../features/preferences/ui/PiConfigSettingsSection";
+import { validatedPiConfigSnapshot, type PiConfigControls } from "../shared/piConfigControls";
 
-const { mockSendRaw } = vi.hoisted(() => ({ mockSendRaw: vi.fn() }));
-
+const { read, write } = vi.hoisted(() => ({ read: vi.fn(), write: vi.fn() }));
 vi.mock("../services/piRpc", () => ({
-  piRpcGetAvailableThinkingLevels: vi.fn(async () => ({
-    levels: ["off", "low", "medium", "high", "xhigh"],
-  })),
-  piRpcSendRaw: (sessionId: string, json: string) => mockSendRaw(sessionId, json),
+  piRpcGetConfigControls: read,
+  piRpcSetConfigControl: write,
 }));
+const settings: PiConfigControls = {
+  compactionEnabled: true,
+  retryEnabled: true,
+  hideThinking: false,
+  enableSkillCommands: true,
+  autoResizeImages: true,
+  blockImages: false,
+};
+beforeEach(() => {
+  vi.clearAllMocks();
+  read.mockResolvedValue({ settings });
+});
 
-describe("SettingsModal", () => {
-  it("toggles boolean settings and changes thinking level", () => {
-    const onClose = vi.fn();
-    render(
-      <SettingsModal
-        settings={{
-          autoRetry: true,
-          thinkingLevel: "medium",
-          retries: 3,
-        }}
-        thinkingLevels={["minimal", "medium", "high"]}
-        sessionId="sid-1"
-        onClose={onClose}
-      />,
-    );
-
-    expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
-    expect(screen.getByText("AI session")).toBeTruthy();
-    expect(screen.getByText("Boolean setting")).toBeTruthy();
-    expect(screen.getByRole("combobox", { name: /Thinking Level/i })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("checkbox", { name: /Auto Retry/i }));
-    expect(mockSendRaw).toHaveBeenCalledWith(
-      "sid-1",
-      JSON.stringify({ type: "set_setting", key: "autoRetry", value: false }),
-    );
-
-    fireEvent.change(screen.getByRole("combobox", { name: /Thinking Level/i }), {
-      target: { value: "high" },
-    });
-    expect(mockSendRaw).toHaveBeenCalledWith(
-      "sid-1",
-      JSON.stringify({ type: "set_setting", key: "thinkingLevel", value: "high" }),
-    );
-
-    expect(screen.getByText("Retries")).toBeTruthy();
-    expect(screen.getByText("3")).toBeTruthy();
+describe("Pi global controls in App Settings", () => {
+  it("loads all six scoped controls with no session and excludes thinking defaults", async () => {
+    render(<PiConfigSettingsSection focusOnOpen={false} />);
+    await screen.findByRole("checkbox", { name: "Automatic compaction" });
+    expect(read).toHaveBeenCalledExactlyOnceWith();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(6);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByText(/Existing sessions are not updated/)).toBeTruthy();
   });
-
-  it("closes via button, backdrop click, and Escape while focused in controls", () => {
-    const onClose = vi.fn();
-    const { container } = render(
-      <SettingsModal settings={{ autoRetry: true }} sessionId="sid-1" onClose={onClose} />,
+  it("serializes writes and shows only confirmed updated values", async () => {
+    let resolve!: (value: { settings: PiConfigControls }) => void;
+    write.mockImplementation(
+      () =>
+        new Promise((yes) => {
+          resolve = yes;
+        }),
     );
-
-    fireEvent.click(screen.getByText("Close"));
-    fireEvent.click(container.querySelector(".modal-backdrop")!);
-    screen.getByRole("checkbox").focus();
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(onClose).toHaveBeenCalledTimes(3);
+    render(<PiConfigSettingsSection focusOnOpen={false} />);
+    const toggle = await screen.findByRole("checkbox", { name: "Automatic retry" });
+    fireEvent.click(toggle);
+    expect(write).toHaveBeenCalledExactlyOnceWith("retryEnabled", false);
+    expect(toggle).toBeChecked();
+    for (const checkbox of screen.getAllByRole("checkbox")) expect(checkbox).toBeDisabled();
+    await act(async () => resolve({ settings: { ...settings, retryEnabled: false } }));
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText(/Pi configuration saved/)).toBeTruthy();
+  });
+  it("retains confirmed values on failed write, requires reload and never reports success", async () => {
+    write.mockRejectedValue(new Error("configuration is busy"));
+    render(<PiConfigSettingsSection focusOnOpen={false} />);
+    const toggle = await screen.findByRole("checkbox", { name: "Block images" });
+    fireEvent.click(toggle);
+    await screen.findByRole("alert");
+    expect(toggle).not.toBeChecked();
+    expect(screen.queryByText(/Pi configuration saved/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reload Pi configuration" }));
+    await waitFor(() => expect(toggle).not.toBeDisabled());
+  });
+  it("shows loading/read failure and recovers through explicit reload", async () => {
+    read.mockRejectedValueOnce(new Error("malformed configuration"));
+    render(<PiConfigSettingsSection focusOnOpen={true} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading Pi configuration");
+    expect(await screen.findByRole("alert")).toHaveTextContent("malformed configuration");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reload Pi configuration" }));
+    await screen.findByRole("checkbox", { name: "Automatic compaction" });
+  });
+  it("rejects incomplete and incorrectly typed native snapshots", () => {
+    expect(() => validatedPiConfigSnapshot(null)).toThrow();
+    expect(() =>
+      validatedPiConfigSnapshot({ settings: { ...settings, retryEnabled: "true" } }),
+    ).toThrow("retryEnabled");
+    expect(() => validatedPiConfigSnapshot({ settings: { thinkingLevel: "high" } })).toThrow();
+    expect(validatedPiConfigSnapshot({ settings })).toEqual({ settings });
   });
 });

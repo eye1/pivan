@@ -8,6 +8,20 @@ import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 
 const { publish } = vi.hoisted(() => ({ publish: vi.fn() }));
 vi.mock("../services/toolBoundaryGuard", () => ({ setToolBoundaryGuardEnabled: publish }));
+vi.mock("../services/piRpc", () => ({
+  piRpcGetConfigControls: vi.fn(async () => ({
+    settings: {
+      compactionEnabled: true,
+      retryEnabled: true,
+      hideThinking: false,
+      enableSkillCommands: true,
+      autoResizeImages: true,
+      blockImages: false,
+    },
+  })),
+  piRpcSetConfigControl: vi.fn(),
+  piRpcGetAvailableModelsSnapshot: vi.fn(),
+}));
 vi.mock("../services/workspace", () => ({
   getPivanWorktreeRootInfo: vi.fn(async () => ({ root: "/worktrees" })),
 }));

@@ -5,13 +5,14 @@
  * status bar elements, and basic UI structure.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { PiHarnessPanel } from "../features/session-interaction/ui/PiHarnessPanel";
 import { ActivityFeed } from "../features/session-interaction/ui/ActivityFeed";
 import { flushAnimationFrames, installResizeObserverMock, renderWithProviders } from "./test-utils";
 import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factories/index";
 import {
   activityLoaded,
+  sessionStatusSnapshotUpdated,
   textReceived,
   turnIdle,
   type PiRpcActivityEntry,
@@ -61,7 +62,6 @@ const {
   mockReadWorkspaceFile,
   mockScanWorkspace,
   mockUsePiRpcEvents,
-  mockSettingsModal,
   resetPiRpcEventSetters,
   setSettingsDataFromMock,
   setResumeSessionsFromMock,
@@ -87,17 +87,11 @@ const {
       latestSetters = args[4] as typeof latestSetters;
       return vi.fn();
     }),
-    mockSettingsModal: vi.fn(() => <div data-testid="settings-modal" />),
     resetPiRpcEventSetters: () => {
       latestSetters = null;
     },
     setSettingsDataFromMock: (data: Record<string, unknown>) => {
       latestSetters?.setSettingsData?.(data);
-      latestSetters?.setCurrentThinkingLevel?.(
-        typeof data.thinkingLevel === "string" && data.thinkingLevel.trim()
-          ? data.thinkingLevel.trim()
-          : null,
-      );
     },
     setResumeSessionsFromMock: (
       sessions: Array<{ id: string; path: string; label: string; timestamp: string }>,
@@ -115,6 +109,8 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendAnswer: (...args: unknown[]) => mockSendAnswer(...args),
   piRpcSendAbort: (...args: unknown[]) => mockSendAbort(...args),
   piRpcSendRaw: (...args: unknown[]) => mockSendRaw(...args),
+  piRpcSetSessionThinkingLevel: async (sessionId: string, level: string) =>
+    mockSendRaw(sessionId, JSON.stringify({ type: "set_thinking_level", level })),
   piRpcSendRawAndWaitForResponse: async (sessionId: string, json: string) => {
     await mockSendRaw(sessionId, json);
   },
@@ -173,9 +169,6 @@ vi.mock("../features/session-interaction/ui/PiModelPickerModal", () => ({
 vi.mock("../features/session-interaction/ui/PiSessionTreeModal", () => ({
   SessionTreeModal: vi.fn(() => null),
 }));
-vi.mock("../features/session-interaction/ui/PiSettingsModal", () => ({
-  SettingsModal: mockSettingsModal,
-}));
 vi.mock("../features/session-interaction/ui/ActivityFeed", () => ({
   ActivityFeed: vi.fn(() => <div data-testid="activity-feed" />),
 }));
@@ -206,6 +199,8 @@ interface RenderOptions {
   onRename?: (name: string) => void;
   isActive?: boolean;
   activityLog?: PiRpcActivityEntry[];
+  currentModel?: string;
+  currentThinkingLevel?: string;
 }
 
 function createPanelStore(opts: RenderOptions = {}) {
@@ -219,6 +214,8 @@ function createPanelStore(opts: RenderOptions = {}) {
           isConnected,
           isRunning,
           status: sessionStatus,
+          currentModel: opts.currentModel,
+          currentThinkingLevel: opts.currentThinkingLevel,
           activityLog,
           activeQuestion: null,
           error: null,
@@ -345,7 +342,6 @@ beforeEach(() => {
   mockScanWorkspace.mockReset();
   mockReadWorkspaceFile.mockResolvedValue("# Task artifact");
   mockUsePiRpcEvents.mockClear();
-  mockSettingsModal.mockClear();
   resetPiRpcEventSetters();
   triggerContentResize = installResizeObserverMock().triggerResize;
 });
@@ -1208,13 +1204,13 @@ describe("PiHarnessPanel — status bar", () => {
     expect(statusBar).toBeDefined();
   });
 
-  it("requests settings when connected so status indicators can populate", () => {
+  it("requests non-thinking display configuration when connected", () => {
     renderPanel();
 
     expect(mockSendRaw).toHaveBeenCalledWith("s1", JSON.stringify({ type: "get_settings" }));
   });
 
-  it("hides the thinking-level indicator until settings are known", () => {
+  it("hides the thinking-level indicator until runtime state is known", () => {
     renderPanel();
 
     expect(screen.queryByText(/^Think:/)).toBeNull();
@@ -1243,27 +1239,62 @@ describe("PiHarnessPanel — status bar", () => {
     expect(screen.queryByText(/^Elapsed /)).toBeNull();
   });
 
-  it("shows the current thinking level when settings are known", () => {
-    renderPanel();
-
-    act(() => {
-      setSettingsDataFromMock({ thinkingLevel: "medium" });
-    });
-
-    expect(screen.getByRole("button", { name: "Think: medium" })).toBeDefined();
+  it("preserves runtime thinking across divergent global configuration replies", () => {
+    renderPanel({ currentThinkingLevel: "off" });
+    act(() => setSettingsDataFromMock({ thinkingLevel: "high" }));
+    expect(screen.getByRole("button", { name: "Think: off" })).toBeDefined();
+    expect(screen.queryByText("Think: high")).toBeNull();
   });
 
-  it("opens existing Pi settings from the thinking-level indicator", () => {
-    renderPanel();
-    act(() => {
-      setSettingsDataFromMock({ thinkingLevel: "high" });
-    });
+  it("opens the dedicated supported picker and sends only a live thinking command", async () => {
+    renderPanel({ currentThinkingLevel: "high", currentModel: "p/model" });
     mockSendRaw.mockClear();
-
     fireEvent.click(screen.getByRole("button", { name: "Think: high" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("select-picker-Session thinking level")).toBeDefined(),
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "off" })).toBeDefined());
+    fireEvent.click(screen.getByRole("button", { name: "off" }));
+    expect(mockSendRaw).toHaveBeenCalledWith(
+      "s1",
+      JSON.stringify({ type: "set_thinking_level", level: "off" }),
+    );
+    expect(mockSendRaw).not.toHaveBeenCalledWith("s1", JSON.stringify({ type: "get_settings" }));
+    expect(screen.getByRole("button", { name: "Think: high" })).toBeDefined(); // confirmation owns the new indicator
+  });
 
-    expect(mockSendRaw).toHaveBeenCalledWith("s1", JSON.stringify({ type: "get_settings" }));
-    expect(screen.getByTestId("settings-modal")).toBeDefined();
+  it("rejects delayed capabilities after model changes and never revives A→B→A intent", async () => {
+    const { piRpcGetAvailableThinkingLevels } = await import("../services/piRpc");
+    let resolve!: (value: { levels: string[] }) => void;
+    vi.mocked(piRpcGetAvailableThinkingLevels).mockImplementationOnce(
+      () =>
+        new Promise((yes) => {
+          resolve = yes;
+        }),
+    );
+    const { store } = renderPanel({ currentThinkingLevel: "high", currentModel: "p/A" });
+    fireEvent.click(screen.getByRole("button", { name: "Think: high" }));
+    act(() =>
+      store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "s1", currentModel: "p/B" })),
+    );
+    act(() =>
+      store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "s1", currentModel: "p/A" })),
+    );
+    await act(async () => resolve({ levels: ["max"] }));
+    expect(store.getState().piRpc.sessions.s1.thinkingCapabilities?.status).not.toBe("ready");
+    expect(screen.queryByTestId("select-picker-Session thinking level")).toBeNull();
+    expect(
+      mockSendRaw.mock.calls.some(([, json]) => String(json).includes("set_thinking_level")),
+    ).toBe(false);
+  });
+
+  it("routes /settings to the single App Settings Pi subsection without RPC", () => {
+    const { store } = renderPanel();
+    mockSendRaw.mockClear();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "/settings" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(store.getState().uiPrefs.appSettingsSection).toBe("pi");
+    expect(mockSendRaw).not.toHaveBeenCalled();
   });
 
   it("renders the input textarea", () => {

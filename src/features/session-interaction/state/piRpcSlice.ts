@@ -6,6 +6,11 @@ import {
   sessionRestorationCompleted as completeSessionRestoration,
 } from "./piSessionInitialization";
 import { receiveResponseMeasurement, endResponseMeasurement } from "./piResponseMeasurementState";
+import {
+  requestThinkingCapabilities,
+  receiveThinkingCapabilities,
+  thinkingCapabilitiesFailed,
+} from "./piThinkingCapabilitiesState";
 import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
 import type { PiSessionStatusSnapshot } from "../../../shared/piSessionStatus";
@@ -27,6 +32,7 @@ import type { PiRpcHydratableActivityEntry, PiRpcActivityEntry } from "../../../
 export type { PiRpcHydratableActivityEntry, PiRpcActivityEntry } from "../../../shared/piActivity";
 
 interface PiThinkingCapabilitiesState {
+  requestId?: number;
   model: string | null;
   levels: string[];
   status: "loading" | "ready" | "unavailable";
@@ -852,54 +858,9 @@ export const piRpcSlice = createSlice({
       entry.hydrateError = error;
     },
 
-    thinkingCapabilitiesRequested(
-      state,
-      action: PayloadAction<{ sessionId: string; model: string | null }>,
-    ) {
-      const { sessionId: sid, model } = action.payload;
-      if (!state.sessions[sid]) return;
-      state.sessions[sid].thinkingCapabilities = {
-        model,
-        levels: [],
-        status: "loading",
-        warning: null,
-        fetchedAt: null,
-      };
-    },
-
-    thinkingCapabilitiesReceived(
-      state,
-      action: PayloadAction<{ sessionId: string; model: string | null; levels: string[] }>,
-    ) {
-      const { sessionId: sid, model, levels } = action.payload;
-      const session = state.sessions[sid];
-      if (!session) return;
-      if (model !== null && (session.currentModel ?? null) !== model) return;
-      session.thinkingCapabilities = {
-        model: model ?? session.currentModel ?? null,
-        levels,
-        status: "ready",
-        warning: null,
-        fetchedAt: Date.now(),
-      };
-    },
-
-    thinkingCapabilitiesUnavailable(
-      state,
-      action: PayloadAction<{ sessionId: string; model: string | null; warning: string }>,
-    ) {
-      const { sessionId: sid, model, warning } = action.payload;
-      const session = state.sessions[sid];
-      if (!session) return;
-      if (model !== null && (session.currentModel ?? null) !== model) return;
-      session.thinkingCapabilities = {
-        model: model ?? session.currentModel ?? null,
-        levels: [],
-        status: "unavailable",
-        warning,
-        fetchedAt: Date.now(),
-      };
-    },
+    thinkingCapabilitiesRequested: requestThinkingCapabilities,
+    thinkingCapabilitiesReceived: receiveThinkingCapabilities,
+    thinkingCapabilitiesUnavailable: thinkingCapabilitiesFailed,
 
     clearActivity(state, action: PayloadAction<string>) {
       const sid = action.payload;
