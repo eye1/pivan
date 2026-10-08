@@ -269,6 +269,149 @@ describe("production tool event → shared rendering → editor command", () => 
       expect(screen.getByRole("button", { name: '"$PIVAN_TASK_SCRATCH/input.log"' })).toBeTruthy();
     },
   );
+  it.each([
+    ["Session", "origin-only"],
+    ["Debug", "origin-only"],
+    ["Session", "final"],
+    ["Debug", "final"],
+  ] as const)(
+    "%s resolves every repeated scratch occurrence from %s facts without cross-call contamination",
+    async (surface, delivery) => {
+      const result = store(),
+        events = router(result);
+      const command =
+        'cd "$PIVAN_SOURCE_WORKTREE" && npx prettier file.ts > "${PIVAN_TASK_SCRATCH}/format.log" 2>&1\n' +
+        'cd "$PIVAN_SOURCE_WORKTREE" && npx eslint file.ts > "$PIVAN_TASK_SCRATCH/lint.log"; printf \'exit=%s\\n\' "$?"; tail "${PIVAN_TASK_SCRATCH}/lint.log"';
+      const second =
+        'python3 captures.py > "$PIVAN_TASK_SCRATCH/captures.log"; result=$?; printf \'exit=%s\\n\' "$result"; tail "$PIVAN_TASK_SCRATCH/captures.log"';
+      const firstOrigin = {
+        ...origin,
+        values: { ...origin.values, PIVAN_SOURCE_WORKTREE: "/worktrees/one" },
+      };
+      const secondOrigin = {
+        ...origin,
+        toolCallId: "call-b",
+        values: { PIVAN_TASK_SCRATCH: "/ws/tmp/E0005/T1267" },
+      };
+      const view = () => {
+        const log = result.getState().piRpc.sessions.rpc.activityLog;
+        return surface === "Session" ? (
+          <ActivityFeed activityLog={log} isRunning />
+        ) : (
+          <>
+            {log.map((entry, i) => (
+              <ActivityEntry key={i} entry={entry} isStreaming={false} />
+            ))}
+          </>
+        );
+      };
+      for (const [id, input] of [
+        ["call", command],
+        ["call-b", second],
+      ])
+        events.handleToolUse({ sessionId: "rpc", id, name: "bash", input: { command: input } });
+      const { container, rerender } = renderWithProviders(view(), { store: result });
+      expect(container.querySelectorAll(".tool-log-unresolved")).toHaveLength(5);
+      events.handleToolOutputUpdate({
+        sessionId: "rpc",
+        toolUseId: "call-b",
+        partialResult: {
+          content: [],
+          details: { pivanOrigin: firstOrigin, pivanOriginOnly: true },
+        },
+      });
+      rerender(view());
+      expect(container.querySelectorAll(".tool-log-link")).toHaveLength(0);
+      for (const [id, callOrigin] of [
+        ["call", firstOrigin],
+        ["call-b", secondOrigin],
+      ] as const) {
+        if (delivery === "origin-only")
+          events.handleToolOutputUpdate({
+            sessionId: "rpc",
+            toolUseId: id,
+            partialResult: {
+              content: [],
+              details: { pivanOrigin: callOrigin, pivanOriginOnly: true },
+            },
+          });
+        else
+          events.handleToolResult({
+            sessionId: "rpc",
+            toolUseId: id,
+            content: "finished",
+            isError: false,
+            origin: callOrigin,
+          });
+      }
+      rerender(view());
+      // Session deliberately detaches older completed tool bodies until opened.
+      for (const details of container.querySelectorAll<HTMLDetailsElement>(
+        "details.pi-tool-entry",
+      )) {
+        if (!details.open) fireEvent.click(details.querySelector("summary")!);
+      }
+      expect(
+        [...container.querySelectorAll(".pi-bash-command")].map((node) => node.textContent),
+      ).toEqual([`$ ${command}`, `$ ${second}`]);
+      const links = [...container.querySelectorAll<HTMLButtonElement>(".tool-log-link")];
+      const paths = [
+        "/ws/tmp/E0005/T1185/format.log",
+        "/ws/tmp/E0005/T1185/lint.log",
+        "/ws/tmp/E0005/T1185/lint.log",
+        "/ws/tmp/E0005/T1267/captures.log",
+        "/ws/tmp/E0005/T1267/captures.log",
+      ];
+      expect(links.map((link) => link.title)).toEqual(paths.map((path) => `Open file: ${path}`));
+      expect(invoke.mock.calls.filter(([name]) => name !== "pi_rpc_send_raw")).toEqual([]);
+      invoke.mockImplementation(async (name: string, args: { request?: { path: string } }) =>
+        name === "read_log_tail" ? snapshot("exact call content", args.request!.path) : undefined,
+      );
+      for (const [i, link] of links.entries()) {
+        fireEvent.click(link);
+        await act(flush);
+        expect(selectActiveTab(result.getState())).toMatchObject({
+          kind: "log-preview",
+          path: paths[i],
+          isReadOnly: true,
+          autoRefresh: false,
+        });
+      }
+      expect(result.getState().tabs.order).toHaveLength(3);
+      expect(
+        invoke.mock.calls
+          .filter(([name]) => name === "read_log_tail")
+          .map(([, args]) => args.request.path),
+      ).toEqual([...new Set(paths)]);
+      const use = result
+        .getState()
+        .piRpc.sessions.rpc.activityLog.find(
+          (entry) => entry.type === "tool-use" && entry.id === "call",
+        )!;
+      if (use.type !== "tool-use") throw new Error("Expected originating tool use");
+      rerender(<ActivityEntry entry={use} isStreaming={false} />);
+      expect(container.querySelectorAll(".tool-log-link")).toHaveLength(3);
+      const compact = trimAndCompactActivity([
+        use,
+        ...Array.from(
+          { length: 201 },
+          (_, ts): PiRpcActivityEntry => ({ type: "text", delta: "later", ts }),
+        ),
+      ])[0];
+      if (compact.type !== "compact") throw new Error("Expected compaction");
+      rerender(<ActivityEntry entry={{ ...compact, hydratedEntry: use }} isStreaming={false} />);
+      expect(container.querySelectorAll(".tool-log-link")).toHaveLength(3);
+      act(() => {
+        result.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/other" })));
+      });
+      const reads = invoke.mock.calls.length;
+      for (const link of container.querySelectorAll<HTMLButtonElement>(".tool-log-link")) {
+        expect(link).toBeDisabled();
+        fireEvent.click(link);
+      }
+      expect(invoke.mock.calls).toHaveLength(reads);
+    },
+  );
   it.each(["Session", "Debug"] as const)(
     "%s keeps rejected references plain with no preview or native read",
     async (surface) => {
