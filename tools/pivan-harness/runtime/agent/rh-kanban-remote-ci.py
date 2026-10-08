@@ -13,6 +13,7 @@ import hashlib
 import fcntl
 from functools import wraps
 from contextlib import contextmanager, nullcontext
+from datetime import datetime
 import importlib.util
 import json
 import os
@@ -960,8 +961,21 @@ def observation_from_run(request: dict[str, Any], run: dict[str, Any], checks: l
     }
 
 
-def history_from_observation(request: dict[str, Any], observation: dict[str, Any]) -> dict[str, Any]:
+def history_from_observation(request: dict[str, Any], observation: dict[str, Any], *, run: dict[str, Any] | None = None) -> dict[str, Any]:
+    coverage = None
+    created = first_nonempty((run or {}).get("createdAt"), (run or {}).get("created_at"))
+    if created and run_id(run) == observation.get("runId"):
+        try:
+            dated = datetime.fromisoformat(created.replace("Z", "+00:00"))
+            if dated.tzinfo is not None:
+                # Existing schema-v1 witness preserves original check scope after
+                # retirement. Observation time is never provider creation order.
+                coverage = {"version": 1, "requiredSha": request["requiredSha"],
+                            "requiredChecks": list(request.get("requiredChecks") or []), "createdAt": created}
+        except ValueError:
+            pass  # Missing/malformed provider age remains unproven legacy history.
     return {
+        **({"coverage": coverage} if coverage is not None else {}),
         **({"mergeDelegation": copy.deepcopy(request["mergeDelegation"])} if request.get("mergeDelegation") else {}),
         **({"mergeError": observation["error"]} if is_delegated_request(request) and observation.get("error") else {}),
         "runId": observation["runId"],
@@ -1309,8 +1323,8 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
         if not covered:
             coverage_errors.append(reason)
             continue
-        entries = [history_from_observation(request, observation_from_run(request, failed, jobs)) for failed, jobs in failed_runs]
-        entries.append(history_from_observation(request, observation_from_run(request, success, checks)))
+        entries = [history_from_observation(request, observation_from_run(request, failed, jobs), run=failed) for failed, jobs in failed_runs]
+        entries.append(history_from_observation(request, observation_from_run(request, success, checks), run=success))
         return "success-cleared", None, entries if len(entries) > 1 else entries[0]
     if request.get("state") == "failed" and (
         str(previous.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS
@@ -1326,7 +1340,7 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
         if checks_unavailable or (failed_runs and not all(pending_replaces_cancelled(request, failed, pending, checks, jobs) for failed, jobs in failed_runs)):
             continue
         pending_observation = observation_from_run(request, pending, checks)
-        superseded_history = [history_from_observation(request, observation_from_run(request, failed, jobs)) for failed, jobs in failed_runs]
+        superseded_history = [history_from_observation(request, observation_from_run(request, failed, jobs), run=failed) for failed, jobs in failed_runs]
         break
     if failed_runs and pending_observation is None:
         failed, checks = failed_runs[0]

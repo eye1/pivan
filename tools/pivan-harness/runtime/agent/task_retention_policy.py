@@ -83,8 +83,14 @@ def plan_worktree(terminal, created_at, previous, now, ci_satisfied):
     if previous is not None:
         epoch = instant(previous["clockAt"])
         first, last = instant(previous["firstObservedAt"]), instant(previous["lastObservedAt"])
-        if last < first or epoch > first or max(epoch, first, last) > now:
-            raise ValueError("physical worktree clock rollback or corrupt observation")
+        if last < first or epoch > first:
+            raise ValueError("corrupt physical worktree observation")
+        if max(epoch, first, last) > now:
+            if terminal and ci_satisfied:
+                # CI-qualified disposal has no age requirement. Preserve the
+                # original clock unchanged; rollback cannot advance fallback.
+                return {"state": "eligible", "reason": "ci-satisfied", "eligibleAt": iso(epoch + RETENTION)}, previous
+            raise ValueError("physical worktree clock rollback")
         if previous["clockSource"] == "first-observed grace" and epoch != first:
             raise ValueError("physical worktree grace predates observation")
         if previous["clockSource"] not in ("physical creation", "first-observed grace"):

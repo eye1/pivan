@@ -100,6 +100,26 @@ def test_retained_ci_reuses_inherited_and_successful_supersession_proofs(resourc
     assert not remote.worktree_ci_satisfied(task / "kanban.json", metadata, resource, request["requiredSha"])
 
 
+def test_retired_subset_contract_uses_existing_provider_coverage_witness(resources):
+    root, task, scratch, _, path, metadata = resources
+    request = positive_ci(task, path, metadata)
+    request["requiredChecks"] = ["Build"]
+    request["requestId"] = remote.deterministic_request_id(request)
+    observation = {key: metadata["remoteCi"]["runHistory"][0][key] for key in
+                   ("runId", "runUrl", "branch", "headSha", "status", "conclusion", "observedAt", "checks")}
+    observation["checks"] = observation["checks"] + [{**observation["checks"][0], "name": "Extra provider job"}]
+    run = {"databaseId": 1, "createdAt": "2026-09-20T12:00:00Z"}
+    entry = remote.history_from_observation(request, observation, run=run)
+    assert entry["coverage"]["createdAt"] == run["createdAt"]
+    assert entry["coverage"]["requiredChecks"] == ["Build"]
+    assert entry["checks"] == observation["checks"]
+    assert "coverage" not in remote.history_from_observation(request, observation, run={"databaseId": 2, "createdAt": run["createdAt"]})
+    metadata["remoteCi"]["runHistory"] = [entry]
+    resource = worktrees.associated(root, task, metadata, scratch)[0]
+    assert remote.worktree_ci_satisfied(task / "kanban.json", metadata, resource, request["requiredSha"])
+    remote.load_validator().validate(metadata, profile="active")
+
+
 def test_created_receipt_is_not_reset_on_reuse(resources):
     root, task, _, _, path, _ = resources
     before = ownership.owner(path)
