@@ -19,6 +19,8 @@ export interface PiSessionOverridesFieldsetHandle {
 }
 
 const DEFAULT_CHOICE = "";
+// UI preferences only. Launch must verify these against the active model.
+const UNVERIFIED_THINKING_PREFERENCES = ["off", "minimal", "low", "medium", "high", "xhigh"];
 
 /**
  * Compact, shared fieldset for optional per-session Pi model + thinking-level
@@ -52,7 +54,6 @@ export const PiSessionOverridesFieldset = forwardRef<
   const [models, setModels] = useState<AvailableModel[]>([]);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [thinkingPickerOpen, setThinkingPickerOpen] = useState(false);
-  const [thinkingLevels, setThinkingLevels] = useState<readonly string[]>([]);
   const [loadingChoices, setLoadingChoices] = useState(true);
   const [choiceWarning, setChoiceWarning] = useState<string | null>(null);
 
@@ -89,8 +90,6 @@ export const PiSessionOverridesFieldset = forwardRef<
         );
       }
 
-      setThinkingLevels([]);
-
       setChoiceWarning(warnings.length > 0 ? warnings.join(" ") : null);
       setLoadingChoices(false);
     }
@@ -113,12 +112,11 @@ export const PiSessionOverridesFieldset = forwardRef<
     [selectedModel],
   );
 
-  useEffect(() => {
-    setThinkingLevels(thinkingPreview.exact ? thinkingPreview.levels : []);
-    if (thinkingChoice && !thinkingPreview.levels.includes(thinkingChoice)) {
-      setThinkingChoice(DEFAULT_CHOICE);
-    }
-  }, [thinkingChoice, thinkingPreview]);
+  const thinkingLevels = selectedModel
+    ? thinkingPreview.exact
+      ? thinkingPreview.levels
+      : UNVERIFIED_THINKING_PREFERENCES
+    : [];
 
   useImperativeHandle(
     ref,
@@ -161,7 +159,10 @@ export const PiSessionOverridesFieldset = forwardRef<
             <button
               type="button"
               className="secondary-button compact-button"
-              onClick={() => setModelChoice(DEFAULT_CHOICE)}
+              onClick={() => {
+                setModelChoice(DEFAULT_CHOICE);
+                setThinkingChoice(DEFAULT_CHOICE);
+              }}
               disabled={disabled}
             >
               Clear
@@ -186,6 +187,7 @@ export const PiSessionOverridesFieldset = forwardRef<
             aria-describedby={thinkingHelpId}
           >
             {thinkingChoice || "Use Pi default/configured thinking"}
+            {selectedModel && !thinkingPreview.exact ? " (unverified until launch)" : ""}
           </button>
           {thinkingChoice ? (
             <button
@@ -199,11 +201,11 @@ export const PiSessionOverridesFieldset = forwardRef<
           ) : null}
         </span>
         <small id={thinkingHelpId}>
-          {thinkingLevels.length > 0
-            ? "Applied only to this session after the selected model is active and verified."
-            : selectedModel
-              ? (thinkingPreview.reason ?? "Thinking levels will be verified after session start.")
-              : "Choose a model override first, or leave thinking unset for Pi/App Settings default."}
+          {selectedModel
+            ? thinkingPreview.exact
+              ? "Model-specific choices. Applied only to this session after the active model is verified; leave unset for Pi/App Settings default."
+              : "Unverified preferences: exact capabilities are unavailable. Checked after session start; unsupported choices use Pi default. Leave unset for Pi/App Settings default."
+            : "Choose a model override first, or leave thinking unset for Pi/App Settings default."}
         </small>
       </div>
       <p className="kanban-start-override-note" role="status">
