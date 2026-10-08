@@ -84,7 +84,13 @@ elif args[:1] == ['api'] and '/git/trees/' in args[1]:
     print(json.dumps(json.loads(pathlib.Path('trees.json').read_text())[revision]))
 elif args[:2] == ['pr', 'view']:
     if pathlib.Path('prs.json').exists():
-        print(json.dumps(json.loads(pathlib.Path('prs.json').read_text())[args[2]]))
+        catalog = json.loads(pathlib.Path('prs.json').read_text())
+        entries = list(catalog.values()) if isinstance(catalog, dict) else catalog
+        matches = [item for item in entries if isinstance(item, dict) and str(item.get('number')) == args[2]] if isinstance(entries, list) else []
+        if len(matches) != 1 or (isinstance(catalog, dict) and catalog.get(args[2]) != matches[0]):
+            print('Fixture PR lookup refused: expected exactly one matching PR', file=sys.stderr)
+            sys.exit(2)
+        print(json.dumps(matches[0]))
     else:
         print(pathlib.Path('pr.json').read_text())
 elif args[:1] == ['api'] and '/compare/' in args[1]:
