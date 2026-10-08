@@ -28,7 +28,24 @@ Subscription readiness follows response-listener registration, before other list
 and initial refresh. Text/thinking and cumulative tool arguments retain frame batching
 (with a 16ms fallback); boundary events flush accepted streams first. Agent-end remains
 nonterminal. Done/idle settlement stays deduplicated; quiet reconciliation retains its
-20-second silence threshold and 15-second check interval. Receipt checks retain one
+20-second silence threshold and 15-second check interval. Each quiet `get_state`
+probe uses an opaque request ID and a 15-second response deadline. Send rejection,
+failed/invalid reply or deadline expiry releases the attempt; retries are spaced
+at least 15 seconds apart. Three uncertain attempts produce one visible session
+diagnostic (Stop/Escape, then a new message) and become dormant until real activity
+or a new run. A successful complete active snapshot re-arms quiet checks without
+settling. Ordinary metadata/status refreshes and response measurements do not
+reset quiet time or acquire settlement authority. Routine checking notices remain
+filtered from the Session feed.
+
+Only a matching successful unexpired snapshot with explicit boolean
+`isStreaming: false`, boolean `isCompacting: false`, and nonnegative integer
+`pendingMessageCount: 0` can reconcile through normal done routing. New activity
+invalidates outstanding correlation even at the same clock timestamp. Outstanding
+questions, executing tools and local compaction exclude settlement; tool results
+alone are nonterminal. Terminal events and disposal clear probe timers and safety
+state; late replies/send failures never affect newer work. There is no automatic
+abort, reconnect, prompt replay or model request. Receipt checks retain one
 request in flight, one-second cadence and the 30-failure stop. Git flush retry stays
 150ms. No RPC names, transport shapes, error wording, persistence or navigation change.
 
