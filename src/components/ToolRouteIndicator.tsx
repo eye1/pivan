@@ -1,24 +1,14 @@
-import React from "react";
 import { AiTraceControl } from "./AiTraceControl";
-import { pendingToolElapsedSeconds } from "../shared/pendingToolElapsed";
-
-export type ToolRouteStatus = "streaming" | "running" | "done" | "error" | "stale";
-
-const STALE_TOOL_ROUTE_THRESHOLD_SECONDS = 60;
+export type ToolRouteStatus = "streaming" | "running" | "done" | "error";
 
 export interface ToolRouteIndicatorModel {
   status: ToolRouteStatus;
   label: string;
   title: string;
   className: string;
-  elapsedSeconds?: number;
 }
 
-function buildToolRouteIndicatorModel(
-  status: ToolRouteStatus,
-  elapsedSeconds?: number,
-): ToolRouteIndicatorModel {
-  const elapsedSuffix = typeof elapsedSeconds === "number" ? ` · ${elapsedSeconds}s elapsed` : "";
+function buildToolRouteIndicatorModel(status: ToolRouteStatus): ToolRouteIndicatorModel {
   switch (status) {
     case "streaming":
       return {
@@ -31,9 +21,8 @@ function buildToolRouteIndicatorModel(
       return {
         status,
         label: "Tool route: executing",
-        title: `Tool route is executing and awaiting its terminal result${elapsedSuffix}.`,
+        title: "Tool route is executing and awaiting its terminal result.",
         className: "pi-tool-route-indicator pi-tool-route-running",
-        elapsedSeconds,
       };
     case "done":
       return {
@@ -49,43 +38,17 @@ function buildToolRouteIndicatorModel(
         title: "Tool route completed with an error result.",
         className: "pi-tool-route-indicator pi-tool-route-error",
       };
-    case "stale":
-      return {
-        status,
-        label: "Tool route: missing terminal result",
-        title: `Tool route is still pending beyond ${STALE_TOOL_ROUTE_THRESHOLD_SECONDS}s; terminal result may be missing${elapsedSuffix}.`,
-        className: "pi-tool-route-indicator pi-tool-route-stale",
-        elapsedSeconds,
-      };
   }
 }
 
 export function ToolRouteIndicator({
   status,
-  startedAt,
   onInspect,
 }: {
   status: ToolRouteStatus;
-  startedAt?: number;
   onInspect?: () => void;
 }) {
-  const shouldTrackElapsed = status === "running" && typeof startedAt === "number";
-  const [now, setNow] = React.useState(() => Date.now());
-
-  React.useEffect(() => {
-    if (!shouldTrackElapsed) return;
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(tick);
-  }, [shouldTrackElapsed, startedAt]);
-
-  const elapsedSeconds = shouldTrackElapsed ? pendingToolElapsedSeconds(startedAt, now) : undefined;
-  const derivedStatus =
-    status === "running" &&
-    typeof elapsedSeconds === "number" &&
-    elapsedSeconds >= STALE_TOOL_ROUTE_THRESHOLD_SECONDS
-      ? "stale"
-      : status;
-  const model = buildToolRouteIndicatorModel(derivedStatus, elapsedSeconds);
+  const model = buildToolRouteIndicatorModel(status);
 
   const content = (
     <>

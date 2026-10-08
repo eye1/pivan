@@ -1,6 +1,13 @@
 import type { PiRpcDiffPayload } from "../types/piRpcDiff";
 import type { ToolLogOrigin } from "./toolLogOrigin";
 
+/** Live-only frontend receipt of confirmed execution, never reconstructed from transcript timing. */
+export interface PiToolExecution {
+  toolId: string;
+  name: string;
+  startedAt: number;
+}
+
 export interface ReadResultSizeMetadata {
   lines: number;
   chars: number;

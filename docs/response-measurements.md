@@ -1,7 +1,8 @@
 # Shared response delivery indicators (T1203)
 
 Both Session's CLI status bar and Cockpit Indicators (formerly General) render
-`SessionIndicatorSet`. The `general` tab identity and wrapper names are unchanged.
+`ResponseMeasurementIndicators` beside the left status label; `SessionIndicatorSet`
+retains the separate right-hand metrics. The `general` tab identity and wrapper names are unchanged.
 The wrappers forward `selectPiResponseMeasurementForSession` by RPC session ID;
 Cockpit never ingests or owns measurements. Existing model/settings interactions,
 context/turns/cost and session Elapsed remain separate.
@@ -60,6 +61,25 @@ The shared indicator child owns only a 250ms presentation clock. Intersection an
 page visibility stop it for hidden docks/windows; clocks never dispatch provider
 facts. Both status regions wrap; labels retain units/approximation and tooltips
 explain bases. There are no per-tick live-region announcements.
+
+## Live tool execution timer (T1268)
+
+Both left-hand status regions also show one `Executing Ns` timer, even when model
+measurement facts are absent. Session Redux retains the first frontend receipt of
+confirmed `tool_execution_start` per tool ID independently of transcript timestamps.
+The selector chooses the earliest still-executing receipt (tool-ID order breaks ties).
+Argument preparation and output-only receipts never start a clock; output and
+duplicate starts never reset one. Success/error results remove the exact tool,
+switching to the next oldest or hiding the timer when none remain. Completed IDs
+reject late starts within the run. Terminal/reconnect/session-identity changes
+clear live facts; history, clear and retention do not reconstruct execution timing.
+
+The shared visibility-aware presentation clock never dispatches or changes liveness.
+Elapsed seconds are nonnegative frontend-observed wall time, not CPU/provider compute,
+whole-turn elapsed or detailed historical tool duration. Tooltips identify the chosen
+tool and this basis. Feed tool rows have no live timers and no time-based STALE state;
+actual running/streaming/result/error routes and AI Trace inspection remain intact.
+Existing model-rate formulas and completed timing statistics are unchanged.
 
 ## Numbers-only session statistics (T1223)
 

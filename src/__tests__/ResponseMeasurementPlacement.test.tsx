@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { PiHarnessStatusBar } from "../features/session-interaction/ui/PiHarnessStatusBar";
 import { CockpitGeneralSessionStatusRow } from "../features/cockpit/ui/CockpitGeneralSessionStatusRow";
+import type { PiToolExecution } from "../shared/piActivity";
 import type { PiResponseObservation } from "../shared/piResponseMeasurement";
 import { measurementFixture } from "./factories/piResponseMeasurement";
 
@@ -14,7 +15,11 @@ const metrics = {
 };
 const elapsed = { label: "5s", ms: 5000 };
 
-function surface(kind: "Session" | "Indicators", measurement?: PiResponseObservation | null) {
+function surface(
+  kind: "Session" | "Indicators",
+  measurement?: PiResponseObservation | null,
+  execution?: PiToolExecution | null,
+) {
   return kind === "Session" ? (
     <PiHarnessStatusBar
       {...metrics}
@@ -23,6 +28,7 @@ function surface(kind: "Session" | "Indicators", measurement?: PiResponseObserva
       compactionLabel={null}
       elapsed={elapsed}
       measurement={measurement}
+      execution={execution}
       onOpenModelPicker={vi.fn()}
       onOpenSettings={vi.fn()}
     />
@@ -31,11 +37,38 @@ function surface(kind: "Session" | "Indicators", measurement?: PiResponseObserva
       snapshot={{ ...metrics, status: "running" }}
       elapsed={elapsed}
       measurement={measurement}
+      execution={execution}
     />
   );
 }
 
 describe.each(["Session", "Indicators"] as const)("%s measurement placement", (kind) => {
+  it("shows one execution timer beside left signals without measurements, switches and hides without altering right metrics", () => {
+    const { container, rerender } = render(
+      surface(kind, null, { toolId: "old", name: "bash", startedAt: Date.now() - 627_000 }),
+    );
+    const timer = screen.getByText("Executing 627s");
+    const primary = container.querySelector(
+      kind === "Session" ? ".pi-status-primary" : ".cockpit-general-session-status-primary",
+    )!;
+    const right = primary.nextElementSibling!;
+    const originalRight = right.innerHTML;
+    expect(primary.contains(timer)).toBe(true);
+    expect(right.contains(timer)).toBe(false);
+    rerender(
+      surface(
+        kind,
+        { measurement: measurementFixture({ phase: "tools" }), receivedAt: Date.now() },
+        { toolId: "new", name: "read", startedAt: Date.now() - 3000 },
+      ),
+    );
+    expect(screen.getAllByText(/Executing/)).toHaveLength(1);
+    expect(screen.getByText("Executing 3s")).toBeTruthy();
+    expect(primary.textContent).toContain("Tools running");
+    rerender(surface(kind, null, null));
+    expect(screen.queryByText(/Executing/)).toBeNull();
+    expect(right.innerHTML).toBe(originalRight);
+  });
   it("keeps exactly one complete measurement group after status, outside unchanged right metrics through transitions", () => {
     const { container, rerender } = render(surface(kind));
     expect(screen.queryByLabelText("Response delivery measurements")).toBeNull();
