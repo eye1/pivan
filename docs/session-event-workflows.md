@@ -49,6 +49,13 @@ abort, reconnect, prompt replay or model request. Receipt checks retain one
 request in flight, one-second cadence and the 30-failure stop. Git flush retry stays
 150ms. No RPC names, transport shapes, error wording, persistence or navigation change.
 
+The shared transport releases session handlers and its failed setup promise when a
+native listener registration rejects, preserving the original error. A later explicit
+subscription can attempt fresh setup; there is no automatic retry loop or uncertain
+native unlisten. An old SDK-held callback cannot publish through abandoned handlers.
+This removes a conditional JavaScript retention root, not proof of a production leak
+or complete SDK/native cleanup after failed registration.
+
 Disposal flushes already accepted streams before closing the lifetime, clears timers
 and listeners, and releases late registrations without publishing. The operator-approved
 stale-completion correction rejects late start-Git-sync success/failure rather than
