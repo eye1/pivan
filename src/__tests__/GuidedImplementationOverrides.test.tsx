@@ -132,7 +132,15 @@ describe("guided implementation selections", () => {
       group("Implementation autostart overrides").getByRole("button", {
         name: "Choose thinking override",
       }),
-    ).toBeDisabled();
+    ).toBeEnabled();
+    expect(
+      group("Implementation autostart overrides").getByRole("button", {
+        name: "Choose thinking override",
+      }),
+    ).toHaveTextContent("Use Pi default");
+    expect(
+      group("Implementation autostart overrides").getByText(/Unverified preferences/),
+    ).toBeVisible();
     expect(
       group("Planning session overrides").getByRole("button", { name: "Choose thinking override" }),
     ).toHaveTextContent("low");
@@ -146,6 +154,31 @@ describe("guided implementation selections", () => {
     fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
     await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
     expect(onStart.mock.calls[0][0].implementationOverrides).toBeUndefined();
+  });
+  it("submits an unverified implementation preference independently of exact planning choices", async () => {
+    const { onStart, rerender, dialog, store } = setup();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Autostart implementation" }));
+    await chooseModel("Planning session overrides", "planner");
+    chooseThinking("Planning session overrides", "low");
+    await chooseModel("Implementation autostart overrides", "unknown");
+    chooseThinking("Implementation autostart overrides", "high");
+    rerender(dialog());
+    await act(async () => {});
+    expect(
+      group("Implementation autostart overrides").getByRole("button", {
+        name: "Choose thinking override",
+      }),
+    ).toHaveTextContent("high");
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+    await waitFor(() => expect(onStart).toHaveBeenCalledOnce());
+    expect(onStart.mock.calls[0][0]).toMatchObject({
+      overrides: { model: { provider: "fixture", id: "planner" }, thinkingLevel: "low" },
+      implementationOverrides: {
+        model: { provider: "fixture", id: "unknown" },
+        thinkingLevel: "high",
+      },
+    });
+    expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBeNull();
   });
   it.each(["loading", "failed"])(
     "permits default-only planning with %s model discovery",

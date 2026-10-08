@@ -68,6 +68,15 @@ the existing autostart Boolean is remembered. Opt-out omits implementation choic
 Failed model discovery/configuration does not block default-only planning; existing
 warnings and fallback remain authoritative.
 
+The shared pre-launch fieldset prefers exact per-model thinking lists (including
+additive values), or `off` only for explicitly non-reasoning models. Selected models
+without exact metadata offer the standard `off`, `minimal`, `low`, `medium`, `high`,
+`xhigh` **unverified preferences**, not capabilities. The choice stays local, resets
+on model switch/clear, and is submitted in the unchanged override shape. Ordinary,
+guided and Kanban launch still verify the active model before applying thinking;
+unsupported or unverifiable requests warn and use Pi default, never an unsupported
+command. No-model and unset choices retain App Settings/Pi default behavior.
+
 Ordinary preference values are render-captured. Guided defaults are sampled at their
 original await boundaries. Guided thinking warning labels use only explicit model
 overrides; ordinary labels may include the saved default. These differences are
