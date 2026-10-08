@@ -11,7 +11,12 @@
 - Provider DTOs remove unrelated authors/messages/step logs and private URLs. Run DTOs keep repo/workflow/event/attempt/revision/order identity. Commit DTOs keep SHA and parents. Complete trees retain **every non-tree path/type/blob identity**, including dependencies and shared inputs, plus the actual completeness flag; directory nodes ignored by the production proof are omitted. Job arrays retain database IDs, display names, status, conclusion and URL without coalescing duplicate placeholders.
 - Full bounded lists are retained, not reduced to only desired successes. Unsupported/unavailable responses remain refusals. Perturbation tests explicitly derive conservative variants from these actual DTOs.
 
-## Evidence-backed oracle
+## Original T1255 evidence-backed oracle
+
+This section records the original stricter T1255 disposition. T1265 explicitly
+supersedes its cancellation-as-failure rule: unchanged fixture bytes also contain
+the supported original/replacement applicability witnesses, so current replay
+settles T1239 as well. See [the current-cohort proof](current-ci-cohort.md).
 
 Baseline `087cc6c070542e5ad703b24ba928e6c637d0b975` left all five active (four failed, one unavailable). The baseline regressions failed before production edits.
 
@@ -23,4 +28,4 @@ Baseline `087cc6c070542e5ad703b24ba928e6c637d0b975` left all five active (four f
 | T1244 / PR467 | Older pre-merge success did not include the release merge                                                     | Retire with exact run37683107546 at `e1ef10ee7ddaced1f09a2287e659b79c045da3dd`: included release revision, newer than cancelled feature, actual required/observed child replacement. Ignore the earlier unrelated run37681798593.                                                                                                          |
 | T1245 / PR469 | Later aggregate success lacked actual Harness replacement                                                     | Retire with actual run37743976454 at `89297264736b836bf807153404817a5ed0cb31f0`: actual successful Harness job, original merge inclusion/order, unchanged successful omitted Rust inputs and two distinct skipped matrix slots with affirmative applicability. Earlier Node-only success is insufficient.                                  |
 
-Public CLI and native transport use this same oracle: active=1, failed=1, resolved=4; restart resolves zero additional requests and preserves settled bytes. Original adverse history and unrelated controls remain intact. This proves source behavior on disposable data, not installed adoption or live incident clearance.
+Original T1255 public/native replay used active=1, failed=1, resolved=4. Under T1265's explicitly authorized applicability semantics, current replay of these unchanged bytes is active=0, failed=0, resolved=5; restart resolves zero additional requests and preserves settled bytes. Original adverse history and unrelated controls remain intact. This proves source behavior on disposable data, not installed adoption or live incident clearance.

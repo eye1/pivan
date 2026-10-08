@@ -185,8 +185,9 @@ consumers or authorize live historical-task recovery.
 The Python observer owns a single effective per-check decision shared by base
 resolution, merged-feature attribution and retained remote-history consumption.
 Attributed task completion remains independent; terminal inspection does not certify
-CI coverage. A previously failed job requires an actual completed-success replacement,
-including jobs observed before required-check enumeration. Full provider job facts
+CI coverage. A previously failed/timed-out job requires an actual completed-success replacement,
+including jobs observed before required-check enumeration. Cancelled conditional jobs
+have the narrowly proved original/replacement applicability exception below. Full provider job facts
 remain raw: inherited coverage never adds fictional checks to the replacement run,
 and a skipped job remains skipped. Native/widget counts project only effective
 active obligations; they grant no lifecycle or worker authority.
@@ -275,16 +276,56 @@ and complete actual push-parent input trees prove applicability. Unknown/duplica
 slot topology, partial or skipped children, ambiguous inputs and failed-slot replacement
 without actual successful children refuse. Omitted previously successful children still
 need unchanged relevant inputs. Conditional Scaffold/Harness/fragments may also prove
-current main-push N/A; a previously failed/cancelled job still needs actual replacement.
+current main-push N/A; a previously failed job still needs actual replacement.
+Cancelled conditional obligations now use the original/replacement proof below.
 
 [Captured incident provenance and oracle](../tools/pivan-harness/tests/fixtures/remote-ci-incidents.md)
-records the five actual contracts, baseline refusals and source replay: four retire;
-T1239 remains active with missing actual Scaffold ownership replacement. The same
-public/native replay projects active=1, failed=1, resolved=4, retains raw histories and
-unrelated controls, and converges across restart/registration. No universal mocked
-inclusion/input success supplies the oracle. No all-five-clear or installed-runtime
-claim is made. Compatible release/install and any live observation remain separately
+records the five actual contracts, baseline refusals and original source replay:
+four retired; T1239 remained active under the then-stricter cancellation rule.
+That original replay projected active=1, failed=1, resolved=4 and retained raw
+histories/unrelated controls. T1265's explicitly authorized applicability rule below
+now settles that cancellation too using the unchanged provider bytes; current
+public/native replay projects active=0, failed=0, resolved=5 and converges across
+restart/registration. No universal mocked inclusion/input success supplies the
+oracle, and no installed-runtime claim is made. Compatible release/install and any live observation remain separately
 authorized; source delivery grants no worker, merge, lifecycle or deployment effect.
+
+## Current-cohort cancellation applicability (T1265)
+
+The existing effective-check owner distinguishes actual failed/timed-out jobs from
+cancelled conditional obligations. Actual failures still need actual successful
+replacement, including failures on included descendant feature revisions and jobs
+observed before sparse enrollment. No raw conclusion or job array is rewritten.
+
+A cancellation may be N/A only when both original and replacement applicability
+are positively proved. Exact push/repository/workflow/revision/branch/single-attempt
+identity and complete supported workflow/classifier trees bind the evidence. For
+feature runs, actual successful Classify plus the supported condition's actual
+skipped output proves branch-delta applicability; a guessed feature push parent
+or replacement-only skip cannot prove the original obligation. Original cancelled
+feature checks require a same-revision classified skip witness. Main retains
+complete push-parent input classification. Cancelled matrix slots still require
+actual complete successful child coverage; actual failures never borrow N/A.
+
+A cancellation before job creation is usable only with exact supported run identity
+and a complete provider jobs response proving zero jobs. Empty actual failures,
+missing/truncated inputs, unknown versions and ambiguous attempts remain refusals.
+Retained consumers share the original applicability witnesses; restart/equivalent
+registration preserve pinned-delivery chronology with exact provider creation-order
+proof rather than resurrecting an obligation from an independent later main failure.
+Raw adverse history and unrelated controls remain unchanged.
+
+[Current cohort provenance and per-request oracle](../tools/pivan-harness/tests/fixtures/current-ci-cohort.md)
+freezes exactly T1239's original feature request, both T1249 contracts and T1251's
+base request. Public/native/source-bound dev replay asserts each ID, target totals
+active=0/failed=0/resolved=4 and no-op restart/equivalent registration. The later
+T1239 intake enrollment is an unenrolled sentinel, not a fifth target or live-clearance
+claim. The older T1255 fixture bytes remain unchanged; its formerly retained T1239
+now also settles under this explicitly authorized applicability rule.
+
+Source delivery is not installed adoption. Compatible release/install and live
+verification remain separately authorized; no incident metadata edits, provider
+mutations, worker starts or lifecycle/merge authority follow from this proof.
 
 ## Explicit Remote CI Repair (T1250)
 
