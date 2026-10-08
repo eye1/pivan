@@ -121,13 +121,16 @@ and printed output keep their existing non-`.log` simple-file recognition. Unkno
 or invalidated origin facts remain inert; recognition never consults current shell
 state or probes files, and incomplete streaming operands wait for a terminator.
 
-Repeated task-scratch operands retain their proven binding across newline, `;` and
-`&&` boundaries after `npx`, `python3`, `tail`, and `printf` with a proven first
-argument that is not `-v` assignment mode (T1267). Unrelated status assignments
-such as `result=$?` do not erase that binding. This bounded support preserves only
-the current scratch value, not cwd, other variables or alias mappings; unknown
-commands and unsupported mutation still invalidate context, and later ordinary
-commands never restore the originating value after invalidation.
+Simple `.log` operands retain recorded PIVAN values and proven straight-line
+bindings across newline, `;`, `&&` and pipeline boundaries independently of CLI
+names (T1271). Unrelated status assignments such as `result=$?` do not erase log
+bindings. Explicit reassignment uses the proven new value, or removes the affected
+binding when unsupported; later ordinary commands never restore stale origin.
+`printf` assignment mode (including quoted/expanded `-v`) and unproven options
+invalidate log bindings; compound/unsafe expressions remain excluded. Cwd and
+physical-alias proof remain conservative, and non-log destinations/output retain
+their existing recognition/context policy. This is origin-based file navigation,
+not certification of hidden shell-function effects or executed shell state.
 
 `workspace_ops/log_tail.rs` authorizes each read against the current selected
 workspace, concrete catalog Git checkouts, registered app-owned worktrees and
