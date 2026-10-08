@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import importlib.util
+import hashlib
 import io
 import json
 import os
@@ -781,6 +782,14 @@ class RemoteCiRegistrationTests(unittest.TestCase):
             self.assertEqual(metadata["remoteCi"]["runHistory"][1]["conclusion"], "success")
 
     def test_observe_clears_base_cancelled_exact_run_when_later_path_filtered_main_success_covers_sha(self):
+        # Model the real reviewed source tree, not a retired workflow fingerprint.
+        # The adjacent input-binding tests separately verify SUPPORTED_INPUTS.
+        input_blobs = {}
+        for path in ("scripts/ci_path_classifier.py", ".github/workflows/ci.yaml"):
+            content = (ROOT / path).read_bytes()
+            input_blobs[path] = hashlib.sha1(
+                b"blob " + str(len(content)).encode() + b"\0" + content
+            ).hexdigest()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             task = self.make_task(root)
@@ -813,7 +822,9 @@ class RemoteCiRegistrationTests(unittest.TestCase):
                 "elif args[:2] == ['run','view']:\n"
                 "  print(json.dumps({'jobs':[{'name':name,'status':'completed','conclusion':'cancelled' if name == 'Lint / Format / TS Build' else 'success','url':None} for name in ['Classify changed paths','Lint / Format / TS Build','Rust Build','Rust Clippy']]}))\n"
                 "elif args[:1] == ['api'] and '/git/trees/' in args[1]:\n"
-                "  print(json.dumps({'truncated':False,'tree':[{'path':p,'sha':s,'type':'blob'} for p,s in {'scripts/ci_path_classifier.py':'5b52032009d2ac749aab7507e78a8ecb07d179b7','.github/workflows/ci.yaml':'ba3cbde78e234b85a38fbbe0b48b6416fa35bb68','src/App.tsx':'old' if 'abc123?' in args[1] else 'new'}.items()]}))\n"
+                f"  inputs = {input_blobs!r}\n"
+                "  inputs['src/App.tsx'] = 'old' if 'abc123?' in args[1] else 'new'\n"
+                "  print(json.dumps({'truncated':False,'tree':[{'path':p,'sha':s,'type':'blob'} for p,s in inputs.items()]}))\n"
                 "elif args[:1] == ['api'] and args[1].endswith('/compare/abc123...def456'):\n"
                 "  print(json.dumps({'status':'ahead'}))\n"
                 "else:\n"

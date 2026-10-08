@@ -152,6 +152,65 @@ Use the chosen `UDEPS_TOOLCHAIN` instead of the default in those commands when o
 
 Nightly macOS validation is separate from push CI. The scheduled workflow runs at 02:00 UTC with a Linux change-gate job that skips macOS allocation when `main` already matches the latest successful scheduled validation, retries commits until a scheduled run succeeds, and manual dispatch always runs. The conditional macOS job performs full unsigned Tauri build plus frontend and Rust coverage without uploading app/DMG artifacts.
 
+#### Routine Linux dependency deadlines
+
+Routine push jobs have explicit budgets: classification/scaffold/fragments 5 minutes,
+Node/harness 20 minutes, Rust Format / Backend Guardrails 10 minutes, and Rust
+clippy/build/tests 30 minutes. Compile jobs retain cold-cache headroom; these are
+per-job caps, not a workflow-wide cap. Rust setup has a 5-minute step backstop.
+Format/backend guardrails use rustfmt and Cargo metadata/tree (no native compilation),
+so they do not provision GTK/WebKit development packages.
+
+The CI-only `scripts/prepare-ci-linux-deps.sh` wrapper invokes the standard-library
+Python helper as root **only in Linux GitHub Actions**. No arguments or production
+path/budget overrides are accepted. Its aggregate budget is 360 seconds, with a
+7-minute workflow step backstop. Primary acquisition gets 120 seconds and the one
+alternate attempt gets 180 seconds, both capped by remaining aggregate time; 5
+seconds are reserved for cleanup (TERM/reap/KILL grace at most 4 seconds). HTTP and
+HTTPS requests use 30-second timeouts and one APT internal retry. Budgets cover
+update, package download, package mutation and verification, not just connections.
+
+The helper copies recognized Ubuntu `.list`/deb822 `.sources` entries into private
+sources/index/archive directories. Original `/etc/apt` files and third-party sources
+remain untouched; third-party repositories are not needed or selected for these
+Ubuntu packages. Suite/component/signing fields (including multiline `Signed-By`)
+are preserved. The current runner's `mirror+file:/etc/apt/apt-mirrors.txt` layout
+is resolved from that exact local manifest only: all URLs/priorities are validated
+and its highest-priority official host becomes the explicit primary URI. This
+prevents APT's mirror method from silently adding extra fallback attempts; neither
+the original manifest nor signing fields are changed. Unsupported paths/layouts,
+unsafe trust overrides and invalid suites fail closed. Production uses fixed
+`/usr/bin/apt-get`, `dpkg` and `dpkg-query` paths rather than PATH retry wrappers.
+Strict index refresh rejects partial/stale-index success.
+
+Only diagnosed transport errors or whole-acquisition timeouts allow a second
+acquisition from official `archive.ubuntu.com` / `security.ubuntu.com` hosts, with
+security suites routed separately. Trust/hash/authentication/configuration/missing
+package failures never fallback, even if followed by a stall. Both attempts use
+fresh indexes and bounded `--download-only` acquisition. APT/dpkg lock probes and
+`dpkg --audit` must show safe state before acquisition/continuation. The subsequent
+`--no-download` transaction is never retried; required installed package status is
+verified. Cancellation terminates the owned process group, never deletes locks,
+and exits nonzero. No code/test reruns, signature bypass or ignored failures.
+
+Bounded diagnostics report host, attempt, elapsed/budget and category:
+`transport`, `transport-timeout`, `aggregate-deadline`,
+`fatal-metadata-or-configuration`, `unsupported-source`/`unsupported-suite`,
+`unsafe-source`/`unsafe-package-state`, `package-transaction-*`,
+`package-verification`, `cancelled`, or unknown `command-failure`/`configuration`.
+APT output is retained internally only for classification (capped at 1 MiB); raw
+URLs/credentials and chatty package logs are not echoed. Failure remains nonzero.
+Inspect the category/job log and repair or normally rerun only under the task's
+existing authorization—never relax trust or bypass failed checks to recover.
+Portable fixture tests run in hosted harness and normal local harness pytest;
+new helper/script paths still classify conservatively to all domains/full local CI.
+The packaged incremental-input registry binds exact reviewed workflow/classifier
+versions, including the prior routine topology so frozen provider evidence remains
+readable. Unknown versions/unavailable decoders still refuse; a workflow-version
+change itself selects all domains and never inherits a prior pass. Preserve raw
+provider captures when maintaining these bindings; validate both version/negative
+contracts and complete portable harness under its normal eight-worker profile.
+
 ### Local runtime diagnostics
 
 Fast/final/focused runs emit additive stderr lines such as `Local CI timing: stage=Portable harness tests elapsed=212s outcome=passed status=0` and a `total elapsed=...` line. Existing stdout, headings and success semantics remain; redirect `2>&1` to retain timings with command logs. A failed preflight/stage reports its original status; caught HUP/INT/TERM reports `interrupted`, never a pass. Timings use shell-native integer wall-clock seconds (coarse resolution, susceptible to clock adjustments), without starting another interpreter per stage. Initialization and cleanup are included; argument-usage exits before setup are not profiled.

@@ -15,8 +15,18 @@ from typing import Callable
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "5b52032009d2ac749aab7507e78a8ecb07d179b7",
-    ".github/workflows/ci.yaml": "ba3cbde78e234b85a38fbbe0b48b6416fa35bb68",
+    ".github/workflows/ci.yaml": "d28335c43431f861f1b29965229b022f1ab2f795",
 }
+# Preserve the previously reviewed two-matrix version for frozen provider facts.
+# T1249 changes setup/deadlines, not child checks or domain classification. Bind
+# whole versions, never arbitrary per-path combinations or unknown fingerprints.
+SUPPORTED_INPUT_VERSIONS = (
+    SUPPORTED_INPUTS,
+    {
+        "scripts/ci_path_classifier.py": "5b52032009d2ac749aab7507e78a8ecb07d179b7",
+        ".github/workflows/ci.yaml": "ba3cbde78e234b85a38fbbe0b48b6416fa35bb68",
+    },
+)
 _CLASSIFIER = Path(__file__).with_name("ci_path_classifier.py")
 _content = _CLASSIFIER.read_bytes()
 _blob = hashlib.sha1(b"blob " + str(len(_content)).encode() + b"\0" + _content).hexdigest()
@@ -53,7 +63,11 @@ def complete_tree(query: Callable, repository: dict, revision: str) -> dict[str,
             if item["path"] in result:
                 raise RuntimeError("incremental CI proof unavailable: duplicate provider input path")
             result[item["path"]] = item["sha"]
-    if not all(result.get(path) == sha for path, sha in SUPPORTED_INPUTS.items()):
+    if not any(
+        version["scripts/ci_path_classifier.py"] == _blob
+        and all(result.get(path) == sha for path, sha in version.items())
+        for version in SUPPORTED_INPUT_VERSIONS
+    ):
         raise RuntimeError("incremental CI proof unavailable: unsupported workflow/classifier inputs")
     return result
 
