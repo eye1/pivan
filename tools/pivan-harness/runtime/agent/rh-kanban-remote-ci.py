@@ -1045,11 +1045,12 @@ def base_success_covers_feature(feature: dict[str, Any], base: dict[str, Any], e
     if not effective_checks_passed(feature, entry, entry.get("checks") or [], failures)[0]:
         return False
     try:
-        pr = pr_view_for_request(feature)
+        pr = pr_view_for_request(feature, fresh=False)
         if (str(pr.get("state") or "").lower() != "merged"
             or pr.get("number") != (feature.get("pullRequest") or {}).get("number")
             or pr.get("url") != (feature.get("pullRequest") or {}).get("url")
-            or pr.get("headRefOid") != feature.get("requiredSha")
+            or not pr.get("headRefOid")
+            or not base_sha_covered(feature["repository"], feature["requiredSha"], pr["headRefOid"])
             or pr.get("baseRefName") != request_target_branch(base)
             or merge_commit_sha(pr) != base.get("requiredSha")):
             return False  # Do not assume feature ancestry across a squash merge.
@@ -1069,6 +1070,106 @@ def base_success_covers_feature(feature: dict[str, Any], base: dict[str, Any], e
         return True
     except (RuntimeError, KeyError, TypeError, ValueError):
         return False  # Missing/evicted/ambiguous provider order keeps the feature enrolled.
+
+
+@provider_cached
+def retrospective_feature_success(metadata: dict[str, Any], feature: dict[str, Any],
+                                  history: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, str]:
+    """Evaluate retained success without a base enrollment, migration or effect.
+
+    A repair PR need not be the original PR: its run must include the original
+    merge. Tree equality is job applicability only, never the inclusion bridge.
+    """
+    reason = "stranded CI proof unavailable: no applicable retained base success"
+    branch = request_base_branch(metadata, feature)
+    if not branch or feature.get("requestId") != deterministic_request_id(feature):
+        return None, "stranded CI proof unavailable: missing base or immutable feature identity"
+
+    def same_scope(entry):
+        return (entry.get("epicId") == feature.get("epicId") and entry.get("taskId") == feature.get("taskId")
+                and repository_equal(entry.get("repository"), feature.get("repository"))
+                and workflow_equal(entry.get("workflow"), feature.get("workflow")))
+
+    candidates = [entry for entry in history if same_scope(entry) and entry.get("branch") == branch
+                  and entry.get("status") == "completed" and entry.get("conclusion") == "success"]
+    if not candidates:
+        return None, reason
+    try:
+        pr = pr_view_for_request(feature, fresh=False)
+        if (str(pr.get("state") or "").lower() != "merged"
+            or not pull_request_equal(pr, feature.get("pullRequest"))
+            or pr.get("url") != (feature.get("pullRequest") or {}).get("url")
+            or pr.get("baseRefName") != branch or not merge_commit_sha(pr) or not pr.get("headRefOid")):
+            return None, "stranded CI proof unavailable: original merged PR/base bridge mismatch"
+        if not base_sha_covered(feature["repository"], feature["requiredSha"], pr["headRefOid"]):
+            return None, "stranded CI proof unavailable: enrolled head not included in final PR head"
+        # Query context only. No new request is registered, persisted or retired;
+        # the feature's check scope, not a retired base digest, owns coverage.
+        query = {**feature, "kind": "base", "targetBranch": branch, "targetRef": f"refs/heads/{branch}",
+                 "requiredSha": merge_commit_sha(pr)}
+        query["requestId"] = deterministic_request_id(query)
+        base_runs = candidate_runs(query)
+        feature_runs = candidate_runs(feature)
+        retained_failures = [entry for entry in history if same_scope(entry)
+                             and feature["requestId"] in (entry.get("requestIds") or [])
+                             and entry.get("conclusion") in FAILURE_CONCLUSIONS]
+        previous = feature.get("lastObservation") or {}
+        if previous.get("conclusion") in FAILURE_CONCLUSIONS:
+            retained_failures.append(previous)
+        retained_base_failures = [entry for entry in history if same_scope(entry) and entry.get("branch") == branch
+                                 and entry.get("conclusion") in FAILURE_CONCLUSIONS
+                                 and base_sha_covered(feature["repository"], query["requiredSha"], entry.get("headSha"))]
+        if not retained_failures:
+            return None, "stranded CI proof unavailable: missing original adverse contract"
+        failures = []
+        for failed, context, runs in ([(item, feature, feature_runs) for item in retained_failures]
+                                      + [(item, query, base_runs) for item in retained_base_failures]):
+            matches = [run for run in runs if replacement_run_matches_request(context, run)
+                       and run_id(run) == failed.get("runId") and run_head_sha(run) == failed.get("headSha")
+                       and run.get("conclusion") == failed.get("conclusion")
+                       and run_branch(run) == failed.get("branch") and run_terminal_failure(run)]
+            if len(matches) != 1:
+                return None, "stranded CI proof unavailable: missing/ambiguous original provider run or attempt"
+            failures.append((matches[0], failed.get("checks") or []))
+        # Include independent applicable failures, even if not yet observed.
+        for context, runs in ((feature, feature_runs), (query, base_runs)):
+            for run in runs:
+                if (not replacement_run_matches_request(context, run)
+                    or not (run_terminal_failure(run) or run_pending(run))
+                    or not base_sha_covered(feature["repository"], context["requiredSha"], run_head_sha(run))):
+                    continue
+                jobs = relevant_checks(feature["repository"], run, feature.get("requiredChecks") or [])
+                if run_pending(run) and not required_check_failed(jobs):
+                    continue
+                if not jobs:
+                    return None, "stranded CI proof unavailable: missing original provider jobs"
+                failures.append((run, jobs))
+        for entry in reversed(candidates):
+            matches = [run for run in base_runs if replacement_run_matches_request(query, run)
+                       and run_id(run) == entry.get("runId") and run_head_sha(run) == entry.get("headSha")
+                       and run_terminal_success(run)]
+            if len(matches) != 1:
+                reason = "stranded CI proof unavailable: missing/ambiguous retained success provider run"
+                continue
+            success = matches[0]
+            if not base_sha_covered(feature["repository"], query["requiredSha"], run_head_sha(success)):
+                reason = "stranded CI proof unavailable: original merge not included in replacement"
+                continue
+            if not all(provider_success_is_newer(failed, success) for failed, _ in failures):
+                reason = "stranded CI proof unavailable: distinct newer provider order or attempt not proven"
+                continue
+            jobs = relevant_checks(feature["repository"], success, feature.get("requiredChecks") or [])
+            if jobs != entry.get("checks"):
+                reason = "stranded CI proof unavailable: retained success jobs differ from provider"
+                continue
+            covered, error = effective_checks_passed(feature, entry, jobs,
+                             [{**failed, "headSha": run_head_sha(failed), "checks": checks} for failed, checks in failures])
+            if covered:
+                return entry, ""
+            reason = f"stranded CI unresolved: {error}"
+    except (RuntimeError, KeyError, TypeError, ValueError) as exc:
+        reason = f"stranded CI proof unavailable: {exc}"
+    return None, reason[:500]
 
 
 def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None, dict[str, Any] | list[dict[str, Any]] | None]:
@@ -1182,14 +1283,15 @@ def observe_request(request: dict[str, Any]) -> tuple[str, dict[str, Any] | None
     return "unchanged", request, None
 
 
-def pr_view_for_request(request: dict[str, Any]) -> dict[str, Any]:
+def pr_view_for_request(request: dict[str, Any], *, fresh: bool = True) -> dict[str, Any]:
     pull_request = request.get("pullRequest") if isinstance(request.get("pullRequest"), dict) else {}
     number = pull_request.get("number")
     selector = str(number) if number is not None else first_nonempty(pull_request.get("url"))
     if not selector:
         raise RuntimeError("merge-pending request has no pull request identity")
     # Admission and post-effect reconciliation must never reuse observation cache.
-    return _gh_json([
+    query = _gh_json if fresh else gh_json
+    return query([
         "pr",
         "view",
         selector,
@@ -1583,6 +1685,24 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
     history = remote_ci.get("runHistory") if isinstance(remote_ci.get("runHistory"), list) else []
     source_active, superseded = remove_superseded_feature_requests(metadata, remote_ci["activeRequests"], history)
     resolved = superseded
+    diagnostics = {}
+    stranded_active = []
+    for feature in source_active:
+        if (isinstance(feature, dict) and feature.get("kind") == "feature"
+            and pr_record_merged(metadata, feature) and request_id is None):
+            receipt, reason = retrospective_feature_success(metadata, feature, history)
+            if receipt is not None:
+                # Keep the exact raw successful jobs/identity. Only attribution
+                # changes; move the receipt after its retained original failures.
+                index = history.index(receipt)
+                attributed = copy.deepcopy(receipt)
+                attributed["requestIds"] = list(dict.fromkeys([*receipt["requestIds"], feature["requestId"]]))
+                history = history[:index] + history[index + 1:] + [attributed]
+                resolved += 1
+                continue
+            diagnostics[feature["requestId"]] = reason
+        stranded_active.append(feature)
+    source_active = stranded_active
     # Registration sorts base IDs first. Observe originals before replacements
     # so a refresh cannot append an old feature failure after its proven success.
     source_active = sorted(source_active, key=lambda item: isinstance(item, dict) and item.get("kind") == "base")
@@ -1632,6 +1752,12 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
                             and pr_record_merged(metadata, feature)
                             and base_success_covers_feature(feature, request, observed_entry, history)):
                             observed_entry["requestIds"].append(feature["requestId"])
+                if request.get("requestId") in diagnostics and any(
+                    {key: value for key, value in saved.items() if key != "observedAt"}
+                    == {key: value for key, value in observed_entry.items() if key != "observedAt"}
+                    for saved in history
+                ):
+                    continue  # A refused repair must not refresh away original raw receipts.
                 history = dedupe_history(history, observed_entry)
         if action == "success-cleared":
             resolved += 1
@@ -1642,6 +1768,9 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
                 active.append(base_request)
             continue
         assert updated is not None
+        if request.get("requestId") in diagnostics and updated.get("lastObservation"):
+            updated = copy.deepcopy(updated)
+            updated["lastObservation"]["error"] = diagnostics[request["requestId"]]
         active.append(updated)
     active, covered_features = remove_superseded_feature_requests(metadata, active, history)
     resolved += covered_features
