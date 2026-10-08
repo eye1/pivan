@@ -52,9 +52,9 @@ exercise the real ESLint configuration.
 ## Editor return navigation (T1236)
 
 EditorArea exposes Editor after Cockpit/Kanban, with command-only ⌘7. Its selected
-state projects an eligible document or explicit empty Editor, not the last clicked
-control. Diff/log presentations retain their explicit routes and select no main
-control. Startup remains Kanban.
+state projects a document, read-only log preview or explicit empty Editor, not the
+last clicked control. A visible Kanban overlay takes precedence; diff presentations
+retain their explicit routes and select no main control. Startup remains Kanban.
 
 `tabsSlice.documentViewHistory` is a transient, open-tab-bounded MRU of explicit
 project-file/task-artifact views (including readonly documents/images and Sources
@@ -112,6 +112,14 @@ and admitted canonical path. The tab has no Monaco buffer, autosave, ordinary-fi
 refresh, Sources watcher, or system-open fallback. Revisit from either tree or tool
 links reuses the preview and its setting/view; existing dirty document tabs remain
 intact rather than being migrated or replaced.
+
+Explicit readable log opens/revisits also record their admitted canonical path in
+⌘E Recent files, using the existing path-deduplicated, 20-entry MRU. Click and keyboard
+selection reopen through the same read-only log route; closed previews start Off,
+while retained previews keep their snapshot and Auto-refresh choice. Rejected,
+unavailable, canceled and stale opens do not enroll/reorder recents; passive snapshot
+refresh never records visits. Existing recent entries remain when a path later fails.
+Logs highlight Editor but remain excluded from document-only Editor/⌘7 recall.
 
 Bash inputs recognize complete simple ordinary operands ending in `.log`, including
 quoted paths, proven originating-call PIVAN values, straight-line aliases and cwd.
