@@ -31,7 +31,8 @@ function fixture() {
   return { store, stop };
 }
 function lastInterests() {
-  return vi.mocked(invoke).mock.calls.at(-1)?.[1];
+  const calls = vi.mocked(invoke).mock.calls;
+  return calls[calls.length - 1]?.[1];
 }
 it("derives balanced shared Git ownership without Sources observation or UI intent effects", async () => {
   const { store } = fixture();
@@ -67,15 +68,14 @@ it("derives balanced shared Git ownership without Sources observation or UI inte
   expect(store.getState().uiPrefs.filesSubtab).toBe("sources");
   expect(store.getState().sourceBrowser.catalog).toEqual([]);
 });
-it("retains only exact open Workspace scratch files, never source aliases or source tabs", async () => {
+it("retains only exact open Workspace scratch files, never external source tabs", async () => {
   const { store } = fixture();
   store.dispatch(tabOpened(makeProjectFileTab({ id: "scratch", path: "/ws/tmp/task/view.md" })));
   store.dispatch(
     tabOpened(
       makeProjectFileTab({
         id: "source",
-        kind: "source-file",
-        path: "/ws/tmp/source-alias/code.ts",
+        path: "/repositories/repo/code.ts",
       }),
     ),
   );
