@@ -84,10 +84,7 @@ elif args[:1] == ['api'] and '/git/trees/' in args[1]:
     print(json.dumps(json.loads(pathlib.Path('trees.json').read_text())[revision]))
 elif args[:2] == ['pr', 'view']:
     if pathlib.Path('prs.json').exists():
-        catalog = json.loads(pathlib.Path('prs.json').read_text())
-        if isinstance(catalog, list):
-            catalog = {str(pr['number']): pr for pr in catalog}
-        print(json.dumps(catalog[args[2]]))
+        print(json.dumps(json.loads(pathlib.Path('prs.json').read_text())[args[2]]))
     else:
         print(pathlib.Path('pr.json').read_text())
 elif args[:1] == ['api'] and '/compare/' in args[1]:
