@@ -68,10 +68,16 @@ describe("RemoteCiIndicator", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("renders failed remote CI label without a leading decorative dot", () => {
+  it("renders the screenshot's task count without a leading decorative dot", () => {
     render(
       <RemoteCiIndicator
-        snapshot={snapshot({ state: "failed", failed: 1 })}
+        snapshot={snapshot({
+          state: "failed",
+          failed: 3,
+          raw: {
+            items: [{ path: "/workspace/epics/E0005-pivan/T1258-scope/kanban.json", failed: 3 }],
+          },
+        })}
         inFlight={false}
         lastError={null}
       />,
@@ -87,7 +93,7 @@ describe("RemoteCiIndicator", () => {
     expect(indicator.querySelector(".workspace-ci-indicator-dot")).toBeNull();
   });
 
-  it("preserves accessible status semantics and tooltip for visible failures", () => {
+  it("preserves accessible danger without presenting aggregate-only requests as tasks", () => {
     render(
       <RemoteCiIndicator
         snapshot={snapshot({
@@ -106,7 +112,10 @@ describe("RemoteCiIndicator", () => {
     expect(indicator).not.toHaveAttribute("title");
     fireEvent.focus(indicator);
     const details = document.querySelector(".status-details-text") as HTMLElement | null;
-    expect(details?.textContent).toContain("Remote CI: 2 failed");
+    expect(indicator.textContent).toBe("☁ CI !");
+    expect(indicator.getAttribute("aria-label")).toContain("task count unavailable");
+    expect(details?.textContent).toContain("Remote CI: failed CI (task count unavailable)");
+    expect(details?.textContent).toContain("Failed requests: 2");
     expect(indicator).toHaveClass("workspace-ci-indicator--danger");
   });
 
@@ -145,8 +154,8 @@ describe("RemoteCiIndicator", () => {
         />,
       );
       const indicator = screen.getByRole("status");
-      expect(indicator).toHaveTextContent("☁ CI ! 4");
-      expect(indicator.getAttribute("aria-label")).toContain("Remote CI: 4 failed requests");
+      expect(indicator).toHaveTextContent("☁ CI ! 3");
+      expect(indicator.getAttribute("aria-label")).toContain("Remote CI: 3 tasks with failed CI");
       expect(indicator.getAttribute("aria-label")).toContain("Error: exact listener error");
       fireEvent.focus(indicator);
       const lines = Array.from(
@@ -154,10 +163,11 @@ describe("RemoteCiIndicator", () => {
         (line) => line.textContent,
       );
       expect(lines.slice(0, 2)).toEqual([
-        "Remote CI: 4 failed requests",
+        "Remote CI: 3 tasks with failed CI",
         "Error: exact listener error",
       ]);
-      expect(lines).toContain("- E0005/T1249 second (2)");
+      expect(lines).toContain("Failed requests: 4");
+      expect(lines).toContain("- E0005/T1249 second (2 failed requests)");
       expect(lines).toContain("- E0005/T1251 third");
       expect(lines.join("\n")).not.toMatch(/old error|Pending remote|Changed task files|…and/);
       fireEvent.click(screen.getByRole("button", { name: "Copy details" }));
@@ -169,6 +179,29 @@ describe("RemoteCiIndicator", () => {
     } finally {
       Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
     }
+  });
+
+  it("renders unique-task overflow and consistent accessibility after deduplication", () => {
+    const items = Array.from({ length: 6 }, (_, index) => ({
+      path: `/workspace/epics/E000${index + 1}-epic/T1258-scope/kanban.json`,
+      failed: 1,
+    }));
+    render(
+      <RemoteCiIndicator
+        snapshot={snapshot({ failed: 7, raw: { items: [items[0], ...items] } })}
+        inFlight={false}
+        lastError={null}
+      />,
+    );
+    const indicator = screen.getByRole("status");
+    expect(indicator.textContent).toBe("☁ CI ! 6");
+    expect(indicator.getAttribute("aria-label")).toContain("6 tasks with failed CI");
+    fireEvent.focus(indicator);
+    const details = document.querySelector(".status-details-text");
+    expect(details?.textContent).toContain("Failed requests: 7");
+    expect(details?.textContent).toContain("E0001/T1258 scope (2 failed requests)");
+    expect(details?.textContent).toContain("…and 1 more failed task");
+    expect(details?.textContent).not.toContain("E0006/T1258");
   });
 
   it("hides unavailable state on recovery but shows explicit errors without a warning class", () => {
