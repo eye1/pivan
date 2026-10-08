@@ -5,11 +5,15 @@ export interface FrictionEntry {
   routedTo: string | null;
 }
 
-/** Extract canonical findings, not body bullets or fenced example headings. */
-export function parseFrictionEntries(content: string | null): FrictionEntry[] {
-  if (!content) return [];
+/** Extract canonical findings and retain the text before them as overview content. */
+export function parseFrictionDocument(content: string | null): {
+  intro: string;
+  entries: FrictionEntry[];
+} {
+  if (!content) return { intro: "", entries: [] };
 
   const entries: FrictionEntry[] = [];
+  const intro: string[] = [];
   let current: FrictionEntry | null = null;
   let body: string[] = [];
   const finishEntry = () => {
@@ -20,7 +24,7 @@ export function parseFrictionEntries(content: string | null): FrictionEntry[] {
   for (const line of content.split(/\r?\n/)) {
     const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     if (fence) {
-      if (current) body.push(line);
+      (current ? body : intro).push(line);
       if (
         delimiter &&
         delimiter[1][0] === fence.marker &&
@@ -32,7 +36,7 @@ export function parseFrictionEntries(content: string | null): FrictionEntry[] {
       continue;
     }
     if (delimiter && (delimiter[1][0] === "~" || !delimiter[2].includes("`"))) {
-      if (current) body.push(line);
+      (current ? body : intro).push(line);
       fence = { marker: delimiter[1][0], length: delimiter[1].length };
       continue;
     }
@@ -40,14 +44,20 @@ export function parseFrictionEntries(content: string | null): FrictionEntry[] {
       finishEntry();
       current = { heading: line, body: "", scope: null, routedTo: null };
       entries.push(current);
-    } else if (current) {
-      body.push(line);
-      if (line.startsWith("- Scope: ")) current.scope = line.slice("- Scope: ".length);
-      if (line.startsWith("- Routed to: ")) current.routedTo = line.slice("- Routed to: ".length);
+    } else {
+      (current ? body : intro).push(line);
+      if (current && line.startsWith("- Scope: ")) current.scope = line.slice("- Scope: ".length);
+      if (current && line.startsWith("- Routed to: "))
+        current.routedTo = line.slice("- Routed to: ".length);
     }
   }
   finishEntry();
-  return entries;
+  return { intro: intro.join("\n").trim(), entries };
+}
+
+/** Extract canonical findings, not body bullets or fenced example headings. */
+export function parseFrictionEntries(content: string | null): FrictionEntry[] {
+  return parseFrictionDocument(content).entries;
 }
 
 /** Count all canonical findings, including routed entries. */
