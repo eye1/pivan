@@ -160,8 +160,11 @@ it("protects connected unavailable, network recovery, distinct indicators and wo
   expect(store.getState().remoteCiMonitor.snapshot).toEqual(remote);
   act(() => vi.advanceTimersByTime(60_000));
   expect(screen.getByText("CI —")).toBeInTheDocument();
-  expect(screen.getByText("☁ CI ! 1").closest("[role='status']")).toHaveClass(
-    "workspace-ci-indicator--danger",
+  const remoteStatus = screen.getByText("☁ CI ! 1").closest("[role='status']")!;
+  expect(remoteStatus).toHaveClass("workspace-ci-indicator--danger");
+  expect(remoteStatus).toHaveAttribute(
+    "aria-label",
+    "Remote CI hygiene. Remote CI: 1 failed request. Error: remote check failed",
   );
   act(() =>
     localCallbacks[0](

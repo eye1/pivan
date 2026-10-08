@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
 import type { RemoteCiMonitorSnapshot } from "../shared/monitoring";
 
@@ -108,6 +108,67 @@ describe("RemoteCiIndicator", () => {
     const details = document.querySelector(".status-details-text") as HTMLElement | null;
     expect(details?.textContent).toContain("Remote CI: 2 failed");
     expect(indicator).toHaveClass("workspace-ci-indicator--danger");
+  });
+
+  it("displays and copies identical failure-first details with accessible count and exact error", async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    try {
+      render(
+        <RemoteCiIndicator
+          snapshot={snapshot({
+            active: 4,
+            failed: 4,
+            error: "old error",
+            raw: {
+              items: [
+                {
+                  path: "/workspace/epics/E0005-pivan/T1239-first/kanban.json",
+                  active: 1,
+                  failed: 1,
+                },
+                {
+                  path: "/workspace/epics/E0005-pivan/T1249-second/kanban.json",
+                  active: 2,
+                  failed: 2,
+                },
+                {
+                  path: "/workspace/epics/E0005-pivan/T1251-third/kanban.json",
+                  active: 1,
+                  failed: 1,
+                },
+              ],
+            },
+          })}
+          inFlight={false}
+          lastError="exact listener error"
+        />,
+      );
+      const indicator = screen.getByRole("status");
+      expect(indicator).toHaveTextContent("☁ CI ! 4");
+      expect(indicator.getAttribute("aria-label")).toContain("Remote CI: 4 failed requests");
+      expect(indicator.getAttribute("aria-label")).toContain("Error: exact listener error");
+      fireEvent.focus(indicator);
+      const lines = Array.from(
+        document.querySelectorAll(".status-details-line"),
+        (line) => line.textContent,
+      );
+      expect(lines.slice(0, 2)).toEqual([
+        "Remote CI: 4 failed requests",
+        "Error: exact listener error",
+      ]);
+      expect(lines).toContain("- E0005/T1249 second (2)");
+      expect(lines).toContain("- E0005/T1251 third");
+      expect(lines.join("\n")).not.toMatch(/old error|Pending remote|Changed task files|…and/);
+      fireEvent.click(screen.getByRole("button", { name: "Copy details" }));
+      await act(async () => {});
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(lines.join("\n"));
+      expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+      fireEvent.keyDown(indicator, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+      Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+    }
   });
 
   it("hides unavailable state on recovery but shows explicit errors without a warning class", () => {
