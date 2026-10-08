@@ -136,6 +136,7 @@
         "src/features/session-interaction/hooks/useSessionOutputFollow.ts",
         "src/features/session-interaction/hooks/useToolPreviewFollow.ts",
         "src/features/session-interaction/state/piResponseMeasurementState.ts",
+        "src/features/session-interaction/state/piSessionInitialization.ts",
         "src/features/session-interaction/state/piRpcSelectors.ts",
         "src/features/session-interaction/state/piRpcSlice.ts",
         "src/features/session-interaction/ui/ActivityFeed.tsx",

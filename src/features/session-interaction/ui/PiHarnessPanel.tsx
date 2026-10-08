@@ -260,15 +260,15 @@ export function PiHarnessPanel({
     sessionId && isActive ? s.piRpc.sessions[sessionId] : null,
   );
   const isRunning = sessionState?.isRunning ?? false;
-  const isRestoringSession = sessionState?.isRestoringSession ?? false;
-  const isConnected = (sessionState?.isConnected ?? false) && !isRestoringSession;
-  const resumeGeneration = useRef(0);
-  useEffect(
-    () => () => {
-      resumeGeneration.current += 1;
-    },
-    [sessionId],
+  const isRestoringSession = useAppSelector((s: RootState) =>
+    Boolean(s.piRpc.sessions[sessionId]?.isRestoringSession),
   );
+  const isConnected = !isRestoringSession && Boolean(sessionState?.isConnected);
+  const resumeGeneration = useRef(0);
+  const invalidateResume = useCallback(() => {
+    resumeGeneration.current += 1;
+  }, []);
+  useEffect(() => invalidateResume, [invalidateResume, sessionId]);
   const defaultPiModel = useAppSelector((s: RootState) => s.uiPrefs.defaultPiModel);
   const defaultPiThinking = useAppSelector((s: RootState) => s.uiPrefs.defaultPiThinkingLevel);
   const status = sessionState?.status ?? "disconnected";

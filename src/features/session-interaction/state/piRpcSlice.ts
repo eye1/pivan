@@ -1,5 +1,10 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
+import {
+  createInitialSessionState,
+  sessionRestorationStarted as startSessionRestoration,
+  sessionRestorationCompleted as completeSessionRestoration,
+} from "./piSessionInitialization";
 import { receiveResponseMeasurement, endResponseMeasurement } from "./piResponseMeasurementState";
 import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
@@ -64,23 +69,6 @@ export interface PiRpcState {
 }
 
 // ── Initial state ──
-
-const createInitialSessionState = (sessionId: string): PiRpcSessionState => ({
-  sessionId,
-  isConnected: false,
-  isRunning: false,
-  status: "disconnected",
-  currentModel: null,
-  currentThinkingLevel: null,
-  thinkingCapabilities: null,
-  contextPct: 0,
-  turnCount: 0,
-  sessionCost: 0,
-  activityLog: [],
-  activeQuestion: null,
-  error: null,
-  activeSessionPath: null,
-});
 
 const initialState: PiRpcState = {
   sessions: {},
@@ -147,12 +135,8 @@ export const piRpcSlice = createSlice({
       applyPiRpcStatusSnapshot(state.sessions[sid], snapshot);
     },
 
-    sessionRestorationStarted(state, action: PayloadAction<string>) {
-      if (state.sessions[action.payload]) state.sessions[action.payload].isRestoringSession = true;
-    },
-    sessionRestorationCompleted(state, action: PayloadAction<string>) {
-      if (state.sessions[action.payload]) state.sessions[action.payload].isRestoringSession = false;
-    },
+    sessionRestorationStarted: startSessionRestoration,
+    sessionRestorationCompleted: completeSessionRestoration,
 
     sessionConnected(state, action: PayloadAction<string>) {
       const sid = action.payload;

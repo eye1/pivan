@@ -18,7 +18,7 @@ const a = { provider: "fixture", id: "A" };
 const b = { provider: "fixture", id: "B" };
 const defaults = { model: a, thinkingLevel: "medium" };
 function runtime(initial: ResumeRuntimeState, levels = ["off", "low", "medium", "high"]) {
-  let current = structuredClone(initial);
+  const current = structuredClone(initial);
   const state = vi.fn(async () => structuredClone(current));
   const setModel = vi.fn(async (model: NonNullable<ResumeRuntimeState["model"]>) => {
     current.model = model;
