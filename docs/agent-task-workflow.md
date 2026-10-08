@@ -204,6 +204,12 @@ Inspect the category/job log and repair or normally rerun only under the task's
 existing authorization—never relax trust or bypass failed checks to recover.
 Portable fixture tests run in hosted harness and normal local harness pytest;
 new helper/script paths still classify conservatively to all domains/full local CI.
+The packaged incremental-input registry binds exact reviewed workflow/classifier
+versions, including the prior routine topology so frozen provider evidence remains
+readable. Unknown versions/unavailable decoders still refuse; a workflow-version
+change itself selects all domains and never inherits a prior pass. Preserve raw
+provider captures when maintaining these bindings; validate both version/negative
+contracts and complete portable harness under its normal eight-worker profile.
 
 ### Local runtime diagnostics
 

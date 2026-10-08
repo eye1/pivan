@@ -10,7 +10,9 @@ import tempfile
 import threading
 import time
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from scripts import prepare_ci_linux_deps as deps
@@ -42,26 +44,40 @@ for arg in args:
         source = '\\n'.join(p.read_text() for p in Path(arg.split('=', 1)[1]).glob('*'))
 with (root / 'calls').open('a') as log:
     log.write(json.dumps({'name': name, 'args': args, 'source': source}) + '\\n')
+primary = 'azure.archive.ubuntu.com' in source
+ready = Path(os.environ['FAKE_READY'])
+child_hang = scenario == 'child-hang' and primary and name == 'apt-get'
+if not child_hang:
+    ready.write_text('ready')
 if name == 'dpkg':
     if scenario == 'dirty': print('package is unpacked but not configured')
     sys.exit(0)
 if name == 'dpkg-query':
     print('unpacked' if scenario == 'unpacked' else 'installed')
     sys.exit(0)
-primary = 'azure.archive.ubuntu.com' in source
 if '--no-download' in args:
     if scenario == 'transaction':
         print('Connection timed out during dpkg transaction')
         sys.exit(100)
-    if scenario == 'transaction-hang': time.sleep(30)
+    if scenario == 'transaction-hang':
+        (root / 'transaction-ready').write_text('ready')
+        time.sleep(30)
     sys.exit(0)
 if scenario == 'aggregate': time.sleep(0.4)
 if scenario == 'child-hang' and primary:
     child = subprocess.Popen([sys.executable, '-c',
         "import fcntl,os,signal,time; from pathlib import Path; "
         "f=Path(os.environ['FAKE_ROOT']).joinpath('child-lock').open('w'); "
-        "fcntl.flock(f,fcntl.LOCK_EX); f.write('ready'); f.flush(); "
-        "signal.signal(signal.SIGTERM,signal.SIG_IGN); time.sleep(30)"])
+        "fcntl.flock(f,fcntl.LOCK_EX); signal.signal(signal.SIGTERM,signal.SIG_IGN); "
+        "f.write('ready'); f.flush(); time.sleep(30)"])
+    child_ready_by = time.monotonic() + 5
+    while not (root / 'child-lock').exists() and time.monotonic() < child_ready_by:
+        time.sleep(0.01)
+    while (root / 'child-lock').exists() and (root / 'child-lock').read_text() != 'ready' and time.monotonic() < child_ready_by:
+        time.sleep(0.01)
+    if not (root / 'child-lock').exists() or (root / 'child-lock').read_text() != 'ready':
+        sys.exit(2)
+    ready.write_text('ready')
     time.sleep(30)
 if scenario == 'signature-hang':
     print('NO_PUBKEY followed by stalled transfer', flush=True)
@@ -154,6 +170,34 @@ class SourceCopyTests(unittest.TestCase):
             self.copy('deb [trusted=yes] http://archive.ubuntu.com/ubuntu noble main\n', '.list')
 
 
+class FixtureClock:
+    """Exclude only fake-interpreter startup; active operations/cleanup still tick.
+
+    Production keeps its real monotonic clock. Tests use this module-local seam
+    so a loaded xdist host cannot consume a simulated network deadline before the
+    fake package manager (or its owned child) has even started.
+    """
+    def __init__(self):
+        self.excluded = 0
+        self.paused_at = None
+        self.lock = threading.Lock()
+
+    def monotonic(self):
+        with self.lock:
+            return (self.paused_at if self.paused_at is not None else time.monotonic()) - self.excluded
+
+    @contextmanager
+    def startup(self):
+        with self.lock:
+            self.paused_at = time.monotonic()
+        try:
+            yield
+        finally:
+            with self.lock:
+                self.excluded += time.monotonic() - self.paused_at
+                self.paused_at = None
+
+
 class DependencySetupTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -176,11 +220,40 @@ class DependencySetupTests(unittest.TestCase):
             executable.write_text('#!/bin/sh\nexec ' + shlex.join([sys.executable, str(fake), name]) + ' "$@"\n')
             executable.chmod(0o755)
             commands.append(str(executable))
+        self.clock = FixtureClock()
+        clock_patch = patch.object(deps, 'time', SimpleNamespace(monotonic=self.clock.monotonic, sleep=time.sleep))
+        clock_patch.start()
+        self.addCleanup(clock_patch.stop)
         self.installer = deps.Installer(self.sources, self.state, 'noble', total=10,
                                         attempts=(0.7, 0.7), commands=tuple(commands))
         self.environment = patch.dict(os.environ, {'FAKE_ROOT': str(self.root), 'FAKE_SCENARIO': ''})
         self.environment.start()
         self.addCleanup(self.environment.stop)
+        self.real_popen = subprocess.Popen
+        self.command_paths = set(commands)
+        self.start_count = 0
+        process_patch = patch.object(deps.subprocess, 'Popen', self.start_fake)
+        process_patch.start()
+        self.addCleanup(process_patch.stop)
+
+    def start_fake(self, argv, **kwargs):
+        if argv[0] not in self.command_paths:
+            return self.real_popen(argv, **kwargs)
+        self.start_count += 1
+        marker = self.root / f'process-ready-{self.start_count}'
+        kwargs['env'] = {**kwargs.get('env', os.environ), 'FAKE_READY': str(marker)}
+        with self.clock.startup():
+            process = self.real_popen(argv, **kwargs)
+            try:
+                ready_by = time.monotonic() + 5
+                while not marker.exists() and process.poll() is None and time.monotonic() < ready_by:
+                    time.sleep(0.01)
+                self.assertTrue(marker.exists(), 'fake package manager must reach readiness within five seconds')
+            except BaseException:
+                self.installer.process = process
+                self.installer.stop_child()
+                raise
+        return process
 
     def calls(self, name='apt-get'):
         return [row for line in (self.root / 'calls').read_text().splitlines()
@@ -196,6 +269,14 @@ class DependencySetupTests(unittest.TestCase):
             self.installer.install()
         self.assertEqual((self.sources / 'sources.list.d/ubuntu.sources').read_text(), SOURCE)
         self.assertEqual((self.sources / 'sources.list.d/thirdparty.list').read_text(), 'deb https://example.org stable main\n')
+
+    def test_fixture_clock_excludes_only_interpreter_startup(self):
+        clock = FixtureClock()
+        with patch.object(time, 'monotonic', side_effect=[100, 101, 111, 112]):
+            self.assertEqual(clock.monotonic(), 100)
+            with clock.startup():
+                self.assertEqual(clock.monotonic(), 101)
+            self.assertEqual(clock.monotonic(), 102)
 
     def test_primary_success_network_options_and_package_verification(self):
         self.execute()
@@ -228,7 +309,7 @@ class DependencySetupTests(unittest.TestCase):
             with self.subTest(scenario=scenario):
                 # Reset fixture calls/deadline between the two independent experiments.
                 (self.root / 'calls').unlink(missing_ok=True)
-                self.installer.deadline = time.monotonic() + 10
+                self.installer.deadline = self.clock.monotonic() + 10
                 self.execute(scenario)
                 calls = self.calls()
                 self.assertEqual(sum('update' in row['args'] for row in calls), 2)
@@ -256,16 +337,17 @@ class DependencySetupTests(unittest.TestCase):
         self.assertEqual(sum('update' in row['args'] for row in self.calls()), 2)
 
     def test_both_attempt_timeouts_fail(self):
-        start = time.monotonic()
+        start = self.clock.monotonic()
         self.execute('slow', 'transport-timeout')
-        self.assertLess(time.monotonic() - start, 3)
+        self.assertLess(self.clock.monotonic() - start, 3)
         self.assertEqual(len(self.calls()), 2)
 
     def test_aggregate_deadline_does_not_reset_between_operations(self):
-        self.installer.deadline = time.monotonic() + deps.CLEANUP_SECONDS + 0.7
+        self.installer.deadline = self.clock.monotonic() + deps.CLEANUP_SECONDS + 0.7
         self.installer.attempts = (10, 10)
         self.execute('aggregate', 'aggregate-deadline')
         self.assertFalse(any('--no-download' in row['args'] for row in self.calls()))
+        self.assertEqual(len(self.calls()), 2)
         self.assertTrue(all('azure.archive' in row['source'] for row in self.calls()))
 
     def test_transaction_error_is_never_retried(self):
@@ -276,9 +358,25 @@ class DependencySetupTests(unittest.TestCase):
     def test_transaction_timeout_is_never_retried(self):
         original = self.installer.run
         def expire_transaction(argv, until=None):
-            if '--no-download' in argv:
-                self.installer.deadline = time.monotonic() + deps.CLEANUP_SECONDS + 0.2
-            return original(argv, until)
+            if '--no-download' not in argv:
+                return original(argv, until)
+            # Spawn the real fake process first: its startup is not the short
+            # transaction deadline being tested, and can be delayed by xdist.
+            process = subprocess.Popen(argv, stdout=subprocess.DEVNULL,
+                                       stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                ready_by = time.monotonic() + 5
+                while not (self.root / 'transaction-ready').exists() and time.monotonic() < ready_by:
+                    time.sleep(0.01)
+                self.assertTrue((self.root / 'transaction-ready').exists(),
+                                'transaction must be running before its timeout is armed')
+                self.installer.deadline = self.clock.monotonic() + deps.CLEANUP_SECONDS + 0.2
+                with patch.object(deps.subprocess, 'Popen', return_value=process):
+                    return original(argv, until)
+            finally:
+                if process.poll() is None:
+                    self.installer.process = process
+                    self.installer.stop_child()
         with patch.object(self.installer, 'run', expire_transaction):
             self.execute('transaction-hang', 'package-transaction-aggregate-deadline')
         self.assertEqual(sum('--no-download' in row['args'] for row in self.calls()), 1)
@@ -326,6 +424,10 @@ class DependencySetupTests(unittest.TestCase):
                     time.sleep(0.01)
 
     def test_timeout_kills_term_ignoring_owned_child(self):
+        # Keep the exercised two-second deadline, but leave finite headroom for
+        # safe fallback/audit/seven package queries under eight-worker contention.
+        self.installer.total = deps.CLEANUP_SECONDS + 20
+        self.installer.deadline = self.installer.started + self.installer.total
         self.installer.attempts = (2, 2)
         self.execute('child-hang')
         self.assert_child_released()
@@ -336,10 +438,10 @@ class DependencySetupTests(unittest.TestCase):
         ready = threading.Event()
         finished = threading.Event()
         def cancel_when_child_ready():
-            until = time.monotonic() + 3
-            while not finished.is_set() and time.monotonic() < until:
+            until = self.clock.monotonic() + 3
+            while not finished.is_set() and self.clock.monotonic() < until:
                 marker = self.root / 'child-lock'
-                if marker.exists() and marker.read_text() == 'ready':
+                if self.installer.process is not None and marker.exists() and marker.read_text() == 'ready':
                     ready.set()
                     os.kill(os.getpid(), signal.SIGALRM)
                     return

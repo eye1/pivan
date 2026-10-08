@@ -25,6 +25,30 @@ def test_packaged_classifier_and_supported_inputs_match_canonical_source():
         assert hashlib.sha1(b"blob " + str(len(content)).encode() + b"\0" + content).hexdigest() == expected
 
 
+@pytest.mark.parametrize("version", coverage.SUPPORTED_INPUT_VERSIONS)
+def test_exact_reviewed_workflow_versions_preserve_complete_tree_binding(version):
+    raw = {"truncated": False, "tree": [
+        {"path": path, "sha": sha, "type": "blob"} for path, sha in version.items()
+    ]}
+    assert coverage.complete_tree(lambda args: raw, REPO, "captured") == version
+
+
+def test_reviewed_version_change_never_carries_forward_domain_coverage():
+    old = tree({**coverage.SUPPORTED_INPUT_VERSIONS[1], "src/App.tsx": "same"})
+    new = tree({"src/App.tsx": "same"})
+    def query(args):
+        return old if "/before?" in args[1] else new
+    for name in [*coverage.DOMAINS, "Scaffold ownership", "Release-note fragments"]:
+        assert not coverage.unchanged_inputs(query, REPO, "before", "after", name)
+
+
+def test_reviewed_version_requires_the_available_packaged_classifier(monkeypatch):
+    raw = tree({})
+    monkeypatch.setattr(coverage, "_blob", "unavailable-classifier")
+    with pytest.raises(RuntimeError, match="unsupported workflow/classifier"):
+        coverage.complete_tree(lambda args: raw, REPO, "captured")
+
+
 @pytest.mark.parametrize("changed", ["src-tauri/src/measurement_storage.rs", "release-notes/unreleased/T1238.md"])
 def test_complete_unchanged_frontend_inputs_can_carry_forward(changed):
     old = tree({changed: "old", "src/App.tsx": "same"})
