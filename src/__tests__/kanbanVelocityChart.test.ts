@@ -69,7 +69,7 @@ it.each(
         ? "60 min (5 tickets, 1 excluded)"
         : "fewer than 5 tickets (4 tickets, 1 excluded)",
     );
-    const median = series.at(-1)!.data[index] as { value: number | null };
+    const median = series[series.length - 1].data[index] as { value: number | null };
     expect(median.value).toBe(count === 5 ? 1 : null);
   },
 );

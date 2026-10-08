@@ -8,7 +8,7 @@ import {
 import { updateKanbanPlanningSessionCostContent } from "../features/kanban/model/kanbanMetadataWriter";
 
 function fixture(coverage: unknown, present = true) {
-  const metadata = structuredClone(wire.metadata);
+  const metadata = { ...structuredClone(wire.metadata), warnings: [] as string[] };
   const history = metadata.remoteCi.runHistory[0] as Record<string, unknown>;
   if (present) history.coverage = coverage;
   else delete history.coverage;
