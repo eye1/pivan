@@ -174,8 +174,14 @@ The helper copies recognized Ubuntu `.list`/deb822 `.sources` entries into priva
 sources/index/archive directories. Original `/etc/apt` files and third-party sources
 remain untouched; third-party repositories are not needed or selected for these
 Ubuntu packages. Suite/component/signing fields (including multiline `Signed-By`)
-are preserved. Unsupported Ubuntu layouts, unsafe trust overrides and invalid
-suites fail closed. Strict index refresh rejects partial/stale-index success.
+are preserved. The current runner's `mirror+file:/etc/apt/apt-mirrors.txt` layout
+is resolved from that exact local manifest only: all URLs/priorities are validated
+and its highest-priority official host becomes the explicit primary URI. This
+prevents APT's mirror method from silently adding extra fallback attempts; neither
+the original manifest nor signing fields are changed. Unsupported paths/layouts,
+unsafe trust overrides and invalid suites fail closed. Production uses fixed
+`/usr/bin/apt-get`, `dpkg` and `dpkg-query` paths rather than PATH retry wrappers.
+Strict index refresh rejects partial/stale-index success.
 
 Only diagnosed transport errors or whole-acquisition timeouts allow a second
 acquisition from official `archive.ubuntu.com` / `security.ubuntu.com` hosts, with

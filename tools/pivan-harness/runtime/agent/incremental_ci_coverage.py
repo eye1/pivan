@@ -15,7 +15,7 @@ from typing import Callable
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "5b52032009d2ac749aab7507e78a8ecb07d179b7",
-    ".github/workflows/ci.yaml": "ba3cbde78e234b85a38fbbe0b48b6416fa35bb68",
+    ".github/workflows/ci.yaml": "d28335c43431f861f1b29965229b022f1ab2f795",
 }
 _CLASSIFIER = Path(__file__).with_name("ci_path_classifier.py")
 _content = _CLASSIFIER.read_bytes()

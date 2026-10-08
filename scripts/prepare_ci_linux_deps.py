@@ -64,7 +64,32 @@ def alternate_uri(uri: str, suite: str) -> str:
     return f"{urlsplit(uri).scheme}://{host}/ubuntu/"
 
 
-def source_copies(path: Path, codename: str, fallback: bool) -> str:
+def runner_uri(uri: str, mirror_file: Path | None) -> str:
+    """Resolve only the runner image's fixed local mirror manifest.
+
+    Select its highest-priority official host explicitly so APT's mirror method
+    cannot add invisible attempts beyond our one controlled fallback.
+    """
+    if not uri.startswith("mirror"):
+        return uri
+    if uri != "mirror+file:/etc/apt/apt-mirrors.txt" or mirror_file is None:
+        raise SetupError("unsupported-source")
+    if not mirror_file.is_file() or mirror_file.stat().st_size > 65536:
+        raise SetupError("unsupported-source")
+    entries = []
+    for line in mirror_file.read_text().splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        match = re.fullmatch(r"(https?://\S+)\s+priority:([1-9]\d*)\s*", line)
+        if not match or not ubuntu_uri(match[1]):
+            raise SetupError("unsupported-source")
+        entries.append((int(match[2]), match[1]))
+    if not entries or len({priority for priority, _ in entries}) != len(entries):
+        raise SetupError("unsupported-source")
+    return min(entries)[1]
+
+
+def source_copies(path: Path, codename: str, fallback: bool, mirror_file: Path | None = None) -> str:
     """Copy exact Ubuntu hosts only; preserve raw signing fields and originals."""
     text = path.read_text()
     result = []
@@ -80,7 +105,7 @@ def source_copies(path: Path, codename: str, fallback: bool) -> str:
                 if block and not all(line.startswith("#") for line in block.splitlines()):
                     raise SetupError("unsupported-source")
                 continue
-            uris = fields["uris"][0].split(":", 1)[1].split()
+            uris = [runner_uri(uri, mirror_file) for uri in fields["uris"][0].split(":", 1)[1].split()]
             recognized = [ubuntu_uri(uri) for uri in uris]
             if not any(recognized):
                 continue
@@ -96,7 +121,8 @@ def source_copies(path: Path, codename: str, fallback: bool) -> str:
             suites = fields["suites"][0].split(":", 1)[1].split()
             validate_suites(suites, codename)
             if not fallback:
-                result.append(block)
+                match = fields["uris"]
+                result.append(block[:match.start()] + "URIs: " + uris[0] + block[match.end():])
                 continue
             for suite in suites:
                 rewritten = block
@@ -113,6 +139,7 @@ def source_copies(path: Path, codename: str, fallback: bool) -> str:
             if not match:
                 raise SetupError("unsupported-source")
             kind, options, uri, suite, components = match.groups()
+            uri = runner_uri(uri, mirror_file)
             if not ubuntu_uri(uri):
                 continue
             validate_suites([suite], codename)
@@ -127,7 +154,7 @@ def source_copies(path: Path, codename: str, fallback: bool) -> str:
 class Installer:
     def __init__(self, source_root: Path, state_root: Path, codename: str,
                  total: float = TOTAL_SECONDS, attempts: tuple = ATTEMPT_SECONDS,
-                 commands: tuple = ("apt-get", "dpkg", "dpkg-query")):
+                 commands: tuple = ("/usr/bin/apt-get", "/usr/bin/dpkg", "/usr/bin/dpkg-query")):
         self.source_root, self.state_root, self.codename = source_root, state_root, codename
         self.started = time.monotonic()
         self.deadline = self.started + total
@@ -210,7 +237,13 @@ class Installer:
         for source in files:
             if not source.is_file() or (source.name != "sources.list" and source.suffix not in (".list", ".sources")):
                 continue
-            copy = source_copies(source, self.codename, fallback=attempt == 2)
+            try:
+                copy = source_copies(source, self.codename, fallback=attempt == 2,
+                                     mirror_file=self.source_root / "apt-mirrors.txt")
+            except SetupError as error:
+                name = re.sub(r"[^a-zA-Z0-9_.-]", "_", source.name)[:80]
+                print(f"dependency-setup source={name} category={error.category}", flush=True)
+                raise
             if copy:
                 (parts / source.name).write_text(copy)
                 count += 1

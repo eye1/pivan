@@ -22,6 +22,13 @@ Suites: noble noble-updates noble-backports noble-security
 Components: main restricted universe multiverse
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 """
+MIRRORS = (
+    'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\n'
+    'https://archive.ubuntu.com/ubuntu/\tpriority:2\n'
+    'https://security.ubuntu.com/ubuntu/\tpriority:3\n'
+)
+MIRROR_SOURCE = SOURCE.replace('http://azure.archive.ubuntu.com/ubuntu/',
+                               'mirror+file:/etc/apt/apt-mirrors.txt')
 FAKE = '''#!/usr/bin/env python3
 import json, os, signal, subprocess, sys, time
 from pathlib import Path
@@ -75,12 +82,17 @@ if scenario == 'both' or (scenario in ('fallback', 'download-fallback') and prim
 
 
 class SourceCopyTests(unittest.TestCase):
-    def copy(self, text=SOURCE, suffix='.sources', fallback=True):
+    def copy(self, text=SOURCE, suffix='.sources', fallback=True, mirrors=None):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / ('ubuntu' + suffix)
             path.write_text(text)
-            result = deps.source_copies(path, 'noble', fallback)
+            mirror_file = Path(temporary) / 'apt-mirrors.txt'
+            if mirrors is not None:
+                mirror_file.write_text(mirrors)
+            result = deps.source_copies(path, 'noble', fallback, mirror_file)
             self.assertEqual(path.read_text(), text)
+            if mirrors is not None:
+                self.assertEqual(mirror_file.read_text(), mirrors)
             return result
 
     def test_primary_preserves_signed_deb822_source(self):
@@ -95,6 +107,24 @@ class SourceCopyTests(unittest.TestCase):
         self.assertIn('URIs: http://security.ubuntu.com/ubuntu/', security)
         self.assertEqual(result.count('URIs: http://archive.ubuntu.com/ubuntu/'), 3)
         self.assertNotIn('azure.archive', result)
+
+    def test_runner_image_mirror_file_primary_and_security_fallback(self):
+        # Exact layout from actions/runner-images ubuntu24/20260927.320.
+        self.assertEqual(self.copy(MIRROR_SOURCE, fallback=False, mirrors=MIRRORS), SOURCE)
+        self.assertEqual(self.copy(MIRROR_SOURCE, mirrors=MIRRORS), self.copy())
+        classic = 'deb [signed-by=/key] mirror+file:/etc/apt/apt-mirrors.txt noble-security main\n'
+        self.assertIn('security.ubuntu.com', self.copy(classic, '.list', mirrors=MIRRORS))
+        self.assertIn('azure.archive.ubuntu.com', self.copy(classic, '.list', False, MIRRORS))
+
+    def test_mirror_file_cannot_select_arbitrary_paths_hosts_or_priorities(self):
+        cases = [(MIRROR_SOURCE.replace('apt-mirrors.txt', 'other-file'), MIRRORS),
+                 (MIRROR_SOURCE, None),
+                 (MIRROR_SOURCE, MIRRORS.replace('archive.ubuntu.com', 'example.org')),
+                 (MIRROR_SOURCE, MIRRORS.replace('priority:2', 'priority:1')),
+                 (MIRROR_SOURCE, 'https://archive.ubuntu.com/ubuntu/ arbitrary:1\n')]
+        for source, mirrors in cases:
+            with self.subTest(source=source, mirrors=mirrors), self.assertRaises(deps.SetupError):
+                self.copy(source, mirrors=mirrors)
 
     def test_multiline_signing_key_preserved(self):
         key = 'Signed-By:\n -----BEGIN PGP PUBLIC KEY BLOCK-----\n .\n abc\n -----END PGP PUBLIC KEY BLOCK-----\n'
@@ -180,6 +210,18 @@ class DependencySetupTests(unittest.TestCase):
                 self.assertIn(option, call['args'])
             self.assertNotIn('example.org', call['source'])
         self.assertEqual(len(self.calls('dpkg-query')), len(deps.PACKAGES))
+
+    def test_real_runner_mirror_layout_uses_only_two_controlled_attempts(self):
+        source = self.sources / 'sources.list.d/ubuntu.sources'
+        source.write_text(MIRROR_SOURCE)
+        mirrors = self.sources / 'apt-mirrors.txt'
+        mirrors.write_text(MIRRORS)
+        os.environ['FAKE_SCENARIO'] = 'fallback'
+        self.installer.install()
+        self.assertEqual(sum('update' in row['args'] for row in self.calls()), 2)
+        self.assertNotIn('mirror+file:', ''.join(row['source'] for row in self.calls()))
+        self.assertEqual(source.read_text(), MIRROR_SOURCE)
+        self.assertEqual(mirrors.read_text(), MIRRORS)
 
     def test_transport_fallback_on_update_and_download(self):
         for scenario in ('fallback', 'download-fallback'):
@@ -268,12 +310,25 @@ class DependencySetupTests(unittest.TestCase):
     def test_package_availability_is_verified(self):
         self.execute('unpacked', 'package-verification')
 
+    def assert_child_released(self):
+        # SIGKILL delivery is asynchronous on Linux: prove actual lock release
+        # within a finite cleanup bound, not merely that a signal was sent.
+        with (self.root / 'child-lock').open() as lock:
+            self.assertEqual(lock.read(), 'ready')
+            until = time.monotonic() + 2
+            while True:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    return
+                except BlockingIOError:
+                    if time.monotonic() >= until:
+                        self.fail('owned child retained its lock after bounded SIGKILL cleanup')
+                    time.sleep(0.01)
+
     def test_timeout_kills_term_ignoring_owned_child(self):
         self.installer.attempts = (2, 2)
         self.execute('child-hang')
-        with (self.root / 'child-lock').open() as lock:
-            self.assertEqual(lock.read(), 'ready')
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        self.assert_child_released()
 
     def test_cancellation_cleans_owned_children_without_fallback(self):
         os.environ['FAKE_SCENARIO'] = 'child-hang'
@@ -301,8 +356,7 @@ class DependencySetupTests(unittest.TestCase):
             signal.signal(signal.SIGALRM, original)
         self.assertTrue(ready.is_set(), 'cancellation must reach the live owned child')
         self.assertEqual(len(self.calls()), 1)
-        with (self.root / 'child-lock').open() as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        self.assert_child_released()
 
     def test_wrapper_and_cli_refuse_local_machine(self):
         env = {**os.environ, 'CI': '', 'GITHUB_ACTIONS': ''}
