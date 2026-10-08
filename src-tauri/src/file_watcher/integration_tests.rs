@@ -285,7 +285,11 @@ fn native_git_interest_and_new_removed_worktree_topology_stay_live() {
     watcher._scoped.update(WatchInterests::default()).unwrap();
     while rx.try_recv().is_ok() {}
     fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
-    assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+    let late_event = rx.recv_timeout(Duration::from_millis(300));
+    assert!(
+        late_event.is_err(),
+        "late event after Git release: {late_event:?}"
+    );
     write_until_received(&rx, &ws.join("README.md"), "file-changed", "still live");
     drop(watcher);
 }

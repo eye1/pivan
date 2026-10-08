@@ -309,6 +309,15 @@ impl ScopedWatch {
                             if !running.load(Ordering::Acquire) {
                                 break;
                             }
+                            // Backend queues can retain external metadata from
+                            // before a completed interest update. Recheck the
+                            // current owner before any event-time observation.
+                            if !interests.git_live
+                                && scope.is_external_path(&path)
+                                && is_git_metadata_path(&path)
+                            {
+                                continue;
+                            }
                             emit_event_for_path(&path, &sink, &scope);
                         }
                         Ok::<_, String>(())
@@ -631,25 +640,6 @@ mod portable {
         }
     }
 
-    #[cfg(test)]
-    mod tests {
-        use super::{retire_result, PathBuf};
-
-        #[test]
-        fn owned_watch_retirement_accepts_only_already_removed_interest() {
-            let path = PathBuf::from("owned-git-metadata");
-            assert!(retire_result(&path, Ok(())).is_ok());
-            assert!(retire_result(
-                &path,
-                Err(notify::Error::new(notify::ErrorKind::WatchNotFound))
-            )
-            .is_ok());
-            let error = retire_result(&path, Err(notify::Error::generic("unexpected failure")))
-                .unwrap_err();
-            assert!(error.contains("owned-git-metadata"));
-            assert!(error.contains("unexpected failure"));
-        }
-    }
     pub(super) struct Native {
         watcher: notify::RecommendedWatcher,
         events: Receiver<notify::Result<Event>>,
@@ -714,6 +704,26 @@ mod portable {
                 }
             }
             Ok((paths, topology))
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{retire_result, PathBuf};
+
+        #[test]
+        fn owned_watch_retirement_accepts_only_already_removed_interest() {
+            let path = PathBuf::from("owned-git-metadata");
+            assert!(retire_result(&path, Ok(())).is_ok());
+            assert!(retire_result(
+                &path,
+                Err(notify::Error::new(notify::ErrorKind::WatchNotFound))
+            )
+            .is_ok());
+            let error = retire_result(&path, Err(notify::Error::generic("unexpected failure")))
+                .unwrap_err();
+            assert!(error.contains("owned-git-metadata"));
+            assert!(error.contains("unexpected failure"));
         }
     }
 }
