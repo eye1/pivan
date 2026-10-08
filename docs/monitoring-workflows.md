@@ -14,7 +14,7 @@ session admission are unchanged. There is no shared generic monitor or new polli
 | Pure decisions               | `features/monitoring/domain/`: local/remote indicator projections, local diagnostic/history classification, network classification, tracked PR collection and request-key policy                            |
 | State and recovery adapter   | `features/monitoring/state/`: existing `ciMonitor`, `remoteCiMonitor`, `networkAvailability` reducer/action names and state shapes; recovery remains a thin Redux/native adapter                            |
 | Indicator rendering          | `features/monitoring/ui/`: existing local visibility delay, independent remote status and network recovery presentation                                                                                     |
-| Repair diagnostics           | `features/monitoring/prompts/`: unchanged text/template and diagnostic caps; session-launch consumes these public builders, owning confirmation/launch/cancellation                                         |
+| Repair diagnostics           | `features/monitoring/prompts/`: evidence rendering and diagnostic caps; compiled `remote-ci-repair` instructions own the dedicated repair contract; session-launch owns confirmation/launch/cancellation    |
 | Native transport             | `services/ciMonitor.ts`, `services/remoteCiMonitor.ts`: unchanged command names, payloads and event envelopes                                                                                               |
 | Wire values                  | `shared/monitoring.ts`: framework-free snapshot, request and tracked-PR shapes; `types.ts` retains the existing DTO facade for other consumers                                                              |
 
@@ -276,6 +276,40 @@ unrelated controls, and converges across restart/registration. No universal mock
 inclusion/input success supplies the oracle. No all-five-clear or installed-runtime
 claim is made. Compatible release/install and any live observation remain separately
 authorized; source delivery grants no worker, merge, lifecycle or deployment effect.
+
+## Explicit Remote CI Repair (T1250)
+
+An operator's explicit Remote CI Repair launch starts an ordinary named Pi session,
+not a task Start/Resume or automatic repair worker. The compiled
+`src-tauri/harness-prompts/remote-ci-repair.md` is authoritative; the public builder
+inserts selected request and matching latest run-history evidence in one pass.
+Workspace prompt copies are not overrides. A compatible rebuilt/released app is
+required for new sessions to receive changed instructions; running sessions and
+installed apps are not rewritten by source delivery.
+
+The session restores broken shared CI promptly: bounded diagnosis leads directly
+to localized necessary code/test/fixture/workflow repair, relevant validation/smoke
+and delivery, not a diagnosis-only request for another ticket. This dedicated
+operator-scoped exception needs no new repair ticket or reopening even when the
+linked original task is Done. Its original task anchors provenance/scratch only.
+Manual bookkeeping is one truthful after-action append to that task's trace with
+failed request/run/SHA/check, diagnosis, changes/commit/PR, actual validation and
+remote results, remaining gate and next action. Do not manually mutate its
+checklist/plan/Kanban/scheduler/terminal reports/lifecycle or run general task-state
+sweep/finalization against it. Done remains Done; app-owned observations continue.
+
+Prefer safe isolated, non-force direct main delivery only after current repository
+rules and protections positively permit it. Protected/disallowed/unknown permission
+falls back to an isolated feature worktree and normal PR without a routine approval
+turn merely to choose the PR route. Review/checked-merge/HITL/failed-check gates,
+Stop/Pause, credentials/network, native ownership/write exclusions, helper refusals
+and scope boundaries still bind. No shared-primary edits, protection changes/bypass,
+force-main push, test suppression, manual deploy/release or unrelated dispatch/cancel.
+Repair deterministic failures; a single unchanged transient retry requires evidence
+and existing policy. Registered hosted CI remains asynchronous when sufficient local
+coverage does not rely on it; retain actual pending/red facts and protection refusals.
+This launch does not delegate unattended queued merge or turn notifications into
+execution consent. Ambiguous behavior or material expansion requires clarification.
 
 ## Remote failure notifications (T1041)
 

@@ -54,6 +54,76 @@ def test_racing_change_before_persistence_is_not_overwritten(completion_task, mo
     assert (task / "checklist.md").read_bytes() == checklist
 
 
+@pytest.mark.parametrize("change", ["metadata", "checklist", "lock", "directory"])
+def test_bookkeeping_stale_snapshot_refuses_before_invalidation(completion_task, monkeypatch, change):
+    import kanban_transition as transition
+    import sys
+    workspace, task = completion_task
+    closed = public_finalize(workspace, task, "--close-authorized")
+    assert closed.returncode == 0, closed.stdout + closed.stderr
+    state = workspace / "tmp/.pivan-maintenance"
+    state.mkdir(parents=True, exist_ok=True)
+    generation = state / "E9999-T0999-generation.json"
+    generation.write_text('{"token":"original"}')
+    generation_before = (generation.read_bytes(), generation.stat().st_ino, generation.stat().st_mtime_ns)
+    read = transition.read_metadata
+    concurrent = None
+    def race(path, **kwargs):
+        nonlocal concurrent
+        metadata = read(path, **kwargs)
+        if change == "directory":
+            moved = task.with_name("T0999-original")
+            task.rename(moved)
+            shutil.copytree(moved, task)
+        elif change == "metadata":
+            raw = json.loads(path.read_text())
+            raw["handoffNextAction"] = "Concurrent observation"
+            path.write_text(json.dumps(raw))
+        elif change == "checklist":
+            (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+        else:
+            (task / ".lock").write_text('{"owner":"competing-owner"}')
+        concurrent = snapshot(task)
+        return metadata
+    monkeypatch.setattr(transition, "read_metadata", race)
+    monkeypatch.setattr(sys, "argv", ["kanban-transition", str(task), "--bookkeeping",
+                                    "--next-action", "Descriptive only.", "--evidence", "No overwrite."])
+    with pytest.raises(SystemExit):
+        transition.main(str(workspace))
+    assert snapshot(task) == concurrent
+    assert (generation.read_bytes(), generation.stat().st_ino, generation.stat().st_mtime_ns) == generation_before
+
+
+@pytest.mark.parametrize("redirect", ["kanban.json", "checklist.md", "task"])
+def test_done_bookkeeping_rejects_redirected_components(completion_task, redirect):
+    import subprocess
+    import sys
+    from test_rh_task_finalize import HARNESS_ROOT
+    workspace, task = completion_task
+    result = public_finalize(workspace, task, "--close-authorized")
+    assert result.returncode == 0, result.stdout + result.stderr
+    if redirect == "task":
+        moved = task.with_name("T0999-original")
+        task.rename(moved)
+        task.symlink_to(moved, target_is_directory=True)
+        protected = moved
+    else:
+        path = task / redirect
+        moved = workspace / ("original-" + redirect)
+        path.rename(moved)
+        path.symlink_to(moved)
+        protected = task
+    before = snapshot(protected)
+    original = moved.read_bytes() if moved.is_file() else None
+    result = subprocess.run([sys.executable, str(HARNESS_ROOT / "cli.py"), "--workspace", str(workspace),
+                             "kanban-transition", str(task), "--bookkeeping", "--next-action", "No redirect.",
+                             "--evidence", "Refuse."], capture_output=True, text=True, timeout=30)
+    assert result.returncode != 0
+    assert snapshot(protected) == before
+    if original is not None:
+        assert moved.read_bytes() == original
+
+
 def test_race_after_lifecycle_write_is_reported_as_partial(completion_task, monkeypatch):
     _, task = completion_task
     write = mod.set_checklist_done

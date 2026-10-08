@@ -227,11 +227,51 @@ def test_bookkeeping_and_prewrite_refusal_public_cli(tmp_path: Path, copied_pack
     before = snapshot()
     assert invoke("--bookkeeping", selected=other).returncode != 0
     assert snapshot() == before
-    for lane, substate in (("Done", "Complete"), ("Cancelled", "Cancelled"), ("Review/PR", "Done evidence pending")):
+    for status, lane, substate in (
+        ("🟡 In progress", "Done", "Complete"), ("❌ Cancelled", "Done", "Complete"),
+        ("✅ Done", "Done", "Running"), ("✅ Done", "Cancelled", "Cancelled"),
+        ("✅ Done", "Review/PR", "Done evidence pending"), ("✅ Done", "QA", "Complete"),
+        ("🟡 Not started", "Done", "Complete"), ("", "Done", "Complete"),
+        ("✅ Done\n## Status: ✅ Done", "Done", "Complete"),
+    ):
+        (task / "checklist.md").write_text("## Status: " + status + "\n")
         path.write_text(json.dumps({**record, "currentLane": lane, "substate": substate}))
         before = snapshot()
         assert invoke("--bookkeeping").returncode != 0
         assert snapshot() == before
+    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    completed = {**record, "currentLane": "Done", "substate": "Complete",
+                 "handoffEvidence": "Task completion accepted by tester; original failures retained.",
+                 "transitions": [{"at": "2026-10-06T10:00:00Z", "fromLane": "Review/PR", "toLane": "Done",
+                                  "reason": "finalize helper — task closed", "evidence": "tester accepted"}]}
+    completed["hitlGates"] = {k: v for k, v in record["hitlGates"].items() if k != "customApproval"}
+    for worker in (None, "running", "failed"):
+        completed["scheduler"] = None if worker is None else {**record["scheduler"], "runState": worker}
+        path.write_text(json.dumps(completed))
+        before = snapshot()
+        result = invoke("--bookkeeping", "--lane", "Done", "--substate", "Complete")
+        assert result.returncode == 0, result.stderr
+        saved = json.loads(path.read_text())
+        assert {key for key in saved if saved[key] != completed[key]} == {
+            "lastUpdated", "handoffNextAction", "handoffEvidence", "transitions"}
+        assert saved["handoffEvidence"] == completed["handoffEvidence"] + "\nPacket inspected."
+        assert saved["transitions"][:-1] == completed["transitions"]
+        assert saved["transitions"][-1]["reason"] == "bookkeeping — Packet inspected."
+        after = snapshot()
+        assert {key for key in after if after[key] != before[key]} == {
+            str(path.relative_to(ws)), "tmp/.pivan-maintenance/E9999-T0999-generation.json"}
+    # The same task-directory writer lease as finalization; no .lock is created.
+    import fcntl
+    fd = os.open(task, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        before = snapshot()
+        busy = invoke("--bookkeeping")
+        assert busy.returncode != 0 and "writer is busy" in busy.stderr
+        assert snapshot() == before
+    finally:
+        os.close(fd)
+    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
     path.write_text(json.dumps(record))
     before = snapshot()
     result = invoke("--bookkeeping", "--timestamp", "2026-10-06 10:05")

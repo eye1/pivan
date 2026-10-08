@@ -5,6 +5,7 @@ use crate::pi_protocol::{
     tool_call_block_name, tool_failure_detail,
 };
 use crate::pi_rpc_diff::diff_payload_from_pi_tool_diff;
+use pivan_application::pi_history::SessionCatalogMeta;
 use pivan_domain::pi_history::diff::PiRpcDiffPayload;
 #[cfg(test)]
 use pivan_domain::pi_history::settings::frontend_to_settings_key;
@@ -50,10 +51,10 @@ pub(crate) fn write_settings_key(key: &str, value: &JsonValue) -> Result<(), Str
 }
 
 /// Extract a human-readable label, session-start timestamp, and last-activity
-/// timestamp from a pi session `.jsonl` file.
+/// timestamp and optional session-header ID from a pi session `.jsonl` file.
 /// The label is the first user message (truncated to 120 chars).
 /// `last_ts` comes from the last line's timestamp (most recent activity).
-fn read_session_meta(path: &Path) -> (String, String, String) {
+fn read_session_meta(path: &Path) -> SessionCatalogMeta {
     let mut meta = SessionMeta::new(path);
 
     if let Ok(file) = fs::File::open(path) {
@@ -73,6 +74,7 @@ struct SessionMeta {
     label: String,
     created_ts: String,
     last_ts: String,
+    session_id: Option<String>,
 }
 
 impl SessionMeta {
@@ -87,14 +89,20 @@ impl SessionMeta {
             default_label,
             created_ts: String::new(),
             last_ts: String::new(),
+            session_id: None,
         }
     }
 
-    fn finish(mut self) -> (String, String, String) {
+    fn finish(mut self) -> SessionCatalogMeta {
         if self.last_ts.is_empty() {
             self.last_ts = self.created_ts.clone();
         }
-        (self.label, self.created_ts, self.last_ts)
+        SessionCatalogMeta {
+            label: self.label,
+            created_ts: self.created_ts,
+            last_ts: self.last_ts,
+            session_id: self.session_id,
+        }
     }
 }
 
@@ -122,6 +130,13 @@ fn apply_session_info_meta(meta: &mut SessionMeta, entry: &JsonValue) {
 }
 
 fn apply_session_start_meta(meta: &mut SessionMeta, entry: &JsonValue) {
+    if meta.session_id.is_none() {
+        meta.session_id = entry
+            .get("id")
+            .and_then(JsonValue::as_str)
+            .filter(|id| !id.trim().is_empty())
+            .map(str::to_owned);
+    }
     if let Some(ts) = entry.get("timestamp").and_then(|v| v.as_str()) {
         meta.created_ts = ts.to_string();
     }
@@ -199,7 +214,7 @@ struct NativeCatalog<'a, F> {
     dir: &'a Path,
     read_meta: F,
 }
-impl<F: FnMut(&Path) -> (String, String, String)> pivan_application::pi_history::SessionCatalog
+impl<F: FnMut(&Path) -> SessionCatalogMeta> pivan_application::pi_history::SessionCatalog
     for NativeCatalog<'_, F>
 {
     fn candidates(&self) -> Vec<PathBuf> {
@@ -215,11 +230,11 @@ impl<F: FnMut(&Path) -> (String, String, String)> pivan_application::pi_history:
             .map(|candidate| candidate.path)
             .collect()
     }
-    fn read_meta(&mut self, path: &Path) -> (String, String, String) {
+    fn read_meta(&mut self, path: &Path) -> SessionCatalogMeta {
         (self.read_meta)(path)
     }
 }
-fn collect_sessions_with_meta_reader<F: FnMut(&Path) -> (String, String, String)>(
+fn collect_sessions_with_meta_reader<F: FnMut(&Path) -> SessionCatalogMeta>(
     dir: &Path,
     limit: usize,
     read_meta: F,
