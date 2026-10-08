@@ -3,6 +3,11 @@
 const pending = new Map<string, Promise<unknown>>();
 const tokens = new Map<string, object>();
 
+/** Sessions with a pending serialized chain, not the number of queued operations. */
+export function getPiRpcPendingMutationSessionCount(): number {
+  return pending.size;
+}
+
 export function piSessionMutationToken(sessionId: string): object {
   let token = tokens.get(sessionId);
   if (!token) {

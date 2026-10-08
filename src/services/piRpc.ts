@@ -163,6 +163,13 @@ export function piRpcSendRaw(sessionId: string, json: string): Promise<void> {
   return invoke<void>("pi_rpc_send_raw", { sessionId, json });
 }
 
+let pendingResponseWaits = 0;
+
+/** Only this response helper's unsettled promises, not all SDK/native IPC. */
+export function getPiRpcPendingResponseWaitCount(): number {
+  return pendingResponseWaits;
+}
+
 export async function piRpcSendRawAndWaitForResponsePayload(
   sessionId: string,
   json: string,
@@ -178,6 +185,7 @@ export async function piRpcSendRawAndWaitForResponsePayload(
   }
   let unlisten: UnlistenFn | null = null;
 
+  pendingResponseWaits += 1;
   return new Promise<PiRpcResponsePayload>((resolve, reject) => {
     let settled = false;
     let timeout: ReturnType<typeof globalThis.setTimeout> | null = null;
@@ -223,6 +231,8 @@ export async function piRpcSendRawAndWaitForResponsePayload(
         return piRpcSendRaw(sessionId, json);
       })
       .catch((error: unknown) => finish(undefined, error));
+  }).finally(() => {
+    pendingResponseWaits -= 1;
   });
 }
 

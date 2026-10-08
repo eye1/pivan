@@ -6,6 +6,7 @@ import { installClipboardMock, readAppCssWithImports, renderWithProviders } from
 import { createTestStore } from "./factories/store";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
+import { tabsSlice } from "../features/editor/state/tabsSlice";
 import type { AboutInfo, RuntimeToolDiagnostic } from "../services/about";
 import { captureStartupDiagnostics } from "../features/onboarding/diagnostics";
 import { checkWorkspaceTemplateDrift } from "../services/workspace";
@@ -503,6 +504,40 @@ describe("AboutDialog", () => {
     expect(copied.bounds.rawPromptContentIncluded).toBe(false);
     expect(copied.dom.lifecycle.piRpcSessionCount).toBe(0);
     expect(screen.getByText("Copied memory export")).toBeTruthy();
+  });
+
+  it("samples current review roots after native collection without leaking text or admitting reclaim", async () => {
+    const store = createTestStore();
+    renderWithProviders(<AboutDialog onClose={vi.fn()} />, { store });
+    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
+    let resolveMemory!: (value: typeof MEMORY_SNAPSHOT) => void;
+    mockGetMemorySnapshot.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveMemory = resolve;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Copy memory export" }));
+    act(() =>
+      store.dispatch(
+        tabsSlice.actions.agentDiffTabOpened({
+          path: "SECRET_PATH",
+          edits: [{ ts: 1, before: "SECRET_BEFORE", after: "SECRET_AFTER" }],
+        }),
+      ),
+    );
+    await act(async () => resolveMemory(MEMORY_SNAPSHOT));
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
+    const copied = JSON.parse(String(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]));
+    expect(copied.ownership.agentDiff).toMatchObject({
+      tabs: 1,
+      records: 1,
+      beforeAfterChars: 25,
+      truncated: false,
+    });
+    expect(JSON.stringify(copied.ownership)).not.toContain("SECRET");
+    expect(store.getState().tabs.order).toEqual(["agent-diff:SECRET_PATH"]);
+    expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
+    expect(mockRestartApp).not.toHaveBeenCalled();
   });
 
   it("opens Release notes from the Links section", async () => {

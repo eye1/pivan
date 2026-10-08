@@ -44,6 +44,15 @@ interface SharedPiRpcListener<T extends PiRpcSessionPayload> {
 
 const sharedListeners = new Map<string, SharedPiRpcListener<PiRpcSessionPayload>>();
 
+/** JS-owned registry counts only; no handler, session or SDK/native metadata escapes. */
+export function getPiRpcListenerCounts() {
+  let handlerRegistrations = 0;
+  for (const listener of sharedListeners.values()) {
+    handlerRegistrations += listener.registrations.size;
+  }
+  return { sharedListeners: sharedListeners.size, handlerRegistrations };
+}
+
 function getSharedListener<T extends PiRpcSessionPayload>(
   eventName: string,
 ): SharedPiRpcListener<T> {
