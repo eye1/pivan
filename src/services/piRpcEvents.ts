@@ -68,16 +68,26 @@ function startSharedListener<T extends PiRpcSessionPayload>(listener: SharedPiRp
       if (registration.sessionId && registration.sessionId !== payload.sessionId) continue;
       registration.handler(payload);
     }
-  }).then((unlisten) => {
-    listener.unlisten = unlisten;
-    if (listener.registrations.size === 0) {
-      unlisten();
-      listener.unlisten = null;
+  })
+    .then((unlisten) => {
+      listener.unlisten = unlisten;
+      if (listener.registrations.size === 0) {
+        unlisten();
+        listener.unlisten = null;
+        listener.unlistenPromise = null;
+        sharedListeners.delete(listener.eventName);
+      }
+      return unlisten;
+    })
+    .catch((error: unknown) => {
+      // Setup never returned cleanup: release session closures, not uncertain native effects.
+      listener.registrations.clear();
       listener.unlistenPromise = null;
-      sharedListeners.delete(listener.eventName);
-    }
-    return unlisten;
-  });
+      if (sharedListeners.get(listener.eventName) === listener) {
+        sharedListeners.delete(listener.eventName);
+      }
+      throw error;
+    });
   return listener.unlistenPromise;
 }
 
