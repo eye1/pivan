@@ -22,7 +22,101 @@ function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) 
 
 import migratedFixtures from "../../tooling/fixtures/migrated-execution-timing.json";
 
+import { coverageVariants, decodedCoverageMetadata } from "./factories/coverageMetadata";
+import {
+  parseKanbanJsonContent,
+  stringifyKanbanMetadata,
+} from "../features/kanban/model/kanbanJson";
+import { updateKanbanPlanningSessionCostContent } from "../features/kanban/model/kanbanMetadataWriter";
+
 const HOUR_MS = 60 * 60 * 1000;
+
+describe("decoded coverage preserves Velocity eligibility and accounting", () => {
+  it.each(["daily", "weekly"] as const)(
+    "keeps paired %s projections identical through updates",
+    (mode) => {
+      const now = new Date("2026-10-08T18:00:00Z");
+      const projections = coverageVariants.map((variant) => {
+        const tasks = [
+          ...["2026-10-08T11:00:00Z", "2026-10-08T13:00:00+02:00"].map((start) =>
+            makeTaskSummary({
+              statusText: "✅ Done",
+              completedAt: "2026-10-08T12:00:00Z",
+              kanban: decodedCoverageMetadata({ implementationStartedAt: start }, variant),
+            }),
+          ),
+          makeTaskSummary({
+            statusText: "✅ Done",
+            completedAt: "2026-10-04T23:30:00Z",
+            kanban: decodedCoverageMetadata(
+              { implementationStartedAt: "2026-10-05T00:30:00+02:00" },
+              variant,
+            ),
+          }),
+          ...[null, "2026-10-08T14:00:00Z"].map((start) =>
+            makeTaskSummary({
+              statusText: "✅ Done",
+              completedAt: "2026-10-08T12:00:00Z",
+              kanban: decodedCoverageMetadata({ implementationStartedAt: start }, variant),
+            }),
+          ),
+          makeTaskSummary({
+            statusText: "✅ Done",
+            completedAt: "2026-10-08T12:00:00Z",
+            kanban: null,
+          }),
+          makeTaskSummary({
+            statusText: "✅ Done",
+            completedAt: "2026-10-08T12:00:00Z",
+            kanban: { ...decodedCoverageMetadata({}, variant), implementationStartedAt: "invalid" },
+          }),
+          makeTaskSummary({
+            statusText: "🟡 In progress",
+            completedAt: "2026-10-08T12:00:00Z",
+            kanban: decodedCoverageMetadata({}, variant),
+          }),
+          makeTaskSummary({
+            statusText: "✅ Done",
+            completedAt: "2026-10-09T12:00:00Z",
+            kanban: decodedCoverageMetadata({}, variant),
+          }),
+        ];
+        const workspace = makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks })] });
+        const before = JSON.stringify(workspace);
+        const model = deriveKanbanVelocity(workspace, mode, now);
+        expect(model.grandTotal).toBe(7);
+        expect(model.executionTime).toMatchObject({
+          includedCount: 3,
+          excludedCount: 4,
+          medianMs: HOUR_MS,
+        });
+        for (const bucket of model.buckets)
+          expect(bucket.executionTime.includedCount + bucket.executionTime.excludedCount).toBe(
+            bucket.total,
+          );
+        expect(deriveTaskExecutionTimeDurationMs(tasks[0], now)).toBe(HOUR_MS);
+        expect(deriveTaskExecutionTimeDurationMs(tasks[1], now)).toBe(HOUR_MS);
+        expect(JSON.stringify(workspace)).toBe(before);
+        // Invalid model-only timing remains excluded; only valid decoded records are writable.
+        for (const task of tasks.slice(0, 5)) {
+          const original = task.kanban!;
+          const updated = updateKanbanPlanningSessionCostContent({
+            existingKanbanContent: stringifyKanbanMetadata(original),
+            cost: 2,
+            timestamp: "2026-10-08T15:00:00Z",
+          });
+          task.kanban = parseKanbanJsonContent(updated!);
+          expect(task.kanban?.remoteCi).toEqual(original.remoteCi);
+          expect(task.kanban?.implementationStartedAt).toEqual(original.implementationStartedAt);
+        }
+        expect(deriveKanbanVelocity(workspace, mode, now)).toEqual(model);
+        return model;
+      });
+      expect(projections[1]).toEqual(projections[0]);
+      expect(projections[2]).toEqual(projections[0]);
+    },
+  );
+});
 const DAY_MS = 24 * HOUR_MS;
 
 function executionStats(
