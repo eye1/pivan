@@ -127,6 +127,60 @@ def test_actual_matrix_slots_do_not_hide_missing_executable_coverage(tmp_path, f
     assert result["active"] == 1
 
 
+def test_indexed_provider_preserves_every_frozen_receipt_without_corpus_reload(tmp_path):
+    incidents.setup(tmp_path)
+    responses = incidents.load()['responses']
+    original_read = type(tmp_path).read_text
+    def read(path, *args, **kwargs):
+        assert path != tmp_path / 'responses.json', 'individual queries must not reload the full corpus'
+        return original_read(path, *args, **kwargs)
+    with patch.object(type(tmp_path), 'read_text', read):
+        for key, receipt in responses.items():
+            args = json.loads(key)
+            if 'error' in receipt:
+                with pytest.raises(RuntimeError) as expected:
+                    incidents.query(args, responses)
+                with pytest.raises(RuntimeError) as actual:
+                    incidents.captured_query(args, tmp_path)
+                assert str(actual.value) == str(expected.value)
+            else:
+                assert json.dumps(incidents.captured_query(args, tmp_path)) == json.dumps(incidents.query(args, responses))
+
+
+def test_indexed_provider_refuses_foreign_query_binding(tmp_path):
+    incidents.setup(tmp_path)
+    entry = next((tmp_path / 'responses').glob('*.json'))
+    raw = json.loads(entry.read_text())
+    args = json.loads(raw['key'])
+    raw['key'] = '["foreign"]'
+    entry.write_text(json.dumps(raw))
+    with pytest.raises(RuntimeError, match='query binding mismatch'):
+        incidents.captured_query(args, tmp_path)
+
+
+def test_captured_provider_does_not_reenter_path_python_adapter(tmp_path):
+    incidents.setup(tmp_path)
+    trap = tmp_path / '.test-bin/python3'
+    trap.write_text('#!/bin/sh\necho unexpected PATH Python adapter >&2\nexit 91\n')
+    trap.chmod(0o755)
+    provider = str(tmp_path / '.test-bin/gh')
+    environment = async_ci_native.environment(tmp_path)
+    def invoke(args):
+        return subprocess.run([provider, *args], cwd=tmp_path, env=environment,
+                              capture_output=True, text=True, timeout=5)
+    version = invoke(['--version'])
+    assert version.returncode == 0, version.stderr
+    assert version.stdout.strip() == 'gh version 2.98.0'
+    responses = incidents.load()['responses']
+    args = next(json.loads(key) for key, receipt in responses.items() if 'data' in receipt)
+    actual = invoke(args)
+    assert actual.returncode == 0, actual.stderr
+    assert json.loads(actual.stdout) == incidents.query(args, responses)
+    unknown = invoke(['api', 'repos/foreign/repo/compare/a...b'])
+    assert unknown.returncode == 2
+    assert 'uncaptured provider query' in unknown.stderr
+
+
 def test_unknown_provider_query_is_not_generic_green():
     with pytest.raises(RuntimeError, match="uncaptured"):
         incidents.query(["api", "repos/foreign/repo/compare/a...b"], incidents.load()["responses"])

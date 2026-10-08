@@ -449,6 +449,24 @@
   color: var(--text-heading);
 }
 
+/* Opt-in only for Cockpit Trace/Friction; editor and other artifacts keep defaults. */
+.task-cockpit-entry-preview {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.task-cockpit-entry-preview .trace-entry-eyebrow {
+  font-size: 11px;
+}
+
+.task-cockpit-entry-preview .trace-entry-timestamp {
+  font-size: 14px;
+}
+
+.task-cockpit-entry-preview .trace-entry-title {
+  font-size: 16px;
+}
+
 .markdown-preview img {
   display: block;
   max-width: 100%;

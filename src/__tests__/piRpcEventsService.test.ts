@@ -137,6 +137,59 @@ describe("piRpcEvents service wrappers", () => {
     },
   );
 
+  it("releases failed subscription handlers and permits a fresh explicit subscription", async () => {
+    const error = new Error("synthetic listener setup failure");
+    const callbacks: Array<(event: { payload: { sessionId: string; delta: string } }) => void> = [];
+    mockListen.mockImplementationOnce((_: string, callback: (typeof callbacks)[number]) => {
+      callbacks.push(callback);
+      return Promise.reject(error);
+    });
+    const handlers = [vi.fn(), vi.fn(), vi.fn()];
+    const results = await Promise.allSettled(
+      handlers.map((handler, i) => onPiRpcText(handler, `failed-${i}`)),
+    );
+    expect(mockListen).toHaveBeenCalledTimes(1);
+    results.forEach((result) => expect(result).toEqual({ status: "rejected", reason: error }));
+    handlers.forEach((handler, i) => {
+      callbacks[0]({ payload: { sessionId: `failed-${i}`, delta: "late abandoned payload" } });
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    const unlisten = vi.fn();
+    mockListen.mockImplementationOnce((_: string, callback: (typeof callbacks)[number]) => {
+      callbacks.push(callback);
+      return Promise.resolve(unlisten);
+    });
+    const fresh = vi.fn();
+    const dispose = await onPiRpcText(fresh, "fresh");
+    expect(mockListen).toHaveBeenCalledTimes(2);
+    expect(unlisten).not.toHaveBeenCalled();
+    callbacks[0]({ payload: { sessionId: "fresh", delta: "stale listener" } });
+    expect(fresh).not.toHaveBeenCalled();
+    callbacks[1]({ payload: { sessionId: "fresh", delta: "new listener" } });
+    expect(fresh).toHaveBeenCalledExactlyOnceWith({ sessionId: "fresh", delta: "new listener" });
+    dispose();
+    expect(unlisten).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not accumulate session handlers across repeated explicit failed setups", async () => {
+    const error = new Error("synthetic repeated setup failure");
+    const callbacks: Array<(event: { payload: { sessionId: string; delta: string } }) => void> = [];
+    mockListen.mockImplementation((_: string, callback: (typeof callbacks)[number]) => {
+      callbacks.push(callback);
+      return Promise.reject(error);
+    });
+    const handler = vi.fn();
+    for (let i = 0; i < 32; i++) {
+      await expect(onPiRpcThinking(handler, "closed")).rejects.toBe(error);
+    }
+    expect(mockListen).toHaveBeenCalledTimes(32);
+    callbacks.forEach((callback) => {
+      callback({ payload: { sessionId: "closed", delta: "not a live session" } });
+    });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it("uses one Tauri listener per event and routes handlers by session id", async () => {
     const unlisten = vi.fn();
     const callbackRef: {

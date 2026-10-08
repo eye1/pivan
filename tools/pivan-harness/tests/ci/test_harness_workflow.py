@@ -174,14 +174,60 @@ def test_push_ci_uses_linux_only_non_coverage_guardrails():
     assert "Rust Build" in text
     assert "Rust Tests" in text
     assert "runs-on: ubuntu-latest" in text
-    assert "libwebkit2gtk-4.1-dev" in text
-    assert "libasound2-dev" in text
+    helper = (ROOT / "scripts/prepare_ci_linux_deps.py").read_text()
+    assert "bash scripts/prepare-ci-linux-deps.sh" in text
+    assert "libwebkit2gtk-4.1-dev" in helper
+    assert "libasound2-dev" in helper
     assert "npm run -s format:rust" in text
     assert "python3 scripts/check-rust-backend-guardrails.py" in text
     assert "cargo clippy --workspace --all-targets" in text
     assert "cargo build" in text
     assert "GH_TOKEN: ${{ github.token }}" in text
     assert "cargo test --workspace --manifest-path src-tauri/Cargo.toml -- --test-threads=1" in text
+
+
+def test_push_ci_bounds_every_job_and_rust_setup_without_changing_checks():
+    text = WORKFLOW.read_text()
+    jobs = re.split(r"^  ([\w-]+):\n", text.split("jobs:\n", 1)[1], flags=re.M)
+    expected = {"classify-changes": 5, "scaffold-integrity": 5,
+                "release-note-fragments": 5, "node-checks": 20,
+                "harness-tooling": 20, "rust-checks": "${{ matrix.timeout }}"}
+    actual = {}
+    for name, body in zip(jobs[1::2], jobs[2::2]):
+        matches = re.findall(r"^    timeout-minutes: (.+)$", body, re.M)
+        assert len(matches) == 1, name
+        actual[name] = matches[0]
+    assert actual == {key: str(value) for key, value in expected.items()}
+    rust = text.split("  rust-checks:", 1)[1]
+    matrix = rust.split("        include:\n", 1)[1].split("    steps:", 1)[0]
+    entries = re.split(r"          - id: ", matrix)[1:]
+    assert len(entries) == 4
+    for entry in entries:
+        static = entry.startswith("rust-format-backend-guardrails\n")
+        assert f"            timeout: {10 if static else 30}\n" in entry
+        assert f"            native-deps: {'false' if static else 'true'}\n" in entry
+    dependency = rust.split("      - name: Install Linux Rust/Tauri system dependencies\n", 1)[1].split("      - uses:", 1)[0]
+    assert "if: ${{ matrix.native-deps }}" in dependency
+    assert "timeout-minutes: 7" in dependency
+    assert "run: bash scripts/prepare-ci-linux-deps.sh" in dependency
+    assert "uses: actions-rust-lang/setup-rust-toolchain@v1\n        timeout-minutes: 5\n" in rust
+    assert "sudo apt-get" not in text
+    assert "continue-on-error" not in text
+    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal" in text
+    # The shim below enrolls fixtures once, not again as a duplicate hosted step.
+    assert "python3 -m unittest scripts.tests.test_prepare_ci_linux_deps" not in text
+    enrollment = ROOT / "tools/pivan-harness/tests/ci/test_ci_linux_dependencies.py"
+    assert "from scripts.tests.test_prepare_ci_linux_deps import DependencySetupTests, SourceCopyTests" in enrollment.read_text()
+
+
+def test_dependency_helper_paths_remain_conservatively_classified():
+    from scripts.ci_path_classifier import classify_paths
+    module = load_applicability_module()
+    for path in ("scripts/prepare-ci-linux-deps.sh", "scripts/prepare_ci_linux_deps.py",
+                 "scripts/tests/test_prepare_ci_linux_deps.py"):
+        hosted = classify_paths([path])
+        assert hosted.node_ci and hosted.rust_ci and hosted.harness_ci
+        assert module.evaluate([path]).profile == "full"
 
 
 def test_local_full_ci_profile_matches_routine_push_ci_without_local_coverage():

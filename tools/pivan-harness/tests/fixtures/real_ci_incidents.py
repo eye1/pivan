@@ -1,9 +1,20 @@
 """Frozen T1255 incident/provider replay. No live queries or implicit green answers."""
+import sys
+
+# Every real CLI query first probes fake gh's version. This native-binary-shaped
+# response needs no fixture imports/corpus decoding; retain its exact query log.
+if __name__ == '__main__' and sys.argv[1:] == ['--version']:
+    with open('queries.jsonl', 'a') as stream:
+        stream.write('["--version"]\n')
+    print('gh version 2.98.0')
+    sys.exit(0)
+
 import copy
 import gzip
+import hashlib
 import json
+import shlex
 from pathlib import Path
-import sys
 import subprocess
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]),
@@ -24,6 +35,19 @@ def query(args, responses):
     if "error" in receipt:
         raise RuntimeError(receipt["error"])
     return copy.deepcopy(receipt["data"])
+
+
+def captured_query(args, root=Path('.')):
+    """Load only this exact frozen receipt, not the entire corpus per gh process."""
+    key = json.dumps(args, separators=(',', ':'))
+    filename = hashlib.sha256(key.encode()).hexdigest() + '.json'
+    try:
+        entry = json.loads((root / 'responses' / filename).read_text())
+    except FileNotFoundError:
+        raise RuntimeError('uncaptured provider query: ' + key) from None
+    if entry.get('key') != key:
+        raise RuntimeError('captured provider query binding mismatch: ' + key)
+    return query(args, {key: entry['receipt']})
 
 
 def setup(root):
@@ -48,11 +72,18 @@ def setup(root):
     (epic / "INDEX.md").write_text("# Incident fixtures\n\n| # | Slug | Status |\n|---|---|---|\n" + "\n".join(rows) + "\n")
     (root / ".agents/skills").mkdir(parents=True)
     (root / "responses.json").write_text(json.dumps(dataset["responses"]))
+    captures = root / 'responses'
+    captures.mkdir()
+    for key, receipt in dataset['responses'].items():
+        filename = hashlib.sha256(key.encode()).hexdigest() + '.json'
+        (captures / filename).write_text(json.dumps({'key': key, 'receipt': receipt}))
     provider = root / ".test-bin/gh"
     provider.parent.mkdir()
-    provider.write_text("#!/usr/bin/env python3\nimport runpy, sys\n" +
-                        "sys.path.insert(0, " + repr(str(Path(__file__).resolve().parents[1])) + ")\n" +
-                        "runpy.run_path(" + repr(str(Path(__file__).resolve())) + ", run_name='__main__')\n")
+    # Fake gh must not re-enter the production PATH's managed Python adapter for
+    # every version/query probe. Pin the test interpreter, as for other portable
+    # subprocess fixtures; the CLI's real gh selection/version checks stay intact.
+    provider.write_text('#!/bin/sh\nexec ' +
+                        shlex.join([sys.executable, '-S', str(Path(__file__).resolve())]) + ' "$@"\n')
     provider.chmod(0o755)
     return tasks
 
@@ -76,11 +107,8 @@ if __name__ == "__main__":
         sys.exit(process.returncode)
     with Path("queries.jsonl").open("a") as stream:
         stream.write(json.dumps(args) + "\n")
-    if args == ["--version"]:
-        print("gh version 2.98.0")
-    else:
-        try:
-            print(json.dumps(query(args, json.loads(Path("responses.json").read_text()))))
-        except RuntimeError as error:
-            print(str(error), file=sys.stderr)
-            sys.exit(2)
+    try:
+        print(json.dumps(captured_query(args)))
+    except RuntimeError as error:
+        print(str(error), file=sys.stderr)
+        sys.exit(2)
