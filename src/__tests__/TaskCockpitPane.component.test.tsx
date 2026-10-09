@@ -131,7 +131,11 @@ vi.mock("../shared/ui/StructuredChecklistPane", () => ({
   ChecklistSummaryBadge: vi.fn(() => null),
   ChecklistPhaseCard: vi.fn(() => null),
   ChecklistItemTree: vi.fn(() => null),
-  TaskStatusCockpitMeta: vi.fn(() => null),
+  TaskStatusCockpitMeta: vi.fn(({ kanbanLaneTitle }: { kanbanLaneTitle?: string | null }) =>
+    kanbanLaneTitle ? (
+      <span aria-label={`Kanban lane: ${kanbanLaneTitle}`}>{kanbanLaneTitle}</span>
+    ) : null,
+  ),
 }));
 
 vi.mock("../shared/ui/StructuredTracePane", () => ({
@@ -529,6 +533,7 @@ describe("TaskCockpitPane — smoke", () => {
 
     expect(screen.getByText("Planning")).toBeTruthy();
     expect(screen.getByText("T0553 — guided-session-association")).toBeTruthy();
+    expect(screen.queryByLabelText(/^Kanban lane:/)).toBeNull();
     expect(screen.queryByText("Planning", { selector: ".task-cockpit-tab" })).toBeNull();
     expect(
       (store.getState() as { harness: { piRpcSessionLabelByCockpitId: Record<number, string> } })

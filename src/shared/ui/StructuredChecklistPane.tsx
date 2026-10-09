@@ -22,11 +22,22 @@ import { MarkdownContent, TaskProgressBar, TaskStatusBadge } from "../../sharedC
 
 // TaskStatusCockpitMeta
 
-export function TaskStatusCockpitMeta({ task }: { task: TaskSummary }) {
+export function TaskStatusCockpitMeta({
+  task,
+  kanbanLaneTitle,
+}: {
+  task: TaskSummary;
+  kanbanLaneTitle?: string | null;
+}) {
   const progressLabel = `${task.progressPercent ?? 0}%`;
   return (
     <div className="task-status-cockpit-meta">
       <TaskStatusBadge task={task} />
+      {kanbanLaneTitle ? (
+        <span className="task-cockpit-lane-chip" aria-label={`Kanban lane: ${kanbanLaneTitle}`}>
+          {kanbanLaneTitle}
+        </span>
+      ) : null}
       <TaskProgressBar task={task} progressText={progressLabel} />
       <span className="tree-meta">{progressLabel}</span>
     </div>

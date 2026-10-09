@@ -111,6 +111,29 @@ describe("ChecklistStructuredPane", () => {
 });
 
 describe("TaskStatusCockpitMeta", () => {
+  it.each(["Intake", "Implementation", "QA", "Review/PR", "Integrate", "Done"])(
+    "renders the read-only %s lane label",
+    (kanbanLaneTitle) => {
+      render(<TaskStatusCockpitMeta task={makeTaskSummary()} kanbanLaneTitle={kanbanLaneTitle} />);
+      const chip = screen.getByLabelText(`Kanban lane: ${kanbanLaneTitle}`);
+      expect(chip.textContent).toBe(kanbanLaneTitle);
+      expect(chip.tagName).toBe("SPAN");
+      expect(chip.hasAttribute("tabindex")).toBe(false);
+    },
+  );
+
+  it.each([undefined, null, ""])(
+    "omits unavailable lane %s without changing progress",
+    (kanbanLaneTitle) => {
+      const { container } = render(
+        <TaskStatusCockpitMeta task={makeTaskSummary()} kanbanLaneTitle={kanbanLaneTitle} />,
+      );
+      expect(container.querySelector(".task-cockpit-lane-chip")).toBeNull();
+      expect(container.querySelector(".task-status-badge")).toBeTruthy();
+      expect(container.querySelector(".task-progress")).toBeTruthy();
+      expect(screen.getByText("50%")).toBeTruthy();
+    },
+  );
   it("renders task status badge and progress", () => {
     const { container } = render(
       <TaskStatusCockpitMeta
