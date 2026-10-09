@@ -60,16 +60,6 @@ export interface MemorySnapshot {
   diagnosticFootprintDurationMs?: number | null;
 }
 
-export interface StalePiChildCleanupResult {
-  inspectedPids: number[];
-  candidatePids: number[];
-  signaledPids: number[];
-  remainingPids: number[];
-  beforeCount: number;
-  signaledCount: number;
-  remainingCount: number;
-}
-
 interface PiRuntimeComponentDiagnostic {
   status: string;
   path: string | null;

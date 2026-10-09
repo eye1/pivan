@@ -1,5 +1,7 @@
 # Git workflows (T0999 / T1264)
 
+<a id="frontend-git-workflows-t0999"></a>
+
 Git status, diff, synchronization policy and presentation live in `src/features/git/`.
 Native commands remain in `services/git.ts` (platform). T1030 adds local automatic
 sync preferences and native root/revision admission; Git algorithms, path eligibility,

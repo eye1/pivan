@@ -1,29 +1,30 @@
-# Preferences and diagnostics (T1002)
+# Preferences and diagnostics (T1002, T1285)
 
 ## Ownership and contracts
 
 `features/preferences/ui/` owns Settings, About, memory and scaffold-divergence
 presentation. `features/preferences/domain/` owns About text and feature-specific
-sparkline/pressure projections. T1003 assigns the reused JSON codecs, memory
-display/trend, action-log bounds and v2 export projection to `shared/diagnostics/`.
-These modules have no browser, Redux, Tauri or clock dependencies.
-`shared/diagnostics.ts` owns native wire DTOs; typed services remain compatible.
+sparkline projections. Reused JSON codecs, memory display/trend, action-log bounds
+and v2 export projection live in `shared/diagnostics/`, without browser, Redux,
+Tauri or clock dependencies. `shared/diagnostics.ts` owns native wire DTOs.
 
-`application/memoryReclaim.ts` owns attempt generation, duplicate-confirm exclusion,
-late-result suppression, cleanup/resnapshot and restart sequencing. Its capabilities
-provide snapshots, current safety facts, cleanup, restart and published facts. It
-never receives Redux or React setters. The hook owns visible state; the workflow
-owns only in-flight lifetime, not a second preference/status store. Confirmation and
-readiness are explicit inputs. Cancel/disposal invalidates frontend continuations,
-not already-admitted native work. Dirty tabs, active/displayed sessions and remaining
-children still block restart; native admission is unchanged.
+About retains ordinary **Copy diagnostics**, dismissal, build/workspace/tool
+information, template drift and explicit Web Inspector controls. It has no memory
+reclaim/restart or clipboard memory-export action, dedicated collector, lifecycle
+subscriptions or pressure policy. `application/diagnosticExport.ts` only copies the
+ordinary diagnostic summary and reports unavailable/failed clipboard writes.
+Opening or closing About does not collect a memory export or stop sessions.
 
-`application/diagnosticExport.ts` loads native inputs, samples browser diagnostics,
-then projects with an explicit timestamp. Clipboard availability, collection and
-write failures produce the existing copied/failed result. About captures lifecycle
-facts before its native await, as before. Dev bridge retains its existing parallel
-About/memory load and its distinct DOM schema; both export paths use the same pure
-projection. Additive T1239 ownership counters read current store indexes synchronously at sampling time, without new full-buffer subscriptions/caches; service getters return shared-listener/registration and pending response/mutation-session numbers only. The pure `shared/diagnostics/memoryOwnership.ts` projection is fixed-key and length-only, with bounded index/hunk scans and explicit lower-bound truncation. Export projection closes the numeric fields again; older callers have null ownership, not zero. Logical UTF-16 slots can overlap/alias, and intentionally open review snapshots may outlive sessions; neither is a physical-memory or leak claim. See [memory export interpretation](dev-bridge.md#production-memory-diagnostic-export). No new telemetry, polling, generic diagnostic framework or session/reclaim effects are introduced.
+The independent dev bridge loads About/memory inputs in parallel and samples DOM,
+profiler, origin and current-store ownership before calling the shared v2 projection.
+The existing `pivan.memory-diagnostic.v2` schema, bounds and privacy contract remain;
+legacy `about-dialog` provenance is compatible data, not a supported UI action.
+Ownership counters synchronously read current store indexes at sampling time, without
+full-buffer subscriptions/caches. The pure `shared/diagnostics/memoryOwnership.ts`
+projection is fixed-key and length-only, with bounded index/hunk scans and explicit
+lower-bound truncation. Older callers have null ownership, not zero. Logical UTF-16
+slots can overlap/alias; intentionally open review snapshots may outlive sessions.
+Neither is a physical-memory or leak claim. See [memory export interpretation](dev-bridge.md#production-memory-diagnostic-export).
 
 ## About workspace-template observation
 
@@ -50,74 +51,58 @@ explicit enable/disable for the current process. No Redux/localStorage preferenc
 is added. Duplicate requests are excluded; unmount invalidates UI continuations,
 not admitted native effects. Reopening queries native truth. Errors show unknown
 state and offer a refresh instead of assuming rollback. Closing About preserves
-an explicit opt-in; process exit resets it. Context menus and reclaim/export remain
-unchanged. See the [verified native capture protocol and privacy limits](web-inspector-memory-capture.md).
+an explicit opt-in; process exit resets it. Context menus remain unchanged.
+Native bridge status and identity-bound disable-only revocation work with About
+closed. See the [verified native capture protocol and privacy limits](web-inspector-memory-capture.md).
 
 ## Retained outer owners (intentional, not pure by directory)
 
 - `store/slices/uiPrefsSlice.ts` remains the sole shared-consumer Redux owner;
-  selectors retain their existing API. Preference keys/defaults and the distinction
-  between module-initialized and reducer-initialized values are unchanged. The
-  shared codec preserves permissive JSON parsing rather than inventing validation.
-  `lib/pivanStorage.ts` remains the browser namespace/migration/failure adapter.
-- `lib/memoryDiagnosticExport.ts` retains DOM sampling and the clock-defaulted
-  browser export API. Its lifecycle and export projections now delegate inward.
-- `lib/uiResponsivenessProfiler.ts`, `lib/performanceTrace.ts` and the two store
-  middleware modules remain shared instrumentation adapters. Their globals,
-  storage/clock effects, disabled gates, bounds and coalescing are unchanged.
+  selectors, keys/defaults and initialization timing are unchanged. The shared codec
+  preserves permissive JSON parsing; `lib/pivanStorage.ts` owns browser namespaces,
+  migration and failure handling.
+- `lib/memoryDiagnosticExport.ts` retains clock-defaulted browser export and
+  explicit ownership sampling; pure projections delegate inward. The bridge owns
+  its retained DOM sampler and delegates lifecycle counts to the shared projection;
+  the unused About-only DOM sampler and lifecycle facade are removed.
+- `lib/uiResponsivenessProfiler.ts`, `lib/performanceTrace.ts` and store middleware
+  remain shared instrumentation adapters with unchanged globals, storage/clock
+  effects, disabled gates, bounds and coalescing.
 - `hooks/useDevBridge.ts`, capture helpers and typed About/dev-bridge/state-log
-  services remain browser/native adapters; they are not domain policy. Production
-  opt-in gates and commands are unchanged.
+  services remain browser/native adapters. Production opt-in gates are unchanged.
 - Shared `ToolRouteIndicator` and the session-interaction tool-guard thunk retain
-  their actual readers/ownership. A thin native guard thunk needs no wrapper workflow.
+  their actual readers/ownership.
 
-Public feature entrypoints and exact retained outer imports are enumerated in
-`tooling/frontend-ownership.json`. [T1003 app composition](frontend-app-composition.md)
-closes shared state/store/hooks, platform services, modal/tooltip leaves and root DTO
-routing. Shared-consumer state/instrumentation does not live under feature barrels;
-its shared projections now have direct contracts without reverse feature dependencies. Removed component/hook/lib paths have no
-compatibility facades; all runtime, lazy and test imports were migrated.
+Exact public feature entrypoints and retained outer imports are checked in
+`tooling/frontend-ownership.json`. [App composition](frontend-app-composition.md)
+closes shared state/store/hooks, platform services, modal/tooltip leaves and root
+DTO routing. Removed feature paths have no compatibility facades.
 
 ## Behavioral evidence
 
-Baseline: `ed77ceb53eaf4e16b10fa8aca9dc486c4bc0b60a`. Six packet seed suites passed
-62 tests. The new pre-extraction connected anchor plus eight complementary suites
-passed 148 tests before production changes.
-
-- `AboutDialog.test.tsx` protects settings toggle → unmount/remount → memory export
-  → reset/reclaim cancellation. Real modal wiring, Redux, storage codec and memory
-  policy remain connected. Native methods and clipboard are replaced. Exact storage
-  key/value, unrelated preference retention, unchanged Redux state and absence of
-  cleanup/restart are protected. Same-store remount is not process-restart proof.
-- Existing Settings/About/reclaim tests retain success, unavailable models/runtime,
-  native rejection, late cancellation, dirty/session blockers and lazy disposal.
-- `uiPrefsSlice`, `pivanStorage`, action-log/profiler tests protect unavailable storage,
-  namespace migration, permissive malformed defaults, bounded payloads and disabled
-  instrumentation. Test storage is simulated, never disk-integrity evidence.
-- `preferencesWorkflows.test.ts` complements connected coverage with direct real
-  policy/capability success, failure, cancellation and codec scenarios.
-- `serviceInvokeWrappers` and `aboutService` run production native adapters with only
-  low-level invoke/listen replaced. They pin payload/error contracts used by doubles;
-  no live reset/reclaim or native atomicity claim is made.
-- `frontendFeatureBoundaries` rejects outward/type/re-export/browser imports in both
-  inward layers, private workflow imports and raw UI transport, with valid controls.
-  Existing lexical rules, test discovery and complexity thresholds are retained.
-
-No protected expectation was changed to match production. The new anchor's initial
-button-label typo was corrected against the unchanged UI before extraction.
+- `AboutDialog.test.tsx` connects Settings toggle/remount/reset cancellation to
+  ordinary diagnostic copy and dismissal, preserving exact storage keys, unrelated
+  preferences and Redux state. Removal regressions cover absent actions/statuses,
+  dismissal/reopen, no memory collection, and copy/load failures. Same-store remount
+  is not process-restart proof.
+- `useDevBridgeMemoryExport.test.tsx` exercises the real bridge hook, store and v2
+  sampler with About closed. It samples current review roots after native collection,
+  excludes raw text and preserves state; native sampling failures stay explicit.
+- Shared memory export/ownership and Inspector suites protect schema/privacy bounds
+  and native opt-in truth. Settings, preference/storage, action-log and profiler tests
+  retain namespace, permissive defaults and disabled instrumentation coverage.
+- `preferencesWorkflows`, `serviceInvokeWrappers` and `aboutService` protect retained
+  clipboard, codec and typed native payload/error contracts.
+- `frontendFeatureBoundaries` enforces inward capability direction, private workflows
+  and UI transport guards. Native memory/singleton/bridge tests retain sampling,
+  generic live-owner/stale-lock safety and capture-only admission. Ordinary Pi session
+  shutdown remains independently owned; memory sampling grants no termination authority.
 
 ## Change-impact probe
 
-Representative future change, not implemented: add one diagnostic export field.
-Before, finding policy required reading About's UI formatting/export handler, mixed
-DOM/clock/export lib, service DTOs, profiler and dev-bridge mechanics. After, start at
-`shared/diagnostics/memoryDiagnosticExport.ts` for schema/redaction/bounds; if new external data
-is needed, change the explicit export input and relevant outer sampler. Both About
-and dev bridge reuse that projection without UI/native implementation reads. Direct
-projection tests need fixture values only; original connected UI tests remain. The
-application seam adds one module but makes sampling errors/effects explicit. Separate
-About/dev-bridge sampling order and DOM shapes remain real compatibility concepts,
-not falsely unified abstractions. No line-count or performance improvement is claimed.
-
-Final isolated dev smoke separately verifies visible Settings/About/confirmation and
-memory diagnostics without admitting reset/reclaim or starting provider sessions.
+To add a diagnostic export field, start at
+`shared/diagnostics/memoryDiagnosticExport.ts` for schema/redaction/bounds, then the
+explicit bridge input and relevant outer sampler. Direct projection tests need
+fixture values; the connected bridge test covers sampling order and current store
+reads without an About modal. About's ordinary diagnostic summary and Inspector
+control remain separate owners, not alternate memory-export paths.

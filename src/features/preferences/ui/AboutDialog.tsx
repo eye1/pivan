@@ -5,29 +5,21 @@ import {
   type AboutInfo,
   type RuntimeToolDiagnostic,
 } from "../../../services/about";
-import { getMemorySnapshot, openWorkspacePathInDefaultApp } from "../../../services/workspace";
+import { openWorkspacePathInDefaultApp } from "../../../services/workspace";
 import { getLatestStartupDiagnostics } from "../../onboarding/diagnostics";
 import { formatWorkspaceSelectionDiagnostics } from "../../onboarding/domain/workspaceSelectionDiagnostics";
-import {
-  getMemoryDiagnosticDomStats,
-  getMemoryDiagnosticLifecycleStats,
-  getMemoryDiagnosticOwnershipStats,
-} from "../../../lib/memoryDiagnosticExport";
-import { getUiResponsivenessProfilerSummary } from "../../../lib/uiResponsivenessProfiler";
-import { getWebviewOriginIdentity } from "../../../lib/webviewOrigin";
 import {
   buildDiagnosticSummary,
   formatRuntimeTool,
   valueOrDash,
   warningDetails,
 } from "../domain/aboutSummary";
-import { useAppSelector, useAppStore } from "../../../store/hooks";
+import { useAppSelector } from "../../../store/hooks";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
-import { useWebContentMemoryReclaim } from "../hooks/useWebContentMemoryReclaim";
 import { WebInspectorControl } from "./WebInspectorControl";
 import { WorkspaceDriftIndicator } from "./WorkspaceDriftIndicator";
 
-import { collectMemoryDiagnostic, copyDiagnosticText } from "../application/diagnosticExport";
+import { copyDiagnosticText } from "../application/diagnosticExport";
 
 const APP_SHORTCUTS = [
   { keys: "⌘1", action: "Toggle Sidebar Tasks" },
@@ -42,31 +34,14 @@ const APP_SHORTCUTS = [
 ];
 
 export function AboutDialog({ onClose }: { onClose: () => void }) {
-  const store = useAppStore();
   const [tools, setTools] = useState<RuntimeToolDiagnostic[] | null>(null);
   const [toolError, setToolError] = useState<string | null>(null);
   const [aboutInfo, setAboutInfo] = useState<AboutInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
-  const [memoryCopyStatus, setMemoryCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
-  const {
-    status: memoryReclaimStatus,
-    error: memoryReclaimError,
-    pressure: memoryPressure,
-    stalePiCleanupSummary,
-    requestConfirmation,
-    cancel: cancelReclaim,
-    confirm: reclaimWebContentMemory,
-  } = useWebContentMemoryReclaim(aboutInfo !== null);
   const startupDiagnostics = getLatestStartupDiagnostics();
   const startupWarnings = startupDiagnostics.warnings;
   const workspaceSummary = useAppSelector((s) => s.workspace.summary);
-  const piRpcSessions = useAppSelector((s) => s.piRpc.sessions);
-  const registeredCockpitSessionIds = useAppSelector((s) => s.harness.piRpcSessionIds);
-  const harnessSessionActivity = useAppSelector((s) => s.harness.sessionActivity);
-  const cockpitSessionRecords = useAppSelector((s) => s.sessions.byId);
-  const diffRecordIds = useAppSelector((s) => s.diffRecords.order);
-  const diffSessionIndex = useAppSelector((s) => s.diffRecords.bySessionId);
   const workspaceRoot = workspaceSummary?.root ?? null;
   const repoPath = workspaceSummary?.repos.find((repo) => repo.name === "pivan")?.path ?? null;
 
@@ -127,61 +102,6 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
     );
   }
 
-  function currentLifecycleStats() {
-    return getMemoryDiagnosticLifecycleStats({
-      piRpcSessions,
-      registeredCockpitSessionIds,
-      harnessSessionActivity,
-      cockpitSessionRecords,
-      diffRecordIds,
-      diffSessionIndex,
-    });
-  }
-
-  async function buildCurrentMemoryExport(generatedVia: "about-dialog" | "script") {
-    if (!aboutInfo) throw new Error("About info is not loaded");
-    const lifecycle = currentLifecycleStats();
-    return collectMemoryDiagnostic(
-      { generatedVia, profilerLimit: 15 },
-      {
-        load: async () => ({ about: aboutInfo, memory: await getMemorySnapshot() }),
-        sample: () => {
-          const state = store.getState();
-          return {
-            dom: getMemoryDiagnosticDomStats(lifecycle),
-            ownership: getMemoryDiagnosticOwnershipStats({
-              tabs: state.tabs.byId,
-              tabIds: state.tabs.order,
-              diffRecords: state.diffRecords.byId,
-              diffRecordIds: state.diffRecords.order,
-            }),
-            profiler: getUiResponsivenessProfilerSummary(15),
-            webview: getWebviewOriginIdentity(window.location),
-          };
-        },
-        timestamp: () => new Date().toISOString(),
-      },
-    );
-  }
-
-  async function copyMemoryDiagnostics() {
-    if (!aboutInfo || !navigator.clipboard) {
-      setMemoryCopyStatus("failed");
-      return;
-    }
-    setMemoryCopyStatus(
-      await copyDiagnosticText(
-        async () => JSON.stringify(await buildCurrentMemoryExport("about-dialog"), null, 2),
-        (value) => navigator.clipboard.writeText(value),
-      ),
-    );
-  }
-
-  function closeDialog() {
-    cancelReclaim();
-    onClose();
-  }
-
   function openLocalPath(path: string | null | undefined) {
     if (!path) return;
     void openWorkspacePathInDefaultApp(path);
@@ -189,10 +109,10 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
 
   const releaseNotesPath = repoPath ? `${repoPath}/RELEASE_NOTES.md` : null;
 
-  useModalEscapeClose(closeDialog);
+  useModalEscapeClose(onClose);
 
   return (
-    <div className="modal-backdrop" onClick={closeDialog} role="presentation">
+    <div className="modal-backdrop" onClick={onClose} role="presentation">
       <div
         className="modal-card about-modal"
         onClick={(e) => e.stopPropagation()}
@@ -399,68 +319,14 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           </div>
         </section>
 
-        {memoryReclaimStatus === "confirming" && (
-          <section
-            className="about-section"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="memory-reclaim-title"
-            aria-describedby="memory-reclaim-description"
-          >
-            <h2 id="memory-reclaim-title">Restart to free WebContent memory?</h2>
-            <p id="memory-reclaim-description">
-              Pivan will check for active work, clean up safely stale Pi children, then restart to
-              replace WebContent. Your selected workspace is kept. No cleanup or restart occurs
-              until you confirm.
-            </p>
-            <button className="secondary-button" onClick={cancelReclaim} autoFocus>
-              Cancel restart
-            </button>
-            <button className="primary-button" onClick={reclaimWebContentMemory}>
-              Restart Pivan
-            </button>
-          </section>
-        )}
         <div className="artifact-actions modal-actions">
           <span className="about-copy-status modal-actions-meta" role="status">
-            {memoryReclaimStatus === "checking"
-              ? "Checking reclaim safety…"
-              : memoryReclaimStatus === "blocked"
-                ? [memoryPressure?.reason, stalePiCleanupSummary].filter(Boolean).join(" ")
-                : memoryReclaimStatus === "restarting"
-                  ? "Restarting Pivan to reclaim WebContent memory…"
-                  : memoryReclaimStatus === "failed"
-                    ? `Memory reclaim failed: ${memoryReclaimError ?? "About details unavailable"}`
-                    : memoryCopyStatus === "copied"
-                      ? "Copied memory export"
-                      : memoryCopyStatus === "failed"
-                        ? "Memory export failed"
-                        : copyStatus === "copied"
-                          ? "Copied diagnostics"
-                          : copyStatus === "failed"
-                            ? "Copy failed"
-                            : (memoryPressure?.reason ?? "")}
+            {copyStatus === "copied"
+              ? "Copied diagnostics"
+              : copyStatus === "failed"
+                ? "Copy failed"
+                : ""}
           </span>
-          <button
-            className="secondary-button compact-button"
-            disabled={
-              !aboutInfo ||
-              memoryReclaimStatus === "confirming" ||
-              memoryReclaimStatus === "checking" ||
-              memoryReclaimStatus === "restarting"
-            }
-            onClick={requestConfirmation}
-            title="Restart Pivan only when no sessions, dirty tabs, or live Pi children are active. This releases the old WebContent process."
-          >
-            Free WebContent memory
-          </button>
-          <button
-            className="secondary-button compact-button"
-            disabled={!aboutInfo}
-            onClick={copyMemoryDiagnostics}
-          >
-            Copy memory export
-          </button>
           <button
             className="secondary-button compact-button"
             disabled={!diagnosticSummary}
@@ -468,7 +334,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           >
             Copy diagnostics
           </button>
-          <button className="secondary-button compact-button" onClick={closeDialog}>
+          <button className="secondary-button compact-button" onClick={onClose}>
             Close
           </button>
         </div>

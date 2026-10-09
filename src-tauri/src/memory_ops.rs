@@ -1,4 +1,3 @@
-use pivan_domain::native_diagnostics::StalePiChildCleanupResult;
 use pivan_domain::native_diagnostics::{
     looks_defunct, looks_like_pi_command, stable_values, Measurements, Row,
 };
@@ -468,38 +467,6 @@ pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
     ))
 }
 
-#[cfg(unix)]
-fn signal_stale_pi_child(pid: u32) -> bool {
-    unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) == 0 }
-}
-#[cfg(not(unix))]
-fn signal_stale_pi_child(_pid: u32) -> bool {
-    false
-}
-
-pub(crate) fn cleanup_stale_pi_rpc_children(
-    expected_pids: Vec<u32>,
-) -> Result<StalePiChildCleanupResult, String> {
-    pivan_application::native_diagnostics::cleanup_stale_pi_rpc_children(
-        &mut NativePiChildCleanup,
-        std::process::id(),
-        expected_pids,
-    )
-}
-
-struct NativePiChildCleanup;
-impl pivan_application::native_diagnostics::PiChildCleanup for NativePiChildCleanup {
-    fn rows(&mut self) -> Result<Vec<Row>, String> {
-        read_process_rows()
-    }
-    fn signal(&mut self, pid: u32) -> bool {
-        signal_stale_pi_child(pid)
-    }
-    fn wait(&mut self, duration: Duration) {
-        std::thread::sleep(duration);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -582,53 +549,6 @@ mod tests {
         )
         .available());
     }
-    #[cfg(unix)]
-    #[test]
-    fn cleanup_signals_only_expected_app_owned_pi_children() {
-        let dir = tempfile::tempdir().unwrap();
-        let fake_pi = dir.path().join("pi");
-        std::fs::write(
-            &fake_pi,
-            "#!/bin/sh\ntrap 'exit 0' TERM\nwhile :; do sleep 0.05; done\n",
-        )
-        .unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = std::fs::metadata(&fake_pi).unwrap().permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&fake_pi, perms).unwrap();
-        let mut child = Command::new(&fake_pi)
-            .args(["--mode", "rpc"])
-            .spawn()
-            .unwrap();
-        std::thread::sleep(Duration::from_millis(100));
-        let result = cleanup_stale_pi_rpc_children(vec![child.id()]).unwrap();
-        assert_eq!(result.inspected_pids, vec![child.id()]);
-        assert_eq!(result.candidate_pids, vec![child.id()]);
-        assert_eq!(result.signaled_pids, vec![child.id()]);
-        assert!(result.remaining_pids.is_empty());
-        let _ = child.wait();
-    }
-    #[cfg(unix)]
-    #[test]
-    fn cleanup_denies_self_and_owned_non_pi_child_without_changing_files() {
-        let dir = tempfile::tempdir().unwrap();
-        let protected = dir.path().join("authored.txt");
-        std::fs::write(&protected, "protected").unwrap();
-        let mut child = Command::new("sleep").arg("30").spawn().unwrap();
-        let result =
-            cleanup_stale_pi_rpc_children(vec![child.id(), std::process::id(), child.id()]);
-        let alive = child.try_wait().unwrap().is_none();
-        let _ = child.kill();
-        let _ = child.wait();
-        let result = result.unwrap();
-        assert!(alive);
-        assert_eq!(result.inspected_pids.len(), 2);
-        assert!(result.candidate_pids.is_empty());
-        assert!(result.signaled_pids.is_empty());
-        assert!(result.remaining_pids.is_empty());
-        assert_eq!(std::fs::read_to_string(protected).unwrap(), "protected");
-    }
-
     #[test]
     fn helper_failure_preserves_primary_and_nested_snapshot_has_no_resident_fields() {
         let cohort = vec![

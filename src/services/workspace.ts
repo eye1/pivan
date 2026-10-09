@@ -22,15 +22,11 @@ import type {
   WorkspaceTemplateDriftReport,
 } from "../shared/onboarding";
 
-import type { MemorySnapshot, StalePiChildCleanupResult } from "../shared/diagnostics";
-export type { MemorySnapshot, StalePiChildCleanupResult } from "../shared/diagnostics";
+import type { MemorySnapshot } from "../shared/diagnostics";
+export type { MemorySnapshot } from "../shared/diagnostics";
 
 export function getMemorySnapshot() {
   return invoke<MemorySnapshot>("get_memory_snapshot");
-}
-
-export function cleanupStalePiRpcChildren(expectedPids: number[]) {
-  return invoke<StalePiChildCleanupResult>("cleanup_stale_pi_rpc_children", { expectedPids });
 }
 
 export function scanCurrentWorkspace() {
@@ -68,10 +64,6 @@ export function selectWorkspaceRoot(path: string) {
 
 export function resetWorkspaceAndRestart() {
   return invoke<void>("reset_workspace_and_restart");
-}
-
-export function restartAppForMemoryReclaim() {
-  return invoke<void>("restart_app_for_memory_reclaim");
 }
 
 export function prepareWorkspaceClone(targetPath?: string, remote?: string) {

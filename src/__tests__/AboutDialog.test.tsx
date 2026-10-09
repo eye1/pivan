@@ -5,22 +5,18 @@ import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
 import { installClipboardMock, readAppCssWithImports, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
-import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
-import { tabsSlice } from "../features/editor/state/tabsSlice";
 import type { AboutInfo, RuntimeToolDiagnostic } from "../services/about";
 import { captureStartupDiagnostics } from "../features/onboarding/diagnostics";
 import { checkWorkspaceTemplateDrift } from "../services/workspace";
 import type { WorkspaceTemplateDriftReport } from "../shared/onboarding";
 
 const {
-  mockCleanupStalePiRpcChildren,
   mockGetAboutInfo,
   mockGetRuntimeCliTools,
   mockGetMemorySnapshot,
   mockOpenWorkspacePath,
   mockRestartApp,
 } = vi.hoisted(() => ({
-  mockCleanupStalePiRpcChildren: vi.fn(),
   mockGetAboutInfo: vi.fn(),
   mockGetRuntimeCliTools: vi.fn(),
   mockGetMemorySnapshot: vi.fn(),
@@ -46,52 +42,13 @@ vi.mock("../services/workspace", () => ({
     missingRequiredFiles: [],
     changedRequiredFiles: [],
   })),
-  cleanupStalePiRpcChildren: mockCleanupStalePiRpcChildren,
   getMemorySnapshot: mockGetMemorySnapshot,
   openWorkspacePathInDefaultApp: mockOpenWorkspacePath,
-  restartAppForMemoryReclaim: mockRestartApp,
   resetWorkspaceAndRestart: mockRestartApp,
   getPivanWorktreeRootInfo: vi.fn(async () => ({ root: "/fixture/worktrees" })),
 }));
 
 const appCssSource = readAppCssWithImports();
-
-const MEMORY_SNAPSHOT = {
-  appPid: 1234,
-  appIdentity: "1234:birth",
-  attributionStatus: "verified",
-  sampleId: "sample-1",
-  measuredAtMs: 1000,
-  appRssKb: 200_000,
-  webContentCount: 1,
-  webContentTotalRssKb: 500_000,
-  webContentLargestRssKb: 500_000,
-  webContent: { count: 1, totalRssKb: 500_000, largestRssKb: 500_000 },
-  webKitGpu: { count: 1, totalRssKb: 50_000, largestRssKb: 50_000 },
-  webKitNetworking: { count: 1, totalRssKb: 10_000, largestRssKb: 10_000 },
-  directPiChildren: { count: 0, totalRssKb: 0, largestRssKb: 0 },
-  defunctDirectPiChildren: 0,
-  otherDirectChildren: { count: 0, totalRssKb: 0, largestRssKb: 0 },
-  processes: {
-    webContent: [],
-    webKitGpu: [],
-    webKitNetworking: [],
-    directPiChildren: [],
-    otherDirectChildren: [],
-    defunctDirectChildren: [],
-  },
-  totalRssKb: 700_000,
-  processTreeTotalRssKb: 760_000,
-  footprintStatus: "available",
-  footprintError: null,
-  footprintTotalKb: 650_000,
-  appFootprintKb: 180_000,
-  webContentFootprint: { count: 1, totalKb: 420_000, largestKb: 420_000 },
-  webKitGpuFootprint: { count: 1, totalKb: 40_000, largestKb: 40_000 },
-  webKitNetworkingFootprint: { count: 1, totalKb: 8_000, largestKb: 8_000 },
-  footprintAgeMs: 0,
-  footprintDurationMs: 200,
-};
 
 const TOOLS: RuntimeToolDiagnostic[] = [
   {
@@ -233,16 +190,6 @@ beforeEach(() => {
   captureStartupDiagnostics({ ready: true, checking: false, blockers: [], warnings: [] });
   mockGetAboutInfo.mockResolvedValue(ABOUT_INFO);
   mockGetRuntimeCliTools.mockResolvedValue(TOOLS);
-  mockGetMemorySnapshot.mockResolvedValue(MEMORY_SNAPSHOT);
-  mockCleanupStalePiRpcChildren.mockResolvedValue({
-    inspectedPids: [],
-    candidatePids: [],
-    signaledPids: [],
-    remainingPids: [],
-    beforeCount: 0,
-    signaledCount: 0,
-    remainingCount: 0,
-  });
   mockRestartApp.mockResolvedValue(undefined);
   installClipboardMock();
 });
@@ -275,10 +222,10 @@ describe("AboutDialog", () => {
     expect(screen.getByText("/next")).toBeInTheDocument();
     expect(screen.queryByText(/old-workspace-only/)).not.toBeInTheDocument();
     expect(mockRestartApp).not.toHaveBeenCalled();
-    expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
+    expect(mockGetMemorySnapshot).not.toHaveBeenCalled();
   });
 
-  it("preserves the connected settings → remount → export → cancel journey", async () => {
+  it("preserves the connected settings → remount → diagnostics → dismissal journey", async () => {
     localStorage.clear();
     localStorage.setItem("pivan.unrelated", "keep");
     const store = createTestStore();
@@ -298,15 +245,19 @@ describe("AboutDialog", () => {
     const before = store.getState();
     renderWithProviders(<AboutDialog onClose={() => {}} />, { store });
     await screen.findByText("0.1.0");
-    fireEvent.click(screen.getByRole("button", { name: "Copy memory export" }));
-    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
-    const report = JSON.parse(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]);
-    expect(report.schemaVersion).toBe("pivan.memory-diagnostic.v2");
-    expect(report.bounds.rawPromptContentIncluded).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancel restart" }));
+    expect(screen.queryByRole("button", { name: "Copy memory export" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Free WebContent memory" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
+    await screen.findByText("Copied diagnostics");
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+      expect.stringContaining("Pivan 0.1.0"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(mockRestartApp).not.toHaveBeenCalled();
-    expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
+    expect(mockGetMemorySnapshot).not.toHaveBeenCalled();
     expect(store.getState()).toEqual(before);
     expect(localStorage.getItem("pivan.unrelated")).toBe("keep");
   });
@@ -490,56 +441,6 @@ describe("AboutDialog", () => {
     expect(screen.getByText("Copied diagnostics")).toBeTruthy();
   });
 
-  it("copies a bounded memory diagnostic export from the About surface", async () => {
-    renderAboutDialog();
-    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
-
-    fireEvent.click(screen.getByRole("button", { name: "Copy memory export" }));
-
-    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
-    const copied = JSON.parse(String(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]));
-    expect(copied.schemaVersion).toBe("pivan.memory-diagnostic.v2");
-    expect(copied.memory.webContentFootprint.totalKb).toBe(420_000);
-    expect(JSON.stringify(copied)).not.toMatch(/rss/i);
-    expect(copied.bounds.rawPromptContentIncluded).toBe(false);
-    expect(copied.dom.lifecycle.piRpcSessionCount).toBe(0);
-    expect(screen.getByText("Copied memory export")).toBeTruthy();
-  });
-
-  it("samples current review roots after native collection without leaking text or admitting reclaim", async () => {
-    const store = createTestStore();
-    renderWithProviders(<AboutDialog onClose={vi.fn()} />, { store });
-    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
-    let resolveMemory!: (value: typeof MEMORY_SNAPSHOT) => void;
-    mockGetMemorySnapshot.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveMemory = resolve;
-      }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Copy memory export" }));
-    act(() =>
-      store.dispatch(
-        tabsSlice.actions.agentDiffTabOpened({
-          path: "SECRET_PATH",
-          edits: [{ ts: 1, before: "SECRET_BEFORE", after: "SECRET_AFTER" }],
-        }),
-      ),
-    );
-    await act(async () => resolveMemory(MEMORY_SNAPSHOT));
-    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
-    const copied = JSON.parse(String(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]));
-    expect(copied.ownership.agentDiff).toMatchObject({
-      tabs: 1,
-      records: 1,
-      beforeAfterChars: 25,
-      truncated: false,
-    });
-    expect(JSON.stringify(copied.ownership)).not.toContain("SECRET");
-    expect(store.getState().tabs.order).toEqual(["agent-diff:SECRET_PATH"]);
-    expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
-    expect(mockRestartApp).not.toHaveBeenCalled();
-  });
-
   it("opens Release notes from the Links section", async () => {
     renderAboutDialog();
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
@@ -556,213 +457,59 @@ describe("AboutDialog", () => {
     );
   });
 
-  it("requires a visible explicit confirmation even when the Tauri confirm polyfill is async", async () => {
-    const confirmSpy = vi
-      .spyOn(window, "confirm")
-      .mockImplementation(() => Promise.resolve(false) as unknown as boolean);
-    renderAboutDialog();
-    await screen.findByText("0.1.0");
-    fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
-    await screen.findByRole("alertdialog", { name: "Restart to free WebContent memory?" });
-    expect(mockRestartApp).not.toHaveBeenCalled();
-    expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
-    expect(confirmSpy).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel restart" }));
-    expect(mockRestartApp).not.toHaveBeenCalled();
-    confirmSpy.mockRestore();
-  });
-
-  it("restarts Pivan to reclaim WebContent memory when state is safe and confirmed", async () => {
-    mockGetMemorySnapshot.mockResolvedValue({
-      ...MEMORY_SNAPSHOT,
-      webContentFootprint: { count: 1, totalKb: 2_500_000, largestKb: 2_500_000 },
-    });
-    renderAboutDialog();
-    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
-
-    fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
-
-    expect(mockGetMemorySnapshot).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Restart Pivan" }));
-    await waitFor(() => expect(mockRestartApp).toHaveBeenCalledOnce());
-  });
-
-  it("cleans up stale Pi children only after confirmation and resnapshots before restart", async () => {
-    mockGetMemorySnapshot
-      .mockResolvedValueOnce({
-        ...MEMORY_SNAPSHOT,
-        directPiChildren: { count: 1, totalRssKb: 50_000, largestRssKb: 50_000 },
-        processes: {
-          ...MEMORY_SNAPSHOT.processes,
-          directPiChildren: [
-            {
-              pid: 777,
-              ppid: 1234,
-              rssKb: 50_000,
-              elapsedSeconds: 300,
-              stat: "S",
-              commandBasename: "node",
-            },
-          ],
-        },
-        webContentFootprint: { count: 1, totalKb: 2_500_000, largestKb: 2_500_000 },
-      })
-      .mockResolvedValueOnce({
-        ...MEMORY_SNAPSHOT,
-        webContentFootprint: { count: 1, totalKb: 2_500_000, largestKb: 2_500_000 },
-      });
-    mockCleanupStalePiRpcChildren.mockResolvedValue({
-      inspectedPids: [777],
-      candidatePids: [777],
-      signaledPids: [777],
-      remainingPids: [],
-      beforeCount: 1,
-      signaledCount: 1,
-      remainingCount: 0,
-    });
-    renderAboutDialog();
-    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
-
-    fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
-
-    expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Restart Pivan" }));
-    await waitFor(() => expect(mockRestartApp).toHaveBeenCalledOnce());
-    expect(mockCleanupStalePiRpcChildren).toHaveBeenCalledWith([777]);
-  });
-
-  it("blocks WebContent memory reclaim without stale cleanup while displayed Pi tabs exist", async () => {
-    mockGetMemorySnapshot.mockResolvedValue({
-      ...MEMORY_SNAPSHOT,
-      directPiChildren: { count: 1, totalRssKb: 50_000, largestRssKb: 50_000 },
-      webContentFootprint: { count: 1, totalKb: 2_500_000, largestKb: 2_500_000 },
-    });
-    renderAboutDialog((store) => {
-      store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "s7" }));
-    });
-    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
-
-    fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
-
-    fireEvent.click(screen.getByRole("button", { name: "Restart Pivan" }));
-    await waitFor(() => expect(screen.getByText(/1 displayed Pi tab/)).toBeTruthy());
-    expect(screen.getByText(/1 live Pi child process/)).toBeTruthy();
-    expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
-    expect(mockRestartApp).not.toHaveBeenCalled();
-  });
-
-  it.each(["Cancel restart", "Close", "Escape", "backdrop"])(
-    "does not restart after %s dismisses confirmation",
+  it.each(["Close", "Escape", "backdrop"])(
+    "keeps removed actions absent through %s dismissal and remount without collecting memory or mutating state",
     async (action) => {
-      renderAboutDialog();
+      const { store, onClose, unmount } = renderAboutDialog();
+      const before = store.getState();
       await screen.findByText("0.1.0");
-      fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
+      expect(
+        screen.queryByRole("button", {
+          name: /Free WebContent memory|Copy memory export|Restart Pivan/,
+        }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Enable Web Inspector" })).toBeInTheDocument();
       if (action === "Escape") fireEvent.keyDown(window, { key: "Escape" });
       else if (action === "backdrop") fireEvent.click(screen.getByRole("presentation"));
       else fireEvent.click(screen.getByRole("button", { name: action }));
+      expect(onClose).toHaveBeenCalledOnce();
+      unmount();
+      renderWithProviders(<AboutDialog onClose={onClose} />, { store });
+      await screen.findByText("0.1.0");
+      expect(
+        screen.queryByText(/reclaim|Copied memory export|Memory export failed/i),
+      ).not.toBeInTheDocument();
       expect(mockGetMemorySnapshot).not.toHaveBeenCalled();
-      expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
       expect(mockRestartApp).not.toHaveBeenCalled();
+      expect(store.getState()).toEqual(before);
     },
   );
 
-  it.each(["close", "unmount", "new session"])(
-    "cancels a pending handoff on %s and reads current safety state",
-    async (change) => {
-      let resolve!: (snapshot: typeof MEMORY_SNAPSHOT) => void;
-      mockGetMemorySnapshot.mockReturnValue(
-        new Promise((done) => {
-          resolve = done;
-        }),
-      );
-      const { store, unmount } = renderAboutDialog();
-      await screen.findByText("0.1.0");
-      fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
-      const confirm = screen.getByRole("button", { name: "Restart Pivan" });
-      fireEvent.click(confirm);
-      fireEvent.click(confirm);
-      expect(mockGetMemorySnapshot).toHaveBeenCalledOnce();
-      if (change === "new session")
-        act(() => {
-          store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "s7" }));
-        });
-      else if (change === "unmount") unmount();
-      else fireEvent.click(screen.getByRole("button", { name: "Close" }));
-      await act(async () => {
-        resolve(MEMORY_SNAPSHOT);
-      });
-      expect(mockCleanupStalePiRpcChildren).not.toHaveBeenCalled();
-      expect(mockRestartApp).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each(["snapshot", "cleanup", "restart"])(
-    "reports %s failure without silently closing",
-    async (stage) => {
-      if (stage === "snapshot")
-        mockGetMemorySnapshot.mockRejectedValue(new Error("snapshot unavailable"));
-      if (stage === "cleanup") {
-        mockGetMemorySnapshot.mockResolvedValue({
-          ...MEMORY_SNAPSHOT,
-          directPiChildren: { count: 1 },
-          processes: { ...MEMORY_SNAPSHOT.processes, directPiChildren: [{ pid: 777 }] },
-        });
-        mockCleanupStalePiRpcChildren.mockRejectedValue(new Error("cleanup unavailable"));
-      }
-      if (stage === "restart") mockRestartApp.mockRejectedValue(new Error("relaunch unavailable"));
+  it.each(["clipboard unavailable", "clipboard rejected", "About unavailable"])(
+    "reports ordinary diagnostics failure and still dismisses when %s",
+    async (failure) => {
+      if (failure === "clipboard unavailable")
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+      if (failure === "clipboard rejected")
+        vi.mocked(navigator.clipboard.writeText).mockRejectedValue(new Error("denied"));
+      if (failure === "About unavailable")
+        mockGetAboutInfo.mockRejectedValue(new Error("details unavailable"));
       const { onClose } = renderAboutDialog();
-      await screen.findByText("0.1.0");
-      fireEvent.click(screen.getByRole("button", { name: "Free WebContent memory" }));
-      fireEvent.click(screen.getByRole("button", { name: "Restart Pivan" }));
-      await screen.findByText(/Memory reclaim failed: .*unavailable/);
-      expect(onClose).not.toHaveBeenCalled();
-      if (stage !== "restart") expect(mockRestartApp).not.toHaveBeenCalled();
+      if (failure === "About unavailable") {
+        await screen.findByText("About details unavailable: details unavailable");
+        expect(screen.getByRole("button", { name: "Copy diagnostics" })).toBeDisabled();
+      } else {
+        await screen.findByText("0.1.0");
+        fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
+        await screen.findByText("Copy failed");
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(onClose).toHaveBeenCalledOnce();
+      expect(mockGetMemorySnapshot).not.toHaveBeenCalled();
+      expect(mockRestartApp).not.toHaveBeenCalled();
     },
   );
-
-  it("gates the reclaim button on readiness and confirmation, then enables it after cancel", async () => {
-    const { unmount } = renderAboutDialog();
-    const button = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Free WebContent memory",
-    });
-    expect(button.disabled).toBe(true);
-    await screen.findByText("0.1.0");
-    expect(button.disabled).toBe(false);
-    fireEvent.click(button);
-    expect(button.disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel restart" }));
-    expect(button.disabled).toBe(false);
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    unmount();
-  });
-
-  it("prioritizes reclaim status over copied diagnostics and memory export", async () => {
-    renderAboutDialog((store) => {
-      store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "s7" }));
-    });
-    await screen.findByText("0.1.0");
-    fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
-    await screen.findByText("Copied diagnostics");
-    fireEvent.click(screen.getByRole("button", { name: "Copy memory export" }));
-    await screen.findByText("Copied memory export");
-    let resolve!: (snapshot: typeof MEMORY_SNAPSHOT) => void;
-    mockGetMemorySnapshot.mockReturnValueOnce(
-      new Promise((done) => {
-        resolve = done;
-      }),
-    );
-    const button = screen.getByRole<HTMLButtonElement>("button", {
-      name: "Free WebContent memory",
-    });
-    fireEvent.click(button);
-    fireEvent.click(screen.getByRole("button", { name: "Restart Pivan" }));
-    expect(screen.getByText("Checking reclaim safety…").closest("[role='status']")).toBeTruthy();
-    expect(button.disabled).toBe(true);
-    await act(async () => resolve(MEMORY_SNAPSHOT));
-    expect(screen.getByText(/1 displayed Pi tab/).closest("[role='status']")).toBeTruthy();
-    expect(button.disabled).toBe(false);
-    expect(mockRestartApp).not.toHaveBeenCalled();
-  });
 
   it("keeps the existing close actions in a sticky footer", () => {
     renderAboutDialog();
@@ -773,14 +520,9 @@ describe("AboutDialog", () => {
     expect(actionRow).toBeTruthy();
     expect(actionRow?.classList.contains("artifact-actions")).toBe(true);
     expect(actionRow?.querySelector(".modal-actions-meta")?.textContent).toBe("");
-    expect(actionRow?.querySelector("button:nth-of-type(1)")?.textContent).toBe(
-      "Free WebContent memory",
-    );
-    expect(actionRow?.querySelector("button:nth-of-type(2)")?.textContent).toBe(
-      "Copy memory export",
-    );
-    expect(actionRow?.querySelector("button:nth-of-type(3)")?.textContent).toBe("Copy diagnostics");
-    expect(actionRow?.querySelector("button:nth-of-type(4)")).toBe(closeButton);
+    expect(actionRow?.querySelectorAll("button")).toHaveLength(2);
+    expect(actionRow?.querySelector("button:nth-of-type(1)")?.textContent).toBe("Copy diagnostics");
+    expect(actionRow?.querySelector("button:nth-of-type(2)")).toBe(closeButton);
     expect(appCssSource).toMatch(/\.modal-actions \{[\s\S]*display: flex;/);
     expect(appCssSource).toMatch(/\.modal-actions \{[\s\S]*justify-content: flex-end;/);
     expect(appCssSource).toMatch(/\.modal-actions-meta \{[\s\S]*margin-right: auto;/);
