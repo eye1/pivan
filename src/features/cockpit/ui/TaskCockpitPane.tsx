@@ -40,7 +40,7 @@ import { agentDiffTabOpened } from "../../editor/state/tabsSlice";
 import type { TaskSummary } from "../../../types";
 import { findTaskForPath } from "../../workspace/model/project-tree";
 import { countSessionFileEdits } from "../domain/cockpit";
-import { deriveKanbanCards } from "../../kanban/model/kanbanBoard";
+import { deriveKanbanCards, getKanbanLaneTitle } from "../../kanban/model/kanbanBoard";
 import { EmptyState } from "../../../sharedComponents";
 import { CockpitAiTracePane } from "./CockpitAiTracePane";
 import { createPiMarkdownFileReferenceResolver } from "../../session-interaction/domain/piMarkdown";
@@ -483,7 +483,12 @@ export function TaskCockpitPane() {
 
   return (
     <div className="task-cockpit-surface task-cockpit-pane">
-      <TaskCockpitHeader epic={epic} task={task} isPlanning={cockpitIsPlanning} />
+      <TaskCockpitHeader
+        epic={epic}
+        task={task}
+        isPlanning={cockpitIsPlanning}
+        kanbanLaneTitle={cockpitKanbanCard ? getKanbanLaneTitle(cockpitKanbanCard.laneId) : null}
+      />
 
       <TaskCockpitTabs
         activeTab={activeCockpitTab}
