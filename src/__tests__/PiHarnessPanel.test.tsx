@@ -244,8 +244,14 @@ function renderPanel(opts: RenderOptions = {}) {
 
 describe("connected response measurements", () => {
   it("projects execution-only starts without measurements and hides the last result in the actual Session bar", async () => {
-    const { toolCallUpdate, toolUseStarted, toolUseEnded, turnRunning } =
-      await import("../features/session-interaction/state/piRpcSlice");
+    const {
+      toolCallUpdate,
+      toolUseStarted,
+      toolUseEnded,
+      turnRunning,
+      responseMeasurementReceived,
+    } = await import("../features/session-interaction/state/piRpcSlice");
+    const { measurementFixture } = await import("./factories/piResponseMeasurement");
     const { store } = renderPanel({ sessionStatus: "running", isRunning: true });
     act(() => {
       store.dispatch(turnRunning("s1"));
@@ -259,10 +265,24 @@ describe("connected response measurements", () => {
     expect(bar.querySelector(".pi-status-primary")?.textContent).toContain("Executing 0s");
     act(() =>
       store.dispatch(
+        responseMeasurementReceived({
+          sessionId: "s1",
+          measurement: measurementFixture({ phase: "tools" }),
+          receivedAt: Date.now(),
+        }),
+      ),
+    );
+    expect(bar.textContent).not.toContain("Tools running");
+    expect(bar.querySelector(".pi-response-measurements")?.textContent).toBe(
+      "Last 20 tok/sExecuting 0s",
+    );
+    act(() =>
+      store.dispatch(
         toolUseEnded({ sessionId: "s1", toolUseId: "one", content: "ok", isError: false }),
       ),
     );
     expect(bar.textContent).not.toContain("Executing");
+    expect(bar.querySelector(".pi-response-measurements")?.textContent).toBe("Last 20 tok/s");
   });
   it("delivers session-owned measurements to the actual status bar without foreign leakage", async () => {
     const { responseMeasurementReceived } =
