@@ -314,6 +314,14 @@ def validate(
                 or pr["number"] < 1
             ):
                 raise ValidationError(f"{pr_path}.number must be a positive integer or null")
+            disposition = pr.get("deliveryDisposition")
+            if disposition is not None:
+                disposition_path = f"{pr_path}.deliveryDisposition"
+                disposition = required_object(disposition, {"kind", "reason"}, disposition_path)
+                if disposition["kind"] != "accepted-unmerged":
+                    raise ValidationError(f"{disposition_path}.kind must be accepted-unmerged")
+                if not isinstance(disposition["reason"], str) or not disposition["reason"].strip():
+                    raise ValidationError(f"{disposition_path}.reason must be a non-empty string")
             for key in ("url", "state", "taskLink"):
                 nullable_string(pr[key], f"{pr_path}.{key}")
             if active_local_check and isinstance(pr["ci"], (dict, list)):

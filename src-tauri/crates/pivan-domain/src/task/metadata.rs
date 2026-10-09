@@ -51,6 +51,8 @@ pub struct KanbanTransition {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KanbanPullRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_disposition: Option<KanbanDeliveryDisposition>,
     #[serde(flatten)]
     pub extensions: KanbanExtensions,
     #[serde(deserialize_with = "required_nullable")]
@@ -63,6 +65,15 @@ pub struct KanbanPullRequest {
     pub ci: Option<String>,
     #[serde(deserialize_with = "required_nullable")]
     pub task_link: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KanbanDeliveryDisposition {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
+    pub kind: String,
+    pub reason: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
@@ -493,6 +504,18 @@ impl KanbanMetadata {
                 .any(|pull_request| pull_request.number == Some(0))
             {
                 return Err("pull-request number must be positive".to_string());
+            }
+            for pr in &repository.pull_requests {
+                if let Some(disposition) = &pr.delivery_disposition {
+                    if disposition.kind != "accepted-unmerged"
+                        || disposition.reason.trim().is_empty()
+                    {
+                        return Err(
+                            "deliveryDisposition requires accepted-unmerged and a nonempty reason"
+                                .to_string(),
+                        );
+                    }
+                }
             }
         }
         if let Some(scheduler) = &self.scheduler {

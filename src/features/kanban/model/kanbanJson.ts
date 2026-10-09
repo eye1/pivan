@@ -249,8 +249,22 @@ function pullRequest(value: unknown, path: string): KanbanPullRequest {
   const url = nullableString(item.url, `${path}.url`);
   if (url !== null && !PR_URL.test(url))
     throw new Error(`${path}.url must be a canonical GitHub PR URL.`);
+  let deliveryDisposition;
+  if (item.deliveryDisposition !== undefined && item.deliveryDisposition !== null) {
+    const dispositionPath = `${path}.deliveryDisposition`;
+    const disposition = record(item.deliveryDisposition, dispositionPath);
+    requiredKeys(disposition, ["kind", "reason"], dispositionPath);
+    if (disposition.kind !== "accepted-unmerged")
+      throw new Error(`${dispositionPath}.kind must be accepted-unmerged.`);
+    deliveryDisposition = {
+      ...disposition,
+      kind: "accepted-unmerged" as const,
+      reason: typedString(disposition.reason, `${dispositionPath}.reason`),
+    };
+  }
   return {
     ...item,
+    ...(deliveryDisposition ? { deliveryDisposition } : {}),
     number: number === null ? null : Number(number),
     url,
     state: nullableString(item.state, `${path}.state`),

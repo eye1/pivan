@@ -315,6 +315,32 @@ runtime together through a later authorized compatible unified installer before
 using the new generated instructions. Source/package tests do not prove the
 operator's installed runtime was upgraded; these commands authorize no installation.
 
+## PR delivery disposition
+
+```bash
+pivan-harness kanban-pr-disposition /absolute/workspace/epics/E0005-pivan/T1280-pr-delivery-soft-feedback \
+  --repo pivan --pr-number 42 --reason "Intentionally retain this PR for separate review."
+pivan-harness kanban-pr-disposition /absolute/workspace/epics/E0005-pivan/T1280-pr-delivery-soft-feedback \
+  --repo pivan --pr-url https://github.com/eye1/pivan/pull/42 --clear
+```
+
+This separate descriptive command sets `deliveryDisposition` to
+`{kind: "accepted-unmerged", reason: "..."}` or removes that optional field. Exact
+repository name and exactly one existing PR number or canonical URL are required;
+missing/ambiguous targets and empty/malformed input refuse. No PR/repository is created.
+It accepts canonical root task directories or their `kanban.json`, including already
+Done tasks, without reopening or creating an execution lock. Only the selected PR's
+disposition changes; scheduler, lifecycle/lane, Stop/Pause, grants, ownership, CI,
+next action, timestamps and attribution remain unchanged. Existing transition and
+bookkeeping flag combinations are not relaxed.
+
+Selected-workspace/root admission, canonical validator, task-directory writer lease,
+pre-write snapshot/identity comparison and atomic replacement are reused. Redirected,
+foreign, competing and stale targets refuse without overwriting concurrent bytes.
+The acknowledgement suppresses only that PR's Done/open unresolved-intent advisory,
+never the persistent card badge or QA advisory. It grants no merge/start/close or
+cleanup authority. [Feedback semantics and compatibility](kanban-workflows.md#recorded-pr-delivery-feedback-t1280).
+
 ## Canonical package layout
 
 - `tools/pivan-harness/cli.py` — standard-library dispatcher and diagnostics.

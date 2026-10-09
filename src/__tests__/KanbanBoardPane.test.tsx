@@ -607,6 +607,81 @@ describe("KanbanBoardPane", () => {
     },
   );
 
+  it.each([undefined, { kind: "accepted-unmerged" as const, reason: "Keep for review" }])(
+    "keeps one accessible Done/open PR signal even when acknowledged %j",
+    (deliveryDisposition) => {
+      const pr = {
+        number: 42,
+        url: "https://github.com/eye1/pivan/pull/42",
+        state: "OPEN",
+        ci: "pending",
+        taskLink: null,
+        deliveryDisposition,
+      };
+      const repo = {
+        name: "pivan",
+        baseBranch: "main",
+        featureBranch: "feature",
+        deployTarget: null,
+        pullRequests: [pr, pr],
+      };
+      const task = makeTaskSummary({
+        statusText: "✅ Done",
+        kanban: makeKanbanMetadata({
+          currentLane: "QA",
+          repositories: [repo, { ...repo, name: "other" }],
+        }),
+      });
+      renderBoardWithEditorToolbar({
+        workspace: makePivanWorkspaceWithTasks([task]),
+        selectedTaskPath: null,
+        onOpenTask,
+        onOpenArtifact,
+      });
+      const card = screen.getByText(task.slug).closest("article")!;
+      expect(within(card).getAllByText("Done · PR open")).toHaveLength(1);
+      const badge = within(card).getByRole("note", { name: /locally recorded open/ });
+      expect(badge.getAttribute("aria-label")).toContain("locally recorded open");
+      expect(badge.getAttribute("title")).toContain("pivan/#42");
+      expect(badge.getAttribute("title")).toContain("other/#42");
+      expect(screen.getByLabelText("Done lane").contains(card)).toBe(true);
+    },
+  );
+  it.each(["merged", "closed", "unknown", null])(
+    "does not infer open from URL/CI for %s",
+    (state) => {
+      const task = makeTaskSummary({
+        statusText: "✅ Done",
+        kanban: makeKanbanMetadata({
+          repositories: [
+            {
+              name: "pivan",
+              baseBranch: "main",
+              featureBranch: "feature",
+              deployTarget: null,
+              pullRequests: [
+                {
+                  number: 42,
+                  url: "https://github.com/eye1/pivan/pull/42",
+                  state,
+                  ci: "pending",
+                  taskLink: null,
+                },
+              ],
+            },
+          ],
+        }),
+      });
+      renderBoardWithEditorToolbar({
+        workspace: makePivanWorkspaceWithTasks([task]),
+        selectedTaskPath: null,
+        onOpenTask,
+        onOpenArtifact,
+      });
+      expect(screen.queryByText("Done · PR open")).toBeNull();
+    },
+  );
+
   it("scopes compact footer and empty signal styles to board cards", () => {
     const css = readFileSync(resolve(__dirname, "../styles/100-kanban.css"), "utf-8");
     expect(css).toMatch(/\.kanban-card \.kanban-card-title-row\s*\{[^}]*flex-wrap: nowrap;/);

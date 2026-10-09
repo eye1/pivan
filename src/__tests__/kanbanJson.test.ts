@@ -49,6 +49,50 @@ const repositories = [
 ];
 
 describe("kanban JSON schema v1", () => {
+  it.each([
+    null,
+    { kind: "accepted-unmerged" as const, reason: "Keep open for separate review", future: 3 },
+  ])(
+    "round-trips supported delivery disposition %j through ordinary cost writes",
+    (deliveryDisposition) => {
+      const metadata = makeKanbanMetadata({
+        repositories: [
+          {
+            ...repositories[0],
+            pullRequests: [{ ...repositories[0].pullRequests[0], deliveryDisposition }],
+          },
+        ],
+      });
+      const content = validate(metadata);
+      expect(parseKanbanJsonContent(content)?.repositories).toEqual(metadata.repositories);
+      const updated = updateKanbanPlanningSessionCostContent({
+        existingKanbanContent: content,
+        cost: 0.5,
+        timestamp: "2026-10-09T09:00:00Z",
+      });
+      expect(parseKanbanJsonContent(updated!)?.repositories).toEqual(metadata.repositories);
+    },
+  );
+  it.each([
+    {},
+    [],
+    "accepted-unmerged",
+    { kind: "other", reason: "why" },
+    { kind: "accepted-unmerged", reason: " " },
+    { kind: "accepted-unmerged", reason: 4 },
+  ])("rejects malformed known delivery disposition %j", (deliveryDisposition) => {
+    expect(() =>
+      validate({
+        ...makeKanbanMetadata(),
+        repositories: [
+          {
+            ...repositories[0],
+            pullRequests: [{ ...repositories[0].pullRequests[0], deliveryDisposition }],
+          },
+        ],
+      }),
+    ).toThrow(/deliveryDisposition/);
+  });
   it.each([null, "2026-09-21T10:00:00Z", "2026-09-21T12:00:00+02:00"])(
     "preserves the optional canonical start %s",
     (implementationStartedAt) => {
