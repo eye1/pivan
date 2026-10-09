@@ -431,8 +431,9 @@ updates, and distinguishes reports from helper byte observations. Read-only
 validation retains failed/unknown/skipped outcomes as unresolved and never parses
 explanation text for success. See the [wire/CLI contract and executable fixtures](terminal-evidence.md)
 for exact keys, update tokens, exit codes, local screenshot retention and capability
-boundaries. Existing legacy tasks/consumers remain unchanged; source delivery is
-not installed adoption.
+boundaries. Historical task/report bytes remain unchanged; optional report validation has no
+ordinary operation authority. Old mandatory consumers need compatible readers;
+source delivery is not installed adoption.
 
 The optional `gate-facts/1` capability extends that same draft with finite adverse
 facts, scoped existing smoke-omission reports and canonical PR/hosted references.
@@ -446,10 +447,12 @@ from explanatory text or presented as new consent.
 `terminal-evidence activate|adopt|assess` uses the explicit compatible consumer contract
 and the existing single draft envelope; see [exact admission, results and fixture
 commands](terminal-evidence.md#structured-consumer-admission-t1206). Draft presence
-is never adoption. Selected mode does not scan explanatory narrative and does not
-fall back when data/capability is unsupported. Canonical provider/CI, saved controls,
-merge/close authority and legacy behavior for unselected tasks remain independent.
-Source capability does not prove installed adoption; no release/install is authorized.
+is never adoption. This retained optional utility does not scan explanatory narrative
+or fall back when its own data/capability is unsupported. Selection grants no lifecycle,
+merge or launch authority, and unselected tasks have no legacy certification fallback.
+Actual provider facts, saved execution controls and operation-specific authority remain
+independent. Source capability does not prove installed adoption; old mandatory
+consumers may refuse affected operations, and no release/install is authorized.
 
 Ordinary `create-task-stub` publishes plan/checklist/trace without report or selector.
 No terminal-evidence descriptor or report handshake gates CLI creation or native Pi
