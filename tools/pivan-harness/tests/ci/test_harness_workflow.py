@@ -1,9 +1,11 @@
+import importlib
 import importlib.util
 import json
 import os
 import re
 import subprocess
 import sys
+import unittest
 from pathlib import Path
 
 import pytest
@@ -403,7 +405,7 @@ CHILD
     subprocess.run(["/bin/bash", str(probe)], check=True, env=env)
 
 
-@pytest.mark.parametrize("module", [
+LOCAL_CI_MODULES = (
     "scripts.tests.test_local_full_ci_applicability",
     "scripts.tests.test_local_ci_toolchain",
     "scripts.tests.test_local_ci_environment",
@@ -411,32 +413,69 @@ CHILD
     "scripts.tests.test_installer_python",
     "scripts.tests.test_local_ci_scratch",
     "scripts.tests.test_ci_path_classifier",
-])
-def test_local_ci_applicability_regressions(module):
-    # Separate independent temporary-root modules so existing xdist workers can
-    # distribute them. Keep every real Git/entry-point regression enrolled.
-    result = subprocess.run(
-        [sys.executable, "-B", "-m", "unittest", module],
+)
+LOCAL_CI_ENROLLMENT = "tools/pivan-harness/tests/ci/test_local_ci_regressions.py"
+
+
+def test_local_ci_enrollment_matches_every_standalone_unittest_case():
+    def cases(suite):
+        for test in suite:
+            if isinstance(test, unittest.TestSuite):
+                yield from cases(test)
+            else:
+                yield test
+
+    expected = [
+        LOCAL_CI_ENROLLMENT + "::" + test.id().removeprefix(module + ".").replace(".", "::")
+        for module in LOCAL_CI_MODULES
+        for test in cases(unittest.defaultTestLoader.loadTestsFromModule(importlib.import_module(module)))
+    ]
+    assert expected, "standalone local-CI suite unexpectedly empty"
+    collected = subprocess.run(
+        [sys.executable, "-B", "-m", "pytest", LOCAL_CI_ENROLLMENT,
+         "--collect-only", "-q", "-p", "no:cacheprovider"],
         cwd=ROOT, text=True, capture_output=True,
     )
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert collected.returncode == 0, collected.stdout + collected.stderr
+    actual = [line for line in collected.stdout.splitlines() if line.startswith(LOCAL_CI_ENROLLMENT + "::")]
+    # Exact multiset equality also catches duplicate aliases and accidental helpers.
+    assert sorted(actual) == sorted(expected), collected.stdout + collected.stderr
 
 
-@pytest.mark.parametrize("status", [0, 17])
-def test_local_ci_module_child_status_and_diagnostics(monkeypatch, status):
-    module = "scripts.tests.test_local_ci_scratch"
-
-    def child(argv, **kwargs):
-        assert argv == [sys.executable, "-B", "-m", "unittest", module]
-        assert kwargs == dict(cwd=ROOT, text=True, capture_output=True)
-        return subprocess.CompletedProcess(argv, status, "child stdout", "child stderr")
-
-    monkeypatch.setattr(subprocess, "run", child)
-    if status:
-        with pytest.raises(AssertionError, match="child stdoutchild stderr"):
-            test_local_ci_applicability_regressions(module)
-    else:
-        test_local_ci_applicability_regressions(module)
+@pytest.mark.parametrize("failing", [False, True])
+def test_imported_unittest_cases_preserve_subtest_failure_and_cleanup(tmp_path, failing):
+    owner = tmp_path / "probe_owner.py"
+    owner.write_text(
+        "import pathlib, tempfile, unittest\n"
+        f"ROOT = pathlib.Path({str(tmp_path)!r})\n"
+        "class LocalCiProbe(unittest.TestCase):\n"
+        "    def setUp(self):\n"
+        "        self.temporary = tempfile.TemporaryDirectory(dir=ROOT, prefix='case-')\n"
+        "        self.addCleanup(self.temporary.cleanup)\n"
+        "        self.root = pathlib.Path(self.temporary.name)\n"
+        "        self.assertEqual(list(self.root.iterdir()), [])\n"
+        "        with (ROOT / 'events').open('a') as log:\n"
+        "            log.write(self.root.name + '\\n')\n"
+        "        (self.root / 'mutable').touch()\n"
+        "    def test_first(self):\n"
+        "        for value in (0, 1):\n"
+        "            with self.subTest(value=value):\n"
+        f"                self.assertFalse({failing!r} and value == 1, 'intentional subtest failure')\n"
+        "    def test_second(self):\n"
+        "        self.assertTrue((self.root / 'mutable').exists())\n"
+    )
+    (tmp_path / "test_enrollment.py").write_text("from probe_owner import LocalCiProbe as TestLocalCiProbe\n")
+    result = subprocess.run(
+        [sys.executable, "-B", "-m", "pytest", str(tmp_path / "test_enrollment.py"),
+         "-q", "--tb=short", "-p", "no:cacheprovider"],
+        cwd=ROOT, text=True, capture_output=True,
+    )
+    assert result.returncode == (1 if failing else 0), result.stdout + result.stderr
+    if failing:
+        assert "intentional subtest failure" in result.stdout + result.stderr
+    roots = (tmp_path / "events").read_text().splitlines()
+    assert len(roots) == len(set(roots)) == 2
+    assert not list(tmp_path.glob("case-*")), "unittest addCleanup must run even after subtest failure"
 
 
 def test_local_full_ci_applicability_rule():
