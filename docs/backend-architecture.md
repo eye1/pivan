@@ -282,12 +282,16 @@ recovers the last requested scope. Stop invalidates publication before joining t
 owner. A directory/file disappearing during dynamic registration is reconciled
 through retained parent interest; unexpected/partial failures are not silent
 success. All batch receipts are checked. Scalar lifetime diagnostics expose the
-vnode descriptor/resource tradeoff without changing OS limits or claiming a
-fseventsd incident cause. Where the existing descriptor limit permits it, macOS
-reserves close-on-exec vnode descriptors above Darwin's `OPEN_MAX` spawn-file-action
-boundary so ordinary child stdio retains low descriptor numbers. Smaller existing
-limits use the low range and still report capacity/registration failures; there is
-no limit increase or broad-observer fallback. See the [event/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
+vnode descriptor/resource tradeoff without claiming a fseventsd incident cause.
+Before initial registration and dynamic growth, macOS admits a descriptor budget
+for the full plan plus reserved headroom. Finder commonly inherits a soft limit of
+256; Pivan raises only its own insufficient soft `RLIMIT_NOFILE` within unchanged
+hard and read-only kernel ceilings. Adequate soft limits are never lowered, and no
+system-wide limits are changed. Where those ceilings permit it, close-on-exec vnode
+descriptors stay above Darwin's `OPEN_MAX` spawn-file-action boundary so ordinary
+child stdio retains low descriptor numbers. Smaller ceilings retain low-range
+allocation only when the full budget fits; impossible capacity fails explicitly
+before partial registration. There is no broad-observer fallback. See the [event/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
 
 ### Evidence and local reasoning
 

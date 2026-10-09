@@ -552,6 +552,9 @@ fn emit_event_for_path(
 
 #[cfg(test)]
 mod integration_tests;
+#[cfg(target_os = "macos")]
+#[cfg(test)]
+mod startup_capacity_tests;
 
 #[cfg(test)]
 mod tests {
