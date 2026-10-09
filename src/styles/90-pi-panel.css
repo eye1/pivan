@@ -131,13 +131,16 @@
 }
 
 .pi-status-bar .pi-status-indicator-context .pi-context-bar {
-  width: min(96px, 18vw);
+  width: clamp(48px, 18vw, 96px);
+  height: 18px;
 }
 
 .pi-context-bar {
+  position: relative;
   display: inline-block;
   width: 80px;
-  height: 6px;
+  height: 18px;
+  box-sizing: border-box;
   background: var(--bg-surface);
   border: 1px solid var(--bg-surface-2);
   border-radius: 3px;
@@ -153,6 +156,23 @@
   background: var(--accent-strong);
   border-radius: 3px;
   transition: width 0.5s ease;
+}
+
+.pi-context-capacity {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    0 1px 2px #000,
+    0 0 2px #000;
+  pointer-events: none;
 }
 
 .pi-status-dot {

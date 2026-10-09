@@ -195,6 +195,32 @@ describe("usePiRpcEvents", () => {
     vi.useRealTimers();
   });
 
+  it("publishes current-model capacity only from the originating live subscription", async () => {
+    const store = configureStore({
+      reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },
+    });
+    store.dispatch(sessionConnecting("sid-1"));
+    const setters = makeSetters();
+    const { unmount } = renderHook(() =>
+      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, setters),
+    );
+    await flush();
+    const response = (sessionId: string, contextWindow: number) => ({
+      sessionId,
+      command: "get_state",
+      success: true,
+      data: { model: { provider: "p", id: "A", contextWindow } },
+    });
+    act(() => handlers.response?.(response("foreign", 1000000)));
+    expect(setters.setCurrentModel).not.toHaveBeenCalled();
+    act(() => handlers.response?.(response("sid-1", 200000)));
+    expect(setters.setCurrentModel).toHaveBeenLastCalledWith("p/A", 200000);
+    const retained = handlers.response;
+    unmount();
+    act(() => retained?.(response("sid-1", 1000000)));
+    expect(setters.setCurrentModel).toHaveBeenCalledTimes(1);
+  });
+
   it("refreshes only originating thinking state without starting a turn and rejects foreign/disposed events", async () => {
     const store = configureStore({
       reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },

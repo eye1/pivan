@@ -12,6 +12,7 @@ export function PiHarnessStatusBar({
   currentModel,
   currentThinkingLevel,
   contextPct,
+  contextWindow,
   turnCount,
   sessionCost,
   elapsed,
@@ -27,6 +28,7 @@ export function PiHarnessStatusBar({
   currentModel: string | null;
   currentThinkingLevel: string | null;
   contextPct: number;
+  contextWindow?: number | null;
   turnCount: number;
   sessionCost: number;
   elapsed: PiSessionElapsed | null;
@@ -63,6 +65,7 @@ export function PiHarnessStatusBar({
           currentModel={currentModel}
           currentThinkingLevel={currentThinkingLevel}
           contextPct={contextPct}
+          contextWindow={contextWindow}
           turnCount={turnCount}
           sessionCost={sessionCost}
           elapsed={elapsed}

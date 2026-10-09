@@ -50,6 +50,7 @@ export type PiRpcSessionState = {
   isRunning: boolean;
   status: PiSessionStatusSnapshot["status"];
   currentModel?: string | null;
+  contextWindow?: number | null;
   currentThinkingLevel?: string | null;
   thinkingCapabilities?: PiThinkingCapabilitiesState | null;
   contextPct?: number;
@@ -130,6 +131,7 @@ export const piRpcSlice = createSlice({
         state.sessions[sid] = createInitialSessionState(sid);
       }
       state.sessions[sid].status = "connecting";
+      state.sessions[sid].contextWindow = null;
       state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].responseMeasurement = undefined;
     },
@@ -162,6 +164,7 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].responseMeasurement = undefined;
       state.sessions[sid].isConnected = false;
+      state.sessions[sid].contextWindow = null;
       state.sessions[sid].status = state.sessions[sid].error ? "error" : "disconnected";
       state.sessions[sid].isRunning = false;
       state.sessions[sid].thinkingCapabilities = null;

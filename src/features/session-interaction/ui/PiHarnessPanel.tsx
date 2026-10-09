@@ -276,7 +276,7 @@ export function PiHarnessPanel({
   const sessionStatusSnapshot = useAppSelector((s: RootState) =>
     selectPiSessionStatusSnapshotForSession(s, sessionId),
   );
-  const { currentModel, currentThinkingLevel, contextPct, turnCount, sessionCost } =
+  const { currentModel, contextWindow, currentThinkingLevel, contextPct, turnCount, sessionCost } =
     sessionStatusSnapshot;
   const durableSessionPath = sessionState?.activeSessionPath ?? activeSessionPath;
   const activityLog = useAppSelector((s: RootState) =>
@@ -474,8 +474,8 @@ export function PiHarnessPanel({
   // ── Tauri event listeners (hook delegates transport and detailed routing) ──
   const rpcSetters = useMemo(
     (): PiRpcEventSetters => ({
-      setCurrentModel: (currentModel) =>
-        dispatch(sessionStatusSnapshotUpdated({ sessionId, currentModel })),
+      setCurrentModel: (currentModel, contextWindow) =>
+        dispatch(sessionStatusSnapshotUpdated({ sessionId, currentModel, contextWindow })),
       setCurrentThinkingLevel: (currentThinkingLevel) =>
         dispatch(sessionStatusSnapshotUpdated({ sessionId, currentThinkingLevel })),
       setContextPct: (contextPct) =>
@@ -785,6 +785,7 @@ export function PiHarnessPanel({
         isCompacting={isCompacting}
         compactionLabel={compactionLabel}
         currentModel={currentModel}
+        contextWindow={contextWindow}
         currentThinkingLevel={currentThinkingLevel}
         contextPct={contextPct}
         turnCount={turnCount}

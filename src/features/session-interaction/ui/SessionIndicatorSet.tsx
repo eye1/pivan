@@ -1,4 +1,8 @@
-import { clampContextPct, type PiSessionElapsed } from "../../../shared/piSessionStatus";
+import {
+  clampContextPct,
+  formatContextWindow,
+  type PiSessionElapsed,
+} from "../../../shared/piSessionStatus";
 
 /**
  * The shared session indicator set (model, thinking level, context %, turns,
@@ -63,6 +67,7 @@ export function SessionIndicatorSet({
   currentModel,
   currentThinkingLevel,
   contextPct,
+  contextWindow,
   turnCount,
   sessionCost,
   elapsed,
@@ -73,6 +78,7 @@ export function SessionIndicatorSet({
   currentModel: string | null;
   currentThinkingLevel: string | null;
   contextPct: number;
+  contextWindow?: number | null;
   turnCount: number;
   sessionCost: number;
   elapsed: PiSessionElapsed | null;
@@ -83,9 +89,22 @@ export function SessionIndicatorSet({
   const style = VARIANT_STYLES[variant];
   const clampedContextPct = clampContextPct(contextPct);
 
+  const capacityLabel = formatContextWindow(contextWindow);
   const contextBar = (
-    <span className="pi-context-bar" aria-hidden="true">
-      <span className="pi-context-fill" style={{ width: `${clampedContextPct}%` }} />
+    <span className="pi-context-bar" aria-hidden={capacityLabel ? undefined : true}>
+      <span
+        className="pi-context-fill"
+        aria-hidden="true"
+        style={{ width: `${clampedContextPct}%` }}
+      />
+      {capacityLabel ? (
+        <span
+          className="pi-context-capacity"
+          aria-label={`Model context capacity: ${capacityLabel} tokens`}
+        >
+          {capacityLabel}
+        </span>
+      ) : null}
     </span>
   );
   const contextValue = <span className={style.contextValue}>{Math.round(clampedContextPct)}%</span>;
@@ -125,7 +144,7 @@ export function SessionIndicatorSet({
         )
       ) : null}
       {style.contextWrapper ? (
-        <span className={style.contextWrapper} title="Context usage">
+        <span className={style.contextWrapper}>
           {contextBar}
           {contextValue}
         </span>

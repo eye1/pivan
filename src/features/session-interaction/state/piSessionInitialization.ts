@@ -7,6 +7,7 @@ export const createInitialSessionState = (sessionId: string): PiRpcSessionState 
   isRunning: false,
   status: "disconnected",
   currentModel: null,
+  contextWindow: null,
   currentThinkingLevel: null,
   thinkingCapabilities: null,
   contextPct: 0,
@@ -20,13 +21,17 @@ export const createInitialSessionState = (sessionId: string): PiRpcSessionState 
 
 /** History representation may change without changing the live RPC identity. */
 export function replaceSessionPath(session: PiRpcSessionState, sessionPath: string | null) {
+  if (session.activeSessionPath !== sessionPath) session.contextWindow = null;
   if (session.activeSessionPath && session.activeSessionPath !== sessionPath)
     session.liveResponse = undefined;
   session.activeSessionPath = sessionPath;
 }
 
 export function sessionRestorationStarted(state: PiRpcState, action: PayloadAction<string>) {
-  if (state.sessions[action.payload]) state.sessions[action.payload].isRestoringSession = true;
+  if (state.sessions[action.payload]) {
+    state.sessions[action.payload].isRestoringSession = true;
+    state.sessions[action.payload].contextWindow = null;
+  }
 }
 
 export function sessionRestorationCompleted(state: PiRpcState, action: PayloadAction<string>) {

@@ -13,6 +13,8 @@ export interface PiSessionStatusSnapshot {
   /** Absent for legacy/history-only snapshots; never inferred from silence. */
   waitingForModel?: boolean;
   currentModel: string | null;
+  /** Authoritative current-model token capacity; absent in legacy/history snapshots. */
+  contextWindow?: number | null;
   currentThinkingLevel: string | null;
   contextPct: number;
   turnCount: number;
@@ -29,11 +31,27 @@ export interface PiSessionElapsed {
 export const EMPTY_PI_SESSION_STATUS_SNAPSHOT: PiSessionStatusSnapshot = {
   status: "disconnected",
   currentModel: null,
+  contextWindow: null,
   currentThinkingLevel: null,
   contextPct: 0,
   turnCount: 0,
   sessionCost: 0,
 };
+
+/** Validate untrusted model metadata without coercing strings or guessing from usage. */
+export function normalizeContextWindow(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value > 0
+    ? value
+    : null;
+}
+
+export function formatContextWindow(value: unknown): string | null {
+  const tokens = normalizeContextWindow(value);
+  if (tokens === null) return null;
+  if (tokens >= 1_000_000) return `${Math.round(tokens / 1_000_000)}M`;
+  if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K`;
+  return String(tokens);
+}
 
 /** Clamp context % to [0, 100]; non-finite values render as 0 (General-tab semantics). */
 export function clampContextPct(contextPct: number): number {
