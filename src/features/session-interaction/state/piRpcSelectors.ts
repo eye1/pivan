@@ -3,6 +3,7 @@ import { diffRecordToPiRpcDiffPayload } from "../../../shared/diffRecords";
 import type { RootState } from "../../../store/store";
 import {
   EMPTY_PI_SESSION_STATUS_SNAPSHOT,
+  normalizeContextWindow,
   type PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
 import type { PiRpcActivityEntry } from "./piRpcSlice";
@@ -60,6 +61,7 @@ function samePiSessionStatusSnapshot(
     a.status === b.status &&
     a.waitingForModel === b.waitingForModel &&
     a.currentModel === b.currentModel &&
+    a.contextWindow === b.contextWindow &&
     a.currentThinkingLevel === b.currentThinkingLevel &&
     a.contextPct === b.contextPct &&
     a.turnCount === b.turnCount &&
@@ -145,6 +147,7 @@ export function selectPiSessionStatusSnapshotForSession(
       !Object.values(session.liveResponse.tools).includes("executing"),
     ),
     currentModel: session.currentModel ?? null,
+    contextWindow: session.currentModel ? normalizeContextWindow(session.contextWindow) : null,
     currentThinkingLevel: session.currentThinkingLevel ?? null,
     contextPct: normalizedNumber(session.contextPct),
     turnCount: normalizedNumber(session.turnCount),

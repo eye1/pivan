@@ -42,6 +42,7 @@ export function CockpitGeneralSessionStatusRow({
           currentModel={snapshot.currentModel}
           currentThinkingLevel={snapshot.currentThinkingLevel}
           contextPct={snapshot.contextPct}
+          contextWindow={snapshot.contextWindow}
           turnCount={snapshot.turnCount}
           sessionCost={snapshot.sessionCost}
           elapsed={elapsed}

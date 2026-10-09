@@ -197,7 +197,7 @@ describe("handlePiRpcResponse extra branches", () => {
       setRpcCommands: vi.fn(),
     });
 
-    expect(setters.setCurrentModel).toHaveBeenCalledWith("openai/gpt-5");
+    expect(setters.setCurrentModel).toHaveBeenCalledWith("openai/gpt-5", null);
     expect(setters.setSessionCost).toHaveBeenCalledWith(1.25);
     expect(setters.setTurnCount).toHaveBeenCalledWith(7);
     expect(setters.setContextPct).toHaveBeenCalledWith(25);
@@ -214,7 +214,7 @@ describe("handlePiRpcResponse extra branches", () => {
       setters,
       setRpcCommands: vi.fn(),
     });
-    expect(setters.setCurrentModel).toHaveBeenCalledWith("anthropic/sonnet");
+    expect(setters.setCurrentModel).toHaveBeenCalledWith("anthropic/sonnet", null);
   });
 
   it("reconciles acknowledged thinking and wrapped model clamping without trusting the request", () => {
@@ -233,11 +233,50 @@ describe("handlePiRpcResponse extra branches", () => {
     handle("cycle_thinking_level", { level: "off" });
     expect(setters.setCurrentThinkingLevel).toHaveBeenLastCalledWith("off");
     handle("cycle_model", { model: { provider: "p", id: "no-reasoning" }, thinkingLevel: "off" });
-    expect(setters.setCurrentModel).toHaveBeenLastCalledWith("p/no-reasoning");
+    expect(setters.setCurrentModel).toHaveBeenLastCalledWith("p/no-reasoning", null);
     expect(setters.setCurrentThinkingLevel).toHaveBeenLastCalledWith("off");
     vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
     handle("set_thinking_level", undefined, false);
     expect(refreshPiRpcSessionSnapshot).not.toHaveBeenCalled();
+  });
+
+  it("ingests only nested current-model capacity, clears missing/invalid metadata and preserves failed commands", () => {
+    const setters = makeSetters();
+    const handle = (command: string, data?: unknown, success = true) =>
+      handlePiRpcResponse({
+        payload: { sessionId: "sid-1", command, data, success },
+        sessionId: "sid-1",
+        dispatch: vi.fn(),
+        setters,
+        setRpcCommands: vi.fn(),
+      });
+    handle("get_state", {
+      model: { provider: "p", id: "A", contextWindow: 200000 },
+      contextWindow: 999,
+    });
+    expect(setters.setCurrentModel).toHaveBeenLastCalledWith("p/A", 200000);
+    handle("set_model", { provider: "p", id: "B", contextWindow: 1000000 });
+    expect(setters.setCurrentModel).toHaveBeenLastCalledWith("p/B", 1000000);
+    handle("cycle_model", {
+      model: { provider: "p", id: "C", contextWindow: 128000 },
+      thinkingLevel: "high",
+    });
+    expect(setters.setCurrentModel).toHaveBeenLastCalledWith("p/C", 128000);
+    for (const contextWindow of [undefined, null, "200000", 0, -1, 1.5, NaN, Infinity]) {
+      handle("get_state", { model: { provider: "p", id: "C", contextWindow } });
+      expect(setters.setCurrentModel).toHaveBeenLastCalledWith("p/C", null);
+    }
+    handle("set_model", { provider: "p", id: "unknown" });
+    expect(setters.setCurrentModel).toHaveBeenLastCalledWith("p/unknown", null);
+    handle("get_state", { contextWindow: 200000 });
+    expect(setters.setCurrentModel).toHaveBeenLastCalledWith(null, null);
+    vi.mocked(setters.setCurrentModel).mockClear();
+    handle("set_model", { provider: "p", id: "failed", contextWindow: 200000 }, false);
+    expect(setters.setCurrentModel).not.toHaveBeenCalled();
+    for (const command of ["resume_session", "switch_session", "new_session", "clone", "fork"]) {
+      handle(command);
+      expect(setters.setCurrentModel).toHaveBeenLastCalledWith(null, null);
+    }
   });
 
   it("handles available models, sessions, settings, and session tree payloads", () => {

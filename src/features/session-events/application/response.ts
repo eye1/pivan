@@ -1,5 +1,6 @@
 import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
 import { confirmedPiSessionName } from "../../../lib/piSessionName";
+import { normalizeContextWindow } from "../../../shared/piSessionStatus";
 import { normalizeThinkingLevel } from "../../../shared/piThinkingLevel";
 import type {
   AvailableModel,
@@ -119,12 +120,17 @@ function normalizeRpcCommands(
   }));
 }
 
-function formatModelLabel(
-  model: { provider?: string; id?: string; modelId?: string } | null | undefined,
-) {
-  if (!model?.provider) return null;
-  const modelId = model.id ?? model.modelId;
-  return modelId ? `${model.provider}/${modelId}` : null;
+function publishCurrentModel(model: unknown, present: SessionEventContext["present"]): void {
+  const provider = stringField(model, "provider");
+  const modelId = stringField(model, "id") ?? stringField(model, "modelId");
+  const modelLabel = provider && modelId ? `${provider}/${modelId}` : null;
+  present({
+    kind: "currentModel",
+    value: modelLabel,
+    contextWindow:
+      modelLabel && isRecord(model) ? normalizeContextWindow(model.contextWindow) : null,
+  });
+  if (modelLabel) present({ kind: "thinkingCapabilitiesRequested", value: modelLabel });
 }
 
 function publishStateResponse(
@@ -134,7 +140,7 @@ function publishStateResponse(
   present: SessionEventContext["present"],
 ): void {
   const state = data as {
-    model?: { provider?: string; id?: string; modelId?: string } | null;
+    model?: { provider?: string; id?: string; modelId?: string; contextWindow?: unknown } | null;
     thinkingLevel?: unknown;
     tokensUsed?: number;
     contextWindow?: number;
@@ -153,11 +159,7 @@ function publishStateResponse(
     sessionPath:
       typeof state?.sessionFile === "string" && state.sessionFile.trim() ? state.sessionFile : null,
   });
-  const modelLabel = formatModelLabel(state?.model);
-  if (modelLabel) {
-    present({ kind: "currentModel", value: modelLabel });
-    present({ kind: "thinkingCapabilitiesRequested", value: modelLabel });
-  }
+  publishCurrentModel(state?.model, present);
   if (typeof state?.thinkingLevel === "string") {
     present({ kind: "currentThinkingLevel", value: normalizeThinkingLevel(state.thinkingLevel) });
   }
@@ -213,11 +215,7 @@ export function handlePiRpcResponse({
 
   if (command === "set_model" || command === "cycle_model") {
     const model = command === "cycle_model" && isRecord(data) ? data.model : data;
-    const modelLabel = formatModelLabel(model as { provider?: string; id?: string } | null);
-    if (modelLabel) {
-      present({ kind: "currentModel", value: modelLabel });
-      present({ kind: "thinkingCapabilitiesRequested", value: modelLabel });
-    }
+    publishCurrentModel(model, present);
     if (command === "cycle_model" && isRecord(data) && typeof data.thinkingLevel === "string") {
       present({ kind: "currentThinkingLevel", value: normalizeThinkingLevel(data.thinkingLevel) });
     }
@@ -271,6 +269,7 @@ export function handlePiRpcResponse({
     if (command === "new_session" || command === "clone" || command === "fork") {
       facts.clearActivity(sessionId);
     }
+    present({ kind: "currentModel", value: null, contextWindow: null });
     present({ kind: "sessionNameChanging" });
     facts.turnIdle(sessionId);
     present({ kind: "inputText", value: "" });

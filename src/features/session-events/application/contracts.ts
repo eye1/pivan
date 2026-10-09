@@ -10,9 +10,10 @@ export type CommandEntry = { name: string; description: string; source: string }
  */
 export type SessionPresentation =
   | {
-      kind: "currentModel" | "currentThinkingLevel" | "confirmedSessionName" | "compactionLabel";
+      kind: "currentThinkingLevel" | "confirmedSessionName" | "compactionLabel";
       value: string | null;
     }
+  | { kind: "currentModel"; value: string | null; contextWindow: number | null }
   | { kind: "contextPct" | "sessionCost" | "turnCount"; value: number }
   | { kind: "availableModels"; value: AvailableModel[] }
   | { kind: "rpcCommands" | "workspaceCommands"; value: CommandEntry[] }

@@ -3,7 +3,7 @@ import type { AvailableModel, TreeEntry } from "../../../types/piRpc";
 import type { CommandEntry, SessionPresentation } from "../application/index";
 export interface PiRpcEventSetters {
   /** Data-only setters (no UI visibility mutations — A14 compliant) */
-  setCurrentModel: (model: string | null) => void;
+  setCurrentModel: (model: string | null, contextWindow: number | null) => void;
   setCurrentThinkingLevel: (level: string | null) => void;
   setContextPct: (pct: number) => void;
   setSessionCost: (cost: number) => void;
@@ -36,7 +36,7 @@ export function createSessionPresentation(
   return (fact: SessionPresentation): void => {
     switch (fact.kind) {
       case "currentModel":
-        setters.setCurrentModel(fact.value);
+        setters.setCurrentModel(fact.value, fact.contextWindow);
         return;
       case "currentThinkingLevel":
         setters.setCurrentThinkingLevel(fact.value);

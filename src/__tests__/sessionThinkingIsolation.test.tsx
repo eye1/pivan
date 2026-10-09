@@ -39,8 +39,8 @@ it("keeps two real session state owners isolated across global replies, ack, cla
   for (const sessionId of ["A", "B"]) store.dispatch(sessionConnecting(sessionId));
   const apply = (sessionId: string, command: string, data: unknown) => {
     const setters: PiRpcEventSetters = {
-      setCurrentModel: (currentModel) =>
-        store.dispatch(sessionStatusSnapshotUpdated({ sessionId, currentModel })),
+      setCurrentModel: (currentModel, contextWindow) =>
+        store.dispatch(sessionStatusSnapshotUpdated({ sessionId, currentModel, contextWindow })),
       setCurrentThinkingLevel: (currentThinkingLevel) =>
         store.dispatch(sessionStatusSnapshotUpdated({ sessionId, currentThinkingLevel })),
       setContextPct: vi.fn(),
@@ -66,8 +66,14 @@ it("keeps two real session state owners isolated across global replies, ack, cla
       setRpcCommands: vi.fn(),
     });
   };
-  apply("A", "get_state", { thinkingLevel: "high", model: { provider: "p", id: "A" } });
-  apply("B", "get_state", { thinkingLevel: "low", model: { provider: "p", id: "B" } });
+  apply("A", "get_state", {
+    thinkingLevel: "high",
+    model: { provider: "p", id: "A", contextWindow: 100000 },
+  });
+  apply("B", "get_state", {
+    thinkingLevel: "low",
+    model: { provider: "p", id: "B", contextWindow: 200000 },
+  });
   const b = store.getState().piRpc.sessions.B;
   renderWithProviders(
     <>
@@ -82,8 +88,11 @@ it("keeps two real session state owners isolated across global replies, ack, cla
     apply("A", "set_thinking_level", undefined);
   });
   expect(screen.getByTestId("A")).toHaveTextContent("Think: high");
+  expect(screen.getByTestId("A")).toHaveTextContent("100K");
+  expect(screen.getByTestId("B")).toHaveTextContent("200K");
   act(() => apply("A", "get_state", { thinkingLevel: "max", model: { provider: "p", id: "A" } }));
   expect(screen.getByTestId("A")).toHaveTextContent("Think: max");
+  expect(screen.getByTestId("A")).not.toHaveTextContent("100K");
   act(() =>
     apply("A", "cycle_model", {
       thinkingLevel: "off",
@@ -92,6 +101,7 @@ it("keeps two real session state owners isolated across global replies, ack, cla
   );
   expect(screen.getByTestId("A")).toHaveTextContent("Think: off");
   expect(screen.getByTestId("B")).toHaveTextContent("Think: low");
+  expect(screen.getByTestId("B")).toHaveTextContent("200K");
   expect(store.getState().piRpc.sessions.B).toEqual(b);
   expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBeNull();
 });

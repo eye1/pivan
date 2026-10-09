@@ -9,7 +9,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SessionIndicatorSet } from "../features/session-interaction/ui/SessionIndicatorSet";
-import { clampContextPct, type PiSessionElapsed } from "../shared/piSessionStatus";
+import { CockpitGeneralSessionStatusRow } from "../features/cockpit/ui/CockpitGeneralSessionStatusRow";
+import {
+  clampContextPct,
+  formatContextWindow,
+  normalizeContextWindow,
+  type PiSessionElapsed,
+} from "../shared/piSessionStatus";
 
 const ELAPSED: PiSessionElapsed = { ms: 9_000, label: "9s" };
 
@@ -120,6 +126,79 @@ describe("SessionIndicatorSet", () => {
       "Elapsed session activity time",
     );
   });
+});
+
+describe.each(["status-bar", "general-row"] as const)("capacity on %s", (variant) => {
+  it.each([0, 26, 100, -10, 150, NaN, Infinity])(
+    "keeps capacity independent of %s percent and exposes no hover title",
+    (contextPct) => {
+      const { container, rerender } = render(
+        <SessionIndicatorSet
+          {...FULL_SET}
+          variant={variant}
+          contextPct={contextPct}
+          contextWindow={200000}
+        />,
+      );
+      const label = screen.getByText("200K");
+      expect(label.closest("[aria-hidden=true]")).toBeNull();
+      expect(label.closest("[title]")).toBeNull();
+      expect(label).toHaveAttribute("aria-label", "Model context capacity: 200K tokens");
+      expect(label.parentElement).toHaveClass("pi-context-bar");
+      expect(container.querySelector(".pi-context-fill")).toHaveStyle({
+        width: `${clampContextPct(contextPct)}%`,
+      });
+      rerender(<SessionIndicatorSet {...FULL_SET} variant={variant} contextWindow={1048576} />);
+      expect(screen.queryByText("200K")).toBeNull();
+      expect(screen.getByText("1M")).toBeDefined();
+      rerender(<SessionIndicatorSet {...FULL_SET} variant={variant} contextWindow={null} />);
+      expect(container.querySelector(".pi-context-capacity")).toBeNull();
+    },
+  );
+  it.each([undefined, null, 0, -1, 1.5, NaN, Infinity])(
+    "hides unknown/invalid %s capacity",
+    (contextWindow) => {
+      const { container } = render(
+        <SessionIndicatorSet {...FULL_SET} variant={variant} contextWindow={contextWindow} />,
+      );
+      expect(container.querySelector(".pi-context-capacity")).toBeNull();
+      expect(screen.getByText("42%")).toBeDefined();
+    },
+  );
+});
+
+it("passes snapshot capacity through the real Indicators wrapper", () => {
+  render(
+    <CockpitGeneralSessionStatusRow
+      snapshot={{ ...FULL_SET, status: "idle", contextWindow: 100000 }}
+      elapsed={null}
+    />,
+  );
+  expect(screen.getByText("100K")).toBeDefined();
+  expect(screen.getByLabelText("Live AI session status")).toHaveTextContent("42%");
+});
+
+describe("capacity formatting", () => {
+  it.each([
+    [999, "999"],
+    [1000, "1K"],
+    [1500, "2K"],
+    [100000, "100K"],
+    [128000, "128K"],
+    [200000, "200K"],
+    [1000000, "1M"],
+    [1048576, "1M"],
+    [2000000, "2M"],
+  ])("formats %s as %s", (value, label) => {
+    expect(formatContextWindow(value)).toBe(label);
+  });
+  it.each([undefined, null, "200000", {}, 0, -1, 1.5, NaN, Infinity])(
+    "rejects untrusted %s",
+    (value) => {
+      expect(normalizeContextWindow(value)).toBeNull();
+      expect(formatContextWindow(value)).toBeNull();
+    },
+  );
 });
 
 describe("clampContextPct", () => {
