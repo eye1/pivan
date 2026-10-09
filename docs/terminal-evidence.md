@@ -23,6 +23,12 @@ and atomically replaces each owned file. It is not a multi-file transaction:
 inspect/reconcile that effect rather than undoing completion or repeating successful actions.
 Pre-write target/representation/foreign-lock failures persist no lifecycle.
 `--dry-run` has no lifecycle, enrollment or acknowledgment effects.
+Acknowledgment metadata readers accept bounded task histories up to 1,048,576 encoded
+bytes, without widening original context/binding budgets or changing lifecycle order.
+Actual overflow, conflicting immutable publication and foreign/paused/stopped bindings
+still refuse the tail; persisted lifecycle remains truthful `finalized-partial`.
+[Record budgets](task-successors.md#encoded-record-budgets) require matching source
+app/runtime adoption, not live acknowledgment replay or installed-byte patching.
 Successor acknowledgment still needs its native channel and existing approved edge;
 launch waits for real native settlement and independent authorization. Resource retention
 separately checks ownership, active use and dirty state; Done grants no deletion.
@@ -158,15 +164,15 @@ consistency, **not the correctness of a session's applicability judgment**.
 
 Each receipt has exactly:
 
-| Field                        | Meaning                                                                                  |
-| ---------------------------- | ---------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------- |
-| `id`                         | Unique receipt id; every receipt must be referenced                                      |
-| `task`, `source`, `revision` | Exact owning task and selected source snapshot                                           |
-| `observedAt`                 | ISO-8601 with timezone, not in the future                                                |
-| `producer`                   | `{ "kind": "session-report", "id": "<producer session/report identity>" }`               |
-| `reference`                  | `{ "root": "task                                                                         | scratch | source", "path": "relative/file", "sha256": "<64 lowercase hex>" }` |
-| `summary`                    | Durable interpretation of actual evidence; no secrets/raw log dump                       |
-| `localSmoke`                 | Complete existing `Local smoke evidence` object for visual receipts; otherwise JSON null |
+| Field                        | Meaning                                                                                        |
+| ---------------------------- | ---------------------------------------------------------------------------------------------- |
+| `id`                         | Unique receipt id; every receipt must be referenced                                            |
+| `task`, `source`, `revision` | Exact owning task and selected source snapshot                                                 |
+| `observedAt`                 | ISO-8601 with timezone, not in the future                                                      |
+| `producer`                   | `{ "kind": "session-report", "id": "<producer session/report identity>" }`                     |
+| `reference`                  | `{ "root": "task\|scratch\|source", "path": "relative/file", "sha256": "<64 lowercase hex>" }` |
+| `summary`                    | Durable interpretation of actual evidence; no secrets/raw log dump                             |
+| `localSmoke`                 | Complete existing `Local smoke evidence` object for visual receipts; otherwise JSON null       |
 
 Receipt roots are the owning task, its canonical `tmp/Edddd/Tdddd/`, or the
 selected source for that receipt. URL references, absolute/traversal paths, symlink

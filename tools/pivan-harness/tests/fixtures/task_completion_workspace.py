@@ -12,6 +12,23 @@ def copy_script(workspace, name):
     shutil.copy2(HARNESS_ROOT / "runtime/agent" / name, scripts / name)
 
 
+def add_metadata_history(task, *, minimum_bytes=22000):
+    """Synthetic producer-shaped transitions, never copied from live channels."""
+    path = task / "kanban.json"
+    metadata = json.loads(path.read_text())
+    while len(json.dumps(metadata, ensure_ascii=False).encode("utf-8")) < minimum_bytes:
+        index = len(metadata["transitions"])
+        metadata["transitions"].append({
+            "at": "2026-10-09T12:00:00Z", "phase": "qa",
+            "fromLane": "Coding", "toLane": "QA",
+            "reason": f"Synthetic validation observation {index}: retain original failed worker and CI facts; reader admission grants no launch or settlement.",
+            "evidence": f"Disposable fixture check {index}; no private capability records.",
+            "nextAction": "Inspect current source and preserve original observations.",
+        })
+    path.write_text(json.dumps(metadata, ensure_ascii=False))
+    return metadata
+
+
 def make_workspace(root, *, kanban=True, status="🟡 In progress", progress="█████████░  90%",
                    phase_box="x", lane="Review/PR", substate="Done evidence pending", run_state="succeeded",
                    evidence="PR #12 merged to main; final canonical smoke passed.",

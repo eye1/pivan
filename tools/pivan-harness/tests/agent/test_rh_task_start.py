@@ -91,6 +91,47 @@ def test_automatic_completion_only_after_entire_finalizer_tail(fixture, monkeypa
     assert not list(channel.glob("request-*"))  # no per-task registration ceremony
 
 
+@pytest.mark.parametrize("minimum_bytes", [20611, 22888, 270000])
+def test_metadata_history_snapshot_and_completion(fixture, minimum_bytes):
+    from fixtures.task_completion_workspace import add_metadata_history
+    root, task, _, channel, binding = fixture
+    metadata = add_metadata_history(task, minimum_bytes=minimum_bytes)
+    assert start.snapshot(task, root)[0]["taskPath"] == str(task)
+    metadata.update(currentLane="Done", substate="Complete")
+    metadata["scheduler"]["runState"] = "failed"
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    (task / ".lock").unlink()
+    before = (task / "kanban.json").read_bytes()
+    start.complete(task)
+    assert json.loads((channel / "start-completion.json").read_text()) == binding
+    assert (task / "kanban.json").read_bytes() == before
+    assert not list(channel.glob("request-*"))
+
+
+@pytest.mark.parametrize("excess", [0, 1])
+def test_metadata_completion_at_one_mib_never_widens_context(fixture, excess):
+    root, task, _, channel, binding = fixture
+    metadata = json.loads((task / "kanban.json").read_text())
+    metadata.update(currentLane="Done", substate="Complete")
+    raw = json.dumps(metadata).encode("utf-8")
+    (task / "kanban.json").write_bytes(raw + b" " * (1048576 + excess - len(raw)))
+    (task / ".lock").unlink()
+    if excess:
+        for action in (lambda: start.complete(task), lambda: start.snapshot(task, root)):
+            with pytest.raises(ValueError, match="1048576"):
+                action()
+        assert not (channel / "start-completion.json").exists()
+    else:
+        start.complete(task)
+        assert json.loads((channel / "start-completion.json").read_text()) == binding
+        assert start.snapshot(task, root)[0]["taskPath"] == str(task)
+    context = channel / "start-context.json"
+    raw = context.read_bytes()
+    context.write_bytes(raw + b" " * (16385 - len(raw)))
+    with pytest.raises(ValueError, match="16384"):
+        start.context()
+
+
 def test_generated_or_missing_operator_message_is_not_helper_consent(fixture):
     _, _, b, channel, _ = fixture
     (channel / "operator-message.json").unlink()

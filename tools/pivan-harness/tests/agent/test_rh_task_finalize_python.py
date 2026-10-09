@@ -111,6 +111,18 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
     root, _, _ = dispatch_fixture
     task = make_workspace(root, kanban=kanban,
                           evidence="PR #12 merged; local CI/build validation passed; final smoke passed; Release notes: fragment added.")
+    if kanban:
+        from fixtures.task_completion_workspace import add_metadata_history
+        metadata = add_metadata_history(task)
+        metadata["scheduler"]["piSessionPath"] = "/synthetic/selected-python.jsonl"
+        (task / "kanban.json").write_text(json.dumps(metadata))
+        channel = root / "synthetic-channel"
+        channel.mkdir()
+        binding = {"schemaVersion": 1, "workspaceRoot": str(root), "rpcSessionId": "synthetic-rpc",
+                   "taskPath": str(task), "runId": metadata["scheduler"]["runId"],
+                   "sessionPath": metadata["scheduler"]["piSessionPath"]}
+        (channel / "start-context.json").write_text(json.dumps(binding))
+        dispatch_fixture[2]["PIVAN_TASK_START_CHANNEL"] = str(channel)
     # Package/source runtime routing must not rely on legacy workspace scripts.
     shutil.rmtree(root / "scripts")
     dependent = add_dependent_task(root, blockers=["E9999/T0999 — prerequisite"])
@@ -141,6 +153,7 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
     assert "rh-kanban-terminal-state.py" not in helpers
     assert ("rh-kanban-remote-ci.py" in helpers) == kanban
     if kanban:
+        assert json.loads((channel / "start-completion.json").read_text()) == binding
         metadata = json.loads((task / "kanban.json").read_text())
         assert metadata["currentLane"] == "Done"
         assert metadata["substate"] == "Complete"

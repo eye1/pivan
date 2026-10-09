@@ -74,8 +74,16 @@ impl Drop for Channel {
         }
     }
 }
+const RECORD_LIMIT: u64 = 262144;
+const TASK_METADATA_LIMIT: u64 = 1048576;
+
 fn read(path: &Path) -> Result<Value, String> {
-    use std::io::Read;
+    read_limited(path, RECORD_LIMIT)
+}
+fn read_metadata(path: &Path) -> Result<Value, String> {
+    read_limited(path, TASK_METADATA_LIMIT)
+}
+fn read_limited(path: &Path, limit: u64) -> Result<Value, String> {
     let mut options = fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -89,14 +97,27 @@ fn read(path: &Path) -> Result<Value, String> {
     let metadata = file
         .metadata()
         .map_err(|_| "Task-start record unavailable")?;
-    if !metadata.is_file() || metadata.len() > 262144 {
-        return Err("Invalid task-start record type/size".into());
+    if !metadata.is_file() || metadata.len() > limit {
+        return Err(format!(
+            "Invalid task-start record type/size (limit {limit} encoded bytes)"
+        ));
     }
+    let bytes = bounded_bytes(file, limit)?;
+    serde_json::from_slice(&bytes).map_err(|_| "Invalid task-start record".into())
+}
+fn bounded_bytes(reader: impl std::io::Read, limit: u64) -> Result<Vec<u8>, String> {
+    use std::io::Read;
     let mut bytes = Vec::new();
-    file.take(262145)
+    reader
+        .take(limit + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| "Task-start record unreadable")?;
-    serde_json::from_slice(&bytes).map_err(|_| "Invalid task-start record".into())
+    if bytes.len() as u64 > limit {
+        return Err(format!(
+            "Task-start record exceeds limit {limit} encoded bytes"
+        ));
+    }
+    Ok(bytes)
 }
 fn write(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let mut temporary =
@@ -162,7 +183,8 @@ impl Channel {
                 .map_err(|e| e.to_string())?;
         }
         let lease = retention::Lease::create(&directory)?;
-        let metadata = task.and_then(|path| read(&Path::new(path).join("kanban.json")).ok());
+        let metadata =
+            task.and_then(|path| read_metadata(&Path::new(path).join("kanban.json")).ok());
         let fresh = metadata.as_ref().is_some_and(|value| {
             value["scheduler"]["runState"] == "preflight"
                 && value["scheduler"]["piSession"] == rpc
@@ -476,7 +498,7 @@ mod tests;
 pub(crate) fn check_worker_controls(target: &str) -> Result<(), String> {
     let path = Path::new(target).join("kanban.json");
     if path.exists() {
-        let metadata = read(&path)?;
+        let metadata = read_metadata(&path)?;
         if metadata["scheduler"]["stopRequested"] == true
             || metadata["scheduler"]["pauseRequested"] == true
         {
@@ -493,7 +515,7 @@ fn verify_target(workspace: &Path, target: &str) -> Result<(), String> {
     // failed attempts are observations; current execution controls still bind.
     let path = Path::new(target).join("kanban.json");
     if path.exists() {
-        let metadata = read(&path)?;
+        let metadata = read_metadata(&path)?;
         let scheduler = &metadata["scheduler"];
         if scheduler["runState"].as_str().is_some_and(|state| {
             matches!(
