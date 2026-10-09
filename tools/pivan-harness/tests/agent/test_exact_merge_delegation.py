@@ -9,6 +9,8 @@ from unittest.mock import patch
 import pytest
 
 from test_rh_kanban_remote_ci import canonical, mod
+from test_attributed_task_completion import completion_task, public_finalize
+from terminal_gate_facts import owner
 
 
 @pytest.fixture
@@ -150,14 +152,71 @@ def test_final_revalidation_refuses_without_merge(queued, change):
         changed["reviewDecision"] = "CHANGES_REQUESTED"
     if change in {"pause", "stop"}:
         data = stored(queued)
-        # Call authority directly so the complete scheduler schema is irrelevant.
-        with pytest.raises(RuntimeError, match="Stop/Pause"):
-            mod.validate_delegation_authority({"scheduler": {change + "Requested": True}}, data["remoteCi"]["activeRequests"][0], 1)
-        return
+        data["scheduler"] = owner("kanban_transition").empty_scheduler()
+        data["scheduler"].update(runState="failed", lastOutcome="Original failed worker",
+                                 **{change + "Requested": True})
+        path.write_text(json.dumps(data))
+    before = stored(queued)
     with patch.object(mod, "pr_view_for_request", return_value=changed), patch.object(mod, "gh_command") as merge:
         execute(queued, generation=2 if change == "generation" else 1)
         merge.assert_not_called()
-    assert stored(queued)["remoteCi"]["activeRequests"][0]["mergeDelegation"]["executionStartedAt"] is None
+    after = stored(queued)
+    request = after["remoteCi"]["activeRequests"][0]
+    assert request["mergeDelegation"] == before["remoteCi"]["activeRequests"][0]["mergeDelegation"]
+    assert request["mergeDelegation"]["executionStartedAt"] is None
+    assert after["scheduler"] == before["scheduler"]
+    if change in {"pause", "stop"}:
+        assert request["lastObservation"]["status"] == "merge-refused"
+        assert "Stop/Pause" in request["lastObservation"]["error"]
+
+
+@pytest.mark.parametrize("granted", [False, True])
+@pytest.mark.parametrize("worker", ["failed", "succeeded"])
+def test_public_completion_and_observation_preserve_merge_authority(completion_task, granted, worker):
+    workspace, task = completion_task
+    path = task / "kanban.json"
+    request = mod.build_request(kanban_path=path, owner="example", name="fixture", repo_label="fixture",
+        kind="feature", workflow={"name": "CI", "path": None, "id": None}, required_checks=[],
+        target_branch="feature", target_ref="refs/heads/feature", required_sha="a" * 40,
+        pull_request={"number": 42, "url": "https://github.com/example/fixture/pull/42"},
+        registered_at="2026-10-07T00:00:00Z", state="merge-pending")
+    data = json.loads(path.read_text())
+    data["scheduler"].update(runState=worker, lastOutcome="Original worker observation")
+    data["remoteCi"] = {"activeRequests": [request], "runHistory": []}
+    path.write_text(json.dumps(data))
+    reports = {"terminal-evidence.json": b"{damaged original report\n",
+               "terminal-readiness.json": b"{damaged original selector\n"}
+    for name, raw in reports.items():
+        (task / name).write_bytes(raw)
+    pr = {"number": 42, "url": request["pullRequest"]["url"], "state": "OPEN", "headRefName": "feature",
+          "headRefOid": request["requiredSha"], "baseRefName": "main", "isDraft": False, "statusCheckRollup": []}
+    queue = path, request, pr
+    with patch.object(mod, "pr_view_for_request", return_value=pr), patch.object(mod, "gh_command") as merge:
+        if granted:
+            control(queue)
+        before = stored(queue)
+        result = public_finalize(workspace, task, "--close-authorized", "--judgment",
+                                 "Accept fixture lifecycle; original worker and queued delivery remain.")
+        assert result.returncode == 0, result.stdout + result.stderr
+        completed = stored(queue)
+        assert "## Status: ✅ Done" in (task / "checklist.md").read_text()
+        assert completed["currentLane"] == "Done"
+        assert completed["scheduler"] == before["scheduler"]
+        assert completed["remoteCi"] == before["remoteCi"]
+        observed = mod.observe_workspace_result(workspace)
+        assert observed["tasks"] == observed["active"] == observed["mergePending"] == 1
+        assert observed["unavailable"] == observed["resolved"] == 0
+        assert "error" not in observed["items"][0]
+        assert observed["delegations"] == ([{"taskPath": str(task.resolve()), "requestId": request["requestId"],
+            "expectedHead": request["requiredSha"], "expectedGeneration": "1"}] if granted else [])
+        assert stored(queue) == completed
+        if not granted:
+            execute(queue)
+            assert "mergeDelegation" not in stored(queue)["remoteCi"]["activeRequests"][0]
+        merge.assert_not_called()
+    assert stored(queue)["scheduler"] == before["scheduler"]
+    for name, raw in reports.items():
+        assert (task / name).read_bytes() == raw
 
 
 def test_base_tip_advance_does_not_retarget(queued):
