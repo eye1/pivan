@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 import test_rh_kanban_remote_ci as remote
-from fixtures import async_ci_native, real_ci_incidents as incidents
+from fixtures import async_ci_native, captured_process, real_ci_incidents as incidents
 
 mod = remote.mod
 
@@ -44,8 +44,7 @@ def test_public_captured_replay_restart(tmp_path):
     command = [sys.executable, "-S", str(async_ci_native.__file__), "--cli",
                "kanban-remote-ci", "observe", "--workspace", str(tmp_path)]
     def observe():
-        result = subprocess.run(command, cwd=tmp_path, env=async_ci_native.environment(tmp_path),
-                                capture_output=True, text=True, timeout=60)
+        result = captured_process.run(command, cwd=tmp_path, env=async_ci_native.environment(tmp_path))
         assert result.returncode == 0, result.stdout + result.stderr
         return json.loads(result.stdout)
     first = observe()
@@ -141,6 +140,26 @@ def test_indexed_provider_preserves_every_frozen_receipt_without_corpus_reload(t
                 assert str(actual.value) == str(expected.value)
             else:
                 assert json.dumps(incidents.captured_query(args, tmp_path)) == json.dumps(incidents.query(args, responses))
+
+
+def test_shell_provider_matches_all_captured_receipts_and_exact_arguments(tmp_path):
+    incidents.setup(tmp_path)
+    provider = str(tmp_path / '.test-bin/gh')
+    env = async_ci_native.environment(tmp_path)
+    for key, receipt in incidents.load()['responses'].items():
+        args = json.loads(key)
+        result = captured_process.run([provider, *args], cwd=tmp_path, env=env, timeout=2)
+        if 'error' in receipt:
+            assert result.returncode == 2
+            assert result.stderr.strip() == receipt['error']
+        else:
+            assert result.returncode == 0, result.stderr
+            assert json.loads(result.stdout) == receipt['data']
+    # Joining argv with spaces would incorrectly admit this different query.
+    args = next(json.loads(key) for key in incidents.load()['responses'])
+    result = captured_process.run([provider, ' '.join(args)], cwd=tmp_path, env=env, timeout=2)
+    assert result.returncode == 2
+    assert 'uncaptured provider query' in result.stderr
 
 
 def test_indexed_provider_refuses_foreign_query_binding(tmp_path):
