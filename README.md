@@ -24,9 +24,9 @@ Source and control workspace are separate repos; the workspace owns epics/tasks/
 
 Start with [GUI contributor setup](SETUP.md#gui-contributor-setup). Agents use the compact [agent quickstart](docs/pivan-overview.md), then the task's applicable execution packet and only relevant specialized guides.
 
-Repo changes require a task feature worktree and PR, never protected/base direct pushes. **Follow the [task workflow](docs/agent-task-workflow.md)** for setup → `origin/main` sync → final local validation ([remote CI](.github/workflows/ci.yaml)) → smoke → publication/cleanup. Visual smoke needs inspected screenshots/PR assets; non-visual/docs need justified N/A and stronger text evidence. Before close, decide [release-note impact](docs/release-notes.md#close-time-checklist-for-agents): public docs/operator changes need a [fragment](release-notes/README.md).
+Use the quickstart's [delivery routes](docs/pivan-overview.md#required-delivery-sections): task feature worktree/PR → current-main sync and impact review → sufficient local validation → current smoke → publication. Never directly push protected/base branches. Visual smoke uses **inspected temporary local screenshots and durable task/PR text, never new image commits/uploads**; docs/nonvisual use justified N/A + stronger text. Public-docs/operator impact needs a [release-note fragment](docs/release-notes.md#close-time-checklist-for-agents).
 
-Task/HITL, failure, review/conflict/protection and deploy/release gates remain. Registered hosted CI is normally asynchronous, never permission to bypass refusal or complete an open PR.
+Task/HITL, failure, review/conflict/protection and release/deploy gates bind. Registered CI is normally asynchronous, not a bypass or a claim that an open PR is delivered.
 
 For dev launch, bridge control, screenshots, and targeted cleanup, use the [workflow](docs/agent-task-workflow.md#dev-app-and-smoke-evidence) and [smoke bridge guide](docs/dev-bridge.md). Local production install/restart is a separate explicitly authorized action, not a normal task-validation step.
 
