@@ -362,6 +362,9 @@
         "src/features/preferences/domain/aboutSummary.ts",
         "src/features/preferences/domain/memorySparkline.ts",
         "src/features/preferences/hooks/useWorkspaceDriftCheck.ts",
+        "src/features/preferences/hooks/useSchedulerObservations.ts",
+        "src/features/preferences/ui/SchedulerDialog.tsx",
+        "src/features/preferences/ui/SchedulerDialog.css",
         "src/features/preferences/ui/AboutDialog.tsx",
         "src/features/preferences/ui/AppSettingsModal.tsx",
         "src/features/preferences/ui/PiConfigSettingsSection.tsx",
@@ -407,6 +410,8 @@
       "responsibility": "Native/browser capabilities, storage and diagnostic sampling; no feature policy",
       "files": [
         "src/lib/captureColor.ts",
+        "src/lib/schedulerObservations.ts",
+        "src/services/scheduler.ts",
         "src/lib/captureSelfScreenshot.ts",
         "src/lib/memoryDiagnosticExport.ts",
         "src/lib/performanceTrace.ts",
@@ -474,6 +479,7 @@
         "src/shared/cockpitActivity.ts",
         "src/shared/cockpitFacts.ts",
         "src/shared/diagnostics.ts",
+        "src/shared/schedulerObservations.ts",
         "src/shared/diagnostics/actionLogPayload.ts",
         "src/shared/diagnostics/memoryDiagnosticExport.ts",
         "src/shared/diagnostics/memoryDisplay.ts",
@@ -668,6 +674,7 @@
       "src/features/monitoring/ui/WorkspaceCiIndicator.tsx"
     ],
     "preferences": [
+      "src/features/preferences/ui/SchedulerDialog.tsx",
       "src/features/preferences/ui/AboutDialog.tsx",
       "src/features/preferences/ui/AppSettingsModal.tsx",
       "src/features/preferences/ui/HarnessDivergenceIndicator.tsx",
@@ -696,6 +703,7 @@
     "monitoring": []
   },
   "pureShared": [
+    "src/shared/schedulerObservations.ts",
     "src/shared/taskCreation.ts",
     "src/types/piRpc.ts",
     "src/types/piRpcDiff.ts",

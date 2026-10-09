@@ -1,0 +1,260 @@
+type ExecutionOutcome = "success" | "failure" | "cancelled" | "unavailable";
+interface JobAttempt {
+  id: number;
+  startedAt: number;
+  finishedAt: number | null;
+  outcome: ExecutionOutcome | null;
+}
+export interface JobObservation {
+  jobId: string;
+  workspaceRoot: string | null;
+  instance: string;
+  generation: number;
+  active: boolean;
+  schedule: string;
+  current: JobAttempt | null;
+  latest: JobAttempt | null;
+}
+export interface JobObserver {
+  start(): number | null;
+  finish(id: number | null, outcome: ExecutionOutcome): void;
+  active(value: boolean): void;
+  dispose(): void;
+}
+
+export function guardJobObserver(observer?: JobObserver): JobObserver {
+  return {
+    start: () => {
+      try {
+        return observer?.start() ?? null;
+      } catch {
+        return null;
+      }
+    },
+    finish: (id, outcome) => {
+      try {
+        observer?.finish(id, outcome);
+      } catch {
+        /* Observation is never execution authority. */
+      }
+    },
+    active: (value) => {
+      try {
+        observer?.active(value);
+      } catch {
+        /* Best effort. */
+      }
+    },
+    dispose: () => {
+      try {
+        observer?.dispose();
+      } catch {
+        /* Best effort. */
+      }
+    },
+  };
+}
+
+/** Fact storage only: no timers, IO or execution capability; timestamp is supplied by the owner. */
+export function createObservationRegistry(retiredLimit = 32) {
+  let sequence = 0;
+  const cells = new Map<string, JobObservation>();
+  const prune = () => {
+    const retired = [...cells.entries()].filter(([, cell]) => !cell.active);
+    for (const [key] of retired.slice(0, Math.max(0, retired.length - retiredLimit)))
+      cells.delete(key);
+  };
+  return {
+    snapshot: (): JobObservation[] =>
+      [...cells.values()].map((cell) => ({
+        ...cell,
+        current: cell.current ? { ...cell.current } : null,
+        latest: cell.latest ? { ...cell.latest } : null,
+      })),
+    retireWorkspace(workspaceRoot: string) {
+      for (const [key, cell] of cells) {
+        if (cell.workspaceRoot === workspaceRoot)
+          cells.set(key, { ...cell, generation: ++sequence, active: false, current: null });
+      }
+      prune();
+    },
+    inactive(jobId: string, workspaceRoot: string | null) {
+      for (const cell of cells.values())
+        if (cell.jobId === jobId && cell.workspaceRoot === workspaceRoot) cell.active = false;
+      prune();
+    },
+    observe(
+      jobId: string,
+      workspaceRoot: string | null,
+      instance: string,
+      schedule: string,
+      now: () => number,
+    ): JobObserver {
+      const key = JSON.stringify([jobId, workspaceRoot, instance]);
+      const prior = cells.get(key);
+      const cell: JobObservation = {
+        jobId,
+        workspaceRoot,
+        instance,
+        schedule,
+        generation: ++sequence,
+        active: true,
+        current: null,
+        latest: prior?.latest ?? null,
+      };
+      cells.delete(key);
+      cells.set(key, cell);
+      prune();
+      const current = () => cells.get(key) === cell;
+      return {
+        start() {
+          if (!current() || !cell.active || cell.current) return null;
+          const id = ++sequence;
+          cell.current = { id, startedAt: now(), finishedAt: null, outcome: null };
+          return id;
+        },
+        finish(id, outcome) {
+          if (!current() || id === null || cell.current?.id !== id) return;
+          cell.latest = { ...cell.current, finishedAt: now(), outcome };
+          cell.current = null;
+        },
+        active(value) {
+          if (current()) cell.active = value;
+          prune();
+        },
+        dispose() {
+          if (!current()) return;
+          if (cell.current)
+            cell.latest = { ...cell.current, finishedAt: now(), outcome: "cancelled" };
+          cell.current = null;
+          cell.active = false;
+          prune();
+        },
+      };
+    },
+  };
+}
+
+export const SCHEDULER_JOBS = [
+  {
+    id: "local-check",
+    label: "Local workspace checks",
+    owner: "native",
+    schedule: "Immediate; minimum 3 min between starts",
+    description: "Workspace/harness checks, not hosted GitHub CI.",
+  },
+  {
+    id: "remote-ci",
+    label: "Remote CI monitor",
+    owner: "native",
+    schedule: "Immediate; minimum 60s while task-linked requests exist",
+    description: "Execution health is separate from observed CI verdicts.",
+  },
+  {
+    id: "retention",
+    label: "Task maintenance",
+    owner: "native",
+    schedule: "Immediate; next-due delay up to 24h; coalesced hints (minimum 60s)",
+    description: "Existing task retention owner; visibility grants no cleanup authority.",
+  },
+  {
+    id: "git-background",
+    label: "Automatic workspace Git",
+    owner: "native",
+    schedule: "Startup 1s; watcher cooldown 5 min; eligible 60s opportunities",
+    description: "One cleanup-then-pull job. Explicit Git requests are not automatic runs.",
+  },
+  {
+    id: "process-cleanup",
+    label: "Stale dev-process cleanup",
+    owner: "frontend",
+    schedule: "Startup + eligible native minute opportunities; 10 min cooldown",
+    description: "Independent process cleanup owner; opportunities are not runs.",
+  },
+  {
+    id: "network-recovery",
+    label: "Network recovery",
+    owner: "frontend",
+    schedule: "60s while outage and automatic sync admission apply",
+    description: "Checks recovery through the existing sync owner.",
+  },
+  {
+    id: "task-reconcile",
+    label: "Task-start / successor reconciliation",
+    owner: "frontend",
+    schedule: "Immediate then 2s; one attempt in flight",
+    description: "Reconciles existing requests; dialog reads cannot create requests.",
+  },
+  {
+    id: "session-receipts",
+    label: "Session receipt reconciliation",
+    owner: "frontend",
+    schedule: "Immediate / 1s; backpressure; stop after 30 failures",
+    description: "Eligible session receipts and readiness.",
+  },
+  {
+    id: "session-liveness",
+    label: "Quiet-session liveness",
+    owner: "frontend",
+    schedule: "15s opportunities after 20s quiet; bounded response deadline",
+    description: "Only eligible active turns; attributed by session ID.",
+  },
+  {
+    id: "heartbeat",
+    label: "Native lifecycle heartbeat",
+    owner: "native",
+    schedule: "5 min",
+    description: "Actual lifecycle append result, not renderer health.",
+  },
+  {
+    id: "memory",
+    label: "Memory snapshot sampling",
+    owner: "frontend",
+    schedule: "60s after completion",
+    description: "Verified footprint collection; the age-display clock is not a job.",
+  },
+] as const;
+
+export function projectSchedulerRows(
+  observations: JobObservation[],
+  workspaceRoot: string | null,
+  nativeAvailable: boolean,
+) {
+  return SCHEDULER_JOBS.map((definition) => {
+    const instances = observations.filter(
+      (cell) =>
+        cell.jobId === definition.id &&
+        (cell.workspaceRoot === null || cell.workspaceRoot === workspaceRoot),
+    );
+    const active = instances.filter((cell) => cell.active);
+    const latest =
+      instances
+        .flatMap((cell) => (cell.latest ? [{ attempt: cell.latest, instance: cell.instance }] : []))
+        .sort((a, b) => b.attempt.id - a.attempt.id)[0] ?? null;
+    const running = active.filter((cell) => cell.current !== null);
+    return {
+      ...definition,
+      instances,
+      activeCount: active.length,
+      latest,
+      running,
+      schedule:
+        active[0]?.schedule ?? instances[instances.length - 1]?.schedule ?? definition.schedule,
+      state:
+        definition.owner === "native" && !nativeAvailable
+          ? "Unavailable"
+          : running.length
+            ? "Running"
+            : active.length
+              ? latest
+                ? {
+                    success: "Success",
+                    failure: "Failure",
+                    cancelled: "Cancelled",
+                    unavailable: "Unavailable",
+                  }[latest.attempt.outcome ?? "unavailable"]
+                : "Never run"
+              : "Inactive",
+    };
+  });
+}

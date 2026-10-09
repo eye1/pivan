@@ -9,12 +9,19 @@ pub(crate) fn deliver_snapshot<R: Runtime>(
     cancelled: &AtomicBool,
     workspace: &str,
     snapshot: CiMonitorSnapshot,
-) {
-    publish_snapshot(workspace, snapshot, &mut NativeDelivery { app, cancelled });
+) -> Option<bool> {
+    let mut delivery = NativeDelivery {
+        app,
+        cancelled,
+        emitted: None,
+    };
+    publish_snapshot(workspace, snapshot, &mut delivery);
+    delivery.emitted
 }
 struct NativeDelivery<'a, R: Runtime> {
     app: &'a AppHandle<R>,
     cancelled: &'a AtomicBool,
+    emitted: Option<bool>,
 }
 impl<R: Runtime> SnapshotDelivery for NativeDelivery<'_, R> {
     fn cancelled(&self) -> bool {
@@ -27,9 +34,12 @@ impl<R: Runtime> SnapshotDelivery for NativeDelivery<'_, R> {
         let _ = history.record_observation(observation);
     }
     fn emit(&mut self, snapshot: CiMonitorSnapshot) -> Result<(), String> {
-        self.app
+        let result = self
+            .app
             .emit("ci-monitor:snapshot", snapshot)
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string());
+        self.emitted = Some(result.is_ok());
+        result
     }
     fn record_error(&mut self, request: LocalCiHistoryErrorRequest) {
         self.app

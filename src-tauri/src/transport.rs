@@ -706,6 +706,58 @@ pub(crate) async fn record_local_ci_history_error(
     Ok(())
 }
 
+fn delivery_execution_outcome(outcome: &'static str, delivered: Option<bool>) -> &'static str {
+    match delivered {
+        Some(true) => outcome,
+        Some(false) => "failure",
+        None => "cancelled",
+    }
+}
+
+fn local_execution_outcome(
+    snapshot: &pivan_domain::ci_monitor::CiMonitorSnapshot,
+    cancelled: bool,
+) -> &'static str {
+    if cancelled {
+        "cancelled"
+    } else if snapshot.workspace_health.error.is_some()
+        || snapshot.workspace_health.state == "unavailable"
+        || snapshot
+            .pr_records
+            .iter()
+            .any(|record| record.error.is_some())
+    {
+        "failure"
+    } else {
+        "success"
+    }
+}
+fn remote_execution_outcome(
+    observation: &pivan_domain::remote_ci::RemoteCiMonitorObservation,
+    cancelled: bool,
+) -> &'static str {
+    if cancelled {
+        return "cancelled";
+    }
+    match observation {
+        pivan_domain::remote_ci::RemoteCiMonitorObservation::Snapshot(snapshot)
+            if snapshot.error.is_some() =>
+        {
+            "failure"
+        }
+        pivan_domain::remote_ci::RemoteCiMonitorObservation::Snapshot(_) => "success",
+        pivan_domain::remote_ci::RemoteCiMonitorObservation::SuppressedTransient { .. } => {
+            "cancelled"
+        }
+    }
+}
+
+#[tauri::command]
+pub(crate) fn get_scheduler_observations(
+) -> Result<Vec<crate::scheduler_observations::Observation>, String> {
+    crate::scheduler_observations::snapshot()
+}
+
 #[tauri::command]
 pub(crate) fn start_ci_monitor_scheduler(
     app: AppHandle,
@@ -714,21 +766,41 @@ pub(crate) fn start_ci_monitor_scheduler(
 ) -> Result<(), String> {
     let (command_tx, command_rx) = ci_monitor_ops::scheduler_channel();
     let interval = ci_monitor_ops::scheduler_interval(&request);
-    let cancelled = {
+    let (cancelled, observer) = {
         let mut scheduler = state
             .lock()
             .map_err(|err| format!("Failed to lock CI monitor scheduler: {err}"))?;
         scheduler.replace(command_tx);
-        scheduler.cancellation()
+        let observer = crate::scheduler_observations::observe(
+            "local-check",
+            Some(&request.workspace_root),
+            true,
+            format!("Immediate; {}s minimum between starts", interval.as_secs()),
+        );
+        (scheduler.cancellation(), observer)
     };
 
     tauri::async_runtime::spawn_blocking(move || {
         ci_monitor_ops::run_ci_monitor_scheduler(command_rx, interval, || {
+            if cancelled.load(std::sync::atomic::Ordering::Acquire) {
+                return;
+            }
+            let attempt = observer.start();
             let snapshot = ci_monitor_ops::query_ci_monitor_snapshot_cancellable(
                 request.clone(),
                 Some(&cancelled),
             );
-            ci_monitor_ops::deliver_snapshot(&app, &cancelled, &request.workspace_root, snapshot);
+            let outcome = local_execution_outcome(
+                &snapshot,
+                cancelled.load(std::sync::atomic::Ordering::Acquire),
+            );
+            let delivered = ci_monitor_ops::deliver_snapshot(
+                &app,
+                &cancelled,
+                &request.workspace_root,
+                snapshot,
+            );
+            observer.finish(attempt, delivery_execution_outcome(outcome, delivered));
         });
     });
     Ok(())
@@ -786,19 +858,33 @@ pub(crate) fn start_remote_ci_monitor_scheduler(
 ) -> Result<(), String> {
     let (command_tx, command_rx) = remote_ci_ops::scheduler_channel();
     let interval = remote_ci_ops::scheduler_interval(&request);
-    let cancelled = {
+    let (cancelled, observer) = {
         let mut scheduler = state
             .lock()
             .map_err(|err| format!("Failed to lock remote CI monitor scheduler: {err}"))?;
         scheduler.replace(command_tx);
-        scheduler.cancellation()
+        let observer = crate::scheduler_observations::observe(
+            "remote-ci",
+            Some(&request.workspace_root),
+            true,
+            format!("Immediate; {}s minimum between starts", interval.as_secs()),
+        );
+        (scheduler.cancellation(), observer)
     };
 
     tauri::async_runtime::spawn_blocking(move || {
         remote_ci_ops::run_remote_ci_monitor_scheduler(command_rx, interval, || {
+            if cancelled.load(std::sync::atomic::Ordering::Acquire) {
+                return;
+            }
+            let attempt = observer.start();
             let observation = remote_ci_ops::query_remote_ci_monitor_observation_cancellable(
                 request.clone(),
                 Some(&cancelled),
+            );
+            let outcome = remote_execution_outcome(
+                &observation,
+                cancelled.load(std::sync::atomic::Ordering::Acquire),
             );
             let notification_snapshot = match &observation {
                 pivan_domain::remote_ci::RemoteCiMonitorObservation::Snapshot(snapshot) => {
@@ -806,7 +892,8 @@ pub(crate) fn start_remote_ci_monitor_scheduler(
                 }
                 _ => None,
             };
-            remote_ci_ops::deliver_observation(&app, &cancelled, observation);
+            let delivered = remote_ci_ops::deliver_observation(&app, &cancelled, observation);
+            observer.finish(attempt, delivery_execution_outcome(outcome, delivered));
             if let Some(snapshot) = notification_snapshot {
                 let app = app.clone();
                 let cancelled = cancelled.clone();
@@ -1522,6 +1609,66 @@ mod tests {
             0
         );
         assert_eq!(app.state::<RpcGlobalState>().0.lock().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn scheduler_health_is_execution_not_observed_ci_verdict() {
+        use pivan_domain::remote_ci::{unavailable_snapshot, RemoteCiMonitorObservation as Remote};
+        let mut remote =
+            unavailable_snapshot("/fixture".into(), "now".into(), "transport failed".into());
+        assert_eq!(
+            remote_execution_outcome(&Remote::Snapshot(remote.clone()), false),
+            "failure"
+        );
+        remote.error = None;
+        remote.failed = 10;
+        remote.state = "failed".into();
+        assert_eq!(
+            remote_execution_outcome(&Remote::Snapshot(remote.clone()), false),
+            "success"
+        );
+        assert_eq!(
+            remote_execution_outcome(&Remote::Snapshot(remote), true),
+            "cancelled"
+        );
+        assert_eq!(
+            remote_execution_outcome(
+                &Remote::SuppressedTransient {
+                    workspace_root: "/fixture".into(),
+                    checked_at: "now".into(),
+                    error: "contention".into()
+                },
+                false
+            ),
+            "cancelled"
+        );
+        let mut local = pivan_domain::ci_monitor::CiMonitorSnapshot {
+            workspace_root: "/fixture".into(),
+            checked_at: "now".into(),
+            pr_records: vec![],
+            workspace_health: pivan_domain::ci_monitor::unavailable_local_harness_status(
+                "now".into(),
+                "local-validation",
+                "unavailable",
+                "helper failed".into(),
+            ),
+        };
+        assert_eq!(local_execution_outcome(&local, false), "failure");
+        local.workspace_health.error = None;
+        local.workspace_health.state = "failed".into();
+        assert_eq!(local_execution_outcome(&local, false), "success");
+        assert_eq!(local_execution_outcome(&local, true), "cancelled");
+        assert_eq!(
+            delivery_execution_outcome("success", Some(false)),
+            "failure"
+        );
+        assert_eq!(delivery_execution_outcome("success", None), "cancelled");
+        assert_eq!(delivery_execution_outcome("failure", Some(true)), "failure");
+        let before = serde_json::to_value(get_scheduler_observations().unwrap()).unwrap();
+        assert_eq!(
+            serde_json::to_value(get_scheduler_observations().unwrap()).unwrap(),
+            before
+        );
     }
 
     #[test]

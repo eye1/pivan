@@ -1,4 +1,5 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
+import { observeJob } from "../../../lib/schedulerObservations";
 import { syncWorkspaceOnPiStart } from "../../../services/git";
 import { selectWorkspaceAutoSyncRequest } from "../../../store/selectors/uiPrefsSelectors";
 import { AUTO_SYNC_SKIPPED } from "../../../shared/workspaceAutoSync";
@@ -25,19 +26,28 @@ export const runNetworkAvailabilityRecoveryCheck = createAsyncThunk<void, void>(
       return;
     const current = () => selectWorkspaceAutoSyncRequest(getState() as RootState) === request;
 
+    const observer = observeJob("network-recovery", request.workspaceRoot);
+    const attempt = observer.start();
     dispatch(networkRecoveryCheckStarted());
     try {
       const result = await syncWorkspaceOnPiStart(request);
       if (!current() || result === AUTO_SYNC_SKIPPED) {
+        observer.finish(attempt, "cancelled");
+        observer.active(false);
         dispatch(networkRecoveryCheckCancelled());
         return;
       }
+      observer.finish(attempt, "success");
+      observer.active(false);
       dispatch(networkAvailabilityCleared({ checkedAt: Date.now() }));
     } catch (error) {
       if (!current()) {
+        observer.finish(attempt, "cancelled");
+        observer.active(false);
         dispatch(networkRecoveryCheckCancelled());
         return;
       }
+      observer.finish(attempt, "failure");
       const classification = classifyNetworkFailure(error);
       if (classification) {
         dispatch(

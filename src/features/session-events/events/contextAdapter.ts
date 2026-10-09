@@ -1,4 +1,5 @@
 import type { MutableRefObject } from "react";
+import { observeJob } from "../../../lib/schedulerObservations";
 import type { AppDispatch } from "../../../store/store";
 import type { CommandEntry, SessionClock, SessionEventContext } from "../application/index";
 import { createSessionEffects } from "./effectsAdapter";
@@ -35,6 +36,10 @@ export function createSessionEventContext(options: {
     setWorkspaceCommands,
   } = options;
   return {
+    observations: {
+      receipts: observeJob("session-receipts", workspaceRoot ?? null, sessionId),
+      liveness: observeJob("session-liveness", workspaceRoot ?? null, sessionId),
+    },
     sessionId,
     cockpitSessionId,
     takePromptPreview: () => {

@@ -1,6 +1,7 @@
 // Lifecycle effects for App.tsx — keyboard shortcuts, global event listeners.
 // Extracted to satisfy the no-app-tsx-prop-relay rule: App.tsx must not call useEffect.
 import { useEffect } from "react";
+import { retireSchedulerWorkspace } from "../lib/schedulerObservations";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
 import type { SidebarView } from "../types";
@@ -115,6 +116,9 @@ export function useAppLifecycle() {
 
   useEffect(() => {
     setPerformanceTraceWorkspaceRoot(workspaceRoot);
+    return () => {
+      if (workspaceRoot) retireSchedulerWorkspace(workspaceRoot);
+    };
   }, [workspaceRoot]);
 
   useEffect(() => startMainThreadStallMonitor(), []);

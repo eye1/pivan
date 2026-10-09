@@ -48,6 +48,7 @@ export type DevBridgeCommand = RequestFields &
         workspaceRoot?: string;
         enabled?: boolean;
       }
+    | { type: "scheduler-smoke" }
     | { type: "get-state" }
     | { type: "get-window-bounds" }
     | {

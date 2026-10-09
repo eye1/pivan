@@ -31,6 +31,7 @@ impl Scheduler {
             let _ = stop.try_send(Signal::Stop);
         }
         self.identity = None;
+        crate::scheduler_observations::inactive("retention");
     }
 }
 
@@ -54,7 +55,7 @@ pub(crate) fn start(
     }
     let (send, receive) = sync_channel(1);
     let cancelled = Arc::new(AtomicBool::new(false));
-    {
+    let observer = {
         let mut scheduler = state.lock().map_err(|error| error.to_string())?;
         if scheduler.identity.as_ref() == Some(&(requested.clone(), run_id.clone())) {
             return Ok(());
@@ -63,18 +64,35 @@ pub(crate) fn start(
         scheduler.identity = Some((requested.clone(), run_id));
         scheduler.cancelled = cancelled.clone();
         scheduler.stop = Some(send);
-    }
+        crate::scheduler_observations::observe(
+            "retention",
+            Some(&workspace),
+            true,
+            "Immediate; next-due delay up to 24h; coalesced hints (minimum 60s)",
+        )
+    };
     std::thread::spawn(move || {
         run_loop(receive, &cancelled, DAY, SystemTime::now, || {
             if crate::workspace_ops::current_workspace_root().ok().as_ref() != Some(&requested) {
                 cancelled.store(true, Ordering::Release);
                 return None;
             }
+            let attempt = observer.start();
             let result = crate::app_operations::call_cancellable(
                 &requested,
                 crate::app_operations::Operation::RetentionSweep,
                 Some(&cancelled),
             );
+            let outcome = if cancelled.load(Ordering::Acquire) {
+                "cancelled"
+            } else if result.as_ref().map_or(true, |report| {
+                report["counts"]["failed"].as_u64().unwrap_or(0) > 0
+            }) {
+                "failure"
+            } else {
+                "success"
+            };
+            observer.finish(attempt, outcome);
             match result {
                 Ok(report) => {
                     let diagnostics = report["items"]

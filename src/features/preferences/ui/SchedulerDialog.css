@@ -1,0 +1,72 @@
+.scheduler-modal {
+  width: min(900px, calc(100vw - 48px));
+  max-height: calc(100vh - 64px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.scheduler-modal > p {
+  margin: 0;
+}
+.scheduler-scope {
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.scheduler-list {
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+}
+.scheduler-job {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.scheduler-job:last-child {
+  border-bottom: 0;
+}
+.scheduler-job-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.scheduler-job h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.scheduler-job p {
+  margin: 6px 0 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.scheduler-job dl {
+  margin: 0;
+  font-size: 12px;
+}
+.scheduler-job dl > div {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 12px;
+  margin-top: 6px;
+}
+.scheduler-job dt {
+  color: var(--text-muted);
+}
+.scheduler-job dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.scheduler-result {
+  text-transform: capitalize;
+  font-weight: 600;
+}
+.scheduler-result--failure {
+  color: var(--danger-fg);
+}
+@media (max-width: 600px) {
+  .scheduler-job dl > div {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+}

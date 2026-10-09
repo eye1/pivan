@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { observeJob } from "../../../lib/schedulerObservations";
 import {
   acceptMemoryAttempt,
   emptyMemoryDisplayState,
@@ -18,6 +19,7 @@ export function MemoryIndicator() {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     let cancelled = false;
+    const observer = observeJob("memory", null, "app");
     let timer: number | null = null;
     const clock = window.setInterval(() => {
       const time = Date.now();
@@ -28,12 +30,19 @@ export function MemoryIndicator() {
       });
     }, 1000);
     const refresh = async () => {
+      const attempt = observer.start();
       setMemory((previous) => ({ ...previous, pending: true }));
       try {
         const snapshot = await getMemorySnapshot();
+        const accepted = acceptMemoryAttempt(emptyMemoryDisplayState(), snapshot, Date.now());
+        observer.finish(
+          attempt,
+          cancelled ? "cancelled" : accepted.failure ? "unavailable" : "success",
+        );
         if (!cancelled)
           setMemory((previous) => acceptMemoryAttempt(previous, snapshot, Date.now()));
       } catch {
+        observer.finish(attempt, cancelled ? "cancelled" : "failure");
         if (!cancelled) setMemory((previous) => acceptMemoryAttempt(previous, null, Date.now()));
       } finally {
         if (!cancelled) {
@@ -45,6 +54,7 @@ export function MemoryIndicator() {
     void refresh();
     return () => {
       cancelled = true;
+      observer.dispose();
       if (timer !== null) window.clearTimeout(timer);
       window.clearInterval(clock);
     };

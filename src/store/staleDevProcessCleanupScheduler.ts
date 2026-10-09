@@ -1,4 +1,5 @@
 import type { AppDispatch } from "./store";
+import { observeJob } from "../lib/schedulerObservations";
 import { cleanupStaleDevProcesses } from "../services/devProcessCleanup";
 import { notificationPush } from "./slices/uiPrefsSlice";
 import { tracePerformance } from "../lib/performanceTrace";
@@ -34,6 +35,7 @@ export async function requestStaleDevProcessCleanup(
 ): Promise<void> {
   if (!workspaceRoot) return;
   if (isStaleDevProcessCleanupOptedOut()) {
+    observeJob("process-cleanup", workspaceRoot).active(false);
     tracePerformance("staleDevProcessCleanupSkip", { reason: "opt-out" });
     return;
   }
@@ -55,6 +57,8 @@ export async function requestStaleDevProcessCleanup(
   cleanupInFlight = true;
   lastCleanupAttemptAt = now;
   const reason = options.reason ?? "scheduled";
+  const observer = observeJob("process-cleanup", workspaceRoot);
+  const attempt = observer.start();
   try {
     tracePerformance("staleDevProcessCleanupStart", { reason });
     const result = await cleanupStaleDevProcesses(workspaceRoot);
@@ -66,7 +70,14 @@ export async function requestStaleDevProcessCleanup(
       reclaimedRssKb: result.reclaimedRssKb,
       disabled: result.disabled,
     });
-    if (result.disabled) return;
+    observer.finish(
+      attempt,
+      result.disabled ? "cancelled" : result.errors.length > 0 ? "failure" : "success",
+    );
+    if (result.disabled) {
+      observer.active(false);
+      return;
+    }
     if (result.stoppedGroupCount > 0) {
       dispatch(
         notificationPush({
@@ -87,6 +98,7 @@ export async function requestStaleDevProcessCleanup(
       );
     }
   } catch (error) {
+    observer.finish(attempt, "failure");
     tracePerformance("staleDevProcessCleanupEnd", { reason, ok: false });
     const message = error instanceof Error ? error.message : String(error);
     dispatch(

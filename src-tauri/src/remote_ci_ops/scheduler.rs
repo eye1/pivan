@@ -22,6 +22,7 @@ const MIN_REMOTE_CI_INTERVAL_MS: u64 = 60 * 1000;
 impl RemoteCiMonitorScheduler {
     pub(crate) fn stop(&mut self) {
         self.cancelled.store(true, Ordering::Release);
+        crate::scheduler_observations::inactive("remote-ci");
         if let Some(command_tx) = self.command_tx.take() {
             let _ = command_tx.send(RemoteCiMonitorSchedulerCommand::Stop);
         }

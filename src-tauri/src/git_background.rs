@@ -112,6 +112,7 @@ pub(crate) struct Snapshot {
 }
 struct State {
     poisoned: bool,
+    observer: Option<crate::scheduler_observations::Observer>,
     snapshot: Snapshot,
     request: Option<Preference>,
     schedule: Schedule,
@@ -124,6 +125,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             poisoned: false,
+            observer: None,
             snapshot: Snapshot {
                 workspace_root: None,
                 generation: 0,
@@ -239,6 +241,12 @@ impl Runtime {
         {
             return;
         }
+        state.observer = Some(crate::scheduler_observations::observe(
+            "git-background",
+            root.as_deref(),
+            enabled,
+            "Startup 1s; watcher cooldown 5 min; eligible 60s opportunities",
+        ));
         state.snapshot.generation += 1;
         state.snapshot.sequence += 1;
         state.snapshot.workspace_root = root;
@@ -415,9 +423,36 @@ impl Runtime {
     fn work(&self) {
         loop {
             self.run_due(self.now(), |generation, request| {
-                crate::git_ops::sync_workspace_background(request.clone(), || {
-                    self.current(generation, &request)
-                })
+                let observer = self.lock_state().observer.clone();
+                let mut attempt = None;
+                let result = crate::git_ops::sync_workspace_background_observed(
+                    request.clone(),
+                    || self.current(generation, &request),
+                    || {
+                        if attempt.is_none() {
+                            attempt = observer.as_ref().and_then(|observer| observer.start());
+                        }
+                    },
+                );
+                if let Some(observer) = observer {
+                    let outcome = if !self.current(generation, &request) {
+                        "cancelled"
+                    } else {
+                        match &result {
+                            Err(_) => "failure",
+                            Ok(messages)
+                                if messages
+                                    .iter()
+                                    .any(|message| message == workspace_auto_sync::SKIPPED) =>
+                            {
+                                "cancelled"
+                            }
+                            Ok(_) => "success",
+                        }
+                    };
+                    observer.finish(attempt, outcome);
+                }
+                result
             });
             let state = self.lock_state();
             if state.poisoned {

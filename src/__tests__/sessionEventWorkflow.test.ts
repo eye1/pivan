@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createObservationRegistry } from "../shared/schedulerObservations";
 import {
   createSessionEventMemory,
   createSessionEventWorkflow,
@@ -165,7 +166,12 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
     gitFailed: vi.fn(),
     ...overrides,
   };
+  const observations = createObservationRegistry();
   const context: SessionEventContext = {
+    observations: {
+      receipts: observations.observe("session-receipts", "/A", "s1", "1s", clock.now),
+      liveness: observations.observe("session-liveness", "/A", "s1", "15s", clock.now),
+    },
     sessionId: "s1",
     cockpitSessionId,
     takePromptPreview: () => "prompt",
@@ -179,7 +185,18 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
   const errors = vi.fn();
   const memory = createSessionEventMemory();
   const start = () => createSessionEventWorkflow(context, transport.source, memory, ready, errors);
-  return { clock, published, present, effects, context, ...transport, start, ready, errors };
+  return {
+    observations,
+    clock,
+    published,
+    present,
+    effects,
+    context,
+    ...transport,
+    start,
+    ready,
+    errors,
+  };
 }
 
 const inactiveState = { isStreaming: false, isCompacting: false, pendingMessageCount: 0 };
@@ -792,6 +809,64 @@ describe("session event application workflow", () => {
     expect(f.ready).not.toHaveBeenCalled();
     expect(f.effects.refreshSnapshot).not.toHaveBeenCalled();
     expect(f.clock.jobs.size).toBe(0);
+  });
+
+  it("cannot let failed instrumentation change receipt results, timers or event delivery", async () => {
+    const f = fixture({ reconcileReceipts: vi.fn(async () => true) }, 7);
+    const fail = () => {
+      throw new Error("observation failure");
+    };
+    f.context.observations = {
+      receipts: { start: fail, finish: fail, active: fail, dispose: fail },
+      liveness: { start: fail, finish: fail, active: fail, dispose: fail },
+    };
+    const workflow = f.start();
+    await workflow.ready;
+    await f.clock.advance(1000);
+    expect(f.effects.reconcileReady).toHaveBeenCalledTimes(2);
+    f.handlers.handleAgentStart!({ sessionId: "s1" });
+    await f.clock.advance(30_000);
+    expect(f.effects.probeState).toHaveBeenCalledTimes(1);
+    workflow.dispose();
+    expect(f.clock.jobs.size).toBe(0);
+    expect(f.errors).not.toHaveBeenCalled();
+  });
+
+  it("observes real receipt completion/backpressure/disposal without changing cadence or following late work", async () => {
+    const pending = deferred<boolean>();
+    const f = fixture({ reconcileReceipts: () => pending.promise }, 7);
+    const workflow = f.start();
+    await workflow.ready;
+    await f.clock.advance(2000);
+    const receipt = () =>
+      f.observations.snapshot().find((cell) => cell.jobId === "session-receipts")!;
+    expect(receipt().current).not.toBeNull();
+    expect(receipt().latest).toBeNull();
+    workflow.dispose();
+    expect(receipt().latest?.outcome).toBe("cancelled");
+    pending.resolve(true);
+    await settle();
+    expect(receipt().latest?.outcome).toBe("cancelled");
+    expect(f.effects.reconcileReady).not.toHaveBeenCalled();
+    expect(f.clock.jobs.size).toBe(0);
+  });
+
+  it("records quiet probe result only on a correlated valid response, not send acceptance", async () => {
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    f.handlers.handleAgentStart!({ sessionId: "s1" });
+    await f.clock.advance(30_000);
+    const liveness = () =>
+      f.observations.snapshot().find((cell) => cell.jobId === "session-liveness")!;
+    expect(liveness().current).not.toBeNull();
+    expect(liveness().latest).toBeNull();
+    reply(f, "unrelated");
+    expect(liveness().latest).toBeNull();
+    reply(f, "probe-1", { ...inactiveState, isStreaming: true });
+    expect(liveness().latest?.outcome).toBe("success");
+    expect(f.published.some((event) => event.kind === "turnIdle")).toBe(false);
+    workflow.dispose();
   });
 
   it("reports subscription failure and releases earlier subscriptions", async () => {

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFrontendSchedulerObservations } from "../lib/schedulerObservations";
 import {
   requestStaleDevProcessCleanup,
   resetStaleDevProcessCleanupScheduler,
@@ -45,6 +46,23 @@ describe("staleDevProcessCleanupScheduler", () => {
     resetStaleDevProcessCleanupScheduler();
     vi.useRealTimers();
     localStorage.clear();
+  });
+
+  it("does not certify a resolved report containing errors or advance evidence for cooldown skips", async () => {
+    const dispatch = vi.fn();
+    mockCleanupStaleDevProcesses.mockResolvedValue(
+      okResult({ errors: ["bounded execution error"] }),
+    );
+    await requestStaleDevProcessCleanup(dispatch as never, "/observation-fixture");
+    const snapshot = () =>
+      readFrontendSchedulerObservations().find(
+        (cell) => cell.jobId === "process-cleanup" && cell.workspaceRoot === "/observation-fixture",
+      )!;
+    expect(snapshot().latest?.outcome).toBe("failure");
+    const first = snapshot().latest;
+    await requestStaleDevProcessCleanup(dispatch as never, "/observation-fixture");
+    expect(snapshot().latest).toEqual(first);
+    expect(mockCleanupStaleDevProcesses).toHaveBeenCalledTimes(1);
   });
 
   it("does not invoke cleanup before a workspace root is resolved", async () => {
