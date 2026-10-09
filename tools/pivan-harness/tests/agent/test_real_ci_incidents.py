@@ -39,19 +39,7 @@ def test_captured_incident_settles_without_resurrection(tmp_path, task_id):
         assert (task / "kanban.json").read_bytes() == settled
 
 
-def test_public_captured_replay_restart(tmp_path):
-    # All five incidents and original proofs remain real. Exhaustive candidate
-    # search is covered above/in negative cases without 129 adapter subprocesses.
-    tasks = incidents.setup(tmp_path, dataset=incidents.process_replay_dataset())
-    before = {key: json.loads((task / 'kanban.json').read_text()) for key, task in tasks.items()}
-    command = [sys.executable, "-S", str(async_ci_native.__file__), "--cli",
-               "kanban-remote-ci", "observe", "--workspace", str(tmp_path)]
-    def observe():
-        result = captured_process.run(command, cwd=tmp_path, env=async_ci_native.environment(tmp_path))
-        assert result.returncode == 0, result.stdout + result.stderr
-        return json.loads(result.stdout)
-    first = observe()
-    assert (first["active"], first["failed"], first["resolved"]) == (0, 0, 5)
+def assert_captured_settlement(tasks, before):
     for key, task in tasks.items():
         after = json.loads((task / 'kanban.json').read_text())
         assert {k: v for k, v in after.items() if k != 'remoteCi'} == {
@@ -63,10 +51,56 @@ def test_public_captured_replay_restart(tmp_path):
         # Three incidents reuse their exact saved historical success witness;
         # the two input-proof incidents need the complementary listed runs.
         assert after['remoteCi']['runHistory'][-1]['runId'] == incidents.REPLAY_WITNESSES[key]
-    settled = {key:(task / "kanban.json").read_bytes() for key,task in tasks.items()}
+    return {key: (task / 'kanban.json').read_bytes() for key, task in tasks.items()}
+
+
+def test_captured_workspace_settles_all_five_without_resurrection(tmp_path):
+    # Joint enumeration/settlement is an observer contract, not five serial
+    # managed-adapter workloads inside one child's failure deadline.
+    dataset = incidents.process_replay_dataset()
+    tasks = incidents.setup(tmp_path, dataset=dataset)
+    before = {key: json.loads((task / 'kanban.json').read_text()) for key, task in tasks.items()}
+    with patch.object(mod, '_gh_json', side_effect=lambda args: incidents.query(args, dataset['responses'])):
+        first = mod.observe_workspace_result(tmp_path)
+        assert (first['active'], first['failed'], first['resolved']) == (0, 0, 5)
+        settled = assert_captured_settlement(tasks, before)
+        second = mod.observe_workspace_result(tmp_path)
+        assert (second['active'], second['resolved'], second['changed']) == (0, 0, 0)
+    assert {key: (task / 'kanban.json').read_bytes() for key, task in tasks.items()} == settled
+
+
+@pytest.mark.parametrize(('task_id', 'query_budget'), [
+    ('T1223', 16), ('T1239', 15), ('T1242', 8), ('T1244', 8), ('T1245', 16),
+])
+def test_public_captured_replay_restart(tmp_path, task_id, query_budget):
+    # Every original incident still crosses the real CLI/adapter/version boundary
+    # twice. Independently bounded cases let normal xdist scheduling distribute
+    # work instead of serializing 63 queries + 63 probes in one 15-second child.
+    dataset = incidents.process_replay_dataset()
+    dataset['contracts'] = {task_id: dataset['contracts'][task_id]}
+    tasks = incidents.setup(tmp_path, dataset=dataset)
+    assert set(tasks) == {task_id}
+    before = {key: json.loads((task / 'kanban.json').read_text()) for key, task in tasks.items()}
+    command = [sys.executable, '-S', str(async_ci_native.__file__), '--cli',
+               'kanban-remote-ci', 'observe', '--workspace', str(tmp_path)]
+    def observe():
+        result = captured_process.run(command, cwd=tmp_path, env=async_ci_native.environment(tmp_path))
+        assert result.returncode == 0, result.stdout + result.stderr
+        return json.loads(result.stdout)
+    first = observe()
+    assert (first['active'], first['failed'], first['resolved']) == (0, 0, 1)
+    settled = assert_captured_settlement(tasks, before)
+    query_log = (tmp_path / 'queries.jsonl').read_bytes()
+    queries = [json.loads(line) for line in query_log.splitlines()]
+    provider_queries = [args for args in queries if args != ['--version']]
+    # Deterministic work bounds catch amplification even on an otherwise fast
+    # machine; every actual query must still receive its real adapter probe.
+    assert 0 < len(provider_queries) <= query_budget
+    assert queries.count(['--version']) == len(provider_queries)
     second = observe()
-    assert (second["active"], second["resolved"], second["changed"]) == (0, 0, 0)
-    assert {key:(task / "kanban.json").read_bytes() for key,task in tasks.items()} == settled
+    assert (second['active'], second['resolved'], second['changed']) == (0, 0, 0)
+    assert {key: (task / 'kanban.json').read_bytes() for key, task in tasks.items()} == settled
+    assert (tmp_path / 'queries.jsonl').read_bytes() == query_log
 
 
 def test_process_boundary_fixture_only_reduces_redundant_candidate_search():
