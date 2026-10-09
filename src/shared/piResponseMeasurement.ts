@@ -168,15 +168,13 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
         title:
           "Time since last observed nonempty model output; unavailable after clock discontinuity until fresh native facts.",
       });
-  } else if (m.phase !== "idle") {
+  } else if (m.phase !== "idle" && m.phase !== "tools") {
     const text =
-      m.phase === "tools"
-        ? "Tools running"
-        : m.phase === "compacting"
-          ? "Compacting"
-          : m.phase === "retrying"
-            ? `Retrying${m.retryAttempt === null ? "" : ` #${m.retryAttempt}`}${m.retryDelayMs === null ? "" : ` · ${seconds(m.retryDelayMs)}`}${m.rateLimited ? " · Rate limited" : ""}`
-            : "Live —";
+      m.phase === "compacting"
+        ? "Compacting"
+        : m.phase === "retrying"
+          ? `Retrying${m.retryAttempt === null ? "" : ` #${m.retryAttempt}`}${m.retryDelayMs === null ? "" : ` · ${seconds(m.retryDelayMs)}`}${m.rateLimited ? " · Rate limited" : ""}`
+          : "Live —";
     labels.push({
       text,
       title:

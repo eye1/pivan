@@ -64,11 +64,54 @@ describe.each(["Session", "Indicators"] as const)("%s measurement placement", (k
     );
     expect(screen.getAllByText(/Executing/)).toHaveLength(1);
     expect(screen.getByText("Executing 3s")).toBeTruthy();
-    expect(primary.textContent).toContain("Tools running");
+    expect(primary.textContent).not.toContain("Tools running");
+    expect(screen.getByText("Last 20 tok/s")).toBeTruthy();
     rerender(surface(kind, null, null));
     expect(screen.queryByText(/Executing/)).toBeNull();
     expect(right.innerHTML).toBe(originalRight);
   });
+  it.each([null, Number.NaN, Number.POSITIVE_INFINITY])(
+    "omits the tool-phase chip without usable timing (%s) and preserves non-tool signals with execution",
+    (startedAt) => {
+      const execution = startedAt === null ? null : { toolId: "one", name: "bash", startedAt };
+      const { rerender } = render(
+        surface(
+          kind,
+          { measurement: measurementFixture({ phase: "tools" }), receivedAt: Date.now() },
+          execution,
+        ),
+      );
+      expect(screen.getByLabelText("Response delivery measurements").textContent).toBe(
+        "Last 20 tok/s",
+      );
+      expect(screen.queryByText("Tools running")).toBeNull();
+      expect(screen.queryByText(/Executing/)).toBeNull();
+      for (const phase of ["streaming", "retrying", "compacting", "unavailable"] as const) {
+        rerender(
+          surface(
+            kind,
+            { measurement: measurementFixture({ phase }), receivedAt: Date.now() },
+            { toolId: "one", name: "bash", startedAt: Date.now() - 3000 },
+          ),
+        );
+        expect(screen.getAllByText("Executing 3s")).toHaveLength(1);
+        expect(screen.getByText("Last 20 tok/s")).toBeTruthy();
+        expect(screen.queryByText("Tools running")).toBeNull();
+        const signal =
+          phase === "streaming"
+            ? /Live ~/
+            : phase === "retrying"
+              ? "Retrying"
+              : phase === "compacting"
+                ? "Compacting"
+                : "Live —";
+        expect(screen.getByText(signal)).toBeTruthy();
+      }
+      rerender(surface(kind, null, execution));
+      expect(screen.queryByLabelText("Response delivery measurements")).toBeNull();
+      expect(screen.queryByLabelText("Tool execution timing")).toBeNull();
+    },
+  );
   it("keeps exactly one complete measurement group after status, outside unchanged right metrics through transitions", () => {
     const { container, rerender } = render(surface(kind));
     expect(screen.queryByLabelText("Response delivery measurements")).toBeNull();
@@ -115,7 +158,7 @@ describe.each(["Session", "Indicators"] as const)("%s measurement placement", (k
       expect(right.innerHTML).toBe(originalRight);
       expect(group.textContent).toContain("Last 20 tok/s");
       if (phase === "streaming") expect(group.textContent).toContain("Live ~");
-      if (phase === "tools") expect(group.textContent).toContain("Tools running");
+      if (phase === "tools") expect(group.textContent).toBe("Last 20 tok/s");
       if (phase === "retrying") expect(group.textContent).toContain("Rate limited");
     }
     rerender(surface(kind, null));

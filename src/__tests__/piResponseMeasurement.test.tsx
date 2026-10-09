@@ -199,6 +199,16 @@ describe("session statistics scalar projection", () => {
 });
 
 describe("response delivery measurement projection", () => {
+  it("accepts tool-phase facts but projects only unchanged Last throughput, never a fallback chip", () => {
+    const tools = measurementFixture({ phase: "tools" });
+    expect(validResponseMeasurement(tools)).toBe(true);
+    expect(texts(tools)).toEqual(["Last 20 tok/s"]);
+    expect(texts({ ...tools, completed: null })).toEqual(["Last —"]);
+    expect(
+      texts({ ...tools, completed: { attempt: 1, durationMs: 5000, outputTokens: 0 } }),
+    ).toEqual(["Last 0 tok/s"]);
+    expect(texts(tools, 62000)).toEqual(["Last 20 tok/s"]);
+  });
   it("separates live BPE estimates, full-response averages, first wait and silence decay", () => {
     const m = measurementFixture();
     expect(texts(m)).toEqual(["Live ~20 tok/s", "First 2.0s", "Gap 0.5s", "Last 20 tok/s"]);
