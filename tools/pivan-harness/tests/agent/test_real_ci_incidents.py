@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 import test_rh_kanban_remote_ci as remote
-from fixtures import async_ci_native, real_ci_incidents as incidents
+from fixtures import async_ci_native, captured_process, real_ci_incidents as incidents
 
 mod = remote.mod
 
@@ -40,20 +40,52 @@ def test_captured_incident_settles_without_resurrection(tmp_path, task_id):
 
 
 def test_public_captured_replay_restart(tmp_path):
-    tasks = incidents.setup(tmp_path)
+    # All five incidents and original proofs remain real. Exhaustive candidate
+    # search is covered above/in negative cases without 129 adapter subprocesses.
+    tasks = incidents.setup(tmp_path, dataset=incidents.process_replay_dataset())
+    before = {key: json.loads((task / 'kanban.json').read_text()) for key, task in tasks.items()}
     command = [sys.executable, "-S", str(async_ci_native.__file__), "--cli",
                "kanban-remote-ci", "observe", "--workspace", str(tmp_path)]
     def observe():
-        result = subprocess.run(command, cwd=tmp_path, env=async_ci_native.environment(tmp_path),
-                                capture_output=True, text=True, timeout=60)
+        result = captured_process.run(command, cwd=tmp_path, env=async_ci_native.environment(tmp_path))
         assert result.returncode == 0, result.stdout + result.stderr
         return json.loads(result.stdout)
     first = observe()
     assert (first["active"], first["failed"], first["resolved"]) == (0, 0, 5)
+    for key, task in tasks.items():
+        after = json.loads((task / 'kanban.json').read_text())
+        assert {k: v for k, v in after.items() if k != 'remoteCi'} == {
+            k: v for k, v in before[key].items() if k != 'remoteCi'}
+        for old in before[key]['remoteCi']['runHistory']:
+            assert any({k: v for k, v in old.items() if k != 'requestIds'} ==
+                       {k: v for k, v in current.items() if k != 'requestIds'}
+                       for current in after['remoteCi']['runHistory'])
+        # Three incidents reuse their exact saved historical success witness;
+        # the two input-proof incidents need the complementary listed runs.
+        assert after['remoteCi']['runHistory'][-1]['runId'] == incidents.REPLAY_WITNESSES[key]
     settled = {key:(task / "kanban.json").read_bytes() for key,task in tasks.items()}
     second = observe()
     assert (second["active"], second["resolved"], second["changed"]) == (0, 0, 0)
     assert {key:(task / "kanban.json").read_bytes() for key,task in tasks.items()} == settled
+
+
+def test_process_boundary_fixture_only_reduces_redundant_candidate_search():
+    original = incidents.load()
+    replay = incidents.process_replay_dataset()
+    assert replay['contracts'] == original['contracts']
+    assert set(replay['responses']) == set(original['responses'])
+    retained = set()
+    for key, receipt in original['responses'].items():
+        actual = replay['responses'][key]
+        args = json.loads(key)
+        if args[:2] == ['run', 'list'] and '--branch' in args and args[args.index('--branch') + 1] == 'main':
+            assert actual['data'] == [run for run in receipt['data']
+                                      if run['databaseId'] in incidents.REPLAY_REPLACEMENTS]
+            retained.update(run['databaseId'] for run in actual['data'])
+            assert all(run in receipt['data'] for run in actual['data'])
+        else:
+            assert actual == receipt
+    assert retained == incidents.REPLAY_REPLACEMENTS
 
 
 @pytest.mark.parametrize("fault", ["no-success", "unsupported-inputs", "truncated-inputs", "failed-job", "foreign-inclusion"])
@@ -141,6 +173,26 @@ def test_indexed_provider_preserves_every_frozen_receipt_without_corpus_reload(t
                 assert str(actual.value) == str(expected.value)
             else:
                 assert json.dumps(incidents.captured_query(args, tmp_path)) == json.dumps(incidents.query(args, responses))
+
+
+def test_shell_provider_matches_all_captured_receipts_and_exact_arguments(tmp_path):
+    incidents.setup(tmp_path)
+    provider = str(tmp_path / '.test-bin/gh')
+    env = async_ci_native.environment(tmp_path)
+    for key, receipt in incidents.load()['responses'].items():
+        args = json.loads(key)
+        result = captured_process.run([provider, *args], cwd=tmp_path, env=env, timeout=2)
+        if 'error' in receipt:
+            assert result.returncode == 2
+            assert result.stderr.strip() == receipt['error']
+        else:
+            assert result.returncode == 0, result.stderr
+            assert json.loads(result.stdout) == receipt['data']
+    # Joining argv with spaces would incorrectly admit this different query.
+    args = next(json.loads(key) for key in incidents.load()['responses'])
+    result = captured_process.run([provider, ' '.join(args)], cwd=tmp_path, env=env, timeout=2)
+    assert result.returncode == 2
+    assert 'uncaptured provider query' in result.stderr
 
 
 def test_indexed_provider_refuses_foreign_query_binding(tmp_path):
