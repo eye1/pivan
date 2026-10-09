@@ -8,15 +8,22 @@ import stat
 import sys
 import tempfile
 
+RECORD_LIMIT = 16384
+TASK_METADATA_LIMIT = 1048576
+START_REQUEST_LIMIT = 262144
+
 FIELDS = {"schemaVersion", "workspaceRoot", "predecessor", "successor", "revision", "requestId", "predecessorIdentity", "successorIdentity", "runId", "rpcSessionId", "sessionPath"}
 
 
-def read_record(path, *, limit=16384):
-    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW)) as stream:
+def read_record(path, *, limit=RECORD_LIMIT):
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
         metadata = os.fstat(stream.fileno())
         if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > limit:
-            raise ValueError("invalid successor record type/size")
-        return json.load(stream)
+            raise ValueError(f"invalid successor record type/size (limit {limit} encoded bytes)")
+        payload = stream.read(limit + 1)
+        if len(payload) > limit:
+            raise ValueError(f"successor record exceeds limit {limit} encoded bytes")
+        return json.loads(payload.decode("utf-8"))
 
 
 def channel_context():
@@ -34,12 +41,15 @@ def channel_context():
     return channel, context
 
 
-def publish(path, context, *, limit=16384):
+def publish(path, context, *, limit=RECORD_LIMIT):
     """Immutable atomic publication; replay cannot overwrite a different run."""
+    payload = json.dumps(context).encode("utf-8")
+    if len(payload) > limit:
+        raise ValueError(f"successor publication exceeds limit {limit} encoded bytes")
     fd, temporary = tempfile.mkstemp(prefix=".successor-", dir=path.parent)
     try:
-        with os.fdopen(fd, "w") as stream:
-            json.dump(context, stream)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
         try:
@@ -68,7 +78,7 @@ def verify_run(context, task, *, completed=False):
         metadata = path.lstat()
         if not stat.S_ISDIR(metadata.st_mode) or path.resolve(strict=True) != path or f"{metadata.st_dev}:{metadata.st_ino}" != context[identity_key]:
             raise ValueError("task directory replaced since authorization")
-    metadata = read_record(task / "kanban.json")
+    metadata = read_record(task / "kanban.json", limit=TASK_METADATA_LIMIT)
     scheduler = metadata.get("scheduler", {})
     if scheduler.get("runId") != context["runId"] or scheduler.get("piSessionPath") != context["sessionPath"]:
         raise ValueError("predecessor run/session changed")

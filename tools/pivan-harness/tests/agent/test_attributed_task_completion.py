@@ -25,11 +25,13 @@ def completion_task(tmp_path):
     return tmp_path, task
 
 
-def public_finalize(workspace, task, *arguments):
+def public_finalize(workspace, task, *arguments, synthetic_channels=None):
     # The source command must never inherit a live completion/start capability.
     env = {key: value for key, value in os.environ.items()
            if key not in {"PIVAN_TASK_START_CHANNEL", "PIVAN_TASK_SUCCESSOR_CHANNEL",
                           "PIVAN_TASK_CREATED_CHANNEL", "PIVAN_TASK_PATH"}}
+    # Only explicitly constructed disposable bindings may cross this scrub.
+    env.update(synthetic_channels or {})
     return subprocess.run(
         [sys.executable, str(HARNESS_ROOT / "cli.py"), "--workspace", str(workspace),
          "task-finalize", str(task), *arguments],
@@ -198,6 +200,103 @@ def test_close_then_descriptive_bookkeeping_public_cli(completion_task, tmp_path
         assert refused.returncode != 0
         assert (path.read_bytes(), path.stat().st_ino, path.stat().st_mtime_ns) == original
         assert protected_snapshot() == protected
+
+
+@pytest.mark.parametrize("channels", ["start", "successor", "both"])
+@pytest.mark.parametrize("worker", ["running", "failed"])
+def test_public_finalize_large_history_original_binding(completion_task, channels, worker):
+    from fixtures.task_completion_workspace import add_metadata_history
+    from test_rh_task_successor import WIRE
+    workspace, task = completion_task
+    target = task.parent / "T0998-successor"
+    target.mkdir()
+    channel = workspace / "synthetic-channel"
+    channel.mkdir()
+    metadata = add_metadata_history(task)
+    metadata["scheduler"].update(runState=worker, piSessionPath="/synthetic/session.jsonl")
+    metadata["futureField"] = {"retained": "original unknown field"}
+    metadata["repositories"] = [{"name": "fixture", "baseBranch": "main", "featureBranch": "feature",
+        "deployTarget": None, "pullRequests": [{"number": 12, "url": "https://github.com/fixture/repo/pull/12",
+            "state": "open", "ci": "failure", "taskLink": str(task)}]}]
+    metadata["historicalExecutionEvidence"] = [{"field": "lastOutcome", "value": "failure", "reason": "synthetic CI observation"}]
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    # This test's local channels never come from the session environment.
+    start_binding = {"schemaVersion": 1, "workspaceRoot": str(workspace), "rpcSessionId": "synthetic-rpc",
+                     "taskPath": str(task), "runId": metadata["scheduler"]["runId"],
+                     "sessionPath": metadata["scheduler"]["piSessionPath"]}
+    successor_binding = {**WIRE["binding"], "workspaceRoot": str(workspace), "predecessor": str(task),
+                         "successor": str(target), "runId": start_binding["runId"],
+                         "sessionPath": start_binding["sessionPath"]}
+    for key in ("predecessor", "successor"):
+        info = (task if key == "predecessor" else target).stat()
+        successor_binding[key + "Identity"] = f"{info.st_dev}:{info.st_ino}"
+    env = {}
+    publications = []
+    if channels in {"start", "both"}:
+        (channel / "start-context.json").write_text(json.dumps(start_binding))
+        env["PIVAN_TASK_START_CHANNEL"] = str(channel)
+        publications.append(("start-completion.json", start_binding))
+    if channels in {"successor", "both"}:
+        for name in ("context.json", "request.json"):
+            (channel / name).write_text(json.dumps(successor_binding))
+        env["PIVAN_TASK_SUCCESSOR_CHANNEL"] = str(channel)
+        publications.append(("completion.json", successor_binding))
+    result = public_finalize(workspace, task, "--close-authorized", synthetic_channels=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "RESULT: finalized" in result.stdout
+    after = json.loads((task / "kanban.json").read_text())
+    assert after["currentLane"] == "Done" and after["substate"] == "Complete"
+    for key in ("scheduler", "futureField", "historicalExecutionEvidence", "repositories", "guardrails"):
+        assert after[key] == metadata[key]
+    assert after["transitions"][:len(metadata["transitions"])] == metadata["transitions"]
+    assert not (task / ".lock").exists()
+    for name, binding in publications:
+        assert json.loads((channel / name).read_text()) == binding
+    original = {name: ((channel / name).read_bytes(), (channel / name).stat().st_ino) for name, _ in publications}
+    repeated = public_finalize(workspace, task, "--close-authorized", synthetic_channels=env)
+    assert repeated.returncode == 0, repeated.stdout + repeated.stderr
+    assert original == {name: ((channel / name).read_bytes(), (channel / name).stat().st_ino) for name, _ in publications}
+
+
+@pytest.mark.parametrize("case", ["stop", "pause", "run", "session", "conflict", "dry-run", "foreign-lock", "overflow"])
+def test_public_large_history_refusal_preserves_facts(completion_task, case):
+    from fixtures.task_completion_workspace import add_metadata_history
+    workspace, task = completion_task
+    metadata = add_metadata_history(task)
+    metadata["scheduler"].update(runState="failed", piSessionPath="/synthetic/original.jsonl")
+    channel = workspace / "synthetic-channel"
+    channel.mkdir()
+    binding = {"schemaVersion": 1, "workspaceRoot": str(workspace), "rpcSessionId": "synthetic-rpc",
+               "taskPath": str(task), "runId": metadata["scheduler"]["runId"],
+               "sessionPath": metadata["scheduler"]["piSessionPath"]}
+    if case in {"stop", "pause"}:
+        metadata["scheduler"][case + "Requested"] = True
+    elif case in {"run", "session"}:
+        binding["runId" if case == "run" else "sessionPath"] = "foreign"
+    elif case == "conflict":
+        (channel / "start-completion.json").write_text(json.dumps({**binding, "runId": "foreign"}))
+    elif case == "foreign-lock":
+        (task / ".lock").write_text('{"owner":"another-worker"}')
+    elif case == "overflow":
+        metadata["futureField"] = "x" * 1048576
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    (channel / "start-context.json").write_text(json.dumps(binding))
+    protected = {p.name: p.read_bytes() for p in channel.iterdir()}
+    before = snapshot(task)
+    args = ["--close-authorized"] + (["--dry-run"] if case == "dry-run" else [])
+    result = public_finalize(workspace, task, *args, synthetic_channels={"PIVAN_TASK_START_CHANNEL": str(channel)})
+    assert {p.name: p.read_bytes() for p in channel.iterdir()} == protected
+    if case in {"dry-run", "foreign-lock", "overflow"}:
+        assert result.returncode == (0 if case == "dry-run" else 3), result.stdout + result.stderr
+        assert snapshot(task) == before
+    else:
+        assert result.returncode == 2, result.stdout + result.stderr
+        assert "RESULT: finalized-partial" in result.stdout
+        assert not (task / ".lock").exists()
+        after = json.loads((task / "kanban.json").read_text())
+        assert after["currentLane"] == "Done" and after["substate"] == "Complete"
+        assert after["scheduler"] == metadata["scheduler"]
+        assert after["transitions"][:len(metadata["transitions"])] == metadata["transitions"]
 
 
 def test_failed_tail_reports_persisted_completion_not_failed_lifecycle(completion_task):

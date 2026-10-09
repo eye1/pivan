@@ -14,7 +14,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
+const TASK_METADATA_LIMIT: u64 = 1048576;
+const BINDING_LIMIT: u64 = 16384;
+
 fn bytes(path: &Path) -> Result<Vec<u8>, String> {
+    bytes_limited(path, TASK_METADATA_LIMIT)
+}
+fn bytes_limited(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
     let mut options = fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -28,23 +34,31 @@ fn bytes(path: &Path) -> Result<Vec<u8>, String> {
     let meta = file
         .metadata()
         .map_err(|_| "Successor record unavailable")?;
-    if !meta.is_file() || meta.len() > 1024 * 1024 {
-        return Err("Invalid successor record size/type".into());
+    if !meta.is_file() || meta.len() > limit {
+        return Err(format!(
+            "Invalid successor record size/type (limit {limit} encoded bytes)"
+        ));
     }
+    bounded_bytes(file, limit)
+}
+fn bounded_bytes(reader: impl Read, limit: u64) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
-    file.take(1024 * 1024 + 1)
+    reader
+        .take(limit + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| "Successor record unreadable")?;
+    if bytes.len() as u64 > limit {
+        return Err(format!(
+            "Successor record exceeds limit {limit} encoded bytes"
+        ));
+    }
     Ok(bytes)
 }
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
     serde_json::from_slice(&bytes(path)?).map_err(|_| "Invalid successor record schema".into())
 }
 fn read_binding(path: &Path) -> Result<Binding, String> {
-    let raw = bytes(path)?;
-    if raw.len() > 16384 {
-        return Err("Oversized successor binding".into());
-    }
+    let raw = bytes_limited(path, BINDING_LIMIT)?;
     serde_json::from_slice(&raw).map_err(|_| "Invalid successor binding schema".into())
 }
 pub(crate) fn directory_identity(path: &Path) -> Result<String, String> {

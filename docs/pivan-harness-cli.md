@@ -504,6 +504,13 @@ PR state or worker success. It preserves original observations and pending next 
 `--dry-run` performs no lifecycle/enrollment/acknowledgment effects. `--pr-json` is
 optional metadata for the separate post-completion base-CI enrollment tail, not admission.
 
+Completion acknowledgment reads task Kanban metadata with an explicit 1,048,576-byte
+encoded budget, separate from original 16,384-byte Python context/binding records.
+Shared-start request/snapshot publication retains 262,144 bytes and checks encoded
+payload/replay sizes before publication. Actual reads stop at cap plus one sentinel
+and refuse excess before parse; larger histories never manufacture completion authority.
+See [record budgets and matching adoption](task-successors.md#encoded-record-budgets).
+
 The finalizer checks canonical task identity, supported mutation shape, writer ownership
 and concurrent changes. It atomically replaces individual files, not an entire transaction.
 `RESULT: finalized` (exit 0) reports completed lifecycle/tail; `finalized-partial` (exit 2)

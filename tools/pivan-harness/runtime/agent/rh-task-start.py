@@ -48,7 +48,8 @@ def snapshot(task, workspace):
         task = canonical(task, workspace)
         if len(nodes) >= 128 or any(node["taskPath"] == str(task) for node in nodes):
             raise ValueError("Successor chain is cyclic or exceeds 128 tasks")
-        metadata = load("task-successor").read_record(task / "kanban.json") if (task / "kanban.json").exists() else {}
+        successor_reader = load("task-successor")
+        metadata = successor_reader.read_record(task / "kanban.json", limit=successor_reader.TASK_METADATA_LIMIT) if (task / "kanban.json").exists() else {}
         reference = metadata.get("successor")
         if "successor" in metadata and (not isinstance(reference, str) or not re.fullmatch(r"epics/E[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*/T(?!0000)[0-9]{4}-[a-z0-9]+(?:-[a-z0-9]+)*", reference)):
             raise ValueError("Invalid successor declaration")
@@ -73,7 +74,7 @@ def request(task, operator_message, action, wait=15):
                "targetIdentity": f"{identity.st_dev}:{identity.st_ino}", "action": action,
                "snapshot": snapshot(task, workspace) if action == "approve-chain" else []}
     payload["id"] = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
-    successor.publish(channel / f"request-{payload['id']}.json", payload, limit=262144)
+    successor.publish(channel / f"request-{payload['id']}.json", payload, limit=successor.START_REQUEST_LIMIT)
     outcome = channel / f"outcome-{payload['id']}.json"
     deadline = time.monotonic() + wait
     while True:
@@ -97,7 +98,7 @@ def complete(task):
     if binding["taskPath"] != str(task.resolve(strict=True)):
         raise ValueError("Finalizer is not the channel-bound task")
     successor = load("task-successor")
-    metadata = successor.read_record(task / "kanban.json")
+    metadata = successor.read_record(task / "kanban.json", limit=successor.TASK_METADATA_LIMIT)
     scheduler = metadata.get("scheduler") or {}
     if metadata.get("currentLane") != "Done" or metadata.get("substate") != "Complete" or scheduler.get("runId") != binding["runId"] or scheduler.get("piSessionPath") != binding["sessionPath"] or scheduler.get("pauseRequested") or scheduler.get("stopRequested") or (task / ".lock").exists():
         raise ValueError("Incomplete finalizer release/run evidence")

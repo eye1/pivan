@@ -4,6 +4,105 @@ mod contract {
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
+    fn metadata_and_protocol_encoded_bounds_include_actual_read_sentinel() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("record.json");
+        for limit in [RECORD_LIMIT, TASK_METADATA_LIMIT] {
+            let mut payload = "{\"text\":\"é\"}".as_bytes().to_vec();
+            payload.resize(limit as usize, b' ');
+            fs::write(&path, &payload).unwrap();
+            assert_eq!(read_limited(&path, limit).unwrap(), json!({"text":"é"}));
+            payload.push(b' ');
+            fs::write(&path, &payload).unwrap();
+            assert!(read_limited(&path, limit)
+                .unwrap_err()
+                .contains(&limit.to_string()));
+            // Simulate growth after stat: the read itself consumes cap+1 and refuses.
+            payload.extend_from_slice(b"more unread bytes");
+            let mut reader = std::io::Cursor::new(payload);
+            assert!(bounded_bytes(&mut reader, limit)
+                .unwrap_err()
+                .contains(&limit.to_string()));
+            assert_eq!(reader.position(), limit + 1);
+        }
+        let mut payload = b"{}".to_vec();
+        payload.resize(TASK_METADATA_LIMIT as usize, b' ');
+        fs::write(&path, &payload).unwrap();
+        assert!(read_metadata(&path).is_ok());
+        assert!(read(&path).is_err()); // Metadata allowance never widens requests.
+        let alias = root.path().join("alias.json");
+        std::os::unix::fs::symlink(&path, &alias).unwrap();
+        assert!(read_metadata(&alias).is_err());
+        assert!(read_metadata(root.path()).is_err());
+        fs::write(&path, b"{broken}").unwrap();
+        assert!(read_metadata(&path).is_err());
+    }
+
+    #[test]
+    fn large_metadata_keeps_fresh_completion_and_current_controls() {
+        let f = Fixture::new();
+        f.declare(&f.a, &f.b);
+        let snapshot =
+            crate::task_successor::chain_snapshot(&f.workspace(), f.a.to_str().unwrap()).unwrap();
+        crate::task_successor::approve_chain(&f.workspace(), &snapshot).unwrap();
+        let path = f.a.join("kanban.json");
+        let mut metadata = read(&path).unwrap();
+        metadata["transitions"] = json!((0..2000)
+            .map(|index| json!({"at":"2026-10-09T12:00:00Z", "fromLane":"Coding", "toLane":"QA", "reason":format!("Synthetic retained observation {index}: original failures remain independent of completion authority.")}))
+            .collect::<Vec<_>>());
+        write(&path, &metadata).unwrap();
+        assert!(fs::metadata(&path).unwrap().len() > 262144);
+        let mut channel = Channel::provision(
+            &f.workspace().join("large-channels"),
+            &f.workspace(),
+            "rpc-1",
+            f.a.to_str(),
+            Some("/session/a.jsonl"),
+            &f.workspace().join("runtime"),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(channel.completion_enabled);
+        assert_eq!(channel.context.task_path.as_deref(), f.a.to_str());
+        assert_eq!(channel.context.run_id.as_deref(), Some("run-1"));
+        check_worker_controls(f.a.to_str().unwrap()).unwrap();
+        for control in ["stopRequested", "pauseRequested"] {
+            metadata["scheduler"][control] = json!(true);
+            write(&path, &metadata).unwrap();
+            let before = fs::read(&path).unwrap();
+            assert!(check_worker_controls(f.a.to_str().unwrap())
+                .unwrap_err()
+                .contains("Stop/Pause"));
+            assert_eq!(fs::read(&path).unwrap(), before);
+            metadata["scheduler"][control] = Value::Null;
+        }
+        assert!(channel.attempts.is_empty());
+        metadata["currentLane"] = json!("Done");
+        metadata["substate"] = json!("Complete");
+        metadata["scheduler"]["runState"] = json!("failed");
+        write(&path, &metadata).unwrap();
+        write(
+            &channel.directory.join("start-completion.json"),
+            &channel.context,
+        )
+        .unwrap();
+        let before = fs::read(&path).unwrap();
+        assert_eq!(
+            crate::task_successor::operation(&f.workspace(), "pending", None, None).unwrap(),
+            json!([])
+        );
+        channel.settle(false).unwrap();
+        assert!(!channel.completion_enabled);
+        assert_eq!(
+            crate::task_successor::operation(&f.workspace(), "pending", None, None).unwrap()[0]
+                ["taskPath"],
+            f.b.to_str().unwrap()
+        );
+        channel.settle(false).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), before);
+    }
+
+    #[test]
     fn authority_retention_and_invalidation_do_not_block_ordinary_chat() {
         let mut fixture = Fixture::new();
         for _ in 0..65 {

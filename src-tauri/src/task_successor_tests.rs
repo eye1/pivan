@@ -80,6 +80,43 @@ mod contract {
         }
     }
     #[test]
+    fn metadata_and_binding_actual_read_bounds_are_distinct() {
+        let f = Fixture::new();
+        let path = f.workspace.join("record.json");
+        for limit in [BINDING_LIMIT, TASK_METADATA_LIMIT] {
+            let mut payload = "{\"text\":\"é\"}".as_bytes().to_vec();
+            payload.resize(limit as usize, b' ');
+            fs::write(&path, &payload).unwrap();
+            assert_eq!(bytes_limited(&path, limit).unwrap(), payload);
+            payload.push(b' ');
+            fs::write(&path, &payload).unwrap();
+            assert!(bytes_limited(&path, limit)
+                .unwrap_err()
+                .contains(&limit.to_string()));
+            payload.extend_from_slice(b"more unread bytes");
+            let mut reader = std::io::Cursor::new(payload);
+            assert!(bounded_bytes(&mut reader, limit)
+                .unwrap_err()
+                .contains(&limit.to_string()));
+            assert_eq!(reader.position(), limit + 1);
+        }
+        let mut binding = serde_json::to_vec(&f.binding).unwrap();
+        binding.resize(BINDING_LIMIT as usize, b' ');
+        fs::write(&path, &binding).unwrap();
+        assert!(read_binding(&path).unwrap() == f.binding);
+        binding.push(b' ');
+        fs::write(&path, &binding).unwrap();
+        assert!(read_binding(&path).is_err());
+        assert!(bytes(&path).is_ok());
+        let alias = f.workspace.join("alias.json");
+        symlink(&path, &alias).unwrap();
+        assert!(bytes(&alias).is_err());
+        assert!(bytes(&f.workspace).is_err());
+        fs::write(&path, b"{broken}").unwrap();
+        assert!(read::<Value>(&path).is_err());
+    }
+
+    #[test]
     fn shared_wire_contract_is_strict() {
         let fixture: Value = serde_json::from_str(include_str!(
             "../../tools/pivan-harness/tests/fixtures/task-successor-v1.json"
@@ -110,7 +147,11 @@ mod contract {
                 let path = Path::new(&f.a).join("kanban.json");
                 let mut metadata: Value = read(&path).unwrap();
                 metadata["scheduler"]["runState"] = json!(worker);
+                metadata["transitions"] = json!((0..150)
+                    .map(|index| json!({"at":"2026-10-09T12:00:00Z", "fromLane":"Coding", "toLane":"QA", "reason":format!("Synthetic retained observation {index}: failure facts survive, acknowledgment alone cannot settle workers.")}))
+                    .collect::<Vec<_>>());
                 write(&path, &metadata).unwrap();
+                assert!(fs::metadata(&path).unwrap().len() > 16384);
                 let before = fs::read(&path).unwrap();
                 assert_eq!(f.op("pending"), json!([]));
                 settle(&f.channel, Some("rpc-1"), cancelled).unwrap();

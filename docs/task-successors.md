@@ -85,6 +85,23 @@ No per-task `task-successor` registration item is needed. Fresh compatible task 
 
 Native reconciliation rechecks declaration/revision, task directory identities, completion/run/release, target readiness and normal dispatcher eligibility. Manual, planner, coding and successor starts share `.pivan/kanban-start-claims` and deterministic session identities. Final RPC commitment is serialized with revocation; startup submission is never reported as confirmed success.
 
+### Encoded record budgets
+
+Completion, shared-start snapshot and native provision/control metadata readers allow
+1,048,576 UTF-8 encoded bytes for task `kanban.json`. Category selection is explicit,
+not inferred from a filename. Python original contexts/completion bindings and native
+successor bindings retain their 16,384-byte limit. Shared-start request/snapshot
+publication and other native task-start protocol records retain 262,144 bytes.
+
+Readers retain no-follow/regular-file checks, read at most the category limit plus
+one sentinel byte and refuse actual overflow before JSON parsing, even after file
+growth. Python publication checks encoded bytes before creating/linking a record;
+immutable replay uses the same declared budget and never replaces conflicting bytes.
+Ordinary transition histories do not widen capability records or grant settlement,
+Start or continuation. Genuine overflow and existing authority refusals remain failures.
+Matching app/runtime adoption is separate; source delivery neither replays live
+acknowledgments nor repairs historical completion records.
+
 ## Local state and Git
 
 The workspace `.pivan/task-successors/` subtree holds the successor ledger, owner lock and per-run request/context/completion evidence. `.pivan/kanban-start-claims/` holds exclusive startup claims. Both are durable **local launch/recovery state**, not task scratch. The workspace scaffold ignores only these root-anchored subtrees; unknown `.pivan` siblings remain visible, and [task-ID associations](task-id-migration.md#retained-evidence) remain tracked migration evidence.
