@@ -8,10 +8,12 @@ export function TaskCockpitHeader({
   epic,
   task,
   isPlanning,
+  kanbanLaneTitle,
 }: {
   epic: EpicSummary | null;
   task: TaskSummary | null;
   isPlanning: boolean;
+  kanbanLaneTitle?: string | null;
 }) {
   return (
     <section className="task-cockpit-header">
@@ -26,7 +28,7 @@ export function TaskCockpitHeader({
               Planning
             </span>
           ) : null}
-          {task ? <TaskStatusCockpitMeta task={task} /> : null}
+          {task ? <TaskStatusCockpitMeta task={task} kanbanLaneTitle={kanbanLaneTitle} /> : null}
         </div>
       </div>
     </section>
