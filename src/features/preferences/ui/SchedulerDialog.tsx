@@ -108,7 +108,7 @@ export function SchedulerDialog({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <div className="artifact-actions modal-actions">
-          <button ref={close} className="btn" onClick={onClose}>
+          <button ref={close} className="secondary-button compact-button" onClick={onClose}>
             Close
           </button>
         </div>
