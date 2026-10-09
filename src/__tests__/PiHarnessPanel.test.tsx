@@ -200,6 +200,7 @@ interface RenderOptions {
   isActive?: boolean;
   activityLog?: PiRpcActivityEntry[];
   currentModel?: string;
+  contextWindow?: number;
   currentThinkingLevel?: string;
 }
 
@@ -215,6 +216,7 @@ function createPanelStore(opts: RenderOptions = {}) {
           isRunning,
           status: sessionStatus,
           currentModel: opts.currentModel,
+          contextWindow: opts.contextWindow,
           currentThinkingLevel: opts.currentThinkingLevel,
           activityLog,
           activeQuestion: null,
@@ -224,6 +226,19 @@ function createPanelStore(opts: RenderOptions = {}) {
     },
   });
 }
+
+it("projects current session capacity through the connected Session status bar", () => {
+  const { store } = renderPanel({ currentModel: "p/A", contextWindow: 200000 });
+  expect(screen.getByText("200K")).toBeDefined();
+  act(() =>
+    store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "s1", contextWindow: 1000000 })),
+  );
+  expect(screen.getByText("1M")).toBeDefined();
+  act(() =>
+    store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "s1", currentModel: "p/unknown" })),
+  );
+  expect(screen.queryByText("1M")).toBeNull();
+});
 
 function renderPanel(opts: RenderOptions = {}) {
   const { cockpitSessionId = null, onRename, isActive = true } = opts;

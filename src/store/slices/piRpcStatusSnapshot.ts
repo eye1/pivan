@@ -1,4 +1,4 @@
-import type { PiSessionStatusSnapshot } from "../../shared/piSessionStatus";
+import { normalizeContextWindow, type PiSessionStatusSnapshot } from "../../shared/piSessionStatus";
 import type { PiRpcSessionState } from "../../features/session-interaction/state/piRpcSlice";
 
 /** Metadata refresh must not overwrite the run's lifecycle or failure outcome. */
@@ -8,8 +8,16 @@ export function applyPiRpcStatusSnapshot(
 ): void {
   if ("currentModel" in snapshot) {
     const nextModel = snapshot.currentModel ?? null;
-    if (session.currentModel !== nextModel) session.thinkingCapabilities = null;
+    if (session.currentModel !== nextModel) {
+      session.thinkingCapabilities = null;
+      session.contextWindow = null;
+    }
     session.currentModel = nextModel;
+  }
+  if ("contextWindow" in snapshot) {
+    session.contextWindow = session.currentModel
+      ? normalizeContextWindow(snapshot.contextWindow)
+      : null;
   }
   if ("currentThinkingLevel" in snapshot) {
     session.currentThinkingLevel = snapshot.currentThinkingLevel ?? null;
