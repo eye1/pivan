@@ -218,7 +218,9 @@ class TestLocalCiScratch(unittest.TestCase):
         survivor_path = self.assert_decision("survivor", "fast")
         for tier in ("fast", "final"):
             for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
-                with self.subTest(tier=tier, signal=sig):
+                # xdist transports subtest metadata through execnet, which
+                # accepts the signal number but not Python's Signals enum.
+                with self.subTest(tier=tier, signal=int(sig)):
                     identity = tier + str(sig)
                     run = self.start(identity, tier, HOLD="1")
                     self.wait_ready(identity, run)
