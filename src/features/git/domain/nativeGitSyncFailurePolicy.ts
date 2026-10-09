@@ -90,6 +90,27 @@ function transientDiagnostic(
   };
 }
 
+/** Restore native retained failure counts without replaying missed events. */
+export function projectBackgroundGitFailure(
+  reasonPath: string,
+  error: string,
+  failureCount: number,
+) {
+  const context = { source: "harness-cleanup" as const, reasonPath };
+  const kind = classifyTransientFailure(context, error);
+  return advanceNativeGitSyncFailure(
+    context,
+    kind
+      ? {
+          kind,
+          consecutiveFailures: Math.max(0, failureCount - 1),
+          noticeShown: false,
+        }
+      : null,
+    error,
+  );
+}
+
 /** Classify and advance one consumer's episode; callers retain all IO and reset ownership. */
 export function advanceNativeGitSyncFailure(
   context: NativeGitSyncFailureContext,

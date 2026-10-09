@@ -10,7 +10,11 @@ import {
 } from "../services/devBridgeEvents";
 import { getAboutInfo } from "../services/about";
 import { readWorkspacePromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
-import { getMemorySnapshot } from "../services/workspace";
+import { getMemorySnapshot, selectWorkspaceRoot } from "../services/workspace";
+import { getWorkspaceGitBackground, setWorkspaceAutoSync } from "../services/git";
+import { setGitBackgroundProjectionConnected } from "../features/git/commands";
+import { refreshWorkspaceSummary } from "../features/workspace";
+import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
 import { useAppDispatch, useAppSelector, useAppStore } from "../store/hooks";
 import type { PiRpcSessionState } from "../features/session-interaction/state/piRpcSlice";
 import { getMemoryDiagnosticLifecycleStats } from "../shared/diagnostics/memoryDiagnosticExport";
@@ -284,6 +288,31 @@ function fail(message: string, extra: Record<string, unknown> = {}): DevBridgeRe
   return { ok: false, error: message, ...extra };
 }
 
+async function handleGitBackgroundSmoke(
+  command: Extract<DevBridgeCommand, { type: "git-background-smoke" }>,
+  store: ReturnType<typeof useAppStore>,
+  dispatch: ReturnType<typeof useAppDispatch>,
+): Promise<DevBridgeResult> {
+  if (!import.meta.env.DEV) return fail("Git background smoke is development-only");
+  if (command.action === "disconnect" || command.action === "reconnect") {
+    await setGitBackgroundProjectionConnected(command.action === "reconnect");
+  } else if (command.action === "preference") {
+    if (!command.workspaceRoot || typeof command.enabled !== "boolean")
+      return fail("Preference smoke requires root and enabled");
+    await setWorkspaceAutoSync(command.workspaceRoot, command.enabled);
+    await dispatch(applyWorkspaceAutoSync()).unwrap();
+  } else if (command.action === "select") {
+    if (!command.workspaceRoot) return fail("Selection smoke requires root");
+    await selectWorkspaceRoot(command.workspaceRoot);
+    await dispatch(refreshWorkspaceSummary()).unwrap();
+  } else if (command.action !== "snapshot") return fail("Unknown Git smoke action");
+  return {
+    ok: true,
+    native: await getWorkspaceGitBackground(),
+    projected: store.getState().git.nativeBackground,
+  };
+}
+
 export function useDevBridge() {
   const store = useAppStore();
   const dispatch = useAppDispatch();
@@ -494,6 +523,8 @@ export function useDevBridge() {
             scrollLeft: target.scrollLeft,
           };
         }
+        case "git-background-smoke":
+          return handleGitBackgroundSmoke(command, store, dispatch);
         case "get-state":
           return {
             ok: true,

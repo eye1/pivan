@@ -16,33 +16,20 @@ import {
 } from "../../features/workspace/domain/fileWatcherRoutes";
 import { refreshOpenCleanTabsFromDisk } from "../../features/editor/commands";
 import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "../../features/workspace";
-import { loadAllGitStatus, loadDiff, runHarnessGitCleanup } from "../../features/git/commands";
+import { loadAllGitStatus, loadDiff } from "../../features/git/commands";
 import { gitSyncPathsMarked } from "../../features/git/state/gitSlice";
 import {
   processTaskActivatedForLivePiRpcSession,
   refreshCockpitContentForTouchedFiles,
 } from "../../store/thunks/harnessThunks";
 import { classifyGitSyncPath } from "../../features/git/domain/gitSync";
-import {
-  selectWorkspaceAutoSyncEnabled,
-  selectWorkspaceAutoSyncRequest,
-} from "../../store/selectors/uiPrefsSelectors";
+import { selectWorkspaceAutoSyncRequest } from "../../store/selectors/uiPrefsSelectors";
 import { notificationPush } from "../../store/slices/uiPrefsSlice";
 import type { WorkspaceAutoSyncPreference } from "../../shared/workspaceAutoSync";
 import { wasRecentlySaved } from "../../features/editor/saveEcho";
 import { recordLocalCiHistoryError, requestCiMonitorRun } from "../../services/ciMonitor";
 import { tracePerformance } from "../../lib/performanceTrace";
 import { profileUiEventHandler, recordUiProfilerTiming } from "../../lib/uiResponsivenessProfiler";
-import {
-  HARNESS_CLEANUP_STARTUP_DELAY_MS,
-  requestHarnessGitCleanup,
-  resetHarnessGitCleanupScheduler,
-  scheduleHarnessGitCleanup,
-} from "../../features/git/state/harnessGitCleanupScheduler";
-import {
-  startScheduledHarnessGitRefresh,
-  stopScheduledHarnessGitRefresh,
-} from "../../features/git/state/harnessGitRefreshScheduler";
 import {
   requestStaleDevProcessCleanup,
   resetStaleDevProcessCleanupScheduler,
@@ -133,7 +120,6 @@ export function startFileWatcherScope(
 let activeDisposer: (() => void) | null = null;
 let startPromise: Promise<() => void> | null = null;
 let startupCleanupWorkspaceRoot: string | null = null;
-let nativeSyncStartupWorkspaceRoot: string | null = null;
 
 function normalizePath(path: string): string {
   return path.replace(/\\/g, "/");
@@ -191,48 +177,18 @@ const GIT_METADATA_DEBOUNCE_MS = 1000;
 /** Quiet window for non-atomic agent task-file writes before asking the backend scheduler to check. */
 const LOCAL_HARNESS_CHECK_DEBOUNCE_MS = 1500;
 
+/** Legacy composition entrypoint now owns only independent process startup. */
 export function syncNativeGitStartupForWorkspaceRoot(
   dispatch: AppDispatch,
-  getState: () => RootState,
+  _getState: () => RootState,
   workspaceRoot: string | null,
 ): void {
-  if (
-    (nativeSyncStartupWorkspaceRoot !== null && nativeSyncStartupWorkspaceRoot !== workspaceRoot) ||
-    !selectWorkspaceAutoSyncEnabled(getState())
-  ) {
-    nativeSyncStartupWorkspaceRoot = null;
-    stopScheduledHarnessGitRefresh();
-    resetHarnessGitCleanupScheduler();
-  }
-  if (!workspaceRoot) return;
-
-  if (startupCleanupWorkspaceRoot !== workspaceRoot) {
-    startupCleanupWorkspaceRoot = workspaceRoot;
-    void requestStaleDevProcessCleanup(dispatch, workspaceRoot, {
-      bypassCooldown: true,
-      reason: "startup",
-    });
-  }
-
-  if (!selectWorkspaceAutoSyncEnabled(getState())) {
-    nativeSyncStartupWorkspaceRoot = null;
-    return;
-  }
-
-  if (nativeSyncStartupWorkspaceRoot === workspaceRoot) return;
-  nativeSyncStartupWorkspaceRoot = workspaceRoot;
-  scheduleHarnessGitCleanup(
-    dispatch,
-    workspaceRoot,
-    HARNESS_CLEANUP_STARTUP_DELAY_MS,
-    selectWorkspaceAutoSyncRequest(getState()) ?? undefined,
-  );
-  startScheduledHarnessGitRefresh(dispatch, getState, runHarnessGitCleanup);
-}
-
-function resetNativeGitStartupLifecycle(): void {
-  startupCleanupWorkspaceRoot = null;
-  nativeSyncStartupWorkspaceRoot = null;
+  if (!workspaceRoot || startupCleanupWorkspaceRoot === workspaceRoot) return;
+  startupCleanupWorkspaceRoot = workspaceRoot;
+  void requestStaleDevProcessCleanup(dispatch, workspaceRoot, {
+    bypassCooldown: true,
+    reason: "startup",
+  });
 }
 
 export function startFileWatcherListener(
@@ -244,7 +200,6 @@ export function startFileWatcherListener(
   startPromise = (startPromise ?? Promise.resolve()).then(async () => {
     if (activeDisposer) activeDisposer();
     else resetWatcherSchedulers();
-    resetHarnessGitCleanupScheduler();
     const cockpitRefreshPathsBySession = new Map<number, Set<string>>();
     const cockpitSettlePathsBySession = new Map<number, Set<string>>();
     const pendingGitSyncPaths = new Set<string>();
@@ -340,8 +295,6 @@ export function startFileWatcherListener(
             250,
             () => ({ pathCount: pendingGitSyncPaths.size, paths: [...pendingGitSyncPaths] }),
           );
-
-          requestHarnessGitCleanup(dispatch, classification.path, { request: admission });
         }
       }
 
@@ -515,10 +468,7 @@ export function startFileWatcherListener(
       throw error;
     });
 
-    // Only run the startup harness git cleanup once a workspace is resolved.
-    // Scheduling it before workspace selection (e.g. first run on a fresh
-    // machine) makes the backend fail to resolve the workspace root and surfaces
-    // a scary "Could not resolve Pivan workspace root" error banner.
+    // Independent process maintenance; Git startup is native-owned.
     const startupWorkspaceRoot = getState().workspace.summary?.root ?? null;
     if (startupWorkspaceRoot) {
       syncNativeGitStartupForWorkspaceRoot(dispatch, getState, startupWorkspaceRoot);
@@ -546,8 +496,6 @@ export function startFileWatcherListener(
 }
 
 function resetWatcherSchedulers(): void {
-  stopScheduledHarnessGitRefresh();
-  resetNativeGitStartupLifecycle();
-  resetHarnessGitCleanupScheduler();
+  startupCleanupWorkspaceRoot = null;
   resetStaleDevProcessCleanupScheduler();
 }

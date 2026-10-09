@@ -393,6 +393,20 @@ T0981 added inventory (paths relative to src-tauri/src):
 
 ## Git synchronization execution (T0982)
 
+T1264 adds the outer Git-local `src/git_background.rs` selected-workspace owner:
+one condition-variable worker, bounded hint/deadline state, and read-only
+`get_workspace_git_background` / `workspace-git-background` snapshots. Native
+workspace startup/selection/clear/reset and preference get/set reconcile the owner;
+renderer subscription lifecycle never starts or stops Git. The development opt-in
+matches Vite's explicit flag. Background cleanup and pull each retain the existing
+Git mutex/resource lease and recheck generation/root/preference after waiting.
+Already admitted cleanup may complete after Off; obsolete pull and publication are
+denied. Explicit cleanup/turn-done requests retain shared native attempt/running
+facts without gaining a cooldown. Scheduling stays outer; the inner application
+Git algorithms, operational eligibility, retry/recovery and partial effects below
+are unchanged. Native scheduler/lifecycle tests and connected local-bare-remote
+fixtures in `git_ops.rs` prove this seam independently of frontend callbacks.
+
 Static wiring: unchanged `lib.rs` commands → `git_ops` native admission →
 application `git_sync::{execution, manual}` → `git_ops/sync.rs::NativeSync`.
 Native sync retains `GIT_SYNC_LOCK`, selected-root lookup and the resource lease

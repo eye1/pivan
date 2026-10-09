@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { WorkspaceGitBackgroundSnapshot } from "../../../shared/gitBackground";
 import type { GitPreview } from "../../../types/gitPreview";
 import type { MultiRepoGitStatus } from "../../../shared/git";
 import { projectGitChanges, type GitStatusInventory } from "../domain/gitInventory";
@@ -9,6 +10,7 @@ import { workspaceAutoSyncRequested } from "../../../store/slices/uiPrefsSlice";
 
 /** @public Redux slice state — public API contract */
 export interface GitState {
+  nativeBackground: WorkspaceGitBackgroundSnapshot | null;
   inventory: GitStatusInventory;
   workspaceRoot: string | null;
   workspaceGeneration: number;
@@ -29,6 +31,7 @@ export interface GitState {
 }
 
 const initialState: GitState = {
+  nativeBackground: null,
   inventory: { statuses: null, phase: "unknown", error: null },
   workspaceRoot: null,
   workspaceGeneration: 0,
@@ -123,6 +126,15 @@ export const gitSlice = createSlice({
   name: "git",
   initialState,
   reducers: {
+    nativeBackgroundReceived(state, action: PayloadAction<WorkspaceGitBackgroundSnapshot>) {
+      const previous = state.nativeBackground;
+      const next = action.payload;
+      if (previous && (next.generation < previous.generation || next.sequence <= previous.sequence))
+        return;
+      state.nativeBackground = next;
+      if (next.lastAttemptAt !== null)
+        state.lastGitSyncAttemptAt = Math.max(state.lastGitSyncAttemptAt ?? 0, next.lastAttemptAt);
+    },
     gitDetailsMounted(state) {
       state.detailsConsumers += 1;
     },
@@ -299,6 +311,7 @@ export const gitSlice = createSlice({
 });
 
 export const {
+  nativeBackgroundReceived,
   gitDetailsMounted,
   gitDetailsUnmounted,
   gitInventoryLoadStarted,

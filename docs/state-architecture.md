@@ -194,8 +194,8 @@ Redux mirror or persistence is added. The existing Workspace modal owner is unch
 
 ## Git workflow boundary
 
-[Git workflows](git-workflows.md) owns framework-free refresh/sync and scheduling
-runtimes with native/time/fact capabilities. The existing `git` Redux slice remains
+[Git workflows](git-workflows.md) owns framework-free status/explicit sync runtimes
+and fact-only projection of the Rust-owned automatic Git lifecycle. The existing `git` Redux slice remains
 the single home for visible status, selected diff, pending paths and diagnostics.
 App-session runtime lifetime, workspace generation, request IDs and watcher teardown
 semantics are preserved; native execution and process cleanup remain outside policy.
@@ -315,7 +315,7 @@ Current frontend routes include:
 
 | Event/match                                                                                                           | Data action                                                                                 |
 | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Workspace file change eligible for native Pi git sync                                                                 | mark pending git sync path and schedule harness cleanup                                     |
+| Workspace file change eligible for native Pi git sync                                                                 | mark Pi pending git sync path; native watcher independently hints automatic Git cleanup     |
 | `.git` metadata while diff surface is live                                                                            | debounced `loadAllGitStatus({ background: true })` and selected diff reload                 |
 | Open clean tab's file changed                                                                                         | refresh tab content from disk                                                               |
 | Task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`, optional `tech-spec.md`, `kanban.json`) changed | refresh workspace summary / loaded live or path-matched registered cockpit artifact content |

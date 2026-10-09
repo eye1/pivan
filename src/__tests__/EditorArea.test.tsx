@@ -346,7 +346,7 @@ vi.mock("../lib/format", () => ({
   formatRelativeTime: vi.fn(() => "just now"),
 }));
 
-vi.mock("../features/git/state/harnessGitCleanupScheduler", () => ({
+vi.mock("../features/git/state/explicitCleanup", () => ({
   requestHarnessGitCleanup: (dispatch: unknown, reasonPath: string, options?: unknown) =>
     mockRequestHarnessGitCleanup(dispatch, reasonPath, options),
 }));

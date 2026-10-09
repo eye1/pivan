@@ -1,4 +1,4 @@
-# Frontend Git workflows (T0999)
+# Git workflows (T0999 / T1264)
 
 Git status, diff, synchronization policy and presentation live in `src/features/git/`.
 Native commands remain in `services/git.ts` (platform). T1030 adds local automatic
@@ -51,9 +51,11 @@ store, React state or service import. Production creates one app-session instanc
 - Runtime scan state intentionally survives watcher teardown, matching the original
   module lifetime. This refactor adds no teardown cancellation of admitted native IO.
 
-`application/syncRuntime.ts` owns two independent transient failure histories. Its
-capabilities make native operations, attempt marking, fact publication and refresh
-ordering explicit. Redux still owns sync admission, pending paths and diagnostics.
+`application/syncRuntime.ts` retains explicit Pi/UI command orchestration and its
+independent transient failure histories. Native `git_background.rs` owns automatic
+cleanup/pull work and retains bounded failure classification/count for reconnect.
+Redux projects native facts and owns pending paths and diagnostic presentation;
+native root/revision/resource checks, not Redux, authorize Git effects.
 Build and selected-workspace preference gates precede initial-reset/in-flight/eligible-path gates.
 Cleanup remains cleanup → pull → success facts → Workspace refresh → status, with
 captured-admission rechecks between awaits; disabled/stale/skipped work publishes no
@@ -63,12 +65,25 @@ eligible paths. Failure retains paths and always refreshes status. Transient pol
 runs before network classification, preserving exact threshold/copy/one-time notices;
 network detection stays in the outer monitoring adapter. No frontend retry loop or destructive native cancellation is introduced.
 
-`application/cleanupScheduling.ts` owns the five-minute cleanup cooldown, latest
-reason debounce, startup delay and minute-refresh/60-second skip policy. The outer
-state adapters retain one app-session scheduler and the current watcher start/reset/
-stop seams. Stale dev-process cleanup remains a separate platform scheduler, called
-by the same outer adapter; its ten-minute cooldown, opt-out and notifications are
-unchanged. No process cleanup authority is added to Git application policy.
+Native `src-tauri/src/git_background.rs` owns one selected-workspace worker with
+one bounded pending reason, monotonic deadlines, 1s startup, a 5min watcher cooldown
+from dispatch, and 1min refresh/recent-attempt skips. Periodic work bypasses the
+watcher cooldown without resetting it. Watcher callbacks only enqueue hints before
+independent WebView emission; no frontend automatic Git timer or fallback remains.
+`git_ops::sync_workspace_background` performs cleanup then separately admitted pull,
+rechecking captured generation/preference after each Git mutex acquisition. Off or
+root replacement invalidates pending work and stale publication, not admitted cleanup.
+Explicit cleanup/turn-done transport attempts contribute shared native running/recent
+facts; UI commands in `state/explicitCleanup.ts` have no new cooldown.
+
+`state/backgroundProjection.ts` subscribes before reading the native snapshot,
+rejects stale root/revision/generation/sequence, and recovers facts on remount without
+mutating Git. Native retained outcomes preserve warning precedence, failure thresholds,
+network visibility, and quiet skipped results; explicit Pi path clearing is unchanged.
+The separate stale-dev-process frontend owner consumes native eligible-minute
+`refreshOpportunity` facts, plus its existing independent startup trigger. Its 10min
+cooldown, opt-out, resource admission and notifications are unchanged; Git neither
+runs deletion nor creates process-cleanup permission.
 
 Diff reads remain a state adapter using native typed reads with the existing
 same-path request-ID/selection checks. Simple commit commands remain direct typed

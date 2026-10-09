@@ -64,6 +64,19 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
         return undefined;
       case "scan_current_workspace":
         return workspace;
+      case "get_workspace_git_background":
+        expect(args).toBeUndefined();
+        return {
+          workspaceRoot: workspace.root,
+          generation: 1,
+          revision: 0,
+          sequence: 1,
+          enabled: false,
+          running: false,
+          lastAttemptAt: null,
+          refreshOpportunity: 0,
+          outcome: null,
+        };
       case "get_workspace_auto_sync":
         return { workspaceRoot: workspace.root, enabled: false, revision: 0 };
       case "read_workspace_file":
@@ -230,7 +243,7 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   fireEvent.click(qaGate);
   expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(true);
   expect(localStorage.getItem("pivan.kanban-default-qa-smoke-gate")).toBe("true");
-  for (const event of ["file-changed", "ci-monitor:snapshot"]) {
+  for (const event of ["file-changed", "ci-monitor:snapshot", "workspace-git-background"]) {
     expect(native.listeners.get(event)?.size, event).toBe(1);
   }
   // No remote request exists in this fixture: the real remote workflow stays idle.

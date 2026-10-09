@@ -78,6 +78,12 @@ impl FileWatcher {
             {
                 crate::task_retention_ops::wake(&app_handle.state(), &workspace_root);
             }
+            if name == "file-changed" {
+                app_handle
+                    .state::<crate::git_background::GitBackgroundState>()
+                    .0
+                    .hint(&workspace_root, Path::new(&payload.path));
+            }
             app_handle.emit(name, payload).map_err(|e| e.to_string())
         })
     }

@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { WorkspaceGitBackgroundSnapshot } from "../shared/gitBackground";
 import type { MultiRepoGitStatus } from "../shared/git";
 import type { GitPreview } from "../types/gitPreview";
 import type { WorkspaceAutoSyncPreference } from "../shared/workspaceAutoSync";
@@ -48,6 +50,27 @@ export function syncWorkspaceOnPiTurnDone(
   request: WorkspaceAutoSyncPreference,
 ) {
   return invoke<string>("sync_workspace_on_pi_turn_done", { pendingPaths, request });
+}
+
+export function getWorkspaceGitBackground() {
+  return invoke<WorkspaceGitBackgroundSnapshot>("get_workspace_git_background");
+}
+
+export async function subscribeWorkspaceGitBackground(
+  receive: (snapshot: WorkspaceGitBackgroundSnapshot) => void,
+): Promise<() => void> {
+  let disposed = false;
+  const unlisten = await listen<WorkspaceGitBackgroundSnapshot>(
+    "workspace-git-background",
+    (event) => {
+      if (!disposed) receive(event.payload);
+    },
+  );
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    unlisten();
+  };
 }
 
 export function syncWorkspaceHarnessChanges(request: WorkspaceAutoSyncPreference) {
