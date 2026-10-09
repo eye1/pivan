@@ -578,9 +578,23 @@ def lock_lifecycle_diagnostics(
 
     label = task_label(task_dir)
     rel_lock = lock_path.relative_to(path.parents[4]) if len(path.parents) > 4 else lock_path
+    status = checklist_status(path)
+    lane = str(data.get("currentLane") or "") if isinstance(data, dict) else ""
+    substate = str(data.get("substate") or "") if isinstance(data, dict) else ""
+    scheduler = data.get("scheduler") if isinstance(data, dict) and isinstance(data.get("scheduler"), dict) else {}
+    run_state = str(scheduler.get("runState") or "")
+    # Routine ownership is not a diagnostic, even for unrelated scoped tasks.
+    # Terminal-pending locks still need their existing inspection/warning path.
+    retained_ownership = (
+        lane in ACTIVE_LOCK_LANES
+        and ((profile == "active" and status == "🟡 In progress") or status == "🔴 Blocked")
+        and "done evidence pending" not in substate.lower()
+    )
     if not task_in_scope(task_dir, scope_roots):
         try:
             owner, started = lock_details(lock_path)
+            if retained_ownership:
+                return []
             lock_summary = f"owner={owner} started={started}"
         except ValidationError as exc:
             lock_summary = f"malformed lock ({exc})"
@@ -590,11 +604,6 @@ def lock_lifecycle_diagnostics(
         ]
 
     owner, started = lock_details(lock_path)
-    status = checklist_status(path)
-    lane = str(data.get("currentLane") or "") if isinstance(data, dict) else ""
-    substate = str(data.get("substate") or "") if isinstance(data, dict) else ""
-    scheduler = data.get("scheduler") if isinstance(data, dict) and isinstance(data.get("scheduler"), dict) else {}
-    run_state = str(scheduler.get("runState") or "")
 
     if status.startswith("✅ Done"):
         return [
@@ -615,16 +624,8 @@ def lock_lifecycle_diagnostics(
 
     # Retained ownership is independent of execution outcome. Schema validation
     # and structural lifecycle inspection remain separate checks in run().
-    retained_ownership = (
-        (profile == "active" and status == "🟡 In progress")
-        or status == "🔴 Blocked"
-    )
-    if lane in ACTIVE_LOCK_LANES and retained_ownership:
-        return [
-            f"active-task-lock-warning: {label} owner={owner} started={started} "
-            f"status={status} lane={display_lane(lane)} substate={substate or 'missing'} runState={run_state}; "
-            "normal retained task ownership; no lock action required; terminal validation remains strict"
-        ]
+    if retained_ownership:
+        return []
 
     raise ValidationError(
         f"unsafe active task lock at {lock_path}: owner={owner}, started={started}, "
