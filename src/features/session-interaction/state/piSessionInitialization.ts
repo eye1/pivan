@@ -22,8 +22,10 @@ export const createInitialSessionState = (sessionId: string): PiRpcSessionState 
 /** History representation may change without changing the live RPC identity. */
 export function replaceSessionPath(session: PiRpcSessionState, sessionPath: string | null) {
   if (session.activeSessionPath !== sessionPath) session.contextWindow = null;
-  if (session.activeSessionPath && session.activeSessionPath !== sessionPath)
+  if (session.activeSessionPath && session.activeSessionPath !== sessionPath) {
     session.liveResponse = undefined;
+    session.sessionTiming = undefined;
+  }
   session.activeSessionPath = sessionPath;
 }
 

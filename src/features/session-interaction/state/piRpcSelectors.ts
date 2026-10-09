@@ -12,6 +12,10 @@ export function selectPiResponseMeasurementForSession(state: RootState, sessionI
   return sessionId ? (state.piRpc.sessions[sessionId]?.responseMeasurement ?? null) : null;
 }
 
+export function selectPiSessionTimingForSession(state: RootState, sessionId: string | null) {
+  return sessionId ? (state.piRpc.sessions[sessionId]?.sessionTiming ?? null) : null;
+}
+
 export const selectPiToolExecutionForSession = createSelector(
   [
     (state: RootState, sessionId: string | null) =>

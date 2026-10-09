@@ -1,11 +1,11 @@
 # Shared response delivery indicators (T1203)
 
-Both Session's CLI status bar and Cockpit Indicators (formerly General) render
-`ResponseMeasurementIndicators` beside the left status label; `SessionIndicatorSet`
-retains the separate right-hand metrics. The `general` tab identity and wrapper names are unchanged.
-The wrappers forward `selectPiResponseMeasurementForSession` by RPC session ID;
-Cockpit never ingests or owns measurements. Existing model/settings interactions,
-context/turns/cost and session Elapsed remain separate.
+Session's CLI status bar retains `ResponseMeasurementIndicators` beside its left
+status label and `SessionIndicatorSet` on the right, with unchanged model/settings,
+context, turns, cost and Elapsed interactions. Cockpit Indicators (formerly General)
+now has one compact statistics row, not the former live-status row. Its `general`
+tab identity and widget grid/inspection are unchanged. Cockpit consumes originating
+RPC-session selectors; it never ingests or owns measurements.
 
 ## Observations, not provider benchmarks
 
@@ -64,7 +64,7 @@ explain bases. There are no per-tick live-region announcements.
 
 ## Live tool execution timer (T1268)
 
-Both left-hand status regions also show one `Executing Ns` timer, even when model
+Session's left-hand status region also shows one `Executing Ns` timer, even when model
 measurement facts are absent. Session Redux retains the first frontend receipt of
 confirmed `tool_execution_start` per tool ID independently of transcript timestamps.
 The selector chooses the earliest still-executing receipt (tool-ID order breaks ties).
@@ -83,8 +83,11 @@ Existing model-rate formulas and completed timing statistics are unchanged.
 
 ## Numbers-only session statistics (T1223)
 
-Indicators (not the compact Session status bar) projects five native scalar metrics:
-Calls, Avg first, Total first, Response and Output. Calls are distinct observed
+Indicators (not the compact Session status bar) retains three native scalar metrics:
+Calls, Avg first and Output, beside Cost, Total time and the four transient phase
+totals described below. Total first and Response remain collected but are no longer
+rendered. Definitions, coverage and provenance are tooltip-only; pills wrap and
+provide pointer/focus access without per-tick live announcements. Calls are distinct observed
 response attempts, including pending work, without a pending suffix. Pending,
 retry, failure, cancelled, interrupted and incomplete counters remain collected,
 but pending annotations and Retries/Failures entries are not displayed in this row.
@@ -133,6 +136,44 @@ its get_state response. New/switch/fork identities remain isolated; clearing act
 preserves statistics. Normal provider-session deletion leaves no reconstructed
 summary: explicit metadata writes revalidate the saved session, and no new destructive
 cleanup action is introduced.
+
+## Current-connection exclusive timing totals (T1292)
+
+Idle, Model wait, Model stream and Tool execute are transient session Redux facts,
+shared through a sibling selector and a pure supplied-clock transition/projection.
+They use frontend-observed wall-clock receipt boundaries (the same Date.now basis
+as confirmed tool receipts), not native relative offsets or provider/CPU compute.
+Validated response measurement receipts can establish wait/first output, but do not
+change native statistics, run liveness or Session status. No transcript scans or IO
+are added. Streaming snapshots/chunks do not accumulate again within the same phase.
+
+- Idle requires connected readiness, settled operator wait or an actual outstanding
+  operator question. Silence and terminal errors are not idle evidence.
+- Model wait includes known pre-output/post-response waits during an active run,
+  explicit retry/backoff and compaction. Unknown progress pauses observed coverage.
+- Model stream starts on nonempty text, visible thinking/tool arguments or a validated
+  native first-output observation, and includes silent gaps until response end.
+  Empty output-start metadata, tool preparation without output and history do not count.
+- Tool execute uses confirmed execution receipts only. Parallel tools count one
+  wall-clock union; exact duplicate starts/results and completed IDs cannot reopen it.
+  Actual execution takes precedence over a question, then question wait takes
+  precedence over compaction/ordinary model phases. Tool-output previews alone never
+  establish execution, even though Session's existing liveness projection may use them.
+
+Semantic boundaries settle the preceding known category once. A local visibility-aware
+250ms clock projects only the current live delta; it dispatches nothing. Hidden tabs
+continue known wall time. Backwards/nonfinite clocks cannot create negative/NaN totals;
+backwards boundaries discard uncertain live coverage rather than recounting it.
+Disconnect settles/freeze-stops extrapolation. Reconnect and actual saved-session path
+replacement reset; initial path association, history reload, transcript clear/trim
+preserve the current epoch. Normal settlement/abort stops model/tools and begins known
+connected operator wait; terminal error is unmeasured until credible new facts.
+
+Total time keeps the unchanged first-to-last reliable retained activity interval and
+format, so it can stop or change with retention. Cost keeps the existing snapshot and
+two-decimal dollars. Phase totals are neither persisted nor backfilled and may differ
+from both this activity interval and restored native call statistics. Tooltips explain
+the bases and partial coverage; missing epochs render unavailable, measured zeros zero.
 
 ## Evidence and limitations
 

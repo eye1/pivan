@@ -6,15 +6,14 @@ import {
 
 /**
  * The shared session indicator set (model, thinking level, context %, turns,
- * cost, elapsed) rendered by both the Pi session view bottom status bar and
- * the Cockpit General tab status row. The two surfaces render the identical
- * indicator set by construction; only the surface chrome (status dot/text,
- * spacer, wrapper metrics block, click wiring) stays surface-local.
+ * cost, elapsed) retained by the Pi session view bottom status bar. Indicators
+ * now has a separate statistics projection; its removed wrapper no longer
+ * mounts this component. Shared General-style classes and the read-only variant
+ * remain compatible; surface chrome and click wiring stay surface-local.
  *
  * `variant` selects the surface-specific class/tooltip styling:
  * - "status-bar" — General-like pills inside the compact `PiHarnessStatusBar` shell.
- * - "general-row" — `cockpit-general-session-status-*` pills inside
- *   `CockpitGeneralSessionStatusRow`.
+ * - "general-row" — legacy read-only `cockpit-general-session-status-*` pills.
  *
  * Click behaviors are opt-in via `onOpenModelPicker` / `onOpenThinkingPicker` and
  * are only wired by surfaces that need them (the status bar). The General tab

@@ -2,14 +2,13 @@
  * Tests for the shared session indicator set (SessionIndicatorSet) and its
  * clampContextPct helper.
  *
- * Both the Pi session view bottom status bar ("status-bar" variant) and the
- * Cockpit General tab status row ("general-row" variant) render the identical
- * indicator set from this single component.
+ * Session retains its status-bar behavior and styling after Indicators removes
+ * its former wrapper. The legacy read-only general-row variant stays compatible.
  */
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SessionIndicatorSet } from "../features/session-interaction/ui/SessionIndicatorSet";
-import { CockpitGeneralSessionStatusRow } from "../features/cockpit/ui/CockpitGeneralSessionStatusRow";
+import { PiHarnessStatusBar } from "../features/session-interaction/ui/PiHarnessStatusBar";
 import {
   clampContextPct,
   formatContextWindow,
@@ -167,15 +166,21 @@ describe.each(["status-bar", "general-row"] as const)("capacity on %s", (variant
   );
 });
 
-it("passes snapshot capacity through the real Indicators wrapper", () => {
+it("retains capacity through the real Session wrapper after Indicators consolidation", () => {
   render(
-    <CockpitGeneralSessionStatusRow
-      snapshot={{ ...FULL_SET, status: "idle", contextWindow: 100000 }}
+    <PiHarnessStatusBar
+      {...FULL_SET}
+      status="idle"
+      contextWindow={100000}
       elapsed={null}
+      isCompacting={false}
+      compactionLabel={null}
+      onOpenModelPicker={vi.fn()}
+      onOpenThinkingPicker={vi.fn()}
     />,
   );
   expect(screen.getByText("100K")).toBeDefined();
-  expect(screen.getByLabelText("Live AI session status")).toHaveTextContent("42%");
+  expect(screen.getByText("42%")).toBeDefined();
 });
 
 describe("capacity formatting", () => {
