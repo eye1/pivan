@@ -5,10 +5,6 @@ import {
   type StatusFacts,
 } from "../features/git/application/statusRuntime";
 import { createGitSyncRuntime, type SyncFacts } from "../features/git/application/syncRuntime";
-import {
-  createHarnessCleanupScheduler,
-  createHarnessRefreshScheduler,
-} from "../features/git/application/cleanupScheduling";
 import type { GitSyncDiagnostic, MultiRepoGitStatus } from "../shared/git";
 
 // Real runtime + real failure policy. Only native IO, time and outward fact
@@ -242,44 +238,5 @@ describe("Git sync capabilities with real failure episodes", () => {
   });
 });
 
-describe("clock-driven cleanup scheduling", () => {
-  it("keeps latest reason, cooldown boundary, bypass cancellation and teardown", async () => {
-    const scheduler = createHarnessCleanupScheduler(clock, vi.fn());
-    const run = vi.fn();
-    scheduler.request(run, "first");
-    scheduler.request(run, "queued");
-    await vi.advanceTimersByTimeAsync(1000);
-    scheduler.request(run, "latest");
-    await vi.advanceTimersByTimeAsync(299_000);
-    expect(run.mock.calls).toEqual([["first"], ["latest"]]);
-    scheduler.request(run, "queued-again");
-    scheduler.request(run, "manual", true);
-    await vi.advanceTimersByTimeAsync(300_000);
-    expect(run.mock.calls).toEqual([["first"], ["latest"], ["manual"]]);
-    scheduler.schedule(run, "startup", 1000);
-    scheduler.reset();
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(run).toHaveBeenCalledTimes(3);
-  });
-  it("skips recent attempts, then resumes at an interval boundary and stops cleanly", async () => {
-    const tick = vi.fn();
-    const scheduler = createHarnessRefreshScheduler({
-      now: clock.now,
-      trace: vi.fn(),
-      every: (cb, delay) => {
-        const id = setInterval(cb, delay);
-        return () => clearInterval(id);
-      },
-    });
-    scheduler.start(true, () => ({ workspaceRoot: "/fixture", running: false }), tick);
-    await vi.advanceTimersByTimeAsync(50_000);
-    scheduler.markAttempt();
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(tick).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(tick).toHaveBeenCalledExactlyOnceWith("/fixture", "scheduled-refresh");
-    scheduler.stop();
-    await vi.advanceTimersByTimeAsync(120_000);
-    expect(tick).toHaveBeenCalledTimes(1);
-  });
-});
+// Automatic timer/cooldown characterization moved to git_background::tests;
+// these runtimes retain only explicit command and status behavior.

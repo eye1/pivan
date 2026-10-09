@@ -10,12 +10,11 @@ import {
 } from "../app/events/fileWatcher";
 import { useAppSelector } from "../store/hooks";
 import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
-import { selectWorkspaceAutoSyncEnabled } from "../store/selectors/uiPrefsSelectors";
+import { startGitBackgroundProjection } from "../features/git/commands";
 
 export function useAppListeners() {
   const workspaceRoot = useAppSelector((state: RootState) => state.workspace.summary?.root ?? null);
 
-  const autoSyncEnabled = useAppSelector(selectWorkspaceAutoSyncEnabled);
   useEffect(() => {
     void store.dispatch(applyWorkspaceAutoSync());
   }, [workspaceRoot]);
@@ -40,5 +39,20 @@ export function useAppListeners() {
 
   useEffect(() => {
     syncNativeGitStartupForWorkspaceRoot(store.dispatch, store.getState, workspaceRoot);
-  }, [workspaceRoot, autoSyncEnabled]);
+  }, [workspaceRoot]);
+
+  useEffect(() => {
+    let disposed = false;
+    let cleanup: (() => void) | undefined;
+    void startGitBackgroundProjection(store.dispatch, store.getState, store.subscribe)
+      .then((stop) => {
+        if (disposed) stop();
+        else cleanup = stop;
+      })
+      .catch((error: unknown) => console.error("Native Git subscription failed", error));
+    return () => {
+      disposed = true;
+      cleanup?.();
+    };
+  }, []);
 }

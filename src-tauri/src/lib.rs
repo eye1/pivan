@@ -11,6 +11,7 @@ mod diagnostic_probe;
 mod epic_task_template_ops;
 mod exec_env;
 mod file_watcher;
+mod git_background;
 mod git_image;
 mod git_ops;
 mod harness_runtime;
@@ -80,6 +81,10 @@ fn start_workspace_runtime(
 ) -> Result<(), String> {
     init_state_log(workspace_root.to_string_lossy().as_ref())?;
     init_local_ci_history(workspace_root.to_string_lossy().as_ref());
+    let git = &app.state::<git_background::GitBackgroundState>().0;
+    git.initialize(app.clone());
+    let root = workspace_root.to_string_lossy().into_owned();
+    git.reconcile(Some(root.clone()), workspace_auto_sync::get(root));
     app.state::<file_watcher::FileWatcherState>()
         .start_or_replace(workspace_root.to_path_buf(), app.clone())
 }
@@ -90,7 +95,7 @@ pub fn run() {
         tauri::Builder::default(),
         pi_rpc_ops::pivan_app_support_root(),
     );
-    if let Err(err) = builder
+    let app = builder
         .register_uri_scheme_protocol(
             webview_origin::PIVAN_SCHEME,
             webview_origin::handle_pivan_asset,
@@ -102,6 +107,7 @@ pub fn run() {
             }
         })
         .manage(SessionIdState::default())
+        .manage(git_background::GitBackgroundState::default())
         .manage(CiMonitorSchedulerState::default())
         .manage(RemoteCiMonitorSchedulerState::default())
         .manage(task_retention_ops::SchedulerState::default())
@@ -173,6 +179,7 @@ pub fn run() {
             transport::resolve_git_hub_url,
             transport::commit_and_push_all,
             transport::commit_and_push_selected,
+            transport::get_workspace_git_background,
             transport::get_workspace_auto_sync,
             transport::set_workspace_auto_sync,
             transport::sync_workspace_on_pi_start,
@@ -224,9 +231,17 @@ pub fn run() {
             append_state_log_line,
             transport::log_metric
         ])
-        .run(tauri::generate_context!())
-    {
-        eprintln!("error while running tauri application: {err}");
+        .build(tauri::generate_context!());
+    match app {
+        Ok(app) => app.run(|app, event| {
+            if matches!(
+                event,
+                tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
+            ) {
+                app.state::<git_background::GitBackgroundState>().0.clear();
+            }
+        }),
+        Err(err) => eprintln!("error while running tauri application: {err}"),
     }
 }
 

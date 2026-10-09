@@ -345,6 +345,34 @@ pub(crate) fn sync_workspace_harness_changes(
     commit_and_push_harness_changes(&workspace_root)
 }
 
+/// Each background effect rechecks generation and preference AFTER waiting for
+/// the existing Git mutex. Cleanup completion is not a permit for the pull.
+pub(crate) fn sync_workspace_background(
+    request: crate::workspace_auto_sync::Preference,
+    current: impl Fn() -> bool,
+) -> Result<Vec<String>, String> {
+    let effect = |run: fn(&Path) -> Result<String, String>| {
+        let _guard = GIT_SYNC_LOCK
+            .lock()
+            .map_err(|e| format!("Git sync lock error: {e}"))?;
+        if !current()
+            || !crate::git_background::environment_allowed()
+            || !crate::workspace_auto_sync::admitted(&request)?
+        {
+            return Ok(crate::workspace_auto_sync::SKIPPED.into());
+        }
+        let root = Path::new(&request.workspace_root);
+        let _lease = crate::task_resource_fence::admit(root)?;
+        run(root)
+    };
+    let cleanup = effect(commit_and_push_harness_changes)?;
+    if cleanup == crate::workspace_auto_sync::SKIPPED {
+        return Ok(vec![cleanup]);
+    }
+    let pull = effect(sync_pull_rebase)?;
+    Ok(vec![cleanup, pull])
+}
+
 fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
     execution::sync_pull_rebase(&sync::NativeSync, workspace_root)
 }
@@ -2330,6 +2358,104 @@ mod tests {
             sync_workspace_on_pi_turn_done(current, vec!["README.md".into()]).unwrap(),
             "Pushed 1 workspace commit(s)."
         );
+    }
+
+    #[test]
+    fn test_background_sequence_uses_real_git_and_denies_obsolete_followup_pull() {
+        let _env = crate::test_support::env_guard();
+        let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
+        let home = tempfile::tempdir().unwrap();
+        let workspace = init_workspace(false);
+        let _selection =
+            crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
+        let remote = attach_bare_origin(workspace.path());
+        let request = enabled_auto_sync_request();
+        fs::write(workspace.path().join("README.md"), "operational edit\n").unwrap();
+        fs::write(workspace.path().join("authored.md"), "not newly staged\n").unwrap();
+        let checks = std::cell::Cell::new(0);
+        let messages = sync_workspace_background(request.clone(), || {
+            checks.set(checks.get() + 1);
+            if checks.get() == 2 {
+                crate::workspace_auto_sync::set(request.workspace_root.clone(), false).unwrap();
+                false
+            } else {
+                true
+            }
+        })
+        .unwrap();
+        assert_eq!(checks.get(), 2);
+        assert!(messages[0].contains("Pushed"));
+        assert_eq!(messages[1], crate::workspace_auto_sync::SKIPPED);
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            run_git(remote.path(), ["rev-parse", "main"]).unwrap()
+        );
+        assert_eq!(
+            run_git(
+                workspace.path(),
+                ["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]
+            )
+            .unwrap()
+            .trim(),
+            "README.md"
+        );
+        assert_eq!(
+            fs::read_to_string(workspace.path().join("authored.md")).unwrap(),
+            "not newly staged\n"
+        );
+        assert!(GIT_SYNC_LOCK.try_lock().is_ok());
+        let request = enabled_auto_sync_request();
+        let messages = sync_workspace_background(request, || true).unwrap();
+        assert_eq!(messages.len(), 2);
+        assert!(!messages
+            .iter()
+            .any(|message| message == crate::workspace_auto_sync::SKIPPED));
+    }
+
+    #[test]
+    fn test_background_development_denial_and_post_mutex_generation_recheck() {
+        let _env = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let workspace = init_workspace(false);
+        let _selection =
+            crate::test_support::IsolatedWorkspaceRootGuard::set(workspace.path(), home.path());
+        let _remote = attach_bare_origin(workspace.path());
+        let request = enabled_auto_sync_request();
+        fs::write(workspace.path().join("README.md"), "still pending\n").unwrap();
+        let head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
+        {
+            let _gate =
+                crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "0");
+            assert_eq!(
+                sync_workspace_background(request.clone(), || true).unwrap(),
+                [crate::workspace_auto_sync::SKIPPED]
+            );
+        }
+        let _gate = crate::test_support::EnvVarGuard::set("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
+        let current = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let guard = GIT_SYNC_LOCK.lock().unwrap();
+        let captured = current.clone();
+        let queued = std::thread::spawn(move || {
+            sync_workspace_background(request, || {
+                captured.load(std::sync::atomic::Ordering::SeqCst)
+            })
+        });
+        current.store(false, std::sync::atomic::Ordering::SeqCst);
+        drop(guard);
+        assert_eq!(
+            queued.join().unwrap().unwrap(),
+            [crate::workspace_auto_sync::SKIPPED]
+        );
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            head
+        );
+        assert!(
+            run_git(workspace.path(), ["diff", "--cached", "--name-only"])
+                .unwrap()
+                .is_empty()
+        );
+        assert!(!workspace.path().join(".git/FETCH_HEAD").exists());
     }
 
     #[test]
