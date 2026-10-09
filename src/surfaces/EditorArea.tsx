@@ -16,7 +16,7 @@ import {
 } from "../features/git/state/gitSelectors";
 import { refreshActiveTab, userOpenCockpit, userOpenEditor } from "../features/editor/commands";
 import { EDITOR_EMPTY_TAB_ID } from "../shared/editorTabs";
-import { requestHarnessGitCleanup } from "../features/git/state/harnessGitCleanupScheduler";
+import { requestHarnessGitCleanup } from "../features/git/state/explicitCleanup";
 import { tabMarkdownModeChanged, agentDiffTabUpdated } from "../features/editor/state/tabsSlice";
 import type { RootState } from "../store/store";
 import type { MarkdownMode, OpenTab } from "../shared/editorTabs";

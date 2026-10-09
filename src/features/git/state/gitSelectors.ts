@@ -2,6 +2,11 @@ import { createSelector } from "@reduxjs/toolkit";
 import { classifyGitSyncPath } from "../domain/gitSync";
 import type { RootState } from "../../../store/store";
 
+export const selectIsGitSyncRunning = (s: RootState) =>
+  s.git.isGitSyncRunning ||
+  (s.git.nativeBackground?.workspaceRoot === s.workspace.summary?.root &&
+    s.git.nativeBackground?.running === true);
+
 export const selectAllReposGitStatus = (s: RootState) => s.git.allReposGitStatus;
 export const selectSelectedDiffPath = (s: RootState) => s.git.selectedDiffPath;
 export const selectDiffOriginalContent = (s: RootState) => s.git.diffOriginalContent;

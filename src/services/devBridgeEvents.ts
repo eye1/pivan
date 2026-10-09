@@ -42,6 +42,12 @@ export type DevBridgeCommand = RequestFields &
         scrollTop?: number;
         scrollLeft?: number;
       }
+    | {
+        type: "git-background-smoke";
+        action: "snapshot" | "disconnect" | "reconnect" | "preference" | "select";
+        workspaceRoot?: string;
+        enabled?: boolean;
+      }
     | { type: "get-state" }
     | { type: "get-window-bounds" }
     | {

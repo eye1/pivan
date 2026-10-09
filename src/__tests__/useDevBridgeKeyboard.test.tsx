@@ -49,6 +49,19 @@ afterEach(() => {
 });
 
 describe("full bridge keyboard commands", () => {
+  it("rejects production Git smoke and malformed fixture actions without effects", async () => {
+    bridge.dispatch.mockClear();
+    vi.stubEnv("DEV", false);
+    expect(await command({ type: "git-background-smoke", action: "snapshot" })).toMatchObject({
+      ok: false,
+      error: "Git background smoke is development-only",
+    });
+    vi.unstubAllEnvs();
+    for (const action of ["preference", "select", "unknown"]) {
+      expect(await command({ type: "git-background-smoke", action })).toMatchObject({ ok: false });
+    }
+    expect(bridge.dispatch).not.toHaveBeenCalled();
+  });
   it("observes bundled fixed-ID prompts without launching or changing state and fails closed", async () => {
     const template = {
       id: "epic-assistant" as const,
