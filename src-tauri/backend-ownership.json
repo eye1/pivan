@@ -497,13 +497,20 @@
       "capability": "watching",
       "layer": "outer",
       "role": "Explicit native subscription planning/registration, stat, callback lifetime and Tauri event delivery.",
-      "paths": ["src/file_watcher.rs", "src/file_watcher/scoped.rs"]
+      "paths": [
+        "src/file_watcher.rs",
+        "src/file_watcher/scoped.rs",
+        "src/file_watcher/scoped/descriptor_capacity.rs"
+      ]
     },
     {
       "capability": "watching",
       "layer": "test",
       "role": "Native notify subscription, stat, callback lifetime and Tauri event delivery.",
-      "paths": ["src/file_watcher/integration_tests.rs"]
+      "paths": [
+        "src/file_watcher/integration_tests.rs",
+        "src/file_watcher/startup_capacity_tests.rs"
+      ]
     },
     {
       "capability": "workspace",

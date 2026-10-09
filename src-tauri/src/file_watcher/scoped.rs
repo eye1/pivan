@@ -1,5 +1,8 @@
 //! Explicit path ownership. On macOS directory interest is a vnode, never an
 //! FSEvents ancestor or notify's implicit recursive kqueue discovery.
+#[cfg(target_os = "macos")]
+mod descriptor_capacity;
+
 use super::{emit_event_for_path, FileWatchEvent, WatchInterests, WatchRoot, DEBOUNCE_WINDOW_MS};
 use pivan_domain::watching::{
     is_git_metadata_path, is_git_watch_container as git_container, WatchScope,
@@ -367,13 +370,10 @@ const BACKEND: &str = portable::BACKEND;
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use super::{fs, BTreeMap, BTreeSet, Duration, PathBuf, Plan};
+    use super::{descriptor_capacity, fs, BTreeMap, BTreeSet, Duration, PathBuf, Plan};
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     use std::os::unix::fs::OpenOptionsExt;
     pub(super) const BACKEND: &str = "explicit-kqueue-vnode";
-    // Darwin SDK sys/syslimits.h OPEN_MAX (not libc FOPEN_MAX or dynamic
-    // RLIMIT_NOFILE); posix_spawn file-action descriptor admission uses this ABI.
-    const SPAWN_DESCRIPTOR_BOUNDARY: libc::c_int = 10_240;
     pub(super) struct Native {
         queue: OwnedFd,
         files: BTreeMap<PathBuf, fs::File>,
@@ -386,23 +386,10 @@ mod macos {
     }
     impl Native {
         pub(super) fn new() -> Result<Self, String> {
-            // Darwin spawn file actions reject stdio descriptors >= OPEN_MAX,
-            // even when RLIMIT_NOFILE permits them. Keep long-lived vnode fds
-            // above that ABI boundary where the existing limit allows it, so
-            // ordinary child pipes keep using the low range. Never raise limits.
-            let mut limit: libc::rlimit = unsafe { std::mem::zeroed() };
-            // SAFETY: valid initialized output pointer; read-only limit query.
-            if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } != 0 {
-                return Err(format!(
-                    "Failed to read native descriptor limit: {}",
-                    std::io::Error::last_os_error()
-                ));
-            }
-            let vnode_floor = if limit.rlim_cur > SPAWN_DESCRIPTOR_BOUNDARY as libc::rlim_t {
-                SPAWN_DESCRIPTOR_BOUNDARY
-            } else {
-                3
-            };
+            // Choose from unchanged hard/kernel ceilings, not the inherited
+            // soft limit (Finder commonly supplies only 256). Reconciliation
+            // admits the full plan budget before opening any vnode descriptors.
+            let vnode_floor = descriptor_capacity::vnode_floor()?;
             // SAFETY: kqueue returns a fresh descriptor, owned exactly once.
             let fd = unsafe { libc::kqueue() };
             if fd < 0 {
@@ -423,6 +410,7 @@ mod macos {
             })
         }
         pub(super) fn reconcile(&mut self, old: &Plan, next: &Plan) -> Result<(), String> {
+            descriptor_capacity::ensure_capacity(next.len(), self.vnode_floor)?;
             self.files.retain(|path, _| old.get(path) == next.get(path));
             let mut changes = Vec::new();
             for (path, value) in next {

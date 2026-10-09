@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 // original deadline. This tests routing/subscription ownership, not delivery of
 // one particular write during FSEvents root startup/coalescing. Never synthesize
 // an event or retry the negative old-root/stop assertions.
-fn write_until_received(
+pub(super) fn write_until_received(
     rx: &Receiver<(String, FileWatchEvent)>,
     path: &Path,
     name: &str,
