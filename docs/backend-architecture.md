@@ -1060,31 +1060,22 @@ T0988 added inventory (paths relative to src-tauri/src):
 
 ## Native diagnostics and platform services (T0989)
 
-Static wiring remains `lib.rs` blocking commands → `memory_ops` → application
-`native_diagnostics::cleanup_stale_pi_rpc_children` → `NativePiChildCleanup`.
-Domain `native_diagnostics` owns plain process/usage facts, Pi/defunct classification,
-stable-cohort validation and the unchanged cleanup result JSON. No native handles,
-Tauri, clock reads, process/cache state or FFI enters the core.
+Static wiring remains `lib.rs` → `transport::get_memory_snapshot` → `memory_ops`.
+Domain `native_diagnostics` owns plain process/usage facts, Pi/defunct classification
+and stable-cohort validation. No native handles, Tauri, clock reads, process/cache
+state or FFI enters the core. T1285 removes About's exclusive stale-child cleanup
+command, application effect port/result and memory-reclaim restart adapter/handoff;
+there is no alternate cleanup/restart entrypoint. Ordinary Pi session shutdown and
+generic singleton locking remain independently owned.
 
-- **Cleanup:** expected PIDs are deduplicated/sorted, then fresh native `ps` rows
-  select only expected, direct, non-defunct Pi children. The focused port supplies
-  observation, SIGTERM and wait; application preserves signal order, truthfully
-  records successful signals and observes at most ten times with 50 ms waits.
-  Even an empty candidate set still waits/observes once. Initial probe failure
-  prevents signals; later failure returns the original error after possible partial
-  signals, not a fabricated successful result. Existing Unix/non-Unix cfg remains.
 - **Sampling:** domain `stable_values` requires unchanged cohort/service and start
   identities, rejects failed/missing/duplicate measurements and retains the first
   values. Native `memory_footprint` owns launchctl wire decoding, bounded pipe drain,
   kill/wait, public macOS rusage ABI and unsupported-platform errors. `memory_ops`
   owns collection serialization, real clocks, 30/5-second cache TTLs and timestamped
   wire snapshot assembly. Primary versus optional helper failure remains unchanged.
-- **Authority limit:** a cached footprint never authorizes cleanup. The cleanup
-  call freshly observes parent/name/defunct facts, but the existing implementation
-  does **not** recheck a birth token immediately before each signal. PID reuse and
-  observation-to-signal races are not fixed by this structural slice. Frontend
-  active-session exclusion remains frontend-owned; the native API does not acquire
-  a new session registry. The domain facts are observations, not durable permits.
+- **Authority limit:** sampling is read-only. Cached footprint and domain process
+  facts grant no termination, restart or session-close authority.
 
 Explicit outer-only owners (not incomplete inner migrations):
 
@@ -1093,7 +1084,6 @@ Explicit outer-only owners (not incomplete inner migrations):
 | `dev_process_ops.rs`         | Environment/root/runtime admission and v1 cleanup transport/result presentation. Safe stale-group eligibility and execution belong to the external harness, not a duplicate Rust policy. Disabled/missing-root/runtime skips, partial errors and RSS report fields remain unchanged.          |
 | `screenshot_ops.rs`          | PNG data-URL decoding/signature check and concrete output write; no independent business use case. Parent creation still precedes payload validation, valid signature-only bytes remain accepted, existing output is preserved on rejected payload. No new path authority or size constraint. |
 | `single_instance.rs`         | PID-file exclusive creation, live-parent waiting, liveness probe and Drop ownership are one OS resource lifecycle. Dev/smoke disablement and production lock behavior stay direct; never consult or alter operator locks in tests.                                                            |
-| `memory_reclaim_ops.rs`      | Tauri binary/env lookup, replacement spawn then app exit. Failed spawn never exits. Parent handoff and argument/env mechanics remain native; no operator restart is validation.                                                                                                               |
 | `state_log.rs`               | Diagnostic filesystem adapter: real date, environment routing, 10 MiB rotation, ten-file pruning, append/flush lock and release/force exposure. Rotation-before-write-lock ordering and partial failures remain unchanged; no new persistence abstraction.                                    |
 | `webview_origin.rs`          | Tauri asset resolver and HTTP/CSP/header encoding. Framework resolver owns asset path handling; fixed origin, missing 404 and invalid-header omission stay unchanged. No new filesystem asset reader or permission policy.                                                                    |
 | `dev_bridge.rs`              | Loopback HTTP, bounded request/result correlation, Tauri events and debug/full/capture-only exposure are transport mechanics. No additional command or production exposure.                                                                                                                   |
@@ -1110,31 +1100,19 @@ inspection-enable route or generic production invocation. About can be closed.
 
 ### Evidence and local reasoning
 
-All pre-existing native assertions remain. Before extraction, added connected real
-owned-child/self refusal, invalid screenshot payload/output preservation, asset
-header parity and failed state-log write preservation tests passed with the full
-551-test native baseline. Real Pi-child termination, native footprint/pipe bounds,
-real instance contention/parent handoff and failed restart preparation remain
-adapter coverage. New core tests add stale/foreign/non-Pi rejection, unavailable
-probes, post-signal failure, failed signals, bounded survival and exact JSON parity.
-They supplement rather than replace connected tests; no expectation was weakened.
+Retained native tests cover footprint/pipe bounds, process classification,
+stable-cohort/birth validation, screenshot payload/output preservation, asset
+headers, state-log failures and generic instance contention/parent-lock safety.
+Transport's connected diagnostic story samples memory and writes a fixture capture
+without modifying authored files. Dev bridge tests retain production allowlist and
+identity-bound Inspector refusal/revocation coverage. T1285 removes tests of the
+intentionally deleted cleanup/restart effects, not assertions for retained behavior.
 
-Question: “Why does a stale memory sample not authorize killing a process?” Before,
-one read cached sampling, process parsing/classification and the signal loop together
-in `memory_ops`. Now application cleanup takes only expected PIDs and a fresh-row
-port, with no sample/cache input; domain classification and core rejection tests
-explain the selection without Tauri/OS setup. Native wiring still must be inspected
-for actual `ps`/signal mechanics and the unchanged race limitation above. One focused
-port adds indirection but makes effect authority explicit; no speed/safety upgrade
-is claimed. Removed native classification/result copies after command/cfg/caller
-checks. Type imports preserve composition without duplicate DTOs. No temporary
-production adapters or new dependencies were added.
-
-T0989 added inventory (paths relative to src-tauri/src):
-
-- `../crates/pivan-domain/src/native_diagnostics.rs`.
-- `../crates/pivan-application/src/native_diagnostics.rs`.
-- `../crates/pivan-application/src/native_diagnostics/tests.rs`.
+Question: “Does a memory sample authorize killing a process?” No: `memory_ops`
+only observes and assembles diagnostics; the domain values classify display facts.
+Normal explicit session close is a separate live Pi lifecycle owner. The retained
+inner inventory is `../crates/pivan-domain/src/native_diagnostics.rs`; no empty
+application cleanup facade or replacement native command remains.
 
 ## Final composition and local reasoning (T0990)
 
@@ -1359,7 +1337,7 @@ is not permission to move native effects or external helper policy inward.
 | T0986, migrated           | `pi_auth_ops.rs`: provider helper/process/registry/Tauri adapters; inner capability and tests listed above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | T0987, migrated           | `task_created.rs`, `task_created/ready.rs`, `kanban_start.rs`, `task_start.rs`, `task_start_ops.rs`, `task_successor.rs`, `task_successor/chain.rs`, `task_resource_fence.rs`, `tool_boundary_guard.rs`: task lifecycle/authority. External tests: `task_created/ready_tests.rs`, `task_start_tests.rs`, `task_successor_tests.rs`.                                                                                                                                                                                                                                                                      |
 | T0988, migrated           | `ci_monitor_ops.rs`, `remote_ci_ops.rs`, `local_ci_history.rs`, `task_retention_ops.rs`: CI/maintenance scheduling. Retention admission coordinates with T0987.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| T0989, migrated           | `dev_process_ops.rs`, `memory_footprint.rs`, `memory_ops.rs`, `memory_reclaim_ops.rs`, `screenshot_ops.rs`, `single_instance.rs`, `state_log.rs`, `webview_origin.rs`: native diagnostics/platform services. Platform effects remain outer.                                                                                                                                                                                                                                                                                                                                                              |
+| T0989, migrated           | `dev_process_ops.rs`, `memory_footprint.rs`, `memory_ops.rs`, `screenshot_ops.rs`, `single_instance.rs`, `state_log.rs`, `webview_origin.rs`: native diagnostics/platform services. Platform effects remain outer.                                                                                                                                                                                                                                                                                                                                                                                       |
 | T0990 / outer composition | `lib.rs`, `main.rs`, `dev_bridge.rs`, `../build.rs`: Tauri transport/registration, development control, build-time native FFI/configuration. Reconcile all remaining boundary exceptions, not a mandate to move platform code inward.                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### Retained adapters and test bindings (not migration exceptions)

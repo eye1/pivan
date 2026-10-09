@@ -107,10 +107,11 @@ behavior and distinguish frontend history callbacks from native persistence.
 ## Preferences and diagnostics (T1002)
 
 [Preferences and diagnostics](preferences-diagnostics.md) owns pure preference/export
-projections, capability-driven reclaim/export and feature-local Settings/About/memory
-UI. Shared-consumer projections/codecs now live in `shared/diagnostics/`; the existing
-single Redux owner and shared instrumentation/browser/native adapters remain explicit outer contracts. Storage, confirmation, disabled gates and
-native authority are unchanged; connected stories and adapter fixtures remain intact.
+projections, ordinary diagnostic copy and feature-local Settings/About/memory UI.
+Shared-consumer projections/codecs live in `shared/diagnostics/`; the single Redux
+owner and shared instrumentation/browser/native adapters remain explicit outer
+contracts. T1285 removes About-only reclaim/clipboard export workflows; automated
+bridge export and explicit Inspector opt-in retain their privacy and native gates.
 
 ## Pilot contract and authority
 

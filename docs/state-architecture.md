@@ -142,9 +142,10 @@ choice. Settings, watcher, Pi effects and recovery consume this same projection.
 
 [Preferences and diagnostics](preferences-diagnostics.md) retains uiPrefs as the sole
 Redux preference owner with unchanged keys/defaults and initialization timing. Pure
-JSON and diagnostic projections live inward; reclaim owns only attempt lifetime,
-while its React adapter owns visible facts. Instrumentation and DOM/storage sampling
-remain outer and retain existing disabled gates and bounds.
+JSON and diagnostic projections live inward. About owns its ordinary copy status,
+not memory-export subscriptions or reclaim lifetime. Automated export remains in
+the bridge; instrumentation and DOM/storage sampling remain outer with unchanged
+disabled gates and bounds.
 
 ## Feature eligibility boundary
 

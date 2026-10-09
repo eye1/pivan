@@ -162,27 +162,17 @@
     {
       "capability": "native-platform",
       "layer": "outer",
-      "role": "OS/FFI/framework/storage mechanisms; diagnostic classification/cleanup sequencing are inward.",
+      "role": "OS/FFI/framework/storage mechanisms; diagnostic classification and cohort validation are inward.",
       "paths": [
         "src/dev_process_ops.rs",
         "src/lifecycle_diagnostics.rs",
         "src/memory_footprint.rs",
         "src/memory_ops.rs",
-        "src/memory_reclaim_ops.rs",
         "src/screenshot_ops.rs",
         "src/single_instance.rs",
         "src/state_log.rs",
         "src/web_inspector_ops.rs",
         "src/webview_origin.rs"
-      ]
-    },
-    {
-      "capability": "native_diagnostics",
-      "layer": "application",
-      "role": "Framework-free capability use cases/ports and associated exceptional-flow tests.",
-      "paths": [
-        "crates/pivan-application/src/native_diagnostics/tests.rs",
-        "crates/pivan-application/src/native_diagnostics.rs"
       ]
     },
     {
@@ -595,7 +585,6 @@
       "epic_task_template_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "git_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "memory_ops": "Static Tauri composition/registration/delegation to this native owner.",
-      "memory_reclaim_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "pi_auth_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "pi_rpc_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "prerequisite_ops": "Static Tauri composition/registration/delegation to this native owner.",
@@ -638,7 +627,6 @@
       "epic_task_template_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "git_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "memory_ops": "Static Tauri composition/registration/delegation to this native owner.",
-      "memory_reclaim_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "pi_rpc_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "prerequisite_ops": "Static Tauri composition/registration/delegation to this native owner.",
       "prompt_template_ops": "Static Tauri composition/registration/delegation to this native owner.",
@@ -752,12 +740,6 @@
       "crates/pivan-domain/src/local_ci_history.rs": {
         "owner": "domain:local_ci_history",
         "reason": "Consume pure local_ci_history values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "crates/pivan-application/src/native_diagnostics.rs": {
-      "crates/pivan-domain/src/native_diagnostics.rs": {
-        "owner": "domain:native_diagnostics",
-        "reason": "Consume pure native_diagnostics values/policy at their domain owner; no native effect authority flows inward."
       }
     },
     "crates/pivan-application/src/pi_auth/mod.rs": {
@@ -1201,10 +1183,6 @@
       }
     },
     "src/memory_ops.rs": {
-      "crates/pivan-application/src/native_diagnostics.rs": {
-        "owner": "application:native_diagnostics",
-        "reason": "Native adapter implements/delegates the native_diagnostics use-case contract; effects remain outer."
-      },
       "crates/pivan-domain/src/native_diagnostics.rs": {
         "owner": "domain:native_diagnostics",
         "reason": "Consume pure native_diagnostics values/policy at their domain owner; no native effect authority flows inward."
@@ -1727,10 +1705,6 @@
         "owner": "domain:local_ci_history",
         "reason": "Command wire values import their pure domain owner directly."
       },
-      "crates/pivan-domain/src/native_diagnostics.rs": {
-        "owner": "domain:native_diagnostics",
-        "reason": "Command wire values import their pure domain owner directly."
-      },
       "crates/pivan-domain/src/pi_history/attachments.rs": {
         "owner": "domain:pi_history",
         "reason": "Command wire values import their pure domain owner directly."
@@ -1812,10 +1786,6 @@
         "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
       },
       "src/memory_ops.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
-      },
-      "src/memory_reclaim_ops.rs": {
         "owner": "outer:native-platform",
         "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
       },

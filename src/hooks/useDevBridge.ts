@@ -12,10 +12,8 @@ import { getAboutInfo } from "../services/about";
 import { readWorkspacePromptTemplate, type PromptTemplateId } from "../services/promptTemplates";
 import { getMemorySnapshot } from "../services/workspace";
 import { useAppDispatch, useAppSelector, useAppStore } from "../store/hooks";
-import type {
-  PiRpcActivityEntry,
-  PiRpcSessionState,
-} from "../features/session-interaction/state/piRpcSlice";
+import type { PiRpcSessionState } from "../features/session-interaction/state/piRpcSlice";
+import { getMemoryDiagnosticLifecycleStats } from "../shared/diagnostics/memoryDiagnosticExport";
 import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
 import { selectActiveTabId, selectOpenTabs } from "../features/editor/state/tabsSelectors";
 import { selectSelectedDiffPath } from "../features/git/state/gitSelectors";
@@ -162,38 +160,6 @@ async function setWindowBounds(command: Extract<DevBridgeCommand, { type: "set-w
   return getWindowBounds();
 }
 
-function countNamed(values: string[], limit = 12) {
-  return topCounts(values, limit).map(({ name, count }) => ({ value: name, count }));
-}
-
-function estimatedActivityChars(entry: PiRpcActivityEntry): number {
-  try {
-    return JSON.stringify(entry).length;
-  } catch {
-    return 0;
-  }
-}
-
-function summarizePiRpcSession(session: PiRpcSessionState, index: number) {
-  return {
-    ordinal: index + 1,
-    status: session.status,
-    isConnected: Boolean(session.isConnected),
-    isRunning: Boolean(session.isRunning),
-    hasActiveQuestion: Boolean(session.activeQuestion),
-    hasError: Boolean(session.error),
-    activityLogEntryCount: session.activityLog.length,
-    activityLogEstimatedChars: session.activityLog.reduce(
-      (total, entry) => total + estimatedActivityChars(entry),
-      0,
-    ),
-    activityLogTypeCounts: countNamed(
-      session.activityLog.map((entry) => entry.type),
-      8,
-    ),
-  };
-}
-
 function getLifecycleStats(
   piRpcSessions: Record<string, PiRpcSessionState>,
   registeredCockpitSessionIds: number[],
@@ -202,29 +168,14 @@ function getLifecycleStats(
   diffRecordIds: string[],
   diffSessionIndex: Record<number, string[]>,
 ) {
-  const sessions = Object.values(piRpcSessions);
-  const activityEntries = sessions.flatMap((session) => session.activityLog);
-  return {
-    piRpcSessionCount: sessions.length,
-    connectedPiRpcSessions: sessions.filter((session) => session.isConnected).length,
-    runningPiRpcSessions: sessions.filter((session) => session.isRunning).length,
-    activeQuestionCount: sessions.filter((session) => session.activeQuestion).length,
-    sessionsWithErrors: sessions.filter((session) => session.error).length,
-    registeredCockpitSessionCount: registeredCockpitSessionIds.length,
-    displayedPiTabCount: registeredCockpitSessionIds.length,
-    harnessSessionActivityCount: Object.keys(harnessSessionActivity).length,
-    cockpitSessionRecordCount: Object.keys(cockpitSessionRecords).length,
-    diffRecordCount: diffRecordIds.length,
-    diffSessionIndexCount: Object.keys(diffSessionIndex).length,
-    activityLogEntryCount: activityEntries.length,
-    activityLogEstimatedChars: activityEntries.reduce(
-      (total, entry) => total + estimatedActivityChars(entry),
-      0,
-    ),
-    activityLogTypeCounts: countNamed(activityEntries.map((entry) => entry.type)),
-    statusCounts: countNamed(sessions.map((session) => session.status)),
-    sessionSummaries: sessions.map(summarizePiRpcSession),
-  };
+  return getMemoryDiagnosticLifecycleStats({
+    piRpcSessions,
+    registeredCockpitSessionIds,
+    harnessSessionActivity,
+    cockpitSessionRecords,
+    diffRecordIds,
+    diffSessionIndex,
+  });
 }
 
 function getDomStats(lifecycle: ReturnType<typeof getLifecycleStats>) {

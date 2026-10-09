@@ -99,7 +99,7 @@ Read the canonical [monitoring state boundary](state-architecture.md#monitoring-
 
 ## Preferences and diagnostics boundary
 
-Read the canonical [preference state boundary](state-architecture.md#preference-and-diagnostic-boundary) and [preferences/diagnostics contract](preferences-diagnostics.md) for serialization, export/reclaim and instrumentation.
+Read the canonical [preference state boundary](state-architecture.md#preference-and-diagnostic-boundary) and [preferences/diagnostics contract](preferences-diagnostics.md) for serialization, automated export, About and instrumentation.
 
 ## Workspace model
 

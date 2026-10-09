@@ -7,10 +7,10 @@ use crate::session_id_ops::SessionIdState;
 use crate::workspace_ops::current_workspace_root;
 use crate::{
     ci_monitor_ops, dev_bridge, dev_process_ops, epic_task_template_ops, file_watcher, git_image,
-    git_ops, kanban_start, memory_ops, memory_reclaim_ops, pi_attachments, pi_history, pi_rpc_ops,
-    pi_runtime, prerequisite_ops, prompt_template_ops, remote_ci_ops, runtime_cli_tools,
-    screenshot_ops, source_browser_ops, start_workspace_runtime, task_created, task_retention_ops,
-    task_successor, tool_boundary_guard, workspace_ops, workspace_selection_diagnostics,
+    git_ops, kanban_start, memory_ops, pi_attachments, pi_history, pi_rpc_ops, pi_runtime,
+    prerequisite_ops, prompt_template_ops, remote_ci_ops, runtime_cli_tools, screenshot_ops,
+    source_browser_ops, start_workspace_runtime, task_created, task_retention_ops, task_successor,
+    tool_boundary_guard, workspace_ops, workspace_selection_diagnostics,
 };
 use pivan_domain::local_ci_history::LocalCiHistoryErrorRequest;
 use pivan_domain::workspace::files::{FileSearchResult, FileTreeEntry};
@@ -53,17 +53,6 @@ pub(crate) async fn get_memory_snapshot() -> Result<memory_ops::MemorySnapshot, 
     tauri::async_runtime::spawn_blocking(memory_ops::get_memory_snapshot)
         .await
         .map_err(|err| format!("memory snapshot task failed: {err}"))?
-}
-
-#[tauri::command]
-pub(crate) async fn cleanup_stale_pi_rpc_children(
-    expected_pids: Vec<u32>,
-) -> Result<pivan_domain::native_diagnostics::StalePiChildCleanupResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        memory_ops::cleanup_stale_pi_rpc_children(expected_pids)
-    })
-    .await
-    .map_err(|err| format!("stale Pi child cleanup task failed: {err}"))?
 }
 
 #[tauri::command]
@@ -252,11 +241,6 @@ pub(crate) fn reset_workspace_and_restart(app: AppHandle) -> Result<(), String> 
         workspace_ops::clear_workspace_selection()
     })?;
     app.restart();
-}
-
-#[tauri::command]
-pub(crate) fn restart_app_for_memory_reclaim(app: AppHandle) -> Result<(), String> {
-    memory_reclaim_ops::restart(&app)
 }
 
 #[tauri::command]
@@ -1491,7 +1475,7 @@ mod tests {
     }
 
     #[test]
-    fn native_diagnostics_command_story_preserves_fixture_and_denies_self_cleanup() {
+    fn native_diagnostics_command_story_preserves_fixture() {
         let dir = tempfile::tempdir().unwrap();
         let protected = dir.path().join("keep.txt");
         std::fs::write(&protected, "protected").unwrap();
@@ -1500,19 +1484,6 @@ mod tests {
         assert_eq!(snapshot["appPid"], std::process::id());
         assert!(snapshot["processes"].is_object());
         assert!(snapshot["primaryFootprintStatus"].is_string());
-        let cleanup = tauri::async_runtime::block_on(cleanup_stale_pi_rpc_children(vec![
-            std::process::id(),
-            std::process::id(),
-        ]))
-        .unwrap();
-        assert_eq!(
-            serde_json::to_value(cleanup).unwrap(),
-            serde_json::json!({
-                "inspectedPids": [std::process::id()], "candidatePids": [],
-                "signaledPids": [], "remainingPids": [], "beforeCount": 0,
-                "signaledCount": 0, "remainingCount": 0,
-            })
-        );
         let out = dir.path().join("capture.png");
         let result = write_self_screenshot(
             out.display().to_string(),

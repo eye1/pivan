@@ -34,7 +34,6 @@ const retiredPublicEntrypoints = [
   "features/editor/state/recentsSelectors.ts",
   "features/onboarding/domain/startupReadiness.ts",
   "features/preferences/domain/memorySparkline.ts",
-  "features/preferences/domain/webContentMemoryPressure.ts",
 ];
 
 describe("real-config resolved feature boundaries", () => {
@@ -138,7 +137,7 @@ describe("real-config resolved feature boundaries", () => {
         "export type { MemorySnapshot } from '../../../services/workspace';",
         "export * from '../../../lib/memoryDiagnosticExport';",
         "export * from '../../../lib/uiResponsivenessProfiler';",
-        "export * from '../hooks/useWebContentMemoryReclaim';",
+        "export * from '../hooks/useWorkspaceDriftCheck';",
         "import type { RootState } from '../../../store/store';",
       ])
         expect(await messages(code, file)).toHaveLength(1);
@@ -154,7 +153,7 @@ describe("real-config resolved feature boundaries", () => {
   it("keeps preferences workflows private and UI native transport guarded", async () => {
     expect(
       await messages(
-        "export * from './features/preferences/application/memoryReclaim';",
+        "export * from './features/preferences/application/diagnosticExport';",
         "src/App.tsx",
       ),
     ).toHaveLength(1);

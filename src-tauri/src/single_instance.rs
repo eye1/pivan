@@ -3,15 +3,6 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 pub fn acquire_single_instance_lock_if_enabled() -> Option<SingleInstanceGuard> {
-    // A replacement must not initialize AppKit/WebKit while its launching app
-    // is still exiting. This ordering also applies to dev/smoke without locks.
-    if let Ok(parent) = std::env::var("PIVAN_MEMORY_RECLAIM_PARENT_PID") {
-        std::env::remove_var("PIVAN_MEMORY_RECLAIM_PARENT_PID");
-        if let Err(error) = wait_for_reclaim_parent(&parent, std::time::Duration::from_secs(5)) {
-            eprintln!("{error}");
-            std::process::exit(1);
-        }
-    }
     let debug_build = cfg!(debug_assertions);
     let smoke_bridge = production_smoke_bridge_enabled();
     if !single_instance_enabled_for_build(debug_build, smoke_bridge) {
@@ -25,22 +16,6 @@ pub fn acquire_single_instance_lock_if_enabled() -> Option<SingleInstanceGuard> 
     }
 
     Some(acquire_single_instance_lock())
-}
-
-fn wait_for_reclaim_parent(parent: &str, timeout: std::time::Duration) -> Result<(), String> {
-    let pid = parent
-        .parse::<u32>()
-        .ok()
-        .filter(|pid| *pid > 1 && *pid <= i32::MAX as u32)
-        .ok_or_else(|| "Invalid memory-reclaim parent identity".to_string())?;
-    let started = std::time::Instant::now();
-    while is_parent_process(pid) {
-        if started.elapsed() >= timeout {
-            return Err("Memory-reclaim parent did not exit; replacement startup cancelled".into());
-        }
-        std::thread::sleep(std::time::Duration::from_millis(25));
-    }
-    Ok(())
 }
 
 pub fn acquire_single_instance_lock() -> SingleInstanceGuard {
@@ -304,20 +279,6 @@ mod tests {
             );
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-    }
-
-    #[test]
-    fn reclaim_parent_identity_is_validated() {
-        for value in ["", "0", "1", "-1", "4294967295", "not-a-pid"] {
-            assert!(wait_for_reclaim_parent(value, std::time::Duration::ZERO).is_err());
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn reclaim_parent_timeout_fails_before_app_startup() {
-        let parent = unsafe { libc::getppid() }.to_string();
-        assert!(wait_for_reclaim_parent(&parent, std::time::Duration::ZERO).is_err());
     }
 
     #[test]
