@@ -170,7 +170,7 @@ def test_inspection_leaves_files_unchanged(tmp_path):
     assert before == after
 
 
-def test_nonexecutable_managed_entry_and_fifo_candidate_fail_closed(tmp_path):
+def test_nonexecutable_managed_entry_and_fifo_candidate_fail_closed(tmp_path, monkeypatch):
     fallback = fake(tmp_path / "fallback/git")
     backing = fake(tmp_path / "backing/git")
     root = tmp_path / "managed"
@@ -178,8 +178,25 @@ def test_nonexecutable_managed_entry_and_fifo_candidate_fail_closed(tmp_path):
     entry.chmod(0o644)
     fifo = tmp_path / "fifo-git"
     os.mkfifo(fifo)
-    start = time.monotonic()
+    # Prove the nonblocking boundary itself, not a wall-clock budget that
+    # includes unrelated macOS ACL inspection and host scheduling delay.
+    opened_fifo = []
+    real_open = os.open
+    real_popen = subprocess.Popen
+
+    def checked_open(path, flags, *args, **kwargs):
+        if Path(path) == fifo:
+            assert flags & os.O_NONBLOCK, "FIFO inspection must never block"
+            opened_fifo.append(path)
+        return real_open(path, flags, *args, **kwargs)
+
+    def checked_popen(argv, *args, **kwargs):
+        assert argv[0] not in (str(entry), str(backing), str(fifo)), "unsafe candidate executed"
+        return real_popen(argv, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", checked_open)
+    monkeypatch.setattr(subprocess, "Popen", checked_popen)
     selected = tools.select("git", root=root, candidates=[fifo, fallback])
     assert selected["origin"] == "fallback"
     assert selected["path"] == str(fallback)
-    assert time.monotonic() - start < 2
+    assert opened_fifo, "the real FIFO must remain exercised"
