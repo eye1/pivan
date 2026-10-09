@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { observeJob } from "../../../lib/schedulerObservations";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { reconcileTaskSuccessors } from "./taskSuccessorThunks";
 import { reconcileTaskStarts } from "./taskStartThunks";
@@ -12,13 +13,20 @@ export function useTaskSuccessors() {
     let disposed = false;
     let inFlight = false;
     let notified = false;
+    const observer = observeJob("task-reconcile", workspaceRoot);
     const reconcile = async () => {
       if (disposed || inFlight) return;
       inFlight = true;
+      const attempt = observer.start();
       try {
-        await dispatch(reconcileTaskStarts({ workspaceRoot })).unwrap();
-        await dispatch(reconcileTaskSuccessors({ workspaceRoot })).unwrap();
+        const starts = await dispatch(reconcileTaskStarts({ workspaceRoot })).unwrap();
+        const successors = await dispatch(reconcileTaskSuccessors({ workspaceRoot })).unwrap();
+        observer.finish(
+          attempt,
+          disposed ? "cancelled" : starts && successors ? "success" : "failure",
+        );
       } catch {
+        observer.finish(attempt, disposed ? "cancelled" : "failure");
         if (!disposed && !notified) {
           notified = true;
           dispatch(
@@ -40,6 +48,7 @@ export function useTaskSuccessors() {
     }, 2000);
     return () => {
       disposed = true;
+      observer.dispose();
       clearInterval(timer);
     };
   }, [dispatch, workspaceRoot]);

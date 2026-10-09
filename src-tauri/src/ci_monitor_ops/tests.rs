@@ -121,7 +121,8 @@ fn scheduler_transport_history_delivery_and_stale_stop_are_connected() {
             write_local_check_scripts(workspace.path(), "exit 0\n", "");
             send.send(CiMonitorSchedulerCommand::RunRequested).unwrap();
         }
-        deliver_snapshot(app.handle(), &cancelled, root, snapshot);
+        let delivered = deliver_snapshot(app.handle(), &cancelled, root, snapshot);
+        assert_eq!(delivered, if runs == 3 { None } else { Some(true) });
     });
     assert_eq!(runs, 3);
     let events = events.lock().unwrap();

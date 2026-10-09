@@ -1,3 +1,4 @@
+import { seedSchedulerSmoke } from "../lib/schedulerObservations";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import type { UnknownAction } from "@reduxjs/toolkit";
@@ -523,6 +524,10 @@ export function useDevBridge() {
             scrollLeft: target.scrollLeft,
           };
         }
+        case "scheduler-smoke":
+          return seedSchedulerSmoke(store.getState().workspace.summary?.root ?? null)
+            ? { ok: true, fixture: "Fact-only presentation fixtures; no jobs executed" }
+            : fail("Scheduler smoke is development-only");
         case "git-background-smoke":
           return handleGitBackgroundSmoke(command, store, dispatch);
         case "get-state":

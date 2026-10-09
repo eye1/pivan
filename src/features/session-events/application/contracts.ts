@@ -103,6 +103,10 @@ export function createSessionRoutingState(memory = createSessionEventMemory()) {
 export type SessionRoutingState = ReturnType<typeof createSessionRoutingState>;
 
 export interface SessionEventContext {
+  observations?: {
+    receipts: import("../../../shared/schedulerObservations").JobObserver;
+    liveness: import("../../../shared/schedulerObservations").JobObserver;
+  };
   sessionId: string;
   cockpitSessionId: number | null;
   takePromptPreview(): string | null;

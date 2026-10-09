@@ -143,21 +143,34 @@ pub(crate) fn start() {
         }
         // A native heartbeat is not a renderer-health check. Sleep once per iteration:
         // waking after a long gap must never generate a backlog/catch-up burst.
+        let observer = crate::scheduler_observations::observe("heartbeat", None, true, "5 min");
         let _ = std::thread::Builder::new()
             .name("pivan-lifecycle".into())
-            .spawn(|| {
+            .spawn(move || {
                 record(Event::NativeHeartbeatStarted);
                 loop {
                     std::thread::sleep(HEARTBEAT_INTERVAL);
-                    record(Event::NativeHeartbeat);
+                    let attempt = observer.start();
+                    observer.finish(
+                        attempt,
+                        if record_result(Event::NativeHeartbeat) {
+                            "success"
+                        } else {
+                            "failure"
+                        },
+                    );
                 }
             });
     });
 }
 
 pub(crate) fn record(event: Event) {
+    let _ = record_result(event);
+}
+
+fn record_result(event: Event) -> bool {
     let Some(root) = ROOT.get() else {
-        return;
+        return false;
     };
     let boot = BOOT.get_or_init(|| {
         format!(
@@ -167,13 +180,13 @@ pub(crate) fn record(event: Event) {
         )
     });
     let Ok(mut counters) = WRITE.lock() else {
-        return;
+        return false;
     };
     counters.advance(event);
     let uptime = CLOCK.get_or_init(Instant::now).elapsed();
     // Sequence numbers include attempted writes; gaps are not invented success.
     // No logging error may change app/worker behavior or leak paths in an error log.
-    let _ = append(root, &entry(event, boot, &counters, uptime).to_string());
+    append(root, &entry(event, boot, &counters, uptime).to_string()).is_ok()
 }
 
 fn append(root: &Path, line: &str) -> std::io::Result<()> {

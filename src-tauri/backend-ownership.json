@@ -167,6 +167,7 @@
       "paths": [
         "src/dev_process_ops.rs",
         "src/lifecycle_diagnostics.rs",
+        "src/scheduler_observations.rs",
         "src/memory_footprint.rs",
         "src/memory_ops.rs",
         "src/screenshot_ops.rs",
@@ -947,6 +948,10 @@
       }
     },
     "src/ci_monitor_ops/scheduler.rs": {
+      "src/scheduler_observations.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Publish only inactive lifetime facts; no scheduler or execution capability flows from diagnostics."
+      },
       "crates/pivan-domain/src/ci_monitor.rs": {
         "owner": "domain:ci_monitor",
         "reason": "Consume pure ci_monitor values/policy at their domain owner; no native effect authority flows inward."
@@ -1011,6 +1016,10 @@
       }
     },
     "src/git_background.rs": {
+      "src/scheduler_observations.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Record bounded automatic sequence facts only after existing authoritative effect admission; reads never schedule Git."
+      },
       "src/workspace_auto_sync.rs": {
         "owner": "outer:workspace",
         "reason": "Consume selected-root preference snapshots, not cached mutation permits; every effect rechecks authoritative admission."
@@ -1477,6 +1486,10 @@
       }
     },
     "src/remote_ci_ops/scheduler.rs": {
+      "src/scheduler_observations.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Publish only inactive lifetime facts; no delegation or provider effect capability flows from diagnostics."
+      },
       "crates/pivan-domain/src/remote_ci.rs": {
         "owner": "domain:remote_ci",
         "reason": "Consume pure remote_ci values/policy at their domain owner; no native effect authority flows inward."
@@ -1569,6 +1582,10 @@
       }
     },
     "src/task_retention_ops.rs": {
+      "src/scheduler_observations.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Record actual sweep result and lifecycle in process memory without changing wake/admission/deletion authority."
+      },
       "crates/pivan-application/src/task_retention.rs": {
         "owner": "application:task_retention",
         "reason": "Native adapter implements/delegates the task_retention use-case contract; effects remain outer."
@@ -1695,6 +1712,10 @@
       }
     },
     "src/transport.rs": {
+      "src/scheduler_observations.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Expose an additive read-only snapshot and publish bounded monitor execution facts distinct from provider verdicts."
+      },
       "src/git_background.rs": {
         "owner": "outer:git",
         "reason": "Map read-only snapshot, preference reconciliation and explicit shared attempt facts to their native owner."

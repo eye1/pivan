@@ -347,11 +347,20 @@ pub(crate) fn sync_workspace_harness_changes(
 
 /// Each background effect rechecks generation and preference AFTER waiting for
 /// the existing Git mutex. Cleanup completion is not a permit for the pull.
+#[cfg(test)]
 pub(crate) fn sync_workspace_background(
     request: crate::workspace_auto_sync::Preference,
     current: impl Fn() -> bool,
 ) -> Result<Vec<String>, String> {
-    let effect = |run: fn(&Path) -> Result<String, String>| {
+    sync_workspace_background_observed(request, current, || {})
+}
+
+pub(crate) fn sync_workspace_background_observed(
+    request: crate::workspace_auto_sync::Preference,
+    current: impl Fn() -> bool,
+    mut admitted: impl FnMut(),
+) -> Result<Vec<String>, String> {
+    let mut effect = |run: fn(&Path) -> Result<String, String>| {
         let _guard = GIT_SYNC_LOCK
             .lock()
             .map_err(|e| format!("Git sync lock error: {e}"))?;
@@ -363,6 +372,7 @@ pub(crate) fn sync_workspace_background(
         }
         let root = Path::new(&request.workspace_root);
         let _lease = crate::task_resource_fence::admit(root)?;
+        admitted();
         run(root)
     };
     let cleanup = effect(commit_and_push_harness_changes)?;
@@ -2373,17 +2383,27 @@ mod tests {
         fs::write(workspace.path().join("README.md"), "operational edit\n").unwrap();
         fs::write(workspace.path().join("authored.md"), "not newly staged\n").unwrap();
         let checks = std::cell::Cell::new(0);
-        let messages = sync_workspace_background(request.clone(), || {
-            checks.set(checks.get() + 1);
-            if checks.get() == 2 {
-                crate::workspace_auto_sync::set(request.workspace_root.clone(), false).unwrap();
-                false
-            } else {
-                true
-            }
-        })
+        let admissions = std::cell::Cell::new(0);
+        let messages = sync_workspace_background_observed(
+            request.clone(),
+            || {
+                checks.set(checks.get() + 1);
+                if checks.get() == 2 {
+                    crate::workspace_auto_sync::set(request.workspace_root.clone(), false).unwrap();
+                    false
+                } else {
+                    true
+                }
+            },
+            || admissions.set(admissions.get() + 1),
+        )
         .unwrap();
         assert_eq!(checks.get(), 2);
+        assert_eq!(
+            admissions.get(),
+            1,
+            "Denied follow-up pull never admits another effect"
+        );
         assert!(messages[0].contains("Pushed"));
         assert_eq!(messages[1], crate::workspace_auto_sync::SKIPPED);
         assert_eq!(

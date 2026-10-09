@@ -7,9 +7,10 @@ import { startKanbanSchedulerDispatcher } from "../state/kanbanThunks";
 import type { RootState } from "../../../store/store";
 
 /** App-owned reconciliation; the caller stays active and navigation never changes. */
-export const reconcileTaskStarts = createAsyncThunk<void, { workspaceRoot: string }>(
+export const reconcileTaskStarts = createAsyncThunk<boolean, { workspaceRoot: string }>(
   "kanban/reconcileTaskStarts",
   async ({ workspaceRoot }, { dispatch, getState }) => {
+    let healthy = true;
     for (const request of await pendingTaskStarts()) {
       if (
         request.workspaceRoot !== workspaceRoot ||
@@ -52,7 +53,8 @@ export const reconcileTaskStarts = createAsyncThunk<void, { workspaceRoot: strin
           result = { ...result, message: formatError(error, "requested task start") };
         }
       }
-      if (result.status !== "started")
+      if (result.status !== "started") {
+        healthy = false;
         dispatch(
           notificationPush({
             id: `task-start-${request.id}`,
@@ -60,6 +62,8 @@ export const reconcileTaskStarts = createAsyncThunk<void, { workspaceRoot: strin
             message: `Task start ${result.status}. ${result.message ?? "Inspect retained request/target session evidence; never blindly retry."}`,
           }),
         );
+      }
     }
+    return healthy;
   },
 );
