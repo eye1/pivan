@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildMemoryDiagnosticExport,
-  getMemoryDiagnosticDomStats,
-  getMemoryDiagnosticLifecycleStats,
-} from "../lib/memoryDiagnosticExport";
+import { buildMemoryDiagnosticExport } from "../lib/memoryDiagnosticExport";
+import { getMemoryDiagnosticLifecycleStats } from "../shared/diagnostics/memoryDiagnosticExport";
 import type { AboutInfo } from "../services/about";
 import type { MemorySnapshot } from "../services/workspace";
 import type { UiProfilerSummary } from "../lib/uiResponsivenessProfiler";
@@ -178,8 +175,9 @@ describe("memoryDiagnosticExport", () => {
       diffSessionIndex: { 1: ["diff-1"] },
     });
 
-    document.body.innerHTML = `<main><section class="task-cockpit-surface"><button class="task-cockpit-tab active">Session</button><pre>summary only</pre></section></main>`;
-    const dom = getMemoryDiagnosticDomStats(lifecycle);
+    // Lifecycle projection is shared with the bridge; DOM sampling is covered by
+    // the connected bridge suite, not the deleted About-only sampler.
+    const dom = { lifecycle };
     const report = buildMemoryDiagnosticExport({
       about: ABOUT,
       memory: MEMORY,

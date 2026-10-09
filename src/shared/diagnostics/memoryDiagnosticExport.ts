@@ -24,8 +24,6 @@ type MemoryDiagnosticLifecycleInput = {
   diffSessionIndex: Record<number, string[]>;
 };
 
-export type MemoryDiagnosticLifecycleStats = ReturnType<typeof getMemoryDiagnosticLifecycleStats>;
-
 function topCounts(values: string[], limit = 12): { name: string; count: number }[] {
   const counts = new Map<string, number>();
   values.forEach((value) => counts.set(value, (counts.get(value) ?? 0) + 1));

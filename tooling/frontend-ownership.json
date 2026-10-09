@@ -358,11 +358,8 @@
       "responsibility": "Preferences, About and diagnostics",
       "files": [
         "src/features/preferences/application/diagnosticExport.ts",
-        "src/features/preferences/application/memoryReclaim.ts",
         "src/features/preferences/domain/aboutSummary.ts",
         "src/features/preferences/domain/memorySparkline.ts",
-        "src/features/preferences/domain/webContentMemoryPressure.ts",
-        "src/features/preferences/hooks/useWebContentMemoryReclaim.ts",
         "src/features/preferences/hooks/useWorkspaceDriftCheck.ts",
         "src/features/preferences/ui/AboutDialog.tsx",
         "src/features/preferences/ui/AppSettingsModal.tsx",
@@ -687,7 +684,7 @@
       "git",
       "monitoring"
     ],
-    "preferences": ["session-interaction", "editor", "git", "onboarding"],
+    "preferences": ["session-interaction", "git", "onboarding"],
     "kanban": ["session-interaction", "session-launch", "workspace", "editor", "git"],
     "session-interaction": ["editor"],
     "editor": [],

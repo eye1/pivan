@@ -21,7 +21,6 @@ mod local_ci_history;
 mod managed_git_tools;
 mod managed_python;
 mod memory_ops;
-mod memory_reclaim_ops;
 mod pi_attachments;
 mod pi_auth_ops;
 mod pi_history;
@@ -127,7 +126,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             transport::complete_dev_bridge_command,
             transport::get_memory_snapshot,
-            transport::cleanup_stale_pi_rpc_children,
             transport::write_self_screenshot,
             transport::get_about_info,
             transport::get_web_inspector_status,
@@ -141,7 +139,6 @@ pub fn run() {
             transport::set_file_watcher_interests,
             transport::clear_workspace_selection,
             transport::reset_workspace_and_restart,
-            transport::restart_app_for_memory_reclaim,
             transport::prepare_workspace_clone,
             transport::prepare_workspace_scaffold,
             transport::create_workspace_scaffold,

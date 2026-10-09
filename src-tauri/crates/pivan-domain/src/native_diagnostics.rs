@@ -1,5 +1,4 @@
 //! Observed process facts and diagnostic classification, never signal authority.
-use serde::Serialize;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug)]
@@ -80,30 +79,12 @@ pub fn looks_like_pi_command(row: &Row) -> bool {
     })
 }
 
-pub fn direct_pi_child_rows(rows: &[Row], app_pid: u32) -> Vec<&Row> {
-    rows.iter()
-        .filter(|row| row.ppid == app_pid && !looks_defunct(row) && looks_like_pi_command(row))
-        .collect()
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StalePiChildCleanupResult {
-    pub inspected_pids: Vec<u32>,
-    pub candidate_pids: Vec<u32>,
-    pub signaled_pids: Vec<u32>,
-    pub remaining_pids: Vec<u32>,
-    pub before_count: usize,
-    pub signaled_count: usize,
-    pub remaining_count: usize,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn classification_rejects_foreign_defunct_and_non_pi_rows() {
+    fn classification_identifies_pi_and_defunct_rows() {
         let rows = [
             (
                 1,
@@ -126,11 +107,11 @@ mod tests {
             elapsed_seconds: None,
         });
         assert_eq!(
-            direct_pi_child_rows(&rows, 10)
-                .iter()
-                .map(|r| r.pid)
+            rows.iter()
+                .filter(|row| looks_like_pi_command(row) && !looks_defunct(row))
+                .map(|row| row.pid)
                 .collect::<Vec<_>>(),
-            [1, 6, 7]
+            [1, 2, 6, 7]
         );
     }
 

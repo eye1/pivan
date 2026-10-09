@@ -1,7 +1,6 @@
 {
   "complete_dev_bridge_command": ["request_id", "result"],
   "get_memory_snapshot": [],
-  "cleanup_stale_pi_rpc_children": ["expected_pids"],
   "write_self_screenshot": ["output_path", "png_data_url"],
   "get_about_info": ["app"],
   "get_web_inspector_status": ["window"],
@@ -15,7 +14,6 @@
   "set_file_watcher_interests": ["app", "workspace_root", "interests"],
   "clear_workspace_selection": ["app"],
   "reset_workspace_and_restart": ["app"],
-  "restart_app_for_memory_reclaim": ["app"],
   "prepare_workspace_clone": ["target_path", "remote"],
   "prepare_workspace_scaffold": ["target_path"],
   "create_workspace_scaffold": ["app", "target_path", "confirmed"],
