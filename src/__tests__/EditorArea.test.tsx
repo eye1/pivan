@@ -945,6 +945,28 @@ describe("EditorArea component", () => {
     expect(screen.getByText("file1.ts")).toBeDefined();
   });
 
+  it("opens and reopens the real read-only Scheduler from its toolbar without starting jobs", async () => {
+    const store = createTestStore(makeTabStoreState([]));
+    renderEditorArea(store);
+    mockTauriInvoke.mockResolvedValue([]);
+    const before = mockTauriInvoke.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Scheduler" }));
+    await screen.findByRole("dialog", { name: "Scheduler" });
+    await waitFor(() => expect(screen.queryByText("Loading native collection…")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Scheduler" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Scheduler" }));
+    await screen.findByRole("dialog", { name: "Scheduler" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Scheduler" })).toBeNull();
+    expect(
+      mockTauriInvoke.mock.calls
+        .slice(before)
+        .every(([command]) => command === "get_scheduler_observations"),
+    ).toBe(true);
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
+  });
+
   it("keeps only non-shortcut toolbar actions in grouped natural order", () => {
     const store = createTestStore(makeTabStoreState([]));
     const { container } = renderEditorArea(store);
@@ -971,6 +993,7 @@ describe("EditorArea component", () => {
       "Open Kanban board (⌘6)",
       "Open Editor (⌘7)",
       "App Settings",
+      "Scheduler",
       "About Pivan",
       "memory-indicator",
     ]);
@@ -985,7 +1008,7 @@ describe("EditorArea component", () => {
     expect(groupTitles).toEqual([
       ["New AI Session (⌘⇧N)", "Filters", "Velocity"],
       ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)", "Open Editor (⌘7)"],
-      ["App Settings", "About Pivan"],
+      ["App Settings", "Scheduler", "About Pivan"],
       [],
     ]);
     expect(toolbar?.querySelectorAll(".editor-toolbar-divider")).toHaveLength(3);

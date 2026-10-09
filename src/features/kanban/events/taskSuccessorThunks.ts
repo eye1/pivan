@@ -7,9 +7,10 @@ import { startKanbanSchedulerDispatcher } from "../state/kanbanThunks";
 import type { RootState } from "../../../store/store";
 
 /** App lifetime, not predecessor/creator session lifetime. Native ledger owns replay. */
-export const reconcileTaskSuccessors = createAsyncThunk<void, { workspaceRoot: string }>(
+export const reconcileTaskSuccessors = createAsyncThunk<boolean, { workspaceRoot: string }>(
   "kanban/reconcileSuccessors",
   async ({ workspaceRoot }, { dispatch, getState }) => {
+    let healthy = true;
     for (const request of await pendingTaskSuccessors()) {
       if (
         request.workspaceRoot !== workspaceRoot ||
@@ -51,7 +52,8 @@ export const reconcileTaskSuccessors = createAsyncThunk<void, { workspaceRoot: s
           result = { ...result, message: formatError(error, "start successor") };
         }
       }
-      if (result.status !== "started")
+      if (result.status !== "started") {
+        healthy = false;
         dispatch(
           notificationPush({
             id: `task-successor-${request.id}`,
@@ -59,6 +61,8 @@ export const reconcileTaskSuccessors = createAsyncThunk<void, { workspaceRoot: s
             message: `${request.taskPath}: successor ${result.status}. ${result.message ?? "Inspect retained Kanban/session evidence; use Resume, never blindly retry."}`,
           }),
         );
+      }
     }
+    return healthy;
   },
 );

@@ -32,6 +32,7 @@ import { TabEditorPane } from "../features/editor/ui/TabEditorPane";
 import { LogPreview, LogPreviewToolbar } from "../features/editor/ui/LogPreview";
 import { KanbanVelocityDialog } from "../features/kanban/ui/KanbanVelocityDialog";
 import { AboutDialog } from "../features/preferences/ui/AboutDialog";
+import { SchedulerDialog } from "../features/preferences/ui/SchedulerDialog";
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
 import { appSettingsOpened, appSettingsClosed } from "../store/slices/uiPrefsSlice";
 import { HarnessDivergenceIndicator } from "../features/preferences/ui/HarnessDivergenceIndicator";
@@ -73,6 +74,7 @@ export function EditorArea() {
   const kanban = useEditorKanban();
   const { visible: showKanbanBoard, open: openKanbanBoard, hide: hideKanbanBoard } = kanban;
   const [showAbout, setShowAbout] = useState(false);
+  const [showScheduler, setShowScheduler] = useState(false);
   const appSettingsSection = useAppSelector((s) => s.uiPrefs.appSettingsSection);
   const showAppSettings = appSettingsSection != null;
   const {
@@ -426,6 +428,16 @@ export function EditorArea() {
               </svg>
             </button>
 
+            <button
+              className={`editor-action-btn${showScheduler ? " active" : ""}`}
+              onClick={() => setShowScheduler(true)}
+              title="Scheduler"
+              aria-label="Scheduler"
+              aria-haspopup="dialog"
+            >
+              ◷
+            </button>
+
             {/* About */}
             <button
               className={`editor-action-btn${showAbout ? " active" : ""}`}
@@ -547,6 +559,7 @@ export function EditorArea() {
           onClose={() => kanban.setVelocityOpen(false)}
         />
       ) : null}
+      {showScheduler ? <SchedulerDialog onClose={() => setShowScheduler(false)} /> : null}
       {showAbout ? <AboutDialog onClose={() => setShowAbout(false)} /> : null}
       {showAppSettings ? (
         <AppSettingsModal

@@ -32,6 +32,7 @@ mod prerequisite_ops;
 mod prompt_template_ops;
 mod remote_ci_ops;
 mod runtime_cli_tools;
+mod scheduler_observations;
 mod screenshot_ops;
 mod session_id_ops;
 pub mod single_instance;
@@ -184,6 +185,7 @@ pub fn run() {
             transport::sync_workspace_harness_changes,
             transport::cleanup_stale_dev_processes,
             transport::query_pr_ci_status,
+            transport::get_scheduler_observations,
             transport::query_ci_monitor_snapshot,
             transport::record_local_ci_history_error,
             transport::start_ci_monitor_scheduler,

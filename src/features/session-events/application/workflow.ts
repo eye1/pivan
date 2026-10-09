@@ -1,4 +1,5 @@
 import { createPiRpcEventRouter } from "./router";
+import { guardJobObserver } from "../../../shared/schedulerObservations";
 import {
   createSessionRoutingState,
   type SessionEventContext,
@@ -28,6 +29,10 @@ export function createSessionEventWorkflow(
 ) {
   const { sessionId: sid, cockpitSessionId: cockpitSid, clock, effects, facts } = context;
   const state = createSessionRoutingState(memory);
+  const receiptObserver = guardJobObserver(context.observations?.receipts);
+  const livenessObserver = guardJobObserver(context.observations?.liveness);
+  receiptObserver?.active(cockpitSid !== null);
+  livenessObserver?.active(false);
   const listeners: Array<() => void> = [];
   let cancelled = false;
   let delayedGitSyncRetry: unknown | null = null;
@@ -45,12 +50,17 @@ export function createSessionEventWorkflow(
     )
       return;
     receiptInFlight = true;
+    const attempt = receiptObserver?.start() ?? null;
     try {
       receiptUnsupported = !(await effects.reconcileReceipts(cockpitSid, sid));
       if (!cancelled && !receiptUnsupported) await effects.reconcileReady(sid);
+      receiptObserver?.finish(attempt, cancelled || receiptUnsupported ? "cancelled" : "success");
+      if (receiptUnsupported) receiptObserver?.active(false);
       receiptFailures = 0;
     } catch {
+      receiptObserver?.finish(attempt, cancelled ? "cancelled" : "failure");
       receiptFailures += 1;
+      if (receiptFailures >= 30) receiptObserver?.active(false);
       if (receiptFailures === 30 && !cancelled) effects.receiptUnavailable(cockpitSid);
     } finally {
       receiptInFlight = false;
@@ -61,7 +71,8 @@ export function createSessionEventWorkflow(
   }, 1_000);
   void reconcileReceipts();
   let lastProgressAt = clock.now();
-  let pendingProbe: { requestId: string; deadline: number } | null = null;
+  let pendingProbe: { requestId: string; deadline: number; attempt: number | null } | null = null;
+  let probeAttempt: number | null = null;
   let probeTimer: unknown | null = null;
   let probeAttempts = 0;
   let nextProbeAt = 0;
@@ -69,6 +80,8 @@ export function createSessionEventWorkflow(
   const executingTools = new Set<string>();
   let compactSettlementPending = false;
   const clearProbe = () => {
+    livenessObserver?.finish(probeAttempt, "cancelled");
+    probeAttempt = null;
     pendingProbe = null;
     if (probeTimer !== null) clock.clearTimeout(probeTimer);
     probeTimer = null;
@@ -84,15 +97,19 @@ export function createSessionEventWorkflow(
     rearmProbes();
   };
   const resetRunSafety = () => {
+    livenessObserver?.active(false);
     rearmProbes();
     questionPending = false;
     executingTools.clear();
     compactSettlementPending = false;
   };
   const failProbe = () => {
+    livenessObserver?.finish(probeAttempt, "failure");
+    probeAttempt = null;
     clearProbe();
     nextProbeAt = clock.now() + QUIET_RUN_RECONCILE_INTERVAL_MS;
     if (probeAttempts === QUIET_STATE_MAX_ATTEMPTS) {
+      livenessObserver.active(false);
       facts.sessionDiagnostic({
         sessionId: sid,
         message:
@@ -116,9 +133,15 @@ export function createSessionEventWorkflow(
         "Pi is quiet; checking RPC state. If it stays unresponsive, use Ctrl+C or Escape for manual recovery.",
       running: true,
     });
+    livenessObserver?.active(true);
+    probeAttempt = livenessObserver?.start() ?? null;
     try {
       const { requestId, sent } = effects.probeState(sid);
-      const probe = { requestId, deadline: now + QUIET_STATE_RESPONSE_TIMEOUT_MS };
+      const probe = {
+        requestId,
+        deadline: now + QUIET_STATE_RESPONSE_TIMEOUT_MS,
+        attempt: probeAttempt,
+      };
       pendingProbe = probe;
       probeTimer = clock.timeout(() => {
         probeTimer = null;
@@ -288,6 +311,8 @@ export function createSessionEventWorkflow(
       failProbe();
       return;
     }
+    livenessObserver?.finish(probe.attempt, "success");
+    probeAttempt = null;
     clearProbe();
     if (
       snapshot === "active" ||
@@ -325,6 +350,7 @@ export function createSessionEventWorkflow(
       if (!options.buffered) flushBufferedStreams();
       const wasActive = state.turnActive;
       handle(payload);
+      livenessObserver?.active(state.turnActive);
       if (wasActive && !state.turnActive) resetRunSafety();
     }, sid);
     if (cancelled) unlisten();
@@ -413,6 +439,8 @@ export function createSessionEventWorkflow(
     flushBufferedStreams();
     cancelled = true;
     resetRunSafety();
+    receiptObserver?.dispose();
+    livenessObserver?.dispose();
     if (delayedGitSyncRetry !== null) {
       clock.clearTimeout(delayedGitSyncRetry);
       delayedGitSyncRetry = null;

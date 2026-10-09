@@ -26,6 +26,57 @@ lower-bound truncation. Older callers have null ownership, not zero. Logical UTF
 slots can overlap/alias; intentionally open review snapshots may outlive sessions.
 Neither is a physical-memory or leak claim. See [memory export interpretation](dev-bridge.md#production-memory-diagnostic-export).
 
+## Scheduler execution visibility (T1247)
+
+The toolbar Scheduler dialog is observation-only. Eleven fixed logical definitions include
+inactive/never-run native and frontend jobs. It reads `get_scheduler_observations` plus
+process-memory frontend facts every two seconds **only while open**, using a completion-delayed
+read loop. Reads, opening, Close and Escape have no scheduler, preference, sync, cleanup,
+merge or worker capability. It never mounts Git's effectful background projection.
+
+`shared/schedulerObservations.ts` owns the framework-free observation contract, bounded
+fact registry and pure inventory projection; `lib/schedulerObservations.ts` is the guarded
+frontend process-memory adapter. Native `scheduler_observations.rs` owns independent native
+facts; the Tauri command copies them without IO. This is diagnostic fact storage, not Redux
+UI intent, job authority, another scheduler or a persisted history. Each logical job/scope
+has one current attempt and latest completion; there are at most 32 retired scopes plus
+active instances (native has one live lifetime per job). Session IDs attribute grouped
+rows; prompts, tool inputs and raw helper/provider output are never retained. Workspace
+retirement and generation/attempt identity reject old A→B→A, replaced and disposed results;
+ordering does not depend on wall-clock monotonicity. Fresh process memory has no old results.
+
+Starts are recorded after owner eligibility/backpressure checks. Automatic Git additionally
+records only after mutex, preference, generation and resource admission, once for the whole
+cleanup/pull sequence; explicit Git activity and minute opportunities are not executions.
+Skipped opportunities leave completion evidence unchanged. Running retains the previous
+result; inactive retains its prior completion. Admitted cancellation/suppression is neutral,
+not success. Collection errors/malformed or missing transport show unavailable, never green.
+
+Classification follows structured owner results:
+
+- Local/remote monitors: execution errors or missing prerequisites fail; an observed failed
+  CI verdict alone does not. Local helper's explicit validation error remains a failed
+  operation. Remote contention suppression/cancellation is neutral.
+- Maintenance: failed sweep/helper or structured failed count fails; cancelled sweeps are
+  neutral. Cadence reflects next-due delays up to a day and coalesced minimum-minute hints.
+- Git: returned skipped/partial cleanup-followup is neutral; errors fail; expected no-op or
+  warning results can complete successfully without claiming a commit or healthy remote.
+- Frontend reconciliation: caught task-start/successor uncertainty supplies additive boolean
+  health facts rather than treating a resolved void thunk as success. Receipt unsupported,
+  exhaustion/disposal and quiet probe deadlines preserve their existing lifetimes. A quiet
+  send acknowledgment is not completion; only a matching valid state response completes it.
+- Process cleanup: disabled result is neutral; a resolved report containing errors fails.
+  Recovery distinguishes skipped/stale requests from success. Memory requires a verified
+  usable snapshot; resolved-but-unavailable sampling is not success. Heartbeat uses the actual
+  bounded log append result, not timer firing.
+
+Guarded observations cannot change operation results, timer/backpressure counts, cancellation,
+notifications, or authority. Deterministic registry/modal/real session workflow fixtures,
+connected toolbar tests and native execution-versus-verdict/Git admission regressions protect
+these seams. Existing owner tests remain intact. Development/full bridge `scheduler-smoke`
+seeds visibly `[fixture]`-attributed frontend facts for presentation only; production rejects
+it. It never invokes a job and is only for disposable smoke, not native execution evidence.
+
 ## About workspace-template observation
 
 About mounts a local `WorkspaceDriftIndicator` keyed by the selected Redux workspace

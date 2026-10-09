@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { observeJob, markJobInactive } from "../../../lib/schedulerObservations";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { selectNetworkAvailabilityOutage } from "../state/networkAvailabilitySelectors";
 import { selectWorkspaceAutoSyncEnabled } from "../../../store/selectors/uiPrefsSelectors";
@@ -10,6 +11,7 @@ export function useNetworkAvailabilityRecovery() {
   const dispatch = useAppDispatch();
   const outage = useAppSelector(selectNetworkAvailabilityOutage);
   const autoSyncEnabled = useAppSelector(selectWorkspaceAutoSyncEnabled);
+  const workspaceRoot = useAppSelector((state) => state.workspace.summary?.root ?? null);
 
   useEffect(() => {
     if (!outage || !autoSyncEnabled) return;
@@ -20,4 +22,10 @@ export function useNetworkAvailabilityRecovery() {
 
     return () => window.clearInterval(timer);
   }, [dispatch, outage, autoSyncEnabled]);
+
+  useEffect(() => {
+    if (!outage || !autoSyncEnabled) return;
+    observeJob("network-recovery", workspaceRoot);
+    return () => markJobInactive("network-recovery", workspaceRoot);
+  }, [outage, autoSyncEnabled, workspaceRoot]);
 }

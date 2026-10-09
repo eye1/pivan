@@ -21,6 +21,7 @@ pub(crate) type CiMonitorSchedulerState = Mutex<CiMonitorScheduler>;
 impl CiMonitorScheduler {
     pub(crate) fn stop(&mut self) {
         self.cancelled.store(true, Ordering::Release);
+        crate::scheduler_observations::inactive("local-check");
         if let Some(command_tx) = self.command_tx.take() {
             let _ = command_tx.send(CiMonitorSchedulerCommand::Stop);
         }

@@ -7,12 +7,19 @@ pub(crate) fn deliver_observation<R: Runtime>(
     app: &AppHandle<R>,
     cancelled: &AtomicBool,
     observation: RemoteCiMonitorObservation,
-) {
-    publish_observation(observation, &mut NativeDelivery { app, cancelled });
+) -> Option<bool> {
+    let mut delivery = NativeDelivery {
+        app,
+        cancelled,
+        emitted: None,
+    };
+    publish_observation(observation, &mut delivery);
+    delivery.emitted
 }
 struct NativeDelivery<'a, R: Runtime> {
     app: &'a AppHandle<R>,
     cancelled: &'a AtomicBool,
+    emitted: Option<bool>,
 }
 impl<R: Runtime> ObservationDelivery for NativeDelivery<'_, R> {
     fn cancelled(&self) -> bool {
@@ -25,7 +32,11 @@ impl<R: Runtime> ObservationDelivery for NativeDelivery<'_, R> {
                 std::path::Path::new(&snapshot.workspace_root),
             );
         }
-        let _ = self.app.emit("remote-ci-monitor:snapshot", snapshot);
+        self.emitted = Some(
+            self.app
+                .emit("remote-ci-monitor:snapshot", snapshot)
+                .is_ok(),
+        );
     }
     fn suppressed(&mut self, error: &str) {
         eprintln!("Remote CI observation skipped after transient kanban.json contention: {error}");
