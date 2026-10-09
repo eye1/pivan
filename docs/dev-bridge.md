@@ -468,7 +468,7 @@ Frontend:
 - `src/services/devBridgeEvents.ts` — Tauri event subscription wrapper.
 - `src/hooks/useDevBridge.ts` — global bridge command handling.
 - `src/surfaces/PiSessionPanel.tsx` — Pi session shell/provider, sidebar session list, cockpit dock, `open-pi-session`, and `send-pi-input` routing.
-- `src/surfaces/PiHarnessPanel.tsx` — receives `send-pi-input` through the normal harness send path.
+- `src/features/session-interaction/ui/PiHarnessPanel.tsx` — receives `send-pi-input` through the normal harness send path.
 
 Scripts:
 
