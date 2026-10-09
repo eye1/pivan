@@ -15,7 +15,6 @@ import hashlib
 import json
 import shlex
 from pathlib import Path
-import subprocess
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]),
                 str(Path(__file__).resolve().parents[2] / "runtime/agent")]
@@ -25,6 +24,25 @@ DATA = Path(__file__).with_name("remote_ci_incidents.json.gz")
 def load():
     with gzip.open(DATA, "rt") as stream:
         return json.load(stream)
+
+
+# Two original complementary receipts prove all five incidents (frontend input
+# coverage and Rust input coverage). No fields/proofs are synthesized. The full
+# 20-candidate search remains in the in-process incident/negative tests; the
+# public process boundary need not pay adapter startup for that policy again.
+REPLAY_WITNESSES = {'T1223': 37607419177, 'T1239': 37688508869,
+                    'T1242': 37743621292, 'T1244': 37683107546, 'T1245': 37743976454}
+REPLAY_REPLACEMENTS = {REPLAY_WITNESSES['T1242'], REPLAY_WITNESSES['T1245']}
+
+
+def process_replay_dataset():
+    dataset = load()
+    for key, receipt in dataset['responses'].items():
+        args = json.loads(key)
+        if args[:2] == ['run', 'list'] and '--branch' in args and args[args.index('--branch') + 1] == 'main':
+            receipt['data'] = [run for run in receipt['data']
+                               if run['databaseId'] in REPLAY_REPLACEMENTS]
+    return dataset
 
 
 def query(args, responses):
@@ -79,11 +97,33 @@ def setup(root, *, dataset=None):
         (captures / filename).write_text(json.dumps({'key': key, 'receipt': receipt}))
     provider = root / ".test-bin/gh"
     provider.parent.mkdir()
-    # Fake gh must not re-enter the production PATH's managed Python adapter for
-    # every version/query probe. Pin the test interpreter, as for other portable
-    # subprocess fixtures; the CLI's real gh selection/version checks stay intact.
-    provider.write_text('#!/bin/sh\nexec ' +
-                        shlex.join([sys.executable, '-S', str(Path(__file__).resolve())]) + ' "$@"\n')
+    # A frozen provider behaves like a cheap native executable, not another
+    # Python/import boundary per query AND version probe (129 of each in replay).
+    # Exact positional matching preserves argument binding; unknown queries fail
+    # closed. The public CLI's real adapter selection/version checks stay intact.
+    lines = ['#!/bin/sh',
+             'if [ "$#" -eq 1 ] && [ "$1" = --version ]; then',
+             '  printf \'%s\\n\' \'["--version"]\' >> queries.jsonl',
+             '  printf \'%s\\n\' \'gh version 2.98.0\'', '  exit 0', 'fi']
+    for key, receipt in dataset['responses'].items():
+        args = json.loads(key)
+        condition = f'[ "$#" -eq {len(args)} ]' + ''.join(
+            f' && [ "${{{index}}}" = {shlex.quote(value)} ]'
+            for index, value in enumerate(args, 1))
+        lines += ['if ' + condition + '; then',
+                  '  printf \'%s\\n\' ' + shlex.quote(key) + ' >> queries.jsonl']
+        if 'error' in receipt:
+            lines += ['  printf \'%s\\n\' ' + shlex.quote(receipt['error']) + ' >&2',
+                      '  exit 2']
+        else:
+            # Keep megabytes of tree receipts out of the executable: a shell
+            # would otherwise parse the whole corpus on every version probe.
+            filename = hashlib.sha256(key.encode()).hexdigest() + '.stdout'
+            (captures / filename).write_text(json.dumps(receipt['data']) + '\n')
+            lines += ['  exec /bin/cat ' + shlex.quote('responses/' + filename)]
+        lines.append('fi')
+    lines += ['printf \'%s\\n\' \'uncaptured provider query\' >&2', 'exit 2']
+    provider.write_text('\n'.join(lines) + '\n')
     provider.chmod(0o755)
     return tasks
 
@@ -94,14 +134,13 @@ if __name__ == "__main__":
         setup(Path(args[1]).resolve(strict=True))
         sys.exit(0)
     if args[:1] == ["--harness"]:
-        from fixtures import async_ci_native
+        from fixtures import async_ci_native, captured_process
         request = sys.stdin.read() if args[1:2] == ["app"] else None
         with Path("harness-invocations.jsonl").open("a") as stream:
             stream.write(json.dumps({"source": str(async_ci_native.HARNESS), "argv": args[1:],
                                      "operation": json.loads(request)["operation"] if request else None}) + "\n")
-        process = subprocess.run([sys.executable, "-S", str(async_ci_native.__file__), "--cli", *args[1:]],
-                                 input=request, cwd=Path.cwd(), env=async_ci_native.environment(Path.cwd()),
-                                 capture_output=True, text=True, timeout=60)
+        process = captured_process.run([sys.executable, "-S", str(async_ci_native.__file__), "--cli", *args[1:]],
+                                       input=request, cwd=Path.cwd(), env=async_ci_native.environment(Path.cwd()))
         sys.stdout.write(process.stdout)
         sys.stderr.write(process.stderr)
         sys.exit(process.returncode)

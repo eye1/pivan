@@ -33,6 +33,17 @@ fn acquire_lock_at(
     lock_path: PathBuf,
     parent_exit_timeout: std::time::Duration,
 ) -> Result<SingleInstanceGuard, String> {
+    acquire_lock_with_parent(lock_path, parent_exit_timeout, parent_process_id())
+}
+
+fn acquire_lock_with_parent(
+    lock_path: PathBuf,
+    parent_exit_timeout: std::time::Duration,
+    parent_pid: u32,
+) -> Result<SingleInstanceGuard, String> {
+    // Capture the legitimate restart parent once. After exit getppid changes
+    // before the old PID necessarily disappears (it can remain an unreaped
+    // zombie). That transition is not evidence of a live non-parent owner.
     let started = std::time::Instant::now();
     loop {
         match fs::OpenOptions::new()
@@ -51,7 +62,7 @@ fn acquire_lock_at(
                     Some(pid) if is_process_alive(pid) => {
                         // A restart spawns its replacement before exiting. Wait only for
                         // our actual parent, never remove or bypass a live owner's lock.
-                        if is_parent_process(pid) && started.elapsed() < parent_exit_timeout {
+                        if pid > 1 && pid == parent_pid && started.elapsed() < parent_exit_timeout {
                             std::thread::sleep(std::time::Duration::from_millis(25));
                             continue;
                         }
@@ -121,13 +132,13 @@ fn read_pid_from_lock(path: &Path) -> Option<u32> {
 }
 
 #[cfg(unix)]
-fn is_parent_process(pid: u32) -> bool {
-    pid > 1 && pid == unsafe { libc::getppid() as u32 }
+fn parent_process_id() -> u32 {
+    unsafe { libc::getppid() as u32 }
 }
 
 #[cfg(not(unix))]
-fn is_parent_process(_pid: u32) -> bool {
-    false
+fn parent_process_id() -> u32 {
+    0
 }
 
 #[cfg(unix)]
@@ -215,17 +226,41 @@ mod tests {
             return;
         };
         let root = PathBuf::from(root);
-        fs::write(root.join("child-started"), "ready").unwrap();
-        let _guard = acquire_lock_at(
-            root.join("instance.lock"),
-            std::time::Duration::from_secs(2),
+        let parent = parent_process_id();
+        let path = root.join("instance.lock");
+        assert_eq!(read_pid_from_lock(&path), Some(parent));
+        assert!(acquire_lock_with_parent(path.clone(), std::time::Duration::ZERO, parent).is_err());
+        assert_eq!(read_pid_from_lock(&path), Some(parent));
+        // Admission is now observed, not merely child process startup. The
+        // parent may exit immediately without racing the identity capture.
+        fs::write(root.join("child-started"), "live parent refused").unwrap();
+        let started = std::time::Instant::now();
+        while parent_process_id() == parent {
+            assert!(started.elapsed() < std::time::Duration::from_secs(2));
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        // The outer coordinator deliberately has not reaped the old parent.
+        // Force the observed race instead of hoping to hit a scheduling window.
+        assert!(is_process_alive(parent));
+        let bounded_wait = std::time::Duration::from_millis(30);
+        let started = std::time::Instant::now();
+        assert!(acquire_lock_with_parent(path.clone(), bounded_wait, parent).is_err());
+        assert!(started.elapsed() >= bounded_wait);
+        assert_eq!(read_pid_from_lock(&path), Some(parent));
+        fs::write(
+            root.join("reparented-owner"),
+            "captured parent still waitable",
         )
         .unwrap();
+        let guard =
+            acquire_lock_with_parent(path, std::time::Duration::from_secs(2), parent).unwrap();
         fs::write(
             root.join("replacement-ready"),
             std::process::id().to_string(),
         )
         .unwrap();
+        drop(guard);
+        fs::write(root.join("replacement-completed"), "guard released").unwrap();
     }
 
     #[test]
@@ -251,7 +286,10 @@ mod tests {
             assert!(started.elapsed() < std::time::Duration::from_secs(3));
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        std::thread::sleep(std::time::Duration::from_millis(150));
+        assert_eq!(
+            fs::read_to_string(root.join("child-started")).unwrap(),
+            "live parent refused"
+        );
         assert!(!root.join("replacement-ready").exists());
         // Match Tauri's process exit: stack guards are not dropped.
         std::process::exit(0);
@@ -260,25 +298,62 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn replacement_waits_for_live_parent_then_acquires_stale_lock() {
+        use std::os::unix::process::CommandExt;
+        use std::process::Stdio;
         let dir = tempfile::tempdir().unwrap();
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
+        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        command
             .args([
                 "--exact",
                 "single_instance::tests::restart_parent_fixture",
                 "--nocapture",
             ])
             .env("T0928_PARENT_FIXTURE", dir.path())
-            .status()
-            .unwrap();
-        assert!(status.success());
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .process_group(0);
+        let mut parent = command.spawn().unwrap();
+        let group = parent.id() as i32;
+        let mut stdout = parent.stdout.take().unwrap();
+        let mut stderr = parent.stderr.take().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let reader = std::thread::spawn(move || {
+            let mut out = String::new();
+            let mut err = String::new();
+            stdout.read_to_string(&mut out).unwrap();
+            stderr.read_to_string(&mut err).unwrap();
+            let _ = tx.send((out, err));
+        });
         let started = std::time::Instant::now();
-        while !dir.path().join("replacement-ready").exists() {
-            assert!(
-                started.elapsed() < std::time::Duration::from_secs(3),
-                "replacement did not become ready"
-            );
-            std::thread::sleep(std::time::Duration::from_millis(10));
+        while !dir.path().join("reparented-owner").exists() {
+            if started.elapsed() >= std::time::Duration::from_secs(3) {
+                unsafe { libc::kill(-group, libc::SIGKILL) };
+                parent.wait().unwrap();
+                reader.join().unwrap();
+                panic!("restart parent did not exit within deadline");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
         }
+        let status = parent.wait().unwrap();
+        // Reap the parent before collecting inherited pipes. EOF proves the
+        // replacement test process exited too, rather than only becoming ready.
+        let output =
+            rx.recv_timeout(std::time::Duration::from_secs(3).saturating_sub(started.elapsed()));
+        if output.is_err() {
+            unsafe { libc::kill(-group, libc::SIGKILL) };
+        }
+        reader.join().unwrap();
+        let (out, err) = output.expect("replacement did not exit within deadline");
+        assert!(status.success(), "{out}\n{err}");
+        assert!(
+            dir.path().join("replacement-ready").exists(),
+            "{out}\n{err}"
+        );
+        assert!(
+            dir.path().join("replacement-completed").exists(),
+            "{out}\n{err}"
+        );
+        assert!(!dir.path().join("instance.lock").exists(), "{out}\n{err}");
     }
 
     #[test]

@@ -285,11 +285,38 @@ fn native_git_interest_and_new_removed_worktree_topology_stay_live() {
     watcher._scoped.update(WatchInterests::default()).unwrap();
     while rx.try_recv().is_ok() {}
     fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
-    let late_event = rx.recv_timeout(Duration::from_millis(300));
-    assert!(
-        late_event.is_err(),
-        "late event after Git release: {late_event:?}"
-    );
+    // Releasing Git consumers revokes metadata, not the independently retained
+    // directory-only catalog topology. inotify can queue a repo directory hint
+    // from the HEAD write even after the channel was drained.
+    let deadline = Instant::now() + Duration::from_millis(300);
+    loop {
+        match rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok((name, payload)) => {
+                assert_eq!(
+                    name, "directory-changed",
+                    "late event after Git release: {payload:?}"
+                );
+                assert!(
+                    [
+                        repo.clone(),
+                        repo.parent().unwrap().to_path_buf(),
+                        trees.clone(),
+                        trees.join("repo")
+                    ]
+                    .iter()
+                    .any(|path| payload.path == path.display().to_string()),
+                    "non-catalog event after Git release: {payload:?}"
+                );
+                assert_eq!(payload.kind, "modified");
+                assert!(
+                    Instant::now() < deadline,
+                    "sustained catalog events after Git release"
+                );
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => break,
+            Err(error) => panic!("watcher disconnected after Git release: {error}"),
+        }
+    }
     write_until_received(&rx, &ws.join("README.md"), "file-changed", "still live");
     drop(watcher);
 }
