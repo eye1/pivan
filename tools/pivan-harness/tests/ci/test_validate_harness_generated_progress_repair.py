@@ -267,7 +267,7 @@ def test_aggregate_supported_validation_and_legacy_refusal_are_read_only(tmp_pat
     else:
         assert "failures: 2" in result.stdout
         assert "valid: 1" in result.stdout
-        assert "top-level schema drift" in result.stdout
+        assert "schemaVersion must be 1" in result.stdout
     assert "read-only historical integrity" not in result.stdout
     after = {str(p.relative_to(ws)): p.read_bytes() for p in ws.rglob("*") if p.is_file() and ".git" not in p.parts}
     assert after == before
@@ -372,7 +372,8 @@ def test_validation_preserves_rejected_lock_guards(tmp_path, noise_policy, scope
     elif case == "missing-run-state":
         del value["scheduler"]["runState"]
     elif case == "blocked-schema":
-        value["repositories"] = [{"name": "pivan", "baseBranch": "main", "featureBranch": "task", "deployTarget": None, "pullRequests": [], "worktreePath": "/worktree"}]
+        # Extra data is compatible, but cannot satisfy the missing known name.
+        value["repositories"] = [{"baseBranch": "main", "featureBranch": "task", "deployTarget": None, "pullRequests": [], "worktreePath": "/worktree"}]
     elif case == "done-lane":
         value["currentLane"] = "Done"
     task.joinpath("kanban.json").write_text(json.dumps(value, indent=2) + "\n")

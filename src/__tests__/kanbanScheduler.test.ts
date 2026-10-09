@@ -25,6 +25,7 @@ import { readWorkspacePromptTemplate } from "../services/promptTemplates";
 vi.mock("../services/promptTemplates", () => ({ readWorkspacePromptTemplate: vi.fn() }));
 import { buildKanbanRunningResumePrompt } from "../features/kanban/prompts/kanbanHandoffPrompts";
 import { makeKanbanMetadata, makeTaskSummary } from "./factories/index";
+import extensionWire from "../../tools/pivan-harness/tests/fixtures/kanban-v1-extensions.json";
 
 function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return makeKanbanMetadata({
@@ -877,6 +878,47 @@ describe("kanbanScheduler", () => {
       currentLane: "Review/PR",
       substate: "Run failed",
     });
+  });
+
+  it("preserves opaque additions on same-run scheduler and explicit known-gate updates", () => {
+    const built = buildKanbanSchedulerFiles({
+      task: task(),
+      existingKanbanContent: JSON.stringify(extensionWire),
+      existingTraceContent: "# Trace\n",
+      timestamp: "2026-10-09T01:00:00Z",
+      request: {
+        runState: "failed",
+        runId: "extension-run",
+        attempt: 1,
+        controller: "gui-kanban-one-click",
+        piSession: "rpc-extension cockpit:7",
+        nextAction: "Diagnose",
+        resumePrompt: "Continue exact session",
+        evidence: "Failure retained",
+        traceSummary: "Same-run observation",
+        hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: false },
+      },
+    });
+    const saved = JSON.parse(built.kanbanContent);
+    for (const key of [
+      "future",
+      "__proto__",
+      "repositories",
+      "guardrails",
+      "remoteCi",
+      "historicalExecutionEvidence",
+    ]) {
+      expect(saved[key]).toEqual(extensionWire[key as keyof typeof extensionWire]);
+    }
+    expect(saved.pushback.future).toEqual(extensionWire.pushback.future);
+    expect(saved.pushback.observed).toBe("failed");
+    expect(saved.scheduler.future).toEqual(extensionWire.scheduler.future);
+    expect(saved.scheduler.stopRequested).toBe(true);
+    expect(saved.scheduler.runState).toBe("failed");
+    expect(saved.scheduler).not.toHaveProperty("deadline");
+    expect(saved.hitlGates.futureApproval).toEqual(extensionWire.hitlGates.futureApproval);
+    expect(saved.hitlGates.qaManualSmoke).toBe(true);
+    expect(saved.transitions[0]).toEqual(extensionWire.transitions[0]);
   });
 
   it("persists task path, version, and continuation fields for resumed runs", () => {

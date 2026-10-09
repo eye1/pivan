@@ -50,11 +50,14 @@ fn migrated_v1_keeps_stored_starts_and_latest_done_instants() {
             .num_seconds(),
             duration
         );
-        // A discriminator-only rewrite cannot admit opaque legacy authority.
+        // Unknown authority-like data is retained without acquiring meaning.
         value["localValidation"] = serde_json::json!({"observations": []});
-        assert!(!parse_kanban_metadata(&value.to_string())
-            .warnings
-            .is_empty());
+        let extended = parse_kanban_metadata(&value.to_string());
+        assert!(extended.warnings.is_empty());
+        assert_eq!(
+            serde_json::to_value(extended).unwrap()["localValidation"],
+            value["localValidation"]
+        );
     }
     let mut value = serde_json::to_value(KanbanMetadata {
         schema_version: 1,

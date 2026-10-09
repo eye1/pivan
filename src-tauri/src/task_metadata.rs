@@ -53,6 +53,70 @@ pub(crate) fn derive_task_completed_at(
 #[cfg(test)]
 mod tests {
     #[test]
+    fn opaque_v1_fixture_roundtrips_and_preserves_known_adverse_controls() {
+        use pivan_domain::task::metadata::parse_kanban_metadata;
+        let mut value: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tools/pivan-harness/tests/fixtures/kanban-v1-extensions.json"
+        ))
+        .unwrap();
+        let metadata = parse_kanban_metadata(&value.to_string());
+        assert!(metadata.warnings.is_empty(), "{:?}", metadata.warnings);
+        assert_eq!(
+            metadata.scheduler.as_ref().unwrap().stop_requested,
+            Some(true)
+        );
+        assert!(metadata.hitl_gates.as_ref().unwrap().review_pr);
+        value["scheduler"]
+            .as_object_mut()
+            .unwrap()
+            .remove("deadline");
+        assert_eq!(serde_json::to_value(&metadata).unwrap(), value);
+        let mut updated = metadata.clone();
+        updated.planning_session_cost_usd = Some(2.0);
+        value["planningSessionCostUsd"] = serde_json::json!(2.0);
+        assert_eq!(serde_json::to_value(&updated).unwrap(), value);
+    }
+
+    #[test]
+    fn shared_known_invalid_fixture_refuses_even_with_opaque_extensions() {
+        use pivan_domain::task::metadata::parse_kanban_metadata;
+        let original: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tools/pivan-harness/tests/fixtures/kanban-v1-extensions.json"
+        ))
+        .unwrap();
+        let mutations: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tools/pivan-harness/tests/fixtures/kanban-v1-invalid.json"
+        ))
+        .unwrap();
+        for mutation in mutations.as_array().unwrap() {
+            let mut value = original.clone();
+            let pointer = mutation["pointer"].as_str().unwrap();
+            if mutation["remove"] == true {
+                let (parent, key) = pointer.rsplit_once('/').unwrap();
+                value
+                    .pointer_mut(parent)
+                    .unwrap()
+                    .as_object_mut()
+                    .unwrap()
+                    .remove(key);
+            } else if let Some(target) = value.pointer_mut(pointer) {
+                *target = mutation["value"].clone();
+            } else {
+                value
+                    .as_object_mut()
+                    .unwrap()
+                    .insert(pointer[1..].to_string(), mutation["value"].clone());
+            }
+            assert!(
+                !parse_kanban_metadata(&value.to_string())
+                    .warnings
+                    .is_empty(),
+                "accepted {pointer}"
+            );
+        }
+    }
+
+    #[test]
     fn shared_exact_merge_control_wire_is_preserved() {
         let value: serde_json::Value = serde_json::from_str(include_str!(
             "../../tools/pivan-harness/tests/fixtures/exact-merge-control-v1.json"
@@ -484,7 +548,7 @@ mod tests {
     }
 
     #[test]
-    fn test_rejects_legacy_and_unknown_json_shapes() {
+    fn test_rejects_incomplete_legacy_shapes_and_preserves_unknown_fields() {
         assert!(serde_json::from_str::<KanbanMetadata>(
             r#"{"currentLane":"Coding","repos":["repohub-gui"]}"#
         )
@@ -493,7 +557,9 @@ mod tests {
             "\"schemaVersion\":1",
             "\"schemaVersion\":1,\"unexpected\":true",
         );
-        assert!(serde_json::from_str::<KanbanMetadata>(&canonical_with_unknown).is_err());
+        let extended: KanbanMetadata = serde_json::from_str(&canonical_with_unknown).unwrap();
+        assert!(extended.validate_schema_v1().is_ok());
+        assert_eq!(serde_json::to_value(extended).unwrap()["unexpected"], true);
 
         let invalid_lane = canonical_kanban(serde_json::json!([]))
             .replace("\"currentLane\":\"Review/PR\"", "\"currentLane\":\"Plan\"");

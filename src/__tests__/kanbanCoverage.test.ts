@@ -73,14 +73,13 @@ describe("canonical remote-CI coverage wire parity", () => {
     });
   });
 
-  it.each(["top", "history"])("retains strict unknown %s field rejection", (level) => {
+  it.each(["top", "history"])("retains opaque unknown %s fields", (level) => {
     const metadata = fixture(wire.valid[0]);
     const target: Record<string, unknown> =
       level === "top" ? metadata : metadata.remoteCi.runHistory[0];
     target.unexpected = true;
-    expect(parseKanbanJsonContent(JSON.stringify(metadata))).toBeNull();
-    expect(() =>
-      stringifyKanbanMetadata(metadata as unknown as Parameters<typeof stringifyKanbanMetadata>[0]),
-    ).toThrow(/unexpected/);
+    const parsed = parseKanbanJsonContent(JSON.stringify(metadata));
+    expect(parsed).toEqual(metadata);
+    expect(JSON.parse(stringifyKanbanMetadata(parsed!))).toEqual(metadata);
   });
 });

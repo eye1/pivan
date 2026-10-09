@@ -3,7 +3,8 @@
   "$id": "https://github.com/eye1/pivan/blob/main/tools/pivan-harness/references/kanban.schema.json",
   "title": "Pivan Kanban operational state",
   "type": "object",
-  "additionalProperties": false,
+  "description": "Required known v1 fields remain validated; additional fields are retained opaque JSON, never authority.",
+  "additionalProperties": true,
   "required": [
     "schemaVersion",
     "modeType",
@@ -80,7 +81,7 @@
     "stringArray": { "type": "array", "items": { "type": "string" } },
     "hitlGates": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": ["qaManualSmoke", "reviewPr"],
       "properties": {
         "qaManualSmoke": { "type": "boolean" },
@@ -90,7 +91,7 @@
     },
     "pullRequest": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": ["number", "url", "state", "ci", "taskLink"],
       "properties": {
         "number": { "type": ["integer", "null"], "minimum": 1 },
@@ -105,7 +106,7 @@
     },
     "repository": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": ["name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
@@ -117,7 +118,7 @@
     },
     "guardrail": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": ["label", "checked", "status", "group", "evidence", "reason", "command"],
       "properties": {
         "label": { "type": "string", "minLength": 1 },
@@ -142,7 +143,7 @@
     },
     "transition": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": ["at", "fromLane", "toLane", "reason"],
       "properties": {
         "at": { "$ref": "#/$defs/nullableTimestamp" },
@@ -156,7 +157,7 @@
     },
     "pushback": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": ["failedCheck", "observed", "expected", "repro", "evidence", "returnCriteria"],
       "properties": {
         "failedCheck": { "type": ["string", "null"] },
@@ -169,7 +170,7 @@
     },
     "scheduler": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": [
         "runState",
         "runId",
@@ -235,13 +236,13 @@
     },
     "historicalEvidence": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": ["field", "value", "reason"],
       "properties": { "field": { "type": "string" }, "value": {}, "reason": { "type": "string" } }
     },
     "remoteCiRepository": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": ["label", "owner", "name"],
       "properties": {
         "label": { "type": ["string", "null"] },
@@ -251,7 +252,7 @@
     },
     "remoteCiWorkflow": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": ["name", "path", "id"],
       "properties": {
         "name": { "type": ["string", "null"] },
@@ -261,7 +262,7 @@
     },
     "remoteCiCheck": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": ["name", "status", "conclusion", "detailsUrl"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
@@ -272,7 +273,7 @@
     },
     "remoteCiObservation": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": [
         "runId",
         "runUrl",
@@ -298,7 +299,7 @@
     },
     "remoteCiPullRequest": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": ["number", "url"],
       "properties": {
         "number": { "type": ["integer", "null"], "minimum": 1 },
@@ -310,7 +311,7 @@
     },
     "remoteCiRequest": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": [
         "requestId",
         "epicId",
@@ -330,6 +331,7 @@
         "lastObservation"
       ],
       "properties": {
+        "mergeDelegation": { "$ref": "#/$defs/mergeDelegation" },
         "requestId": { "type": "string", "minLength": 1 },
         "epicId": { "type": "string", "minLength": 1 },
         "epicPath": { "type": "string", "minLength": 1 },
@@ -352,7 +354,7 @@
     },
     "remoteCiRunHistory": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": [
         "runId",
         "attempt",
@@ -380,15 +382,85 @@
         "status": { "type": ["string", "null"] },
         "conclusion": { "type": ["string", "null"] },
         "observedAt": { "$ref": "#/$defs/nullableTimestamp" },
+        "coverage": { "$ref": "#/$defs/remoteCiCoverage" },
+        "mergeDelegation": { "$ref": "#/$defs/mergeDelegation" },
+        "mergeError": { "type": "string", "minLength": 1 },
         "requestIds": { "$ref": "#/$defs/stringArray" },
         "epicId": { "type": "string", "minLength": 1 },
         "taskId": { "type": "string", "minLength": 1 },
         "checks": { "type": "array", "items": { "$ref": "#/$defs/remoteCiCheck" } }
       }
     },
+    "remoteCiCoverage": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["version", "requiredSha", "createdAt", "requiredChecks"],
+      "properties": {
+        "version": { "const": 1 },
+        "requiredSha": { "type": "string", "minLength": 1 },
+        "createdAt": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:Z|[+-]\\d{2}:\\d{2})$"
+        },
+        "requiredChecks": { "$ref": "#/$defs/stringArray" },
+        "merge": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["featureRequestId", "featureSha", "featureBranch", "mergeSha", "prUrl"],
+          "properties": {
+            "featureRequestId": { "type": "string", "minLength": 1 },
+            "featureSha": { "type": "string", "minLength": 1 },
+            "featureBranch": { "type": "string", "minLength": 1 },
+            "mergeSha": { "type": "string", "minLength": 1 },
+            "prUrl": { "type": "string", "pattern": "^https://github\\.com/[^/]+/[^/]+/pull/\\d+$" }
+          }
+        }
+      }
+    },
+    "mergeDelegation": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "version",
+        "generation",
+        "headSha",
+        "baseBranch",
+        "state",
+        "executionStartedAt",
+        "history"
+      ],
+      "properties": {
+        "version": { "const": 1 },
+        "generation": { "type": "integer", "minimum": 1 },
+        "headSha": { "type": "string", "minLength": 1 },
+        "baseBranch": { "type": "string", "minLength": 1 },
+        "state": { "enum": ["granted", "revoked", "executing", "merged"] },
+        "executionStartedAt": { "$ref": "#/$defs/nullableTimestamp" },
+        "history": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": ["generation", "action", "origin", "messageId", "at"],
+            "properties": {
+              "generation": { "type": "integer", "minimum": 1 },
+              "action": { "enum": ["grant", "revoke"] },
+              "origin": { "enum": ["ui", "chat"] },
+              "messageId": { "type": ["string", "null"] },
+              "at": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:Z|[+-]\\d{2}:\\d{2})$"
+              }
+            }
+          }
+        }
+      }
+    },
     "remoteCi": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "required": ["activeRequests", "runHistory"],
       "properties": {
         "activeRequests": { "type": "array", "items": { "$ref": "#/$defs/remoteCiRequest" } },

@@ -5,6 +5,12 @@ import {
 } from "../features/kanban/model/kanbanJson";
 import { makeKanbanMetadata } from "./factories/index";
 import chainWire from "../../tools/pivan-harness/tests/fixtures/task-chain-v1.json";
+import extensionWire from "../../tools/pivan-harness/tests/fixtures/kanban-v1-extensions.json";
+import invalidWire from "../../tools/pivan-harness/tests/fixtures/kanban-v1-invalid.json";
+import {
+  updateKanbanPlanningSessionCostContent,
+  updateKanbanSchedulerSessionCostContent,
+} from "../features/kanban/model/kanbanMetadataWriter";
 
 function validate(value: unknown) {
   return stringifyKanbanMetadata(value as Parameters<typeof stringifyKanbanMetadata>[0]);
@@ -175,10 +181,74 @@ describe("kanban JSON schema v1", () => {
     });
   });
 
-  it("rejects legacy singular fields and unknown canonical fields", () => {
+  it("rejects incomplete legacy shapes, but retains unknown canonical fields", () => {
     expect(parseKanbanJsonContent(JSON.stringify({ currentLane: "Coding", repos: [] }))).toBeNull();
     const unknown = { ...makeKanbanMetadata(), unexpected: true };
-    expect(() => validate(unknown)).toThrow(/extra: unexpected/);
+    expect(JSON.parse(validate(unknown))).toEqual(unknown);
+  });
+
+  it("round-trips every shared opaque boundary without interpreting controls", () => {
+    const expected = structuredClone(extensionWire);
+    delete (expected.scheduler as Partial<typeof expected.scheduler>).deadline;
+    const content = validate(extensionWire);
+    expect(JSON.parse(content)).toEqual(expected);
+    expect(parseKanbanJsonContent(content)?.scheduler?.stopRequested).toBe(true);
+    expect(parseKanbanJsonContent(content)?.hitlGates?.reviewPr).toBe(true);
+    expect({}).not.toHaveProperty("polluted");
+  });
+
+  it.each(invalidWire)("refuses invalid known field $pointer with extras", (mutation) => {
+    const value = structuredClone(extensionWire);
+    const parts = mutation.pointer.slice(1).split("/");
+    let parent: Record<string, unknown> = value;
+    for (const part of parts.slice(0, -1)) parent = parent[part] as Record<string, unknown>;
+    const key = parts[parts.length - 1];
+    if ("remove" in mutation) delete parent[key];
+    else parent[key] = mutation.value;
+    expect(() => validate(value)).toThrow();
+    expect(parseKanbanJsonContent(JSON.stringify(value))).toBeNull();
+  });
+
+  it("retains extensions and adverse facts through matching cost writes and refusals", () => {
+    const content = JSON.stringify(extensionWire);
+    const scheduled = updateKanbanSchedulerSessionCostContent({
+      existingKanbanContent: content,
+      cost: 2,
+      runId: "extension-run",
+      rpcSessionId: "rpc-extension",
+    });
+    const expected = JSON.parse(validate(extensionWire));
+    expected.scheduler.sessionCostUsd = 2;
+    expect(JSON.parse(scheduled)).toEqual(expected);
+    const planned = updateKanbanPlanningSessionCostContent({
+      existingKanbanContent: scheduled,
+      cost: 3,
+      timestamp: "2026-10-09T00:00:00Z",
+    });
+    expected.planningSessionCostUsd = 3;
+    expect(JSON.parse(planned!)).toEqual(expected);
+    expect(
+      updateKanbanSchedulerSessionCostContent({
+        existingKanbanContent: content,
+        cost: 2,
+        runId: "foreign",
+        rpcSessionId: "rpc-extension",
+      }),
+    ).toBe(content);
+    expect(
+      updateKanbanSchedulerSessionCostContent({
+        existingKanbanContent: content,
+        cost: 2,
+        runId: "extension-run",
+        rpcSessionId: "foreign",
+      }),
+    ).toBe(content);
+  });
+
+  it("never accepts inherited required keys or controls", () => {
+    const own = { ...makeKanbanMetadata() };
+    const { ownerSession, ...missingOwner } = own;
+    expect(() => validate(Object.assign(Object.create({ ownerSession }), missingOwner))).toThrow();
   });
 
   it("rejects prose sentinels and malformed typed values", () => {

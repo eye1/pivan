@@ -85,10 +85,15 @@ describe.each([2, 3, 4])("unsupported schema%s", (schemaVersion) => {
   });
 });
 
-it("rejects a discriminator-only conversion retaining unsupported authority", () => {
+it("retains unknown legacy authority-like fields without granting authority", () => {
+  const baseline = makeKanbanMetadata();
+  const task = makeTaskSummary({ kanban: baseline });
+  const eligibility = deriveSingleCardDispatcherEligibility(task);
   for (const field of ["localValidation", "phaseDeclaredAt", "operatorOverrides"]) {
-    expect(
-      parseKanbanJsonContent(JSON.stringify({ ...makeKanbanMetadata(), [field]: {} })),
-    ).toBeNull();
+    const extended = { ...baseline, [field]: { granted: true } };
+    const parsed = parseKanbanJsonContent(JSON.stringify(extended));
+    expect(parsed).toEqual(extended);
+    expect(JSON.parse(stringifyKanbanMetadata(parsed!))).toEqual(extended);
+    expect(deriveSingleCardDispatcherEligibility({ ...task, kanban: parsed })).toEqual(eligibility);
   }
 });

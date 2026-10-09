@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 1,
+  "modeType": "Dispatcher-managed",
+  "autonomyLevel": "A3",
+  "ownerSession": null,
+  "lastUpdated": "2026-10-09T00:00:00Z",
+  "allowedActions": [],
+  "forbiddenActions": ["manual deploy"],
+  "timeBudget": null,
+  "stopConditions": ["failed guardrail"],
+  "lanePersona": null,
+  "hitlGates": {
+    "qaManualSmoke": false,
+    "reviewPr": true,
+    "deployRelease": false,
+    "futureApproval": { "granted": true, "actions": ["deploy"] }
+  },
+  "currentLane": "Review/PR",
+  "substate": "Needs operator",
+  "returnCount": 0,
+  "targetReturnLane": null,
+  "repositories": [
+    {
+      "name": "pivan",
+      "baseBranch": "main",
+      "featureBranch": "feature",
+      "deployTarget": null,
+      "future": [1, null, false],
+      "pullRequests": [
+        {
+          "number": 1,
+          "url": "https://github.com/example/pivan/pull/1",
+          "state": "open",
+          "ci": "failed",
+          "taskLink": null,
+          "future": { "id": "one" }
+        },
+        {
+          "number": 2,
+          "url": "https://github.com/example/pivan/pull/2",
+          "state": "open",
+          "ci": "pending",
+          "taskLink": null,
+          "future": { "id": "two" }
+        }
+      ]
+    },
+    {
+      "name": "other",
+      "baseBranch": "main",
+      "featureBranch": null,
+      "deployTarget": null,
+      "pullRequests": [],
+      "future": "other-repository"
+    }
+  ],
+  "guardrails": [
+    {
+      "label": "Known failure",
+      "checked": false,
+      "status": "failed",
+      "group": null,
+      "evidence": "retained failure",
+      "reason": null,
+      "command": null,
+      "future": true
+    }
+  ],
+  "handoffNextAction": "Explicit continuation only.",
+  "handoffResumePrompt": null,
+  "handoffEvidence": "Failed guardrail remains failed.",
+  "transitions": [
+    {
+      "at": "2026-10-09T00:00:00Z",
+      "phase": null,
+      "fromLane": "Coding",
+      "toLane": "Review/PR",
+      "reason": "Known failure",
+      "evidence": null,
+      "nextAction": null,
+      "future": 42
+    }
+  ],
+  "pushback": {
+    "failedCheck": "Known failure",
+    "observed": null,
+    "expected": null,
+    "repro": null,
+    "evidence": null,
+    "returnCriteria": null,
+    "future": "opaque"
+  },
+  "scheduler": {
+    "runState": "failed",
+    "runId": "extension-run",
+    "attempt": 1,
+    "controller": "gui-kanban-one-click",
+    "taskPath": "/fixture/epics/E0005-pivan/T1281-fixture",
+    "version": null,
+    "piSession": "rpc-extension cockpit:7",
+    "piSessionName": "T1281 fixture",
+    "piSessionPath": "/fixture/session.jsonl",
+    "continuationOf": null,
+    "executionModel": "fixture/model",
+    "sessionCostUsd": 0.1,
+    "started": "2026-10-09T00:00:00Z",
+    "lastHeartbeat": "2026-10-09T00:00:00Z",
+    "pauseRequested": false,
+    "stopRequested": true,
+    "stopReason": "Known stop",
+    "lastOutcome": "Known failure",
+    "future": { "runState": "succeeded", "stopRequested": false },
+    "deadline": { "ignored": true }
+  },
+  "warnings": [],
+  "historicalExecutionEvidence": [
+    { "field": "failure", "value": { "actual": "failed" }, "reason": "Retained", "future": null }
+  ],
+  "remoteCi": {
+    "future": { "monitor": "opaque" },
+    "activeRequests": [
+      {
+        "requestId": "extension-request",
+        "epicId": "E0005",
+        "epicPath": "epics/E0005-pivan",
+        "taskId": "T1281",
+        "taskPath": "epics/E0005-pivan/T1281-fixture",
+        "repository": { "label": "pivan", "owner": "example", "name": "pivan", "future": null },
+        "kind": "feature",
+        "workflow": {
+          "name": "CI",
+          "path": ".github/workflows/ci.yaml",
+          "id": null,
+          "future": false
+        },
+        "requiredChecks": ["CI"],
+        "targetBranch": "feature",
+        "targetRef": "refs/heads/feature",
+        "requiredSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "pullRequest": {
+          "number": 1,
+          "url": "https://github.com/example/pivan/pull/1",
+          "future": 0
+        },
+        "registeredAt": "2026-10-09T00:00:00Z",
+        "state": "failed",
+        "lastObservation": {
+          "runId": 10,
+          "runUrl": null,
+          "branch": "feature",
+          "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "status": "completed",
+          "conclusion": "failure",
+          "observedAt": "2026-10-09T00:00:00Z",
+          "error": null,
+          "checks": [
+            {
+              "name": "CI",
+              "status": "completed",
+              "conclusion": "failure",
+              "detailsUrl": null,
+              "future": ["check"]
+            }
+          ],
+          "future": "observation"
+        },
+        "mergeDelegation": {
+          "version": 1,
+          "generation": 1,
+          "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "baseBranch": "main",
+          "state": "revoked",
+          "executionStartedAt": null,
+          "history": [
+            {
+              "generation": 1,
+              "action": "revoke",
+              "origin": "ui",
+              "messageId": null,
+              "at": "2026-10-09T00:00:00Z",
+              "future": { "action": "grant" }
+            }
+          ],
+          "future": { "state": "granted" }
+        },
+        "future": "request"
+      }
+    ],
+    "runHistory": [
+      {
+        "runId": 10,
+        "attempt": 1,
+        "runUrl": null,
+        "repository": {
+          "label": "pivan",
+          "owner": "example",
+          "name": "pivan",
+          "future": "history-repository"
+        },
+        "workflow": {
+          "name": "CI",
+          "path": ".github/workflows/ci.yaml",
+          "id": null,
+          "future": "history-workflow"
+        },
+        "branch": "feature",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "status": "completed",
+        "conclusion": "failure",
+        "observedAt": "2026-10-09T00:00:00Z",
+        "requestIds": ["extension-request"],
+        "epicId": "E0005",
+        "taskId": "T1281",
+        "checks": [
+          {
+            "name": "CI",
+            "status": "completed",
+            "conclusion": "failure",
+            "detailsUrl": null,
+            "future": { "conclusion": "success" }
+          }
+        ],
+        "coverage": {
+          "version": 1,
+          "requiredSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "createdAt": "2026-10-09T00:00:00Z",
+          "requiredChecks": ["CI"],
+          "merge": {
+            "featureRequestId": "extension-request",
+            "featureSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "featureBranch": "feature",
+            "mergeSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "prUrl": "https://github.com/example/pivan/pull/1",
+            "future": { "binding": "opaque" }
+          },
+          "future": ["coverage"]
+        },
+        "future": "history"
+      }
+    ]
+  },
+  "future": { "approval": true, "schemaVersion": 9, "payload": [null, true, 1, "text", [], {}] },
+  "__proto__": { "polluted": true },
+  "constructor": { "opaque": true }
+}

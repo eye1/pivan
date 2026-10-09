@@ -316,7 +316,10 @@ export function buildKanbanSchedulerFiles({
   metadata.ownerSession = null;
   metadata.lastUpdated = toKanbanTimestamp(timestamp);
   if (effectiveRequest.hitlGates !== undefined)
-    metadata.hitlGates = normalizedHitlGates(effectiveRequest.hitlGates);
+    metadata.hitlGates = {
+      ...metadata.hitlGates,
+      ...normalizedHitlGates(effectiveRequest.hitlGates),
+    };
   // Worker observations never normalize or replace current operator controls.
   if (effectiveRequest.implementationStartedAt && effectiveRequest.runState === "running") {
     const first =
@@ -373,6 +376,7 @@ export function buildKanbanSchedulerFiles({
     const evidence = effectiveRequest.evidence || `Scheduler run ${effectiveRequest.runId}`;
     const outcome = effectiveRequest.lastOutcome ?? effectiveRequest.runState;
     metadata.pushback = {
+      ...metadata.pushback,
       failedCheck: "Dispatcher workflow outcome",
       observed: outcome,
       expected: "Dispatcher completes within allowed actions or stops at an operator gate.",

@@ -264,6 +264,14 @@ unchanged, including null scheduler and inert legacy deadline. Bookkeeping canno
 combine with phase/run-state, outcome/resume-prompt, repository or PR controls.
 It grants no execution, launch, consent, migration or close authority.
 
+Schema-v1 validation checks required known fields and their recognized values;
+unknown root/nested keys are opaque JSON, including arbitrary extra gate values.
+They neither grant actions nor relax known controls. Ordinary same-identity
+repository/PR updates retain extensions, including across reordering. Cost,
+remote-CI and finalization writes likewise retain unaffected objects. No read-side
+rewrite occurs; retired deadline omission and non-Kanban strict contracts remain.
+See [matching-participant and rollback limits](kanban-workflows.md#schema-v1-additive-compatibility-t1281).
+
 Both modes admit the selected workspace and refuse targets in another workspace
 (select the matching global `--workspace`). Existing input and complete candidate
 are checked by the canonical validator with the sibling checklist's lifecycle

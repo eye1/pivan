@@ -1,0 +1,23 @@
+[
+  { "pointer": "/schemaVersion", "value": 2 },
+  { "pointer": "/ownerSession", "remove": true },
+  { "pointer": "/ownerSession", "value": 3 },
+  { "pointer": "/currentLane", "value": "Future lane" },
+  { "pointer": "/allowedActions", "value": [1] },
+  { "pointer": "/hitlGates/reviewPr", "remove": true },
+  { "pointer": "/hitlGates/reviewPr", "value": "yes" },
+  { "pointer": "/repositories/0/name", "remove": true },
+  { "pointer": "/repositories/0/pullRequests/0/taskLink", "remove": true },
+  { "pointer": "/repositories/0/pullRequests/0/number", "value": 0 },
+  { "pointer": "/scheduler/stopRequested", "remove": true },
+  { "pointer": "/scheduler/stopRequested", "value": "false" },
+  { "pointer": "/remoteCi/activeRequests/0/taskId", "value": "T0000" },
+  { "pointer": "/remoteCi/activeRequests/0/mergeDelegation/version", "value": 2 },
+  {
+    "pointer": "/remoteCi/activeRequests/0/mergeDelegation/history/0/action",
+    "value": "automatic"
+  },
+  { "pointer": "/remoteCi/runHistory/0/coverage/version", "value": 2 },
+  { "pointer": "/remoteCi/runHistory/0/coverage/requiredSha", "remove": true },
+  { "pointer": "/successor", "value": "../foreign-task" }
+]
