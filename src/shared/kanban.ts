@@ -38,7 +38,7 @@ export type KanbanTransition = {
   nextAction?: string | null;
 };
 
-export type KanbanDeliveryDisposition = {
+type KanbanDeliveryDisposition = {
   kind: "accepted-unmerged";
   reason: string;
 };

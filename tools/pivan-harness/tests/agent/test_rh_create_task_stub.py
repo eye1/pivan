@@ -24,6 +24,7 @@ SCRIPT_NAMES = [
     "checklist_dependencies.py",
     "rh-checklist.py",
     "rh-sync-progress.py",
+    "pr_delivery_feedback.py",
 ]
 
 

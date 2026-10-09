@@ -2,9 +2,20 @@ use super::{identity::*, metadata::*};
 
 #[test]
 fn delivery_disposition_is_known_validated_and_retained() {
-    let mut value: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../../../tools/pivan-harness/tests/fixtures/kanban-v1-extensions.json"
-    ))
+    let mut value = serde_json::to_value(KanbanMetadata {
+        schema_version: 1,
+        current_lane: Some("QA".into()),
+        substate: Some("Running".into()),
+        repositories: vec![KanbanRepository {
+            name: "pivan".into(),
+            pull_requests: vec![KanbanPullRequest {
+                number: Some(42),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    })
     .unwrap();
     let disposition =
         serde_json::json!({"kind":"accepted-unmerged", "reason":"Separate review", "future":42});
