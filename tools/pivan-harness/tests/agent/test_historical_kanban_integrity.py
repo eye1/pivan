@@ -130,6 +130,11 @@ def coverage_history(merge=False):
 @pytest.mark.parametrize("merge", [False, True])
 def test_known_coverage_remains_strict_typed_and_read_only(merge):
     value = canonical(remoteCi={"activeRequests": [], "runHistory": [coverage_history(merge)]})
+    run = value["remoteCi"]["runHistory"][0]
+    run["unknown"] = [None, True]
+    run["coverage"]["anything"] = {}
+    if merge:
+        run["coverage"]["merge"]["unknown"] = False
     before = copy.deepcopy(value)
     for profile in ("strict", "active", "terminal", "not-started"):
         mod.validate(value, profile=profile)
@@ -141,14 +146,20 @@ def test_malformed_coverage_cannot_bypass_remote_ci_contract(case):
     value = canonical(remoteCi={"activeRequests": [], "runHistory": [coverage_history(True)]})
     run = value["remoteCi"]["runHistory"][0]
     coverage = run["coverage"]
-    if case == "unknown": coverage["anything"] = {}
+    if case == "unknown":
+        coverage["anything"] = {}
+        del coverage["requiredSha"]
     elif case == "version": coverage["version"] = True
     elif case == "missing": del coverage["requiredSha"]
     elif case == "timestamp": coverage["createdAt"] = "2026-02-30T09:00:00Z"
     elif case == "checks": coverage["requiredChecks"] = [1]
-    elif case == "merge": coverage["merge"]["unknown"] = True
+    elif case == "merge":
+        coverage["merge"]["unknown"] = True
+        del coverage["merge"]["featureSha"]
     elif case == "merge-url": coverage["merge"]["prUrl"] = "bad"
-    elif case == "remote-extra": run["unknown"] = True
+    elif case == "remote-extra":
+        run["unknown"] = True
+        del run["requestIds"]
     elif case == "remote-missing": del run["requestIds"]
     elif case == "task-id": run["taskId"] = "T0000"
     with pytest.raises(mod.ValidationError):

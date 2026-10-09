@@ -115,15 +115,15 @@ def normalize_pull_request(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise SystemExit("pull-request JSON must be an object")
     expected = {"number", "url", "state", "ci", "taskLink"}
-    if set(raw) != expected:
-        raise SystemExit(f"pull-request JSON keys must be {sorted(expected)}")
+    if not expected <= set(raw):
+        raise SystemExit(f"pull-request JSON requires keys {sorted(expected)}")
     number = raw["number"]
     if number is not None and (not isinstance(number, int) or number < 1):
         raise SystemExit("pull-request number must be a positive integer or null")
     url = raw["url"]
     if url is not None and (not isinstance(url, str) or not PR_URL_RE.fullmatch(url)):
         raise SystemExit("pull-request URL must be a canonical GitHub PR URL or null")
-    return {key: raw[key] for key in ("number", "url", "state", "ci", "taskLink")}
+    return dict(raw)
 
 
 def parse_json_option(raw: str, flag: str) -> Any:
@@ -146,8 +146,8 @@ def normalize_repository(raw: Any, *, new_values: bool = False) -> dict[str, Any
     if not isinstance(raw, dict):
         raise SystemExit("repository JSON must be an object")
     expected = {"name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"}
-    if set(raw) != expected:
-        raise SystemExit(f"repository JSON keys must be {sorted(expected)}")
+    if not expected <= set(raw):
+        raise SystemExit(f"repository JSON requires keys {sorted(expected)}")
     if not isinstance(raw["name"], str) or not raw["name"].strip():
         raise SystemExit("repository name must be non-empty")
     if not isinstance(raw["pullRequests"], list):
@@ -156,10 +156,7 @@ def normalize_repository(raw: Any, *, new_values: bool = False) -> dict[str, Any
         for field in ("baseBranch", "featureBranch", "deployTarget"):
             repository_machine_value(raw[field], field)
     return {
-        "name": raw["name"],
-        "baseBranch": raw["baseBranch"],
-        "featureBranch": raw["featureBranch"],
-        "deployTarget": raw["deployTarget"],
+        **raw,
         "pullRequests": [normalize_pull_request(item) for item in raw["pullRequests"]],
     }
 
@@ -336,14 +333,16 @@ def ensure_repository(metadata: dict[str, Any], name: str) -> dict[str, Any]:
     return repository
 
 
-def upsert_pull_request(repository: dict[str, Any], pull_request: dict[str, Any]) -> None:
+def upsert_pull_request(repository: dict[str, Any], pull_request: dict[str, Any]) -> dict[str, Any]:
     for index, existing in enumerate(repository["pullRequests"]):
         if (pull_request["url"] and existing["url"] == pull_request["url"]) or (
             pull_request["number"] and existing["number"] == pull_request["number"]
         ):
-            repository["pullRequests"][index] = pull_request
-            return
+            merged = {**existing, **pull_request}
+            repository["pullRequests"][index] = merged
+            return merged
     repository["pullRequests"].append(pull_request)
+    return pull_request
 
 
 def mark_runner_merge_pending_requests(metadata: dict[str, Any]) -> None:
@@ -475,6 +474,13 @@ def apply_transition(args, kanban_path, before_write=None, *, writer_state=None)
     for raw in args.repository_json:
         repository = normalize_repository(parse_json_option(raw, "--repository-json"), new_values=True)
         current = ensure_repository(metadata, repository["name"])
+        # The supplied list explicitly replaces PR membership, but retained
+        # identities keep their opaque fields, independent of list order.
+        retained = {"pullRequests": list(current["pullRequests"])}
+        repository["pullRequests"] = [
+            upsert_pull_request(retained, incoming)
+            for incoming in repository["pullRequests"]
+        ]
         current.update(repository)
 
     for field, value in (("baseBranch", args.base_branch), ("featureBranch", args.feature_branch), ("deployTarget", args.deploy_target)):

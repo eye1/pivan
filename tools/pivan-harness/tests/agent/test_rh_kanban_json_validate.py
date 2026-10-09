@@ -208,18 +208,16 @@ class ValidationTests(unittest.TestCase):
             result = mod.run(path)
 
             self.assertEqual(path.read_bytes(), before)
-            self.assertEqual(len(result.warnings), 1)
-            self.assertIn("customApproval", result.warnings[0])
+            self.assertEqual(result.warnings, ())
 
-    def test_non_v1_and_top_level_unknown_fields_fail_closed(self):
+    def test_non_v1_refuses_and_unknown_top_level_fields_are_opaque(self):
         non_v1 = canonical(schemaVersion=0)
         with self.assertRaisesRegex(mod.ValidationError, "schemaVersion must be 1"):
             mod.validate(non_v1)
 
         unknown = canonical()
         unknown["unexpected"] = True
-        with self.assertRaisesRegex(mod.ValidationError, "top-level schema drift"):
-            mod.validate(unknown)
+        mod.validate(unknown)
 
     def test_invalid_types_and_enums_fail_closed(self):
         cases = []
@@ -241,8 +239,8 @@ class ValidationTests(unittest.TestCase):
     def test_malformed_nested_repository_and_pull_request_fail_closed(self):
         cases = []
         value = canonical()
-        value["repositories"][0]["unexpected"] = True
-        cases.append(("unknown repository field", value, "repositories\\[0\\] schema drift"))
+        del value["repositories"][0]["name"]
+        cases.append(("missing repository field", value, "repositories\\[0\\] schema drift"))
         value = canonical()
         value["repositories"][0]["name"] = ""
         cases.append(("empty repository name", value, "name must be a non-empty string"))
@@ -260,18 +258,14 @@ class ValidationTests(unittest.TestCase):
                 with self.assertRaisesRegex(mod.ValidationError, message):
                     mod.validate(value)
 
-    def test_hitl_gate_evolution_is_lifecycle_aware(self):
+    def test_unknown_gates_are_opaque_but_known_gates_remain_boolean(self):
         value = canonical()
-        value["hitlGates"]["customApproval"] = True
-        diagnostics = []
-        mod.validate(value, profile="active", diagnostics=diagnostics)
-        self.assertTrue(any("customApproval" in item for item in diagnostics))
-        with self.assertRaises(mod.ValidationError):
-            mod.validate(value, profile="terminal")
-        with self.assertRaises(mod.ValidationError):
-            mod.validate(value, profile="not-started")
-
-        value["hitlGates"]["customApproval"] = "yes"
+        value["hitlGates"]["customApproval"] = {"granted": "opaque"}
+        for profile in mod.VALIDATION_PROFILES:
+            diagnostics = []
+            mod.validate(value, profile=profile, diagnostics=diagnostics)
+            self.assertEqual(diagnostics, [])
+        value["hitlGates"]["reviewPr"] = "yes"
         with self.assertRaisesRegex(mod.ValidationError, "values must be booleans"):
             mod.validate(value, profile="active", diagnostics=[])
 
@@ -304,11 +298,10 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(value["transitions"][0]["evidence"], "Opened PR #42.")
         self.assertEqual(value["transitions"][0]["nextAction"], "Watch PR checks.")
 
-    def test_transition_unknown_or_empty_metadata_drift_fails_closed(self):
+    def test_transition_unknown_is_opaque_but_empty_known_metadata_refuses(self):
         value = canonical()
         value["transitions"][0]["arbitraryFutureField"] = True
-        with self.assertRaisesRegex(mod.ValidationError, "transitions\\[0\\] schema drift"):
-            mod.validate(value)
+        mod.validate(value)
 
         value = canonical()
         value["transitions"] = [{"at": "2026-07-20T11:19:12Z", "phase": None}]
@@ -560,7 +553,7 @@ class ValidationTests(unittest.TestCase):
             result = mod.run(v1 / "kanban.json", local_check_noise_policy=True)
             self.assertIn("active-task-lock-warning", result.warnings[0])
 
-    def test_local_check_policy_warns_for_bounded_active_repository_field_drift_only(self):
+    def test_repository_extensions_are_opaque_without_local_check_warnings(self):
         value = canonical()
         value["repositories"][0]["worktreePath"] = "/worktrees/repohub-gui/feature"
         value["repositories"][0]["baseSha"] = "abc123"
@@ -573,19 +566,15 @@ class ValidationTests(unittest.TestCase):
             local_check_noise_policy=True,
         )
 
-        self.assertTrue(any("worktreePath" in item and "baseSha" in item for item in diagnostics))
-        self.assertTrue(any("terminal validation remains strict" in item for item in diagnostics))
-        with self.assertRaisesRegex(mod.ValidationError, "repositories\\[0\\] schema drift"):
-            mod.validate(value, profile="active", diagnostics=[])
-        with self.assertRaisesRegex(mod.ValidationError, "repositories\\[0\\] schema drift"):
-            mod.validate(value, profile="terminal", diagnostics=[], local_check_noise_policy=True)
+        self.assertEqual(diagnostics, [])
+        mod.validate(value, profile="active", diagnostics=[])
+        mod.validate(value, profile="terminal", diagnostics=[], local_check_noise_policy=True)
 
-    def test_local_check_policy_rejects_unbounded_active_repository_field_drift(self):
+    def test_repository_structured_extensions_are_opaque_in_local_check(self):
         value = canonical()
         value["repositories"][0]["arbitraryStateBlob"] = {"unsafe": True}
 
-        with self.assertRaisesRegex(mod.ValidationError, "repositories\\[0\\] schema drift"):
-            mod.validate(value, profile="active", diagnostics=[], local_check_noise_policy=True)
+        mod.validate(value, profile="active", diagnostics=[], local_check_noise_policy=True)
 
     def test_local_check_policy_warns_for_bounded_active_pull_request_metadata_only(self):
         value = canonical()
@@ -606,7 +595,6 @@ class ValidationTests(unittest.TestCase):
             local_check_noise_policy=True,
         )
 
-        self.assertTrue(any("headSha" in item and "statusCheckRollup" in item for item in diagnostics))
         self.assertTrue(any("structured CI metadata" in item for item in diagnostics))
         strict_value = canonical()
         strict_value["repositories"][0]["pullRequests"][0]["ci"] = {
@@ -615,19 +603,14 @@ class ValidationTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(mod.ValidationError, "ci must be a string or null"):
             mod.validate(strict_value, profile="active", diagnostics=[])
-        with self.assertRaisesRegex(mod.ValidationError, "pullRequests\\[0\\] schema drift"):
+        with self.assertRaisesRegex(mod.ValidationError, "ci must be a string or null"):
             mod.validate(value, profile="terminal", diagnostics=[], local_check_noise_policy=True)
 
-    def test_local_check_policy_rejects_wrong_typed_active_warning_fields(self):
+    def test_old_warning_only_extra_fields_are_now_opaque_json(self):
         value = canonical()
         value["repositories"][0]["worktreePath"] = {"path": "/tmp/worktree"}
-        with self.assertRaisesRegex(mod.ValidationError, "worktreePath active warning field"):
-            mod.validate(value, profile="active", diagnostics=[], local_check_noise_policy=True)
-
-        value = canonical()
         value["repositories"][0]["pullRequests"][0]["statusCheckRollup"] = "pending"
-        with self.assertRaisesRegex(mod.ValidationError, "statusCheckRollup active warning field"):
-            mod.validate(value, profile="active", diagnostics=[], local_check_noise_policy=True)
+        mod.validate(value, profile="active", diagnostics=[], local_check_noise_policy=True)
 
 
 def locked_task(root, value, status="🟡 In progress", lock='{"owner":"tester","started":"2026-07-15T10:00:00Z"}\n'):
@@ -743,12 +726,14 @@ def test_active_lock_does_not_bypass_other_guards(tmp_path, noise_policy, case, 
         value["scheduler"]["runState"] = "unknown"
     elif case == "schema":
         value["unexpected"] = True
+        value["schemaVersion"] = 2
     elif case == "invalid-lane":
         value["currentLane"] = "Unknown"
     elif case == "done-lane":
         value["currentLane"] = "Done"
     elif case in {"strict-schema", "blocked-schema"}:
         value["repositories"][0]["worktreePath"] = "/worktree"
+        del value["repositories"][0]["name"]
         if case == "blocked-schema":
             status = "🔴 Blocked"
     task = locked_task(tmp_path, value, status=status)

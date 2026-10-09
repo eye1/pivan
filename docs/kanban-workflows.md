@@ -46,6 +46,33 @@ schema1 flow; see [the exact observer/terminal contract](monitoring-workflows.md
 It retains cancelled history and asynchronous ownership, not synthetic success,
 new schema fields, a recovery subsystem or permission to reset failed schedulers.
 
+## Schema-v1 additive compatibility (T1281)
+
+Supported v1 readers validate required known keys and recognized values, not an
+exact key set. Additional keys at the root and recognized nested objects are
+opaque JSON of any shape, including extra HITL gate names. They are not policy,
+approval, execution intent or successful observations. Unsupported versions,
+malformed known fields, native ownership, Stop/Pause and writer admission still
+refuse independently. This applies to active, not-started and terminal records;
+no read/scan migration or schema-corruption warning is emitted for extras alone.
+
+Python writers retain raw documents; TypeScript projections copy own properties
+before overwriting validated known fields; native serde uses flattened extension
+maps. Unrelated writes and same-identity repository/PR, cost, scheduler and
+remote-CI updates retain opaque values at their original paths. Explicit removal
+or replacement may remove the targeted object only. Optional known coverage is
+never resurrected from a prior receipt. Inert legacy `scheduler.deadline` retains
+its existing read/omit contract, not extension status. Other JSON protocols are
+unchanged.
+
+Cross-language fixtures live in
+`tools/pivan-harness/tests/fixtures/kanban-v1-{extensions,invalid}.json`; codec,
+writer, native metadata and refusal tests enroll them. Shipping requires matching
+app/helper consumers. Older strict readers may reject extended records and older
+serializers may discard them: installation is separately authorized, and rollback
+needs inspected persisted state plus a reviewed compatible strategy. Never delete
+unknown data automatically or patch installed runtimes to force compatibility.
+
 ## Proposed ticket review (T1148)
 
 Durable Proposed tickets appear in Intake even with a creating marker or apparent

@@ -1,21 +1,44 @@
 use chrono::{DateTime, NaiveDate, NaiveDateTime};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+// Opaque v1 additions stay at their original wire paths, never policy inputs.
+type KanbanExtensions = BTreeMap<String, serde_json::Value>;
+
+// A required nullable key is distinct from an optional (omitted) key. Serde's
+// Option default otherwise silently accepts missing known controls.
+fn required_nullable<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer)
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanGuardrail {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
     pub label: String,
     pub checked: bool,
+    #[serde(deserialize_with = "required_nullable")]
     pub status: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub group: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub evidence: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub reason: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub command: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanTransition {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
     pub at: Option<String>,
     pub phase: Option<String>,
     pub from_lane: Option<String>,
@@ -26,65 +49,107 @@ pub struct KanbanTransition {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanPullRequest {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
+    #[serde(deserialize_with = "required_nullable")]
     pub number: Option<u64>,
+    #[serde(deserialize_with = "required_nullable")]
     pub url: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub state: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub ci: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub task_link: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanRepository {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
     pub name: String,
+    #[serde(deserialize_with = "required_nullable")]
     pub base_branch: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub feature_branch: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub deploy_target: Option<String>,
     pub pull_requests: Vec<KanbanPullRequest>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanPushback {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
+    #[serde(deserialize_with = "required_nullable")]
     pub failed_check: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub observed: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub expected: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub repro: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub evidence: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub return_criteria: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanScheduler {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
+    #[serde(deserialize_with = "required_nullable")]
     pub run_state: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub run_id: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub attempt: Option<u32>,
+    #[serde(deserialize_with = "required_nullable")]
     pub controller: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub task_path: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub version: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub pi_session: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub pi_session_name: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub pi_session_path: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub continuation_of: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub execution_model: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub session_cost_usd: Option<f64>,
+    #[serde(deserialize_with = "required_nullable")]
     pub started: Option<String>,
     // Accept any obsolete value without exposing or serializing a task clock.
     #[serde(default, rename = "deadline", skip_serializing)]
     pub _legacy_deadline: serde::de::IgnoredAny,
+    #[serde(deserialize_with = "required_nullable")]
     pub last_heartbeat: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub pause_requested: Option<bool>,
+    #[serde(deserialize_with = "required_nullable")]
     pub stop_requested: Option<bool>,
+    #[serde(deserialize_with = "required_nullable")]
     pub stop_reason: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub last_outcome: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanHitlGates {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
     pub qa_manual_smoke: bool,
     pub review_pr: bool,
     #[serde(default)]
@@ -92,54 +157,83 @@ pub struct KanbanHitlGates {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanRemoteCiRepository {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
+    #[serde(deserialize_with = "required_nullable")]
     pub label: Option<String>,
     pub owner: String,
     pub name: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanRemoteCiWorkflow {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
+    #[serde(deserialize_with = "required_nullable")]
     pub name: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub path: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub id: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanRemoteCiCheck {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
     pub name: String,
+    #[serde(deserialize_with = "required_nullable")]
     pub status: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub conclusion: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub details_url: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanRemoteCiObservation {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
+    #[serde(deserialize_with = "required_nullable")]
     pub run_id: Option<u64>,
+    #[serde(deserialize_with = "required_nullable")]
     pub run_url: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub branch: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub head_sha: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub status: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub conclusion: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub observed_at: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub error: Option<String>,
     pub checks: Vec<KanbanRemoteCiCheck>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanRemoteCiPullRequest {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
+    #[serde(deserialize_with = "required_nullable")]
     pub number: Option<u64>,
+    #[serde(deserialize_with = "required_nullable")]
     pub url: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanRemoteCiRequest {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merge_delegation: Option<KanbanMergeDelegation>,
     pub request_id: String,
@@ -151,18 +245,23 @@ pub struct KanbanRemoteCiRequest {
     pub kind: String,
     pub workflow: KanbanRemoteCiWorkflow,
     pub required_checks: Vec<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub target_branch: Option<String>,
     pub target_ref: String,
     pub required_sha: String,
+    #[serde(deserialize_with = "required_nullable")]
     pub pull_request: Option<KanbanRemoteCiPullRequest>,
     pub registered_at: String,
     pub state: String,
+    #[serde(deserialize_with = "required_nullable")]
     pub last_observation: Option<KanbanRemoteCiObservation>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanRemoteCiRunHistory {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -173,14 +272,21 @@ pub struct KanbanRemoteCiRunHistory {
     pub merge_delegation: Option<KanbanMergeDelegation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merge_error: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub run_id: Option<u64>,
+    #[serde(deserialize_with = "required_nullable")]
     pub attempt: Option<u64>,
+    #[serde(deserialize_with = "required_nullable")]
     pub run_url: Option<String>,
     pub repository: KanbanRemoteCiRepository,
     pub workflow: KanbanRemoteCiWorkflow,
+    #[serde(deserialize_with = "required_nullable")]
     pub branch: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub head_sha: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub status: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub conclusion: Option<String>,
     pub observed_at: String,
     pub request_ids: Vec<String>,
@@ -190,8 +296,10 @@ pub struct KanbanRemoteCiRunHistory {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanRemoteCiCoverage {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
     pub version: u32,
     pub required_sha: String,
     pub created_at: String,
@@ -205,8 +313,10 @@ pub struct KanbanRemoteCiCoverage {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanRemoteCiCoverageMerge {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
     pub feature_request_id: String,
     pub feature_sha: String,
     pub feature_branch: String,
@@ -228,15 +338,19 @@ fn deserialize_coverage_merge<'de, D: serde::Deserializer<'de>>(
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanRemoteCi {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
     pub active_requests: Vec<KanbanRemoteCiRequest>,
     pub run_history: Vec<KanbanRemoteCiRunHistory>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanMetadata {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
     pub schema_version: u32,
     #[serde(
         default,
@@ -244,27 +358,43 @@ pub struct KanbanMetadata {
         deserialize_with = "deserialize_successor"
     )]
     pub successor: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub mode_type: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub autonomy_level: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub owner_session: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub last_updated: Option<String>,
     pub allowed_actions: Vec<String>,
     pub forbidden_actions: Vec<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub time_budget: Option<String>,
     pub stop_conditions: Vec<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub lane_persona: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub hitl_gates: Option<KanbanHitlGates>,
+    #[serde(deserialize_with = "required_nullable")]
     pub current_lane: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub substate: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub return_count: Option<u32>,
+    #[serde(deserialize_with = "required_nullable")]
     pub target_return_lane: Option<String>,
     pub repositories: Vec<KanbanRepository>,
     pub guardrails: Vec<KanbanGuardrail>,
+    #[serde(deserialize_with = "required_nullable")]
     pub handoff_next_action: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub handoff_resume_prompt: Option<String>,
+    #[serde(deserialize_with = "required_nullable")]
     pub handoff_evidence: Option<String>,
     pub transitions: Vec<KanbanTransition>,
+    #[serde(deserialize_with = "required_nullable")]
     pub pushback: Option<KanbanPushback>,
+    #[serde(deserialize_with = "required_nullable")]
     pub scheduler: Option<KanbanScheduler>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub planning_session_cost_usd: Option<f64>,
@@ -291,6 +421,7 @@ fn deserialize_successor<'de, D: serde::Deserializer<'de>>(
 impl KanbanMetadata {
     fn empty() -> Self {
         Self {
+            extensions: KanbanExtensions::new(),
             schema_version: 1,
             successor: None,
             mode_type: None,
@@ -385,23 +516,29 @@ impl KanbanMetadata {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanMergeControlEvent {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
     pub generation: u64,
     pub action: String,
     pub origin: String,
+    #[serde(deserialize_with = "required_nullable")]
     pub message_id: Option<String>,
     pub at: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanMergeDelegation {
+    #[serde(flatten)]
+    pub extensions: KanbanExtensions,
     pub version: u8,
     pub generation: u64,
     pub head_sha: String,
     pub base_branch: String,
     pub state: String,
+    #[serde(deserialize_with = "required_nullable")]
     pub execution_started_at: Option<String>,
     pub history: Vec<KanbanMergeControlEvent>,
 }
@@ -903,6 +1040,7 @@ pub fn apply_checklist_pr_fallback(
             state: None,
             ci: None,
             task_link: Some(checklist_path.to_string()),
+            ..Default::default()
         });
 }
 

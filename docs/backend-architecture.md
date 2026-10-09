@@ -108,8 +108,13 @@ each canonical directory before consuming the next outcome: an earlier missing
 target still wins over a later malformed mapping. Aliases remain evidence, not
 selectors. Association size/symlink/file checks stay native.
 
-Domain `task::metadata` owns tolerant text and Kanban interpretation. Application
-`workspace::metadata` owns reads and their lazy precedence:
+Domain `task::metadata` owns tolerant text and Kanban interpretation. Schema-v1
+known fields remain typed/validated; flattened opaque extension maps retain
+unknown root/nested JSON through transport serialization without assigning
+meaning or authority. Required nullable keys remain required, distinct from
+optional omitted fields. See [v1 compatibility](kanban-workflows.md#schema-v1-additive-compatibility-t1281)
+for lossless writer, legacy deadline and matching-participant/rollback constraints.
+Application `workspace::metadata` owns reads and their lazy precedence:
 
 - First status line wins. Task progress is a read-only projection of status plus eligible Phases checkbox leaves in domain `task::progress`; legacy Progress metadata is ignored. Done/Cancelled percentages override without changing raw counts. Item-only `[-]` cancellation, nesting, fenced examples and integer rounding share fixtures with TypeScript/Python. Readable empty files derive 0%; missing/unreadable files retain absent summary values.
 - Explicit creation markers precede (and avoid reading) plan stub evidence;
