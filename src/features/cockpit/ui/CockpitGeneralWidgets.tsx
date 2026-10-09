@@ -1,5 +1,6 @@
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
-import type { PiToolExecution, PiRpcActivityEntry } from "../../../shared/piActivity";
+import type { PiRpcActivityEntry } from "../../../shared/piActivity";
+import type { PiSessionTiming } from "../../../shared/piSessionTiming";
 import type { AiSessionContext } from "../../../shared/aiSessionContext";
 import {
   deriveSessionElapsed,
@@ -12,7 +13,6 @@ import {
   sortContextLoadsByReadSize,
   type LargestFileReadRow,
 } from "../domain/cockpitGeneral";
-import { CockpitGeneralSessionStatusRow } from "./CockpitGeneralSessionStatusRow";
 import { CockpitCallStatistics } from "./CockpitCallStatistics";
 import { workspaceRelativePath } from "../../../utils";
 
@@ -35,7 +35,7 @@ export function CockpitGeneralWidgets({
   piRpcActivityLog,
   piSessionStatusSnapshot,
   responseMeasurement,
-  execution,
+  timing,
   aiSessionContext,
   workspaceRoot,
   onOpenReadFile,
@@ -44,7 +44,7 @@ export function CockpitGeneralWidgets({
   piRpcActivityLog: PiRpcActivityEntry[];
   piSessionStatusSnapshot: PiSessionStatusSnapshot;
   responseMeasurement?: PiResponseObservation | null;
-  execution?: PiToolExecution | null;
+  timing?: PiSessionTiming | null;
   aiSessionContext: AiSessionContext;
   workspaceRoot: string | null;
   onOpenReadFile: (path: string) => void;
@@ -72,13 +72,12 @@ export function CockpitGeneralWidgets({
 
   return (
     <div className="task-cockpit-general-stack" aria-label="General tab session overview">
-      <CockpitGeneralSessionStatusRow
-        snapshot={piSessionStatusSnapshot}
+      <CockpitCallStatistics
+        statistics={responseMeasurement?.measurement.callStatistics}
+        cost={piSessionStatusSnapshot.sessionCost}
         elapsed={sessionElapsed}
-        measurement={responseMeasurement}
-        execution={execution}
+        timing={timing}
       />
-      <CockpitCallStatistics statistics={responseMeasurement?.measurement.callStatistics} />
       <div className="task-cockpit-general-grid" aria-label="General tab grouped session overview">
         <div
           className="task-cockpit-general-column task-cockpit-general-tools-column"

@@ -20,7 +20,7 @@ import {
   selectPiRpcActivityLogForSession,
   selectPiSessionStatusSnapshotForSession,
   selectPiResponseMeasurementForSession,
-  selectPiToolExecutionForSession,
+  selectPiSessionTimingForSession,
 } from "../../session-interaction/state/piRpcSelectors";
 import {
   selectActivePiRpcCockpitSessionIds,
@@ -176,8 +176,8 @@ export function TaskCockpitPane() {
   const piSessionStatusSnapshot = useAppSelector((s: RootState) =>
     selectPiSessionStatusSnapshotForSession(s, livePiRpcSessionId),
   );
-  const execution = useAppSelector((state) =>
-    selectPiToolExecutionForSession(state, livePiRpcSessionId),
+  const timing = useAppSelector((state) =>
+    selectPiSessionTimingForSession(state, livePiRpcSessionId),
   );
   const responseMeasurement = useAppSelector((state) =>
     selectPiResponseMeasurementForSession(state, livePiRpcSessionId),
@@ -321,7 +321,7 @@ export function TaskCockpitPane() {
         piRpcActivityLog={piRpcActivityLog}
         piSessionStatusSnapshot={piSessionStatusSnapshot}
         responseMeasurement={responseMeasurement}
-        execution={execution}
+        timing={timing}
         aiSessionContext={aiSessionContext}
         workspaceRoot={workspaceRoot}
         onOpenReadFile={handleReadFileOpen}

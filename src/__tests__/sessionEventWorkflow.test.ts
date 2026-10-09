@@ -307,6 +307,35 @@ describe("session event application workflow", () => {
     workflow.dispose();
   });
 
+  it("distinguishes explicit timing waits from unknown pauses without changing run settlement", async () => {
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    f.handlers.handleAgentStart!({ sessionId: "s1", eventType: "turn_start" });
+    for (const eventType of [
+      "auto_retry_start",
+      "auto_retry_end",
+      "summarization_retry_scheduled",
+    ]) {
+      f.handlers.handleProgress!({ sessionId: "s1", eventType });
+    }
+    f.handlers.handleAgentEnd!({ sessionId: "s1", willRetry: true });
+    expect(
+      f.published.filter(
+        (entry) =>
+          entry.kind === "responsePhaseChanged" &&
+          (entry.payload as { timingWait?: boolean }).timingWait,
+      ),
+    ).toHaveLength(4);
+    f.handlers.handleProgress!({ sessionId: "s1", eventType: "unknown_event" });
+    expect(f.published).toContainEqual({
+      kind: "responsePhaseChanged",
+      payload: { sessionId: "s1", phase: "paused" },
+    });
+    expect(f.published.some((entry) => entry.kind === "turnIdle")).toBe(false);
+    workflow.dispose();
+  });
+
   it("retries an unanswered quiet-state check instead of holding its latch forever", async () => {
     const f = fixture();
     const workflow = f.start();

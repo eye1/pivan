@@ -315,6 +315,8 @@ describe("usePiRpcEvents", () => {
     );
     await flush();
     const oldHandlers = { ...handlers };
+    act(() => handlers.status?.({ sessionId: "sid-1", status: "connected" }));
+    expect(store.getState().piRpc.sessions["sid-1"].sessionTiming?.phase).toBe("idle");
     act(() => {
       handlers.text?.({ sessionId: "sid-1", delta: "Answer" });
       handlers.thinking?.({ sessionId: "sid-1", delta: "Reasoning" });
@@ -339,6 +341,7 @@ describe("usePiRpcEvents", () => {
     });
     const settled = store.getState().piRpc.sessions["sid-1"];
     expect(settled.isRunning).toBe(false);
+    expect(settled.sessionTiming?.phase).toBe("idle");
     expect(settled.activityLog.filter((e) => e.type === "text")).toEqual([
       expect.objectContaining({ type: "text", delta: "Answer complete" }),
     ]);

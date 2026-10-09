@@ -16,7 +16,6 @@ import {
   turnAborted,
 } from "../features/session-interaction/state/piRpcSlice";
 import { PiHarnessStatusBar } from "../features/session-interaction/ui/PiHarnessStatusBar";
-import { CockpitGeneralSessionStatusRow } from "../features/cockpit/ui/CockpitGeneralSessionStatusRow";
 
 import { measurementFixture, callStatisticsFixture } from "./factories/piResponseMeasurement";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
@@ -30,17 +29,17 @@ afterEach(() => {
 });
 
 describe("session statistics scalar projection", () => {
-  it("renders weighted rates, average/subset durations and explicit coverage without a clock", () => {
+  it("retains weighted rates, first-output average and coverage without overlapping duration descriptors", () => {
     render(<CockpitCallStatistics statistics={callStatisticsFixture()} />);
     expect(
       screen.getByText("14.3 tok/s").title || screen.getByText("14.3 tok/s").parentElement?.title,
     ).toContain("summed provider-reported output");
     expect(screen.getByText("1.3 s")).toBeTruthy();
-    expect(screen.getByText("2.5 s")).toBeTruthy();
-    expect(screen.getByText("8.0 s")).toBeTruthy();
+    expect(screen.queryByText("Total first")).toBeNull();
+    expect(screen.queryByText("Response")).toBeNull();
     expect(
-      screen.getByTitle("Measured finalized timings / finalized observed attempts.").textContent,
-    ).toBe("3/4");
+      screen.getByTitle("Measured first outputs / finalized observed attempts.").textContent,
+    ).toBe("2/4");
     const widget = screen.getByLabelText("Session call statistics");
     expect(widget.querySelector("p, h3")).toBeNull();
     expect(widget.textContent).not.toContain("Observed attempts since collection began");
@@ -55,9 +54,13 @@ describe("session statistics scalar projection", () => {
       expect(Array.from(widget.querySelectorAll("dt"), (entry) => entry.textContent)).toEqual([
         "Calls",
         "Avg first",
-        "Total first",
-        "Response",
         "Output",
+        "Cost",
+        "Total time",
+        "Idle",
+        "Model wait",
+        "Model stream",
+        "Tool execute",
       ]);
       expect(widget.querySelector("dl > div")?.textContent).toBe("Calls5");
       expect(
@@ -79,8 +82,8 @@ describe("session statistics scalar projection", () => {
       screen.getByTitle("Measured first outputs / finalized observed attempts.").textContent,
     ).toBe("2/5");
     expect(
-      screen.getByTitle("Measured finalized timings / finalized observed attempts.").textContent,
-    ).toBe("3/5");
+      screen.queryByTitle("Measured finalized timings / finalized observed attempts."),
+    ).toBeNull();
     expect(
       screen.getByTitle(
         "Successful attempts eligible for effective output rate / successful observed attempts.",
@@ -281,48 +284,37 @@ describe("response delivery measurement projection", () => {
     state = reduce(state, responseMeasurementReceived(fact));
     expect(state.sessions.s1.responseMeasurement).toBeUndefined();
   });
-  it.each(["status-bar", "general-row"] as const)(
-    "renders the shared %s indicators and ages without provider events",
-    (variant) => {
-      vi.useFakeTimers();
-      vi.setSystemTime(1000);
-      const metrics = {
-        currentModel: "fixture/model",
-        currentThinkingLevel: "high",
-        contextPct: 42,
-        turnCount: 3,
-        sessionCost: 0.21,
-      };
-      const elapsed = { label: "5s", ms: 5000 };
-      const measurement = { measurement: measurementFixture(), receivedAt: 1000 };
-      render(
-        variant === "status-bar" ? (
-          <PiHarnessStatusBar
-            {...metrics}
-            status="running"
-            isCompacting={false}
-            compactionLabel={null}
-            elapsed={elapsed}
-            measurement={measurement}
-            onOpenModelPicker={vi.fn()}
-            onOpenThinkingPicker={vi.fn()}
-          />
-        ) : (
-          <CockpitGeneralSessionStatusRow
-            snapshot={{ ...metrics, status: "running", waitingForModel: false }}
-            elapsed={elapsed}
-            measurement={measurement}
-          />
-        ),
-      );
-      expect(screen.getByText("Live ~20 tok/s")).toBeTruthy();
-      expect(screen.getByText("Last 20 tok/s").title).toContain("including first-output wait");
-      expect(screen.getByText("fixture/model")).toBeTruthy();
-      expect(screen.getByText("Think: high")).toBeTruthy();
-      act(() => vi.advanceTimersByTime(5000));
-      expect(screen.getByText("Live ~0 tok/s")).toBeTruthy();
-      expect(screen.getByText("Gap 5.5s")).toBeTruthy();
-      expect(document.querySelector("[aria-live]")).toBeNull();
-    },
-  );
+  it("retains Session shared indicators and ages without provider events", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    const metrics = {
+      currentModel: "fixture/model",
+      currentThinkingLevel: "high",
+      contextPct: 42,
+      turnCount: 3,
+      sessionCost: 0.21,
+    };
+    const elapsed = { label: "5s", ms: 5000 };
+    const measurement = { measurement: measurementFixture(), receivedAt: 1000 };
+    render(
+      <PiHarnessStatusBar
+        {...metrics}
+        status="running"
+        isCompacting={false}
+        compactionLabel={null}
+        elapsed={elapsed}
+        measurement={measurement}
+        onOpenModelPicker={vi.fn()}
+        onOpenThinkingPicker={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Live ~20 tok/s")).toBeTruthy();
+    expect(screen.getByText("Last 20 tok/s").title).toContain("including first-output wait");
+    expect(screen.getByText("fixture/model")).toBeTruthy();
+    expect(screen.getByText("Think: high")).toBeTruthy();
+    act(() => vi.advanceTimersByTime(5000));
+    expect(screen.getByText("Live ~0 tok/s")).toBeTruthy();
+    expect(screen.getByText("Gap 5.5s")).toBeTruthy();
+    expect(document.querySelector("[aria-live]")).toBeNull();
+  });
 });

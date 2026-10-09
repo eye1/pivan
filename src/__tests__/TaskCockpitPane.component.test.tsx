@@ -248,7 +248,7 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
   return { ...result, store };
 }
 
-it("projects exact live session execution starts without measurements through Indicators and clears terminal timing", async () => {
+it("projects confirmed tool-union timing without the removed live-status row", async () => {
   const { toolUseStarted, toolUseEnded, turnRunning, sessionConnected } =
     await import("../features/session-interaction/state/piRpcSlice");
   const { store } = renderCockpitWithAiActivity([]);
@@ -258,16 +258,18 @@ it("projects exact live session execution starts without measurements through In
     store.dispatch(toolUseStarted({ sessionId: "rpc-1", id: "one", name: "bash", input: {} }));
   });
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-  const status = screen.getByLabelText("Live AI session status");
-  expect(status.querySelector(".cockpit-general-session-status-primary")?.textContent).toContain(
-    "Executing 0s",
-  );
+  const statistics = screen.getByLabelText("Session call statistics");
+  expect(screen.queryByLabelText("Live AI session status")).toBeNull();
+  expect(statistics.querySelectorAll("dt")).toHaveLength(9);
+  expect(statistics.textContent).toContain("Tool execute0.0 s");
+  expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("tool");
   act(() =>
     store.dispatch(
       toolUseEnded({ sessionId: "rpc-1", toolUseId: "one", content: "failed", isError: true }),
     ),
   );
-  expect(status.textContent).not.toContain("Executing");
+  expect(statistics.textContent).not.toContain("Executing");
+  expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("wait");
 });
 
 it("forwards session-owned response measurements through the connected General wrappers", async () => {
@@ -289,17 +291,9 @@ it("forwards session-owned response measurements through the connected General w
     ),
   );
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-  const status = screen.getByLabelText("Live AI session status");
-  expect(status.textContent).toContain("Last 20 tok/s");
-  expect(status.textContent).not.toContain("Tools running");
-  expect(status.textContent).not.toContain("Executing");
-  expect(
-    status.querySelector(".cockpit-general-session-status-primary .pi-response-measurements"),
-  ).toBeTruthy();
-  expect(
-    status.querySelector(".cockpit-general-session-status-metrics .pi-response-measurements"),
-  ).toBeNull();
-  expect(status.querySelectorAll(".pi-response-measurements")).toHaveLength(1);
+  expect(screen.queryByLabelText("Live AI session status")).toBeNull();
+  expect(document.querySelector(".cockpit-general-session-status-row")).toBeNull();
+  expect(document.querySelector(".pi-response-measurements")).toBeNull();
   act(() =>
     store.dispatch(
       responseMeasurementReceived({
@@ -309,27 +303,31 @@ it("forwards session-owned response measurements through the connected General w
       }),
     ),
   );
-  expect(status.textContent).not.toContain("Retrying");
+  expect(screen.getByLabelText("Session call statistics").textContent).not.toContain("Retrying");
   const statistics = screen.getByLabelText("Session call statistics");
   expect(statistics.textContent).toContain("14.3 tok/s");
   expect(
     statistics.querySelector(".cockpit-call-statistics-storage")?.getAttribute("title"),
   ).toContain("saved summary restored");
-  expect(statistics.textContent).toContain("3/4");
+  expect(statistics.textContent).toContain("2/4");
   expect(Array.from(statistics.querySelectorAll("dt"), (entry) => entry.textContent)).toEqual([
     "Calls",
     "Avg first",
-    "Total first",
-    "Response",
     "Output",
+    "Cost",
+    "Total time",
+    "Idle",
+    "Model wait",
+    "Model stream",
+    "Tool execute",
   ]);
   expect(statistics.querySelector("dl > div")?.textContent).toBe("Calls5");
   expect(statistics.textContent).not.toMatch(/pending|Retries|Failures|other/);
   expect(statistics.querySelector("p, h3")).toBeNull();
-  expect(status.textContent).not.toContain("Calls");
+  expect(statistics.textContent).not.toContain("Last 20 tok/s");
   fireEvent.click(screen.getByRole("button", { name: /^Session/ }));
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-  expect(screen.getByLabelText("Live AI session status").textContent).toContain("Last 20 tok/s");
+  expect(screen.queryByLabelText("Live AI session status")).toBeNull();
   expect(screen.getByLabelText("Session call statistics").textContent).toContain("14.3 tok/s");
 });
 
@@ -589,10 +587,11 @@ describe("TaskCockpitPane — smoke", () => {
         expect(header.textContent).not.toContain(path);
         expect(header.querySelector(".task-cockpit-title-block")?.children).toHaveLength(1);
         if (tab.textContent?.includes("Indicators")) {
-          const metrics = screen.getByLabelText("Live AI session status");
-          expect(metrics.textContent).toContain("openai/gpt-5.5");
-          expect(metrics.textContent).toContain("42%");
-          expect(metrics.textContent).toContain("$0.21");
+          const metrics = screen.getByLabelText("Session call statistics");
+          expect(screen.queryByLabelText("Live AI session status")).toBeNull();
+          expect(metrics.textContent).not.toContain("openai/gpt-5.5");
+          expect(metrics.textContent).not.toContain("42%");
+          expect(metrics.textContent).toContain("Cost$0.21");
         }
         if (tab.textContent?.includes("Session")) {
           expect(screen.getByTestId("pi-session-harness-dock")).toBeTruthy();
@@ -1840,7 +1839,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-general-quadrant-tools")).toBeTruthy();
   });
 
-  it("renders a read-only General session status row from the live Pi session snapshot", () => {
+  it("relocates only cost and unchanged activity elapsed into the consolidated Indicators row", () => {
     const { store } = renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
@@ -1872,32 +1871,25 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
-    const row = screen.getByLabelText("Live AI session status");
-    expect(row.textContent).toContain("Idle");
-    expect(row.textContent).toContain("openai/gpt-5.5");
-    expect(row.textContent).toContain("Think: high");
-    expect(row.textContent).toContain("42%");
-    expect(row.textContent).toContain("⟳5");
-    expect(row.textContent).toContain("$0.21");
-    expect(row.textContent).toContain("Elapsed 2m 05s");
+    const row = screen.getByLabelText("Session call statistics");
+    expect(screen.queryByLabelText("Live AI session status")).toBeNull();
+    expect(row.textContent).not.toMatch(/openai\/gpt-5.5|Think:|42%|⟳5|Elapsed/);
+    expect(row.textContent).toContain("Cost$0.21");
+    expect(row.textContent).toContain("Total time2m 05s");
     act(() => {
       store.dispatch(turnRunning("rpc-1"));
       store.dispatch(responsePhaseChanged({ sessionId: "rpc-1", phase: "started" }));
     });
-    expect(row.textContent).toContain("Waiting for model…");
-    expect(row.textContent).toContain("openai/gpt-5.5");
-    expect(row.querySelector(".pi-status-dot")).toHaveClass("running");
+    expect(row.textContent).toContain("Model wait");
+    expect(row.textContent).not.toContain("Waiting for model…");
+    expect(row.querySelector(".pi-status-dot")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Session$/i }));
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-    expect(screen.getByLabelText("Live AI session status").textContent).toContain(
-      "Waiting for model…",
-    );
+    expect(screen.getByLabelText("Session call statistics").textContent).toContain("Cost$0.21");
     act(() => store.dispatch(textReceived({ sessionId: "rpc-1", delta: "stream" })));
-    expect(screen.getByLabelText("Live AI session status").textContent).not.toContain(
-      "Waiting for model…",
-    );
+    expect(screen.getByLabelText("Session call statistics").textContent).toContain("Model stream");
     act(() => store.dispatch(turnIdle("rpc-1")));
-    expect(screen.getByLabelText("Live AI session status").textContent).toContain("Idle");
+    expect(screen.getByLabelText("Session call statistics").textContent).toContain("Idle");
     expect(row.textContent).not.toContain("Analyze optimizations");
     expect(
       within(row as HTMLElement).queryByRole("button", {
@@ -1934,10 +1926,13 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
-    const row = screen.getByLabelText("Live AI session status");
-    expect(row.textContent).toContain("Connected");
-    expect(row.textContent).toContain("0%");
-    expect(row.textContent).toContain("$0.00");
+    const row = screen.getByLabelText("Session call statistics");
+    expect(screen.queryByLabelText("Live AI session status")).toBeNull();
+    expect(row.textContent).not.toContain("Connected");
+    expect(row.textContent).not.toContain("0%");
+    expect(row.textContent).toContain("Cost$0.00");
+    expect(within(row).getByText("Total time").nextElementSibling?.textContent).toBe("—");
+    expect(within(row).getByText("Model wait").nextElementSibling?.textContent).toBe("—");
     expect(row.textContent).not.toContain("Think:");
     expect(row.textContent).not.toContain("Elapsed");
     expect(row.textContent).not.toContain("Unknown");

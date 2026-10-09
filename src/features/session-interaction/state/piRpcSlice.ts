@@ -1,12 +1,14 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
+import { transitionSessionTiming, type PiSessionTiming } from "../../../shared/piSessionTiming";
 import {
   createInitialSessionState,
   replaceSessionPath,
   sessionRestorationStarted as startSessionRestoration,
   sessionRestorationCompleted as completeSessionRestoration,
 } from "./piSessionInitialization";
-import { receiveResponseMeasurement, endResponseMeasurement } from "./piResponseMeasurementState";
+import { endResponseMeasurement } from "./piResponseMeasurementState";
+import { observeTiming, receiveTimingMeasurement } from "./piSessionTimingState";
 import { recordToolExecution, completeToolExecution } from "./piToolExecutionState";
 import {
   requestThinkingCapabilities,
@@ -64,6 +66,8 @@ export type PiRpcSessionState = {
   lastAssistantOutcomeKey?: string;
   activeSessionPath?: string | null;
   responseMeasurement?: PiResponseObservation;
+  /** Transient current-connection totals; independent of activity retention and native storage. */
+  sessionTiming?: PiSessionTiming;
   /** Live-only phase facts; history and transcript clearing never reconstruct these. */
   liveResponse?: {
     phase: "unknown" | "waiting" | "streaming" | "settling" | "paused";
@@ -124,12 +128,13 @@ export const piRpcSlice = createSlice({
   name: "piRpc",
   initialState,
   reducers: {
-    responseMeasurementReceived: receiveResponseMeasurement,
+    responseMeasurementReceived: receiveTimingMeasurement,
     sessionConnecting(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) {
         state.sessions[sid] = createInitialSessionState(sid);
       }
+      state.sessions[sid].sessionTiming = undefined;
       state.sessions[sid].status = "connecting";
       state.sessions[sid].contextWindow = null;
       state.sessions[sid].liveResponse = undefined;
@@ -153,8 +158,10 @@ export const piRpcSlice = createSlice({
     sessionConnected(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
+      if (!state.sessions[sid].isConnected) state.sessions[sid].sessionTiming = undefined;
       state.sessions[sid].isConnected = true;
       state.sessions[sid].status = "connected";
+      observeTiming(state.sessions[sid]);
       addActivity(state.sessions[sid], { type: "status", status: "connected", ts: Date.now() });
     },
 
@@ -163,6 +170,9 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid]) return;
       state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].responseMeasurement = undefined;
+      const timing = state.sessions[sid].sessionTiming;
+      if (timing)
+        state.sessions[sid].sessionTiming = transitionSessionTiming(timing, null, Date.now());
       state.sessions[sid].isConnected = false;
       state.sessions[sid].contextWindow = null;
       state.sessions[sid].status = state.sessions[sid].error ? "error" : "disconnected";
@@ -186,6 +196,7 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].status = "error";
       state.sessions[sid].error = message;
       state.sessions[sid].isRunning = false;
+      observeTiming(state.sessions[sid], null);
       if (!quiet && !duplicate) {
         addActivity(state.sessions[sid], {
           type: "status",
@@ -214,7 +225,8 @@ export const piRpcSlice = createSlice({
     turnRunning(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
-      if (!state.sessions[sid].isRunning) {
+      const newRun = !state.sessions[sid].isRunning;
+      if (newRun) {
         state.sessions[sid].liveResponse = { phase: "unknown", tools: {}, compacting: false };
         state.sessions[sid].error = null;
         state.sessions[sid].lastAssistantOutcomeKey = undefined;
@@ -223,6 +235,7 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].liveResponse ??= { phase: "unknown", tools: {}, compacting: false };
       state.sessions[sid].isRunning = true;
       state.sessions[sid].status = "running";
+      observeTiming(state.sessions[sid], newRun ? null : undefined);
     },
 
     responsePhaseChanged(
@@ -230,6 +243,8 @@ export const piRpcSlice = createSlice({
       action: PayloadAction<{
         sessionId: string;
         phase: "started" | "output" | "ended" | "paused";
+        /** Explicit retry/backoff only; unknown progress must not invent waiting time. */
+        timingWait?: boolean;
       }>,
     ) {
       const session = state.sessions[action.payload.sessionId];
@@ -246,6 +261,15 @@ export const piRpcSlice = createSlice({
               ? "streaming"
               : "paused";
       }
+      if (action.payload.phase === "started") {
+        if (session.sessionTiming?.modelPhase !== "stream") observeTiming(session, "wait");
+      } else if (action.payload.phase === "ended") {
+        // Duplicate low-level ends cannot displace an explicit retry/unknown pause.
+        if (live.phase !== "paused") observeTiming(session, "wait");
+      } else if (action.payload.phase === "paused") {
+        observeTiming(session, action.payload.timingWait ? "wait" : null);
+      }
+      // Empty output-start metadata is not first visible/countable output.
     },
 
     turnIdle(state, action: PayloadAction<string>) {
@@ -255,6 +279,7 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].isRunning = false;
       state.sessions[sid].status = state.sessions[sid].error ? "error" : "idle";
+      observeTiming(state.sessions[sid], null);
     },
 
     turnAborted(state, action: PayloadAction<string>) {
@@ -264,6 +289,7 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].isRunning = false;
       state.sessions[sid].status = "idle";
+      observeTiming(state.sessions[sid], null);
       addActivity(state.sessions[sid], {
         type: "status",
         status: "Operation aborted",
@@ -276,6 +302,7 @@ export const piRpcSlice = createSlice({
       const session = state.sessions[sid];
       if (!session) return;
       if (session.isRunning && session.liveResponse) session.liveResponse.phase = "streaming";
+      if (session.isRunning && delta.length) observeTiming(session, "stream");
       // Accumulate into last text entry instead of creating per-delta entries
       const log = session.activityLog;
       const lastEntry = log.length > 0 ? log[log.length - 1] : null;
@@ -301,6 +328,7 @@ export const piRpcSlice = createSlice({
       const session = state.sessions[sid];
       if (!session) return;
       if (session.isRunning && session.liveResponse) session.liveResponse.phase = "streaming";
+      if (session.isRunning && delta.length) observeTiming(session, "stream");
       // Accumulate into last incomplete thinking entry instead of creating per-delta entries
       const log = session.activityLog;
       const lastEntry = log.length > 0 ? log[log.length - 1] : null;
@@ -385,6 +413,8 @@ export const piRpcSlice = createSlice({
       // Ignore tool events arriving after abort
       if (!state.sessions[sid].isRunning) return;
       if (state.sessions[sid].liveResponse) state.sessions[sid].liveResponse.phase = "streaming";
+      if (input.length && state.sessions[sid].liveResponse?.tools[id] !== "completed")
+        observeTiming(state.sessions[sid], "stream");
       const log = state.sessions[sid].activityLog;
       // Find existing streaming entry for this tool call and update it
       let existing: (PiRpcActivityEntry & { type: "tool-call-streaming" }) | null = null;
@@ -525,6 +555,7 @@ export const piRpcSlice = createSlice({
       // Ignore tool events arriving after abort
       if (!state.sessions[sid].isRunning) return;
       recordToolExecution(state.sessions[sid], id, name);
+      observeTiming(state.sessions[sid]);
       // Remove all streaming entries — full tool-use replaces them. Preserve the
       // matching call's first pending timestamp across that representation change.
       const slog = state.sessions[sid].activityLog;
@@ -574,7 +605,9 @@ export const piRpcSlice = createSlice({
       } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
+      const wasExecuting = Boolean(session.liveResponse?.executions?.[toolUseId]);
       completeToolExecution(session, toolUseId);
+      if (wasExecuting) observeTiming(session, "wait");
       for (let i = session.activityLog.length - 1; i >= 0; i--) {
         const entry = session.activityLog[i];
         if (entry.type === "tool-output-streaming" && entry.toolUseId === toolUseId) {
@@ -633,6 +666,7 @@ export const piRpcSlice = createSlice({
       const { sessionId: sid, id, method, title, options, message } = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].activeQuestion = { id, method, params: { title, options, message } };
+      observeTiming(state.sessions[sid]);
       const label = title ?? message ?? `Question (${method})`;
       addActivity(state.sessions[sid], {
         type: "question",
@@ -645,9 +679,11 @@ export const piRpcSlice = createSlice({
     },
 
     questionAnswered(state, action: PayloadAction<{ sessionId: string; id: string }>) {
-      const { sessionId: sid } = action.payload;
+      const { sessionId: sid, id } = action.payload;
       if (!state.sessions[sid]) return;
+      const matched = state.sessions[sid].activeQuestion?.id === id;
       state.sessions[sid].activeQuestion = null;
+      if (matched) observeTiming(state.sessions[sid], "wait");
     },
 
     userInputSent(state, action: PayloadAction<{ sessionId: string; text: string }>) {
@@ -690,6 +726,7 @@ export const piRpcSlice = createSlice({
       session.liveResponse ??= { phase: "unknown", tools: {}, compacting: false };
       session.liveResponse.compacting = true;
       session.liveResponse.phase = "paused";
+      observeTiming(session, "wait");
       addActivity(session, {
         type: "status",
         status: compactionStatusLabel(reason),
@@ -711,6 +748,7 @@ export const piRpcSlice = createSlice({
       const session = state.sessions[sid];
       if (!session) return;
       if (session.liveResponse) session.liveResponse.compacting = false;
+      observeTiming(session, "wait");
 
       if (errorMessage) {
         session.error = errorMessage;
@@ -724,6 +762,7 @@ export const piRpcSlice = createSlice({
         session.liveResponse = undefined;
         session.status = "idle";
         session.isRunning = false;
+        observeTiming(session, null);
         addActivity(session, {
           type: "status",
           status: reason === "manual" ? "Compaction cancelled" : "Auto-compaction cancelled",

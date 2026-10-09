@@ -300,6 +300,7 @@ export function createPiRpcEventRouter(
       facts.responsePhaseChanged({
         sessionId: payload.sessionId,
         phase: payload.willRetry ? "paused" : "ended",
+        ...(payload.willRetry ? { timingWait: true } : {}),
       });
       facts.statusReceived({
         sessionId: payload.sessionId,
@@ -335,6 +336,11 @@ export function createPiRpcEventRouter(
         facts.responsePhaseChanged({
           sessionId: payload.sessionId,
           phase: payload.eventType === "model_output_start" ? "output" : "paused",
+          ...(["auto_retry_start", "auto_retry_end", "summarization_retry_scheduled"].includes(
+            payload.eventType ?? "",
+          )
+            ? { timingWait: true }
+            : {}),
         });
       }
       if (payload.eventType === "model_output_start") return;

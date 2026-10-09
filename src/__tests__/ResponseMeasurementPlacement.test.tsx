@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { PiHarnessStatusBar } from "../features/session-interaction/ui/PiHarnessStatusBar";
-import { CockpitGeneralSessionStatusRow } from "../features/cockpit/ui/CockpitGeneralSessionStatusRow";
+import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
 import type { PiToolExecution } from "../shared/piActivity";
 import type { PiResponseObservation } from "../shared/piResponseMeasurement";
 import { measurementFixture } from "./factories/piResponseMeasurement";
@@ -33,16 +33,15 @@ function surface(
       onOpenThinkingPicker={vi.fn()}
     />
   ) : (
-    <CockpitGeneralSessionStatusRow
-      snapshot={{ ...metrics, status: "running" }}
+    <CockpitCallStatistics
+      statistics={measurement?.measurement.callStatistics}
+      cost={metrics.sessionCost}
       elapsed={elapsed}
-      measurement={measurement}
-      execution={execution}
     />
   );
 }
 
-describe.each(["Session", "Indicators"] as const)("%s measurement placement", (kind) => {
+describe.each(["Session"] as const)("%s measurement placement", (kind) => {
   it("shows one execution timer beside left signals without measurements, switches and hides without altering right metrics", () => {
     const { container, rerender } = render(
       surface(kind, null, { toolId: "old", name: "bash", startedAt: Date.now() - 627_000 }),
@@ -165,6 +164,22 @@ describe.each(["Session", "Indicators"] as const)("%s measurement placement", (k
     expect(screen.queryByLabelText("Response delivery measurements")).toBeNull();
     expect(right.innerHTML).toBe(originalRight);
   });
+});
+
+it("removes Indicators live signals while retaining cost and Total time", () => {
+  const { container } = render(
+    surface(
+      "Indicators",
+      { measurement: measurementFixture(), receivedAt: Date.now() },
+      { toolId: "one", name: "bash", startedAt: Date.now() },
+    ),
+  );
+  expect(container.querySelectorAll("dt")).toHaveLength(9);
+  expect(screen.queryByLabelText("Response delivery measurements")).toBeNull();
+  expect(screen.queryByText(/Executing/)).toBeNull();
+  expect(screen.queryByText("fixture/model")).toBeNull();
+  expect(screen.getByText("$0.21")).toBeTruthy();
+  expect(screen.getByText("Total time").nextElementSibling?.textContent).toBe("5s");
 });
 
 it("preserves Session compaction/model-wait precedence and interactive metric buttons", () => {

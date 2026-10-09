@@ -69,6 +69,7 @@ export interface SessionFacts {
   responsePhaseChanged(payload: {
     sessionId: string;
     phase: "started" | "output" | "ended" | "paused";
+    timingWait?: boolean;
   }): void;
   turnIdle(payload: string): void;
   turnRunning(payload: string): void;
