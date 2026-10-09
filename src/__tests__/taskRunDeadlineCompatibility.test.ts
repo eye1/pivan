@@ -63,14 +63,30 @@ describe("inert task deadline compatibility", () => {
     },
   );
 
-  it("still rejects malformed current timestamps and unknown fields", () => {
-    for (const patch of [{ started: "bad" }, { lastHeartbeat: "bad" }, { newUnknownClock: 42 }]) {
+  it("still rejects malformed current timestamps with opaque clock-like fields", () => {
+    for (const patch of [{ started: "bad" }, { lastHeartbeat: "bad" }]) {
       expect(
         parseKanbanJsonContent(
-          JSON.stringify({ ...legacy, scheduler: { ...legacy.scheduler, ...patch } }),
+          JSON.stringify({
+            ...legacy,
+            scheduler: { ...legacy.scheduler, newUnknownClock: 42, ...patch },
+          }),
         ),
       ).toBeNull();
     }
+  });
+
+  it("retains unknown clock-like fields as inert while omitting the known retired deadline", () => {
+    const metadata = parseKanbanJsonContent(
+      JSON.stringify({
+        ...legacy,
+        scheduler: { ...legacy.scheduler, newUnknownClock: { deadline: 42 } },
+      }),
+    );
+    const output = JSON.parse(stringifyKanbanMetadata(metadata!));
+    expect(output.scheduler.newUnknownClock).toEqual({ deadline: 42 });
+    expect(output.scheduler).not.toHaveProperty("deadline");
+    expect(output.scheduler.runState).toBe("timeout");
   });
 
   it("preserves explicit recovery and live runs across the former cutoff", () => {

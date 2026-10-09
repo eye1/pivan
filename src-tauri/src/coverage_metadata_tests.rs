@@ -53,9 +53,9 @@ fn canonical_coverage_wire_parity_and_preservation() {
         } else {
             value["remoteCi"]["runHistory"][0]["unexpected"] = json!(true);
         }
-        assert!(!parse_kanban_metadata(&value.to_string())
-            .warnings
-            .is_empty());
+        let parsed = parse_kanban_metadata(&value.to_string());
+        assert!(parsed.warnings.is_empty());
+        assert_eq!(serde_json::to_value(parsed).unwrap(), value);
     }
     let mut value = wire["metadata"].clone();
     value["remoteCi"]["runHistory"][0]

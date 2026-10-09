@@ -19,11 +19,9 @@ class TicketBoundaryPolicyTests(unittest.TestCase):
         cls.rh_task = RH_TASK.read_text(encoding="utf-8")
 
     def test_t1_and_t2_use_repository_change_first_boundary(self) -> None:
-        # Both maintained phrasings express the same repository-change-first
-        # boundary; editorial compression must not invalidate the safety check.
-        self.assertRegex(self.agents, r"changing tracked repository content or state|any tracked content/state change")
+        self.assertIn("any tracked content/state change", self.agents)
         self.assertIn("regardless of size", self.agents)
-        self.assertRegex(self.agents, r"never require a second task|bookkeeping needs no second task")
+        self.assertIn("bookkeeping needs no second task", self.agents)
         self.assertIn("Start with repository change", self.rh_task)
         self.assertIn("regardless of size", self.rh_task)
         self.assertIn("does not recursively require another", self.rh_task)

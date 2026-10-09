@@ -285,7 +285,7 @@ def _upsert_request(kanban_path: Path, request: dict[str, Any]) -> dict[str, Any
     metadata = json.loads(original_text)
     load_validator().validate(metadata, profile="active")
     remote_ci = metadata.setdefault("remoteCi", {"activeRequests": [], "runHistory": []})
-    if set(remote_ci) != {"activeRequests", "runHistory"}:
+    if not {"activeRequests", "runHistory"} <= set(remote_ci):
         raise SystemExit("existing remoteCi domain is malformed; run kanban-json-validate for diagnostics")
     active = remote_ci["activeRequests"]
     if not isinstance(active, list):
@@ -1064,6 +1064,43 @@ def history_from_observation(request: dict[str, Any], observation: dict[str, Any
     }
 
 
+# Only these Kanban subobjects participate in lossless observation updates.
+# Absent optional known fields (especially coverage) must never be backfilled
+# from a previous receipt; that could invent a cleanup/merge witness.
+REMOTE_CI_KNOWN_KEYS = {
+    "history": {"runId", "attempt", "runUrl", "repository", "workflow", "branch", "headSha", "status", "conclusion", "observedAt", "requestIds", "epicId", "taskId", "checks", "coverage", "mergeDelegation", "mergeError"},
+    "observation": {"runId", "runUrl", "branch", "headSha", "status", "conclusion", "observedAt", "error", "checks"},
+    "repository": {"label", "owner", "name"},
+    "workflow": {"name", "path", "id"},
+    "check": {"name", "status", "conclusion", "detailsUrl"},
+    "coverage": {"version", "requiredSha", "createdAt", "requiredChecks", "merge"},
+    "merge": {"featureRequestId", "featureSha", "featureBranch", "mergeSha", "prUrl"},
+    "delegation": {"version", "generation", "headSha", "baseBranch", "state", "executionStartedAt", "history"},
+    "event": {"generation", "action", "origin", "messageId", "at"},
+}
+
+
+def retain_remote_ci_extensions(original: dict[str, Any], updated: dict[str, Any], kind: str) -> dict[str, Any]:
+    result = {**{key: value for key, value in original.items() if key not in REMOTE_CI_KNOWN_KEYS[kind]}, **updated}
+    children = {
+        "history": {"repository": ("repository", ("owner", "name")), "workflow": ("workflow", ("name", "path", "id")),
+                    "coverage": ("coverage", ("version", "requiredSha")), "mergeDelegation": ("delegation", ("version", "headSha", "baseBranch"))},
+        "coverage": {"merge": ("merge", ("featureRequestId", "featureSha", "mergeSha"))},
+    }
+    for key, (child_kind, identity) in children.get(kind, {}).items():
+        before, after = original.get(key), updated.get(key)
+        if isinstance(before, dict) and isinstance(after, dict) and all(before.get(field) == after.get(field) for field in identity):
+            result[key] = retain_remote_ci_extensions(before, after, child_kind)
+    arrays = {"history": ("checks", "check", "name"), "observation": ("checks", "check", "name"),
+              "delegation": ("history", "event", "generation")}
+    if kind in arrays:
+        key, child_kind, identity = arrays[kind]
+        before = {item[identity]: item for item in original.get(key, [])}
+        result[key] = [retain_remote_ci_extensions(before[item[identity]], item, child_kind)
+                       if item[identity] in before else item for item in updated.get(key, [])]
+    return result
+
+
 def dedupe_history(history: list[dict[str, Any]], entry: dict[str, Any], cap: int = 20) -> list[dict[str, Any]]:
     key = (entry.get("runId"), tuple(entry.get("requestIds") or []), entry.get("conclusion"), entry.get("status"),
            (entry.get("mergeDelegation") or {}).get("generation"), entry.get("mergeError"))
@@ -1072,6 +1109,7 @@ def dedupe_history(history: list[dict[str, Any]], entry: dict[str, Any], cap: in
         item_key = (item.get("runId"), tuple(item.get("requestIds") or []), item.get("conclusion"), item.get("status"),
                     (item.get("mergeDelegation") or {}).get("generation"), item.get("mergeError"))
         if item_key == key:
+            entry = retain_remote_ci_extensions(item, entry, "history")
             original = {k: v for k, v in item.items() if k != "observedAt"}
             observed = {k: v for k, v in entry.items() if k != "observedAt"}
             if original == observed or ("coverage" not in original and original == {k: v for k, v in observed.items() if k != "coverage"}):
@@ -1787,7 +1825,7 @@ def merge_control(path: Path, request_id: str, action: str, expected_head: str,
             history = list(control["history"]) if control else []
             history.append({"generation": current_generation + 1, "action": action, "origin": origin,
                             "messageId": message_id, "at": now_iso()})
-            control = {"version": 1, "generation": current_generation + 1, "headSha": expected_head,
+            control = {**(control or {}), "version": 1, "generation": current_generation + 1, "headSha": expected_head,
                        "baseBranch": base_branch, "state": "granted" if action == "grant" else "revoked",
                        "executionStartedAt": control["executionStartedAt"] if control else None, "history": history}
             request["mergeDelegation"] = control
@@ -1966,6 +2004,11 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
             }
             action = "retained"
             entry = history_from_observation(updated, updated["lastObservation"]) if delegated else None
+        if updated:
+            before, after = request.get("lastObservation"), updated.get("lastObservation")
+            if (isinstance(before, dict) and isinstance(after, dict) and before.get("runId") is not None
+                    and before.get("runId") == after.get("runId") and before.get("headSha") == after.get("headSha")):
+                updated["lastObservation"] = retain_remote_ci_extensions(before, after, "observation")
         if entry is not None:
             for observed_entry in entry if isinstance(entry, list) else [entry]:
                 if action == "success-cleared" and request.get("kind") == "base" and observed_entry.get("conclusion") == "success":

@@ -486,24 +486,27 @@ def test_agent_docs_pin_single_publish_handoff_order_and_exception():
     overview = OVERVIEW_DOC.read_text()
     workflow = AGENT_WORKFLOW_DOC.read_text()
 
-    # Navigation binds the target, not the link label's editorial capitalization.
-    assert re.search(r"\[[^\]]+\]\(agent-task-workflow\.md#single-publish-pr-handoff\)", overview)
+    # Link targets and ordered safety steps survive editorial/label changes.
+    assert "(agent-task-workflow.md#single-publish-pr-handoff)" in overview
     handoff = workflow.split("## Single-publish PR handoff", 1)[1].split("\n## ", 1)[0]
-    assert re.search(r"one complete feature(?:-branch)? CI run (?:plus|and) one (?:complete )?post-merge (?:`main`|main)(?: CI)? run", handoff)
-    # Pin the operational order within the numbered handoff, accepting both
-    # documented forms rather than full-sentence snapshots.
-    sync = re.search(r"(?:Fetch and merge current `origin/main` before publication\.|`git fetch origin main` then `git merge origin/main --no-edit`\.)", handoff)
-    smoke = re.search(r"(?:Run final applicable smoke against the synchronized branch\.|Run current applicable smoke;)", handoff)
-    publish = re.search(r"(?:Confirm no reviewed deliverable remains uncommitted, push the feature branch once, and then open/update the PR\.|confirm none remains uncommitted, push once, open/update PR)", handoff)
-    assert sync and smoke and publish
-    assert sync.start() < smoke.start() < publish.start()
+    assert "one complete feature CI run and one post-merge main run" in handoff
+    ordered_tokens = (
+        "git fetch origin main",
+        "git merge origin/main --no-edit",
+        "supported final profile or justified check set",
+        "Run current applicable smoke",
+        "push once",
+        "open/update PR",
+    )
+    positions = [handoff.index(token) for token in ordered_tokens]
+    assert positions == sorted(positions)
     # The compatibility entrypoint now records inspected local evidence, not Git assets.
     assert 'pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE"' in workflow
     assert '--task-path "$PIVAN_TASK_PATH"' in workflow
     assert '--analysis "Actual visible state and pass/fail rationale"' in workflow
     assert "Commit the generated `.github/pr-assets" not in workflow
-    assert re.search(r"(?:Every real post-push content change requires|Post-push content changes require) another feature CI run", handoff)
-    assert re.search(r"never (?:CI suppression|suppress CI)", handoff)
+    assert "confirm none remains uncommitted" in handoff
+    assert "Post-push content changes require another feature CI run, never CI suppression" in handoff
 
 
 def test_nightly_macos_validation_contract():

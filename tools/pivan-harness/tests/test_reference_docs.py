@@ -83,6 +83,20 @@ def test_escaped_symlink_and_invalid_utf8_fail(installed, tmp_path):
     assert result.returncode != 0 and not result.stdout
 
 
+def test_packaged_v1_schema_keeps_known_contracts_and_allows_opaque_additions():
+    schema = json.loads((PACKAGE / "references/kanban.schema.json").read_text())
+    assert schema["additionalProperties"] is True
+    for name, definition in schema["$defs"].items():
+        if definition.get("type") == "object":
+            assert definition["additionalProperties"] is True, name
+            assert definition["required"], name
+    assert schema["$defs"]["scheduler"]["properties"]["stopRequested"]["type"] == ["boolean", "null"]
+    assert schema["$defs"]["hitlGates"]["required"] == ["qaManualSmoke", "reviewPr"]
+    for name in ("remoteCiCoverage", "mergeDelegation"):
+        assert schema["$defs"][name]["properties"]["version"] == {"const": 1}
+    assert schema["$defs"]["remoteCiRequest"]["properties"]["mergeDelegation"]["$ref"] == "#/$defs/mergeDelegation"
+
+
 def test_argument_errors(installed, tmp_path):
     for args in ((), ("show",), ("list", "extra"), ("delete", NAMES[0])):
         assert run(installed, tmp_path, "docs", *args).returncode != 0

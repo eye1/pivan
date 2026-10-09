@@ -2159,6 +2159,62 @@ mod tests {
     }
 
     #[test]
+    fn test_extended_kanban_scan_write_rescan_preserves_opaque_data_and_refusals() {
+        let _guard = crate::test_support::env_guard();
+        let dir = tempfile::tempdir().unwrap();
+        create_current_harness_root(dir.path());
+        let root = dir.path().canonicalize().unwrap();
+        env::set_var("PIVAN_WORKSPACE_ROOT", &root);
+        set_runtime_workspace_root(root.clone());
+        let task = root.join("epics/E0001-example/T0001-example");
+        fs::create_dir_all(&task).unwrap();
+        fs::write(
+            task.join("checklist.md"),
+            "## Status: 🟡 In progress\n**Task creation state:** finalized\n",
+        )
+        .unwrap();
+        let original =
+            include_str!("../../tools/pivan-harness/tests/fixtures/kanban-v1-extensions.json");
+        let path = task.join("kanban.json");
+        fs::write(&path, original).unwrap();
+        let scanned = scan_current_workspace().unwrap();
+        let metadata = scanned.epics[0].tasks[0].kanban.as_ref().unwrap();
+        assert!(metadata.warnings.is_empty(), "{:?}", metadata.warnings);
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        let mut updated = metadata.clone();
+        updated.planning_session_cost_usd = Some(2.0);
+        let content = serde_json::to_string(&updated).unwrap();
+        write_workspace_file(
+            path.display().to_string(),
+            content.clone(),
+            Some(original.into()),
+        )
+        .unwrap();
+        let rescanned = scan_current_workspace().unwrap();
+        assert_eq!(
+            rescanned.epics[0].tasks[0].kanban.as_ref().unwrap(),
+            &updated
+        );
+        let mut expected: serde_json::Value = serde_json::from_str(original).unwrap();
+        expected["planningSessionCostUsd"] = serde_json::json!(2.0);
+        expected["scheduler"]
+            .as_object_mut()
+            .unwrap()
+            .remove("deadline");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&content).unwrap(),
+            expected
+        );
+        assert!(write_workspace_file(
+            path.display().to_string(),
+            original.into(),
+            Some(original.into())
+        )
+        .is_err());
+        assert_eq!(fs::read_to_string(path).unwrap(), content);
+    }
+
+    #[test]
     fn test_scan_story_preserves_inputs_and_rescans_only_explicit_edit() {
         let _guard = crate::test_support::env_guard();
         let dir = tempfile::tempdir().unwrap();
