@@ -40,7 +40,10 @@ def test_captured_incident_settles_without_resurrection(tmp_path, task_id):
 
 
 def test_public_captured_replay_restart(tmp_path):
-    tasks = incidents.setup(tmp_path)
+    # All five incidents and original proofs remain real. Exhaustive candidate
+    # search is covered above/in negative cases without 129 adapter subprocesses.
+    tasks = incidents.setup(tmp_path, dataset=incidents.process_replay_dataset())
+    before = {key: json.loads((task / 'kanban.json').read_text()) for key, task in tasks.items()}
     command = [sys.executable, "-S", str(async_ci_native.__file__), "--cli",
                "kanban-remote-ci", "observe", "--workspace", str(tmp_path)]
     def observe():
@@ -49,10 +52,40 @@ def test_public_captured_replay_restart(tmp_path):
         return json.loads(result.stdout)
     first = observe()
     assert (first["active"], first["failed"], first["resolved"]) == (0, 0, 5)
+    for key, task in tasks.items():
+        after = json.loads((task / 'kanban.json').read_text())
+        assert {k: v for k, v in after.items() if k != 'remoteCi'} == {
+            k: v for k, v in before[key].items() if k != 'remoteCi'}
+        for old in before[key]['remoteCi']['runHistory']:
+            assert any({k: v for k, v in old.items() if k != 'requestIds'} ==
+                       {k: v for k, v in current.items() if k != 'requestIds'}
+                       for current in after['remoteCi']['runHistory'])
+        # Three incidents reuse their exact saved historical success witness;
+        # the two input-proof incidents need the complementary listed runs.
+        assert after['remoteCi']['runHistory'][-1]['runId'] == incidents.REPLAY_WITNESSES[key]
     settled = {key:(task / "kanban.json").read_bytes() for key,task in tasks.items()}
     second = observe()
     assert (second["active"], second["resolved"], second["changed"]) == (0, 0, 0)
     assert {key:(task / "kanban.json").read_bytes() for key,task in tasks.items()} == settled
+
+
+def test_process_boundary_fixture_only_reduces_redundant_candidate_search():
+    original = incidents.load()
+    replay = incidents.process_replay_dataset()
+    assert replay['contracts'] == original['contracts']
+    assert set(replay['responses']) == set(original['responses'])
+    retained = set()
+    for key, receipt in original['responses'].items():
+        actual = replay['responses'][key]
+        args = json.loads(key)
+        if args[:2] == ['run', 'list'] and '--branch' in args and args[args.index('--branch') + 1] == 'main':
+            assert actual['data'] == [run for run in receipt['data']
+                                      if run['databaseId'] in incidents.REPLAY_REPLACEMENTS]
+            retained.update(run['databaseId'] for run in actual['data'])
+            assert all(run in receipt['data'] for run in actual['data'])
+        else:
+            assert actual == receipt
+    assert retained == incidents.REPLAY_REPLACEMENTS
 
 
 @pytest.mark.parametrize("fault", ["no-success", "unsupported-inputs", "truncated-inputs", "failed-job", "foreign-inclusion"])

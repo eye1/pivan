@@ -26,6 +26,25 @@ def load():
         return json.load(stream)
 
 
+# Two original complementary receipts prove all five incidents (frontend input
+# coverage and Rust input coverage). No fields/proofs are synthesized. The full
+# 20-candidate search remains in the in-process incident/negative tests; the
+# public process boundary need not pay adapter startup for that policy again.
+REPLAY_WITNESSES = {'T1223': 37607419177, 'T1239': 37688508869,
+                    'T1242': 37743621292, 'T1244': 37683107546, 'T1245': 37743976454}
+REPLAY_REPLACEMENTS = {REPLAY_WITNESSES['T1242'], REPLAY_WITNESSES['T1245']}
+
+
+def process_replay_dataset():
+    dataset = load()
+    for key, receipt in dataset['responses'].items():
+        args = json.loads(key)
+        if args[:2] == ['run', 'list'] and '--branch' in args and args[args.index('--branch') + 1] == 'main':
+            receipt['data'] = [run for run in receipt['data']
+                               if run['databaseId'] in REPLAY_REPLACEMENTS]
+    return dataset
+
+
 def query(args, responses):
     key = json.dumps(args, separators=(",", ":"))
     receipt = responses.get(key)
