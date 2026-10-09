@@ -23,7 +23,7 @@ import { gitDiffTabOpened } from "../features/editor/state/tabsSlice";
 import { openFile, openFileWithSystemApp } from "../features/editor/commands";
 import { revealFileInProjectBrowser, syncDirectoryOpenState } from "../features/workspace";
 import { commitAndPushRepo, commitAndPushSelectedRepo } from "../features/git/commands";
-import { requestHarnessGitCleanup } from "../features/git/state/harnessGitCleanupScheduler";
+import { requestHarnessGitCleanup } from "../features/git/state/explicitCleanup";
 import { buildProjectTree } from "../features/workspace/model/project-tree";
 import { groupSidebarEpics } from "../features/workspace/model/sidebarTaskGroups";
 import { EmptyState } from "../sharedComponents";

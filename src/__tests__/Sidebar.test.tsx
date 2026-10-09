@@ -52,7 +52,7 @@ vi.mock("../features/git/state/gitThunks", () => ({
   loadAllGitStatus: vi.fn(() => ({ type: "git/loadAllStatus/mock" })),
 }));
 
-vi.mock("../features/git/state/harnessGitCleanupScheduler", () => ({
+vi.mock("../features/git/state/explicitCleanup", () => ({
   requestHarnessGitCleanup: (dispatch: unknown, reasonPath: string, options?: unknown) =>
     mockRequestHarnessGitCleanup(dispatch, reasonPath, options),
 }));

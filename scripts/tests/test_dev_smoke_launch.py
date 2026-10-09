@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SOURCE = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("dev_smoke_launch", SOURCE / "scripts/dev_smoke_launch.py")
@@ -117,6 +118,16 @@ class SmokeLaunchTests(unittest.TestCase):
         path = self.repo / "bin" / name
         path.write_text(body)
         path.chmod(0o755)
+
+    def test_native_git_opt_in_is_explicit_and_forwarded_without_credentials(self):
+        with patch.dict(os.environ, self.env, clear=True):
+            os.environ.pop('VITE_PIVAN_DEV_NATIVE_GIT_SYNC', None)
+            env = launcher.child_environment(self.fixture, self.scratch / 'gate', 'gate', [1234, 1235, 1236])
+            self.assertNotIn('VITE_PIVAN_DEV_NATIVE_GIT_SYNC', env)
+            os.environ['VITE_PIVAN_DEV_NATIVE_GIT_SYNC'] = ' yes '
+            env = launcher.child_environment(self.fixture, self.scratch / 'gate', 'gate', [1234, 1235, 1236])
+            self.assertEqual(env['VITE_PIVAN_DEV_NATIVE_GIT_SYNC'], ' yes ')
+            self.assertNotIn('OPENAI_API_KEY', env)
 
     def source_package(self):
         package = self.repo / 'tools/pivan-harness'

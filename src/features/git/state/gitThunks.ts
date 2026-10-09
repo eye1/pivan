@@ -33,12 +33,11 @@ import {
   networkAvailabilityCleared,
   networkUnavailableDetected,
 } from "../../monitoring/state/networkAvailabilitySlice";
-import { selectEligiblePendingGitSyncPaths } from "./gitSelectors";
+import { selectEligiblePendingGitSyncPaths, selectIsGitSyncRunning } from "./gitSelectors";
 import { formatError } from "../../../lib/format";
 import { classifyNetworkFailure } from "../../monitoring/domain/networkAvailability";
 import { isNativePiGitSyncEnabled } from "../nativeSync";
 import { tracePerformance } from "../../../lib/performanceTrace";
-import { markNativeGitSyncAttempt } from "./harnessGitRefreshScheduler";
 import { refreshWorkspaceSummary } from "../../workspace";
 import { createGitStatusRuntime, type StatusRequest } from "../application/statusRuntime";
 import { createGitSyncRuntime, type SyncFacts } from "../application/syncRuntime";
@@ -55,7 +54,7 @@ const syncRuntime = createGitSyncRuntime({
   enabled: () => isNativePiGitSyncEnabled(),
   clock: gitClock,
   trace: tracePerformance,
-  markAttempt: () => markNativeGitSyncAttempt(),
+  markAttempt: () => {}, // Native transport owns shared attempt observation.
   turnDone: (paths, request) => syncWorkspaceOnPiTurnDone(paths, request),
   cleanup: (request) => syncWorkspaceHarnessChanges(request),
   pull: (request) => syncWorkspaceOnPiStart(request),
@@ -190,7 +189,7 @@ function syncFacts(dispatch: AppDispatch, getState: () => unknown): SyncFacts {
       const state = getState() as RootState;
       return {
         lastAttemptAt: state.git.lastGitSyncAttemptAt,
-        running: state.git.isGitSyncRunning,
+        running: selectIsGitSyncRunning(state),
         pendingPaths: selectEligiblePendingGitSyncPaths(state),
       };
     },

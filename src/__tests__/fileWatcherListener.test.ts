@@ -90,12 +90,6 @@ vi.mock("../features/git/state/gitThunks", () => ({
   runHarnessGitCleanup: (payload: unknown) => mockRunHarnessGitCleanup(payload),
 }));
 
-vi.mock("../features/git/state/harnessGitRefreshScheduler", () => ({
-  startScheduledHarnessGitRefresh: (...args: unknown[]) =>
-    mockStartScheduledHarnessGitRefresh(...args),
-  stopScheduledHarnessGitRefresh: () => mockStopScheduledHarnessGitRefresh(),
-}));
-
 vi.mock("../store/staleDevProcessCleanupScheduler", () => ({
   requestStaleDevProcessCleanup: (...args: unknown[]) =>
     (mockRequestStaleDevProcessCleanup as (...values: unknown[]) => unknown)(...args),
@@ -151,20 +145,20 @@ describe("fileWatcherListener pending git sync tracking", () => {
     enabled = true;
     syncNativeGitStartupForWorkspaceRoot(dispatch as never, getState, "/ws");
     syncNativeGitStartupForWorkspaceRoot(dispatch as never, getState, "/ws");
-    expect(mockStartScheduledHarnessGitRefresh).toHaveBeenCalledTimes(1);
+    expect(mockStartScheduledHarnessGitRefresh).not.toHaveBeenCalled();
     handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
     enabled = false;
     syncNativeGitStartupForWorkspaceRoot(dispatch as never, getState, "/ws");
     await vi.advanceTimersByTimeAsync(5000);
-    // The event while On was admitted immediately; Off cancels only queued work.
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(1);
+    // Frontend only tracks pending paths; native ownership is renderer-independent.
+    expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     expect(dispatch.mock.calls.some(([action]) => action.type === gitSyncPathsMarked.type)).toBe(
       false,
     );
     enabled = true;
     syncNativeGitStartupForWorkspaceRoot(dispatch as never, getState, "/ws");
     await vi.advanceTimersByTimeAsync(5000);
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(2);
+    expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     stop();
   });
 
@@ -376,14 +370,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({
-      reasonPath: "/ws",
-      request: autoSyncFixture("/ws").value,
-    });
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "git/runHarnessCleanup",
-      payload: { reasonPath: "/ws", request: autoSyncFixture("/ws").value },
-    });
+    expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     stop();
   });
 
@@ -415,17 +402,10 @@ describe("fileWatcherListener pending git sync tracking", () => {
       bypassCooldown: true,
       reason: "startup",
     });
-    expect(mockStartScheduledHarnessGitRefresh).toHaveBeenCalledTimes(1);
+    expect(mockStartScheduledHarnessGitRefresh).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(1000);
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({
-      reasonPath: "/late-ws",
-      request: autoSyncFixture("/late-ws").value,
-    });
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "git/runHarnessCleanup",
-      payload: { reasonPath: "/late-ws", request: autoSyncFixture("/late-ws").value },
-    });
+    expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     stop();
   });
 
@@ -462,11 +442,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
     expect(mockRequestStaleDevProcessCleanup).not.toHaveBeenCalled();
     expect(mockStartScheduledHarnessGitRefresh).not.toHaveBeenCalled();
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(1);
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({
-      reasonPath: "/late-ws",
-      request: autoSyncFixture("/late-ws").value,
-    });
+    expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     stop();
   });
 
@@ -485,73 +461,29 @@ describe("fileWatcherListener pending git sync tracking", () => {
       bypassCooldown: true,
       reason: "startup",
     });
-    expect(mockStartScheduledHarnessGitRefresh).toHaveBeenCalledTimes(1);
+    expect(mockStartScheduledHarnessGitRefresh).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({
-      reasonPath: "/ws-b",
-      request: autoSyncFixture("/ws-b").value,
-    });
+    expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     stop();
   });
 
-  it("runs harness cleanup opportunistically at most once per five-minute cooldown", async () => {
-    const start = Date.now() + 10 * 60 * 1000;
-    vi.setSystemTime(start);
+  it("retains Pi pending paths but never dispatches automatic Git on watcher bursts", async () => {
     const dispatch = vi.fn();
     const stop = await startFileWatcherListener(dispatch as never, state);
-
-    handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({
-      reasonPath: "/ws/README.md",
-      request: autoSyncFixture("/ws").value,
-    });
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "git/runHarnessCleanup",
-      payload: { reasonPath: "/ws/README.md", request: autoSyncFixture("/ws").value },
-    });
-
-    vi.setSystemTime(start + 299_999);
-    handlers["file-changed"]?.({
-      payload: { path: "/ws/epics/E0007-demo/T0001-demo/trace.md", kind: "modified" },
-    });
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(1);
-
-    vi.setSystemTime(start + 5 * 60 * 1000);
-    handlers["file-changed"]?.({
-      payload: { path: "/ws/epics/E0007-demo/T0001-demo/trace.md", kind: "modified" },
-    });
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(2);
-    expect(mockRunHarnessGitCleanup).toHaveBeenLastCalledWith({
-      reasonPath: "/ws/epics/E0007-demo/T0001-demo/trace.md",
-      request: autoSyncFixture().value,
-    });
+    for (let i = 0; i < 100; i++)
+      handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
+    await vi.advanceTimersByTimeAsync(60);
+    expect(dispatch).toHaveBeenCalledWith(gitSyncPathsMarked(["/ws/README.md"]));
+    expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     stop();
   });
 
-  it("schedules a harness cleanup for the cooldown boundary after a harness file event", async () => {
-    const start = Date.now() + 20 * 60 * 1000;
-    vi.setSystemTime(start);
+  it("has no frontend delayed cleanup at the former cooldown boundary", async () => {
     const dispatch = vi.fn();
     const stop = await startFileWatcherListener(dispatch as never, state);
-
     handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(1);
-
-    vi.setSystemTime(start + 60_000);
-    handlers["file-changed"]?.({
-      payload: { path: "/ws/epics/E0007-demo/T0001-demo/checklist.md", kind: "modified" },
-    });
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(1);
-
-    await vi.advanceTimersByTimeAsync(239_999);
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(1);
-
-    await vi.advanceTimersByTimeAsync(1);
-    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(2);
-    expect(mockRunHarnessGitCleanup).toHaveBeenLastCalledWith({
-      reasonPath: "/ws/epics/E0007-demo/T0001-demo/checklist.md",
-      request: autoSyncFixture().value,
-    });
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     stop();
   });
 
@@ -828,16 +760,11 @@ describe("fileWatcherListener pending git sync tracking", () => {
     const dispatch = vi.fn();
     const stop = await startFileWatcherListener(dispatch as never, state);
 
-    expect(mockStartScheduledHarnessGitRefresh).toHaveBeenCalledTimes(1);
-    expect(mockStartScheduledHarnessGitRefresh).toHaveBeenCalledWith(
-      expect.any(Function),
-      expect.any(Function),
-      expect.any(Function),
-    );
-    expect(mockStopScheduledHarnessGitRefresh).toHaveBeenCalledTimes(1);
+    expect(mockStartScheduledHarnessGitRefresh).not.toHaveBeenCalled();
+    expect(mockStopScheduledHarnessGitRefresh).not.toHaveBeenCalled();
 
     stop();
-    expect(mockStopScheduledHarnessGitRefresh).toHaveBeenCalledTimes(2);
+    expect(mockStopScheduledHarnessGitRefresh).not.toHaveBeenCalled();
     expect(mockResetStaleDevProcessCleanupScheduler).toHaveBeenCalledTimes(2);
   });
 

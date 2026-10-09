@@ -13,6 +13,8 @@ import {
   syncWorkspaceOnPiStart,
   syncWorkspaceOnPiTurnDone,
   syncWorkspaceHarnessChanges,
+  getWorkspaceGitBackground,
+  subscribeWorkspaceGitBackground,
 } from "../services/git";
 import {
   getMemorySnapshot,
@@ -59,20 +61,52 @@ import {
   piRpcUpdateSessionShellContext,
 } from "../services/piRpc";
 
-const { mockInvoke, mockDialogOpen } = vi.hoisted(() => ({
+const { mockInvoke, mockDialogOpen, mockListen } = vi.hoisted(() => ({
   mockInvoke: vi.fn(),
   mockDialogOpen: vi.fn(),
+  mockListen: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => mockInvoke(...args),
 }));
 
+vi.mock("@tauri-apps/api/event", () => ({ listen: mockListen }));
+
 vi.mock("@tauri-apps/plugin-dialog", () => ({
   open: (...args: unknown[]) => mockDialogOpen(...args),
 }));
 
 describe("service invoke wrappers", () => {
+  it("reads and subscribes to native Git snapshots without mutation and disposes once", async () => {
+    const value = {
+      workspaceRoot: "/ws",
+      generation: 1,
+      revision: 1,
+      sequence: 2,
+      enabled: true,
+      running: false,
+      lastAttemptAt: null,
+      refreshOpportunity: 0,
+      outcome: null,
+    };
+    mockInvoke.mockResolvedValueOnce(value);
+    expect(await getWorkspaceGitBackground()).toEqual(value);
+    expect(mockInvoke).toHaveBeenCalledExactlyOnceWith("get_workspace_git_background");
+    const receive = vi.fn();
+    const unlisten = vi.fn();
+    mockListen.mockResolvedValueOnce(unlisten);
+    const stop = await subscribeWorkspaceGitBackground(receive);
+    const callback = mockListen.mock.calls[0][1];
+    callback({ payload: value });
+    expect(receive).toHaveBeenCalledExactlyOnceWith(value);
+    stop();
+    stop();
+    callback({ payload: value });
+    expect(receive).toHaveBeenCalledTimes(1);
+    expect(unlisten).toHaveBeenCalledTimes(1);
+    expect(mockInvoke).toHaveBeenCalledTimes(1);
+  });
   it("reads/writes only typed global controls without a session and surfaces malformed replies", async () => {
     const snapshot = {
       settings: {

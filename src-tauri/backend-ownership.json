@@ -96,6 +96,7 @@
       "layer": "outer",
       "role": "Fresh Git/path observations, fixed mutations, image decoding and admission; core owns inspection/sync policy.",
       "paths": [
+        "src/git_background.rs",
         "src/git_image.rs",
         "src/git_ops/inspection.rs",
         "src/git_ops/sync.rs",
@@ -571,6 +572,9 @@
       "session_id_ops": "Allocate a native recipient identifier, never select UI.",
       "workspace_ops": "Revalidate the selected workspace before notification effects."
     },
+    "src/git_background.rs": {
+      "git_ops": "Run fixed cleanup/pull effects behind the existing Git mutex, selected-root preference and resource admission."
+    },
     "src/workspace_auto_sync.rs": {
       "workspace_ops": "Fresh selected-root and read-only pre-onboarding legacy selection observations for local preference admission."
     },
@@ -979,6 +983,10 @@
       }
     },
     "src/file_watcher.rs": {
+      "src/git_background.rs": {
+        "owner": "outer:git",
+        "reason": "Coalesced selected-workspace file hint before independent WebView delivery; no Git effect or admission on watcher callbacks."
+      },
       "src/task_retention_ops.rs": {
         "owner": "outer:ci-maintenance",
         "reason": "Coalesced committed selected-workspace Git fact wake only; no eligibility decision or filesystem effect moves into watching."
@@ -1018,6 +1026,12 @@
       "src/workspace_ops.rs": {
         "owner": "outer:workspace",
         "reason": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
+      }
+    },
+    "src/git_background.rs": {
+      "src/workspace_auto_sync.rs": {
+        "owner": "outer:workspace",
+        "reason": "Consume selected-root preference snapshots, not cached mutation permits; every effect rechecks authoritative admission."
       }
     },
     "src/git_ops.rs": {
@@ -1105,6 +1119,10 @@
       }
     },
     "src/lib.rs": {
+      "src/git_background.rs": {
+        "owner": "outer:git",
+        "reason": "Static managed-state/startup/shutdown wiring of the selected-workspace Git owner."
+      },
       "src/lifecycle_diagnostics.rs": {
         "owner": "outer:native-platform",
         "reason": "Static lifecycle-hook wiring to the bounded native diagnostic adapter; no worker authority."
@@ -1699,6 +1717,10 @@
       }
     },
     "src/transport.rs": {
+      "src/git_background.rs": {
+        "owner": "outer:git",
+        "reason": "Map read-only snapshot, preference reconciliation and explicit shared attempt facts to their native owner."
+      },
       "src/workspace_ops/log_tail.rs": {
         "owner": "outer:workspace",
         "reason": "Delegate only the dedicated authorized bounded read-only log capability."
