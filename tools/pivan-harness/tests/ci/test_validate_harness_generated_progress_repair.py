@@ -283,7 +283,7 @@ def test_clean_validation_is_noop(tmp_path):
     assert run(["git", "diff", "--quiet"], cwd=ws).returncode == 0
 
 
-def test_scoped_validation_demotes_out_of_scope_task_lock(tmp_path):
+def test_scoped_validation_is_quiet_for_out_of_scope_retained_lock(tmp_path):
     ws = prepare_workspace(tmp_path)
     selected = ws / "epics" / "E9999-test-epic" / "T0001-one"
     stale = ws / "epics" / "E9998-other-epic" / "T0001-other"
@@ -294,8 +294,9 @@ def test_scoped_validation_demotes_out_of_scope_task_lock(tmp_path):
     result = run(["bash", "scripts/ci/validate-harness.sh", "--scope", "E9999-test-epic"], cwd=ws)
 
     assert result.returncode == 0, result.stderr
-    assert "out-of-scope task lock ignored: E9998/T0001" in result.stdout
-    assert "scoped validation is not blocked" in result.stdout
+    assert "WARN:" not in result.stdout
+    assert "warnings: 0" in result.stdout
+    assert result.stderr == ""
     assert "failures: 0" in result.stdout
 
 
@@ -336,10 +337,46 @@ def test_validation_accepts_normal_locks_without_task_mutation(tmp_path, noise_p
     result = run(args, cwd=ws)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "active-task-lock-warning" in result.stdout
-    assert "no lock action required" in result.stdout
+    assert "WARN:" not in result.stdout
+    assert "warnings: 0" in result.stdout
+    assert result.stderr == ""
     assert "failures: 0" in result.stdout
     assert {p.name: p.read_bytes() for p in stale.iterdir()} == before
+
+
+@pytest.mark.parametrize("noise_policy", [False, True])
+@pytest.mark.parametrize("scoped", [False, True])
+def test_validation_quiets_multiple_unrelated_owners(tmp_path, noise_policy, scoped):
+    ws = prepare_workspace(tmp_path)
+    epic = ws / "epics/E9998-other-epic"
+    rows = []
+    for index, (lane, run_state, substate) in enumerate([
+        ("QA", "idle", "Testing"),
+        ("QA", "running", "Testing"),
+        ("Coding", "running", "Running"),
+        ("Integrate", "running", "Merged"),
+    ], start=1):
+        task_name = f"T{index:04d}-other"
+        write_checklist(epic, task_name, epic.name, "🟡 In progress", bar(10))
+        task = epic / task_name
+        write_kanban(task, lane=lane, run_state=run_state, substate=substate)
+        task.joinpath(".lock").write_text(json.dumps({"owner": f"owner-{index}", "started": "2020-01-01T00:00:00Z"}) + "\n")
+        rows.append(f"| T{index:04d} | [other]({task_name}/checklist.md) | {bar(10)} | 🟡 In progress |")
+    write_index(epic, rows)
+    before = {p: p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()}
+    args = ["bash", "scripts/ci/validate-harness.sh"]
+    if noise_policy:
+        args.append("--local-check-noise-policy")
+    if scoped:
+        args.extend(["--scope", "E9999-test-epic"])
+    result = run(args, cwd=ws)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "valid: 4" in result.stdout
+    assert "warnings: 0" in result.stdout
+    assert "WARN:" not in result.stdout
+    assert "failures: 0" in result.stdout
+    assert result.stderr == ""
+    assert {p: p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()} == before
 
 
 @pytest.mark.parametrize("noise_policy", [False, True])
