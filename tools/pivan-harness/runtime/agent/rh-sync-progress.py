@@ -568,6 +568,9 @@ def sync_progress(epic_slug: str, task_id: str) -> None:
         print(f"  epic.md: {new_status}")
     print("epic.md ✅")
 
+    from pr_delivery_feedback import emit_task_advisories
+    emit_task_advisories(task_dir, task_status)
+
 
 def main() -> None:
     if len(sys.argv) != 3:

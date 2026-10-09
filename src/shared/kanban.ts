@@ -38,7 +38,13 @@ export type KanbanTransition = {
   nextAction?: string | null;
 };
 
+export type KanbanDeliveryDisposition = {
+  kind: "accepted-unmerged";
+  reason: string;
+};
+
 export type KanbanPullRequest = {
+  deliveryDisposition?: KanbanDeliveryDisposition | null;
   number: number | null;
   url: string | null;
   state: string | null;

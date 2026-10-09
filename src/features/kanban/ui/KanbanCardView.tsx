@@ -11,6 +11,8 @@ import { deriveStartWorkflowEligibility } from "../model/kanbanWorkflow";
 import { piSessionStatusClass } from "../../session-launch/domain/shellModel";
 import { useAppSelector } from "../../../store/hooks";
 import { canReviewTaskProposal } from "../../../shared/taskCreation";
+import { isDoneTask } from "../../../parsers/status-helpers";
+import { recordedOpenPullRequests } from "../model/prDeliveryFeedback";
 import type { TaskSummary } from "../../../types";
 import {
   selectKanbanDispatcherSession,
@@ -105,6 +107,10 @@ export function CardSignalBadges({
   ciMonitorRecord?: CiMonitorRecord;
 }) {
   const mapping = useAppSelector((state) => state.harness.piRpcSessionIdByCockpitId);
+  const openPrs = isDoneTask(card.task)
+    ? recordedOpenPullRequests(card.metadata?.repositories ?? [])
+    : [];
+  const deliveryExplanation = `Done · PR open — ${openPrs.join(", ")} locally recorded open, not newly verified against GitHub. Completion and acknowledgement do not imply merge.`;
   const traceability = deriveKanbanSessionTraceability(
     card.task,
     liveCockpitSessionIds,
@@ -116,6 +122,15 @@ export function CardSignalBadges({
   return (
     <>
       {showProgress ? <CardProgressBadge progress={card.task.progressPercent} /> : null}
+      {openPrs.length ? (
+        <span
+          className="kanban-badge warning"
+          title={deliveryExplanation}
+          aria-label={deliveryExplanation}
+        >
+          Done · PR open
+        </span>
+      ) : null}
       {card.overlays.blocked ? <KanbanBadge tone="danger">blocked</KanbanBadge> : null}
       {card.overlays.qaFailed ? <KanbanBadge tone="danger">QA failed</KanbanBadge> : null}
       {showDispatcher ? (

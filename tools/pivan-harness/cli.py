@@ -31,6 +31,7 @@ COMMANDS = {
     "index-audit": "agent/rh-index-audit.py",
     "kanban-json-validate": "agent/rh-kanban-json-validate.py",
     "kanban-transition": "agent/kanban_transition.py",
+    "kanban-pr-disposition": "agent/kanban_pr_disposition.py",
     "pr-smoke-assets": "agent/rh-pr-smoke-assets.py",
     "kanban-remote-ci": "agent/rh-kanban-remote-ci.py",
     "kanban-terminal-state": "agent/rh-kanban-terminal-state.py",

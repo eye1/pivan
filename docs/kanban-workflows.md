@@ -73,6 +73,30 @@ serializers may discard them: installation is separately authorized, and rollbac
 needs inspected persisted state plus a reviewed compatible strategy. Never delete
 unknown data automatically or patch installed runtimes to force compatibility.
 
+## Recorded PR delivery feedback (T1280)
+
+Canonical Done cards with explicitly recorded `open`/`OPEN` PRs show one persistent
+**Done · PR open** badge. Its accessible label/tooltip lists repository/PR identities
+and explains these are local records, not newly verified GitHub state. Null, unknown,
+closed and merged states do not count; URLs, CI and merge delegation cannot infer open.
+Acknowledgement never hides the badge or changes lifecycle/PR facts.
+
+Each successful `sync-progress` prints unresolved Done/open delivery advisories or
+nonterminal QA/open lane hints, followed by one reconciliation reminder. Done wins
+against stale QA metadata. Messages repeat on each call, deduplicate per repository
+and PR number/canonical URL, and make no network calls or state/control changes.
+Invalid optional metadata produces an unavailable diagnostic, never an otherwise
+successful sync failure; checklist verify remains unchanged.
+
+Optional `repositories[].pullRequests[].deliveryDisposition` is null/absent or
+`{ "kind": "accepted-unmerged", "reason": "Nonempty human-readable reason" }`.
+Known fields are validated across Python/TypeScript/native readers; opaque additions
+remain retained. This acknowledges intentionally unfinished delivery, not evidence,
+content approval or unattended merge consent. Same-identity ordinary refreshes retain
+it unless explicitly replaced/cleared. Use the supported [descriptive CLI writer](pivan-harness-cli.md#pr-delivery-disposition)
+for one existing repository/PR, including after Done. No migration/backfill occurs;
+matching participants are required, and installing/restarting remains separately authorized.
+
 ## Proposed ticket review (T1148)
 
 Durable Proposed tickets appear in Intake even with a creating marker or apparent

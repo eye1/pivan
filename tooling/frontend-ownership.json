@@ -34,6 +34,7 @@
         "src/features/kanban/model/kanbanVelocity.ts",
         "src/features/kanban/model/kanbanVelocityChart.ts",
         "src/features/kanban/model/kanbanWorkflow.ts",
+        "src/features/kanban/model/prDeliveryFeedback.ts",
         "src/features/kanban/prompts/kanbanDispatcherPrompt.ts",
         "src/features/kanban/prompts/kanbanHandoffPrompts.ts",
         "src/features/kanban/state/kanbanCostThunks.ts",

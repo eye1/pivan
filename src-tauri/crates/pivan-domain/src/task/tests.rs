@@ -1,6 +1,41 @@
 use super::{identity::*, metadata::*};
 
 #[test]
+fn delivery_disposition_is_known_validated_and_retained() {
+    let mut value: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../tools/pivan-harness/tests/fixtures/kanban-v1-extensions.json"
+    ))
+    .unwrap();
+    let disposition =
+        serde_json::json!({"kind":"accepted-unmerged", "reason":"Separate review", "future":42});
+    value["repositories"][0]["pullRequests"][0]["deliveryDisposition"] = disposition.clone();
+    let parsed = parse_kanban_metadata(&value.to_string());
+    assert!(parsed.warnings.is_empty(), "{:?}", parsed.warnings);
+    assert_eq!(
+        serde_json::to_value(parsed).unwrap()["repositories"][0]["pullRequests"][0]
+            ["deliveryDisposition"],
+        disposition
+    );
+    for bad in [
+        serde_json::json!({}),
+        serde_json::json!([]),
+        serde_json::json!("accepted-unmerged"),
+        serde_json::json!({"kind":"other", "reason":"why"}),
+        serde_json::json!({"kind":"accepted-unmerged", "reason":" "}),
+        serde_json::json!({"kind":"accepted-unmerged", "reason":4}),
+    ] {
+        value["repositories"][0]["pullRequests"][0]["deliveryDisposition"] = bad;
+        assert!(!parse_kanban_metadata(&value.to_string())
+            .warnings
+            .is_empty());
+    }
+    value["repositories"][0]["pullRequests"][0]["deliveryDisposition"] = serde_json::Value::Null;
+    assert!(parse_kanban_metadata(&value.to_string())
+        .warnings
+        .is_empty());
+}
+
+#[test]
 fn unsupported_kanban_versions_have_no_executable_or_timing_metadata() {
     for version in [0, 2, 3, 4] {
         let mut value = serde_json::to_value(KanbanMetadata {
