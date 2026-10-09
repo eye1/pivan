@@ -640,7 +640,7 @@ describe("KanbanBoardPane", () => {
       });
       const card = screen.getByText(task.slug).closest("article")!;
       expect(within(card).getAllByText("Done · PR open")).toHaveLength(1);
-      const badge = within(card).getByText("Done · PR open");
+      const badge = within(card).getByRole("note", { name: /locally recorded open/ });
       expect(badge.getAttribute("aria-label")).toContain("locally recorded open");
       expect(badge.getAttribute("title")).toContain("pivan/#42");
       expect(badge.getAttribute("title")).toContain("other/#42");

@@ -125,6 +125,7 @@ export function CardSignalBadges({
       {openPrs.length ? (
         <span
           className="kanban-badge warning"
+          role="note"
           title={deliveryExplanation}
           aria-label={deliveryExplanation}
         >
