@@ -45,16 +45,9 @@ const REQUIRED_KANBAN_KEYS = [
   "warnings",
   "historicalExecutionEvidence",
 ] as const;
-const OPTIONAL_KANBAN_KEYS = [
-  "planningSessionCostUsd",
-  "remoteCi",
-  "implementationStartedAt",
-  "successor",
-] as const;
 
 const REPOSITORY_KEYS = ["name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"];
 const PR_KEYS = ["number", "url", "state", "ci", "taskLink"];
-const TRANSITION_KEYS = ["at", "phase", "fromLane", "toLane", "reason", "evidence", "nextAction"];
 const GUARDRAIL_KEYS = ["label", "checked", "status", "group", "evidence", "reason", "command"];
 const PUSHBACK_KEYS = [
   "failedCheck",
@@ -179,18 +172,17 @@ function record(value: unknown, path: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${path} must be an object.`);
   }
-  return value as Record<string, unknown>;
+  // Copy own JSON properties only; inherited keys never supply known controls.
+  return { ...value } as Record<string, unknown>;
 }
 
-function exactKeys(value: Record<string, unknown>, keys: readonly string[], path: string) {
-  const expected = new Set(keys);
-  const missing = keys.filter((key) => !(key in value));
-  const extra = Object.keys(value).filter((key) => !expected.has(key));
-  if (missing.length || extra.length) {
-    throw new Error(
-      `${path} schema mismatch (missing: ${missing.join(", ") || "none"}; extra: ${extra.join(", ") || "none"}).`,
-    );
+function requiredKeys(value: Record<string, unknown>, keys: readonly string[], path: string) {
+  const missing = keys.filter((key) => !Object.prototype.hasOwnProperty.call(value, key));
+  if (missing.length) {
+    throw new Error(`${path} schema mismatch (missing: ${missing.join(", ")}).`);
   }
+  // Extra v1 fields stay opaque. Each projection spreads the original own
+  // properties first, then overwrites only validated/normalized known fields.
 }
 
 function nullableString(value: unknown, path: string): string | null {
@@ -249,7 +241,7 @@ function strings(value: unknown, path: string): string[] {
 
 function pullRequest(value: unknown, path: string): KanbanPullRequest {
   const item = record(value, path);
-  exactKeys(item, PR_KEYS, path);
+  requiredKeys(item, PR_KEYS, path);
   const number = item.number;
   if (number !== null && (!Number.isInteger(number) || Number(number) < 1)) {
     throw new Error(`${path}.number must be a positive integer or null.`);
@@ -258,6 +250,7 @@ function pullRequest(value: unknown, path: string): KanbanPullRequest {
   if (url !== null && !PR_URL.test(url))
     throw new Error(`${path}.url must be a canonical GitHub PR URL.`);
   return {
+    ...item,
     number: number === null ? null : Number(number),
     url,
     state: nullableString(item.state, `${path}.state`),
@@ -268,9 +261,10 @@ function pullRequest(value: unknown, path: string): KanbanPullRequest {
 
 function repository(value: unknown, path: string): KanbanRepository {
   const item = record(value, path);
-  exactKeys(item, REPOSITORY_KEYS, path);
+  requiredKeys(item, REPOSITORY_KEYS, path);
   if (!Array.isArray(item.pullRequests)) throw new Error(`${path}.pullRequests must be an array.`);
   return {
+    ...item,
     name: typedString(item.name, `${path}.name`),
     baseBranch: machineValue(item.baseBranch, `${path}.baseBranch`),
     featureBranch: machineValue(item.featureBranch, `${path}.featureBranch`),
@@ -283,8 +277,9 @@ function repository(value: unknown, path: string): KanbanRepository {
 
 function remoteCiRepository(value: unknown, path: string): KanbanRemoteCiRepository {
   const item = record(value, path);
-  exactKeys(item, REMOTE_CI_REPOSITORY_KEYS, path);
+  requiredKeys(item, REMOTE_CI_REPOSITORY_KEYS, path);
   return {
+    ...item,
     label: nullableString(item.label, `${path}.label`),
     owner: typedString(item.owner, `${path}.owner`),
     name: typedString(item.name, `${path}.name`),
@@ -293,8 +288,9 @@ function remoteCiRepository(value: unknown, path: string): KanbanRemoteCiReposit
 
 function remoteCiWorkflow(value: unknown, path: string): KanbanRemoteCiWorkflow {
   const item = record(value, path);
-  exactKeys(item, REMOTE_CI_WORKFLOW_KEYS, path);
+  requiredKeys(item, REMOTE_CI_WORKFLOW_KEYS, path);
   return {
+    ...item,
     name: nullableString(item.name, `${path}.name`),
     path: nullableString(item.path, `${path}.path`),
     id: nullableString(item.id, `${path}.id`),
@@ -303,8 +299,9 @@ function remoteCiWorkflow(value: unknown, path: string): KanbanRemoteCiWorkflow 
 
 function remoteCiCheck(value: unknown, path: string): KanbanRemoteCiCheck {
   const item = record(value, path);
-  exactKeys(item, REMOTE_CI_CHECK_KEYS, path);
+  requiredKeys(item, REMOTE_CI_CHECK_KEYS, path);
   return {
+    ...item,
     name: typedString(item.name, `${path}.name`),
     status: nullableString(item.status, `${path}.status`),
     conclusion: nullableString(item.conclusion, `${path}.conclusion`),
@@ -329,9 +326,10 @@ function nullableNumber(value: unknown, path: string): number | null {
 
 function remoteCiObservation(value: unknown, path: string): KanbanRemoteCiObservation {
   const item = record(value, path);
-  exactKeys(item, REMOTE_CI_OBSERVATION_KEYS, path);
+  requiredKeys(item, REMOTE_CI_OBSERVATION_KEYS, path);
   if (!Array.isArray(item.checks)) throw new Error(`${path}.checks must be an array.`);
   return {
+    ...item,
     runId: nullableNumber(item.runId, `${path}.runId`),
     runUrl: nullableString(item.runUrl, `${path}.runUrl`),
     branch: nullableString(item.branch, `${path}.branch`),
@@ -346,7 +344,7 @@ function remoteCiObservation(value: unknown, path: string): KanbanRemoteCiObserv
 
 function mergeDelegation(value: unknown, path: string): KanbanMergeDelegation {
   const item = record(value, path);
-  exactKeys(
+  requiredKeys(
     item,
     ["version", "generation", "headSha", "baseBranch", "state", "executionStartedAt", "history"],
     path,
@@ -364,7 +362,7 @@ function mergeDelegation(value: unknown, path: string): KanbanMergeDelegation {
   }
   const history: KanbanMergeDelegation["history"] = item.history.map((raw, index) => {
     const event = record(raw, `${path}.history[${index}]`);
-    exactKeys(event, ["generation", "action", "origin", "messageId", "at"], path);
+    requiredKeys(event, ["generation", "action", "origin", "messageId", "at"], path);
     if (
       event.generation !== index + 1 ||
       (event.action !== "grant" && event.action !== "revoke") ||
@@ -376,6 +374,7 @@ function mergeDelegation(value: unknown, path: string): KanbanMergeDelegation {
       throw new Error(`${path}: invalid operator control history.`);
     }
     return {
+      ...event,
       generation: index + 1,
       action: event.action,
       origin: event.origin,
@@ -394,6 +393,7 @@ function mergeDelegation(value: unknown, path: string): KanbanMergeDelegation {
     throw new Error(`${path}: inconsistent merge control generation/state.`);
   }
   return {
+    ...item,
     version: 1,
     generation: Number(item.generation),
     headSha: typedString(item.headSha, path),
@@ -420,7 +420,7 @@ function isCoverageCalendarInstant(value: string): boolean {
 
 function remoteCiCoverage(value: unknown, path: string): KanbanRemoteCiCoverage {
   const item = record(value, path);
-  exactKeys(
+  requiredKeys(
     item,
     [
       "version",
@@ -440,7 +440,7 @@ function remoteCiCoverage(value: unknown, path: string): KanbanRemoteCiCoverage 
   if ("merge" in item) {
     const mergePath = `${path}.merge`;
     const binding = record(item.merge, mergePath);
-    exactKeys(
+    requiredKeys(
       binding,
       ["featureRequestId", "featureSha", "featureBranch", "mergeSha", "prUrl"],
       mergePath,
@@ -450,6 +450,7 @@ function remoteCiCoverage(value: unknown, path: string): KanbanRemoteCiCoverage 
       throw new Error(`${mergePath}.prUrl must be a pull-request URL.`);
     }
     merge = {
+      ...binding,
       featureRequestId: typedString(binding.featureRequestId, `${mergePath}.featureRequestId`),
       featureSha: typedString(binding.featureSha, `${mergePath}.featureSha`),
       featureBranch: typedString(binding.featureBranch, `${mergePath}.featureBranch`),
@@ -458,6 +459,7 @@ function remoteCiCoverage(value: unknown, path: string): KanbanRemoteCiCoverage 
     };
   }
   return {
+    ...item,
     version: 1,
     requiredSha: typedString(item.requiredSha, `${path}.requiredSha`),
     createdAt,
@@ -468,13 +470,13 @@ function remoteCiCoverage(value: unknown, path: string): KanbanRemoteCiCoverage 
 
 function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi {
   const item = record(value, path);
-  exactKeys(item, REMOTE_CI_KEYS, path);
+  requiredKeys(item, REMOTE_CI_KEYS, path);
   if (!Array.isArray(item.activeRequests))
     throw new Error(`${path}.activeRequests must be an array.`);
   if (!Array.isArray(item.runHistory)) throw new Error(`${path}.runHistory must be an array.`);
   const activeRequests = item.activeRequests.map((entry, index) => {
     const request = record(entry, `${path}.activeRequests[${index}]`);
-    exactKeys(
+    requiredKeys(
       request,
       [...REMOTE_CI_REQUEST_KEYS, ...("mergeDelegation" in request ? ["mergeDelegation"] : [])],
       `${path}.activeRequests[${index}]`,
@@ -486,7 +488,7 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
         ? null
         : record(request.pullRequest, `${path}.activeRequests[${index}].pullRequest`);
     if (pullRequest)
-      exactKeys(
+      requiredKeys(
         pullRequest,
         REMOTE_CI_PULL_REQUEST_KEYS,
         `${path}.activeRequests[${index}].pullRequest`,
@@ -496,6 +498,7 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
     if (!["pending", "merge-pending", "failed", "unavailable"].includes(String(request.state)))
       throw new Error(`${path}.activeRequests[${index}].state is invalid.`);
     return {
+      ...request,
       ...("mergeDelegation" in request
         ? {
             mergeDelegation: mergeDelegation(
@@ -527,6 +530,7 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
       requiredSha: typedString(request.requiredSha, `${path}.activeRequests[${index}].requiredSha`),
       pullRequest: pullRequest
         ? {
+            ...pullRequest,
             number: pullRequest.number === null ? null : Number(pullRequest.number),
             url: nullableString(
               pullRequest.url,
@@ -548,7 +552,7 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
   });
   const runHistory = item.runHistory.map((entry, index) => {
     const history = record(entry, `${path}.runHistory[${index}]`);
-    exactKeys(
+    requiredKeys(
       history,
       [
         ...REMOTE_CI_HISTORY_KEYS,
@@ -563,6 +567,7 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
     if (!Array.isArray(history.checks))
       throw new Error(`${path}.runHistory[${index}].checks must be an array.`);
     return {
+      ...history,
       ...("coverage" in history
         ? { coverage: remoteCiCoverage(history.coverage, `${path}.runHistory[${index}].coverage`) }
         : {}),
@@ -595,18 +600,19 @@ function remoteCi(value: unknown, path = "kanban.json.remoteCi"): KanbanRemoteCi
       ),
     };
   });
-  return { activeRequests, runHistory };
+  return { ...item, activeRequests, runHistory };
 }
 
 function guardrail(value: unknown, path: string): KanbanGuardrail {
   const item = record(value, path);
-  exactKeys(item, GUARDRAIL_KEYS, path);
+  requiredKeys(item, GUARDRAIL_KEYS, path);
   const status = nullableString(item.status, `${path}.status`);
   if (status !== null && !GUARDRAIL_STATUSES.has(status as KanbanGuardrailStatus)) {
     throw new Error(`${path}.status is not a supported guardrail status.`);
   }
   if (typeof item.checked !== "boolean") throw new Error(`${path}.checked must be boolean.`);
   return {
+    ...item,
     label: typedString(item.label, `${path}.label`),
     checked: item.checked,
     status: status as KanbanGuardrailStatus | null,
@@ -619,12 +625,8 @@ function guardrail(value: unknown, path: string): KanbanGuardrail {
 
 function transition(value: unknown, path: string): KanbanTransition {
   const item = record(value, path);
-  const allowed = new Set<string>(TRANSITION_KEYS);
-  const extra = Object.keys(item).filter((key) => !allowed.has(key));
-  if (extra.length) {
-    throw new Error(`${path} schema mismatch (extra: ${extra.join(", ")}).`);
-  }
   return {
+    ...item,
     at: timestamp(item.at ?? null, `${path}.at`),
     phase: nullableString(item.phase ?? null, `${path}.phase`),
     fromLane: nullableString(item.fromLane ?? null, `${path}.fromLane`),
@@ -648,19 +650,7 @@ function successorReference(value: unknown): string {
 
 function validateKanbanMetadata(value: unknown): KanbanMetadata {
   const item = record(value, "kanban.json");
-  const missingTopLevel = (REQUIRED_KANBAN_KEYS as readonly string[]).filter(
-    (key) => !(key in item),
-  );
-  const topLevelExtra = Object.keys(item).filter(
-    (key) =>
-      !(REQUIRED_KANBAN_KEYS as readonly string[]).includes(key) &&
-      !(OPTIONAL_KANBAN_KEYS as readonly string[]).includes(key),
-  );
-  if (missingTopLevel.length || topLevelExtra.length) {
-    throw new Error(
-      `kanban.json schema mismatch (missing: ${missingTopLevel.join(", ") || "none"}; extra: ${topLevelExtra.join(", ") || "none"}).`,
-    );
-  }
+  requiredKeys(item, REQUIRED_KANBAN_KEYS, "kanban.json");
   if (item.schemaVersion !== 1) throw new Error("kanban.json schemaVersion must be 1.");
   if (!LANES.has(item.currentLane as KanbanLane))
     throw new Error("kanban.json currentLane is invalid.");
@@ -685,7 +675,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
     ? { deployRelease: false, ...hitl }
     : null;
   if (normalizedHitl) {
-    exactKeys(normalizedHitl, HITL_KEYS, "kanban.json.hitlGates");
+    requiredKeys(normalizedHitl, HITL_KEYS, "kanban.json.hitlGates");
     if (
       typeof normalizedHitl.qaManualSmoke !== "boolean" ||
       typeof normalizedHitl.reviewPr !== "boolean" ||
@@ -696,7 +686,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
   }
 
   const pushback = item.pushback === null ? null : record(item.pushback, "kanban.json.pushback");
-  if (pushback) exactKeys(pushback, PUSHBACK_KEYS, "kanban.json.pushback");
+  if (pushback) requiredKeys(pushback, PUSHBACK_KEYS, "kanban.json.pushback");
 
   const scheduler =
     item.scheduler === null ? null : record(item.scheduler, "kanban.json.scheduler");
@@ -704,7 +694,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
     // Legacy task deadlines are inert input, never part of the active read/write model.
     const currentScheduler = { ...scheduler };
     delete currentScheduler.deadline;
-    exactKeys(currentScheduler, SCHEDULER_KEYS, "kanban.json.scheduler");
+    requiredKeys(currentScheduler, SCHEDULER_KEYS, "kanban.json.scheduler");
     const runState = nullableString(scheduler.runState, "kanban.json.scheduler.runState");
     if (runState !== null && !RUN_STATES.has(runState as KanbanSchedulerRunState)) {
       throw new Error("kanban.json scheduler.runState is invalid.");
@@ -734,8 +724,9 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
 
   const historical = item.historicalExecutionEvidence.map((entry, index) => {
     const evidence = record(entry, `kanban.json.historicalExecutionEvidence[${index}]`);
-    exactKeys(evidence, HISTORICAL_KEYS, `kanban.json.historicalExecutionEvidence[${index}]`);
+    requiredKeys(evidence, HISTORICAL_KEYS, `kanban.json.historicalExecutionEvidence[${index}]`);
     return {
+      ...evidence,
       field: typedString(evidence.field, `kanban.json.historicalExecutionEvidence[${index}].field`),
       value: evidence.value,
       reason: typedString(
@@ -746,6 +737,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
   });
 
   return {
+    ...item,
     schemaVersion: 1,
     modeType: nullableString(item.modeType, "kanban.json.modeType"),
     autonomyLevel: nullableString(item.autonomyLevel, "kanban.json.autonomyLevel"),
@@ -758,6 +750,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
     lanePersona: nullableString(item.lanePersona, "kanban.json.lanePersona"),
     hitlGates: normalizedHitl
       ? {
+          ...normalizedHitl,
           qaManualSmoke: normalizedHitl.qaManualSmoke as boolean,
           reviewPr: normalizedHitl.reviewPr as boolean,
           deployRelease: normalizedHitl.deployRelease as boolean,
@@ -784,6 +777,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
     ),
     pushback: pushback
       ? {
+          ...pushback,
           failedCheck: nullableString(pushback.failedCheck, "kanban.json.pushback.failedCheck"),
           observed: nullableString(pushback.observed, "kanban.json.pushback.observed"),
           expected: nullableString(pushback.expected, "kanban.json.pushback.expected"),
@@ -797,6 +791,7 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
       : null,
     scheduler: scheduler
       ? {
+          ...Object.fromEntries(Object.entries(scheduler).filter(([key]) => key !== "deadline")),
           runState: nullableString(
             scheduler.runState,
             "kanban.json.scheduler.runState",

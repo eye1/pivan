@@ -15,8 +15,8 @@ def timestamp(value):
 
 def validate(value):
     keys = {"version", "generation", "headSha", "baseBranch", "state", "executionStartedAt", "history"}
-    if not isinstance(value, dict) or set(value) != keys:
-        raise ValueError("mergeDelegation has unsupported fields")
+    if not isinstance(value, dict) or not keys <= set(value):
+        raise ValueError("mergeDelegation is missing required fields")
     if type(value["version"]) is not int or value["version"] != 1:
         raise ValueError("mergeDelegation requires control version 1")
     if type(value["generation"]) is not int or value["generation"] < 1:
@@ -31,7 +31,7 @@ def validate(value):
     if not isinstance(history, list) or not 1 <= len(history) <= 128:
         raise ValueError("mergeDelegation requires bounded retained control history")
     for generation, event in enumerate(history, 1):
-        if not isinstance(event, dict) or set(event) != {"generation", "action", "origin", "messageId", "at"}:
+        if not isinstance(event, dict) or not {"generation", "action", "origin", "messageId", "at"} <= set(event):
             raise ValueError("mergeDelegation control history is malformed")
         if type(event["generation"]) is not int or event["generation"] != generation:
             raise ValueError("mergeDelegation history generation changed")

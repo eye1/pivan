@@ -486,18 +486,27 @@ def test_agent_docs_pin_single_publish_handoff_order_and_exception():
     overview = OVERVIEW_DOC.read_text()
     workflow = AGENT_WORKFLOW_DOC.read_text()
 
-    assert "[single-publish handoff](agent-task-workflow.md#single-publish-pr-handoff)" in overview
-    assert "one complete feature-branch CI run plus one complete post-merge `main` CI run" in workflow
-    assert "## Single-publish PR handoff" in workflow
-    assert "Fetch and merge current `origin/main` before publication." in workflow
-    assert "Run final applicable smoke against the synchronized branch." in workflow
+    # Link targets and ordered safety steps survive editorial/label changes.
+    assert "(agent-task-workflow.md#single-publish-pr-handoff)" in overview
+    handoff = workflow.split("## Single-publish PR handoff", 1)[1].split("\n## ", 1)[0]
+    assert "one complete feature CI run and one post-merge main run" in handoff
+    ordered_tokens = (
+        "git fetch origin main",
+        "git merge origin/main --no-edit",
+        "supported final profile or justified check set",
+        "Run current applicable smoke",
+        "push once",
+        "open/update PR",
+    )
+    positions = [handoff.index(token) for token in ordered_tokens]
+    assert positions == sorted(positions)
     # The compatibility entrypoint now records inspected local evidence, not Git assets.
     assert 'pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE"' in workflow
     assert '--task-path "$PIVAN_TASK_PATH"' in workflow
     assert '--analysis "Actual visible state and pass/fail rationale"' in workflow
     assert "Commit the generated `.github/pr-assets" not in workflow
-    assert "Confirm no reviewed deliverable remains uncommitted, push the feature branch once, and then open/update the PR." in workflow
-    assert "Every real post-push content change requires another feature CI run" in workflow
+    assert "confirm none remains uncommitted" in handoff
+    assert "Post-push content changes require another feature CI run, never CI suppression" in handoff
 
 
 def test_nightly_macos_validation_contract():

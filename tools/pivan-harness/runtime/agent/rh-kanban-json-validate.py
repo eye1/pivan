@@ -22,16 +22,6 @@ TOP_LEVEL_FIELDS = {
     "handoffResumePrompt", "handoffEvidence", "transitions", "pushback",
     "scheduler", "warnings", "historicalExecutionEvidence",
 }
-OPTIONAL_TOP_LEVEL_FIELDS = {"planningSessionCostUsd", "remoteCi", "implementationStartedAt", "successor"}
-ACTIVE_REPOSITORY_EXTRA_FIELDS = {
-    "path", "repoPath", "worktree", "worktreePath", "baseRef", "baseRefName",
-    "baseSha", "headRef", "headRefName", "headSha", "upstream",
-}
-ACTIVE_PULL_REQUEST_EXTRA_SCALAR_FIELDS = {
-    "baseRef", "baseRefName", "baseSha", "headRef", "headRefName", "headSha",
-    "mergeCommit", "mergeCommitSha", "commit", "commitSha",
-}
-ACTIVE_PULL_REQUEST_EXTRA_STRUCTURED_FIELDS = {"checks", "statusCheckRollup"}
 TRANSITION_CANONICAL_FIELDS = {"at", "fromLane", "toLane", "reason"}
 TRANSITION_METADATA_FIELDS = {"phase", "evidence", "nextAction"}
 PR_URL_RE = re.compile(r"https://github\.com/([^/\s;,]+)/([^/\s;,]+)/pull/(\d+)", re.I)
@@ -85,8 +75,10 @@ def validate(
     if diagnostics is None:
         diagnostics = []
 
-    def exact_object(value: Any, keys: set[str], path: str) -> dict[str, Any]:
-        if not isinstance(value, dict) or set(value) != keys:
+    def required_object(value: Any, keys: set[str], path: str) -> dict[str, Any]:
+        # Unknown v1 keys are opaque; they neither satisfy required keys nor
+        # participate in validation of recognized values.
+        if not isinstance(value, dict) or not keys <= set(value):
             actual = set(value) if isinstance(value, dict) else set()
             raise ValidationError(
                 f"{path} schema drift: missing={sorted(keys-actual)}, extra={sorted(actual-keys)}"
@@ -127,26 +119,26 @@ def validate(
             raise ValidationError(f"{path} must be a non-negative number or null")
 
     def remote_ci_repository(value: Any, path: str) -> None:
-        item = exact_object(value, {"label", "owner", "name"}, path)
+        item = required_object(value, {"label", "owner", "name"}, path)
         nullable_string(item["label"], f"{path}.label")
         non_empty_string(item["owner"], f"{path}.owner")
         non_empty_string(item["name"], f"{path}.name")
 
     def remote_ci_workflow(value: Any, path: str) -> None:
-        item = exact_object(value, {"name", "path", "id"}, path)
+        item = required_object(value, {"name", "path", "id"}, path)
         for key in ("name", "path", "id"):
             nullable_string(item[key], f"{path}.{key}")
         if not any(isinstance(item[key], str) and item[key].strip() for key in ("name", "path", "id")):
             raise ValidationError(f"{path} must identify at least one workflow name, path, or id")
 
     def remote_ci_check(value: Any, path: str) -> None:
-        item = exact_object(value, {"name", "status", "conclusion", "detailsUrl"}, path)
+        item = required_object(value, {"name", "status", "conclusion", "detailsUrl"}, path)
         non_empty_string(item["name"], f"{path}.name")
         for key in ("status", "conclusion", "detailsUrl"):
             nullable_string(item[key], f"{path}.{key}")
 
     def remote_ci_observation(value: Any, path: str) -> None:
-        item = exact_object(value, {"runId", "runUrl", "branch", "headSha", "status", "conclusion", "observedAt", "error", "checks"}, path)
+        item = required_object(value, {"runId", "runUrl", "branch", "headSha", "status", "conclusion", "observedAt", "error", "checks"}, path)
         nullable_non_negative_int(item["runId"], f"{path}.runId")
         for key in ("runUrl", "branch", "headSha", "status", "conclusion", "error"):
             nullable_string(item[key], f"{path}.{key}")
@@ -157,7 +149,7 @@ def validate(
             remote_ci_check(check, f"{path}.checks[{index}]")
 
     def validate_remote_ci(value: Any) -> None:
-        item = exact_object(value, {"activeRequests", "runHistory"}, "remoteCi")
+        item = required_object(value, {"activeRequests", "runHistory"}, "remoteCi")
         if not isinstance(item["activeRequests"], list):
             raise ValidationError("remoteCi.activeRequests must be an array")
         if not isinstance(item["runHistory"], list):
@@ -165,7 +157,7 @@ def validate(
         seen_request_ids: set[str] = set()
         for index, request in enumerate(item["activeRequests"]):
             path = f"remoteCi.activeRequests[{index}]"
-            req = exact_object(request, {"requestId", "epicId", "epicPath", "taskId", "taskPath", "repository", "kind", "workflow", "requiredChecks", "targetBranch", "targetRef", "requiredSha", "pullRequest", "registeredAt", "state", "lastObservation"} | ({"mergeDelegation"} if isinstance(request, dict) and "mergeDelegation" in request else set()), path)
+            req = required_object(request, {"requestId", "epicId", "epicPath", "taskId", "taskPath", "repository", "kind", "workflow", "requiredChecks", "targetBranch", "targetRef", "requiredSha", "pullRequest", "registeredAt", "state", "lastObservation"} | ({"mergeDelegation"} if isinstance(request, dict) and "mergeDelegation" in request else set()), path)
             if "mergeDelegation" in req:
                 from merge_delegation import validate as validate_merge_delegation
                 try:
@@ -189,7 +181,7 @@ def validate(
             if req["registeredAt"] is None:
                 raise ValidationError(f"{path}.registeredAt must be an ISO-8601 timestamp")
             if req["pullRequest"] is not None:
-                pr = exact_object(req["pullRequest"], {"number", "url"}, f"{path}.pullRequest")
+                pr = required_object(req["pullRequest"], {"number", "url"}, f"{path}.pullRequest")
                 if pr["number"] is not None and (isinstance(pr["number"], bool) or not isinstance(pr["number"], int) or pr["number"] < 1):
                     raise ValidationError(f"{path}.pullRequest.number must be a positive integer or null")
                 nullable_string(pr["url"], f"{path}.pullRequest.url")
@@ -198,7 +190,7 @@ def validate(
         for index, history in enumerate(item["runHistory"]):
             path = f"remoteCi.runHistory[{index}]"
             keys = {"runId", "attempt", "runUrl", "repository", "workflow", "branch", "headSha", "status", "conclusion", "observedAt", "requestIds", "epicId", "taskId", "checks"}
-            run = exact_object(history, keys | ({"coverage"} if isinstance(history, dict) and "coverage" in history else set())
+            run = required_object(history, keys | ({"coverage"} if isinstance(history, dict) and "coverage" in history else set())
                                | ({"mergeDelegation"} if isinstance(history, dict) and "mergeDelegation" in history else set())
                                | ({"mergeError"} if isinstance(history, dict) and "mergeError" in history else set()), path)
             if "mergeError" in run:
@@ -212,7 +204,7 @@ def validate(
             if "coverage" in run:
                 coverage_keys = {"version", "requiredSha", "createdAt", "requiredChecks"}
                 value = run["coverage"]
-                coverage = exact_object(value, coverage_keys | ({"merge"} if isinstance(value, dict) and "merge" in value else set()), f"{path}.coverage")
+                coverage = required_object(value, coverage_keys | ({"merge"} if isinstance(value, dict) and "merge" in value else set()), f"{path}.coverage")
                 if type(coverage["version"]) is not int or coverage["version"] != 1:
                     raise ValidationError(f"{path}.coverage.version must be 1")
                 non_empty_string(coverage["requiredSha"], f"{path}.coverage.requiredSha")
@@ -225,9 +217,9 @@ def validate(
                     raise ValidationError(f"{path}.coverage.createdAt must be a valid calendar instant") from error
                 string_array(coverage["requiredChecks"], f"{path}.coverage.requiredChecks")
                 if "merge" in coverage:
-                    merge = exact_object(coverage["merge"], {"featureRequestId", "featureSha", "featureBranch", "mergeSha", "prUrl"}, f"{path}.coverage.merge")
-                    for key, value in merge.items():
-                        non_empty_string(value, f"{path}.coverage.merge.{key}")
+                    merge = required_object(coverage["merge"], {"featureRequestId", "featureSha", "featureBranch", "mergeSha", "prUrl"}, f"{path}.coverage.merge")
+                    for key in ("featureRequestId", "featureSha", "featureBranch", "mergeSha", "prUrl"):
+                        non_empty_string(merge[key], f"{path}.coverage.merge.{key}")
                     if not PR_URL_RE.fullmatch(merge["prUrl"]):
                         raise ValidationError(f"{path}.coverage.merge.prUrl must be a pull-request URL")
             nullable_non_negative_int(run["runId"], f"{path}.runId")
@@ -247,42 +239,8 @@ def validate(
             for check_index, check in enumerate(run["checks"]):
                 remote_ci_check(check, f"{path}.checks[{check_index}]")
 
-    if not isinstance(data, dict):
-        data = exact_object(data, TOP_LEVEL_FIELDS, "top-level")
-    else:
-        actual_top = set(data)
-        missing_top = TOP_LEVEL_FIELDS - actual_top
-        extra_top = actual_top - TOP_LEVEL_FIELDS - OPTIONAL_TOP_LEVEL_FIELDS
-        if missing_top or extra_top:
-            raise ValidationError(
-                f"top-level schema drift: missing={sorted(missing_top)}, extra={sorted(extra_top)}"
-            )
+    data = required_object(data, TOP_LEVEL_FIELDS, "top-level")
     active_local_check = local_check_noise_policy and profile == "active"
-
-    def active_extra_fields(
-        actual_extra: set[str],
-        allowed: set[str],
-        path: str,
-    ) -> set[str]:
-        if not actual_extra:
-            return set()
-        unknown = actual_extra - allowed
-        if unknown or not active_local_check:
-            return actual_extra
-        diagnostics.append(
-            f"local-check active {path} contains warning-only field(s): "
-            + ", ".join(sorted(actual_extra))
-            + "; terminal validation remains strict"
-        )
-        return set()
-
-    def active_nullable_string(value: Any, path: str) -> None:
-        if value is not None and not isinstance(value, str):
-            raise ValidationError(f"{path} active warning field must be a string or null")
-
-    def active_json_object_or_array(value: Any, path: str) -> None:
-        if not isinstance(value, (dict, list)):
-            raise ValidationError(f"{path} active warning field must be an object or array")
 
     if "implementationStartedAt" in data:
         start = data["implementationStartedAt"]
@@ -328,36 +286,18 @@ def validate(
             raise ValidationError("hitlGates must be an object or null")
         actual = set(hitl)
         missing = CORE_HITL_GATES - actual
-        unknown = actual - CORE_HITL_GATES - OPTIONAL_HITL_GATES
-        if missing or (unknown and profile != "active"):
-            raise ValidationError(
-                f"hitlGates schema drift: missing={sorted(missing)}, extra={sorted(unknown)}"
-            )
-        if any(not isinstance(value, bool) for value in hitl.values()):
+        if missing:
+            raise ValidationError(f"hitlGates schema drift: missing={sorted(missing)}")
+        if any(not isinstance(hitl[key], bool) for key in
+               (CORE_HITL_GATES | OPTIONAL_HITL_GATES) & actual):
             raise ValidationError("hitlGates values must be booleans")
-        if unknown:
-            diagnostics.append(
-                "active hitlGates contains forward-compatible boolean gate(s): "
-                + ", ".join(sorted(unknown))
-            )
 
     if not isinstance(data["repositories"], list):
         raise ValidationError("repositories must be an array")
     for index, repo in enumerate(data["repositories"]):
         path = f"repositories[{index}]"
         repo_keys = {"name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"}
-        if not isinstance(repo, dict):
-            repo = exact_object(repo, repo_keys, path)
-        else:
-            actual = set(repo)
-            missing = repo_keys - actual
-            extra = active_extra_fields(actual - repo_keys, ACTIVE_REPOSITORY_EXTRA_FIELDS, path)
-            if missing or extra:
-                raise ValidationError(
-                    f"{path} schema drift: missing={sorted(missing)}, extra={sorted(extra)}"
-                )
-            for key in sorted((actual - repo_keys) & ACTIVE_REPOSITORY_EXTRA_FIELDS):
-                active_nullable_string(repo[key], f"{path}.{key}")
+        repo = required_object(repo, repo_keys, path)
         if not isinstance(repo["name"], str) or not repo["name"].strip():
             raise ValidationError(f"{path}.name must be a non-empty string")
         for key in ("baseBranch", "featureBranch", "deployTarget"):
@@ -367,21 +307,7 @@ def validate(
         for pr_index, pr in enumerate(repo["pullRequests"]):
             pr_path = f"{path}.pullRequests[{pr_index}]"
             pr_keys = {"number", "url", "state", "ci", "taskLink"}
-            if not isinstance(pr, dict):
-                pr = exact_object(pr, pr_keys, pr_path)
-            else:
-                actual = set(pr)
-                allowed_pr_extra = ACTIVE_PULL_REQUEST_EXTRA_SCALAR_FIELDS | ACTIVE_PULL_REQUEST_EXTRA_STRUCTURED_FIELDS
-                missing = pr_keys - actual
-                extra = active_extra_fields(actual - pr_keys, allowed_pr_extra, pr_path)
-                if missing or extra:
-                    raise ValidationError(
-                        f"{pr_path} schema drift: missing={sorted(missing)}, extra={sorted(extra)}"
-                    )
-                for key in sorted((actual - pr_keys) & ACTIVE_PULL_REQUEST_EXTRA_SCALAR_FIELDS):
-                    active_nullable_string(pr[key], f"{pr_path}.{key}")
-                for key in sorted((actual - pr_keys) & ACTIVE_PULL_REQUEST_EXTRA_STRUCTURED_FIELDS):
-                    active_json_object_or_array(pr[key], f"{pr_path}.{key}")
+            pr = required_object(pr, pr_keys, pr_path)
             if pr["number"] is not None and (
                 isinstance(pr["number"], bool)
                 or not isinstance(pr["number"], int)
@@ -409,7 +335,7 @@ def validate(
     }
     for index, guardrail in enumerate(data["guardrails"]):
         path = f"guardrails[{index}]"
-        guardrail = exact_object(guardrail, guardrail_keys, path)
+        guardrail = required_object(guardrail, guardrail_keys, path)
         if not isinstance(guardrail["label"], str) or not guardrail["label"]:
             raise ValidationError(f"{path}.label must be a non-empty string")
         if not isinstance(guardrail["checked"], bool):
@@ -428,13 +354,9 @@ def validate(
                 f"{path} schema drift: missing={sorted(TRANSITION_CANONICAL_FIELDS)}, extra=[]"
             )
         actual = set(transition)
-        allowed = TRANSITION_CANONICAL_FIELDS | TRANSITION_METADATA_FIELDS
         missing_required = {"at"} - actual
-        extra = actual - allowed
-        if missing_required or extra:
-            raise ValidationError(
-                f"{path} schema drift: missing={sorted(missing_required)}, extra={sorted(extra)}"
-            )
+        if missing_required:
+            raise ValidationError(f"{path} schema drift: missing={sorted(missing_required)}")
         canonical_present = {"fromLane", "toLane", "reason"} <= actual
         metadata_evidence_present = any(
             isinstance(transition.get(key), str) and bool(transition[key].strip())
@@ -458,7 +380,7 @@ def validate(
     pushback = data["pushback"]
     pushback_keys = {"failedCheck", "observed", "expected", "repro", "evidence", "returnCriteria"}
     if pushback is not None:
-        pushback = exact_object(pushback, pushback_keys, "pushback")
+        pushback = required_object(pushback, pushback_keys, "pushback")
         for key in pushback_keys:
             nullable_string(pushback[key], f"pushback.{key}")
 
@@ -473,7 +395,7 @@ def validate(
         # Legacy task deadlines accept any JSON value but never affect validation or execution.
         if isinstance(scheduler, dict):
             scheduler = {key: value for key, value in scheduler.items() if key != "deadline"}
-        scheduler = exact_object(scheduler, scheduler_keys, "scheduler")
+        scheduler = required_object(scheduler, scheduler_keys, "scheduler")
         if scheduler["runState"] not in SCHEDULER_STATES:
             raise ValidationError("scheduler.runState is invalid")
         for key in (
@@ -498,7 +420,7 @@ def validate(
         raise ValidationError("historicalExecutionEvidence must be an array")
     for index, item in enumerate(data["historicalExecutionEvidence"]):
         path = f"historicalExecutionEvidence[{index}]"
-        item = exact_object(item, {"field", "value", "reason"}, path)
+        item = required_object(item, {"field", "value", "reason"}, path)
         if not isinstance(item["field"], str) or not isinstance(item["reason"], str):
             raise ValidationError(f"{path}.field and reason must be strings")
 

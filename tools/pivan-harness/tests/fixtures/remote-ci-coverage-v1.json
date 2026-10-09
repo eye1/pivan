@@ -139,6 +139,21 @@
       "requiredSha": "feature-sha",
       "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
       "createdAt": "2026-10-08T11:00:00+02:60"
+    },
+    {
+      "version": 1,
+      "requiredSha": "feature-sha",
+      "requiredChecks": [],
+      "createdAt": "2026-10-08T11:00:00Z",
+      "extra": { "opaque": true },
+      "merge": {
+        "featureRequestId": "E0005-T1268-feature",
+        "featureSha": "feature-sha",
+        "featureBranch": "t1268-fixture",
+        "mergeSha": "merge-sha",
+        "prUrl": "https://github.com/eye1/pivan/pull/1268",
+        "extra": [1, null]
+      }
     }
   ],
   "invalid": [
@@ -245,7 +260,6 @@
     },
     {
       "version": 1,
-      "requiredSha": "feature-sha",
       "requiredChecks": ["Frontend Tests (Vitest 1/2)"],
       "createdAt": "2026-10-08T11:00:00Z",
       "extra": true
@@ -304,7 +318,6 @@
       "createdAt": "2026-10-08T11:00:00Z",
       "merge": {
         "featureRequestId": "E0005-T1268-feature",
-        "featureSha": "feature-sha",
         "featureBranch": "t1268-fixture",
         "mergeSha": "merge-sha",
         "prUrl": "https://github.com/eye1/pivan/pull/1268",

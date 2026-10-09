@@ -1,3 +1,5 @@
+// Known v1 fields are typed here. Codecs retain additional own JSON fields at
+// every object boundary, but consumers must never interpret them as controls.
 export type KanbanGuardrailStatus =
   | "not-required"
   | "not-started"
