@@ -2,6 +2,10 @@
 
 Use the sections selected by [`pivan-overview.md`](pivan-overview.md#required-delivery-sections) when a task changes Pivan source, docs, scripts, workflow config, or release artifacts. It is the repo-local checklist for safe worktree → validation → smoke → PR delivery, not an unconditional whole-file preread. CI infrastructure internals are conditional; validation completion and failure gates are not.
 
+## Policy ownership
+
+Workspace AGENTS and advertised operational skills own shared process; the active epic owns its gates/approved exceptions; this repository owns commands and shipped contracts. E0005's [policy reference](https://github.com/eye1/pivan-workspace/blob/main/epics/E0005-pivan/content/development-workflow.md) is not authority for other workspaces/contributors. Use the catalog's local policy when available. Source delivery does not prove installed adoption or authorize install/restart/release.
+
 ## Routine release exception
 
 Version/notes-only releases **must follow the [four-step release runbook](release-notes.md#releaseversion-cut-runbook)** instead of implementation CI/app smoke: exact source provenance, ordinary checked PR, production build, pinned **Codexa Pivan** app signature in an **unsigned, non-notarized PKG**, and artifact-only verification. No local-suite rerun, unsigned-app fallback, app launch/quit/restart/install or installer opening. Hosted CI is registered asynchronous hygiene; pending-only protection refusals route to runner-owned merge pending, never bypass or completion.
@@ -10,23 +14,17 @@ Implementation changes cannot use this exception. Worktree/PR/protection/publica
 
 ## Mandatory task path
 
-Ordinary task creation publishes plan/checklist/trace, not a certification seed or
-selector. No terminal-evidence record/validate/assess or report handshake is required
-for creation, Start, Resume or attributed completion. Historical reports remain
-optional and unchanged; supported mutating formats are checked by each actual
-operation owner, never evidence adequacy. See [retirement and compatible participants](terminal-evidence.md#future-task-defaults-and-explicit-adoption-t1207).
+The task packet and active run contract authorize work; this runbook supplies mechanics. Creation publishes plan/checklist/trace, not a certificate. No terminal report/selector/handshake is required for creation, Start, Resume or attributed completion; actual operation owners still check supported formats/target/write safety. Preserve historical reports. [Compatibility owner](terminal-evidence.md#future-task-defaults-and-explicit-adoption-t1207).
 
-1. **Create the task source alias with installed Pivan tooling** and record the printed facts before edits:
+1. Create/resolve the source alias and record repo/base/branch/worktree before edits:
    ```bash
-   pivan-harness task-source-setup /path/to/pivan-workspace/epics/E0007-task/T0123-task-slug
+   pivan-harness task-source-setup "$PIVAN_TASK_PATH"
    git -C "$PIVAN_TASK_SCRATCH/source-worktree" status --short --branch
    ```
-   The helper creates or reuses the canonical app-owned worktree through `task-worktree`, updates task/Kanban source metadata, and creates root task-scratch aliases. Later Pi RPC Bash calls receive `PIVAN_SOURCE_WORKTREE` for one-repo tasks; multi-repo tasks receive indexed `PIVAN_SOURCE_REPO_<N>_WORKTREE` variables and no ambiguous default.
-2. **Confirm CI scope** from [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml). Mirror relevant jobs locally where practical; do not claim full CI parity unless you ran equivalent checks.
-3. **Implement only reviewed repo deliverables** on the task branch. Keep the primary checkout under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan` on `main`.
-4. **Review impact after syncing with current `origin/main`**, then complete sufficient final validation, including `git diff --check` and fragment validation when fragments change. Use the supported change-aware profile or a justified check set under [Validation](#validation); synchronization alone does not require a full rerun.
-5. **Run final smoke evidence before the first planned branch publication.** Visual changes need an inspected canonical local screenshot and durable textual evidence before the PR; docs-only/non-visual changes need `Screenshot: not applicable — <reason>` plus alternate evidence.
-6. **Commit, push once on the normal successful path, and open/update the PR** with the task backlink, summary, validation, smoke evidence, release-note decision, CI/check state, and remaining gates.
+   [Worktree guardrails](#worktree-guardrails) owns setup, source selection and preparation.
+2. Inspect applicable [hosted jobs](../.github/workflows/ci.yaml); implement reviewed deliverables on the task branch, primary on main.
+3. Follow [single-publish ordering](#single-publish-pr-handoff): sync/review impact → sufficient final validation → current smoke → commit/push/PR. No full-parity claim without equivalent checks. [Validation](#validation) owns check selection; [smoke](#dev-app-and-smoke-evidence) owns evidence.
+4. Before close, record [fragment decision](#release-note-decision), [PR/provider/lifecycle facts](#pr-and-close-readiness) and [resource disposition](#cleanup-pointers).
 
 ## Scaffold-owned workspace files
 
@@ -63,11 +61,9 @@ Commit only source/docs/script deliverables from the task branch. Do not manuall
 
 ## Validation
 
-CI is the source of truth for routine remote guardrails. It classifies changed paths, keeps docs/release-note-only pushes lightweight, and runs source-impacting push checks on Linux only: Node format/lint/TypeScript/Vite build, uninstrumented Vitest split into `1/2` and `2/2` shards, knip, portable harness tooling checks, and split Rust format/backend guardrails, clippy, build, and test jobs. Routine push CI intentionally omits coverage and macOS runners.
+[CI](../.github/workflows/ci.yaml) owns remote guardrails: lightweight docs/fragments; source-impacting Linux Node format/lint/build, two uninstrumented Vitest shards, knip, portable harness, and split Rust guardrails/clippy/build/tests. Routine push has no coverage/macOS proof. CI implementation/cache/toolchain details belong to the conditional [infrastructure reference](#ci-infrastructure-reference).
 
-Caches: `actions/setup-node` npm cache keys on `package-lock.json`; never cache `node_modules`. The adopted Rust setup action caches `src-tauri` including target artifacts, with routine matrix-specific and separate nightly macOS keys—no cross-OS/matrix reuse.
-
-Local validation has two change-aware tiers. From the repo root:
+From the repo root:
 
 ```bash
 npm run ci:local-fast                  # cheap iteration feedback; not final pre-PR evidence
@@ -77,7 +73,7 @@ npm run ci:local-full:applicability    # diff origin/main...HEAD plus local chan
 
 Both tiers classify committed branch changes plus staged, unstaged, and untracked files against `origin/main`. Docs, release-note fragments, and committed PR smoke assets are exempt/neutral, even when their paths sit under frontend, native scaffold or harness prefixes. Frontend-only, Rust-only, and portable-harness-only changes run only the relevant domain profile; docs plus one heavyweight domain stays narrow. Mixed heavyweight domains and dependency/workflow/build/config/unowned-script/asset/unknown changes fail closed to the complete non-coverage profile. Normal local tiers do not run frontend or Rust coverage; nightly macOS validation owns both coverage suites.
 
-The final frontend profile runs cacheless formatting, lint, build, uninstrumented Vitest, knip and release-note validation. Rust runs format/backend guardrails, clippy, build, serial tests, udeps and fragment validation; harness runs portable pytest, Bash syntax, CLI diagnostics and fragments. Mixed/unknown changes run the complete non-coverage profile plus the production app build. Missing prerequisites or failed stages block: partial/focused evidence is not a final pass of that profile. These commands retain their execution/status semantics; applicability chooses a supported profile, not the sufficiency of an arbitrary subset.
+Final profiles: frontend = cacheless formatting/lint/build/uninstrumented Vitest/knip/fragments; Rust = format/backend guardrails/clippy/build/serial tests/udeps/fragments; harness = portable pytest/Bash syntax/CLI diagnostics/fragments. Mixed/unknown = complete non-coverage profile + production app build. Missing prerequisites/failed stages block. Applicability selects the profile, not evidence sufficiency; partial/focused success is not its final pass.
 
 Changed `src-tauri/workspace-scaffold/` paths also select a cheap ownership integrity check in both local tiers and hosted CI, including Markdown-only changes. The additive `scaffold_changed` output/payload does not add a heavyweight domain. `python3 scripts/check_workspace_scaffold_drift.py --check-manifest` validates schema, roles and complete embedded-path enrollment without comparing a live workspace or building Tauri. Added/deleted/renamed Markdown must still match the manifest. Manifest JSON, executable/config seeds and actual native/build/runtime source retain Rust coverage; unknown CI/control paths remain fail-closed. Hosted classification also runs the lightweight routing/ownership regression fixtures.
 
@@ -87,21 +83,23 @@ Docs-only changes use targeted formatting, `git diff --check`, link/anchor/sourc
 
 ### Adaptive validation and parallel worktrees
 
-CI is a development bottleneck, local or hosted; heavy suites/process, contention and remote queues multiply with frequency and parallel worktrees. The [delivery-engineering skill](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#treat-ci-capacity-as-a-development-bottleneck) owns the compact judgment principle. Prefer the cheapest effective unit/contract/regression layer over redundant heavy enrollment; keep valuable integration coverage. No numeric budget, mandatory benchmark ritual or runner redesign.
+CI cost multiplies across frequent/parallel worktrees. The advertised [delivery-engineering principle](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#treat-ci-capacity-as-a-development-bottleneck) informs judgment, not runner redesign, test cuts, numeric budgets or mandatory benchmarks.
 
-Select sufficient final validation after reviewing the whole branch against main **and** incoming changes since prior evidence, adjacent/shared consumers, rename/delete, staged/unstaged/untracked inputs, toolchain and environment. Record the tested source, selected checks, why coverage suffices, retained-input basis and actual local/hosted outcomes briefly in normal trace/PR evidence. Do not claim an old SHA passed a new head. Retain evidence only for demonstrably unchanged relevant inputs; keep mutable build/test state isolated per worktree. A diagnostic focused pass alone does not establish final sufficiency; an intentionally justified check set can. Explicit full-profile and local-only/platform/build/artifact requirements remain binding.
+Review whole branch + incoming main, adjacent/shared consumers, rename/delete, staged/unstaged/untracked inputs, toolchain/environment. Record tested revision, selected checks, sufficiency, retained-input basis and actual local/hosted results. Retain only demonstrated unchanged relevant inputs with original SHA; never claim that SHA passed a new head. Isolate mutable build/test state per worktree. A justified set can suffice; a diagnostic focused pass alone cannot. Explicit full-profile/local-only/platform/build/artifact gates bind.
 
-Examples (judgment, not a whitelist):
+Examples, not a whitelist:
 
-- **Neutral incoming main:** a parallel session merges unrelated docs/fragments. Inspect both the complete feature delta and incoming delta; confirm relevant source/tests/config/dependencies/environment are unchanged. Retain demonstrated unaffected test evidence with its original SHA and input basis, run fresh relevant formatting/link/contract checks and current applicable smoke. Synchronization alone is not a reason for a full rerun; never relabel old results as tests of the new head.
-- **Relevant integration:** main changes shared prompt rendering, consumers, fixtures, config or dependencies used by the feature. Refresh affected behavior plus adjacent consumers/regression/integration checks. Mixed neutral and relevant changes still need the relevant checks; uncertain impact needs broader coverage, normally the supported change-aware/full profile.
-- **Local/remote split:** cheap local syntax/type/lint and selected behavior checks can combine with actually enrolled source-relevant Linux jobs (for example both `Frontend Tests (Vitest 1/2)` and `Frontend Tests (Vitest 2/2)` for portable behavior). Inspect the complete branch classification, job scope and tested revision—not merely aggregate green or “CI will run.” If hosted coverage replaces required local checks it must actually pass: pending/skipped/unavailable is not green, failed is blocking. Use existing runner-owned pending routing without Pi polling; if capacity, credentials or provenance is missing, provide sufficient local alternatives or a truthful blocker. This reliance is distinct from incidental registered async hygiene after sufficient local coverage.
-- **Local-only/stronger:** Linux cannot prove macOS/native/artifact/build/toolchain behavior. Refresh required local evidence; explicitly full-required tasks still run their required profile. Changed environment invalidates affected retained evidence; unknown impact or missing remote coverage needs stronger sufficient local validation or escalation, never bypass.
-- **Suite/process growth:** add a small rendered-prompt contract fixture instead of another broad app integration when text is the contract. Consider marginal runtime × run frequency × concurrent tasks and regression value; retain integration tests where they uniquely prove behavior. Do not cut/quarantine tests, weaken assertions, normalize blind retries or add a new report/schema to claim throughput.
+- **Neutral main:** unrelated docs/fragments with relevant source/tests/config/dependencies/environment unchanged → retain unaffected test evidence, refresh formatting/links/contracts/current smoke. Sync alone does not require full rerun.
+- **Relevant main:** changed shared prompts/consumers/fixtures/config/dependencies → fresh affected behavior + adjacent regression/integration. Mixed changes still need affected checks; uncertain impact expands coverage, normally supported change-aware/full.
+- **Local/hosted split:** local syntax/type/lint + selected behavior may combine with **actually enrolled, passed** source-relevant Linux jobs, including both Vitest shards when used. Inspect whole classification/job scope/revision, not aggregate green or anticipated CI. Required replacement coverage pending/skipped/unavailable is not green; failure blocks. Missing capacity/credentials/provenance needs sufficient local alternatives or truthful pending/blocker routing, never Pi polling. Incidental async hygiene is distinct.
+- **Local-only:** Linux cannot prove macOS/native/artifact/build/toolchain behavior. Refresh required local evidence; changed environment invalidates affected retained results. Unknown impact/missing replacement needs broader local coverage or escalation.
+- **Suite growth:** prefer a rendered-prompt fixture when text is the contract; retain integration where it uniquely proves behavior. Consider runtime × frequency × concurrency, without quarantine, weakened assertions, blind retries or a new reporting ritual.
 
-Failures, smoke, branch protection, selected hosted/HITL, review, release/deploy and lifecycle gates remain independent and binding. No stale-head success claims, pending-as-green, cross-worktree mutable state or blanket skip permission.
+Failure/smoke/protection/hosted/HITL/review/release/deploy/lifecycle gates remain independent. No blanket skip, pending-as-green or stale-head claims.
 
 ### CI infrastructure reference
+
+Caches: setup-node keys npm cache on `package-lock.json`, never `node_modules`; Rust caches `src-tauri`/target with separate routine matrix and nightly macOS keys, never cross-OS/matrix reuse.
 
 Required for runner, classifier, environment isolation, toolchain/preflight or hosted-job changes; ordinary feature work uses the commands and completion contract above. Exact implementation owners are `scripts/local-full-ci.sh`, `scripts/local_full_ci_applicability.py`, `scripts/ci_path_classifier.py`, their tests under `scripts/tests/`, and `.github/workflows/ci.yaml`. Inspect source before changing behavior; code is not authority to waive policy.
 
@@ -230,13 +228,13 @@ This reuses the routing scrub, managed Python adapter and invocation cleanup abo
 
 Portable final pytest uses child-only `-o faulthandler_timeout=120`. Set `PIVAN_LOCAL_CI_STACK_SECONDS` to a finite positive number for shorter diagnostic experiments; this explicit CLI option wins over pytest configuration and `PYTEST_ADDOPTS` diagnostic settings without modifying or evaluating caller options. A stack dump reports a slow test, not failure, cancellation or retry permission. It does not extend assertion timeouts or change pytest's exit status. Full stack logs belong in task scratch, not unbounded chat output.
 
-Local validation/smoke failures are delivery gates, not automatic stops to authorized diagnosis or eligible repair. After failure/interruption, retain command/scenario, tested head, original logs and applicable inspected screenshot/DOM evidence; isolate the failing surface/environment, form a bounded hypothesis and gather useful diagnostics using the isolated focused path before asking the operator to begin routine debugging. Unknown root cause alone is not ambiguous product intent, including when the failed surface is adjacent to the changed behavior. Use existing QA/lane/state declarations and keep failed evidence truthful.
+Failures block delivery, not authorized diagnosis. Retain command/scenario, tested head, original logs and inspected screenshot/DOM evidence when applicable. Isolate surface/environment, form a bounded hypothesis and gather useful diagnostics through focused mode before routine escalation. Unknown root cause (including adjacent surfaces) is not unclear product intent; keep truthful QA/lane/state.
 
-For an already authorized task (standalone or chain), make small, localized, reviewable corrections directly necessary to implement or reliably validate its approved behavior, including pre-existing adjacent bugs or deterministic test/fixture flakiness, when intended behavior is clear and task goal/acceptance and safety boundaries are preserved. Outside the initial file list alone is not an approval gate. This is a bounded exception to generic refactor behavior preservation, not unrelated cleanup. Record diagnosis, necessity rationale, bounded impact, regression coverage and revalidation. Diagnostic logging must be targeted, bounded and non-secret; remove incidental instrumentation or justify maintained diagnostics before delivery.
+An authorized standalone/chain task may make small localized reviewable repairs directly necessary to implement/reliably validate approved behavior, including adjacent pre-existing bugs or deterministic fixture flakiness, if intent is clear and goal/acceptance/safety are preserved. Outside the original file list alone is no gate; unrelated cleanup is not authorized. Record diagnosis, necessity, bounded impact, regression coverage/revalidation. Keep logging targeted/bounded/non-secret; remove incidental instrumentation or justify retention.
 
-Without overriding explicit gates, one same-content retry is allowed only for an evidence-backed transient timing/infrastructure condition; record diagnosis, retry count and result. Repair deterministic assertion/build/config failures rather than retrying them to green. Changed hypotheses, useful diagnostic experiments and changed-content repairs are not unchanged retries. Continue while useful new evidence and a safe next hypothesis remain; preserve technical timeouts and explicit limits without a new task-wide attempt budget. Stop unchanged rerun loops; escalate when no useful new evidence or safe path remains or a real gate requires it. Ask before ambiguous intended behavior, public/API redesign or material scope growth. Explicit no-touch exclusions and saved task/epic/repo human gates still win. Never skip/quarantine tests, weaken assertions or change expectations merely to pass, suppress failures, work around credentials, use unsafe branches or bypass failed guardrails.
+Only **one same-content retry**, with evidence of transient timing/infrastructure and recorded diagnosis/count/result. Repair deterministic assertions/build/config instead. New hypotheses/useful diagnostics/changed-content repairs are not unchanged retries. Continue while useful evidence and a safe hypothesis remain, retaining technical timeouts/explicit limits, not a task-wide attempt budget. Stop unchanged loops; escalate when no useful safe path remains or a real gate intervenes. Ask before ambiguous intent, public/API redesign or material growth. No-touch/human gates win. Never skip/quarantine/weaken tests or expectations merely to pass, suppress failures, evade credentials, use unsafe branches or bypass guardrails.
 
-Failed/incomplete local validation or required smoke blocks ordinary publication and merge until sufficient final validation and applicable smoke are complete on final content after syncing current main and reviewing impact. Separately accepted lifecycle completion is an attributed judgment, not a test/merge certificate: explain unfinished delivery and preserve original observations and obligations. Arbitrary focused success is never a substitute for sufficient coverage or an explicit full-profile gate, and a stack dump alone never classifies failure. Genuine terminal handoffs state diagnostic attempts/evidence, what remains failed, the exact unresolved gate and concrete next action—not permission to begin routine investigation.
+Failed/incomplete validation or required smoke blocks publication/merge until sufficient final-content checks/current smoke after main sync/impact review. Focused success/stack dumps waive nothing. Separately accepted completion is not test/merge certification: retain original adverse facts and unfinished obligations. A genuine handoff states diagnosis/evidence, remaining failure, exact gate and next action, not a request to begin routine debugging.
 
 Useful targeted local commands from the repo root:
 
@@ -258,18 +256,15 @@ For docs-only changes, a normal local set is formatting or targeted Prettier, `g
 
 ## Single-publish PR handoff
 
-Target one complete feature-branch CI run plus one complete post-merge `main` CI run on the normal successful path. Before first publication:
+Target one complete feature CI run and one post-merge main run on the normal successful path:
 
-1. Complete implementation and any local source commits needed to get a clean branch for synchronization.
-2. Fetch and merge current `origin/main` before publication.
-3. Review complete feature and incoming-main impact; complete sufficient final validation using `npm run ci:local-full` or a justified check set under [adaptive validation](#adaptive-validation-and-parallel-worktrees). Avoid pre-sync final runs and repeating successful validation on unchanged relevant inputs. Refresh affected evidence after content/environment changes; preserve original SHAs and explain retained-input relevance. Failed/interrupted runs use the bounded [diagnosis and recovery policy](#isolated-focused-checks-and-failure-recovery).
-4. Run final applicable smoke against the synchronized branch.
-5. For visual smoke, inspect canonical task-scratch screenshots and run the local evidence helper below before publication. Copy its textual evidence into task/PR records; explain local expiration and no remote image visibility. Never commit/upload new screenshots. Historical asset cleanup remains explicit scoped work only.
-6. Commit all reviewed source, docs and release-note deliverables locally.
-7. Confirm no reviewed deliverable remains uncommitted, push the feature branch once, and then open/update the PR.
-8. Treat sufficient local validation/build plus required smoke/release-note evidence as the default LLM gate. Hosted coverage relied upon instead of required local checks must pass; incidental hosted hygiene need not gate. Let hosted feature CI run as task-linked asynchronous hygiene unless a structured task/epic policy explicitly opts into hosted-CI gating; if an ordinary protected merge is temporarily refused for pending required checks, transition to runner-owned merge pending instead of waiting in Pi.
+1. Finish implementation; make local source commits if needed for clean synchronization.
+2. `git fetch origin main` then `git merge origin/main --no-edit`.
+3. Review whole-branch **and incoming** impact. Complete the supported final profile or justified check set under [Validation](#validation)/[adaptive judgment](#adaptive-validation-and-parallel-worktrees). Retain only demonstrated unaffected inputs with original SHAs; refresh changed content/environment. Avoid pre-sync final runs and redundant reruns. Failures use [recovery](#isolated-focused-checks-and-failure-recovery).
+4. Run current applicable smoke; visual evidence needs [inspection/helper records](#visual-changes) before publication. Never commit/upload new images; historical cleanup needs explicit scope.
+5. Commit every reviewed deliverable/fragment, confirm none remains uncommitted, push once, open/update PR with [required evidence](#pr-and-close-readiness).
 
-Every real post-push content change requires another feature CI run. Bounded exceptions include source-first follow-up repositories, review-dependent smoke that genuinely requires an open PR, conflict-resolution commits, review changes, or fixes that were impossible to validate before publication; record the reason and never suppress CI for changed content.
+[PR readiness](#pr-and-close-readiness) owns local versus hosted gates and pending-merge routing. Post-push content changes require another feature CI run, never CI suppression. Record bounded deviations: source-first follow-up repo, genuinely PR-dependent smoke, conflict/review changes or repairs impossible to validate before publication.
 
 ## Dev app and smoke evidence
 
@@ -319,19 +314,9 @@ Repeated screenshot failure is not completion evidence unless an explicit operat
 
 ## Release-note decision
 
-Before close, read only the [fragment decision checklist](release-notes.md#close-time-checklist-for-agents) and decide whether the task affects operators, users, repo operation, install/build behavior, workflow behavior, public docs, or app-visible diagnostics. Version/sign/package/publish work additionally requires the complete [release runbook](release-notes.md#releaseversion-cut-runbook), not ordinary feature work.
+Before close read [Close-time checklist](release-notes.md#close-time-checklist-for-agents) + [fragment format](../release-notes/README.md). Add a task-prefixed `release-notes/unreleased/T0123-short-slug.md` for operator/user/repo-operation/install/build/workflow/public-docs/diagnostic impact, or record `Release notes: not required — <reason>`.
 
-If yes, add a task-prefixed fragment under `release-notes/unreleased/` using the format in [`../release-notes/README.md`](../release-notes/README.md). Exception: routine release-only tickets do not become product release-note entries; follow the [release runbook's post-cut exclusion check](release-notes.md#releaseversion-cut-runbook), including removal of the helper-generated release-ticket bullet. Genuine changes to release tooling, packaging behavior or policy still need notes.
-
-Example fragment path:
-
-```text
-release-notes/unreleased/T0123-short-slug.md
-```
-
-If no release note is required, record the reason in task state, for example `Release notes: not required — test-only refactor with no operator-facing behavior change.`
-
-Validate fragments with:
+Routine release-only bookkeeping is excluded; genuine tooling/packaging/policy changes are not. Version/sign/package/publish work additionally reads the complete [release runbook](release-notes.md#releaseversion-cut-runbook), including post-cut removal of the generated release-ticket bullet.
 
 ```bash
 python3 scripts/collect_release_note_fragments.py --check
