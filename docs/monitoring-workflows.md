@@ -237,6 +237,29 @@ Source delivery requires a separately authorized compatible release/install befo
 installed monitoring adopts this behavior. It neither rewrites live incident tasks
 nor launches repair/recovery sessions.
 
+### Complementary incremental repair witnesses (T1297)
+
+An actual intermediate successful job may satisfy its own earlier failure without
+requiring every domain to run in the final incremental workflow. The shared observer
+and retained-history/registration reader select an eligible witness using exact
+supported provider identity, distinct creation order, single-attempt evidence,
+complete job counts/matrix topology, revision inclusion and unchanged relevant inputs.
+A later applicable failure of that job invalidates its earlier pass. Other failed
+jobs in the source run remain raw failures; aggregate status does not rewrite jobs.
+Only used successful-run receipts are appended under the existing immutable request
+ID and v1 coverage representation; no new persisted proof schema or authority exists.
+
+Existing unaffected inheritance and proved cancellation applicability avoid redundant
+provider work. Unknown/truncated inputs, changed shared configuration/dependencies,
+missing jobs or attempt ambiguity remain concrete refusals, never skipped-as-pass.
+[Four-base-request provenance and oracle](../tools/pivan-harness/tests/fixtures/incremental-repair-cohort.md)
+therefore retains all four frozen incidents: earlier passes precede changed shared
+inputs, and the latest omitted-domain passing-job source is attempt 2. A separate
+eligible synthetic regression proves composition without mocking those incidents
+green. Public/native counts, raw histories, controls and restart/registration no-ops
+remain independent of lifecycle/merge/start authority. Source delivery grants no live
+incident edits or installed adoption; compatible release/install is separate.
+
 ### Canonical coverage reader compatibility (T1275)
 
 Schema-v1 history may include an optional typed `coverage` witness: version 1,
