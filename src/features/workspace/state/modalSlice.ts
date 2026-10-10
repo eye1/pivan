@@ -7,10 +7,9 @@ export interface RemoveWorktreeRequest {
   workspace: string;
   checkout: SourceCheckout;
   generation: number;
-  busy: boolean;
+  operation: "idle" | "checking" | "removing";
   result: SourceWorktreeResult | null;
   error: string | null;
-  confirmedToken?: string;
 }
 
 export interface CreateEntryRequest {
@@ -44,12 +43,8 @@ export const modalSlice = createSlice({
   initialState,
   reducers: {
     removeWorktreeRequestSet(state, action: PayloadAction<RemoveWorktreeRequest | null>) {
-      if (!state.removeWorktreeRequest?.busy) state.removeWorktreeRequest = action.payload;
-    },
-    userWorktreeLossConfirmed(state, action: PayloadAction<boolean>) {
-      const request = state.removeWorktreeRequest;
-      if (request && !request.busy && request.result?.state === "eligible")
-        request.confirmedToken = action.payload ? request.result.token : undefined;
+      if (!state.removeWorktreeRequest || state.removeWorktreeRequest.operation === "idle")
+        state.removeWorktreeRequest = action.payload;
     },
     worktreeRequestUpdated(
       state,
@@ -57,13 +52,13 @@ export const modalSlice = createSlice({
         payload,
       }: PayloadAction<{
         id: string;
-        busy: boolean;
+        operation: RemoveWorktreeRequest["operation"];
         result?: SourceWorktreeResult | null;
         error?: string | null;
       }>,
     ) {
       if (state.removeWorktreeRequest?.id === payload.id)
-        Object.assign(state.removeWorktreeRequest, payload, { confirmedToken: undefined });
+        Object.assign(state.removeWorktreeRequest, payload);
     },
     createEntryRequestSet(state, action: PayloadAction<CreateEntryRequest | null>) {
       state.createEntryRequest = action.payload;
@@ -85,5 +80,4 @@ export const {
   deleteEntryRequestSet,
   removeWorktreeRequestSet,
   worktreeRequestUpdated,
-  userWorktreeLossConfirmed,
 } = modalSlice.actions;

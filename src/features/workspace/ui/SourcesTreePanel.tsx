@@ -117,7 +117,7 @@ function SourcesTreePanelComponent() {
                 workspace: source.workspaceRoot,
                 checkout,
                 generation: source.generation,
-                busy: false,
+                operation: "idle",
                 result: null,
                 error: null,
               }),

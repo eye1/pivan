@@ -46,7 +46,7 @@ export const worktreeRemoval = createAsyncThunk<
 >("modal/worktreeRemoval", async (operation, { dispatch, getState }) => {
   const state = getState();
   const request = state.modal.removeWorktreeRequest;
-  if (!request || request.busy) return;
+  if (!request || request.operation !== "idle" || request.result?.state === "removed") return;
   const { id, workspace, checkout, generation } = request;
   const current = () =>
     getState().modal.removeWorktreeRequest?.id === id &&
@@ -58,7 +58,7 @@ export const worktreeRemoval = createAsyncThunk<
     dispatch(
       worktreeRequestUpdated({
         id,
-        busy: false,
+        operation: "idle",
         error,
         result: result?.state === "removed" ? result : null,
       }),
@@ -78,11 +78,21 @@ export const worktreeRemoval = createAsyncThunk<
     operation === "remove" &&
     (request.error ||
       request.result?.state !== "eligible" ||
-      !request.confirmedToken ||
-      request.confirmedToken !== request.result.token)
+      !request.result.token ||
+      request.result.workspace !== workspace ||
+      request.result.checkout !== checkout.path ||
+      request.result.repository !== checkout.repository)
   )
     return;
-  dispatch(worktreeRequestUpdated({ id, busy: true, error: null, result: null }));
+  dispatch(
+    worktreeRequestUpdated({
+      id,
+      operation: operation === "inspect" ? "checking" : "removing",
+      error: null,
+      // Retain verified identity for display during removal, never during a fresh check.
+      result: operation === "remove" ? request.result : null,
+    }),
+  );
   try {
     const result =
       operation === "inspect"
@@ -94,13 +104,18 @@ export const worktreeRemoval = createAsyncThunk<
             "discard-worktree",
           );
     if (!current()) return;
-    if (result.workspace !== workspace || result.checkout !== checkout.path)
+    if (
+      result.workspace !== workspace ||
+      result.checkout !== checkout.path ||
+      ((result.repository || result.state === "eligible" || result.state === "removed") &&
+        result.repository !== checkout.repository)
+    )
       throw new Error("Unexpected lifecycle result identity; reconcile before retrying.");
     if (operation === "inspect" && !identityValid(getState())) {
       update("Source identity changed. Close this dialog and refresh Sources.");
       return;
     }
-    dispatch(worktreeRequestUpdated({ id, busy: false, result }));
+    dispatch(worktreeRequestUpdated({ id, operation: "idle", result }));
     if (result.state !== "removed") return;
     dispatch(sourceBrowserSlice.actions.worktreeRemoved(checkout.path));
     const latest = getState();
