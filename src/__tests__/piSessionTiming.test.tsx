@@ -238,11 +238,11 @@ describe("exclusive current-connection timing", () => {
     expect(row.textContent).not.toContain("Current-connection");
     expect(row.querySelector("[aria-live]")).toBeNull();
     act(() => vi.advanceTimersByTime(2000));
-    expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("2.0 s");
+    expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("2s");
     view.unmount();
     act(() => vi.advanceTimersByTime(90000));
     render(<CockpitCallStatistics timing={timing} />);
-    expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("1.5 min");
+    expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("1m 32s");
     expect(screen.getByText("Total time").nextElementSibling?.textContent).toBe("—");
   });
 });
