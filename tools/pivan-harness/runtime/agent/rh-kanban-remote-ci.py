@@ -550,7 +550,8 @@ def history_success_covers_failure(failed: dict[str, Any], success: dict[str, An
                 and repository_equal(success.get("repository"), failed.get("repository"))
                 and workflow_equal(success.get("workflow"), failed.get("workflow"))
                 and contracts & set(success.get("requestIds") or []) and success.get("branch") in branches
-                and effective_checks_passed({"repository": success.get("repository"), "requiredChecks": checks,
+                and effective_checks_passed({"repository": success.get("repository"), "workflow": success.get("workflow"),
+                                             "requiredChecks": checks, "targetBranch": success.get("branch"),
                                              "kind": "base" if failed.get("branch") == success.get("branch") else "feature",
                                              "requiredSha": failed.get("headSha")}, success,
                                             success.get("checks") or [], witnesses if witnesses is not None else [failed],
