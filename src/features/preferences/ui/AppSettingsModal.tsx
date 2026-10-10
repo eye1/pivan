@@ -190,7 +190,7 @@ export function AppSettingsModal({
           </div>
 
           <section
-            className="app-settings-section app-settings-section-card"
+            className="app-settings-section app-settings-section-card app-settings-workspace-git"
             aria-labelledby="workspace-auto-sync-title"
           >
             <h3 id="workspace-auto-sync-title" className="app-settings-section-title">
@@ -227,13 +227,15 @@ export function AppSettingsModal({
                 </button>
               </div>
             )}
-            {!autoSync.applying && !autoSync.error && autoSyncReady && (
-              <p role="status">
-                {autoSync.value?.enabled ? "Saved: On." : "Saved: Off."}
-                {!autoSyncEnvironmentAllowed(import.meta.env) &&
-                  " Automatic sync is inactive in this dev build; VITE_PIVAN_DEV_NATIVE_GIT_SYNC=1 is also required."}
-              </p>
-            )}
+            {!autoSync.applying &&
+              !autoSync.error &&
+              autoSyncReady &&
+              !autoSyncEnvironmentAllowed(import.meta.env) && (
+                <p role="status">
+                  Automatic sync is inactive in this dev build; VITE_PIVAN_DEV_NATIVE_GIT_SYNC=1 is
+                  also required.
+                </p>
+              )}
           </section>
 
           <section
