@@ -21,6 +21,7 @@ import {
   toolUseEnded,
   questionReceived,
   questionAnswered,
+  userInputSent,
   compactionStarted,
   compactionEnded,
   clearActivity,
@@ -60,7 +61,7 @@ describe("exclusive current-connection timing", () => {
     const wait = transitionSessionTiming(idle, "wait", 2000)!;
     expect(transitionSessionTiming(wait, "wait", 3000)).toBe(wait);
     expect(projectSessionTiming(wait, 4000)).toEqual({
-      idle: 1000,
+      idle: 0,
       wait: 2000,
       stream: 0,
       tool: 0,
@@ -129,8 +130,8 @@ describe("exclusive current-connection timing", () => {
     store.dispatch(turnIdle("a"));
     at(22000);
     store.dispatch(turnIdle("a"));
-    expect(totals()).toEqual({ idle: 4000, wait: 8000, stream: 5000, tool: 4000 });
-    expect(Object.values(totals()!).reduce((sum, value) => sum + value, 0)).toBe(21000);
+    expect(totals()).toEqual({ idle: 2000, wait: 8000, stream: 5000, tool: 4000 });
+    expect(Object.values(totals()!).reduce((sum, value) => sum + value, 0)).toBe(19000);
   });
 
   it("does not infer phases from unknown runs, empty preparation, output-only tools or history", () => {
@@ -154,7 +155,7 @@ describe("exclusive current-connection timing", () => {
       activityLoaded({ sessionId: "a", entries: [{ type: "text", delta: "old", ts: 0 }] }),
     );
     expect(timing()).toBe(saved);
-    expect(totals()).toEqual({ idle: 1000, wait: 1000, stream: 0, tool: 0 });
+    expect(totals()).toEqual({ idle: 0, wait: 1000, stream: 0, tool: 0 });
   });
 
   it("freezes terminal/disconnect once, preserves initial path association and resets identity/reconnect", () => {
@@ -168,7 +169,7 @@ describe("exclusive current-connection timing", () => {
     store.dispatch(sessionError({ sessionId: "a", message: "failed" }));
     at(6000);
     store.dispatch(sessionError({ sessionId: "a", message: "failed" }));
-    expect(totals()).toEqual({ idle: 1000, wait: 0, stream: 0, tool: 2000 });
+    expect(totals()).toEqual({ idle: 0, wait: 0, stream: 0, tool: 2000 });
     expect(timing()?.phase).toBeNull();
     store.dispatch(sessionDisconnected("a"));
     at(10000);
@@ -185,9 +186,190 @@ describe("exclusive current-connection timing", () => {
     store.dispatch(turnAborted("a"));
     at(14000);
     store.dispatch(turnAborted("a"));
-    expect(totals()).toEqual({ idle: 2000, wait: 1000, stream: 0, tool: 0 });
+    expect(totals()).toEqual({ idle: 0, wait: 1000, stream: 0, tool: 0 });
     store.dispatch(sessionRemoved("a"));
     expect(timing()).toBeNull();
+  });
+
+  it("counts a completed between-run wait once, not initial, live or final disconnected waits", () => {
+    const { store, at, totals } = session();
+    at(11000);
+    expect(totals()?.idle).toBe(0);
+    store.dispatch(turnRunning("a"));
+    store.dispatch(responsePhaseChanged({ sessionId: "a", phase: "started" }));
+    at(20000);
+    store.dispatch(turnIdle("a"));
+    at(80000);
+    expect(totals()).toEqual({ idle: 0, wait: 9000, stream: 0, tool: 0 });
+    store.dispatch(turnIdle("a"));
+    store.dispatch(clearActivity("a"));
+    store.dispatch(activityLoaded({ sessionId: "a", entries: [] }));
+    at(84000);
+    // This is an input-intent receipt, not a correlated accepted RPC response.
+    store.dispatch(userInputSent({ sessionId: "a", text: "next" }));
+    expect(totals()?.idle).toBe(0);
+    at(85000);
+    store.dispatch(turnRunning("a"));
+    store.dispatch(turnRunning("a"));
+    store.dispatch(responsePhaseChanged({ sessionId: "a", phase: "started" }));
+    expect(totals()?.idle).toBe(65000);
+    at(90000);
+    store.dispatch(turnIdle("a"));
+    at(1000000);
+    expect(totals()?.idle).toBe(65000);
+    store.dispatch(sessionDisconnected("a"));
+    store.dispatch(sessionDisconnected("a"));
+    expect(totals()).toEqual({ idle: 65000, wait: 14000, stream: 0, tool: 0 });
+    expect(store.getState().piRpc.sessions.a.isRunning).toBe(false);
+  });
+
+  it("commits only exclusive question portions on the matching answer across tool overlap", () => {
+    const { store, at, totals, timing } = session();
+    store.dispatch(turnRunning("a"));
+    store.dispatch(responsePhaseChanged({ sessionId: "a", phase: "started" }));
+    at(30000);
+    store.dispatch(questionReceived({ sessionId: "a", id: "q", method: "confirm" }));
+    at(35000);
+    expect(totals()?.idle).toBe(0);
+    store.dispatch(toolUseStarted({ sessionId: "a", id: "t", name: "bash", input: {} }));
+    at(40000);
+    store.dispatch(questionReceived({ sessionId: "a", id: "q", method: "confirm" }));
+    store.dispatch(toolUseEnded({ sessionId: "a", toolUseId: "t", content: "ok", isError: false }));
+    at(45000);
+    expect(totals()?.idle).toBe(0);
+    store.dispatch(questionAnswered({ sessionId: "a", id: "q" }));
+    expect(totals()).toEqual({ idle: 10000, wait: 29000, stream: 0, tool: 5000 });
+    expect(timing()?.phase).toBe("wait");
+    expect(store.getState().piRpc.sessions.a.isRunning).toBe(true);
+    store.dispatch(questionAnswered({ sessionId: "a", id: "q" }));
+    expect(totals()?.idle).toBe(10000);
+  });
+
+  it.each(["settled", "aborted", "error", "disconnect", "compaction-abort"])(
+    "discards unanswered question portions on %s and retains previously completed Idle",
+    (terminal) => {
+      const { store, at, totals, timing } = session();
+      store.dispatch(turnRunning("a"));
+      at(2000);
+      store.dispatch(turnIdle("a"));
+      at(5000);
+      store.dispatch(turnRunning("a"));
+      at(10000);
+      store.dispatch(questionReceived({ sessionId: "a", id: "q", method: "input" }));
+      at(15000);
+      if (terminal === "settled") store.dispatch(turnIdle("a"));
+      if (terminal === "aborted") store.dispatch(turnAborted("a"));
+      if (terminal === "error") store.dispatch(sessionError({ sessionId: "a", message: "failed" }));
+      if (terminal === "disconnect") store.dispatch(sessionDisconnected("a"));
+      if (terminal === "compaction-abort")
+        store.dispatch(compactionEnded({ sessionId: "a", reason: "manual", aborted: true }));
+      at(20000);
+      store.dispatch(questionAnswered({ sessionId: "a", id: "q" }));
+      expect(totals()?.idle).toBe(3000);
+      expect(timing()?.pendingIdle).toBeNull();
+      expect(store.getState().piRpc.sessions.a.isRunning).toBe(false);
+    },
+  );
+
+  it("discards replaced/unmatched questions without treating metadata or tool/model progress as answers", () => {
+    const { store, at, totals, timing } = session();
+    store.dispatch(turnRunning("a"));
+    at(2000);
+    store.dispatch(questionReceived({ sessionId: "a", id: "old", method: "input" }));
+    at(4000);
+    store.dispatch(questionReceived({ sessionId: "a", id: "new", method: "input" }));
+    at(7000);
+    store.dispatch(questionAnswered({ sessionId: "a", id: "old" }));
+    expect(totals()?.idle).toBe(0);
+    store.dispatch(textReceived({ sessionId: "a", delta: "continuing" }));
+    at(8000);
+    store.dispatch(questionAnswered({ sessionId: "a", id: "new" }));
+    expect(totals()?.idle).toBe(0);
+    expect(timing()?.phase).toBe("stream");
+    at(9000);
+    store.dispatch(questionReceived({ sessionId: "a", id: "third", method: "confirm" }));
+    at(10000);
+    store.dispatch(questionReceived({ sessionId: "a", id: "fourth", method: "confirm" }));
+    at(12000);
+    store.dispatch(responsePhaseChanged({ sessionId: "a", phase: "started" }));
+    store.dispatch(turnRunning("a"));
+    expect(totals()?.idle).toBe(0);
+    store.dispatch(questionAnswered({ sessionId: "a", id: "fourth" }));
+    expect(totals()?.idle).toBe(2000);
+    expect(totals()?.stream).toBe(2000);
+  });
+
+  it("drops pending portions on clock reversal and rejects invalid completion clocks", () => {
+    const start = transitionSessionTiming(undefined, "idle", 1000, {
+      type: "start",
+      questionId: "q",
+    })!;
+    const tool = transitionSessionTiming(start, "tool", 2000)!;
+    expect(tool.pendingIdle?.ms).toBe(1000);
+    expect(projectSessionTiming(tool, Infinity)?.idle).toBe(0);
+    const invalid = transitionSessionTiming(tool, "wait", NaN, {
+      type: "complete",
+      questionId: "q",
+    })!;
+    expect(invalid.pendingIdle).toBeNull();
+    expect(invalid.totals).toEqual(tool.totals);
+    const reversed = transitionSessionTiming(tool, "idle", 500)!;
+    expect(reversed.pendingIdle).toBeNull();
+    const completed = transitionSessionTiming(reversed, "wait", 9000, {
+      type: "complete",
+      questionId: "q",
+    })!;
+    expect(completed.totals.idle).toBe(0);
+    expect(projectSessionTiming(completed, Number.MAX_SAFE_INTEGER + 1)).toEqual(completed.totals);
+  });
+
+  it("keeps pending and completed waits independent in multiple sessions and resets replacement/reconnect", () => {
+    const { store, at, totals, timing } = session();
+    store.dispatch(turnRunning("a"));
+    at(2000);
+    store.dispatch(turnIdle("a"));
+    store.dispatch(sessionConnecting("b"));
+    store.dispatch(sessionConnected("b"));
+    at(7000);
+    store.dispatch(turnRunning("b"));
+    expect(selectPiSessionTimingForSession(store.getState(), "b")?.totals.idle).toBe(0);
+    store.dispatch(turnRunning("a"));
+    expect(totals()?.idle).toBe(5000);
+    store.dispatch(sessionPathUpdated({ sessionId: "a", sessionPath: "/one" }));
+    expect(totals()?.idle).toBe(5000);
+    store.dispatch(sessionPathUpdated({ sessionId: "a", sessionPath: "/two" }));
+    expect(timing()).toBeNull();
+    store.dispatch(sessionDisconnected("a"));
+    store.dispatch(sessionConnected("a"));
+    expect(totals()?.idle).toBe(0);
+    expect(timing()?.pendingIdle).toBeNull();
+  });
+
+  it("renders frozen completed Idle through a hidden/unmounted row and explains excluded waits", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    const pending = transitionSessionTiming(undefined, "idle", 1000, {
+      type: "start",
+      questionId: null,
+    })!;
+    const completed = transitionSessionTiming(pending, "wait", 3000, {
+      type: "complete",
+      questionId: null,
+    })!;
+    const finalWait = transitionSessionTiming(completed, "idle", 4000, {
+      type: "start",
+      questionId: null,
+    })!;
+    const view = render(<CockpitCallStatistics timing={finalWait} />);
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s");
+    expect(screen.getByText("Idle").parentElement?.title).toContain("Completed");
+    expect(screen.getByText("Idle").parentElement?.title).toContain("initial");
+    act(() => vi.advanceTimersByTime(90000));
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s");
+    view.unmount();
+    act(() => vi.advanceTimersByTime(90000));
+    render(<CockpitCallStatistics timing={finalWait} />);
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s");
   });
 
   it("accepts validated native first-output facts, rejects stale observations and isolates sessions", () => {

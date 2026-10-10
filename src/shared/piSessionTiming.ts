@@ -1,40 +1,72 @@
 /** Current-connection observations, not persisted/native call statistics. */
 export type PiTimingPhase = "idle" | "wait" | "stream" | "tool";
+export type PiIdleBoundary =
+  | { type: "start" | "complete"; questionId: string | null }
+  | { type: "discard" };
 export interface PiSessionTiming {
   totals: Record<PiTimingPhase, number>;
   phase: PiTimingPhase | null;
   boundaryAt: number;
   modelPhase: "wait" | "stream" | null;
+  /** null questionId is a between-run wait; only exclusive observed portions accumulate. */
+  pendingIdle: { questionId: string | null; ms: number } | null;
 }
 
 export function transitionSessionTiming(
   previous: PiSessionTiming | undefined,
   phase: PiTimingPhase | null,
   at: number,
+  idleBoundary?: PiIdleBoundary,
 ): PiSessionTiming | undefined {
-  if (!Number.isFinite(at) || at < 0 || at > Number.MAX_SAFE_INTEGER) return previous;
+  if (!Number.isFinite(at) || at < 0 || at > Number.MAX_SAFE_INTEGER)
+    return previous && idleBoundary ? { ...previous, pendingIdle: null } : previous;
   if (!previous) {
     return {
       totals: { idle: 0, wait: 0, stream: 0, tool: 0 },
       phase,
       boundaryAt: at,
       modelPhase: null,
+      pendingIdle:
+        idleBoundary?.type === "start" ? { questionId: idleBoundary.questionId, ms: 0 } : null,
     };
   }
-  // A backwards wall clock cannot charge a new interval or extrapolate the old one.
-  if (at < previous.boundaryAt) return { ...previous, phase: null, boundaryAt: at };
-  if (phase === previous.phase) return previous;
+  // A backwards wall clock discards uncertain coverage, including a pending operator wait.
+  if (at < previous.boundaryAt)
+    return { ...previous, phase: null, boundaryAt: at, pendingIdle: null };
+  if (
+    idleBoundary?.type === "start" &&
+    previous.pendingIdle?.questionId === idleBoundary.questionId
+  )
+    idleBoundary = undefined;
+  if (phase === previous.phase && !idleBoundary) return previous;
   const totals = { ...previous.totals };
-  if (previous.phase) totals[previous.phase] += at - previous.boundaryAt;
-  return { ...previous, totals, phase, boundaryAt: at };
+  let pendingIdle = previous.pendingIdle ? { ...previous.pendingIdle } : null;
+  if (previous.phase === "idle") {
+    if (pendingIdle) pendingIdle.ms += at - previous.boundaryAt;
+  } else if (previous.phase) totals[previous.phase] += at - previous.boundaryAt;
+  if (idleBoundary?.type === "complete") {
+    if (pendingIdle?.questionId === idleBoundary.questionId) totals.idle += pendingIdle.ms;
+    pendingIdle = null;
+  } else if (idleBoundary?.type === "start") {
+    pendingIdle = { questionId: idleBoundary.questionId, ms: 0 };
+  } else if (idleBoundary?.type === "discard") {
+    pendingIdle = null;
+  }
+  return { ...previous, totals, pendingIdle, phase, boundaryAt: at };
 }
 
-/** Presentation delta only. Hidden views retain known wall time; backwards clocks do not extrapolate. */
+/** Open Idle is never projected; other known phases retain the visibility-independent delta. */
 export function projectSessionTiming(timing: PiSessionTiming | null | undefined, now: number) {
   if (!timing) return null;
   const totals = { ...timing.totals };
   const delta = now - timing.boundaryAt;
-  if (timing.phase && Number.isFinite(delta) && delta >= 0 && now <= Number.MAX_SAFE_INTEGER) {
+  if (
+    timing.phase &&
+    timing.phase !== "idle" &&
+    Number.isFinite(delta) &&
+    delta >= 0 &&
+    now <= Number.MAX_SAFE_INTEGER
+  ) {
     totals[timing.phase] += delta;
   }
   return totals;

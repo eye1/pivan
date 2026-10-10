@@ -1,6 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
-import { transitionSessionTiming, type PiSessionTiming } from "../../../shared/piSessionTiming";
+import type { PiSessionTiming } from "../../../shared/piSessionTiming";
 import {
   createInitialSessionState,
   replaceSessionPath,
@@ -8,7 +8,15 @@ import {
   sessionRestorationCompleted as completeSessionRestoration,
 } from "./piSessionInitialization";
 import { endResponseMeasurement } from "./piResponseMeasurementState";
-import { observeTiming, receiveTimingMeasurement } from "./piSessionTimingState";
+import {
+  observeTiming,
+  freezeSessionTiming,
+  observeRunStart,
+  observeRunSettlement,
+  observeQuestionStart,
+  observeQuestionAnswer,
+  receiveTimingMeasurement,
+} from "./piSessionTimingState";
 import { recordToolExecution, completeToolExecution } from "./piToolExecutionState";
 import {
   requestThinkingCapabilities,
@@ -170,9 +178,7 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid]) return;
       state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].responseMeasurement = undefined;
-      const timing = state.sessions[sid].sessionTiming;
-      if (timing)
-        state.sessions[sid].sessionTiming = transitionSessionTiming(timing, null, Date.now());
+      freezeSessionTiming(state.sessions[sid]);
       state.sessions[sid].isConnected = false;
       state.sessions[sid].contextWindow = null;
       state.sessions[sid].status = state.sessions[sid].error ? "error" : "disconnected";
@@ -196,7 +202,7 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].status = "error";
       state.sessions[sid].error = message;
       state.sessions[sid].isRunning = false;
-      observeTiming(state.sessions[sid], null);
+      observeTiming(state.sessions[sid], null, Date.now(), { type: "discard" });
       if (!quiet && !duplicate) {
         addActivity(state.sessions[sid], {
           type: "status",
@@ -235,7 +241,7 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].liveResponse ??= { phase: "unknown", tools: {}, compacting: false };
       state.sessions[sid].isRunning = true;
       state.sessions[sid].status = "running";
-      observeTiming(state.sessions[sid], newRun ? null : undefined);
+      observeRunStart(state.sessions[sid], newRun);
     },
 
     responsePhaseChanged(
@@ -275,21 +281,23 @@ export const piRpcSlice = createSlice({
     turnIdle(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
+      const wasRunning = state.sessions[sid].isRunning;
       endResponseMeasurement(state.sessions[sid]);
       state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].isRunning = false;
       state.sessions[sid].status = state.sessions[sid].error ? "error" : "idle";
-      observeTiming(state.sessions[sid], null);
+      observeRunSettlement(state.sessions[sid], wasRunning);
     },
 
     turnAborted(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
+      const wasRunning = state.sessions[sid].isRunning;
       endResponseMeasurement(state.sessions[sid]);
       state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].isRunning = false;
       state.sessions[sid].status = "idle";
-      observeTiming(state.sessions[sid], null);
+      observeRunSettlement(state.sessions[sid], wasRunning);
       addActivity(state.sessions[sid], {
         type: "status",
         status: "Operation aborted",
@@ -666,7 +674,7 @@ export const piRpcSlice = createSlice({
       const { sessionId: sid, id, method, title, options, message } = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].activeQuestion = { id, method, params: { title, options, message } };
-      observeTiming(state.sessions[sid]);
+      observeQuestionStart(state.sessions[sid], id);
       const label = title ?? message ?? `Question (${method})`;
       addActivity(state.sessions[sid], {
         type: "question",
@@ -683,7 +691,7 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid]) return;
       const matched = state.sessions[sid].activeQuestion?.id === id;
       state.sessions[sid].activeQuestion = null;
-      if (matched) observeTiming(state.sessions[sid], "wait");
+      observeQuestionAnswer(state.sessions[sid], id, matched);
     },
 
     userInputSent(state, action: PayloadAction<{ sessionId: string; text: string }>) {
@@ -762,7 +770,7 @@ export const piRpcSlice = createSlice({
         session.liveResponse = undefined;
         session.status = "idle";
         session.isRunning = false;
-        observeTiming(session, null);
+        observeTiming(session, null, Date.now(), { type: "start", questionId: null });
         addActivity(session, {
           type: "status",
           status: reason === "manual" ? "Compaction cancelled" : "Auto-compaction cancelled",

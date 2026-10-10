@@ -17,7 +17,7 @@ export function CockpitCallStatistics({
 }) {
   const element = useRef<HTMLElement>(null);
   const [now, setNow] = useState(() => Date.now());
-  const ticking = Boolean(timing?.phase);
+  const ticking = Boolean(timing?.phase && timing.phase !== "idle");
   useEffect(() => {
     if (!ticking) return;
     let visible = typeof IntersectionObserver === "undefined";
@@ -99,7 +99,7 @@ export function CockpitCallStatistics({
       label: "Idle",
       value: totals ? formatSessionElapsedMs(totals.idle) : "—",
       title:
-        "Known connected operator wait between runs or during an actual question; never inferred from silence." +
+        "Completed connected operator waits only: between runs on the next run, or exclusive question portions on its matching answer. Excludes initial connection wait and current/final unanswered waits; never inferred from silence." +
         timingBasis,
     },
     {
