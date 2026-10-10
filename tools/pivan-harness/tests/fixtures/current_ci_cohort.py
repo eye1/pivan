@@ -15,8 +15,8 @@ def load():
         return json.load(stream)
 
 
-def setup(root):
-    tasks = real_ci_incidents.setup(root, dataset=load())
+def setup(root, *, dataset=None):
+    tasks = real_ci_incidents.setup(root, dataset=load() if dataset is None else dataset)
     # The dev app runs ordinary workspace validation on startup. Use a complete
     # disposable packet/catalog, not malformed navigation unrelated to CI proof.
     all_tasks = [*tasks.items(), ("T0999", root / "epics/E9999-fixture/T0999-fixture")]
@@ -40,7 +40,7 @@ def setup(root):
     (root / "README.md").write_text(
         "# Fixture\n\n## Initiatives\n\n| Epic | Progress | Status | Tasks |\n|---|---|---|---|\n"
         "| [E9999-fixture](epics/E9999-fixture/INDEX.md) | ■■■■■■■■■■ 100% | ✅ Done | 1 done |\n"
-        "| [E0005-pivan](epics/E0005-pivan/INDEX.md) | ■■■■■■■■■■ 100% | ✅ Done | 3 done |\n")
+        f"| [E0005-pivan](epics/E0005-pivan/INDEX.md) | ■■■■■■■■■■ 100% | ✅ Done | {len(tasks)} done |\n")
     return tasks
 
 
