@@ -216,8 +216,13 @@ unknown mappings/versions, truncated/malformed trees, changed shared inputs,
 unavailable order or missing actual failing-job replacement refuse conservatively.
 Trees also compare inputs across squash merges, but never prove inclusion: original
 PR head and merge revision, applicable base inclusion and distinct provider creation
-order are verified separately. Queries have a 30-second timeout and an operation-local
-bounded cache; checked merges invalidate cached pre-merge DTOs. There is no polling.
+order are verified separately. Queries have a 30-second timeout and a bounded
+128-entry cache shared across task observations within one workspace sweep (T1299).
+Exact query argv remain distinct; results are deep-copied and query errors are
+reused only within that invocation. Standalone decisions and subsequent sweeps
+read fresh evidence, including after an exception. Final merge admission and
+post-effect reconciliation bypass the evidence cache; checked merges invalidate
+cached pre-merge DTOs. There is no persistent cache or polling.
 
 Registration compares semantic task/repository/workflow/kind/ref/revision/check/PR
 contracts while preserving existing immutable ID payloads and adverse observations.
