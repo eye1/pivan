@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { listTaskScreenshots, readTaskScreenshot } from "../services/workspace";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import { TaskCockpitGitStateTab } from "../features/cockpit/ui/TaskCockpitGitStateTab";
@@ -251,25 +251,41 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
 it("projects confirmed tool-union timing without the removed live-status row", async () => {
   const { toolUseStarted, toolUseEnded, turnRunning, sessionConnected } =
     await import("../features/session-interaction/state/piRpcSlice");
-  const { store } = renderCockpitWithAiActivity([]);
-  act(() => {
-    store.dispatch(sessionConnected("rpc-1"));
-    store.dispatch(turnRunning("rpc-1"));
-    store.dispatch(toolUseStarted({ sessionId: "rpc-1", id: "one", name: "bash", input: {} }));
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-  const statistics = screen.getByLabelText("Session call statistics");
-  expect(screen.queryByLabelText("Live AI session status")).toBeNull();
-  expect(statistics.querySelectorAll("dt")).toHaveLength(9);
-  expect(statistics.textContent).toContain("Tool execute0.0 s");
-  expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("tool");
-  act(() =>
-    store.dispatch(
-      toolUseEnded({ sessionId: "rpc-1", toolUseId: "one", content: "failed", isError: true }),
-    ),
-  );
-  expect(statistics.textContent).not.toContain("Executing");
-  expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("wait");
+  // Keep event boundaries and the presentation clock independent of render/coverage latency.
+  vi.useFakeTimers();
+  vi.setSystemTime(1000);
+  try {
+    const { store } = renderCockpitWithAiActivity([]);
+    act(() => {
+      store.dispatch(sessionConnected("rpc-1"));
+      store.dispatch(turnRunning("rpc-1"));
+      store.dispatch(toolUseStarted({ sessionId: "rpc-1", id: "one", name: "bash", input: {} }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
+    const statistics = screen.getByLabelText("Session call statistics");
+    expect(screen.queryByLabelText("Live AI session status")).toBeNull();
+    expect(statistics.querySelectorAll("dt")).toHaveLength(9);
+    expect(statistics.textContent).toContain("Tool execute0.0 s");
+    expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("tool");
+
+    act(() => vi.advanceTimersByTime(1250));
+    expect(statistics.textContent).toContain("Tool execute1.3 s");
+    act(() =>
+      store.dispatch(
+        toolUseEnded({ sessionId: "rpc-1", toolUseId: "one", content: "failed", isError: true }),
+      ),
+    );
+    expect(statistics.textContent).not.toContain("Executing");
+    expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("wait");
+    expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.tool).toBe(1250);
+
+    act(() => vi.advanceTimersByTime(1000));
+    expect(statistics.textContent).toContain("Tool execute1.3 s");
+    expect(statistics.textContent).toContain("Model wait1.0 s");
+  } finally {
+    cleanup();
+    vi.useRealTimers();
+  }
 });
 
 it("forwards session-owned response measurements through the connected General wrappers", async () => {
