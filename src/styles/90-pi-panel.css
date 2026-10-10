@@ -1900,6 +1900,21 @@
   line-height: 1.35;
 }
 
+.app-settings-workspace-git p {
+  margin: 0;
+}
+
+.app-settings-workspace-git > .app-setting-description {
+  overflow-wrap: anywhere;
+}
+
+.app-settings-workspace-git > [role="alert"] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
 .app-setting-action-row {
   cursor: default;
 }

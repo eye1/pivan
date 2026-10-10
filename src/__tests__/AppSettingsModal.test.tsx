@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { AppSettingsModal } from "../features/preferences/ui/AppSettingsModal";
 import { renderWithProviders } from "./test-utils";
@@ -65,6 +65,8 @@ function renderModal(preloadedState = {}) {
 }
 
 beforeEach(() => {
+  vi.stubEnv("DEV", true);
+  vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
   localStorage.clear();
   mockGetAvailableModels.mockResolvedValue({
     models: [
@@ -100,6 +102,8 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => vi.unstubAllEnvs());
+
 describe("AppSettingsModal", () => {
   it("shows the saved per-workspace choice and acknowledges native save success", async () => {
     vi.mocked(getWorkspaceAutoSync).mockResolvedValue({
@@ -121,11 +125,12 @@ describe("AppSettingsModal", () => {
       name: "Automatic workspace Git sync",
     }) as HTMLInputElement;
     expect(toggle.checked).toBe(false);
-    expect(screen.getByText(/Saved: Off/)).toBeTruthy();
+    expect(toggle).toBeEnabled();
+    expect(screen.queryByText(/Saved:/)).toBeNull();
     fireEvent.click(toggle);
     await waitFor(() => expect(toggle.checked).toBe(true));
     expect(setWorkspaceAutoSync).toHaveBeenCalledWith("/ws", true);
-    expect(screen.getByText(/Saved: On/)).toBeTruthy();
+    expect(screen.queryByText(/Saved:/)).toBeNull();
     expect(screen.getByText(/Git status, diffs, manual actions/)).toBeTruthy();
   });
 
@@ -148,9 +153,111 @@ describe("AppSettingsModal", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("disk full"));
     expect(toggle.checked).toBe(false);
     expect(toggle.disabled).toBe(true);
-    expect(screen.queryByText(/Saved: On/)).toBeNull();
+    expect(screen.queryByText(/Saved:/)).toBeNull();
+    expect(screen.queryByText(/Automatic sync is inactive/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Reload sync preference" }));
     await waitFor(() => expect(toggle.disabled).toBe(false));
+    expect(toggle).not.toBeChecked();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(/Automatic sync is inactive/)).toBeTruthy();
+  });
+
+  it("keeps applying feedback and the saved choice until native acknowledgement", async () => {
+    vi.mocked(getWorkspaceAutoSync).mockResolvedValue({
+      workspaceRoot: "/ws",
+      enabled: true,
+      revision: 0,
+    });
+    let finish!: (value: Awaited<ReturnType<typeof setWorkspaceAutoSync>>) => void;
+    vi.mocked(setWorkspaceAutoSync).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const { store } = renderModal();
+    await act(async () => {
+      store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
+      await store.dispatch(applyWorkspaceAutoSync());
+    });
+    const toggle = screen.getByRole("checkbox", { name: "Automatic workspace Git sync" });
+    expect(toggle).toBeChecked();
+    expect(screen.queryByText(/Saved:/)).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByRole("status").textContent).toContain("Applying automatic sync preference");
+    expect(toggle).toBeChecked();
+    expect(toggle).toBeDisabled();
+    expect(screen.queryByText(/Automatic sync is inactive/)).toBeNull();
+    await act(async () => {
+      finish({ workspaceRoot: "/ws", enabled: false, revision: 1 });
+    });
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    expect(toggle).toBeEnabled();
+    expect(setWorkspaceAutoSync).toHaveBeenCalledWith("/ws", false);
+    expect(screen.queryByText(/Applying automatic sync preference/)).toBeNull();
+    expect(screen.queryByText(/Saved:/)).toBeNull();
+    expect(screen.getByText(/Automatic sync is inactive/)).toBeTruthy();
+  });
+
+  it.each([
+    { dev: true, flag: "", warning: true },
+    { dev: true, flag: "1", warning: false },
+    { dev: false, flag: "", warning: false },
+  ])(
+    "preserves applicable dev feedback without a success wrapper: %j",
+    async ({ dev, flag, warning }) => {
+      vi.stubEnv("DEV", dev);
+      vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", flag);
+      vi.mocked(getWorkspaceAutoSync).mockResolvedValue({
+        workspaceRoot: "/ws",
+        enabled: true,
+        revision: 0,
+      });
+      const { store } = renderModal();
+      await act(async () => {
+        store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
+        await store.dispatch(applyWorkspaceAutoSync());
+      });
+      const section = screen.getByRole("heading", { name: "Workspace Git" }).closest("section")!;
+      expect(section).toHaveClass("app-settings-workspace-git");
+      expect(within(section).getByRole("checkbox")).toBeChecked();
+      expect(within(section).queryByText(/Saved:/)).toBeNull();
+      if (warning) {
+        expect(within(section).getByRole("status").textContent).toContain(
+          "VITE_PIVAN_DEV_NATIVE_GIT_SYNC=1 is also required",
+        );
+      } else {
+        expect(within(section).queryByRole("status")).toBeNull();
+      }
+      expect(
+        screen.getByRole("heading", { name: "Tool safety" }).closest("section"),
+      ).not.toHaveClass("app-settings-workspace-git");
+    },
+  );
+
+  it("keeps no-workspace, unresolved and mismatched-root preferences safely disabled", async () => {
+    const { store } = renderModal();
+    const toggle = screen.getByRole("checkbox", { name: "Automatic workspace Git sync" });
+    expect(screen.getByText("Select a workspace to configure automatic sync.")).toBeTruthy();
+    expect(toggle).toBeDisabled();
+    expect(toggle).not.toBeChecked();
+    await act(async () => {
+      store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
+    });
+    expect(toggle).toBeDisabled();
+    vi.mocked(getWorkspaceAutoSync).mockResolvedValue({
+      workspaceRoot: "/ws",
+      enabled: true,
+      revision: 0,
+    });
+    await act(async () => {
+      await store.dispatch(applyWorkspaceAutoSync());
+      store.dispatch(workspaceLoaded({ root: "/other", epics: [], repos: [] }));
+    });
+    expect(screen.getByText("/other")).toBeTruthy();
+    expect(toggle).toBeDisabled();
+    expect(toggle).not.toBeChecked();
+    expect(screen.queryByText(/Saved:/)).toBeNull();
+    expect(screen.queryByText(/Automatic sync is inactive/)).toBeNull();
   });
 
   it("renders app-level persistent settings", () => {
