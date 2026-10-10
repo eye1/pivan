@@ -3,10 +3,7 @@ import { createTestStore } from "./factories/store";
 import { makeWorkspaceSummary } from "./factories/workspace";
 import { sourceBrowserSlice } from "../features/workspace/state/sourceBrowserSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
-import {
-  removeWorktreeRequestSet,
-  userWorktreeLossConfirmed,
-} from "../features/workspace/state/modalSlice";
+import { removeWorktreeRequestSet } from "../features/workspace/state/modalSlice";
 import { worktreeRemoval } from "../app/commands/fileEntryThunks";
 import * as service from "../services/sourceBrowser";
 vi.mock("../services/sourceBrowser");
@@ -39,12 +36,11 @@ function setup() {
       workspace: "/ws",
       checkout,
       generation: 0,
-      busy: false,
+      operation: "idle",
       result: eligible,
       error: null,
     }),
   );
-  store.dispatch(userWorktreeLossConfirmed(true));
   return store;
 }
 beforeEach(() => vi.resetAllMocks());
@@ -66,6 +62,8 @@ it("deduplicates confirmation, keeps state on transport failure and never uses f
   await first;
   expect(store.getState().sourceBrowser.catalog).toEqual([checkout]);
   expect(store.getState().modal.removeWorktreeRequest?.error).toContain("native unavailable");
+  expect(store.getState().modal.removeWorktreeRequest?.operation).toBe("idle");
+  expect(store.getState().modal.removeWorktreeRequest?.result).toBeNull();
   expect(service.deleteSourceEntry).not.toHaveBeenCalled();
 });
 
@@ -92,6 +90,55 @@ it("refuses a stale catalog generation without native mutation", async () => {
   await store.dispatch(worktreeRemoval("remove"));
   expect(service.removeSourceWorktree).not.toHaveBeenCalled();
   expect(store.getState().modal.removeWorktreeRequest?.error).toContain("Source identity changed");
+});
+
+it.each([
+  { token: "" },
+  { workspace: "/wrong" },
+  { checkout: "/wrong" },
+  { repository: "other" },
+  { state: "failed" as const },
+])("rejects invalid inspected eligibility %j before mutation", async (invalid) => {
+  const store = setup();
+  store.dispatch(
+    removeWorktreeRequestSet({
+      ...store.getState().modal.removeWorktreeRequest!,
+      result: { ...eligible, ...invalid },
+    }),
+  );
+  await store.dispatch(worktreeRemoval("remove"));
+  expect(service.removeSourceWorktree).not.toHaveBeenCalled();
+});
+
+it("does not publish an old response into a replacement dialog", async () => {
+  const store = setup();
+  let finish!: (result: service.SourceWorktreeResult) => void;
+  vi.mocked(service.inspectSourceWorktree).mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const checking = store.dispatch(worktreeRemoval("inspect"));
+  store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/replacement" })));
+  store.dispatch(
+    removeWorktreeRequestSet({
+      id: "replacement",
+      workspace: "/replacement",
+      checkout,
+      generation: 1,
+      operation: "idle",
+      result: null,
+      error: null,
+    }),
+  );
+  finish(eligible);
+  await checking;
+  expect(store.getState().modal.removeWorktreeRequest).toMatchObject({
+    id: "replacement",
+    operation: "idle",
+    result: null,
+    error: null,
+  });
 });
 
 it("does not turn a mismatched native result into success", async () => {

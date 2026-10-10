@@ -227,7 +227,7 @@ it("requires loss intent on the real wire, pauses saves and retains the live rem
         workspace: "/fixture",
         checkout,
         generation: 0,
-        busy: false,
+        operation: "idle",
         result: null,
         error: null,
       }),
@@ -235,8 +235,8 @@ it("requires loss intent on the real wire, pauses saves and retains the live rem
   });
   await act(() => vi.advanceTimersByTimeAsync(750));
   expect(diskExists).toBe(true);
-  expect(screen.getByRole("button", { name: "Remove worktree" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("checkbox"));
+  expect(screen.getByRole("button", { name: "Remove worktree" })).not.toBeDisabled();
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove worktree" }));
   });

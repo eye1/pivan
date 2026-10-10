@@ -411,21 +411,19 @@ describe("ProjectTreePanel", () => {
     };
     open();
     await screen.findByText("task-branch");
-    expect(screen.getByRole("button", { name: "Remove worktree" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove worktree" })).not.toBeDisabled();
     expect(screen.getByText("task-branch")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(sourceService.removeSourceWorktree).not.toHaveBeenCalled();
     expect(store.getState().sourceBrowser.selected).toBe(checkout.path);
     open();
     await screen.findByText("task-branch");
-    fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Remove worktree" }));
     await screen.findByText("Git lock appeared");
     expect(store.getState().sourceBrowser.catalog).toEqual([checkout]);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     open();
     await screen.findByText("task-branch");
-    fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Remove worktree" }));
     await screen.findByText(
       "Worktree was removed, but Sources refresh failed. Refresh Sources to reconcile.",
@@ -495,10 +493,10 @@ describe("ProjectTreePanel", () => {
     fireEvent.contextMenu(screen.getByText("Worktree · task"));
     fireEvent.click(screen.getByText("Remove worktree…"));
     await screen.findByText("dirty-branch");
-    expect(screen.getByRole("button", { name: "Remove worktree" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remove worktree" })).not.toBeDisabled();
     expect(sourceService.inspectSourceWorktree).toHaveBeenCalled();
     expect(sourceService.removeSourceWorktree).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("checkbox"));
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Remove worktree" }));
     await waitFor(() =>
       expect(store.getState().modal.removeWorktreeRequest?.result?.state).toBe("removed"),
