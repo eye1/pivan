@@ -132,10 +132,19 @@ def receipts(root, directory):
             if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
                 raise ValueError("unsafe Pi participant receipt")
             data = json.load(stream)
-        if (not isinstance(data, dict) or data.get("schemaVersion") != 1
+        if (not isinstance(data, dict) or type(data.get("schemaVersion")) is not int
+                or data["schemaVersion"] not in (1, 2)
                 or data.get("workspaceIdentity") != identity
                 or type(data.get("processGroup")) is not int or data["processGroup"] <= 1):
             raise ValueError("unproven Pi participant ownership")
+        if data["schemaVersion"] == 2:
+            if (type(data.get("idle")) is not bool
+                    or not isinstance(data.get("leaderStart"), str) or not data["leaderStart"].strip()
+                    or not isinstance(data.get("tasks"), list) or not 1 <= len(data["tasks"]) <= 64):
+                raise ValueError("unproven scoped Pi participant ownership")
+            # Historical scoped receipts retain their group ownership proof.
+            # Never use idle/task bindings to exempt a live group: current
+            # retention conservatively protects the entire selected workspace.
         result.append((name, data["processGroup"]))
     return result
 

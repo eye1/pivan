@@ -44,6 +44,54 @@ def workspace(tmp_path, monkeypatch):
     return root, task, scratch
 
 
+@pytest.mark.parametrize("outcome", ["quiescent", "live", "malformed", "cancelled"])
+def test_historical_receipt_sweep_preserves_resources_and_outcomes(workspace, monkeypatch, outcome):
+    from task_resource_fence import state_directory
+    from task_retention_processes import conflict
+    root, task, scratch = workspace
+    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    git(root, "add", ".")
+    git(root, "commit", "-m", "protect nonterminal fixture")
+    group = os.getpgrp() + 1000000
+    with state_directory(root, create=True):
+        path = root / "tmp/.pivan-maintenance/participant-v2.json"
+        data = {"schemaVersion": 2, "workspaceIdentity": retention.path_identity(root)[:2],
+                "processGroup": group, "idle": True, "leaderStart": "historical leader",
+                "tasks": [{"path": str(task.relative_to(root)), "identity": retention.path_identity(task)[:2]}]}
+        if outcome == "malformed":
+            del data["idle"]
+        path.write_text(json.dumps(data))
+    before = path.read_bytes()
+    refs = git(root, "show-ref")
+    original_command = retention.command
+
+    def command(args):
+        if args[0] == "ps":
+            return (f"{os.getpid()} 0 {os.getpgrp()} python-fixture\n"
+                    + (f"5678 1 {group} /bin/sleep 100\n" if outcome == "live" else ""))
+        return original_command(args)
+
+    monkeypatch.setattr(retention, "command", command)
+    monkeypatch.setattr(retention, "participant_conflict", lambda app_pid, root: conflict(root, command, app_pid))
+    if outcome == "cancelled":
+        monkeypatch.setattr(retention, "_CANCELLED", True)
+    if outcome == "malformed":
+        with pytest.raises(ValueError, match="unproven scoped Pi participant ownership"):
+            retention.sweep(root, apply=True, now=NOW)
+    else:
+        result = retention.sweep(root, apply=True, now=NOW)
+        state = {"quiescent": "nonterminal", "live": "skipped", "cancelled": "cancelled"}[outcome]
+        assert result["counts"][state] == 1, result
+        assert result["counts"]["failed"] == result["counts"]["deleted"] == 0
+    if outcome == "quiescent":
+        assert not path.exists()  # Only the absent group's fixture receipt retires.
+    else:
+        assert path.read_bytes() == before
+    assert (scratch / "evidence.log").read_text() == "intentional temporary evidence"
+    assert (task / "checklist.md").read_text() == "## Status: 🟡 In progress\n"
+    assert git(root, "show-ref") == refs
+
+
 def test_inspection_neither_persists_grace_nor_deletes(workspace):
     root, _, scratch = workspace
     result = retention.sweep(root, now=NOW)

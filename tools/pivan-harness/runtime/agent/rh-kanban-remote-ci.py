@@ -30,7 +30,7 @@ _PROVIDER_CACHE = None
 
 
 def provider_cached(function):
-    """One bounded query cache per operation/decision, never across observations."""
+    """One bounded query cache per operation/decision, including a workspace sweep."""
     @wraps(function)
     def wrapped(*args, **kwargs):
         global _PROVIDER_CACHE
@@ -2173,7 +2173,10 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
     return {"path": str(path), "changed": changed, "active": len(active), "resolved": resolved, "failed": failed, "unavailable": unavailable, "mergePending": merge_pending}
 
 
+@provider_cached
 def observe_workspace_result(root: Path, *, allow_merge: bool = False) -> dict[str, Any]:
+    # Share identical evidence queries across tasks only for this invocation.
+    # Fresh merge reads bypass this cache; checked mutations still invalidate it.
     root = root.resolve()
     if not root.is_dir():
         raise RuntimeError(f"workspace root is not a directory: {root}")

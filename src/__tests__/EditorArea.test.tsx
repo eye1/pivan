@@ -945,6 +945,30 @@ describe("EditorArea component", () => {
     expect(screen.getByText("file1.ts")).toBeDefined();
   });
 
+  it("renders a decorative vector clock at the adjacent Settings icon size", () => {
+    const store = createTestStore(makeTabStoreState([]));
+    renderEditorArea(store);
+
+    const scheduler = screen.getByRole("button", { name: "Scheduler" });
+    const clock = scheduler.querySelector("svg");
+    const settingsIcon = screen.getByRole("button", { name: "App Settings" }).querySelector("svg");
+
+    expect(scheduler).toHaveAttribute("title", "Scheduler");
+    expect(scheduler).toHaveAttribute("aria-haspopup", "dialog");
+    expect(scheduler).toHaveClass("editor-action-btn");
+    expect(clock).toHaveAttribute("viewBox", "0 0 16 16");
+    expect(clock).toHaveAttribute("width", "14");
+    expect(clock).toHaveAttribute("height", "14");
+    expect(clock?.getAttribute("width")).toBe(settingsIcon?.getAttribute("width"));
+    expect(clock?.getAttribute("height")).toBe(settingsIcon?.getAttribute("height"));
+    expect(clock).toHaveAttribute("aria-hidden", "true");
+    expect(clock).toHaveAttribute("fill", "none");
+    expect(clock).toHaveAttribute("stroke", "currentColor");
+    expect(clock?.querySelector("circle")).toHaveAttribute("r", "6");
+    expect(clock?.querySelector("path")).toHaveAttribute("d", "M8 4v4h4");
+    expect(scheduler.querySelector("[tabindex], button, a")).toBeNull();
+  });
+
   it("opens and reopens the real read-only Scheduler from its toolbar without starting jobs", async () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
