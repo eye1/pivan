@@ -15,6 +15,11 @@ export function TaskCockpitHeader({
   isPlanning: boolean;
   kanbanLaneTitle?: string | null;
 }) {
+  const planningChip = isPlanning ? (
+    <span className="task-cockpit-planning-chip" aria-label="Guided task planning session">
+      Planning
+    </span>
+  ) : null;
   return (
     <section className="task-cockpit-header">
       <div className="task-cockpit-title-block">
@@ -23,12 +28,15 @@ export function TaskCockpitHeader({
           <div className="task-cockpit-title">
             {task ? `${task.id} — ${task.slug}` : "No live task"}
           </div>
-          {isPlanning ? (
-            <span className="task-cockpit-planning-chip" aria-label="Guided task planning session">
-              Planning
-            </span>
-          ) : null}
-          {task ? <TaskStatusCockpitMeta task={task} kanbanLaneTitle={kanbanLaneTitle} /> : null}
+          {task ? (
+            <TaskStatusCockpitMeta
+              task={task}
+              kanbanLaneTitle={kanbanLaneTitle}
+              contextChip={planningChip}
+            />
+          ) : (
+            planningChip
+          )}
         </div>
       </div>
     </section>

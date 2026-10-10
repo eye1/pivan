@@ -35,10 +35,14 @@ vi.mock("../features/session-launch/hooks/usePiSessionShell", () => ({
 vi.mock("../surfaces/PiSessionPanel", () => ({ PiSessionHarnessDock: () => null }));
 beforeEach(() => workspace.reset());
 
-function renderTask(tasks: TaskSummary[], taskPath: string) {
+function renderTask(tasks: TaskSummary[], taskPath: string, isPlanning = false) {
   const defaults = createTestStore().getState();
   const store = createTestStore({
-    harness: { ...defaults.harness, liveCockpitSessionId: 1 },
+    harness: {
+      ...defaults.harness,
+      liveCockpitSessionId: 1,
+      piRpcSessionIdByCockpitId: isPlanning ? { 1: "guided-create-task-20261010-180000Z" } : {},
+    },
   });
   store.dispatch(workspaceLoaded(makePivanWorkspaceWithTasks(tasks)));
   store.dispatch(taskRemembered({ sessionId: 1, taskPath }));
@@ -47,6 +51,35 @@ function renderTask(tasks: TaskSummary[], taskPath: string) {
 }
 
 describe("TaskCockpitPane — Kanban header projection", () => {
+  it("shows exclusive post-status Planning through the real pane/header/meta and refreshed lanes", () => {
+    const task = makeTaskSummary({ kanban: makeKanbanMetadata({ currentLane: "Intake" }) });
+    const store = renderTask([task], task.path, true);
+    const chip = screen.getByLabelText("Guided task planning session");
+    expect(chip.previousElementSibling?.classList.contains("task-status-badge")).toBe(true);
+    expect(chip.nextElementSibling?.classList.contains("task-progress")).toBe(true);
+    expect(screen.queryByLabelText(/^Kanban lane:/)).toBeNull();
+    act(() =>
+      store.dispatch(
+        workspaceLoaded(
+          makePivanWorkspaceWithTasks([
+            { ...task, kanban: makeKanbanMetadata({ currentLane: "QA" }) },
+          ]),
+        ),
+      ),
+    );
+    expect(screen.getAllByLabelText("Guided task planning session")).toHaveLength(1);
+    expect(screen.queryByLabelText(/^Kanban lane:/)).toBeNull();
+    act(() =>
+      store.dispatch(
+        workspaceLoaded(makePivanWorkspaceWithTasks([{ ...task, taskCreationState: "creating" }])),
+      ),
+    );
+    expect(screen.getByLabelText("Guided task planning session")).toBeTruthy();
+    expect(screen.queryByLabelText(/^Kanban lane:/)).toBeNull();
+    act(() => store.dispatch(taskRemembered({ sessionId: 1, taskPath: null })));
+    expect(screen.getByText("No live task")).toBeTruthy();
+    expect(screen.queryByLabelText("Guided task planning session")).toBeNull();
+  });
   it.each([
     {
       label: "explicit lane over contradictory progress",
