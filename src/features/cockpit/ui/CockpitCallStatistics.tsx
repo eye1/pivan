@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PiCallStatistics } from "../../../shared/piResponseMeasurement";
-import type { PiSessionElapsed } from "../../../shared/piSessionStatus";
+import { formatSessionElapsedMs, type PiSessionElapsed } from "../../../shared/piSessionStatus";
 import { projectSessionTiming, type PiSessionTiming } from "../../../shared/piSessionTiming";
-
-const duration = (ms: number) =>
-  ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${(ms / 60_000).toFixed(1)} min`;
 
 /** Scalar projection with a visibility-aware presentation clock; never dispatches facts. */
 export function CockpitCallStatistics({
@@ -66,7 +63,9 @@ export function CockpitCallStatistics({
     },
     {
       label: "Avg first",
-      value: s?.firstMeasuredCount ? duration(s.firstMsSum / s.firstMeasuredCount) : "—",
+      value: s?.firstMeasuredCount
+        ? formatSessionElapsedMs(s.firstMsSum / s.firstMeasuredCount)
+        : "—",
       title:
         "Average first-output wait: arithmetic average of known first nonempty output waits, including failed/interrupted attempts.",
       coverage:
@@ -98,28 +97,28 @@ export function CockpitCallStatistics({
     },
     {
       label: "Idle",
-      value: totals ? duration(totals.idle) : "—",
+      value: totals ? formatSessionElapsedMs(totals.idle) : "—",
       title:
         "Completed connected operator waits only: between runs on the next run, or exclusive question portions on its matching answer. Excludes initial connection wait and current/final unanswered waits; never inferred from silence." +
         timingBasis,
     },
     {
       label: "Model wait",
-      value: totals ? duration(totals.wait) : "—",
+      value: totals ? formatSessionElapsedMs(totals.wait) : "—",
       title:
         "Known pre-output and response-boundary wait, explicit retry/backoff or compaction; excludes operator wait and confirmed tools." +
         timingBasis,
     },
     {
       label: "Model stream",
-      value: totals ? duration(totals.stream) : "—",
+      value: totals ? formatSessionElapsedMs(totals.stream) : "—",
       title:
         "First observed text, visible thinking or tool-argument output to response end, including silent inter-chunk gaps. Empty starts/history are not output." +
         timingBasis,
     },
     {
       label: "Tool execute",
-      value: totals ? duration(totals.tool) : "—",
+      value: totals ? formatSessionElapsedMs(totals.tool) : "—",
       title:
         "Wall-clock union with at least one confirmed executing tool. Parallel tools count once; argument preparation/output-only receipts do not start execution." +
         timingBasis,

@@ -19,6 +19,8 @@ import { PiHarnessStatusBar } from "../features/session-interaction/ui/PiHarness
 
 import { measurementFixture, callStatisticsFixture } from "./factories/piResponseMeasurement";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
+import { deriveSessionElapsed } from "../shared/piSessionStatus";
+import { projectSessionTiming, type PiSessionTiming } from "../shared/piSessionTiming";
 import { selectPiResponseMeasurementForSession } from "../features/session-interaction/state/piRpcSelectors";
 import { createTestStore } from "./factories/store";
 const texts = (measurement: PiResponseMeasurement, now = 1000) =>
@@ -30,11 +32,13 @@ afterEach(() => {
 
 describe("session statistics scalar projection", () => {
   it("retains weighted rates, first-output average and coverage without overlapping duration descriptors", () => {
-    render(<CockpitCallStatistics statistics={callStatisticsFixture()} />);
+    const statistics = callStatisticsFixture();
+    render(<CockpitCallStatistics statistics={statistics} />);
+    expect(statistics.summary.firstMsSum / statistics.summary.firstMeasuredCount).toBe(1250);
     expect(
       screen.getByText("14.3 tok/s").title || screen.getByText("14.3 tok/s").parentElement?.title,
     ).toContain("summed provider-reported output");
-    expect(screen.getByText("1.3 s")).toBeTruthy();
+    expect(screen.getByText("1s")).toBeTruthy();
     expect(screen.queryByText("Total first")).toBeNull();
     expect(screen.queryByText("Response")).toBeNull();
     expect(
@@ -45,6 +49,76 @@ describe("session statistics scalar projection", () => {
     expect(widget.textContent).not.toContain("Observed attempts since collection began");
     expect(screen.getByText("Restored").title).toContain("saved summary restored");
     expect(document.querySelector("[aria-live]")).toBeNull();
+  });
+  it.each([
+    [0, "0s"],
+    [999, "0s"],
+    [1250, "1s"],
+    [37_600, "37s"],
+    [59_999, "59s"],
+    [60_000, "1m 00s"],
+    [78_000, "1m 18s"],
+    [125_000, "2m 05s"],
+    [3_599_999, "59m 59s"],
+    [3_600_000, "1h 00m"],
+    [3_660_000, "1h 01m"],
+  ])("renders all six duration fields for %i ms as %s without changing raw values", (ms, label) => {
+    const fixture = callStatisticsFixture();
+    const statistics = {
+      ...fixture,
+      summary: { ...fixture.summary, firstMsSum: ms * fixture.summary.firstMeasuredCount },
+    };
+    const timing: PiSessionTiming = {
+      totals: { idle: ms, wait: ms, stream: ms, tool: ms },
+      phase: null,
+      boundaryAt: 1000,
+      modelPhase: null,
+    };
+    const elapsed = deriveSessionElapsed([
+      { type: "status", status: "connected", ts: 1000 },
+      { type: "status", status: "idle", ts: 1000 + ms },
+    ]);
+    render(
+      <CockpitCallStatistics
+        statistics={statistics}
+        timing={timing}
+        elapsed={elapsed}
+        cost={0.21}
+      />,
+    );
+    for (const field of [
+      "Avg first",
+      "Total time",
+      "Idle",
+      "Model wait",
+      "Model stream",
+      "Tool execute",
+    ]) {
+      expect(screen.getByText(field).nextElementSibling?.textContent).toBe(label);
+    }
+    expect(statistics.summary.firstMsSum / statistics.summary.firstMeasuredCount).toBe(ms);
+    expect(projectSessionTiming(timing, 9999)).toEqual(timing.totals);
+    expect(elapsed?.ms).toBe(ms);
+    expect(screen.getByText("14.3 tok/s")).toBeTruthy();
+    expect(screen.getByText("$0.21")).toBeTruthy();
+    expect(screen.getByText("Calls").nextElementSibling?.textContent).toBe("5");
+    expect(
+      screen.getByTitle("Measured first outputs / finalized observed attempts.").textContent,
+    ).toBe("2/4");
+    expect(screen.getByText("Restored")).toBeTruthy();
+  });
+  it("keeps unavailable durations distinct from measured zero", () => {
+    render(<CockpitCallStatistics />);
+    for (const field of [
+      "Avg first",
+      "Total time",
+      "Idle",
+      "Model wait",
+      "Model stream",
+      "Tool execute",
+    ]) {
+      expect(screen.getByText(field).nextElementSibling?.textContent).toBe("—");
+    }
   });
   it("shows only retained metrics across nonzero and zero pending/retry/failure facts", () => {
     const fixture = callStatisticsFixture();
@@ -312,6 +386,7 @@ describe("response delivery measurement projection", () => {
     expect(screen.getByText("Last 20 tok/s").title).toContain("including first-output wait");
     expect(screen.getByText("fixture/model")).toBeTruthy();
     expect(screen.getByText("Think: high")).toBeTruthy();
+    expect(screen.getByText("Elapsed 5s")).toBeTruthy();
     act(() => vi.advanceTimersByTime(5000));
     expect(screen.getByText("Live ~0 tok/s")).toBeTruthy();
     expect(screen.getByText("Gap 5.5s")).toBeTruthy();

@@ -1,10 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
-import {
-  deleteEntryRequestSet,
-  removeWorktreeRequestSet,
-  userWorktreeLossConfirmed,
-} from "../state/modalSlice";
+import { deleteEntryRequestSet, removeWorktreeRequestSet } from "../state/modalSlice";
 import { deleteEntry, worktreeRemoval } from "../../../app/commands/fileEntryThunks";
 import type { RootState } from "../../../store/store";
 
@@ -30,6 +26,7 @@ function WorktreeRemovalModal() {
   }, [dispatch, id]);
   if (!request) return null;
   const close = () => dispatch(removeWorktreeRequestSet(null));
+  const busy = request.operation !== "idle";
   const removed = request.result?.state === "removed";
   return (
     <dialog
@@ -38,7 +35,7 @@ function WorktreeRemovalModal() {
       aria-labelledby="worktree-removal-title"
       onCancel={(event) => {
         event.preventDefault();
-        if (!request.busy) close();
+        if (!busy) close();
       }}
     >
       <div className="hero-title modal-title" id="worktree-removal-title">
@@ -60,35 +57,29 @@ function WorktreeRemovalModal() {
         detached-only commits may become unreachable. Open editor buffers are kept read-only for
         copying elsewhere, not automatically saved or discarded.
       </p>
-      <p className="modal-copy" role="status">
-        {request.busy
-          ? "Verifying worktree identity / applying confirmed operation…"
-          : request.result?.reason}
+      <p className="modal-copy worktree-removal-status" role="status" aria-live="polite">
+        {busy ? <span className="worktree-removal-spinner" aria-hidden="true" /> : null}
+        {busy
+          ? request.operation === "checking"
+            ? "Checking worktree…"
+            : "Removing worktree…"
+          : request.result?.state === "eligible"
+            ? "Worktree verified. Choose Remove worktree to confirm permanent file loss and disruption for this exact worktree."
+            : request.result?.reason}
       </p>
       {request.error ? (
         <p className="modal-copy danger-copy" role="alert">
           {request.error}
         </p>
       ) : null}
-      {!removed ? (
-        <label className="modal-copy danger-copy">
-          <input
-            type="checkbox"
-            checked={!!request.confirmedToken && request.confirmedToken === request.result?.token}
-            disabled={request.busy || !!request.error || request.result?.state !== "eligible"}
-            onChange={(event) => dispatch(userWorktreeLossConfirmed(event.target.checked))}
-          />
-          I accept permanent file loss and disruption of running work for this exact worktree.
-        </label>
-      ) : null}
       <div className="artifact-actions modal-actions">
-        <button className="secondary-button compact-button" disabled={request.busy} onClick={close}>
+        <button className="secondary-button compact-button" disabled={busy} onClick={close}>
           {removed ? "Close" : "Cancel"}
         </button>
         {!removed ? (
           <button
             className="secondary-button compact-button"
-            disabled={request.busy}
+            disabled={busy}
             onClick={() => void dispatch(worktreeRemoval("inspect"))}
           >
             Recheck
@@ -98,11 +89,10 @@ function WorktreeRemovalModal() {
           <button
             className="secondary-button compact-button danger-button"
             disabled={
-              request.busy ||
+              busy ||
               !!request.error ||
               request.result?.state !== "eligible" ||
-              !request.confirmedToken ||
-              request.confirmedToken !== request.result.token
+              !request.result.token
             }
             onClick={() => void dispatch(worktreeRemoval("remove"))}
           >
