@@ -6,6 +6,27 @@ import {
 } from "../shared/schedulerObservations";
 
 describe("scheduler execution facts", () => {
+  it("preserves the ordered inventory, ownership and validation/cleanup cadences", () => {
+    expect(SCHEDULER_JOBS.map(({ id, owner }) => [id, owner])).toEqual([
+      ["local-check", "native"],
+      ["remote-ci", "native"],
+      ["retention", "native"],
+      ["git-background", "native"],
+      ["process-cleanup", "frontend"],
+      ["network-recovery", "frontend"],
+      ["task-reconcile", "frontend"],
+      ["session-receipts", "frontend"],
+      ["session-liveness", "frontend"],
+      ["heartbeat", "native"],
+      ["memory", "frontend"],
+    ]);
+    expect(SCHEDULER_JOBS.find(({ id }) => id === "local-check")?.schedule).toBe(
+      "Immediate; minimum 3 min between starts",
+    );
+    expect(SCHEDULER_JOBS.find(({ id }) => id === "retention")?.schedule).toBe(
+      "Immediate; next-due delay up to 24h; coalesced hints (minimum 60s)",
+    );
+  });
   it("does not invent runs from registration, reads, inactive states or opportunities", () => {
     const registry = createObservationRegistry();
     const observer = registry.observe("git-background", "/A", "workspace", "triggered", () => 100);

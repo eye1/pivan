@@ -138,10 +138,11 @@ export function createObservationRegistry(retiredLimit = 32) {
 export const SCHEDULER_JOBS = [
   {
     id: "local-check",
-    label: "Local workspace checks",
+    label: "Workspace state validation",
     owner: "native",
     schedule: "Immediate; minimum 3 min between starts",
-    description: "Workspace/harness checks, not hosted GitHub CI.",
+    description:
+      "Validates local harness and task state; repairs generated summaries. Does not delete task worktrees or run hosted GitHub CI.",
   },
   {
     id: "remote-ci",
@@ -152,10 +153,11 @@ export const SCHEDULER_JOBS = [
   },
   {
     id: "retention",
-    label: "Task maintenance",
+    label: "Task worktree and scratch cleanup",
     owner: "native",
     schedule: "Immediate; next-due delay up to 24h; coalesced hints (minimum 60s)",
-    description: "Existing task retention owner; visibility grants no cleanup authority.",
+    description:
+      "Automatically removes eligible terminal-task source worktrees and expired task scratch under existing safety rules, not whole workspace folders or branch refs. Success may mean nothing was eligible to remove.",
   },
   {
     id: "git-background",

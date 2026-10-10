@@ -73,6 +73,36 @@ it("renders all definitions and actual facts collected with the modal closed; re
   );
   observer.dispose();
 });
+it("distinguishes workspace-state validation from safe cleanup without claiming that success deleted anything", async () => {
+  invoke.mockResolvedValue([
+    {
+      ...native[0],
+      jobId: "retention",
+      current: null,
+    },
+  ]);
+  renderDialog();
+  const validation = within(screen.getByRole("article", { name: "Workspace state validation" }));
+  expect(validation.getByText(/validates local harness and task state/i)).toBeInTheDocument();
+  expect(validation.getByText(/repairs generated summaries/i)).toBeInTheDocument();
+  expect(
+    validation.getByText(/does not delete task worktrees or run hosted GitHub CI/i),
+  ).toBeInTheDocument();
+  const cleanup = within(
+    screen.getByRole("article", { name: "Task worktree and scratch cleanup" }),
+  );
+  expect(
+    cleanup.getByText(/eligible terminal-task source worktrees and expired task scratch/i),
+  ).toBeInTheDocument();
+  expect(cleanup.getByText(/existing safety rules/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/not whole workspace folders or branch refs/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/success may mean nothing was eligible to remove/i)).toBeInTheDocument();
+  expect(await cleanup.findByText("success")).toBeInTheDocument();
+  expect(cleanup.queryByText("Deleted")).not.toBeInTheDocument();
+  expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
+    true,
+  );
+});
 it("separates unavailable native collection, inactive inventory and previous frontend result", async () => {
   invoke.mockRejectedValue(new Error("unsupported installed command"));
   renderDialog();
