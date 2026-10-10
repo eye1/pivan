@@ -131,10 +131,18 @@ vi.mock("../shared/ui/StructuredChecklistPane", () => ({
   ChecklistSummaryBadge: vi.fn(() => null),
   ChecklistPhaseCard: vi.fn(() => null),
   ChecklistItemTree: vi.fn(() => null),
-  TaskStatusCockpitMeta: vi.fn(({ kanbanLaneTitle }: { kanbanLaneTitle?: string | null }) =>
-    kanbanLaneTitle ? (
-      <span aria-label={`Kanban lane: ${kanbanLaneTitle}`}>{kanbanLaneTitle}</span>
-    ) : null,
+  TaskStatusCockpitMeta: vi.fn(
+    ({
+      kanbanLaneTitle,
+      contextChip,
+    }: {
+      kanbanLaneTitle?: string | null;
+      contextChip?: React.ReactNode;
+    }) =>
+      contextChip ??
+      (kanbanLaneTitle ? (
+        <span aria-label={`Kanban lane: ${kanbanLaneTitle}`}>{kanbanLaneTitle}</span>
+      ) : null),
   ),
 }));
 

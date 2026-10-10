@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import type { OpenTab } from "../editorTabs";
 import type {
   ParsedChecklistDocument,
@@ -25,19 +25,22 @@ import { MarkdownContent, TaskProgressBar, TaskStatusBadge } from "../../sharedC
 export function TaskStatusCockpitMeta({
   task,
   kanbanLaneTitle,
+  contextChip,
 }: {
   task: TaskSummary;
   kanbanLaneTitle?: string | null;
+  contextChip?: ReactNode;
 }) {
   const progressLabel = `${task.progressPercent ?? 0}%`;
   return (
     <div className="task-status-cockpit-meta">
       <TaskStatusBadge task={task} />
-      {kanbanLaneTitle ? (
-        <span className="task-cockpit-lane-chip" aria-label={`Kanban lane: ${kanbanLaneTitle}`}>
-          {kanbanLaneTitle}
-        </span>
-      ) : null}
+      {contextChip ??
+        (kanbanLaneTitle ? (
+          <span className="task-cockpit-lane-chip" aria-label={`Kanban lane: ${kanbanLaneTitle}`}>
+            {kanbanLaneTitle}
+          </span>
+        ) : null)}
       <TaskProgressBar task={task} progressText={progressLabel} />
       <span className="tree-meta">{progressLabel}</span>
     </div>

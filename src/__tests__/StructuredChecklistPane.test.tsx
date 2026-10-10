@@ -111,6 +111,24 @@ describe("ChecklistStructuredPane", () => {
 });
 
 describe("TaskStatusCockpitMeta", () => {
+  it("uses an optional presentation chip instead of the lane, then restores the default lane", () => {
+    const task = makeTaskSummary();
+    const { rerender } = render(
+      <TaskStatusCockpitMeta
+        task={task}
+        kanbanLaneTitle="QA"
+        contextChip={<span aria-label="Custom context">Context</span>}
+      />,
+    );
+    const chip = screen.getByLabelText("Custom context");
+    expect(chip.previousElementSibling?.classList.contains("task-status-badge")).toBe(true);
+    expect(chip.nextElementSibling?.classList.contains("task-progress")).toBe(true);
+    expect(screen.queryByLabelText("Kanban lane: QA")).toBeNull();
+    expect(screen.getByText("50%")).toBeTruthy();
+    rerender(<TaskStatusCockpitMeta task={task} kanbanLaneTitle="QA" contextChip={null} />);
+    expect(screen.getByLabelText("Kanban lane: QA")).toBeTruthy();
+    expect(screen.queryByLabelText("Custom context")).toBeNull();
+  });
   it.each(["Intake", "Implementation", "QA", "Review/PR", "Integrate", "Done"])(
     "renders the read-only %s lane label",
     (kanbanLaneTitle) => {
