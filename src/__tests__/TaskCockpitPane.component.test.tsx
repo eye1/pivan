@@ -273,11 +273,11 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     const statistics = screen.getByLabelText("Session call statistics");
     expect(screen.queryByLabelText("Live AI session status")).toBeNull();
     expect(statistics.querySelectorAll("dt")).toHaveLength(9);
-    expect(statistics.textContent).toContain("Tool execute0.0 s");
+    expect(statistics.textContent).toContain("Tool execute0s");
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("tool");
 
     act(() => vi.advanceTimersByTime(1250));
-    expect(statistics.textContent).toContain("Tool execute1.3 s");
+    expect(statistics.textContent).toContain("Tool execute1s");
     act(() =>
       store.dispatch(
         toolUseEnded({ sessionId: "rpc-1", toolUseId: "one", content: "failed", isError: true }),
@@ -288,8 +288,8 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.tool).toBe(1250);
 
     act(() => vi.advanceTimersByTime(1000));
-    expect(statistics.textContent).toContain("Tool execute1.3 s");
-    expect(statistics.textContent).toContain("Model wait1.0 s");
+    expect(statistics.textContent).toContain("Tool execute1s");
+    expect(statistics.textContent).toContain("Model wait1s");
   } finally {
     cleanup();
     vi.useRealTimers();
@@ -1863,7 +1863,9 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-general-quadrant-tools")).toBeTruthy();
   });
 
-  it("relocates only cost and unchanged activity elapsed into the consolidated Indicators row", () => {
+  it("projects all six durations while preserving cost and activity elapsed in the connected Indicators row", async () => {
+    const { measurementFixture, callStatisticsFixture } =
+      await import("./factories/piResponseMeasurement");
     const { store } = renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
@@ -1883,6 +1885,16 @@ describe("TaskCockpitPane — with data", () => {
             sessionCost: 0.21,
             activeQuestion: null,
             error: null,
+            responseMeasurement: {
+              measurement: measurementFixture({ callStatistics: callStatisticsFixture() }),
+              receivedAt: 1000,
+            },
+            sessionTiming: {
+              totals: { idle: 78_000, wait: 3_660_000, stream: 37_600, tool: 999 },
+              phase: null,
+              boundaryAt: 126_000,
+              modelPhase: null,
+            },
             activityLog: [
               { type: "status", status: "connected", ts: 1_000 },
               { type: "user-input", text: "hello", ts: 2_000 },
@@ -1900,6 +1912,21 @@ describe("TaskCockpitPane — with data", () => {
     expect(row.textContent).not.toMatch(/openai\/gpt-5.5|Think:|42%|⟳5|Elapsed/);
     expect(row.textContent).toContain("Cost$0.21");
     expect(row.textContent).toContain("Total time2m 05s");
+    for (const [field, label] of [
+      ["Avg first", "1s"],
+      ["Idle", "1m 18s"],
+      ["Model wait", "1h 01m"],
+      ["Model stream", "37s"],
+      ["Tool execute", "0s"],
+    ]) {
+      expect(within(row).getByText(field).nextElementSibling?.textContent).toBe(label);
+    }
+    expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals).toEqual({
+      idle: 78_000,
+      wait: 3_660_000,
+      stream: 37_600,
+      tool: 999,
+    });
     act(() => {
       store.dispatch(turnRunning("rpc-1"));
       store.dispatch(responsePhaseChanged({ sessionId: "rpc-1", phase: "started" }));

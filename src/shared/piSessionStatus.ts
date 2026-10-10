@@ -63,7 +63,7 @@ function isReliableTimestamp(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function formatSessionElapsedMs(ms: number): string {
+export function formatSessionElapsedMs(ms: number): string {
   const totalSeconds = Math.floor(ms / 1000);
   const seconds = totalSeconds % 60;
   const totalMinutes = Math.floor(totalSeconds / 60);
