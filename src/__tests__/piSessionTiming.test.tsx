@@ -361,15 +361,15 @@ describe("exclusive current-connection timing", () => {
       questionId: null,
     })!;
     const view = render(<CockpitCallStatistics timing={finalWait} />);
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2.0 s");
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s");
     expect(screen.getByText("Idle").parentElement?.title).toContain("Completed");
     expect(screen.getByText("Idle").parentElement?.title).toContain("initial");
     act(() => vi.advanceTimersByTime(90000));
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2.0 s");
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s");
     view.unmount();
     act(() => vi.advanceTimersByTime(90000));
     render(<CockpitCallStatistics timing={finalWait} />);
-    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2.0 s");
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("2s");
   });
 
   it("accepts validated native first-output facts, rejects stale observations and isolates sessions", () => {

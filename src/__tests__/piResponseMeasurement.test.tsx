@@ -73,6 +73,7 @@ describe("session statistics scalar projection", () => {
       phase: null,
       boundaryAt: 1000,
       modelPhase: null,
+      pendingIdle: null,
     };
     const elapsed = deriveSessionElapsed([
       { type: "status", status: "connected", ts: 1000 },
