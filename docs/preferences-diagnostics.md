@@ -34,6 +34,15 @@ process-memory frontend facts every two seconds **only while open**, using a com
 read loop. Reads, opening, Close and Escape have no scheduler, preference, sync, cleanup,
 merge or worker capability. It never mounts Git's effectful background projection.
 
+The **Workspace state validation** row (`local-check`) validates local harness/task state
+and repairs generated summaries. It does not delete task worktrees or run hosted GitHub CI.
+The separate **Task worktree and scratch cleanup** row (`retention`) automatically removes
+eligible terminal-task source worktrees and expired task scratch under the existing
+[safety and independent eligibility rules](task-scratch.md#automatic-terminal-task-retention).
+It does not remove whole workspace folders or branch refs. A successful cleanup execution
+may have nothing eligible to remove; **Success is not proof of a particular deletion**.
+These labels describe existing owners, not new controls or changed retention policy.
+
 `shared/schedulerObservations.ts` owns the framework-free observation contract, bounded
 fact registry and pure inventory projection; `lib/schedulerObservations.ts` is the guarded
 frontend process-memory adapter. Native `scheduler_observations.rs` owns independent native
