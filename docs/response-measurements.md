@@ -147,8 +147,14 @@ Validated response measurement receipts can establish wait/first output, but do 
 change native statistics, run liveness or Session status. No transcript scans or IO
 are added. Streaming snapshots/chunks do not accumulate again within the same phase.
 
-- Idle requires connected readiness, settled operator wait or an actual outstanding
-  operator question. Silence and terminal errors are not idle evidence.
+- Idle counts completed connected operator waits only (T1305). Initial connection
+  readiness is excluded. Settlement/abort starts a pending between-run wait, committed
+  once on the next canonical run. The user-input activity receipt records intent,
+  not a correlated accepted RPC response, so it is not itself a completion boundary.
+  An actual question commits only on its matching answer; replacement/unmatched answers
+  discard pending portions. Confirmed tool overlap contributes tool time, not Idle.
+  Current/open and final unanswered waits remain excluded even after disconnect/error.
+  Silence and terminal errors are not idle evidence.
 - Model wait includes known pre-output/post-response waits during an active run,
   explicit retry/backoff and compaction. Unknown progress pauses observed coverage.
 - Model stream starts on nonempty text, visible thinking/tool arguments or a validated
@@ -160,14 +166,16 @@ are added. Streaming snapshots/chunks do not accumulate again within the same ph
   precedence over compaction/ordinary model phases. Tool-output previews alone never
   establish execution, even though Session's existing liveness projection may use them.
 
-Semantic boundaries settle the preceding known category once. A local visibility-aware
-250ms clock projects only the current live delta; it dispatches nothing. Hidden tabs
-continue known wall time. Backwards/nonfinite clocks cannot create negative/NaN totals;
+Semantic boundaries settle the preceding known category once; Idle portions remain
+bounded pending facts until explicit completion, never a projected live delta. A local
+visibility-aware 250ms clock projects other current live phases; it dispatches nothing.
+Hidden tabs continue known wall time without completing an open operator wait. Backwards/nonfinite clocks cannot create negative/NaN totals;
 backwards boundaries discard uncertain live coverage rather than recounting it.
-Disconnect settles/freeze-stops extrapolation. Reconnect and actual saved-session path
+Disconnect discards pending Idle and settles/freeze-stops other extrapolation. Reconnect and actual saved-session path
 replacement reset; initial path association, history reload, transcript clear/trim
-preserve the current epoch. Normal settlement/abort stops model/tools and begins known
-connected operator wait; terminal error is unmeasured until credible new facts.
+preserve the current epoch. Normal settlement/abort stops model/tools, discards any
+unanswered question and begins a fresh pending connected between-run wait; terminal
+error discards pending Idle and is unmeasured until credible new facts.
 
 Total time keeps the unchanged first-to-last reliable retained activity interval and
 format, so it can stop or change with retention. Cost keeps the existing snapshot and

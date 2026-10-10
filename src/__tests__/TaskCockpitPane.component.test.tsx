@@ -1914,6 +1914,8 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByLabelText("Session call statistics").textContent).toContain("Model stream");
     act(() => store.dispatch(turnIdle("rpc-1")));
     expect(screen.getByLabelText("Session call statistics").textContent).toContain("Idle");
+    expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.totals.idle).toBe(0);
+    expect(screen.getByText("Idle").nextElementSibling?.textContent).toBe("0.0 s");
     expect(row.textContent).not.toContain("Analyze optimizations");
     expect(
       within(row as HTMLElement).queryByRole("button", {
