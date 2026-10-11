@@ -38,10 +38,10 @@ describe("SessionIndicatorSet", () => {
     expect(screen.getByText("Think: medium").className).toContain(
       "cockpit-general-session-status-pill",
     );
-    expect(screen.getByText("42%").className).toContain("cockpit-general-session-status-value");
-    expect(screen.getByText("42%").parentElement?.className).toContain(
-      "cockpit-general-session-context",
-    );
+    expect(screen.queryByText("42%")).toBeNull();
+    expect(
+      screen.getByRole("progressbar", { name: "Context used" }).parentElement?.className,
+    ).toContain("cockpit-general-session-context");
     expect(screen.getByText("⟳7").className).toContain("cockpit-general-session-status-value");
     expect(screen.getByText("$0.12").className).toContain("cockpit-general-session-status-value");
     expect(screen.getByText("Elapsed 9s").className).toContain(
@@ -54,7 +54,11 @@ describe("SessionIndicatorSet", () => {
 
     expect(screen.getByText("deepseek/deepseek-v4-flash")).toBeDefined();
     expect(screen.getByText("Think: medium")).toBeDefined();
-    expect(screen.getByText("42%")).toBeDefined();
+    expect(screen.queryByText("42%")).toBeNull();
+    expect(screen.getByRole("progressbar", { name: "Context used" })).toHaveAttribute(
+      "title",
+      "Context used: 42%",
+    );
     expect(screen.getByText("⟳7")).toBeDefined();
     expect(screen.getByText("$0.12")).toBeDefined();
     expect(screen.getByText("Elapsed 9s")).toBeDefined();
@@ -128,8 +132,8 @@ describe("SessionIndicatorSet", () => {
 });
 
 describe.each(["status-bar", "general-row"] as const)("capacity on %s", (variant) => {
-  it.each([0, 26, 100, -10, 150, NaN, Infinity])(
-    "keeps capacity independent of %s percent and exposes no hover title",
+  it.each([0, 13.4, 13.5, 26, 100, -10, 150, NaN, Infinity])(
+    "keeps capacity independent of %s percent and exposes usage on the bar",
     (contextPct) => {
       const { container, rerender } = render(
         <SessionIndicatorSet
@@ -141,7 +145,22 @@ describe.each(["status-bar", "general-row"] as const)("capacity on %s", (variant
       );
       const label = screen.getByText("200K");
       expect(label.closest("[aria-hidden=true]")).toBeNull();
-      expect(label.closest("[title]")).toBeNull();
+      const bar = screen.getByRole("progressbar", { name: "Context used" });
+      const clamped = clampContextPct(contextPct);
+      expect(bar).toHaveAttribute("title", `Context used: ${Math.round(clamped)}%`);
+      expect(label.closest("[title]")).toBe(bar);
+      expect(label).not.toHaveAttribute("title");
+      expect(bar).toHaveAttribute("aria-valuemin", "0");
+      expect(bar).toHaveAttribute("aria-valuemax", "100");
+      expect(bar).toHaveAttribute("aria-valuenow", String(clamped));
+      expect(bar).toHaveAttribute(
+        "aria-valuetext",
+        `${Math.round(clamped)}% used; model context capacity: 200K tokens`,
+      );
+      expect(bar).not.toHaveAttribute("tabindex");
+      expect(container.querySelector(".pi-context-fill")).toHaveAttribute("aria-hidden", "true");
+      expect(screen.queryByText(/^\d+%$/)).toBeNull();
+      expect(bar.parentElement?.children).toHaveLength(1);
       expect(label).toHaveAttribute("aria-label", "Model context capacity: 200K tokens");
       expect(label.parentElement).toHaveClass("pi-context-bar");
       expect(container.querySelector(".pi-context-fill")).toHaveStyle({
@@ -150,8 +169,13 @@ describe.each(["status-bar", "general-row"] as const)("capacity on %s", (variant
       rerender(<SessionIndicatorSet {...FULL_SET} variant={variant} contextWindow={1048576} />);
       expect(screen.queryByText("200K")).toBeNull();
       expect(screen.getByText("1M")).toBeDefined();
+      expect(bar).toHaveAttribute("title", "Context used: 42%");
+      expect(bar).toHaveAttribute("aria-valuenow", "42");
+      expect(bar).toHaveAttribute("aria-valuetext", "42% used; model context capacity: 1M tokens");
       rerender(<SessionIndicatorSet {...FULL_SET} variant={variant} contextWindow={null} />);
       expect(container.querySelector(".pi-context-capacity")).toBeNull();
+      expect(bar).toHaveAttribute("aria-valuetext", "42% used");
+      expect(bar).toHaveAttribute("title", "Context used: 42%");
     },
   );
   it.each([undefined, null, 0, -1, 1.5, NaN, Infinity])(
@@ -161,7 +185,11 @@ describe.each(["status-bar", "general-row"] as const)("capacity on %s", (variant
         <SessionIndicatorSet {...FULL_SET} variant={variant} contextWindow={contextWindow} />,
       );
       expect(container.querySelector(".pi-context-capacity")).toBeNull();
-      expect(screen.getByText("42%")).toBeDefined();
+      expect(screen.queryByText("42%")).toBeNull();
+      const bar = screen.getByRole("progressbar", { name: "Context used" });
+      expect(bar).toHaveAttribute("title", "Context used: 42%");
+      expect(bar).toHaveAttribute("aria-valuetext", "42% used");
+      expect(bar.closest("[aria-hidden=true]")).toBeNull();
     },
   );
 });
@@ -180,7 +208,11 @@ it("retains capacity through the real Session wrapper after Indicators consolida
     />,
   );
   expect(screen.getByText("100K")).toBeDefined();
-  expect(screen.getByText("42%")).toBeDefined();
+  expect(screen.queryByText("42%")).toBeNull();
+  expect(screen.getByRole("progressbar", { name: "Context used" })).toHaveAttribute(
+    "title",
+    "Context used: 42%",
+  );
 });
 
 describe("capacity formatting", () => {
