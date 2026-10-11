@@ -20,6 +20,16 @@ Task truth is root `plan.md`, `trace.md`, `checklist.md`, applicable `tech-spec.
 - `task-lifecycle.md` — task creation, next iteration, close ceremony, release ceremony, and close preconditions.
 - `e0001-proposals.md` — E0001 proposed-stub shape and cost-script rules when the task-state scan surfaces a harness-scope finding.
 
+## Task command choice
+
+Choose the mode for the authorized action, not to evade a refusal:
+
+- **Descriptive Kanban bookkeeping:** `pivan-harness kanban-transition <task-path> --bookkeeping --next-action "..." --evidence "..."` requires an existing valid record and preserves its lane/substate, scheduler and ownership. Optional lane/substate only reaffirm current values; no phase/run-state, execution, repository or PR controls. Agreeing already-Done/Complete task/checklist bookkeeping retains completion attribution; cancelled, pre-close or disagreeing lifecycle state is not repaired this way. Do not fabricate Kanban for non-Kanban work.
+- **Already-authorized execution:** use `--phase <phase>` for preset lane/substate/run-state; those preset values win over manual state flags. Custom transitions instead require all of `--lane`, `--substate` and a supported `--run-state` (`pending` is not supported). Neither mode grants Start, merge or close authority; `--phase done` is a handoff, not lifecycle finalization.
+- **Uncertain command name/syntax:** consult the command manifest/top-level `pivan-harness --help`, then the relevant command's `--help`, rather than guessing variants. Canonical stems are `kanban-remote-ci`, `task-pr` and `task-source-setup`; discovery is conditional, not a mandatory preflight.
+
+Inspect each prerequisite result before dependent effects or success claims. A refusal stops dependent actions, not separately authorized safe analysis. Preserve partial effects and adverse outcomes; reconcile saved state before retrying setup, registration or finalization, never blindly replay or narrate success after a refused prerequisite. Existing lifecycle judgment and independent gates remain unchanged.
+
 ## Clean-code preread before implementation
 
 Before the first source/test/script/schema/build/config/packaged-behavior implementation or refactoring edit, explicitly read `.agents/skills/clean-code/SKILL.md` with the read tool. Docs/research/bounded mechanical work is exempt until it grows into implementation.
@@ -121,6 +131,7 @@ Execution defaults:
 - Dirty working state or unexplained local branch drift is a stop-and-resolve condition before implementation begins.
 - Open/update PRs by default; local-only prep must be explicit.
 - State target/base branch before the first repo edit when branch selection is material.
+- Prefer `pivan-harness task-source-setup <task-path>`; derive repo names from the active epic catalog and pass `--repo <catalog-repo>` when inference is unresolved. After partial setup/refusal, inspect returned worktree/path and saved registration facts before repeating; preserve retained source aliases rather than deleting or repointing them to force success.
 - In dispatcher-managed Kanban runs, after creating or reusing a source worktree, upsert its schema-v1 `repositories[]` record before the first source edit. Prefer transition-helper scalar flags for the common one-repo path: `--repo <name> --base-branch <base> --feature-branch <branch> [--deploy-target <target>]`; for one PR, add `--pr-number`, `--pr-url`, `--pr-state`, `--pr-ci`, and `--pr-task-link`. When full JSON is required, repository objects use only `name`, `baseBranch`, `featureBranch`, `deployTarget`, and `pullRequests`; each PR uses only `number`, `url`, `state`, `ci`, and `taskLink`. Keep worktree paths, SHAs, check details, and helper logs in trace/checklist/PR/task-local artifacts, not ad-hoc `kanban.json` keys. Keep every PR under that repository's `pullRequests[]`; never delimiter-pack multiple repos, branches, or PRs into one value.
 - In dispatcher-managed Kanban runs, after opening or updating a task PR, promptly transition Kanban to Review/PR with PR metadata recorded; do not leave an open PR in Implementation except transiently within the same tool batch.
 - PR metadata JSON used for `--pr-json` or intermediate `gh` evidence is scratch: write it under workspace-root `tmp/<epic-id>/<task-id>/`, never directly next to root task-state files. Summarize durable PR facts in checklist/trace/kanban instead.
