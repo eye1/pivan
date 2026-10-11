@@ -227,17 +227,31 @@ function createPanelStore(opts: RenderOptions = {}) {
   });
 }
 
-it("projects current session capacity through the connected Session status bar", () => {
+it("projects live usage tooltip and capacity through the connected Session status bar", () => {
   const { store } = renderPanel({ currentModel: "p/A", contextWindow: 200000 });
+  const bar = screen.getByRole("progressbar", { name: "Context used" });
   expect(screen.getByText("200K")).toBeDefined();
+  expect(bar).toHaveAttribute("title", "Context used: 0%");
   act(() =>
-    store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "s1", contextWindow: 1000000 })),
+    store.dispatch(
+      sessionStatusSnapshotUpdated({ sessionId: "s1", contextPct: 13.4, contextWindow: 1000000 }),
+    ),
   );
   expect(screen.getByText("1M")).toBeDefined();
+  expect(bar).toHaveAttribute("title", "Context used: 13%");
+  expect(bar).toHaveAttribute("aria-valuenow", "13.4");
+  expect(bar).toHaveAttribute("aria-valuetext", "13% used; model context capacity: 1M tokens");
+  expect(bar.querySelector(".pi-context-fill")).toHaveStyle({ width: "13.4%" });
+  expect(screen.queryByText("13%")).toBeNull();
   act(() =>
-    store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "s1", currentModel: "p/unknown" })),
+    store.dispatch(
+      sessionStatusSnapshotUpdated({ sessionId: "s1", currentModel: "p/unknown", contextPct: 100 }),
+    ),
   );
   expect(screen.queryByText("1M")).toBeNull();
+  expect(bar).toHaveAttribute("title", "Context used: 100%");
+  expect(bar).toHaveAttribute("aria-valuetext", "100% used");
+  expect(bar.querySelector(".pi-context-fill")).toHaveStyle({ width: "100%" });
 });
 
 function renderPanel(opts: RenderOptions = {}) {

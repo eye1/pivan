@@ -26,9 +26,8 @@ interface SessionIndicatorVariantStyle {
   modelTitle: string;
   thinking: string;
   thinkingTitle: string;
-  /** Wrapper around the context bar + % value; null renders them inline. */
+  /** Wrapper around the context bar; null renders it inline. */
   contextWrapper: string | null;
-  contextValue: string;
   turns: string;
   cost: string;
   costTitle: string | null;
@@ -42,7 +41,6 @@ const VARIANT_STYLES: Record<SessionIndicatorSetVariant, SessionIndicatorVariant
     thinking: "cockpit-general-session-status-pill pi-status-indicator-interactive",
     thinkingTitle: "Change thinking for this session",
     contextWrapper: "cockpit-general-session-context pi-status-indicator-context",
-    contextValue: "cockpit-general-session-status-value",
     turns: "cockpit-general-session-status-value",
     cost: "cockpit-general-session-status-value",
     costTitle: "Session cost",
@@ -54,7 +52,6 @@ const VARIANT_STYLES: Record<SessionIndicatorSetVariant, SessionIndicatorVariant
     thinking: "cockpit-general-session-status-pill",
     thinkingTitle: "Current thinking level",
     contextWrapper: "cockpit-general-session-context",
-    contextValue: "cockpit-general-session-status-value",
     turns: "cockpit-general-session-status-value",
     cost: "cockpit-general-session-status-value",
     costTitle: "Session cost",
@@ -90,7 +87,16 @@ export function SessionIndicatorSet({
 
   const capacityLabel = formatContextWindow(contextWindow);
   const contextBar = (
-    <span className="pi-context-bar" aria-hidden={capacityLabel ? undefined : true}>
+    <span
+      className="pi-context-bar"
+      title={`Context used: ${Math.round(clampedContextPct)}%`}
+      role="progressbar"
+      aria-label="Context used"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={clampedContextPct}
+      aria-valuetext={`${Math.round(clampedContextPct)}% used${capacityLabel ? `; model context capacity: ${capacityLabel} tokens` : ""}`}
+    >
       <span
         className="pi-context-fill"
         aria-hidden="true"
@@ -106,7 +112,6 @@ export function SessionIndicatorSet({
       ) : null}
     </span>
   );
-  const contextValue = <span className={style.contextValue}>{Math.round(clampedContextPct)}%</span>;
 
   return (
     <>
@@ -143,15 +148,9 @@ export function SessionIndicatorSet({
         )
       ) : null}
       {style.contextWrapper ? (
-        <span className={style.contextWrapper}>
-          {contextBar}
-          {contextValue}
-        </span>
+        <span className={style.contextWrapper}>{contextBar}</span>
       ) : (
-        <>
-          {contextBar}
-          {contextValue}
-        </>
+        contextBar
       )}
       {turnCount > 0 && (
         <span className={style.turns} title={`Turns: ${turnCount}`}>
