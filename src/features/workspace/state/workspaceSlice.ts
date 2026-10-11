@@ -27,6 +27,8 @@ export interface WorkspaceState {
   epicColourAssignments: EpicColourAssignments;
   directoryEntries: Record<string, FileTreeEntry[]>;
   expandedPaths: string[];
+  /** Workspace group intent is shared with explicit directory reveals; never persisted. */
+  browserRootExpanded: boolean;
   loadingDirectories: string[];
   projectSelectedPath: string | null;
 }
@@ -36,6 +38,7 @@ const initialState: WorkspaceState = {
   epicColourAssignments: {},
   directoryEntries: {},
   expandedPaths: [],
+  browserRootExpanded: true,
   loadingDirectories: [],
   projectSelectedPath: null,
 };
@@ -72,6 +75,9 @@ export const workspaceSlice = createSlice({
         state.loadingDirectories.push(action.payload);
       }
     },
+    browserRootExpansionChanged(state, action: PayloadAction<boolean>) {
+      state.browserRootExpanded = action.payload;
+    },
     expandedPathsSet(state, action: PayloadAction<string[]>) {
       state.expandedPaths = action.payload;
     },
@@ -95,6 +101,7 @@ export const {
   directoryLoaded,
   directoryLoadStarted,
   expandedPathsSet,
+  browserRootExpansionChanged,
   directoryExpandedStateSynced,
   projectSelectedPathSet,
 } = workspaceSlice.actions;

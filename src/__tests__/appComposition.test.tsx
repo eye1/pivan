@@ -93,6 +93,9 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
         return undefined;
       case "pi_rpc_task_created_snapshot":
         return { status: "unsupported", receipts: [] };
+      case "source_browser":
+        expect(args).toEqual({ request: { operation: "catalog" } });
+        return [];
       case "read_workspace_directory":
       case "task_successor_operation":
       case "task_start_pending":

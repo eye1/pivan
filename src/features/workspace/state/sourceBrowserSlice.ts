@@ -1,13 +1,14 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { FileTreeEntry } from "../../../types";
 import type { SourceCheckout } from "../../../services/sourceBrowser";
-import { workspaceLoaded } from "./workspaceSlice";
+import { workspaceLoaded, summaryRefreshed } from "./workspaceSlice";
 import { SOURCES_ROOT, checkoutForPath } from "../domain/sourceCapabilities";
 
 interface SourceBrowserState {
   workspaceRoot: string | null;
   generation: number;
   initialVisitStarted: boolean;
+  catalogLoaded: boolean;
   catalog: SourceCheckout[];
   entries: Record<string, FileTreeEntry[]>;
   requests: Record<string, string>;
@@ -19,6 +20,7 @@ const initialState: SourceBrowserState = {
   workspaceRoot: null,
   generation: 0,
   initialVisitStarted: false,
+  catalogLoaded: false,
   catalog: [],
   entries: {},
   requests: {},
@@ -71,6 +73,7 @@ export const sourceBrowserSlice = createSlice({
         JSON.stringify(state.entries[payload.path]) !== JSON.stringify(payload.entries)
       )
         state.entries[payload.path] = payload.entries;
+      if (payload.catalog) state.catalogLoaded = true;
       if (payload.catalog && JSON.stringify(state.catalog) !== JSON.stringify(payload.catalog)) {
         state.catalog = payload.catalog;
         const authorized = (path: string) => checkoutForPath(state.catalog, path) !== undefined;
@@ -106,13 +109,17 @@ export const sourceBrowserSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
-    builder.addCase(workspaceLoaded, (state, action) => {
-      if (state.workspaceRoot !== action.payload.root)
-        return {
-          ...initialState,
-          workspaceRoot: action.payload.root,
-          generation: state.generation + 1,
-        };
-    });
+    builder.addMatcher(
+      (action): action is ReturnType<typeof workspaceLoaded> =>
+        workspaceLoaded.match(action) || summaryRefreshed.match(action),
+      (state, action) => {
+        if (state.workspaceRoot !== action.payload.root)
+          return {
+            ...initialState,
+            workspaceRoot: action.payload.root,
+            generation: state.generation + 1,
+          };
+      },
+    );
   },
 });

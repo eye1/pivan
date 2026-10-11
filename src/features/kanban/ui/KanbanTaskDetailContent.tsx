@@ -22,6 +22,7 @@ import {
 } from "../model/kanbanVelocity";
 import { CardSignalBadges } from "./KanbanCardView";
 import { MergeDelegationControl } from "./MergeDelegationControl";
+import { TaskResourceSection } from "./TaskResourceSection";
 import { currentLaneLabel, metadataText, type ResumeDispatcherHandler } from "./kanbanBoardUi";
 
 type KanbanTaskDetailContentMode = "kanban" | "cockpit";
@@ -272,6 +273,13 @@ export function KanbanTaskDetailContent({
           Checklist remains the lifecycle source of truth; kanban.json is operational run state.
         </p>
       </section>
+
+      <TaskResourceSection
+        key={task.path}
+        task={task}
+        repositories={metadata?.repositories ?? []}
+        inventory={inventory}
+      />
 
       <section className="kanban-detail-section kanban-pr-ci-section" aria-label="PR/CI section">
         <h3>PR/CI</h3>

@@ -14,6 +14,8 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     toolBoundaryGuardError: null,
     sidebarView: "tasks",
     filesSubtab: "workspace",
+    fileBrowserIntentGeneration: 0,
+    fileBrowserRevealRevision: 0,
     sidebarWidth: 310,
     hideDone: false,
     activeCockpitRailPanel: "checklist",

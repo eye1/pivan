@@ -17,6 +17,7 @@ import {
   filesSubtabChanged,
   hideDoneToggled,
 } from "../store/slices/uiPrefsSlice";
+import { browserRootExpansionChanged } from "../features/workspace/state/workspaceSlice";
 import { epicSelected } from "../features/workspace/state/selectionSlice";
 import { gitDiffPathSelected } from "../features/git/state/gitSlice";
 import { gitDiffTabOpened } from "../features/editor/state/tabsSlice";
@@ -64,10 +65,16 @@ export function Sidebar({
   fileSearchInputRef: RefObject<HTMLInputElement | null>;
 }) {
   const dispatch = useAppDispatch();
-  const [workspaceTreeOpen, setWorkspaceTreeOpen] = useState(true);
+  const workspaceTreeOpen = useAppSelector((s) => s.workspace.browserRootExpanded);
 
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
   const filesSubtab = useAppSelector((s: RootState) => s.uiPrefs.filesSubtab);
+  const browserRevealRevision = useAppSelector((s) => s.uiPrefs.fileBrowserRevealRevision);
+  const previousRevealRevision = useRef(browserRevealRevision);
+  useEffect(() => {
+    if (browserRevealRevision !== previousRevealRevision.current) setIsFileSearchVisible(false);
+    previousRevealRevision.current = browserRevealRevision;
+  }, [browserRevealRevision, setIsFileSearchVisible]);
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const selectedEpicId = useAppSelector(selectSelectedEpicId);
@@ -428,7 +435,7 @@ export function Sidebar({
                       <button
                         className="tree-button"
                         aria-expanded={workspaceTreeOpen}
-                        onClick={() => setWorkspaceTreeOpen((open) => !open)}
+                        onClick={() => dispatch(browserRootExpansionChanged(!workspaceTreeOpen))}
                       >
                         📁 Workspace
                       </button>
@@ -447,6 +454,7 @@ export function Sidebar({
                           onCreateTextFile={handleCreateTextFile}
                           onDeleteEntry={handleDeleteEntry}
                           projectSelectedPath={treeSelection}
+                          revealRevision={browserRevealRevision}
                         />
                       )}
                     </>
