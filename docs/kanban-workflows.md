@@ -105,8 +105,15 @@ Durable Proposed tickets appear in Intake even with a creating marker or apparen
 session, not dispatcher execution. Review rechecks the exact selected workspace and
 task identity/status with a fresh native scan before launch. Duplicate pending
 gestures coalesce; an existing review tab opened by that editor is focused rather
-than duplicated, unless closed, failed, renamed or reassigned. Cancellation and
-launch failures retain ordinary shell semantics without changing proposal state.
+than duplicated, unless closed, failed, renamed or reassigned. Both card and detail
+hide Review proposal while that exact editor-opened review tab remains usable,
+including connecting, connected, running and idle states, whether selected or not.
+AI Sessions remains the way to return to it. Closing, error/disconnection, rename
+or reassignment restores the action subject to proposal eligibility. The editor's
+reactive provenance registry identifies reviews; current shell tabs and cockpit
+assignments determine usability, not task progress or scheduler state. Board/detail
+remounts do not reset that editor-owned association. Cancellation and launch failures
+retain ordinary shell semantics without changing proposal state.
 
 Review is not approval, finalization, successor consent or Start. Applicable proposal
 approval requirements (including E0001 Target layer and Cost estimate) remain in

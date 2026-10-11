@@ -503,6 +503,7 @@ export function EditorArea() {
             }}
             onFilterToolbarStateChange={kanban.onFilterToolbarStateChange}
             onReviewProposal={piSessionLaunchActions.reviewTaskProposal}
+            openProposalReviewTaskPaths={piSessionLaunchActions.openProposalReviewTaskPaths}
           />
         ) : activeTab ? (
           <div key={activeTab.id} className="tab-panel-inner is-active">
