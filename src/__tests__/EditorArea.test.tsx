@@ -969,6 +969,42 @@ describe("EditorArea component", () => {
     expect(scheduler.querySelector("[tabindex], button, a")).toBeNull();
   });
 
+  it("renders a decorative About icon at the adjacent controls' size and preserves its launcher", async () => {
+    const store = createTestStore(makeTabStoreState([]));
+    renderEditorArea(store);
+
+    const about = screen.getByRole("button", { name: "About Pivan" });
+    const icon = about.querySelector("svg");
+    expect(about).toHaveAttribute("title", "About Pivan");
+    expect(about).toHaveClass("editor-action-btn");
+    expect(icon).toHaveAttribute("viewBox", "0 0 16 16");
+    expect(icon).toHaveAttribute("width", "14");
+    expect(icon).toHaveAttribute("height", "14");
+    for (const name of ["App Settings", "Scheduler"]) {
+      const neighbor = screen.getByRole("button", { name }).querySelector("svg");
+      expect(icon?.getAttribute("width")).toBe(neighbor?.getAttribute("width"));
+      expect(icon?.getAttribute("height")).toBe(neighbor?.getAttribute("height"));
+    }
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    expect(icon).toHaveAttribute("fill", "none");
+    expect(icon).toHaveAttribute("stroke", "currentColor");
+    expect(icon).toHaveAttribute("stroke-width", "1.5");
+    expect(icon?.querySelector("circle")).toHaveAttribute("r", "6");
+    expect(icon?.querySelector('circle[fill="currentColor"]')).toBeTruthy();
+    expect(icon?.querySelector("path")).toHaveAttribute("d", "M8 7.5v4");
+    expect(about.querySelector("[tabindex], button, a")).toBeNull();
+
+    await act(async () => fireEvent.click(about));
+    expect(screen.getByRole("dialog", { name: "Pivan" })).toBeInTheDocument();
+    expect(about).toHaveClass("active");
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Pivan" })).toBeNull();
+    expect(about).not.toHaveClass("active");
+    await act(async () => fireEvent.click(about));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Pivan" })).toBeNull();
+  });
+
   it("opens and reopens the real read-only Scheduler from its toolbar without starting jobs", async () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
