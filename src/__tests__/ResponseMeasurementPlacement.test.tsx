@@ -124,11 +124,16 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
     expect(Array.from(right.children).map((node) => node.textContent)).toEqual([
       "fixture/model",
       "Think: high",
-      "42%",
+      "",
       "⟳3",
       "$0.21",
       "Elapsed 5s",
     ]);
+    expect(screen.queryByText("42%")).toBeNull();
+    expect(screen.getByRole("progressbar", { name: "Context used" })).toHaveAttribute(
+      "title",
+      "Context used: 42%",
+    );
     for (const phase of [
       "waiting",
       "streaming",
