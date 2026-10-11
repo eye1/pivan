@@ -7,6 +7,7 @@ import { cockpitDiffSelected } from "../../../store/slices/sessionsSlice";
 import { gitDiffPathSelected } from "../../git/state/gitSlice";
 import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
 import { formatError } from "../../../lib/format";
+import { normalizePath } from "../../../parsers/path-helpers";
 import { resolveMarkdownLinkTarget } from "../../editor/domain/markdownLinks";
 import { piRpcHydrateActivityEntry } from "../../../services/piRpc";
 import {
@@ -56,7 +57,15 @@ export function useCockpitCommands({
   );
   const handleReadFileOpen = useCallback(
     (path: string) => {
-      void dispatch(openFile({ path, source: "project" }));
+      dispatch((dispatch, getState) => {
+        const workspaceRoot = getState().workspace.summary?.root;
+        const root = workspaceRoot ? normalizePath(workspaceRoot) : null;
+        const candidate = normalizePath(path.startsWith("/") ? path : `${root ?? ""}/${path}`);
+        // Lexical routing expresses inspection intent only. Native preview admission
+        // still resolves the target and configured roots canonically on every read.
+        const inWorkspace = root && (candidate === root || candidate.startsWith(`${root}/`));
+        void dispatch(openFile({ path, source: inWorkspace ? "project" : "task-cockpit" }));
+      });
     },
     [dispatch],
   );
