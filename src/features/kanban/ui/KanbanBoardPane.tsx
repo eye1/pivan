@@ -60,6 +60,7 @@ export function KanbanBoardPane({
   ciMonitorRecordsByTaskPath = {},
   onRemoteCiRepair,
   onReviewProposal,
+  openProposalReviewTaskPaths,
   onFilterToolbarStateChange,
 }: {
   workspace: WorkspaceSummary | null;
@@ -72,6 +73,7 @@ export function KanbanBoardPane({
   ciMonitorRecordsByTaskPath?: Record<string, CiMonitorRecord>;
   onRemoteCiRepair?: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
   onReviewProposal?: (task: TaskSummary) => Promise<void> | void;
+  openProposalReviewTaskPaths?: ReadonlySet<string>;
   onFilterToolbarStateChange?: (state: KanbanFilterToolbarState | null) => void;
 }) {
   const dispatch = useAppDispatch();
@@ -117,6 +119,13 @@ export function KanbanBoardPane({
     } catch (error) {
       setReviewError(error instanceof Error ? error.message : String(error));
     }
+  }
+  function reviewHandlerForTask(task: TaskSummary) {
+    return onReviewProposal && !openProposalReviewTaskPaths?.has(task.path)
+      ? (proposal: TaskSummary) => {
+          void reviewProposal(proposal);
+        }
+      : undefined;
   }
   const [localResumeSessionPathsByTaskPath, setLocalResumeSessionPathsByTaskPath] = useState<
     Record<string, { lookupKey: string; path: string | null }>
@@ -501,13 +510,7 @@ export function KanbanBoardPane({
                   {laneCards.length > 0 ? (
                     laneCards.map((card) => (
                       <KanbanCardView
-                        onReviewProposal={
-                          onReviewProposal
-                            ? (task) => {
-                                void reviewProposal(task);
-                              }
-                            : undefined
-                        }
+                        onReviewProposal={reviewHandlerForTask(card.task)}
                         key={card.task.path}
                         card={card}
                         epicPillColours={
@@ -555,13 +558,7 @@ export function KanbanBoardPane({
             localResumeSessionPath={localResumeSessionPathForTask(detailCard.task.path)}
             ciMonitorRecord={ciMonitorRecordsByTaskPath[detailCard.task.path]}
             onRemoteCiRepair={onRemoteCiRepair}
-            onReviewProposal={
-              onReviewProposal
-                ? (task) => {
-                    void reviewProposal(task);
-                  }
-                : undefined
-            }
+            onReviewProposal={reviewHandlerForTask(detailCard.task)}
           />
         ) : null}
         {dispatcherError && !detailCard && !startDialogCard ? (

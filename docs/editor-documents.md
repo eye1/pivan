@@ -158,9 +158,10 @@ this is bounded sampling, not certification of every unobserved byte. Missing,
 nontext, rejected and unavailable outcomes stay in the preview. The UI displays
 at most 1000 lines and discloses omitted history rather than counting the file.
 
-New/reopened tabs start **Auto-refresh: Off**. Explicit Refresh reads once; On
-reads immediately while visible, then one second after each completion. The
-controller serializes reads across effect disposal/remount. Hidden tabs suspend;
+New/reopened tabs start with the **Auto-refresh** checkbox unchecked (Off). The
+icon-only Refresh button has an accessible name and tooltip and reads once;
+checking Auto-refresh reads immediately while visible, then one second after each
+completion. The controller serializes reads across effect disposal/remount. Hidden tabs suspend;
 On resumes on revisit, while Off keeps its snapshot. Canceled explicit requests
 are consumed rather than silently replayed on return. Lifetime, request and owner
 identity guards reject late results, and changed canonical targets are not shown.

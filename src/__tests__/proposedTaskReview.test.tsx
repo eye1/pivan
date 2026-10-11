@@ -1,4 +1,13 @@
-import { act, renderHook } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { useState } from "react";
 import { Provider } from "react-redux";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -9,6 +18,8 @@ import { buildProposedTaskReviewPrompt } from "../features/session-launch/prompt
 import { canReviewTaskProposal, isProposedTask } from "../shared/taskCreation";
 import { scanCurrentWorkspace } from "../services/workspace";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { taskRemembered } from "../store/slices/sessionsSlice";
+import { EditorKanbanBoard } from "../app/EditorKanban";
 import {
   createTestStore,
   makeKanbanMetadata,
@@ -16,7 +27,18 @@ import {
   makeTaskSummary,
 } from "./factories/index";
 
-vi.mock("../services/workspace", () => ({ scanCurrentWorkspace: vi.fn() }));
+vi.mock("../services/workspace", () => ({
+  scanCurrentWorkspace: vi.fn(),
+  readWorkspaceFile: vi.fn(async () => ""),
+}));
+
+const reviewTab = {
+  sessionId: "review-1",
+  cockpitSessionId: 4,
+  label: "Review proposal · T0001",
+  status: "idle",
+  isActive: false,
+};
 
 const task = makeTaskSummary({
   id: "T0001",
@@ -191,6 +213,98 @@ describe("proposal review boundary", () => {
     expect(openPiSession).toHaveBeenCalledTimes(3);
   });
 
+  it.each(["connecting", "connected", "running", "idle"])(
+    "reactively hides an exact %s review, including unselected sessions",
+    async (status) => {
+      const { result, rerender, props } = setup();
+      // A misleading ordinary/manual tab alone is not review provenance.
+      rerender({ ...props, tabs: [{ ...reviewTab, status }] });
+      expect(result.current.openProposalReviewTaskPaths.size).toBe(0);
+      await act(() => result.current.reviewTaskProposal(task));
+      expect(result.current.openProposalReviewTaskPaths.has(task.path)).toBe(true);
+      rerender({ ...props, tabs: [{ ...reviewTab, status, isActive: true }] });
+      expect(result.current.openProposalReviewTaskPaths.has(task.path)).toBe(true);
+    },
+  );
+
+  it.each(["closed", "error", "disconnected", "renamed", "reassigned"])(
+    "restores availability on %s and allows a deliberate fresh review",
+    async (scenario) => {
+      const { result, rerender, props, store, openPiSession } = setup();
+      await act(() => result.current.reviewTaskProposal(task));
+      rerender({ ...props, tabs: [reviewTab] });
+      expect(result.current.openProposalReviewTaskPaths.has(task.path)).toBe(true);
+      if (scenario === "reassigned") {
+        act(() => store.dispatch(taskRemembered({ sessionId: 4, taskPath: "/ws/other" })));
+      } else {
+        rerender({
+          ...props,
+          tabs:
+            scenario === "closed"
+              ? []
+              : [
+                  {
+                    ...reviewTab,
+                    label: scenario === "renamed" ? "Renamed" : reviewTab.label,
+                    status: scenario === "renamed" ? "idle" : scenario,
+                  },
+                ],
+        });
+      }
+      expect(result.current.openProposalReviewTaskPaths.size).toBe(0);
+      await act(() => result.current.reviewTaskProposal(task));
+      expect(openPiSession).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("keeps same-ID foreign epic/workspace and ordinary sessions isolated", async () => {
+    const { result, rerender, props, store } = setup();
+    await act(() => result.current.reviewTaskProposal(task));
+    rerender({ ...props, tabs: [reviewTab] });
+    const foreign = { ...task, path: "/ws/epics/E0002-other/T0001-proposal" };
+    expect(result.current.openProposalReviewTaskPaths.has(task.path)).toBe(true);
+    expect(result.current.openProposalReviewTaskPaths.has(foreign.path)).toBe(false);
+    act(() => store.dispatch(taskRemembered({ sessionId: 4, taskPath: foreign.path })));
+    expect(result.current.openProposalReviewTaskPaths.size).toBe(0);
+    act(() => store.dispatch(taskRemembered({ sessionId: 4, taskPath: task.path })));
+    expect(result.current.openProposalReviewTaskPaths.has(task.path)).toBe(true);
+    rerender({ ...props, workspaceRoot: "/other", tabs: [reviewTab] });
+    expect(result.current.openProposalReviewTaskPaths.size).toBe(0);
+    rerender({ ...props, tabs: [{ ...reviewTab, sessionId: "ordinary" }] });
+    expect(result.current.openProposalReviewTaskPaths.size).toBe(0);
+  });
+
+  it("rechecks current tabs after an awaited scan rather than focusing a closed review", async () => {
+    const { result, rerender, props, openPiSession, selectPiSession } = setup();
+    await act(() => result.current.reviewTaskProposal(task));
+    rerender({ ...props, tabs: [reviewTab] });
+    let resolve!: (value: typeof workspace) => void;
+    vi.mocked(scanCurrentWorkspace).mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const pending = result.current.reviewTaskProposal(task);
+    rerender({ ...props, tabs: [] });
+    await act(async () => {
+      resolve(workspace);
+      await pending;
+    });
+    expect(selectPiSession).not.toHaveBeenCalled();
+    expect(openPiSession).toHaveBeenCalledTimes(2);
+    expect(result.current.openProposalReviewTaskPaths.size).toBe(0);
+  });
+
+  it("preserves the live duplicate guard even for a stale captured callback", async () => {
+    const { result, rerender, props, openPiSession, selectPiSession } = setup();
+    const staleReview = result.current.reviewTaskProposal;
+    await act(() => staleReview(task));
+    rerender({ ...props, tabs: [reviewTab] });
+    await act(() => staleReview(task));
+    expect(openPiSession).toHaveBeenCalledTimes(1);
+    expect(selectPiSession).toHaveBeenCalledWith("review-1", { showSession: true });
+  });
+
   it("cancels pending review on unmount and does not resurrect it", async () => {
     const { result, unmount, openPiSession } = setup();
     let resolve!: (value: typeof workspace) => void;
@@ -204,6 +318,7 @@ describe("proposal review boundary", () => {
     resolve(workspace);
     await pending;
     expect(openPiSession).not.toHaveBeenCalled();
+    expect(result.current.openProposalReviewTaskPaths.size).toBe(0);
   });
 
   it("handles failed scan/null launch without any proposal mutation", async () => {
@@ -218,6 +333,9 @@ describe("proposal review boundary", () => {
       await expect(result.current.reviewTaskProposal(task)).rejects.toThrow("could not be opened");
     });
     expect(store.getState().workspace.summary).toEqual(before);
+    expect(result.current.openProposalReviewTaskPaths.size).toBe(0);
+    await act(() => result.current.reviewTaskProposal(task));
+    expect(openPiSession).toHaveBeenCalledTimes(2);
   });
 
   it("rejects foreign paths and misleading task identity before scan", () => {
@@ -229,5 +347,114 @@ describe("proposal review boundary", () => {
         path: "/ws/epics/E0001-test/../T0001-proposal",
       }),
     ).toThrow();
+  });
+});
+
+describe("connected proposal review presentation", () => {
+  it("wires the reactive launch projection through app composition to both surfaces across remount and restoration", async () => {
+    localStorage.clear();
+    const other = { ...task, id: "T0002", slug: "other", path: "/ws/epics/E0001-test/T0002-other" };
+    const ready = {
+      ...task,
+      id: "T0003",
+      slug: "ready",
+      path: "/ws/epics/E0001-test/T0003-ready",
+      statusText: "🟡 Not started",
+      taskCreationState: "finalized" as const,
+    };
+    const summary = makePivanWorkspaceWithTasks([task, other, ready], { root: "/ws" });
+    vi.mocked(scanCurrentWorkspace).mockResolvedValue(summary);
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(summary));
+    const openPiSession = vi.fn(() => "review-1");
+    const noop = vi.fn();
+    function ConnectedBoard({ tabs }: { tabs: EditorPiSessionLaunchActionsInput["tabs"] }) {
+      const [visible, setVisible] = useState(true);
+      const actions = useEditorPiSessionLaunchActions({
+        workspaceRoot: "/ws",
+        allReposGitStatus: null,
+        harnessDivergenceIndicator: { visible: false },
+        workspaceCiMonitorRecord: null,
+        ciMonitorInFlight: false,
+        ciMonitorLastSweepAt: null,
+        ciMonitorLastError: null,
+        hideKanbanBoard: noop,
+        openPiSession,
+        selectPiSession: noop,
+        tabs,
+      });
+      return (
+        <>
+          <button onClick={() => setVisible(!visible)}>Toggle board fixture</button>
+          {visible && (
+            <EditorKanbanBoard
+              hideBoard={noop}
+              onRemoteCiRepair={noop}
+              onFilterToolbarStateChange={noop}
+              onReviewProposal={actions.reviewTaskProposal}
+              openProposalReviewTaskPaths={actions.openProposalReviewTaskPaths}
+            />
+          )}
+        </>
+      );
+    }
+    const view = (tabs: EditorPiSessionLaunchActionsInput["tabs"]) => (
+      <Provider store={store}>
+        <ConnectedBoard tabs={tabs} />
+      </Provider>
+    );
+    const { rerender } = render(view([]));
+    const targetCard = () =>
+      screen.getAllByTestId("kanban-card").find((card) => within(card).queryByText("T0001"))!;
+    const otherCard = () =>
+      screen.getAllByTestId("kanban-card").find((card) => within(card).queryByText("T0002"))!;
+    const showDetails = () =>
+      fireEvent.click(within(targetCard()).getByRole("button", { name: "Details" }));
+    showDetails();
+    expect(
+      within(screen.getByLabelText("Kanban task detail")).getByRole("button", {
+        name: "Review proposal",
+      }),
+    ).toBeInTheDocument();
+    expect(within(targetCard()).queryByRole("button", { name: "Start task" })).toBeNull();
+    fireEvent.click(within(targetCard()).getByRole("button", { name: "Review proposal" }));
+    await waitFor(() => expect(openPiSession).toHaveBeenCalledTimes(1));
+    rerender(view([{ ...reviewTab, status: "connecting" }]));
+    const assertHidden = () => {
+      expect(within(targetCard()).queryByRole("button", { name: "Review proposal" })).toBeNull();
+      expect(
+        within(screen.getByLabelText("Kanban task detail")).queryByRole("button", {
+          name: "Review proposal",
+        }),
+      ).toBeNull();
+      expect(
+        within(otherCard()).getByRole("button", { name: "Review proposal" }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Start task" })).toBeEnabled();
+    };
+    assertHidden();
+    rerender(view([reviewTab]));
+    assertHidden();
+    fireEvent.click(screen.getByRole("button", { name: "Toggle board fixture" }));
+    fireEvent.click(screen.getByRole("button", { name: "Toggle board fixture" }));
+    showDetails();
+    assertHidden();
+    for (const tabs of [
+      [],
+      [{ ...reviewTab, status: "error" }],
+      [{ ...reviewTab, status: "disconnected" }],
+    ]) {
+      rerender(view(tabs));
+      expect(
+        within(targetCard()).getByRole("button", { name: "Review proposal" }),
+      ).toBeInTheDocument();
+      expect(
+        within(screen.getByLabelText("Kanban task detail")).getByRole("button", {
+          name: "Review proposal",
+        }),
+      ).toBeInTheDocument();
+      expect(within(targetCard()).queryByRole("button", { name: "Start task" })).toBeNull();
+    }
+    expect(store.getState().workspace.summary).toEqual(summary);
   });
 });
