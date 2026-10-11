@@ -217,7 +217,7 @@ class DependencySetupTests(unittest.TestCase):
             executable = self.root / name
             # Use the selected interpreter directly, not a PATH adapter/probe on
             # every short-lived fake process; preserve paths containing spaces.
-            executable.write_text('#!/bin/sh\nexec ' + shlex.join([sys.executable, str(fake), name]) + ' "$@"\n')
+            executable.write_text('#!/bin/sh\nexec ' + shlex.join([sys.executable, '-I', '-S', '-B', str(fake), name]) + ' "$@"\n')
             executable.chmod(0o755)
             commands.append(str(executable))
         self.clock = FixtureClock()
@@ -248,7 +248,15 @@ class DependencySetupTests(unittest.TestCase):
                 ready_by = time.monotonic() + 5
                 while not marker.exists() and process.poll() is None and time.monotonic() < ready_by:
                     time.sleep(0.01)
-                self.assertTrue(marker.exists(), 'fake package manager must reach readiness within five seconds')
+                output = kwargs.get('stdout')
+                diagnostic = ''
+                if not marker.exists() and hasattr(output, 'seek'):
+                    offset = output.tell()
+                    output.seek(0)
+                    diagnostic = output.read().decode(errors='replace')[-1000:]
+                    output.seek(offset)
+                self.assertTrue(marker.exists(),
+                    f'fake package manager must reach readiness within five seconds; exit={process.poll()}; {diagnostic}')
             except BaseException:
                 self.installer.process = process
                 self.installer.stop_child()

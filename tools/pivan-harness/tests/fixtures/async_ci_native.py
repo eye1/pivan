@@ -1,6 +1,7 @@
 """Native/public CLI smoke fixture; only GitHub is substituted, never live task state."""
 import json
 import os
+import shlex
 from pathlib import Path
 import subprocess
 import sys
@@ -52,7 +53,8 @@ def setup(root, *, matrix=False):
     (root / ".agents/skills").mkdir(parents=True)
     provider = root / ".test-bin/gh"
     provider.parent.mkdir(exist_ok=True)
-    provider.write_text('''#!/usr/bin/env python3
+    script = provider.with_name("fixture-gh.py")
+    script.write_text('''
 import json, pathlib, sys
 args = sys.argv[1:]
 with pathlib.Path('queries.jsonl').open('a') as log:
@@ -104,6 +106,9 @@ else:
     print('Unexpected GitHub operation', file=sys.stderr)
     sys.exit(2)
 ''')
+    # Version probes must not go through an inherited python3 PATH adapter or
+    # site startup: slow fixture startup can otherwise select a real GitHub CLI.
+    provider.write_text('#!/bin/sh\nexec ' + shlex.join([sys.executable, '-I', '-S', '-B', str(script)]) + ' "$@"\n')
     provider.chmod(0o755)
 
 
