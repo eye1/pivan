@@ -32,10 +32,11 @@ def run(args, cwd=None, check=False, env=None):
     return subprocess.run(args, cwd=cwd, text=True, capture_output=True, check=check, env=env)
 
 
-def create_stub(ws: Path, *, env=None):
+def create_stub(ws: Path, *, env=None, epic="E9999-test-epic", status=None):
     return run(
-        ["python3", "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
-         "new-task", "--title", "New Task", "--json"],
+        [sys.executable, "scripts/agent/rh-create-task-stub.py", f"epics/{epic}",
+         "new-task", "--title", "New Task", "--json"] +
+        ([] if status is None else ["--status", status]),
         cwd=ws, env=env,
     )
 
@@ -44,31 +45,31 @@ def git(cwd: Path, *args: str, check: bool = True):
     return run(["git", *args], cwd=cwd, check=check)
 
 
-def write_workspace_skeleton(ws: Path) -> None:
+def write_workspace_skeleton(ws: Path, epic_slug="E9999-test-epic") -> None:
     scripts = ws / "scripts" / "agent"
     scripts.mkdir(parents=True)
     for name in SCRIPT_NAMES:
         shutil.copy2(HARNESS_ROOT / "runtime" / "agent" / name, scripts / name)
 
-    epic = ws / "epics" / "E9999-test-epic"
+    epic = ws / "epics" / epic_slug
     epic.mkdir(parents=True)
     (epic / "INDEX.md").write_text(
         "← [README](../../README.md)\n\n"
-        "# E9999 Test Epic — Task Index\n\n"
+        f"# {epic_slug} — Task Index\n\n"
         "| # | Slug | Progress | Status |\n"
         "|---|---|---|---|\n"
     )
-    (epic / "epic.md").write_text("# E9999 Test Epic\n\n**Status:** 🟡 In progress\n")
+    (epic / "epic.md").write_text(f"# {epic_slug}\n\n**Status:** 🟡 In progress\n")
     (ws / "README.md").write_text(
         "# Pivan\n\n"
         "## Ongoing\n\n"
         "| Epic | Tasks |\n"
         "|---|---|\n"
-        "| [E9999-test-epic](epics/E9999-test-epic/INDEX.md) | 0 done |\n"
+        f"| [{epic_slug}](epics/{epic_slug}/INDEX.md) | 0 done |\n"
     )
 
 
-def init_repo_with_remote(tmp: Path) -> tuple[Path, Path]:
+def init_repo_with_remote(tmp: Path, epic_slug="E9999-test-epic") -> tuple[Path, Path]:
     remote = tmp / "remote.git"
     git(tmp, "init", "--bare", str(remote))
     # Keep receive-pack housekeeping inside the disposable fixture's lifetime:
@@ -76,7 +77,7 @@ def init_repo_with_remote(tmp: Path) -> tuple[Path, Path]:
     git(remote, "config", "receive.autogc", "false")
     ws = tmp / "ws"
     ws.mkdir()
-    write_workspace_skeleton(ws)
+    write_workspace_skeleton(ws, epic_slug)
     git(ws, "init", "-b", "main")
     # Commit/fetch housekeeping must finish before trace/temp fixtures are removed.
     # Keep real maintenance enabled, but never detach it beyond fixture ownership.
@@ -304,7 +305,8 @@ class TestIndexLockRecovery(unittest.TestCase):
     def test_remote_publication_attempts_share_one_recovery_object(self):
         seen = []
         reservation = {"task_id": "T0001"}
-        def publish(*args):
+        def publish(*args, **kwargs):
+            self.assertEqual(kwargs["status"], "not-started")
             recovery = args[-1]
             seen.append(recovery)
             if len(seen) == 1:
@@ -416,6 +418,132 @@ def publication_race_environment(root: Path, ws: Path, mode: str = "tip", *, sou
 
 
 class TestCreateTaskStub(unittest.TestCase):
+    def test_status_modes_publish_shared_metadata_and_receipts_without_start(self):
+        for status in (None, "not-started", "proposed"):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as name:
+                root = Path(name)
+                epic = "E0001-harness-improvements" if status == "proposed" else "E9999-test-epic"
+                ws, _ = init_repo_with_remote(root, epic)
+                env = publication_race_environment(root, ws, "ordinary")
+                env["PATH"] = os.environ["PATH"]
+                result = create_stub(ws, env=env, epic=epic, status=status)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                payload = json.loads(result.stdout)
+                task = ws / payload["task_dir"]
+                task_relative = task.resolve().relative_to(ws.resolve()).as_posix()
+                checklist = (task / "checklist.md").read_text()
+                expected = "🔵 Proposed" if status == "proposed" else "🟡 Not started"
+                self.assertIn(f"## Status: {expected}", checklist)
+                self.assertIn("**Created by:** Test User", checklist)
+                self.assertRegex(checklist, r"\*\*Created at:\*\* \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+                self.assertIn("**Task creation state:** creating", checklist)
+                self.assertIn(f"← [{epic}](../INDEX.md)", checklist)
+                self.assertEqual("## Phases" in checklist, status != "proposed")
+                self.assertIn(expected, (task.parent / "INDEX.md").read_text())
+                self.assertEqual(git(ws, "show", f"origin/main:{task_relative}/checklist.md").stdout, checklist)
+                verified = run([sys.executable, "scripts/agent/rh-checklist.py", "verify",
+                                str(task / "checklist.md")], cwd=ws, env=env)
+                self.assertEqual(verified.returncode, 0, verified.stderr + verified.stdout)
+                receipts = [json.loads(p.read_text()) for p in (root / "channel").glob("receipt-*.json")]
+                contract = json.loads((HARNESS_ROOT / "tests/fixtures/task-created-v1.json").read_text())
+                self.assertEqual(len(receipts), 1)
+                self.assertEqual(set(receipts[0]), set(contract))
+                self.assertEqual(receipts[0]["eventId"], payload["commit"])
+                self.assertEqual(set(payload), {"task_id", "task_dir", "version", "version_dir",
+                                                "commit", "push_status", "base_sha", "attempts"})
+                self.assertEqual({p.name for p in task.iterdir()}, {"checklist.md", "plan.md", "trace.md"})
+                self.assertFalse((ws / ".pivan").exists())
+                self.assertFalse(list((root / "channel").glob("ready-*.json")))
+                if status == "proposed":
+                    self.assertIn("Awaiting operator approval (layer + cost)", checklist)
+                    self.assertNotIn("finalized", (task / "plan.md").read_text())
+
+    def test_status_rejections_have_no_publication_effects(self):
+        for epic, status in (("E9999-test-epic", "proposed"),
+                             ("E00010-lookalike", "proposed"),
+                             ("E0001-harness-improvements", "done")):
+            with self.subTest(epic=epic, status=status), tempfile.TemporaryDirectory() as name:
+                root = Path(name)
+                ws, remote = init_repo_with_remote(root, epic)
+                env = publication_race_environment(root, ws, "ordinary")
+                before = {str(p.relative_to(ws)): p.read_bytes() for p in ws.rglob("*")
+                          if p.is_file() and ".git" not in p.relative_to(ws).parts}
+                local = git(ws, "rev-parse", "HEAD").stdout
+                remote_head = git(remote, "rev-parse", "main").stdout
+                channel = {p.name: p.read_bytes() for p in (root / "channel").iterdir()}
+                result = create_stub(ws, env=env, epic=epic, status=status)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("E0001" if status == "proposed" else "invalid choice", result.stderr)
+                after = {str(p.relative_to(ws)): p.read_bytes() for p in ws.rglob("*")
+                         if p.is_file() and ".git" not in p.relative_to(ws).parts}
+                self.assertEqual(after, before)
+                self.assertEqual(git(ws, "rev-parse", "HEAD").stdout, local)
+                self.assertEqual(git(remote, "rev-parse", "main").stdout, remote_head)
+                self.assertEqual({p.name: p.read_bytes() for p in (root / "channel").iterdir()}, channel)
+                self.assertFalse((root / "attempted").exists())
+
+    def test_proposed_recovery_retry_and_refusal_preserve_identity(self):
+        epic = "E0001-harness-improvements"
+        for mode in ("tip", "descendant", "unlanded", "rejected", "fetch-failed"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as name:
+                root = Path(name)
+                ws, _ = init_repo_with_remote(root, epic)
+                result = create_stub(ws, epic=epic, status="proposed",
+                                     env=publication_race_environment(root, ws, mode))
+                task = ws / f"epics/{epic}/T0001-new-task"
+                original = (root / "attempted").read_text().strip()
+                original_text = git(ws, "show", f"{original}:epics/{epic}/T0001-new-task/checklist.md").stdout
+                self.assertEqual((task / "checklist.md").read_text(), original_text)
+                self.assertIn("## Status: 🔵 Proposed", original_text)
+                receipts = [json.loads(p.read_text()) for p in (root / "channel").glob("receipt-*.json")]
+                if mode in ("rejected", "fetch-failed"):
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(receipts, [])
+                    self.assertEqual(git(ws, "rev-parse", "HEAD").stdout.strip(), original)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    payload = json.loads(result.stdout)
+                    self.assertEqual([r["eventId"] for r in receipts], [payload["commit"]])
+                    self.assertEqual(len(payload["attempts"]), 2 if mode == "unlanded" else 1)
+                    if mode != "unlanded":
+                        self.assertEqual(payload["commit"], original)
+
+    def test_proposed_collision_retry_preserves_mode_and_creation_metadata(self):
+        epic = "E0001-harness-improvements"
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            ws, remote = init_repo_with_remote(root, epic)
+            hook = ws / ".git/hooks/pre-push"
+            hook.write_text(create_remote_task_one_script(remote, root / "marker").replace("E9999-test-epic", epic))
+            hook.chmod(0o755)
+            process = create_stub(ws, epic=epic, status="proposed",
+                                  env={**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws)})
+            self.assertEqual(process.returncode, 0, process.stderr)
+            result = json.loads(process.stdout)
+            self.assertEqual(result["task_id"], "T0002")
+            text = (ws / result["task_dir"] / "checklist.md").read_text()
+            self.assertIn("## Status: 🔵 Proposed", text)
+            self.assertIn("**Created by:** Test User", text)
+            self.assertEqual(len(result["attempts"]), 2)
+            original = git(ws, "show", f"{result['attempts'][0]['commit']}:epics/{epic}/T0001-new-task/checklist.md").stdout
+            for field in ("**Created by:**", "**Created at:**", "## Status:"):
+                self.assertEqual([line for line in text.splitlines() if line.startswith(field)],
+                                 [line for line in original.splitlines() if line.startswith(field)])
+
+    def test_proposed_notification_failure_does_not_republish(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            epic = "E0001-harness-improvements"
+            ws, _ = init_repo_with_remote(root, epic)
+            env = publication_race_environment(root, ws, "tip")
+            (root / "channel/context.json").write_text("invalid")
+            result = create_stub(ws, epic=epic, status="proposed", env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("notification failed after successful push", result.stderr)
+            self.assertEqual(json.loads(result.stdout)["commit"], (root / "attempted").read_text())
+            self.assertEqual(git(ws, "rev-list", "--count", "origin/main").stdout.strip(), "2")
+
     def test_fixture_housekeeping_cannot_outlive_publication_roots(self):
         with tempfile.TemporaryDirectory(prefix="synchronous publication ") as name:
             root = Path(name)

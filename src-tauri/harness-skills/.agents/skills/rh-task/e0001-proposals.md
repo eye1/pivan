@@ -12,15 +12,15 @@ Promote only when the fix targets a T1/T2 harness layer. Task/epic-scoped findin
 
 Auto friction-scan proposals that extend existing scaffold skill guidance must target an additive workspace plugin skill plus a `.agents/skills/plugins.json` registry entry. The proposal should name the base scaffold skill in `extends`, inherit the target layer/tier/frequency evidence from that base skill, and keep the scaffold skill authoritative on conflicts. After approval, implementation may create or update only the proposed plugin skill and registry entry. Promoting a proven local plugin into generic scaffold guidance is a separately scoped Pivan-developer task, not part of the auto-learning proposal.
 
-## Reserve the task ID
+## Publish the Proposed stub
 
-Before writing files, reserve the ID atomically:
+Before expanding files, use the canonical publisher:
 
 ```bash
-pivan-harness reserve-task-id epics/E0001-harness-improvements <slug> --json
+pivan-harness create-task-stub epics/E0001-harness-improvements <slug> --title "<title>" --status proposed --json
 ```
 
-Use the returned `task_id` and `task_dir`; do not scan/increment task IDs manually. Stop on allocator errors, including duplicate IDs or invalid slugs. Resolve the creator with workspace `git config user.name` and stop if it is unavailable; proposal checklists in `creating` state must include non-empty `**Created by:**` before verification.
+Use the returned `task_id` and `task_dir`; do not scan/increment IDs or use a separate allocator/manual writer. The shared publisher owns reservation, creator/timestamp/navigation, verification, summary sync, commit/push, guarded recovery and publication receipts. Stop on errors and preserve retained evidence. If the installed helper lacks `--status`, report the coordinated app/harness upgrade limitation; do not patch installed bytes or fall back to manual publication. Publication does not approve the proposal, lock it, or start implementation.
 
 ## Stub layout
 
@@ -30,7 +30,7 @@ Split proposal narrative and checklist state so the checklist remains thin and G
 
 Required shape:
 
-- `← [checklist](checklist.md)` nav line, blank line, then `# Plan — <title> (v1)`
+- Preserve generated `← [checklist](checklist.md)` navigation and `# Plan — <title>` heading
 - Source / Problem — where the finding came from and what is broken
 - Proposed change — the fix
 - **Target layer** table
@@ -39,19 +39,15 @@ Required shape:
 
 ### `checklist.md` — thin canonical-schema stub
 
-Required shape:
+Preserve the publisher's H1-first navigation and metadata, including `Created by`, canonical UTC `Created at`, validated Epic and `Task creation state: creating`; do not hand-author replacements. Resolve the packaged canonical reference with `pivan-harness docs path checklist-schema.md` and read the returned path; it owns the schema.
 
-- H1-first checklist nav: `# Task TNNNN — <title>`, then `← [E000N-<epic>](../../INDEX.md)` and `→ [plan](plan.md) · [trace](trace.md)`
-- `## Status: 🔵 Proposed`
-- `**Epic:** harness-improvements`
-- `**Created by:** <git config user.name>`
-- No stored Progress metadata; percentage derives from status and eligible phase leaves.
-- `**Task creation state:** creating`
-- `## Notes` → `Awaiting operator approval (layer + cost) — see [plan](plan.md)`; keep Notes last.
-- `## Goal` → 1–3 line summary
-- No `## Phases` yet; add phases only when execution starts
+- Keep `## Status: 🔵 Proposed` and creation state `creating` while awaiting approval.
+- Replace `## Goal` with a 1–3 line summary.
+- Keep `## Notes` last: `Awaiting operator approval (layer + cost) — see [plan](plan.md)`.
+- No stored Progress metadata or implementation `## Phases`; add phases only through the existing approval/activation path.
+- Preserve generated `trace.md` navigation/heading and append relevant deltas.
 
-Also create an empty `trace.md` with standard nav and heading.
+Verify the expanded checklist, run plan/checklist lint and navigation checks as applicable, then sync progress with `pivan-harness sync-progress E0001-harness-improvements <task-id>`. Present layer + script-backed cost together and stop for joint operator approval; normal stub finalization does not approve a Proposed task.
 
 ## Mandatory Target layer table
 
