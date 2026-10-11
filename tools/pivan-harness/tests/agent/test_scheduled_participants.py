@@ -1,11 +1,13 @@
 """Scheduled-only participant applicability; scratch/manual fences stay separate."""
 import os
+from datetime import timedelta
 
 import pytest
 
 from test_task_retention import workspace, git, NOW, retention  # noqa: F401
 from test_task_retention_worktrees import resources  # noqa: F401
-from test_scheduled_worktrees import positive_ci, save_task
+from test_scheduled_worktrees import positive_ci
+from test_terminal_worktree_retention import close
 import task_retention_processes as processes
 import task_resource_fence as fence
 
@@ -78,7 +80,7 @@ def test_scoping_does_not_discard_owned_orphan_group(tmp_path):
 def test_scheduler_integrates_scoped_proof_without_relaxing_scratch(resources, monkeypatch, association):
     root, task, scratch, primary, path, metadata = resources
     positive_ci(task, path, metadata)
-    save_task(root, task, metadata)
+    close(root, task, metadata, NOW - timedelta(hours=6))
     original = retention.command
     other = str(root) + "-other"
     files = {"unrelated": f"n{other}\n", "workspace": f"n{root}\n",

@@ -92,9 +92,14 @@ it("distinguishes workspace-state validation from safe cleanup without claiming 
     screen.getByRole("article", { name: "Task worktree and scratch cleanup" }),
   );
   expect(
-    cleanup.getByText(/eligible terminal-task source worktrees and expired task scratch/i),
+    cleanup.getByText(
+      /source worktrees six hours after latest task closure and task scratch after seven days/i,
+    ),
   ).toBeInTheDocument();
-  expect(cleanup.getByText(/existing safety rules/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/independent safety rules/i)).toBeInTheDocument();
+  expect(
+    cleanup.getByText(/Immediate at open\/resume; hourly after completion/i),
+  ).toBeInTheDocument();
   expect(cleanup.getByText(/not whole workspace folders or branch refs/i)).toBeInTheDocument();
   expect(cleanup.getByText(/success may mean nothing was eligible to remove/i)).toBeInTheDocument();
   expect(await cleanup.findByText("success")).toBeInTheDocument();

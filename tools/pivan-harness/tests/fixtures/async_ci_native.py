@@ -1,10 +1,10 @@
 """Native/public CLI smoke fixture; only GitHub is substituted, never live task state."""
 import json
 import os
+import shlex
 from pathlib import Path
 import subprocess
 import sys
-import shlex
 
 HARNESS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(HARNESS / "runtime/agent"))
@@ -53,8 +53,8 @@ def setup(root, *, matrix=False):
     (root / ".agents/skills").mkdir(parents=True)
     provider = root / ".test-bin/gh"
     provider.parent.mkdir(exist_ok=True)
-    dispatch = provider.with_name('provider.py')
-    dispatch.write_text('''#!/usr/bin/env python3
+    script = provider.with_name("fixture-gh.py")
+    script.write_text('''
 import json, pathlib, sys
 args = sys.argv[1:]
 with pathlib.Path('queries.jsonl').open('a') as log:
@@ -106,13 +106,13 @@ else:
     print('Unexpected GitHub operation', file=sys.stderr)
     sys.exit(2)
 ''')
-    # Version probes must remain real, but need no Python startup/import work.
-    # This avoids fixture-only probe flakiness under parallel CI contention.
+    # Version probes need no Python startup; provider execution also retains
+    # isolated stdlib startup, never an inherited PATH adapter or site package.
     provider.write_text("#!/bin/sh\n"
         "if [ \"$#\" -eq 1 ] && [ \"$1\" = --version ]; then\n"
         "  printf '%s\\n' '[\"--version\"]' >> queries.jsonl\n"
         "  printf '%s\\n' 'gh version 2.98.0'\n  exit 0\nfi\n"
-        f"exec {shlex.quote(sys.executable)} {shlex.quote(str(dispatch))} \"$@\"\n")
+        'exec ' + shlex.join([sys.executable, '-I', '-S', '-B', str(script)]) + ' "$@"\n')
     provider.chmod(0o755)
 
 

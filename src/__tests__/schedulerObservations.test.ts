@@ -25,7 +25,7 @@ describe("scheduler execution facts", () => {
       "Immediate; minimum 3 min between starts",
     );
     expect(SCHEDULER_JOBS.find(({ id }) => id === "retention")?.schedule).toBe(
-      "Immediate; next-due delay up to 24h; coalesced hints (minimum 60s)",
+      "Immediate at open/resume; hourly after completion",
     );
   });
   it("keeps every row in static interest order across scope, health, polling and clock rollback", () => {
