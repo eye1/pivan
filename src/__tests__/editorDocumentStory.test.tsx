@@ -156,6 +156,44 @@ it("preserves a failed-save buffer against external refresh and rejects read-onl
   expect(store.getState().tabs.byId[readonlyId].isReadOnly).toBe(true);
 });
 
+it.each([false, true])(
+  "repository inspection never autosaves with catalog=%s",
+  async (catalogLoaded) => {
+    const checkout = {
+      path: "/canonical repositories/pivan",
+      repository: "pivan",
+      name: "pivan",
+      kind: "primary" as const,
+    };
+    const repositoryPath = `${checkout.path}/docs/overview.md`;
+    files.set(repositoryPath, "repository content");
+    const store = createTestStore({
+      sourceBrowser: {
+        ...sourceBrowserSlice.getInitialState(),
+        catalog: catalogLoaded ? [checkout] : [],
+      },
+    });
+    await store.dispatch(openFile({ path: repositoryPath, source: "task-cockpit" }));
+    renderWithProviders(<ConnectedEditor />, { store });
+    expect(screen.getByRole("textbox")).toHaveAttribute("readonly");
+    expect(screen.getByRole("textbox")).toHaveValue("repository content");
+    // Even a synthetic view change cannot turn inspection into a write/autosave.
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "forbidden" } });
+    await act(() => vi.advanceTimersByTimeAsync(1500));
+    const id = store.getState().tabs.activeTabId!;
+    await store.dispatch(saveTabContent({ tabId: id, path: repositoryPath, content: "forbidden" }));
+    expect(files.get(repositoryPath)).toBe("repository content");
+    expect(transport.invoke.mock.calls.map(([command]) => command)).toEqual([
+      "read_workspace_file",
+    ]);
+    expect(store.getState().tabs.byId[id]).toMatchObject({
+      isReadOnly: true,
+      isDirty: false,
+      sourceCheckout: undefined,
+    });
+  },
+);
+
 it("requires loss intent on the real wire, pauses saves and retains the live removed buffer", async () => {
   const checkout = {
     path: "/worktrees/repo/task",
