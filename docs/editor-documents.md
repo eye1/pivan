@@ -74,6 +74,15 @@ normal file, Cockpit and Kanban gestures leave it. Closed tabs are never reopene
 
 ## Compatibility and concurrency
 
+Cockpit Indicators' Largest files read and Context files read preserve project
+opening for workspace paths, but external inspection uses the existing read-only
+`task-cockpit` request, as do explicit Pi read-file references. Canonical repository
+previews use native bounded admission, not Sources catalog availability; they never
+acquire a source checkout or save/autosave authority. Separate inspection tab identity
+preserves existing editable project/Sources tabs and dirty buffers. Lexical click
+routing expresses intent only; native canonical containment remains the read authority.
+Explicit Sources editing and project `.log` routing retain their existing contracts.
+
 Catalog-known project paths acquire an explicit source checkout; ordinary watcher/Pi
 refresh never reads Sources. Existing source tabs refresh only on explicit revisit or
 source refresh. Read-only artifacts/images reject save. App-owned [bundled skill Markdown](bundled-harness-skills.md) previews also reject save; the native preview grant is limited to regular known helper/skill files under the exact app-owned generation root, not package files, symlinks or mutations. Unknown/binary files use the

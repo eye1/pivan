@@ -362,7 +362,7 @@ fn ensure_workspace_or_repository_path(
     ensure_path_under_workspace_or_configured_root(
         workspace_root,
         requested_path,
-        pivan_repositories_root,
+        &[pivan_repositories_root],
         "Path is outside workspace and canonical repositories roots",
     )
 }
@@ -374,8 +374,8 @@ fn ensure_workspace_or_worktree_preview_path(
     ensure_path_under_workspace_or_configured_root(
         workspace_root,
         requested_path,
-        pivan_worktrees_root,
-        "Path is outside workspace and Pivan worktree roots",
+        &[pivan_worktrees_root, pivan_repositories_root],
+        "Path is outside workspace, Pivan worktree and canonical repositories roots",
     )
     .or_else(|error| {
         pivan_app_support_dir()
@@ -387,7 +387,7 @@ fn ensure_workspace_or_worktree_preview_path(
 fn ensure_path_under_workspace_or_configured_root(
     workspace_root: &Path,
     requested_path: &str,
-    configured_root: fn() -> Option<PathBuf>,
+    configured_roots: &[fn() -> Option<PathBuf>],
     outside_error: &str,
 ) -> Result<PathBuf, String> {
     let normalized = normalize_workspace_candidate(workspace_root, requested_path);
@@ -401,9 +401,11 @@ fn ensure_path_under_workspace_or_configured_root(
             err
         )
     })?;
-    let in_configured_root = configured_root()
-        .and_then(|root| root.canonicalize().ok())
-        .is_some_and(|root| canonical.starts_with(root));
+    let in_configured_root = configured_roots.iter().any(|configured_root| {
+        configured_root()
+            .and_then(|root| root.canonicalize().ok())
+            .is_some_and(|root| canonical.starts_with(root))
+    });
     if canonical.starts_with(canonical_workspace) || in_configured_root {
         return Ok(canonical);
     }
@@ -1621,6 +1623,143 @@ mod tests {
         env::remove_var("PIVAN_WORKSPACE_ROOT");
         env::remove_var("PIVAN_WORKTREE_ROOT");
         clear_runtime_workspace_root();
+    }
+
+    #[test]
+    fn repository_preview_reads_default_and_override_roots_without_mutation_authority() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+        let workspace = tempfile::tempdir().unwrap();
+        create_current_harness_root(workspace.path());
+        let _runtime = RuntimeWorkspaceRootGuard::set(workspace.path());
+        let _repositories = crate::test_support::EnvVarGuard::set("PIVAN_REPOSITORIES_ROOT", "");
+
+        for override_root in [None, Some(home.path().join("repositories with spaces"))] {
+            let _override = crate::test_support::EnvVarGuard::set(
+                "PIVAN_REPOSITORIES_ROOT",
+                override_root
+                    .as_deref()
+                    .unwrap_or(Path::new(""))
+                    .as_os_str(),
+            );
+            let root = pivan_repositories_root().unwrap();
+            let file = root.join("pivan/docs/overview.md");
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(&file, "# repository preview\n").unwrap();
+            let path = file.display().to_string();
+            assert_eq!(
+                read_workspace_file(path.clone()).unwrap(),
+                "# repository preview\n"
+            );
+            let image = root.join("pivan/image.png");
+            fs::write(&image, [137, 80, 78, 71]).unwrap();
+            assert_eq!(
+                read_workspace_asset_data_url(image.display().to_string()).unwrap(),
+                "data:image/png;base64,iVBORw=="
+            );
+            assert!(write_workspace_file(path.clone(), "forbidden".into(), None).is_err());
+            assert!(
+                create_workspace_file(root.display().to_string(), "new.md".into(), None).is_err()
+            );
+            assert!(create_workspace_directory(root.display().to_string(), "new".into()).is_err());
+            assert!(delete_workspace_entry(path).is_err());
+            assert!(read_workspace_directory(root.display().to_string()).is_err());
+            assert_eq!(fs::read_to_string(&file).unwrap(), "# repository preview\n");
+            assert!(!root.join("new.md").exists());
+            assert!(!root.join("new").exists());
+            fs::write(workspace.path().join("local.md"), "workspace").unwrap();
+            assert_eq!(read_workspace_file("local.md".into()).unwrap(), "workspace");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn repository_preview_rechecks_roots_and_rejects_canonical_escapes() {
+        use std::os::unix::fs::symlink;
+        let _guard = crate::test_support::env_guard();
+        let workspace = tempfile::tempdir().unwrap();
+        let external = tempfile::tempdir().unwrap();
+        let root = external.path().join("repositories");
+        let sibling = external.path().join("repositories-sibling");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&sibling).unwrap();
+        let file = root.join("read.md");
+        let outside = sibling.join("secret.md");
+        fs::write(&file, "allowed").unwrap();
+        fs::write(&outside, "not allowed").unwrap();
+        symlink(&sibling, root.join("escape")).unwrap();
+        let _repositories =
+            crate::test_support::EnvVarGuard::set("PIVAN_REPOSITORIES_ROOT", root.as_os_str());
+        assert!(ensure_workspace_or_worktree_preview_path(
+            workspace.path(),
+            file.to_str().unwrap()
+        )
+        .is_ok());
+        for rejected in [
+            outside.clone(),
+            root.join("../repositories-sibling/secret.md"),
+            root.join("escape/secret.md"),
+        ] {
+            assert!(ensure_workspace_or_worktree_preview_path(
+                workspace.path(),
+                rejected.to_str().unwrap()
+            )
+            .is_err());
+        }
+        // A previously observed root/target is not a reusable preview permit.
+        env::set_var("PIVAN_REPOSITORIES_ROOT", external.path().join("other"));
+        assert!(ensure_workspace_or_worktree_preview_path(
+            workspace.path(),
+            file.to_str().unwrap()
+        )
+        .is_err());
+        env::set_var("PIVAN_REPOSITORIES_ROOT", &root);
+        fs::remove_file(&file).unwrap();
+        symlink(&outside, &file).unwrap();
+        assert!(ensure_workspace_or_worktree_preview_path(
+            workspace.path(),
+            file.to_str().unwrap()
+        )
+        .is_err());
+        assert_eq!(fs::read_to_string(outside).unwrap(), "not allowed");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn repository_preview_preserves_file_errors_and_limits() {
+        use std::os::unix::fs::PermissionsExt;
+        let _guard = crate::test_support::env_guard();
+        let workspace = tempfile::tempdir().unwrap();
+        create_current_harness_root(workspace.path());
+        let _runtime = RuntimeWorkspaceRootGuard::set(workspace.path());
+        let repositories = tempfile::tempdir().unwrap();
+        let root = repositories.path();
+        let _repositories =
+            crate::test_support::EnvVarGuard::set("PIVAN_REPOSITORIES_ROOT", root.as_os_str());
+        let read = |name: &str| read_workspace_file(root.join(name).display().to_string());
+        assert!(read("missing.md")
+            .unwrap_err()
+            .contains("Failed to resolve path"));
+        assert!(read_workspace_file(root.display().to_string())
+            .unwrap_err()
+            .contains("Not a file"));
+        let large = root.join("large.png");
+        fs::write(&large, vec![b'a'; MAX_PREVIEW_FILE_SIZE as usize + 1]).unwrap();
+        assert!(read("large.png")
+            .unwrap_err()
+            .contains("File too large to preview"));
+        assert!(read_workspace_asset_data_url(large.display().to_string())
+            .unwrap_err()
+            .contains("File too large to preview"));
+        fs::write(root.join("invalid.txt"), [0xff]).unwrap();
+        assert!(read("invalid.txt").unwrap_err().contains("Failed to read"));
+        let unreadable = root.join("unreadable.md");
+        fs::write(&unreadable, "private").unwrap();
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
+        let result = read("unreadable.md");
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(result.unwrap_err().contains("Failed to read"));
     }
 
     #[test]

@@ -176,8 +176,12 @@ no duplicate DTOs. The scan capability above is reused by lifecycle selection.
 - `FileRead` / `FileMutation` are bounded editor capabilities, not a universal
   filesystem repository. Each call gets the currently selected root. The native
   adapter canonicalizes existing or allow-missing paths, including existing
-  ancestors; preview may use app worktrees and default-open may use canonical
-  repositories, while writes remain workspace-only. The native admission lease
+  ancestors; preview may use app worktrees and the configured canonical
+  repositories root (including `PIVAN_REPOSITORIES_ROOT` overrides). Default-open
+  may also use canonical repositories, while writes and directory browsing remain
+  workspace-only. Preview roots and targets are resolved afresh; component containment
+  rejects sibling-prefix, traversal and symlink escapes. Regular-file/text/asset
+  limits remain unchanged. The native admission lease
   spans each mutation; invalidation precedes stale-content comparison immediately
   before write. Limits, root-delete refusal, exclusive creation and errors retain
   their existing order. Canonical paths are observations, not reusable permits.
