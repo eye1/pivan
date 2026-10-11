@@ -1031,12 +1031,12 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   newline/flush and 30-day filesystem pruning remain native and unchanged. Malformed
   records are classified, not rewritten or deleted.
 - **Retention:** the independent `Maintenance` use case receives clock, cancellation,
-  stop, coalesced wake, wait and sweep collaborators. First open/resume sweep is immediate;
-  the helper's bounded next-due duration advances physical-age catch-up independently
-  of unchanged daily scratch expiry. Committed selected-workspace Git metadata and
-  settled CI facts supply hints, never deletion authority. A capacity-one channel and
-  minimum 60-second hint interval prevent parallel/busy-loop work. Clock rollback waits
-  a full interval, completion resets the cadence and missed opportunities never stack.
+  stop, wait and sweep collaborators. First open/resume sweep is immediate; subsequent
+  sweeps run one hour after completion, independently of Pi and Remote CI. CI/lifecycle
+  events, helper deadlines, skips and failures cannot accelerate cleanup. The helper
+  owns six-hour latest-terminal worktree eligibility and unchanged seven-day scratch
+  expiry, not native scheduling. Clock rollback waits a full interval, completion
+  resets the cadence and missed opportunities never stack.
   Wait remains capped at 60 seconds; scheduling uses the existing thread and atomic token. Selected-workspace/run identity admission and old-stop
   rejection remain native. `RetentionSweep` retains its parent-stream cancellation,
   1,800-second deadline and external eligibility authority; no deletion policy moves

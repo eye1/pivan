@@ -155,9 +155,9 @@ export const SCHEDULER_JOBS = [
     id: "retention",
     label: "Task worktree and scratch cleanup",
     owner: "native",
-    schedule: "Immediate; next-due delay up to 24h; coalesced hints (minimum 60s)",
+    schedule: "Immediate at open/resume; hourly after completion",
     description:
-      "Automatically removes eligible terminal-task source worktrees and expired task scratch under existing safety rules, not whole workspace folders or branch refs. Success may mean nothing was eligible to remove.",
+      "Automatically removes source worktrees six hours after latest task closure and task scratch after seven days, under independent safety rules; not whole workspace folders or branch refs. Success may mean nothing was eligible to remove.",
   },
   {
     id: "git-background",

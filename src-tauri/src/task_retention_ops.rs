@@ -5,11 +5,10 @@ use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
-const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+const HOUR: Duration = Duration::from_secs(60 * 60);
 #[derive(Clone, Copy)]
 enum Signal {
     Stop,
-    Wake,
 }
 use pivan_application::task_retention::{self as application, Maintenance};
 #[cfg(test)]
@@ -68,14 +67,14 @@ pub(crate) fn start(
             "retention",
             Some(&workspace),
             true,
-            "Immediate; next-due delay up to 24h; coalesced hints (minimum 60s)",
+            "Immediate at open/resume; hourly after completion",
         )
     };
     std::thread::spawn(move || {
-        run_loop(receive, &cancelled, DAY, SystemTime::now, || {
+        run_loop(receive, &cancelled, HOUR, SystemTime::now, || {
             if crate::workspace_ops::current_workspace_root().ok().as_ref() != Some(&requested) {
                 cancelled.store(true, Ordering::Release);
-                return None;
+                return;
             }
             let attempt = observer.start();
             let result = crate::app_operations::call_cancellable(
@@ -119,12 +118,6 @@ pub(crate) fn start(
                         report["counts"],
                         diagnostics
                     );
-                    report["nextSweepSeconds"]
-                        .as_f64()
-                        .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
-                        .map(|seconds| {
-                            Duration::from_secs_f64(seconds.clamp(60.0, DAY.as_secs_f64()))
-                        })
                 }
                 Err(error) => {
                     eprintln!(
@@ -132,28 +125,11 @@ pub(crate) fn start(
                         requested.display(),
                         error.chars().take(1000).collect::<String>()
                     );
-                    Some(Duration::from_secs(900))
                 }
             }
         });
     });
     Ok(())
-}
-
-/// A fact hint after committed workspace/CI changes, never cleanup permission.
-/// The bounded channel coalesces bursts; foreign workspaces cannot wake a run.
-pub(crate) fn wake(state: &SchedulerState, workspace: &Path) {
-    if let Ok(scheduler) = state.lock() {
-        if scheduler
-            .identity
-            .as_ref()
-            .is_some_and(|(root, _)| root == workspace)
-        {
-            if let Some(send) = &scheduler.stop {
-                let _ = send.try_send(Signal::Wake);
-            }
-        }
-    }
 }
 
 pub(crate) fn cancel_current(state: &SchedulerState) -> Result<(), String> {
@@ -182,14 +158,13 @@ fn run_loop<N, F>(
     run: F,
 ) where
     N: FnMut() -> SystemTime,
-    F: FnMut() -> Option<Duration>,
+    F: FnMut(),
 {
     application::run(
         interval,
         &mut NativeMaintenance {
             receive,
             cancelled,
-            pending_wake: false,
             now,
             run,
         },
@@ -199,23 +174,16 @@ fn run_loop<N, F>(
 struct NativeMaintenance<'a, N, F> {
     receive: Receiver<Signal>,
     cancelled: &'a AtomicBool,
-    pending_wake: bool,
     now: N,
     run: F,
 }
-impl<N: FnMut() -> SystemTime, F: FnMut() -> Option<Duration>> Maintenance
-    for NativeMaintenance<'_, N, F>
-{
+impl<N: FnMut() -> SystemTime, F: FnMut()> Maintenance for NativeMaintenance<'_, N, F> {
     fn cancelled(&mut self) -> bool {
         self.cancelled.load(Ordering::Acquire)
     }
     fn stop_requested(&mut self) -> bool {
         match self.receive.try_recv() {
             Ok(Signal::Stop) => true,
-            Ok(Signal::Wake) => {
-                self.pending_wake = true;
-                false
-            }
             Err(std::sync::mpsc::TryRecvError::Disconnected) => true,
             Err(std::sync::mpsc::TryRecvError::Empty) => false,
         }
@@ -223,18 +191,11 @@ impl<N: FnMut() -> SystemTime, F: FnMut() -> Option<Duration>> Maintenance
     fn sample_clock(&mut self) -> SystemTime {
         (self.now)()
     }
-    fn wake_requested(&mut self) -> bool {
-        std::mem::take(&mut self.pending_wake)
-    }
-    fn sweep(&mut self) -> Option<Duration> {
+    fn sweep(&mut self) {
         (self.run)()
     }
     fn wait(&mut self, duration: Duration) -> bool {
         match self.receive.recv_timeout(duration) {
-            Ok(Signal::Wake) => {
-                self.pending_wake = true;
-                true
-            }
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => true,
             _ => false,
         }
@@ -246,15 +207,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn first_open_daily_wake_and_clock_rollback() {
-        let start = SystemTime::UNIX_EPOCH + DAY * 10;
-        assert_eq!(delay(None, start, DAY), Duration::ZERO);
+    fn first_open_hourly_and_clock_rollback() {
+        let start = SystemTime::UNIX_EPOCH + HOUR * 10;
+        assert_eq!(delay(None, start, HOUR), Duration::ZERO);
         assert_eq!(
-            delay(Some(start), start + DAY - Duration::from_secs(1), DAY),
+            delay(Some(start), start + HOUR - Duration::from_secs(1), HOUR),
             Duration::from_secs(1)
         );
-        assert_eq!(delay(Some(start), start + DAY * 5, DAY), Duration::ZERO);
-        assert_eq!(delay(Some(start), start - DAY, DAY), DAY);
+        assert_eq!(delay(Some(start), start + HOUR * 5, HOUR), Duration::ZERO);
+        assert_eq!(delay(Some(start), start - HOUR, HOUR), HOUR);
     }
 
     #[test]
@@ -270,29 +231,138 @@ mod tests {
             || {
                 runs += 1;
                 send.send(Signal::Stop).unwrap();
-                None
             },
         );
         assert_eq!(runs, 1);
     }
 
     #[test]
-    fn committed_wake_is_bounded_and_workspace_scoped() {
+    fn cancellation_signals_stop_without_a_cleanup_wake() {
         let (send, receive) = sync_channel(1);
         let state = Mutex::new(Scheduler {
             identity: Some((PathBuf::from("/selected"), "run".into())),
             cancelled: Arc::new(AtomicBool::new(false)),
             stop: Some(send),
         });
-        wake(&state, Path::new("/foreign"));
-        assert!(receive.try_recv().is_err());
-        for _ in 0..100 {
-            wake(&state, Path::new("/selected"));
-        }
-        assert!(matches!(receive.try_recv(), Ok(Signal::Wake)));
         assert!(receive.try_recv().is_err());
         cancel_current(&state).unwrap();
+        assert!(matches!(receive.try_recv(), Ok(Signal::Stop)));
         assert!(state.lock().unwrap().cancelled.load(Ordering::Acquire));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn source_native_hourly_fixture_disposes_only_expired_quiescent_worktrees() {
+        use crate::test_support::{env_guard, EnvVarGuard};
+        use std::process::Command;
+        let _guard = env_guard();
+        let temporary = tempfile::tempdir().unwrap();
+        let root = std::env::var_os("PIVAN_RETENTION_SMOKE_ROOT")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| temporary.path().to_path_buf());
+        std::fs::create_dir_all(&root).unwrap();
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let prepared = Command::new("python3")
+            .arg(source.join("tools/pivan-harness/tests/fixtures/terminal_retention.py"))
+            .arg(&root)
+            .output()
+            .unwrap();
+        assert!(
+            prepared.status.success(),
+            "{}",
+            String::from_utf8_lossy(&prepared.stderr)
+        );
+        let before: serde_json::Value = serde_json::from_slice(&prepared.stdout).unwrap();
+        let workspace = root.join("workspace");
+        let _repositories = EnvVarGuard::set("PIVAN_REPOSITORIES_ROOT", root.join("repositories"));
+        let _worktrees = EnvVarGuard::set("PIVAN_WORKTREE_ROOT", root.join("worktrees"));
+        struct OwnedChild(std::process::Child);
+        impl Drop for OwnedChild {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let _live = OwnedChild(
+            Command::new("/bin/sleep")
+                .arg("120")
+                .current_dir(before["paths"]["live"].as_str().unwrap())
+                .spawn()
+                .unwrap(),
+        );
+        let (send, receive) = sync_channel(1);
+        let cancelled = AtomicBool::new(false);
+        let start = SystemTime::now();
+        let mut clocks = [start, start, start + HOUR, start + HOUR, start + HOUR].into_iter();
+        let mut reports = Vec::new();
+        run_loop(
+            receive,
+            &cancelled,
+            HOUR,
+            || clocks.next().unwrap_or(start + HOUR),
+            || {
+                let report = crate::app_operations::call_cancellable(
+                    &workspace,
+                    crate::app_operations::Operation::RetentionSweep,
+                    Some(&cancelled),
+                )
+                .unwrap();
+                reports.push(report);
+                if reports.len() == 2 {
+                    send.send(Signal::Stop).unwrap();
+                }
+            },
+        );
+        assert_eq!(reports.len(), 2);
+        assert_eq!(reports[0]["nextSweepSeconds"], 3600);
+        assert_eq!(reports[0]["counts"]["deleted"], 1, "{reports:?}");
+        assert_eq!(reports[1]["counts"]["deleted"], 0, "{reports:?}");
+        assert!(!Path::new(before["paths"]["expired"].as_str().unwrap()).exists());
+        for label in ["recent", "live"] {
+            assert!(Path::new(before["paths"][label].as_str().unwrap()).exists());
+        }
+        assert!(reports[0]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["target"] == before["paths"]["live"]
+                && row["state"] == "skipped"
+                && row["reason"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains("live process")));
+        for number in 1..=3 {
+            assert!(workspace
+                .join(format!("tmp/E0005/T{number:04}/evidence.txt"))
+                .exists());
+        }
+        assert_eq!(
+            std::fs::read_to_string(root.join("outside.txt")).unwrap(),
+            "outside protected\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(
+                workspace.join("epics/E0005-fixture/T0001-expired/kanban.json")
+            )
+            .unwrap(),
+            before["task"].as_str().unwrap()
+        );
+        let refs = Command::new("git")
+            .arg("-C")
+            .arg(root.join("repositories/demo"))
+            .arg("show-ref")
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8(refs.stdout).unwrap().trim(),
+            before["refs"].as_str().unwrap()
+        );
+        println!(
+            "Native retention fixture: {}",
+            serde_json::json!({"nativePid": std::process::id(),
+            "root": root, "before": before, "reports": reports,
+            "preserved": ["refs", "red CI history", "task state", "primary", "scratch", "outside", "live worktree"]})
+        );
     }
 
     #[test]

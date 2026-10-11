@@ -67,7 +67,7 @@ Classification follows structured owner results:
   CI verdict alone does not. Local helper's explicit validation error remains a failed
   operation. Remote contention suppression/cancellation is neutral.
 - Maintenance: failed sweep/helper or structured failed count fails; cancelled sweeps are
-  neutral. Cadence reflects next-due delays up to a day and coalesced minimum-minute hints.
+  neutral. Cadence is immediate at open/resume, then hourly after each completed sweep; CI, lifecycle hints, eligibility deadlines and failures do not accelerate cleanup.
 - Git: returned skipped/partial cleanup-followup is neutral; errors fail; expected no-op or
   warning results can complete successfully without claiming a commit or healthy remote.
 - Frontend reconciliation: caught task-start/successor uncertainty supplies additive boolean

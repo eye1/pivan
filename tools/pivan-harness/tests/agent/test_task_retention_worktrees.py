@@ -128,7 +128,7 @@ def test_fallback_discards_unpushed_contents_without_deleting_the_ref(resources,
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
     assert result["counts"]["deleted"] == 2, result
     assert not path.exists() and not scratch.exists()
-    assert result["items"][0]["reason"] == "seven-day-fallback"
+    assert result["items"][0]["reason"] == "first-observed grace"
     assert git(primary, "show", "t0001-feature:source.txt") == "new unpushed work"
 
 

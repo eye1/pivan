@@ -5,33 +5,20 @@ A planned row is a hint; fresh exclusive admission and proofs gate every Git eff
 """
 from __future__ import annotations
 
-from functools import lru_cache
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 
-from task_retention_policy import plan_worktree, terminal_generation, iso, instant
+from task_retention_policy import plan_worktree, validate_legacy_worktree_clock, terminal_generation, iso, instant
 from task_resource_fence import verify_admission, verify_maintenance
 from task_scratch import task_scratch_path
 import task_retention_worktrees as worktrees
 
 
-@lru_cache(maxsize=1)
-def remote_ci():
-    spec = importlib.util.spec_from_file_location("scheduled_retention_remote_ci", Path(__file__).with_name("rh-kanban-remote-ci.py"))
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
 def physical_identity(resource, proof):
-    # A recreated registration/directory starts its own clock. Lifecycle changes
-    # and content/HEAD changes do not reset a physical worktree's age.
+    # Bind terminal grace to the exact resource; never borrow a legacy age clock.
     value = [str(resource["path"]), proof["identity"], proof["registration"], proof["owner"]]
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
@@ -44,12 +31,13 @@ def protected(task):
     return None
 
 
-def ci_satisfied(task, metadata, resources, proofs):
-    try:
-        return bool(resources and all(proofs) and all(remote_ci().worktree_ci_satisfied(task / "kanban.json", metadata or {}, resource, proof["head"])
-                                      for resource, proof in zip(resources, proofs)))
-    except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError):
-        return False  # unavailable/ambiguous CI cannot take the normal path
+def invalidate_task(records, ledger, key, now):
+    # An unreadable/proof-uncertain interval cannot resurrect old permission.
+    for identity, previous in ledger.get("worktreeTerminals", {}).items():
+        if previous["task"] == key and instant(previous["lastObservedAt"]) <= now:
+            records[identity] = {"task": key, "target": previous["target"],
+                "generation": None, "terminalAt": None, "notTerminalSince": iso(now),
+                "firstObservedAt": iso(now), "lastObservedAt": iso(now)}
 
 
 def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None):
@@ -62,7 +50,8 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None):
         key = str(task.relative_to(root))
         try:
             checklist, metadata, revision = retention.read_task(root, task, now, provenance)
-            terminal = terminal_generation(checklist, metadata, revision) is not None
+            if any(instant(entry["at"]) > now for entry in revision[2]):
+                raise ValueError("future resource admission timestamp or clock rollback")
             resources = worktrees.associated(root, task, metadata, task_scratch_path(task, root))
             if len(resources) > 64:
                 raise ValueError("task worktree set exceeds bounded retention scope")
@@ -72,20 +61,20 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None):
                     proofs.append(worktrees.inspect(root, task, resource, tasks, scheduled=True))
                 except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError) as exc:
                     proofs.append(None)
+                    invalidate_task(records, ledger, key, now)
                     rows.append({"task": key, "resource": "worktree", "target": str(resource["path"]),
                                  "state": "skipped", "reason": str(exc)[:500]})
-            ci = all(proofs) and ci_satisfied(task, metadata, resources, proofs)
             for resource, proof in zip(resources, proofs):
                 if proof is None:
                     continue
                 identity = physical_identity(resource, proof)
                 try:
-                    decision, record = plan_worktree(terminal, proof["owner"].get("createdAt"),
-                        ledger.get("worktrees", {}).get(identity), now, ci)
-                    record["target"] = str(resource["path"])
+                    previous = records.get(identity, ledger.get("worktreeTerminals", {}).get(identity))
+                    decision, record = plan_worktree(checklist, metadata, revision, previous, now)
+                    record.update(task=key, target=str(resource["path"]))
                     records[identity] = record
                     row = {"task": key, "resource": "worktree", "target": str(resource["path"]),
-                           "physicalIdentity": identity, **decision}
+                           "physicalIdentity": identity, "head": proof["head"], **decision}
                     if protected(task):
                         row.update(state="skipped", reason=protected(task))
                     rows.append(row)
@@ -93,8 +82,8 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None):
                     rows.append({"task": key, "resource": "worktree", "target": str(resource["path"]),
                                  "state": "skipped", "reason": str(exc)[:500]})
         except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError) as exc:
-            # Scratch owner also reports task-level gaps. No clock is erased or
-            # reset by an unreadable interval in physical-worktree bookkeeping.
+            # Preserve legacy records/history; invalidate only new terminal permission.
+            invalidate_task(records, ledger, key, now)
             rows.append({"task": key, "resource": "worktree", "state": "skipped", "reason": str(exc)[:500]})
     return rows, records
 
@@ -127,10 +116,11 @@ def apply(root, root_fd, fd, ledger, row, now, retention, app_pid, parent_stream
         identity = physical_identity(resource, proof)
         if identity != row["physicalIdentity"]:
             raise ValueError("physical worktree identity changed before disposal")
-        decision, _ = plan_worktree(True, proof["owner"].get("createdAt"), ledger["worktrees"][identity], now,
-                                   ci_satisfied(task, metadata, resources, proofs))
-        if decision["state"] != "eligible":
-            raise ValueError("worktree CI/age eligibility changed before disposal")
+        if proof["head"] != row["head"]:
+            raise ValueError("worktree HEAD changed before disposal")
+        decision, _ = plan_worktree(checklist, metadata, revision, ledger["worktreeTerminals"][identity], now)
+        if decision["state"] != "eligible" or decision.get("generation") != row.get("generation"):
+            raise ValueError("worktree terminal generation/age eligibility changed before disposal")
         row["reason"] = decision["reason"]
 
         def before_remove():
@@ -159,6 +149,16 @@ def apply(root, root_fd, fd, ledger, row, now, retention, app_pid, parent_stream
         retention.persist(fd, ledger)
 
 
+def validate_terminal_records(records):
+    from task_retention import validate_generation_records
+    validate_generation_records(records)
+    for key, record in records.items():
+        if not isinstance(key, str) or len(key) != 64 or any(ch not in "0123456789abcdef" for ch in key):
+            raise ValueError("invalid terminal worktree identity")
+        if not isinstance(record.get("task"), str) or not isinstance(record.get("target"), str):
+            raise ValueError("invalid terminal worktree association")
+
+
 def validate_records(records):
     if not isinstance(records, dict) or len(records) > 100000:
         raise ValueError("invalid/bounded physical worktree ledger")
@@ -168,6 +168,6 @@ def validate_records(records):
         if not isinstance(record, dict):
             raise ValueError("invalid physical worktree clock")
         try:
-            plan_worktree(False, record.get("createdAt"), record, instant(record["lastObservedAt"]), False)
+            validate_legacy_worktree_clock(record)
         except (ValueError, TypeError, KeyError) as exc:
             raise ValueError("corrupt physical worktree ledger; preserve resources") from exc
