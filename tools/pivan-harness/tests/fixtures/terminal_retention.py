@@ -49,18 +49,18 @@ def prepare(root):
     git(primary, "add", ".")
     git(primary, "commit", "-m", "fixture base")
     paths = {}
-    now = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc).replace(microsecond=0)
     for number, label, hours in [(1, "expired", 7), (2, "recent", 5), (3, "live", 7)]:
         task = workspace / f"epics/E0005-fixture/T{number:04d}-{label}"
         task.mkdir()
         branch = f"t{number:04d}-{label}"
         path = worktrees / "demo" / branch
         git(primary, "worktree", "add", "-b", branch, str(path), "main")
+        (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
         claim_new(path, task, created=True)
         metadata = canonical()
         metadata["repositories"] = [{"name": "demo", "baseBranch": "main", "featureBranch": branch,
             "deployTarget": None, "pullRequests": []}]
-        (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
         (task / "kanban.json").write_text(json.dumps(metadata))
         git(workspace, "add", ".")
         git(workspace, "commit", "-m", f"{label} active")
