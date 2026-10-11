@@ -69,7 +69,9 @@ function classUsedInFiles(className: string, contents: readonly string[]): boole
   const regex = new RegExp(
     `(?:className|class|(?:["'\\\`]))[^"'\`]*\\b${escapeRegex(className)}\\b`,
   );
-  return contents.some((content) => regex.test(content));
+  // A literal match is necessary for this unchanged regex to match. Avoid expensive
+  // scans of large source/test files that cannot contain the requested class.
+  return contents.some((content) => content.includes(className) && regex.test(content));
 }
 
 function escapeRegex(s: string): string {
@@ -100,6 +102,19 @@ function findCompoundParents(css: string): Map<string, Set<string>> {
 }
 
 describe("App.css dead-class detection", () => {
+  test.each([
+    ["active", ['className="active"'], true],
+    ["active", ['className="inactive"'], false],
+    ["active", ['"active"'], true],
+    ["active", ["'active-ish'"], true],
+    ["active", ['className="act', 'ive"'], false],
+    ["prefix-active", ["className={`prefix-${value}`}"], false],
+    ["active", ['// "active"'], true],
+    ["active", [""], false],
+  ] as const)("preserves literal matcher semantics: %s / %j", (name, contents, expected) => {
+    expect(classUsedInFiles(name, contents)).toBe(expected);
+  });
+
   test("no unused CSS classes in App.css", () => {
     const css = readCssWithImports(APP_CSS_PATH);
 

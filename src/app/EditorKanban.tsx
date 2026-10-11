@@ -29,11 +29,13 @@ export function EditorKanbanBoard({
   onFilterToolbarStateChange,
   onRemoteCiRepair,
   onReviewProposal,
+  openProposalReviewTaskPaths,
 }: {
   hideBoard: () => void;
   onFilterToolbarStateChange: (state: KanbanFilterToolbarState | null) => void;
   onRemoteCiRepair: (task: TaskSummary, request: KanbanRemoteCiRequest) => void;
   onReviewProposal: (task: TaskSummary) => Promise<void>;
+  openProposalReviewTaskPaths?: ReadonlySet<string>;
 }) {
   const dispatch = useAppDispatch();
   const workspace = useAppSelector((state) => state.workspace.summary);
@@ -80,6 +82,7 @@ export function EditorKanbanBoard({
       ciMonitorRecordsByTaskPath={ciMonitorRecordsByTaskPath}
       onRemoteCiRepair={onRemoteCiRepair}
       onReviewProposal={onReviewProposal}
+      openProposalReviewTaskPaths={openProposalReviewTaskPaths}
       onFilterToolbarStateChange={onFilterToolbarStateChange}
     />
   );
