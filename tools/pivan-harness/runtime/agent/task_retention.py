@@ -82,8 +82,19 @@ def read_ledger(root):
         raise ValueError("corrupt retention ledger; preserve resources and reconcile")
     if len(data["tasks"]) > 100000 or len(data["reports"]) > REPORT_LIMIT:
         raise ValueError("retention ledger exceeds safety bound")
+    validate_generation_records(data["tasks"])
+    import task_retention_scheduled as scheduled
+    scheduled.validate_records(data.get("worktrees", {}))
+    terminals = data.get("worktreeTerminals", {})
+    scheduled.validate_terminal_records(terminals)
+    return data
+
+
+def validate_generation_records(records):
+    if not isinstance(records, dict) or len(records) > 100000:
+        raise ValueError("invalid/bounded terminal generation ledger")
     try:
-        for record in data["tasks"].values():
+        for record in records.values():
             if not isinstance(record, dict):
                 raise ValueError("invalid generation record")
             first, last = instant(record["firstObservedAt"]), instant(record["lastObservedAt"])
@@ -106,9 +117,6 @@ def read_ledger(root):
                     raise ValueError("invalid clock source")
     except (KeyError, TypeError, ValueError) as exc:
         raise ValueError("corrupt retention generation ledger; preserve resources") from exc
-    import task_retention_scheduled as scheduled
-    scheduled.validate_records(data.get("worktrees", {}))
-    return data
 
 
 def persist(fd, data):
@@ -386,8 +394,8 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
             # Missing/reopened identities retain bounded tombstones. Discarding
             # them could resurrect an expired clock after a task is restored.
             ledger["tasks"].update(records)
-            ledger.setdefault("worktrees", {}).update(clocks)
-            scheduled.validate_records(ledger["worktrees"])
+            ledger.setdefault("worktreeTerminals", {}).update(clocks)
+            scheduled.validate_terminal_records(ledger["worktreeTerminals"])
             if len(ledger["tasks"]) > 100000:
                 raise ValueError("retention ledger exceeds safety bound; preserve resources")
             with admission(root, exclusive=True):
@@ -426,14 +434,10 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
 
 def report(root, rows, now, applied):
     states = ("deleted", "skipped", "failed", "cancelled", "eligible", "retained", "nonterminal")
-    # Daily scratch cadence remains; future physical deadlines and bounded safety
-    # deferrals may bring the next serial sweep forward. No hot retry loop.
-    future = [(instant(row["eligibleAt"]) - now).total_seconds() for row in rows
-              if row.get("eligibleAt") and instant(row["eligibleAt"]) > now]
-    retry = [900] if any(row["state"] in ("failed", "skipped") for row in rows) else []
-    next_seconds = max(60, min([86400, *future, *retry]))
+    # Eligibility and diagnostic failures do not accelerate the hourly owner.
+    next_seconds = 3600
     return {"schemaVersion": 1, "workspace": str(root), "at": iso(now), "applied": applied,
             "nextSweepSeconds": next_seconds,
             "counts": {state: sum(row["state"] == state for row in rows) for state in states},
             "items": rows[-REPORT_LIMIT:], "omitted": max(0, len(rows) - REPORT_LIMIT),
-            "eligibility": "scratch age; physical worktree CI or creation-age fallback; fresh safety checks on apply"}
+            "eligibility": "scratch seven-day age; physical worktree six-hour latest terminal age; fresh safety checks on apply"}

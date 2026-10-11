@@ -7,6 +7,7 @@ import json
 import re
 
 RETENTION = timedelta(days=7)
+WORKTREE_RETENTION = timedelta(hours=6)
 TERMINAL = {"✅ Done": "Done", "❌ Cancelled": "Cancelled"}
 
 
@@ -72,55 +73,28 @@ def terminal_generation(checklist, metadata, revision):
     return {"generation": fingerprint, "terminalAt": iso(epoch) if epoch else None}
 
 
-def plan_worktree(terminal, created_at, previous, now, ci_satisfied):
-    """Physical-age clock, retained across task lifecycle/admission changes.
-
-    Unknown/malformed/future creation evidence receives durable observation grace.
-    A rollback never resets grace or creates early eligibility.
-    """
-    if now.tzinfo is None or now.utcoffset() != timedelta(0):
-        raise ValueError("injected clock must be UTC")
-    if previous is not None:
-        epoch = instant(previous["clockAt"])
-        first, last = instant(previous["firstObservedAt"]), instant(previous["lastObservedAt"])
-        if last < first or epoch > first:
-            raise ValueError("corrupt physical worktree observation")
-        if max(epoch, first, last) > now:
-            if terminal and ci_satisfied:
-                # CI-qualified disposal has no age requirement. Preserve the
-                # original clock unchanged; rollback cannot advance fallback.
-                return {"state": "eligible", "reason": "ci-satisfied", "eligibleAt": iso(epoch + RETENTION)}, previous
-            raise ValueError("physical worktree clock rollback")
-        if previous["clockSource"] == "first-observed grace" and epoch != first:
+def validate_legacy_worktree_clock(record):
+    """Preserve old physical clocks without treating them as terminal-age proof."""
+    epoch = instant(record["clockAt"])
+    first, last = instant(record["firstObservedAt"]), instant(record["lastObservedAt"])
+    if last < first or epoch > first:
+        raise ValueError("corrupt physical worktree observation")
+    if record["clockSource"] == "first-observed grace":
+        if epoch != first:
             raise ValueError("physical worktree grace predates observation")
-        if previous["clockSource"] not in ("physical creation", "first-observed grace"):
-            raise ValueError("unknown physical worktree clock source")
-        if previous["clockSource"] == "physical creation" and instant(created_at) != epoch:
-            raise ValueError("physical creation evidence disagrees with retained clock")
-        record = {**previous, "lastObservedAt": iso(now)}
+    elif record["clockSource"] == "physical creation":
+        if instant(record.get("createdAt")) != epoch:
+            raise ValueError("physical creation disagrees with retained clock")
     else:
-        try:
-            epoch = instant(created_at)
-        except (ValueError, TypeError):
-            epoch = now
-        trusted = created_at is not None and epoch <= now
-        try:
-            trusted = trusted and instant(created_at) == epoch
-        except (ValueError, TypeError):
-            trusted = False
-        if not trusted:
-            epoch = now
-        record = {"clockAt": iso(epoch), "clockSource": "physical creation" if trusted else "first-observed grace",
-                  "createdAt": iso(epoch) if trusted else None,
-                  "firstObservedAt": iso(now), "lastObservedAt": iso(now)}
-    deadline = epoch + RETENTION
-    state = "nonterminal" if not terminal else "eligible" if ci_satisfied or now >= deadline else "retained"
-    reason = ("task is not terminal" if not terminal else "ci-satisfied" if ci_satisfied
-              else "seven-day-fallback" if now >= deadline else "CI unresolved; " + record["clockSource"])
-    return {"state": state, "reason": reason, "eligibleAt": iso(deadline)}, record
+        raise ValueError("unknown physical worktree clock source")
 
 
-def plan_clock(checklist, metadata, revision, previous, now):
+def plan_worktree(checklist, metadata, revision, previous, now):
+    """Latest terminal generation, independent of CI and physical creation age."""
+    return plan_clock(checklist, metadata, revision, previous, now, retention=WORKTREE_RETENTION)
+
+
+def plan_clock(checklist, metadata, revision, previous, now, *, retention=RETENTION):
     """Return decision plus proposed ledger record, without persistence or I/O.
 
     The first observation of unknown history starts grace. Changing generation
@@ -156,7 +130,7 @@ def plan_clock(checklist, metadata, revision, previous, now):
         epoch = instant(terminal_at) if use_terminal else now
         record = {**generation, "firstObservedAt": iso(now), "lastObservedAt": iso(now),
                   "clockAt": iso(epoch), "clockSource": "terminal timestamp" if use_terminal else "first-observed grace"}
-    eligible = epoch + RETENTION
+    eligible = epoch + retention
     return {"state": "eligible" if now >= eligible else "retained",
             "reason": record["clockSource"],
             "eligibleAt": iso(eligible), "generation": generation["generation"]}, record

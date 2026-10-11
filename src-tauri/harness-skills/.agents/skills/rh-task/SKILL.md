@@ -145,7 +145,7 @@ For tasks with a technical specification, the coder may deviate from proposed fi
 
 ### Scheduler-owned worktree disposal
 
-Pivan's scheduler exclusively owns automatic task-worktree disposal. Do not initiate task-worktree deletion: never invoke worktree removal, retention apply/sweep or broad filesystem deletion for cleanup, including after Done. Create/use worktrees and report source/worktree/CI facts and independent process keep/stop decisions only. Preserve recorded worktrees/aliases while validation/delivery remains. Completion itself does not delete them; the scheduler revalidates terminal state, ownership/admission and genuine live use for CI-qualified disposal or a seven-day physical-creation-age fallback. The separate confirmed operator manual-removal UI remains independent.
+Pivan's scheduler exclusively owns automatic task-worktree disposal. Do not initiate task-worktree deletion: never invoke worktree removal, retention apply/sweep or broad filesystem deletion for cleanup, including after Done. Create/use worktrees and report source/worktree/CI facts and independent process keep/stop decisions only. Preserve recorded worktrees/aliases while validation/delivery remains. Completion itself does not delete them; the scheduler revalidates terminal state, ownership/admission and genuine live use before disposal six hours after the latest trustworthy terminal transition (or six-hour generation-bound observation grace), independent of CI. The separate confirmed operator manual-removal UI remains independent.
 
 ### Worktree topology
 

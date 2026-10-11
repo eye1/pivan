@@ -1,14 +1,13 @@
 """Invoke the generated fake provider, including legacy list-shaped PR catalogs."""
 import json
 import subprocess
-import sys
 
 import pytest
 from fixtures import async_ci_native
 
 
 def lookup(root, selector):
-    return subprocess.run([sys.executable, "-S", str(root / ".test-bin/gh"), "pr", "view", str(selector),
+    return subprocess.run([str(root / ".test-bin/gh"), "pr", "view", str(selector),
                            "--repo", "example-org/repohub-gui", "--json", "number,url"],
                           cwd=root, capture_output=True, text=True, timeout=10)
 

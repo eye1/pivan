@@ -70,14 +70,6 @@ impl FileWatcher {
             pivan_worktrees_root(),
         );
         Self::start_with_interests(scope, interests, move |name, payload| {
-            // Committed lifecycle/CI updates can touch only Git metadata. A
-            // watcher event is a coalesced hint, never deletion permission;
-            // retention re-reads committed task truth under exclusive admission.
-            if name == "git-metadata-changed"
-                && Path::new(&payload.path).starts_with(workspace_root.join(".git"))
-            {
-                crate::task_retention_ops::wake(&app_handle.state(), &workspace_root);
-            }
             if name == "file-changed" {
                 app_handle
                     .state::<crate::git_background::GitBackgroundState>()
