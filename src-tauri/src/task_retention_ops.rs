@@ -195,10 +195,10 @@ impl<N: FnMut() -> SystemTime, F: FnMut()> Maintenance for NativeMaintenance<'_,
         (self.run)()
     }
     fn wait(&mut self, duration: Duration) -> bool {
-        match self.receive.recv_timeout(duration) {
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => true,
-            _ => false,
-        }
+        matches!(
+            self.receive.recv_timeout(duration),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        )
     }
 }
 
