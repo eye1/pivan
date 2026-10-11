@@ -21,12 +21,36 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
 PR_URL_RE = re.compile(r"^https://github\.com/([^/]+)/([^/]+)/pull/(\d+)$")
 TIMESTAMP_RE = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$"
 _PROVIDER_CACHE = None
+_DETAIL_STORE = None
+_OBSERVATION_BUDGET = None
+_PROVIDER_ACCOUNT = None
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from remote_ci_details import Budget, DetailStore, ObservationBudgetExceeded, identity as detail_identity
+
+
+def workspace_observation(function):
+    @wraps(function)
+    def wrapped(root, **kwargs):
+        global _DETAIL_STORE, _OBSERVATION_BUDGET, _PROVIDER_ACCOUNT
+        previous = _DETAIL_STORE, _OBSERVATION_BUDGET, _PROVIDER_ACCOUNT
+        _DETAIL_STORE, _OBSERVATION_BUDGET, _PROVIDER_ACCOUNT = DetailStore(root.resolve()), Budget(), None
+        try:
+            try:
+                _DETAIL_STORE.open(create=False)
+            except OSError:
+                pass
+            return function(root, **kwargs)
+        finally:
+            _DETAIL_STORE.close()
+            _DETAIL_STORE, _OBSERVATION_BUDGET, _PROVIDER_ACCOUNT = previous
+    return wrapped
 
 
 def provider_cached(function):
@@ -755,13 +779,17 @@ def gh_json(args: list[str]) -> Any:
     key = tuple(args)
     if _PROVIDER_CACHE is not None and key in _PROVIDER_CACHE:
         value = _PROVIDER_CACHE[key]
-        if isinstance(value, RuntimeError):
+        if isinstance(value, (RuntimeError, ObservationBudgetExceeded)):
             raise value
         return copy.deepcopy(value)
     try:
         value = _gh_json(args)
+    except ObservationBudgetExceeded as exc:
+        if exc.cacheable and _PROVIDER_CACHE is not None and len(_PROVIDER_CACHE) < 128:
+            _PROVIDER_CACHE[key] = exc
+        raise
     except (RuntimeError, subprocess.TimeoutExpired) as exc:
-        error = exc if isinstance(exc, RuntimeError) else RuntimeError("provider query timed out after 30 seconds")
+        error = exc if isinstance(exc, RuntimeError) else RuntimeError("provider query timed out within 30-second read ceiling")
         if _PROVIDER_CACHE is not None and len(_PROVIDER_CACHE) < 128:
             _PROVIDER_CACHE[key] = error
         raise error
@@ -771,6 +799,19 @@ def gh_json(args: list[str]) -> Any:
 
 
 def _gh_json(args: list[str]) -> Any:
+    timeout = _OBSERVATION_BUDGET.timeout() if _OBSERVATION_BUDGET else 30
+    try:
+        return _run_gh_json(args, timeout)
+    except subprocess.TimeoutExpired as exc:
+        if _OBSERVATION_BUDGET:
+            raise ObservationBudgetExceeded(
+                f"remote CI observation provider read budget expired at {timeout:g} seconds; retained evidence preserved",
+                cacheable=timeout == 30,
+            ) from exc
+        raise RuntimeError("provider query timed out within 30-second read ceiling") from exc
+
+
+def _run_gh_json(args: list[str], timeout: float) -> Any:
     completed = subprocess.run(
         ["gh", *args],
         text=True,
@@ -778,7 +819,7 @@ def _gh_json(args: list[str]) -> Any:
         stderr=subprocess.PIPE,
         check=False,
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"},
-        timeout=30,
+        timeout=timeout,
     )
     if completed.returncode != 0:
         raise RuntimeError(completed.stderr.strip() or completed.stdout.strip() or "gh command failed")
@@ -852,7 +893,32 @@ def relevant_checks(repository: dict[str, Any], run: dict[str, Any], required_ch
     rid = run_id(run)
     if rid is None:
         return []
-    data = gh_json(["run", "view", str(rid), "--repo", f"{repository['owner']}/{repository['name']}", "--json", "jobs"])
+    key = detail_identity(repository, run, required_checks) if _DETAIL_STORE else None
+    if key is not None:
+        global _PROVIDER_ACCOUNT
+        if _PROVIDER_ACCOUNT is None:
+            try:
+                account = gh_json(["api", "user"])
+                _PROVIDER_ACCOUNT = account.get("id") if isinstance(account, dict) and type(account.get("id")) is int and account["id"] > 0 else False
+            except RuntimeError:
+                _PROVIDER_ACCOUNT = False
+        if _PROVIDER_ACCOUNT is not False:
+            key = [os.environ.get("GH_HOST", "github.com"), _PROVIDER_ACCOUNT, *key]
+            try:
+                _DETAIL_STORE.open()
+                cached = _DETAIL_STORE.get(key)
+            except OSError:
+                cached = None
+            if cached is not None:
+                return cached
+        else:
+            key = None
+    args = ["run", "view", str(rid), "--repo", f"{repository['owner']}/{repository['name']}", "--json", "jobs"]
+    # Pin the manifest's attempt on cacheable detail reads, so a rerun between
+    # manifest and detail cannot store new-attempt jobs under the old identity.
+    if detail_identity(repository, run, required_checks) is not None:
+        args.extend(["--attempt", str(run["attempt"])])
+    data = gh_json(args)
     jobs = data.get("jobs") if isinstance(data, dict) else None
     if not isinstance(jobs, list) or (run_terminal_success(run) and not jobs):
         raise RuntimeError("incremental CI proof unavailable: missing provider job data")
@@ -869,6 +935,8 @@ def relevant_checks(repository: dict[str, Any], run: dict[str, Any], required_ch
             "conclusion": first_nonempty(job.get("conclusion")),
             "detailsUrl": first_nonempty(job.get("url"), job.get("htmlUrl")),
         })
+    if key is not None and _DETAIL_STORE.fd is not None:
+        _DETAIL_STORE.put(key, normalized)
     return normalized
 
 
@@ -1258,7 +1326,7 @@ def candidate_runs(request: dict[str, Any]) -> list[dict[str, Any]]:
         "--workflow", workflow,
         "--branch", request["targetBranch"] or request["targetRef"].rsplit("/", 1)[-1],
         "--limit", "20",
-        "--json", "databaseId,url,headSha,headBranch,status,conclusion,workflowName,name,displayTitle,createdAt,updatedAt",
+        "--json", "databaseId,url,headSha,headBranch,status,conclusion,workflowName,name,displayTitle,createdAt,updatedAt,attempt,workflowDatabaseId,event",
     ]
     data = gh_json(args)
     return sorted(data, key=run_sort_key, reverse=True) if isinstance(data, list) else []
@@ -2012,9 +2080,27 @@ def observe_kanban(path: Path, *, allow_merge: bool = False, request_id: str | N
                 "failed": 0, "unavailable": 0, "mergePending": 0}
     # The preflight is not mutation authority. Real work reloads and validates
     # authoritative metadata after acquiring the existing operation lock.
+    if _DETAIL_STORE:
+        try:
+            _DETAIL_STORE.open()
+        except OSError:
+            pass
     with operation_lock(path):
-        return _observe_kanban(path, allow_merge=allow_merge, request_id=request_id, expected_head=expected_head,
-                               expected_generation=expected_generation)
+        try:
+            return _observe_kanban(path, allow_merge=allow_merge, request_id=request_id, expected_head=expected_head,
+                                   expected_generation=expected_generation)
+        except ObservationBudgetExceeded as exc:
+            # Retained-history attribution and postprocessing also perform
+            # proof reads outside the per-request loop. If they exhaust time,
+            # report current persisted facts, never a fatal/unshaped response.
+            current = json.loads(path.read_text())
+            load_validator().validate(current, profile="active")
+            requests = (current.get("remoteCi") or {}).get("activeRequests") or []
+            return {"path": str(path), "changed": False, "active": len(requests), "resolved": 0,
+                    "failed": sum(item.get("state") == "failed" for item in requests),
+                    "unavailable": len(requests),
+                    "mergePending": sum(item.get("state") == "merge-pending" for item in requests),
+                    "error": str(exc)}
 
 
 @provider_cached
@@ -2066,11 +2152,16 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
     source_active, superseded = remove_superseded_feature_requests(metadata, remote_ci["activeRequests"], history)
     resolved = superseded
     diagnostics = {}
+    deferred = 0
+    budget_error = None
     stranded_active = []
     for feature in source_active:
         if (isinstance(feature, dict) and feature.get("kind") == "feature"
             and pr_record_merged(metadata, feature) and request_id is None):
-            receipt, reason = retrospective_feature_success(metadata, feature, history)
+            try:
+                receipt, reason = retrospective_feature_success(metadata, feature, history)
+            except ObservationBudgetExceeded as exc:
+                receipt, reason = None, str(exc)
             if receipt is not None:
                 # Keep the exact raw successful jobs/identity. Only attribution
                 # changes; move the receipt after its retained original failures.
@@ -2105,6 +2196,13 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
                     updated = None
             else:
                 action, updated, entry = observe_request(request, history=history)
+        except ObservationBudgetExceeded as exc:
+            # Keep original failed/pending facts, including the exact raw receipt.
+            # Deferred is an additional unavailable observation, not success.
+            active.append(request)
+            deferred += 1
+            budget_error = str(exc)
+            continue
         except RuntimeError as exc:
             updated = dict(request)
             delegated = is_delegated_request(request)
@@ -2171,10 +2269,14 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
     validator.validate(metadata, profile="active")
     with operation_lock(path, name="remote-ci-control.lock"):
         changed = atomic_write_if_changed(path, original, metadata)
-    return {"path": str(path), "changed": changed, "active": len(active), "resolved": resolved, "failed": failed, "unavailable": unavailable, "mergePending": merge_pending}
+    result = {"path": str(path), "changed": changed, "active": len(active), "resolved": resolved, "failed": failed, "unavailable": unavailable + deferred, "mergePending": merge_pending}
+    if budget_error:
+        result["error"] = budget_error
+    return result
 
 
 @provider_cached
+@workspace_observation
 def observe_workspace_result(root: Path, *, allow_merge: bool = False) -> dict[str, Any]:
     # Share identical evidence queries across tasks only for this invocation.
     # Fresh merge reads bypass this cache; checked mutations still invalidate it.
@@ -2183,7 +2285,17 @@ def observe_workspace_result(root: Path, *, allow_merge: bool = False) -> dict[s
         raise RuntimeError(f"workspace root is not a directory: {root}")
     results = []
     delegations = []
-    for path in sorted(root.glob("epics/*/T*/kanban.json")):
+    paths = sorted(root.glob("epics/*/T*/kanban.json"))
+    cursor = _DETAIL_STORE.cursor if _DETAIL_STORE else None
+    if cursor and any(str(path.relative_to(root)) == cursor for path in paths):
+        start = next(index for index, path in enumerate(paths) if str(path.relative_to(root)) == cursor)
+        paths = paths[start:] + paths[:start]
+    last_attempted = None
+    for index, path in enumerate(paths):
+        if _OBSERVATION_BUDGET:
+            _OBSERVATION_BUDGET.begin_task()
+            if _OBSERVATION_BUDGET.deadline > time.monotonic():
+                last_attempted = index
         try:
             path.resolve().relative_to(root / "epics")
             result = observe_kanban(path, allow_merge=allow_merge)
@@ -2197,6 +2309,13 @@ def observe_workspace_result(root: Path, *, allow_merge: bool = False) -> dict[s
             results.append(result)
         except (OSError, ValueError, RuntimeError, KeyError, TypeError, AttributeError) as exc:
             results.append({"path": str(path), "changed": False, "active": 0, "resolved": 0, "failed": 0, "unavailable": 1, "mergePending": 0, "error": str(exc)})
+    # Rotate only when a budget was hit; normal complete sweeps keep stable order.
+    if _DETAIL_STORE and _DETAIL_STORE.fd is not None and last_attempted is not None:
+        exhausted = any("budget" in str(item.get("error", "")) for item in results)
+        next_cursor = str(paths[(last_attempted + 1) % len(paths)].relative_to(root)) if exhausted else None
+        _DETAIL_STORE.dirty |= next_cursor != _DETAIL_STORE.cursor
+        _DETAIL_STORE.cursor = next_cursor
+    results.sort(key=lambda item: item["path"])
     summary = {
         "workspace": str(root),
         "tasks": len(results),

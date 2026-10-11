@@ -45,8 +45,24 @@ def process_replay_dataset():
     return dataset
 
 
+LEGACY_MANIFEST_FIELDS = "databaseId,url,headSha,headBranch,status,conclusion,workflowName,name,displayTitle,createdAt,updatedAt"
+CURRENT_MANIFEST_FIELDS = LEGACY_MANIFEST_FIELDS + ",attempt,workflowDatabaseId,event"
+
+
+def manifest_projection(args, *, current=False):
+    """Accept only T1307's exact additive projection; frozen facts stay absent.
+
+    Do not synthesize attempt/version fields from run IDs or successful badges.
+    These old captures therefore remain conservative persistent-cache misses.
+    """
+    args = list(args)
+    if args[:2] == ["run", "list"] and args[-2:] in (["--json", LEGACY_MANIFEST_FIELDS], ["--json", CURRENT_MANIFEST_FIELDS]):
+        args[-1] = CURRENT_MANIFEST_FIELDS if current else LEGACY_MANIFEST_FIELDS
+    return args
+
+
 def query(args, responses):
-    key = json.dumps(args, separators=(",", ":"))
+    key = json.dumps(manifest_projection(args), separators=(",", ":"))
     receipt = responses.get(key)
     if receipt is None:
         raise RuntimeError("uncaptured provider query: " + key)
@@ -57,7 +73,7 @@ def query(args, responses):
 
 def captured_query(args, root=Path('.')):
     """Load only this exact frozen receipt, not the entire corpus per gh process."""
-    key = json.dumps(args, separators=(',', ':'))
+    key = json.dumps(manifest_projection(args), separators=(',', ':'))
     filename = hashlib.sha256(key.encode()).hexdigest() + '.json'
     try:
         entry = json.loads((root / 'responses' / filename).read_text())
@@ -105,13 +121,19 @@ def setup(root, *, dataset=None):
              'if [ "$#" -eq 1 ] && [ "$1" = --version ]; then',
              '  printf \'%s\\n\' \'["--version"]\' >> queries.jsonl',
              '  printf \'%s\\n\' \'gh version 2.98.0\'', '  exit 0', 'fi']
+    queries = [(key, key, receipt) for key, receipt in dataset['responses'].items()]
     for key, receipt in dataset['responses'].items():
-        args = json.loads(key)
+        args = manifest_projection(json.loads(key), current=True)
+        query_key = json.dumps(args, separators=(',', ':'))
+        if query_key != key:
+            queries.append((query_key, key, receipt))
+    for query_key, key, receipt in queries:
+        args = json.loads(query_key)
         condition = f'[ "$#" -eq {len(args)} ]' + ''.join(
             f' && [ "${{{index}}}" = {shlex.quote(value)} ]'
             for index, value in enumerate(args, 1))
         lines += ['if ' + condition + '; then',
-                  '  printf \'%s\\n\' ' + shlex.quote(key) + ' >> queries.jsonl']
+                  '  printf \'%s\\n\' ' + shlex.quote(query_key) + ' >> queries.jsonl']
         if 'error' in receipt:
             lines += ['  printf \'%s\\n\' ' + shlex.quote(receipt['error']) + ' >&2',
                       '  exit 2']

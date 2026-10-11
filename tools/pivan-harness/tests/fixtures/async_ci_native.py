@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import shlex
 
 HARNESS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(HARNESS / "runtime/agent"))
@@ -52,7 +53,8 @@ def setup(root, *, matrix=False):
     (root / ".agents/skills").mkdir(parents=True)
     provider = root / ".test-bin/gh"
     provider.parent.mkdir(exist_ok=True)
-    provider.write_text('''#!/usr/bin/env python3
+    dispatch = provider.with_name('provider.py')
+    dispatch.write_text('''#!/usr/bin/env python3
 import json, pathlib, sys
 args = sys.argv[1:]
 with pathlib.Path('queries.jsonl').open('a') as log:
@@ -104,12 +106,20 @@ else:
     print('Unexpected GitHub operation', file=sys.stderr)
     sys.exit(2)
 ''')
+    # Version probes must remain real, but need no Python startup/import work.
+    # This avoids fixture-only probe flakiness under parallel CI contention.
+    provider.write_text("#!/bin/sh\n"
+        "if [ \"$#\" -eq 1 ] && [ \"$1\" = --version ]; then\n"
+        "  printf '%s\\n' '[\"--version\"]' >> queries.jsonl\n"
+        "  printf '%s\\n' 'gh version 2.98.0'\n  exit 0\nfi\n"
+        f"exec {shlex.quote(sys.executable)} {shlex.quote(str(dispatch))} \"$@\"\n")
     provider.chmod(0o755)
 
 
 def environment(root):
     # Fixture routing replaces inherited session channels without copying credentials.
-    env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_") and key not in ("BASH_ENV", "ENV")}
+    env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_") and key not in (
+        "BASH_ENV", "ENV", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_CONFIG_DIR")}
     env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(HARNESS / "runtime")
     env["PATH"] = str(root / ".test-bin") + os.pathsep + env["PATH"]
     return env
@@ -128,8 +138,10 @@ def main():
         import cli
         import managed_tools
         original = managed_tools.write_adapters
+        os.environ['PIVAN_FIXTURE_GH'] = str(Path.cwd() / '.test-bin/gh')
         managed_tools.write_adapters = lambda directory, module, python: original(
-            directory, module, python, root=Path.cwd() / ".fixture-managed-tools")
+            directory, Path(__file__).with_name('fixture_managed_tools.py'), python,
+            root=Path.cwd() / ".fixture-managed-tools")
         return cli.main(args)
     if mode == "app":
         request = sys.stdin.read()

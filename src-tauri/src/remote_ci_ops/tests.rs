@@ -417,6 +417,61 @@ fn assert_native_incident_replay(fixture_name: &str, ids: &[&str], resolved: u64
 }
 
 #[test]
+fn native_observer_reuses_details_across_processes_and_invalidates_reruns() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let bin = root.path().join(".test-bin");
+    std::fs::create_dir(&bin).unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tools/pivan-harness/tests/fixtures/observer_reuse_native.py");
+    let wrapper = bin.join("pivan-harness");
+    std::fs::write(
+        &wrapper,
+        format!("#!/bin/sh\nexec python3 '{}' \"$@\"\n", fixture.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let observe = || {
+        let result = run_remote_ci_observer(root.path(), None).unwrap();
+        let counts: Value = serde_json::from_slice(&result.stdout).unwrap();
+        let proof: Value = serde_json::from_slice(
+            &std::fs::read(root.path().join("tmp/provider-proof.json")).unwrap(),
+        )
+        .unwrap();
+        (counts, proof)
+    };
+    let (cold, proof) = observe();
+    assert_eq!(cold["failed"], 5);
+    assert_eq!(proof["details"], 2);
+    let (warm, proof) = observe();
+    assert_eq!(warm["failed"], 5);
+    assert_eq!(warm["changed"], 0);
+    assert_eq!(proof["details"], 0);
+    assert_eq!(proof["lists"], 2);
+    std::fs::write(root.path().join("rerun"), "same-ID attempt 2").unwrap();
+    let (rerun, proof) = observe();
+    assert_eq!(rerun["failed"], 5);
+    assert_eq!(proof["details"], 2);
+    std::fs::write(root.path().join("repair"), "distinct successful repair").unwrap();
+    let (repaired, _) = observe();
+    assert_eq!(repaired["resolved"], 5);
+    assert_eq!(repaired["failed"], 0);
+    let retained: Value = serde_json::from_slice(
+        &std::fs::read(
+            root.path()
+                .join("epics/E0005-fixture/T0001-fixture/kanban.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert!(retained["remoteCi"]["runHistory"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|run| run["conclusion"] == "failure"));
+}
+
+#[test]
 fn scheduler_replacement_revokes_old_workspace_operation() {
     let mut scheduler = RemoteCiMonitorScheduler::default();
     let (first, _) = scheduler_channel();
