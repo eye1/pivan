@@ -187,7 +187,7 @@ export function isExternalUrl(value: string) {
   return /^https?:\/\//i.test(value);
 }
 
-function normalizePath(path: string) {
+export function normalizePath(path: string) {
   const isAbsolute = path.startsWith("/");
   const segments = path.split("/");
   const normalized: string[] = [];
