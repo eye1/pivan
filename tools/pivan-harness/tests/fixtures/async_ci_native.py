@@ -106,15 +106,20 @@ else:
     print('Unexpected GitHub operation', file=sys.stderr)
     sys.exit(2)
 ''')
-    # Version probes must not go through an inherited python3 PATH adapter or
-    # site startup: slow fixture startup can otherwise select a real GitHub CLI.
-    provider.write_text('#!/bin/sh\nexec ' + shlex.join([sys.executable, '-I', '-S', '-B', str(script)]) + ' "$@"\n')
+    # Version probes need no Python startup; provider execution also retains
+    # isolated stdlib startup, never an inherited PATH adapter or site package.
+    provider.write_text("#!/bin/sh\n"
+        "if [ \"$#\" -eq 1 ] && [ \"$1\" = --version ]; then\n"
+        "  printf '%s\\n' '[\"--version\"]' >> queries.jsonl\n"
+        "  printf '%s\\n' 'gh version 2.98.0'\n  exit 0\nfi\n"
+        'exec ' + shlex.join([sys.executable, '-I', '-S', '-B', str(script)]) + ' "$@"\n')
     provider.chmod(0o755)
 
 
 def environment(root):
     # Fixture routing replaces inherited session channels without copying credentials.
-    env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_") and key not in ("BASH_ENV", "ENV")}
+    env = {key: value for key, value in os.environ.items() if not key.startswith("PIVAN_") and key not in (
+        "BASH_ENV", "ENV", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_CONFIG_DIR")}
     env["PIVAN_HARNESS_RUNTIME_ROOT"] = str(HARNESS / "runtime")
     env["PATH"] = str(root / ".test-bin") + os.pathsep + env["PATH"]
     return env
@@ -133,8 +138,10 @@ def main():
         import cli
         import managed_tools
         original = managed_tools.write_adapters
+        os.environ['PIVAN_FIXTURE_GH'] = str(Path.cwd() / '.test-bin/gh')
         managed_tools.write_adapters = lambda directory, module, python: original(
-            directory, module, python, root=Path.cwd() / ".fixture-managed-tools")
+            directory, Path(__file__).with_name('fixture_managed_tools.py'), python,
+            root=Path.cwd() / ".fixture-managed-tools")
         return cli.main(args)
     if mode == "app":
         request = sys.stdin.read()

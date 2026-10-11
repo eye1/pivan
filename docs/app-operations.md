@@ -103,7 +103,14 @@ retry. No new session, launch ledger or foreground-work consent ritual is added.
 
 The native boundary owns bounded subprocess lifetime and bounded diagnostics.
 Workspace and task readiness use 10 seconds; local Check/summary regeneration/cleanup use 120
-seconds; remote sweeps/delegation use 180 seconds. A timeout terminates the owned
+seconds; remote sweeps/delegation use 180 seconds. Remote observation additionally
+limits provider work to 150 seconds per sweep and 45 seconds per task, clipping each
+30-second maximum read to remaining time (T1307). Exhaustion preserves retained
+requests/history and reports deferred unavailable observations without blind replay;
+subsequent normal sweeps rotate toward the tail. Optional rerun-safe terminal-job
+reuse never caches admission/control or grants delegation. The unchanged hard
+timeout can still interrupt filesystem/transport work and requires reconciliation.
+A timeout terminates the owned
 process group and reports an unknown effect for mutations, never success.
 Retention sweeps have a 1,800-second outer safety deadline, with shorter per-probe/Git deadlines. Ordinary retention cancellation closes the parent's request stream without signalling processes: already-started work finishes/reports, and EOF is checked before each subsequent mutation. Hard timeout still reports uncertain partial effects requiring reconciliation. Scheduling remains serial and rate-conscious. Stop/workspace replacement must
 suppress stale publication. Local and remote snapshot events carry workspace

@@ -216,13 +216,43 @@ unknown mappings/versions, truncated/malformed trees, changed shared inputs,
 unavailable order or missing actual failing-job replacement refuse conservatively.
 Trees also compare inputs across squash merges, but never prove inclusion: original
 PR head and merge revision, applicable base inclusion and distinct provider creation
-order are verified separately. Queries have a 30-second timeout and a bounded
-128-entry cache shared across task observations within one workspace sweep (T1299).
-Exact query argv remain distinct; results are deep-copied and query errors are
-reused only within that invocation. Standalone decisions and subsequent sweeps
-read fresh evidence, including after an exception. Final merge admission and
-post-effect reconciliation bypass the evidence cache; checked merges invalidate
-cached pre-merge DTOs. There is no persistent cache or polling.
+order are verified separately. Exact query argv share a bounded 128-entry cache
+within one workspace sweep (T1299); results are deep-copied and query errors are
+reused only within that invocation. Standalone decisions still read fresh evidence.
+Final merge admission and post-effect reconciliation bypass evidence reuse; checked
+merges invalidate cached pre-merge DTOs. There is no new polling or merge authority.
+
+T1307 additionally reuses completed push-run job details across fresh workspace
+observer processes. Every sweep reads candidate manifests again. Reuse requires
+complete repository/workflow/run/head/branch identity, attempt, terminal conclusion,
+provider creation/update timestamps and required-check projection, plus a freshly
+read provider account ID and host. Detail reads pin the manifest's attempt. Same-ID
+reruns, changed versions/contracts, pending runs and incomplete/unavailable identity
+miss conservatively; failures remain raw and new repair candidates are discovered.
+Only normalized terminal job facts are stored, never credentials, provider errors,
+mutable PR admission or task proof. Immutable-input queries remain sweep-local.
+
+The optional observer-owned `tmp/.remote-ci-observer/details.json` is a disposable
+version-1 atomic snapshot, bounded to 128 entries, 2 MiB and one hour. One locked
+fixed pending slot (also at most 2 MiB) bounds interrupted-write residue; concurrent
+writers safely miss and the next admitted write replaces that residue. Workspace
+roots isolate stores, account/host isolate keys, clock rollback misses, and corrupt,
+unsupported, evicted or concurrently lost entries cause fresh reads. Directory-fd
+NOFOLLOW IO prevents symlink redirection. Removing this cache changes cost, not
+history or decisions; it is neither tracked task truth nor an authority receipt.
+Idle observation creates no cache or task lock and does not refresh cache files.
+
+Provider reads retain a 30-second maximum, clipped to the remaining 45-second task
+quantum and 150-second sweep provider budget; the native 180-second hard process
+ceiling is unchanged. This leaves transport/persistence margin instead of allowing
+serial individually bounded calls to overrun unnoticed. Budget exhaustion does not
+retry: completed local evidence persists, deferred requests and original failures
+remain intact, and item diagnostics report the unavailable observation. Failed and
+unavailable counts may overlap for a retained failed request deferred this sweep.
+A disposable cursor rotates the next normal sweep toward the deferred tail. Loss of
+the cursor is safe but may delay fairness; very slow freshness reads can still be
+unavailable. These bounds are controlled-fixture evidence, not production latency
+or installed-adoption guarantees.
 
 Registration compares semantic task/repository/workflow/kind/ref/revision/check/PR
 contracts while preserving existing immutable ID payloads and adverse observations.
