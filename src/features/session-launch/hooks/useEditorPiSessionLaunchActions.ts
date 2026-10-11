@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useStore } from "react-redux";
 import type { RootState } from "../../../store/store";
 import { scanCurrentWorkspace } from "../../../services/workspace";
@@ -24,7 +24,7 @@ import { buildRemoteCiRepairPrompt } from "../../monitoring/prompts/remoteCiRepa
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../prompts/harnessSyncRepairPrompt";
 import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../../monitoring/prompts/localHarnessCheckRepairPrompt";
 import type { HarnessDivergenceIndicatorView } from "../../../shared/git";
-import { useAppDispatch } from "../../../store/hooks";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { startGuidedCreateTaskSession } from "../../../store/thunks/guidedTaskCreationThunks";
 import { userTabActivated } from "../../editor/state/tabsSlice";
 import {
@@ -51,6 +51,50 @@ export type EditorPiSessionLaunchActionsInput = {
   selectPiSession: PiSessionShellContextValue["selectPiSession"];
 };
 
+type ProposalReviewSession = {
+  sessionId: string;
+  taskPath: string;
+  label: string;
+};
+
+// One editor-owned provenance registry, shared by imperative launch guards and reactive readers.
+// Tab/status/assignment facts still own liveness; this registry never stores a running Boolean.
+function createProposalReviewSessions() {
+  let snapshot: ReadonlyMap<string, ProposalReviewSession> = new Map();
+  const listeners = new Set<() => void>();
+  return {
+    getSnapshot: () => snapshot,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    record: (key: string, session: ProposalReviewSession) => {
+      snapshot = new Map(snapshot).set(key, session);
+      listeners.forEach((listener) => listener());
+    },
+  };
+}
+
+function findUsableProposalReviewTab(
+  review: ProposalReviewSession | undefined,
+  tabs: EditorPiSessionLaunchActionsInput["tabs"],
+  assignments: RootState["sessions"]["byId"],
+) {
+  if (!review) return undefined;
+  return tabs.find((tab) => {
+    const assignedTask =
+      tab.cockpitSessionId === null ? null : assignments[tab.cockpitSessionId]?.taskPath;
+    return (
+      tab.sessionId === review.sessionId &&
+      tab.label === review.label &&
+      (!assignedTask || assignedTask === review.taskPath) &&
+      !["error", "disconnected"].includes(tab.status)
+    );
+  });
+}
+
 export function useEditorPiSessionLaunchActions({
   workspaceRoot,
   allReposGitStatus,
@@ -68,7 +112,26 @@ export function useEditorPiSessionLaunchActions({
   const store = useStore<RootState>();
   // Imperative gesture lifetime/identity only; no task state or approval lives here.
   const reviewPending = useRef(new Set<string>());
-  const reviewSessions = useRef(new Map<string, string>());
+  const [reviewSessions] = useState(createProposalReviewSessions);
+  const reviews = useSyncExternalStore(reviewSessions.subscribe, reviewSessions.getSnapshot);
+  const assignments = useAppSelector((state) => state.sessions.byId);
+  const currentTabs = useRef(tabs);
+  useEffect(() => {
+    currentTabs.current = tabs;
+  }, [tabs]);
+  const openProposalReviewTaskPaths = useMemo(
+    () =>
+      new Set(
+        [...reviews]
+          .filter(
+            ([key, review]) =>
+              key === `${workspaceRoot}\n${review.taskPath}` &&
+              findUsableProposalReviewTab(review, tabs, assignments),
+          )
+          .map(([, review]) => review.taskPath),
+      ),
+    [assignments, reviews, tabs, workspaceRoot],
+  );
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -241,19 +304,11 @@ export function useEditorPiSessionLaunchActions({
           throw new Error("Proposal or workspace changed. Refresh Kanban before reviewing.");
         }
         const shellContext = proposalReviewContext(workspaceRoot, fresh);
-        const previous = reviewSessions.current.get(key);
-        const existing = tabs.find((tab) => {
-          const assignedTask =
-            tab.cockpitSessionId === null
-              ? null
-              : store.getState().sessions.byId[tab.cockpitSessionId]?.taskPath;
-          return (
-            tab.sessionId === previous &&
-            tab.label === `Review proposal · ${task.id}` &&
-            (!assignedTask || assignedTask === task.path) &&
-            !["error", "disconnected"].includes(tab.status)
-          );
-        });
+        const existing = findUsableProposalReviewTab(
+          reviewSessions.getSnapshot().get(key),
+          currentTabs.current,
+          store.getState().sessions.byId,
+        );
         if (existing) {
           hideKanbanBoard();
           selectPiSession(existing.sessionId, { showSession: true });
@@ -267,7 +322,11 @@ export function useEditorPiSessionLaunchActions({
           shellContext,
         });
         if (!sessionId) throw new Error("Review session could not be opened.");
-        reviewSessions.current.set(key, sessionId);
+        reviewSessions.record(key, {
+          sessionId,
+          taskPath: task.path,
+          label: `Review proposal · ${task.id}`,
+        });
         hideKanbanBoard();
         dispatch(sidebarViewChanged("pi-sessions"));
         dispatch(cockpitRailPanelSet("session"));
@@ -277,7 +336,15 @@ export function useEditorPiSessionLaunchActions({
         reviewPending.current.delete(key);
       }
     },
-    [dispatch, hideKanbanBoard, openPiSession, selectPiSession, store, tabs, workspaceRoot],
+    [
+      dispatch,
+      hideKanbanBoard,
+      openPiSession,
+      reviewSessions,
+      selectPiSession,
+      store,
+      workspaceRoot,
+    ],
   );
 
   const startLocalHarnessCheckRepairPiSession = useCallback(
@@ -333,5 +400,6 @@ export function useEditorPiSessionLaunchActions({
     },
     startRemoteCiRepair: startRemoteCiRepairPiSession,
     reviewTaskProposal,
+    openProposalReviewTaskPaths,
   };
 }
