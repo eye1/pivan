@@ -200,6 +200,147 @@ fn catalog_is_shallow_grouped_and_tolerates_missing_roots() {
 }
 
 #[test]
+fn primary_catalog_and_browsing_do_not_depend_on_worktree_presence() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let repos = root.join("configured repos");
+    let trees = root.join("configured worktrees");
+    let primary = repos.join("primary-only");
+    let init = |path: &Path| {
+        fs::create_dir_all(path).unwrap();
+        assert!(Command::new("git")
+            .args(["init", "--quiet"])
+            .arg(path)
+            .status()
+            .unwrap()
+            .success());
+    };
+    init(&primary);
+    fs::write(primary.join("note.txt"), "primary contents").unwrap();
+    fs::create_dir(primary.join("child")).unwrap();
+    fs::write(primary.join("child/nested.txt"), "not an immediate child").unwrap();
+    fs::create_dir_all(repos.join("not-git/nested/.git")).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&primary, repos.join("alias")).unwrap();
+    let expected = SourceCheckout {
+        path: primary.to_string_lossy().into_owned(),
+        repository: "primary-only".into(),
+        name: "primary-only".into(),
+        kind: "primary",
+    };
+    // Absent, empty, unrelated-only and mixed worktree roots all retain the primary.
+    for state in [
+        "absent",
+        "empty",
+        "unrelated",
+        "mixed",
+        "final-worktree-gone",
+    ] {
+        match state {
+            "empty" => fs::create_dir(&trees).unwrap(),
+            "unrelated" => init(&trees.join("other/task")),
+            "mixed" => init(&trees.join("primary-only/task")),
+            "final-worktree-gone" => {
+                // Only this disposable fixture's identity disappears; no managed removal.
+                fs::remove_dir_all(trees.join("primary-only/task/.git")).unwrap();
+            }
+            _ => {}
+        }
+        let entries = catalog(&repos, &trees).unwrap();
+        assert_eq!(
+            entries.iter().filter(|c| c.kind == "primary").count(),
+            1,
+            "{state}"
+        );
+        assert_eq!(
+            serde_json::to_value(&entries[0]).unwrap(),
+            serde_json::to_value(&expected).unwrap(),
+            "{state}"
+        );
+        assert_eq!(
+            entries.len(),
+            if state == "mixed" {
+                3
+            } else if trees.join("other/task").exists() {
+                2
+            } else {
+                1
+            },
+            "{state}"
+        );
+        let listing = execute_with_roots(
+            SourceRequest::List {
+                checkout: expected.path.clone(),
+                path: expected.path.clone(),
+            },
+            &repos,
+            &trees,
+        )
+        .unwrap();
+        assert!(
+            listing
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["name"] == "note.txt"),
+            "{state}"
+        );
+        assert!(
+            !listing
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["name"] == "nested.txt"),
+            "{state}"
+        );
+        assert_eq!(
+            execute_with_roots(
+                SourceRequest::Read {
+                    checkout: expected.path.clone(),
+                    path: primary.join("note.txt").to_string_lossy().into_owned(),
+                    image: false,
+                },
+                &repos,
+                &trees
+            )
+            .unwrap(),
+            "primary contents",
+            "{state}"
+        );
+        for rejected in [
+            repos.join("not-git"),
+            repos.join("not-git/nested"),
+            repos.join("alias"),
+            repos.join("missing"),
+        ] {
+            assert!(
+                checkout_root(&repos, &trees, rejected.to_str().unwrap()).is_err(),
+                "{state}: {rejected:?}"
+            );
+        }
+    }
+    fs::remove_dir_all(primary.join(".git")).unwrap();
+    assert!(catalog(&repos, &trees)
+        .unwrap()
+        .iter()
+        .all(|c| c.kind != "primary"));
+    assert!(execute_with_roots(
+        SourceRequest::Read {
+            checkout: expected.path,
+            path: primary.join("note.txt").to_string_lossy().into_owned(),
+            image: false,
+        },
+        &repos,
+        &trees
+    )
+    .is_err());
+    assert_eq!(
+        fs::read_to_string(primary.join("note.txt")).unwrap(),
+        "primary contents"
+    );
+}
+
+#[test]
 fn operations_preserve_child_parity_and_protect_lifecycle() {
     let f = Fixture::new();
     let child = f.path("new.md");
