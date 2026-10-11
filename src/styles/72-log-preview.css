@@ -1,3 +1,30 @@
+.editor-tabs:has(.log-preview-toolbar) .breadcrumb-filename {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.log-preview-auto-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  color: var(--text-main);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.log-preview-auto-refresh input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.log-preview-toolbar .tab:focus-visible,
+.log-preview-auto-refresh input:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
 .log-preview {
   display: flex;
   flex-direction: column;
