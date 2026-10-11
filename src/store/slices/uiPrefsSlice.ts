@@ -88,6 +88,10 @@ export interface UiPrefsState {
   sidebarView: SidebarView;
   /** Files-local user intent, remembered only during this app session. */
   filesSubtab: "workspace" | "sources";
+  /** Nonpersisted token: delayed explicit file reveals cannot overwrite newer browsing intent. */
+  fileBrowserIntentGeneration: number;
+  /** Successful explicit directory reveal pulse for controlled scroll/search reconciliation. */
+  fileBrowserRevealRevision: number;
   sidebarWidth: number;
   hideDone: boolean;
   activeCockpitRailPanel: CockpitRailPanel;
@@ -165,6 +169,8 @@ const initialState: UiPrefsState = {
   sidebarWidth: loadPref<number>("sidebar-width", 310),
   hideDone: loadPref<boolean>("hide-done", false),
   activeCockpitRailPanel: "session",
+  fileBrowserIntentGeneration: 0,
+  fileBrowserRevealRevision: 0,
   sidebarHidden: loadPref<boolean>("sidebar-hidden", false),
   defaultPiModel: loadPref<DefaultPiModel | null>("default-pi-model", null),
   defaultPiThinkingLevel: loadPref<DefaultPiThinkingLevel>("default-pi-thinking-level", null),
@@ -257,12 +263,24 @@ export const uiPrefsSlice = createSlice({
       persistPref("kanban-stay-in-kanban-by-workspace", state.kanbanStayInKanbanByWorkspace);
     },
     sidebarViewChanged(state, action: PayloadAction<SidebarView>) {
+      state.fileBrowserIntentGeneration += 1;
       state.sidebarView = action.payload;
     },
     filesSubtabChanged(state, action: PayloadAction<UiPrefsState["filesSubtab"]>) {
+      state.fileBrowserIntentGeneration += 1;
       state.filesSubtab = action.payload;
     },
+    fileBrowserRevealRequested(state) {
+      state.fileBrowserIntentGeneration += 1;
+    },
+    fileBrowserDirectoryRevealed(state, action: PayloadAction<UiPrefsState["filesSubtab"]>) {
+      state.fileBrowserRevealRevision += 1;
+      state.sidebarView = "project";
+      state.filesSubtab = action.payload;
+      state.sidebarHidden = false;
+    },
     workspaceBrowserRevealed(state) {
+      state.fileBrowserIntentGeneration += 1;
       state.sidebarView = "project";
       state.filesSubtab = "workspace";
     },
@@ -278,6 +296,7 @@ export const uiPrefsSlice = createSlice({
       state.activeCockpitRailPanel = action.payload;
     },
     sidebarHiddenSet(state, action: PayloadAction<boolean>) {
+      state.fileBrowserIntentGeneration += 1;
       state.sidebarHidden = action.payload;
       persistPref("sidebar-hidden", action.payload);
     },
@@ -409,6 +428,8 @@ export const {
   sidebarViewChanged,
   filesSubtabChanged,
   workspaceBrowserRevealed,
+  fileBrowserRevealRequested,
+  fileBrowserDirectoryRevealed,
   sidebarWidthChanged,
   hideDoneToggled,
   cockpitRailPanelSet,

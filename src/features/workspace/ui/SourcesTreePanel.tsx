@@ -23,6 +23,7 @@ import { checkoutForPath } from "../domain/sourceCapabilities";
 function SourcesTreePanelComponent() {
   const dispatch = useAppDispatch();
   const source = useAppSelector((s) => s.sourceBrowser);
+  const revealRevision = useAppSelector((s) => s.uiPrefs.fileBrowserRevealRevision);
   const needsInitialVisit = useAppSelector(
     (s) =>
       !s.sourceBrowser.initialVisitStarted &&
@@ -106,6 +107,7 @@ function SourcesTreePanelComponent() {
         expandedPaths={source.expanded}
         loadingDirectories={Object.keys(source.requests)}
         projectSelectedPath={source.selected}
+        revealRevision={revealRevision}
         protectedPaths={source.catalog.map((c) => c.path)}
         worktreePaths={source.catalog.filter((c) => c.kind === "worktree").map((c) => c.path)}
         onRemoveWorktree={(path) => {

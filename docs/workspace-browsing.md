@@ -11,6 +11,13 @@ watching, native cancellation or backend admission is introduced.
   API for editor, Cockpit, Git and app callers. Refresh publishes facts; reveal and
   hydration retain their existing explicit user/startup intent. Internal thunks do
   not become a second workflow framework.
+- `revealDirectoryInFileBrowser` is the explicit task-resource directory command:
+  it freshly validates catalog membership, worktree branch association and shallow
+  directory reads before revealing Sources or Workspace. Failed, aborted, stale
+  workspace or superseded browsing intent never publishes navigation. Existing
+  file-reveal consumers keep their semantics. The Workspace top-group expansion
+  has one nonpersisted Redux owner; a successful reveal revision reconciles tree
+  scroll and dismisses file search without opening documents or retargeting sessions.
 - `domain/fileWatcherRoutes.ts` computes routes from a narrow structural snapshot:
   tab kind/path, workspace root/listings/expansions and Git-surface visibility. It
   imports no root DTO, Redux, clock or transport. `domain/sourceCapabilities.ts`

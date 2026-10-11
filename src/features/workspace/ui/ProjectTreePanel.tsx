@@ -27,6 +27,7 @@ type ProjectTreePanelProps = {
   onCreateTextFile: (parentPath: string) => void;
   onDeleteEntry: (parentPath: string, targetPath: string, kind: "file" | "directory") => void;
   projectSelectedPath: string | null;
+  revealRevision?: number;
   protectedPaths?: string[];
   worktreePaths?: string[];
   onRemoveWorktree?: (path: string) => void;
@@ -130,6 +131,7 @@ function ProjectTreePanelComponent({
   onCreateTextFile,
   onDeleteEntry,
   projectSelectedPath,
+  revealRevision = 0,
   protectedPaths = [],
   worktreePaths = [],
   onRemoveWorktree,
@@ -184,6 +186,7 @@ function ProjectTreePanelComponent({
   // Redux to the tree — treeRef never leaves this component.
   const prevExpandedRef = useRef<string[]>([]);
   const prevSelectedRef = useRef<string | null>(null);
+  const prevRevealRevision = useRef(revealRevision);
   useEffect(() => {
     const prevSet = new Set(prevExpandedRef.current);
     const newSet = new Set(expandedPaths);
@@ -204,14 +207,18 @@ function ProjectTreePanelComponent({
 
     prevExpandedRef.current = expandedPaths;
 
-    // Sync project selection (reveal, file creation)
-    if (projectSelectedPath !== prevSelectedRef.current) {
+    // Only a successful explicit reveal pulse reselects/scrolls an unchanged target.
+    if (
+      projectSelectedPath !== prevSelectedRef.current ||
+      revealRevision !== prevRevealRevision.current
+    ) {
       if (projectSelectedPath) {
         treeRef.current?.select(projectSelectedPath, { focus: false });
       }
       prevSelectedRef.current = projectSelectedPath;
     }
-  }, [expandedPaths, projectSelectedPath, treeRef]);
+    prevRevealRevision.current = revealRevision;
+  }, [expandedPaths, projectSelectedPath, revealRevision, treeRef]);
 
   return (
     <div

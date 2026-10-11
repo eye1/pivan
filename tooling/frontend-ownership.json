@@ -35,6 +35,7 @@
         "src/features/kanban/model/kanbanVelocityChart.ts",
         "src/features/kanban/model/kanbanWorkflow.ts",
         "src/features/kanban/model/prDeliveryFeedback.ts",
+        "src/features/kanban/model/taskResources.ts",
         "src/features/kanban/prompts/kanbanDispatcherPrompt.ts",
         "src/features/kanban/prompts/kanbanHandoffPrompts.ts",
         "src/features/kanban/state/kanbanCostThunks.ts",
@@ -48,6 +49,7 @@
         "src/features/kanban/ui/KanbanTaskDetailContent.tsx",
         "src/features/kanban/ui/KanbanVelocityDialog.tsx",
         "src/features/kanban/ui/MergeDelegationControl.tsx",
+        "src/features/kanban/ui/TaskResourceSection.tsx",
         "src/features/kanban/ui/kanbanBoardUi.ts",
         "src/styles/100-kanban.css"
       ]
@@ -227,6 +229,7 @@
         "src/features/workspace/model/project-tree.ts",
         "src/features/workspace/model/sidebarTaskGroups.ts",
         "src/features/workspace/state/modalSlice.ts",
+        "src/features/workspace/state/directoryRevealThunks.ts",
         "src/features/workspace/state/selectionSelectors.ts",
         "src/features/workspace/state/selectionSlice.ts",
         "src/features/workspace/state/selectionThunks.ts",
