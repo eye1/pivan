@@ -391,6 +391,31 @@ Rich Goal/Why/Scope/Repo catalog Markdown must come from UTF-8 files. `--kind in
 
 Failure semantics are fail-closed: the helper requires the primary workspace checkout on `main`, no unresolved conflicts, no helper-managed README/target-path dirt, and no pre-staged unrelated paths. It validates generated artifacts before staging, rolls back local helper-created files on failure, tolerates unrelated untracked files without staging them, and retries bounded remote movement by reconciling with fresh `origin/main` and allocating a new E-number. Use `--json` for machine-readable `epic_id`, paths, commit, push state, and attempt details.
 
+## Initial task stub status
+
+`create-task-stub <epic-path> <slug> --title "<title>" [--status not-started|proposed] [--json]`
+uses the same guarded publisher for both modes. Omitting `--status` is equivalent
+to `--status not-started` and retains the normal expansion template. Use
+`--status proposed` only for E0001 auto friction-scan proposals:
+
+```bash
+pivan-harness create-task-stub epics/E0001-harness-improvements example-fix --title "Example fix" --status proposed --json
+```
+
+Unsupported values and Proposed outside the validated E0001 epic are rejected
+before publication locking, reservation, fetch, writes or commit/push. Proposed
+stubs preserve helper-owned creator, canonical UTC Created at and root navigation,
+remain in creation state `creating`, and have no implementation phases. Expand the
+proposal's problem/outcome, target layer, script-backed cost and acceptance, then
+follow the existing joint layer + cost approval/activation path; normal stub
+finalization does not apply automatically. Do not lock or execute before approval.
+
+Both modes retain existing JSON result keys, publication receipts, retry budgets,
+identity/recovery and unrelated-state protections. A receipt is publication, not
+approval or Start consent; this command never starts a worker. Older installed
+helpers without this option require a coordinated upgrade, not an allocator/manual
+writer fallback or installed patch. Source delivery alone is not installed adoption.
+
 ## Task creation index-lock recovery
 
 `create-task-stub` retries confirmed Git index-lock acquisition contention during
