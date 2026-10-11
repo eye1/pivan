@@ -33,19 +33,26 @@ function displayTail(tab: LogPreviewTab) {
 export function LogPreviewToolbar({ tab }: { tab: LogPreviewTab }) {
   const dispatch = useAppDispatch();
   return (
-    <div className="editor-toolbar-group">
-      <button className="tab" onClick={() => dispatch(logRefreshRequested(tab.id))}>
-        Refresh
-      </button>
+    <div className="editor-toolbar-group log-preview-toolbar">
       <button
-        className={`tab${tab.autoRefresh ? " active" : ""}`}
-        aria-pressed={tab.autoRefresh}
-        onClick={() =>
-          dispatch(logAutoRefreshChanged({ tabId: tab.id, enabled: !tab.autoRefresh }))
-        }
+        type="button"
+        className="tab"
+        aria-label="Refresh"
+        title="Refresh log"
+        onClick={() => dispatch(logRefreshRequested(tab.id))}
       >
-        Auto-refresh: {tab.autoRefresh ? "On" : "Off"}
+        <span aria-hidden="true">↺</span>
       </button>
+      <label className="log-preview-auto-refresh">
+        <input
+          type="checkbox"
+          checked={tab.autoRefresh}
+          onChange={(event) =>
+            dispatch(logAutoRefreshChanged({ tabId: tab.id, enabled: event.currentTarget.checked }))
+          }
+        />
+        Auto-refresh
+      </label>
     </div>
   );
 }
