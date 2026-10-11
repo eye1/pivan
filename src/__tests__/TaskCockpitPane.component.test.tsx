@@ -12,6 +12,7 @@ import { TaskCockpitPane } from "../features/cockpit/ui/TaskCockpitPane";
 import { TaskCockpitGitStateTab } from "../features/cockpit/ui/TaskCockpitGitStateTab";
 import type { TaskGitStateView } from "../features/git/domain/taskGitState";
 import { renderWithProviders } from "./test-utils";
+import { cockpitTabLabels } from "./factories/cockpitTabLabels";
 import {
   createTestStore,
   makeKanbanMetadata,
@@ -272,7 +273,7 @@ it("projects confirmed tool-union timing without the removed live-status row", a
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
     const statistics = screen.getByLabelText("Session call statistics");
     expect(screen.queryByLabelText("Live AI session status")).toBeNull();
-    expect(statistics.querySelectorAll("dt")).toHaveLength(9);
+    expect(statistics.querySelectorAll("dt")).toHaveLength(10);
     expect(statistics.textContent).toContain("Tool execute0s");
     expect(store.getState().piRpc.sessions["rpc-1"].sessionTiming?.phase).toBe("tool");
 
@@ -339,6 +340,7 @@ it("forwards session-owned response measurements through the connected General w
     "Avg first",
     "Output",
     "Cost",
+    "Cache hit rate",
     "Total time",
     "Idle",
     "Model wait",
@@ -354,12 +356,6 @@ it("forwards session-owned response measurements through the connected General w
   expect(screen.queryByLabelText("Live AI session status")).toBeNull();
   expect(screen.getByLabelText("Session call statistics").textContent).toContain("14.3 tok/s");
 });
-
-function cockpitTabLabels() {
-  return Array.from(document.querySelectorAll(".task-cockpit-tab")).map((tab) =>
-    tab.textContent?.replace(/^[^A-Za-z]+/, ""),
-  );
-}
 
 function renderCockpitWithAiActivity(
   activityLog: unknown[],

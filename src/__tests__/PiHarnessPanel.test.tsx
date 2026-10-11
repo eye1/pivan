@@ -1076,6 +1076,11 @@ describe("PiHarnessPanel — manual /resume task association", () => {
       "s1",
       { type: "switch_session", sessionPath: "/tmp/session.jsonl", id: expect.any(String) },
     ]);
+    const requests = mockSendRaw.mock.calls.map(([, json]) => JSON.parse(json).type);
+    const statsIndex = requests.lastIndexOf("get_session_stats");
+    expect(statsIndex).toBeGreaterThan(requests.indexOf("switch_session"));
+    expect(requests[statsIndex - 1]).toBe("get_state");
+    expect(store.getState().piRpc.sessions.s1.isRestoringSession).toBe(false);
     expect(mockSendInput).not.toHaveBeenCalled();
     expect(onRename).not.toHaveBeenCalled();
     expect(store.getState().sessions.byId[7]?.taskPath).toBe(task.path);

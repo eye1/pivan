@@ -8,6 +8,29 @@ type PiSessionRuntimeStatus =
   | "running"
   | "error";
 
+export interface PiSessionUsage {
+  input: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
+/** Pi's aggregate recorded input usage; missing/invalid components are not zero. */
+export function normalizeSessionUsage(value: unknown): PiSessionUsage | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { input, cacheRead, cacheWrite } = value as Record<string, unknown>;
+  const valid = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0;
+  if (!valid(input) || !valid(cacheRead) || !valid(cacheWrite)) return null;
+  if (!Number.isFinite(input + cacheRead + cacheWrite)) return null;
+  return { input, cacheRead, cacheWrite };
+}
+
+export function deriveCacheHitRate(value: unknown): number | null {
+  const usage = normalizeSessionUsage(value);
+  if (!usage) return null;
+  const denominator = usage.input + usage.cacheRead + usage.cacheWrite;
+  return denominator > 0 ? (usage.cacheRead / denominator) * 100 : null;
+}
+
 export interface PiSessionStatusSnapshot {
   status: PiSessionRuntimeStatus;
   /** Absent for legacy/history-only snapshots; never inferred from silence. */
@@ -19,6 +42,8 @@ export interface PiSessionStatusSnapshot {
   contextPct: number;
   turnCount: number;
   sessionCost: number;
+  /** Authoritative aggregate usage from the selected Pi session, not display activity. */
+  sessionUsage?: PiSessionUsage | null;
 }
 
 export const MODEL_WAIT_LABEL = "Waiting for model…";
@@ -36,6 +61,7 @@ export const EMPTY_PI_SESSION_STATUS_SNAPSHOT: PiSessionStatusSnapshot = {
   contextPct: 0,
   turnCount: 0,
   sessionCost: 0,
+  sessionUsage: null,
 };
 
 /** Validate untrusted model metadata without coercing strings or guessing from usage. */

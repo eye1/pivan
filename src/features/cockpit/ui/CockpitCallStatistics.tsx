@@ -1,17 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import type { PiCallStatistics } from "../../../shared/piResponseMeasurement";
-import { formatSessionElapsedMs, type PiSessionElapsed } from "../../../shared/piSessionStatus";
+import {
+  deriveCacheHitRate,
+  formatSessionElapsedMs,
+  type PiSessionElapsed,
+  type PiSessionUsage,
+} from "../../../shared/piSessionStatus";
 import { projectSessionTiming, type PiSessionTiming } from "../../../shared/piSessionTiming";
 
 /** Scalar projection with a visibility-aware presentation clock; never dispatches facts. */
 export function CockpitCallStatistics({
   statistics,
   cost,
+  usage,
   elapsed,
   timing,
 }: {
   statistics?: PiCallStatistics;
   cost?: number;
+  usage?: PiSessionUsage | null;
   elapsed?: PiSessionElapsed | null;
   timing?: PiSessionTiming | null;
 }) {
@@ -47,6 +54,7 @@ export function CockpitCallStatistics({
     };
   }, [ticking]);
   const totals = projectSessionTiming(timing, now);
+  const cacheHitRate = deriveCacheHitRate(usage);
   const s = statistics?.summary;
   const finalized = s ? s.calls - s.pending : 0;
   const provenance = !s
@@ -88,6 +96,12 @@ export function CockpitCallStatistics({
       label: "Cost",
       value: typeof cost === "number" && Number.isFinite(cost) ? `$${cost.toFixed(2)}` : "—",
       title: "Existing session cost snapshot in dollars.",
+    },
+    {
+      label: "Cache hit rate",
+      value: cacheHitRate === null ? "—" : `${cacheHitRate.toFixed(1)}%`,
+      title:
+        "Full selected-session recorded usage from Pi, including available saved usage: 100 × cacheRead / (uncached input + cacheRead + cacheWrite). Output excluded; ratio of session sums, not average request rates. Snapshot refreshed on connection, session changes and run settlement, not live streaming. Missing/invalid usage or zero input denominator is unavailable (—).",
     },
     {
       label: "Total time",

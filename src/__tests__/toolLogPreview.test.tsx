@@ -67,6 +67,7 @@ function router(result: ReturnType<typeof store>) {
     setCurrentThinkingLevel: vi.fn(),
     setContextPct: vi.fn(),
     setSessionCost: vi.fn(),
+    setSessionUsage: vi.fn(),
     setTurnCount: vi.fn(),
     setAvailableModels: vi.fn(),
     setAllCommands: vi.fn(),

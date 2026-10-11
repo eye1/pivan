@@ -4,6 +4,8 @@ import type { PiSessionTiming } from "../../../shared/piSessionTiming";
 import {
   createInitialSessionState,
   replaceSessionPath,
+  receiveSessionUsage,
+  receiveStatusSnapshot,
   sessionRestorationStarted as startSessionRestoration,
   sessionRestorationCompleted as completeSessionRestoration,
 } from "./piSessionInitialization";
@@ -28,7 +30,6 @@ import type { ToolLogOrigin } from "../../../shared/toolLogOrigin";
 import type { PiSessionStatusSnapshot } from "../../../shared/piSessionStatus";
 import { finalizeAssistantMessage } from "../../../lib/piRpcAssistantMessage";
 import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
-import { applyPiRpcStatusSnapshot } from "../../../store/slices/piRpcStatusSnapshot";
 import {
   compactionStatusLabel,
   measureExactResultBytes,
@@ -66,6 +67,7 @@ export type PiRpcSessionState = {
   contextPct?: number;
   turnCount?: number;
   sessionCost?: number;
+  sessionUsage?: PiSessionStatusSnapshot["sessionUsage"];
   activityLog: PiRpcActivityEntry[];
   /** Monotonic across history reloads/clears so stale inspection pins never alias. */
   nextTraceId?: number;
@@ -143,22 +145,16 @@ export const piRpcSlice = createSlice({
         state.sessions[sid] = createInitialSessionState(sid);
       }
       state.sessions[sid].sessionTiming = undefined;
+      state.sessions[sid].sessionUsage = null;
       state.sessions[sid].status = "connecting";
       state.sessions[sid].contextWindow = null;
       state.sessions[sid].liveResponse = undefined;
       state.sessions[sid].responseMeasurement = undefined;
     },
 
-    sessionStatusSnapshotUpdated(
-      state,
-      action: PayloadAction<
-        { sessionId: string } & Partial<Omit<PiSessionStatusSnapshot, "status">>
-      >,
-    ) {
-      const { sessionId: sid, ...snapshot } = action.payload;
-      state.sessions[sid] ??= createInitialSessionState(sid);
-      applyPiRpcStatusSnapshot(state.sessions[sid], snapshot);
-    },
+    sessionStatusSnapshotUpdated: receiveStatusSnapshot,
+
+    sessionUsageReceived: receiveSessionUsage,
 
     sessionRestorationStarted: startSessionRestoration,
     sessionRestorationCompleted: completeSessionRestoration,
@@ -180,6 +176,7 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].responseMeasurement = undefined;
       freezeSessionTiming(state.sessions[sid]);
       state.sessions[sid].isConnected = false;
+      state.sessions[sid].sessionUsage = null;
       state.sessions[sid].contextWindow = null;
       state.sessions[sid].status = state.sessions[sid].error ? "error" : "disconnected";
       state.sessions[sid].isRunning = false;
@@ -933,6 +930,7 @@ export const piRpcSlice = createSlice({
 export const {
   responseMeasurementReceived,
   sessionStatusSnapshotUpdated,
+  sessionUsageReceived,
   sessionConnecting,
   sessionRestorationStarted,
   sessionRestorationCompleted,

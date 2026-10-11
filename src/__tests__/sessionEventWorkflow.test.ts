@@ -211,6 +211,84 @@ function reply(f: ReturnType<typeof fixture>, responseId: unknown, data: unknown
 }
 
 describe("session event application workflow", () => {
+  it("publishes matching saved usage, replaces malformed totals and rejects stale/disposed identities", async () => {
+    const f = fixture();
+    const workflow = f.start();
+    await workflow.ready;
+    const usage = { input: 100, cacheRead: 300, cacheWrite: 100 };
+    const response = (command: string, data: unknown, sessionId = "s1", success = true) =>
+      f.handlers.handleResponse!({ sessionId, command, success, data });
+    const values = () => f.present.filter((p) => p.kind === "sessionUsage");
+    const lastUsage = () => {
+      const entries = values();
+      return entries[entries.length - 1];
+    };
+    response("get_session_stats", { sessionId: "old", tokens: usage });
+    expect(values()).toHaveLength(0); // No current identity yet.
+    response("get_state", { sessionId: "saved", sessionFile: "/saved" });
+    response("get_session_stats", { sessionId: "saved", sessionFile: "/saved", tokens: usage });
+    expect(lastUsage()).toEqual({ kind: "sessionUsage", sessionPath: "/saved", value: usage });
+    response("get_session_stats", { sessionId: "saved", sessionFile: "/saved", tokens: usage });
+    expect(lastUsage()?.value).toEqual(usage);
+    const count = values().length;
+    response("get_session_stats", { sessionId: "foreign", sessionFile: "/foreign", tokens: usage });
+    response(
+      "get_session_stats",
+      { sessionId: "saved", sessionFile: "/saved", tokens: usage },
+      "other-rpc",
+    );
+    expect(values()).toHaveLength(count);
+    response("get_session_stats", {
+      sessionId: "saved",
+      sessionFile: "/saved",
+      tokens: { input: 1 },
+    });
+    expect(lastUsage()?.value).toBeNull();
+    response("get_session_stats", {});
+    expect(lastUsage()?.value).toBeNull();
+    response("get_session_stats", {}, "s1", false);
+    expect(lastUsage()?.value).toBeNull();
+    expect(f.published.some((p) => p.kind === "sessionError")).toBe(false);
+
+    for (const command of ["new_session", "switch_session", "resume_session", "fork", "clone"]) {
+      response(command, {});
+      expect(lastUsage()?.value).toBeNull();
+      const awaiting = values().length;
+      response("get_session_stats", { sessionId: "saved", sessionFile: "/saved", tokens: usage });
+      expect(values()).toHaveLength(awaiting);
+      response("get_state", { sessionId: command, sessionFile: `/${command}` });
+      response("get_session_stats", { sessionId: "saved", sessionFile: "/saved", tokens: usage });
+      expect(lastUsage()?.value).toBeNull();
+      response("get_session_stats", {
+        sessionId: command,
+        sessionFile: `/${command}`,
+        tokens: usage,
+      });
+      expect(lastUsage()?.value).toEqual(usage);
+    }
+    // Ephemeral sessions still have Pi IDs; path absence is not an identity wildcard.
+    response("get_state", { sessionId: "ephemeral" });
+    response("get_session_stats", { sessionId: "ephemeral", tokens: usage });
+    expect(lastUsage()?.value).toEqual(usage);
+    response("get_state", { sessionId: "next-ephemeral" });
+    response("get_session_stats", { sessionId: "ephemeral", tokens: usage });
+    expect(lastUsage()?.value).toBeNull();
+    f.handlers.handleStatus!({ sessionId: "s1", status: "disconnected" });
+    const disconnected = values().length;
+    response("get_state", { sessionId: "next-ephemeral" });
+    response("get_session_stats", { sessionId: "next-ephemeral", tokens: usage });
+    expect(values()).toHaveLength(disconnected);
+    const retained = f.retained.handleResponse!;
+    workflow.dispose();
+    retained({
+      sessionId: "s1",
+      command: "get_session_stats",
+      success: true,
+      data: { tokens: usage },
+    });
+    expect(values()).toHaveLength(disconnected);
+  });
+
   it("routes measurement facts without phase/settlement effects and rejects foreign/disposed facts", async () => {
     const { measurementFixture } = await import("./factories/piResponseMeasurement");
     const f = fixture();

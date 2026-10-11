@@ -84,7 +84,7 @@ Existing model-rate formulas and completed timing statistics are unchanged.
 ## Numbers-only session statistics (T1223)
 
 Indicators (not the compact Session status bar) retains three native scalar metrics:
-Calls, Avg first and Output, beside Cost, Total time and the four transient phase
+Calls, Avg first and Output, beside Cost, Cache hit rate, Total time and the four transient phase
 totals described below. Total first and Response remain collected but are no longer
 rendered. Definitions, coverage and provenance are tooltip-only; pills wrap and
 provide pointer/focus access without per-tick live announcements. Calls are distinct observed
@@ -136,6 +136,33 @@ its get_state response. New/switch/fork identities remain isolated; clearing act
 preserves statistics. Normal provider-session deletion leaves no reconstructed
 summary: explicit metadata writes revalidate the saved session, and no new destructive
 cleanup action is introduced.
+
+## Session-wide cache hit rate (T1320)
+
+Indicators adds **Cache hit rate** immediately after Cost; the compact Session bar
+is unchanged. It is `100 × cacheRead / (input + cacheRead + cacheWrite)`, using Pi's
+`get_session_stats.tokens` aggregate recorded usage for the selected session,
+including available saved usage on resume. Here `input` is uncached input; output
+and `tokens.total` are excluded. This is a ratio of session token sums, not an
+average of per-call percentages or the fraction of requests that hit a cache.
+
+Snapshots replace totals at existing connection, session-change and settlement
+refresh boundaries; this is not a streaming counter. All three components must be
+finite nonnegative numbers and their sum finite. A positive denominator with zero
+cache reads shows **0.0%**; missing/invalid usage or a zero denominator shows **—**.
+The focusable pill tooltip explains the basis and refresh cadence.
+
+Usage is one transient Redux session fact, independent of display-activity clearing
+and native call-statistics retention. Pi session ID/path checks reject known foreign
+stats; identity changes and disconnect clear availability until matching stats
+arrive. The Redux path guard also rejects a late old-path callback after a resume
+path update. Workflow disposal prevents late publication. Older/missing usage stays
+unavailable rather than fabricating zero or deriving cache counts from cost.
+
+Unlike Calls/Output and saved native timing summaries, this percentage covers Pi's
+available recorded session usage, not "since measurement collection began". It
+neither proves complete provider accounting nor measures cache effectiveness as a
+provider benchmark. No extra polling, provider requests or persistence are added.
 
 ## Current-connection exclusive timing totals (T1292)
 

@@ -1,6 +1,6 @@
 import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
 import { confirmedPiSessionName } from "../../../lib/piSessionName";
-import { normalizeContextWindow } from "../../../shared/piSessionStatus";
+import { normalizeContextWindow, normalizeSessionUsage } from "../../../shared/piSessionStatus";
 import { normalizeThinkingLevel } from "../../../shared/piThinkingLevel";
 import type {
   AvailableModel,
@@ -8,7 +8,58 @@ import type {
   PiRpcResponsePayload,
   TreeEntry,
 } from "../../../types/piRpc";
-import type { SessionEventContext } from "./contracts";
+import type { SessionEventContext, SessionRoutingState } from "./contracts";
+
+function usageIdentity(data: unknown) {
+  const fields = isRecord(data) ? data : {};
+  const literal = (value: unknown) => (typeof value === "string" && value.trim() ? value : null);
+  return { id: literal(fields.sessionId), path: literal(fields.sessionFile) };
+}
+
+/** Correlation metadata only; Redux is the sole owner of usage totals. */
+function projectSessionUsageResponse(
+  payload: PiRpcResponsePayload,
+  state: SessionRoutingState | undefined,
+  present: SessionEventContext["present"],
+): void {
+  const { command, data } = payload;
+  if (payload.success === false) {
+    if (command === "get_session_stats") present({ kind: "sessionUsage", value: null });
+    return;
+  }
+  if (["new_session", "switch_session", "resume_session", "fork", "clone"].includes(command)) {
+    if (state) state.usageIdentity = null;
+    present({ kind: "sessionUsage", value: null });
+    return;
+  }
+  if (!state || state.usageDisconnected) return;
+  if (command === "get_state") {
+    const next = usageIdentity(data);
+    if (state.usageIdentity?.id !== next.id || state.usageIdentity?.path !== next.path) {
+      present({ kind: "sessionUsage", value: null });
+    }
+    state.usageIdentity = next;
+    return;
+  }
+  if (command !== "get_session_stats" || !state.usageIdentity) return;
+  const received = usageIdentity(data);
+  const expected = state.usageIdentity;
+  // Known foreign identity is a late reply, not a malformed current replacement.
+  if (
+    (received.id && expected.id && received.id !== expected.id) ||
+    (received.path && expected.path && received.path !== expected.path)
+  )
+    return;
+  const matches =
+    Boolean(expected.id || expected.path) &&
+    (!expected.id || received.id === expected.id) &&
+    (!expected.path || received.path === expected.path);
+  present({
+    kind: "sessionUsage",
+    sessionPath: expected.path,
+    value: matches && isRecord(data) ? normalizeSessionUsage(data.tokens) : null,
+  });
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -188,6 +239,7 @@ export function handlePiRpcResponse({
   present,
   effects,
   runActive = false,
+  state,
 }: {
   payload: PiRpcResponsePayload;
   sessionId: string;
@@ -195,8 +247,10 @@ export function handlePiRpcResponse({
   present: SessionEventContext["present"];
   effects: Pick<SessionEventContext["effects"], "refreshSnapshot" | "refreshCommands">;
   runActive?: boolean;
+  state?: SessionRoutingState;
 }): void {
   const { command, data } = payload;
+  projectSessionUsageResponse(payload, state, present);
 
   if (payload.success === false) {
     const message = piRpcResponseErrorMessage(payload);
