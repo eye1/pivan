@@ -3,22 +3,23 @@ import {
   createObservationRegistry,
   projectSchedulerRows,
   SCHEDULER_JOBS,
+  type JobObservation,
 } from "../shared/schedulerObservations";
 
 describe("scheduler execution facts", () => {
   it("preserves the ordered inventory, ownership and validation/cleanup cadences", () => {
     expect(SCHEDULER_JOBS.map(({ id, owner }) => [id, owner])).toEqual([
-      ["local-check", "native"],
-      ["remote-ci", "native"],
-      ["retention", "native"],
-      ["git-background", "native"],
-      ["process-cleanup", "frontend"],
-      ["network-recovery", "frontend"],
       ["task-reconcile", "frontend"],
-      ["session-receipts", "frontend"],
-      ["session-liveness", "frontend"],
+      ["remote-ci", "native"],
+      ["local-check", "native"],
+      ["git-background", "native"],
+      ["retention", "native"],
+      ["process-cleanup", "frontend"],
       ["heartbeat", "native"],
       ["memory", "frontend"],
+      ["session-receipts", "frontend"],
+      ["session-liveness", "frontend"],
+      ["network-recovery", "frontend"],
     ]);
     expect(SCHEDULER_JOBS.find(({ id }) => id === "local-check")?.schedule).toBe(
       "Immediate; minimum 3 min between starts",
@@ -26,6 +27,57 @@ describe("scheduler execution facts", () => {
     expect(SCHEDULER_JOBS.find(({ id }) => id === "retention")?.schedule).toBe(
       "Immediate at open/resume; hourly after completion",
     );
+  });
+  it("keeps every row in static interest order across scope, health, polling and clock rollback", () => {
+    const expected = [
+      "task-reconcile",
+      "remote-ci",
+      "local-check",
+      "git-background",
+      "retention",
+      "process-cleanup",
+      "heartbeat",
+      "memory",
+      "session-receipts",
+      "session-liveness",
+      "network-recovery",
+    ];
+    const registry = createObservationRegistry();
+    let now = 100;
+    const observers = SCHEDULER_JOBS.map(({ id, schedule }) =>
+      registry.observe(id, "/A", "workspace", schedule, () => now),
+    );
+    const assertOrder = (snapshot: JobObservation[]) => {
+      const original = structuredClone(snapshot);
+      for (const root of [null, "/A", "/B", "/A"])
+        for (const available of [false, true])
+          expect(projectSchedulerRows(snapshot, root, available).map(({ id }) => id)).toEqual(
+            expected,
+          );
+      expect(snapshot).toEqual(original);
+    };
+    assertOrder([]);
+    assertOrder(registry.snapshot());
+    for (const outcome of ["failure", "success", "cancelled", "unavailable"] as const) {
+      for (const observer of observers) observer.finish(observer.start(), outcome);
+      now -= 10;
+      assertOrder(registry.snapshot());
+      for (const observer of observers) observer.start();
+      assertOrder(registry.snapshot()); // Running retains the previous result.
+      for (const observer of observers) observer.dispose();
+      assertOrder(registry.snapshot()); // Inactive retains the previous result.
+      for (const observer of observers) observer.active(true);
+    }
+    const session = registry.observe("session-liveness", "/A", "session-2", "15s", () => now);
+    session.start();
+    const grouped = projectSchedulerRows(registry.snapshot(), "/A", true);
+    expect(grouped.find(({ id }) => id === "session-liveness")?.activeCount).toBe(2);
+    assertOrder(registry.snapshot()); // A conditional row becoming Running stays at the bottom.
+    registry.retireWorkspace("/A");
+    registry.observe("task-reconcile", "/B", "workspace", "2s", () => now);
+    assertOrder(registry.snapshot());
+    registry.observe("task-reconcile", "/A", "workspace", "2s", () => now);
+    assertOrder(registry.snapshot());
   });
   it("does not invent runs from registration, reads, inactive states or opportunities", () => {
     const registry = createObservationRegistry();

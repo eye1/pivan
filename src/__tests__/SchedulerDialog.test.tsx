@@ -120,6 +120,73 @@ it("separates unavailable native collection, inactive inventory and previous fro
   ).toBeInTheDocument();
   expect(invoke).toHaveBeenCalledWith("get_scheduler_observations");
 });
+it("keeps DOM interest order across polling, conditional activity, unavailable collection and reopen", async () => {
+  vi.useFakeTimers();
+  const expected = [
+    "Task-start / successor reconciliation",
+    "Remote CI monitor",
+    "Workspace state validation",
+    "Automatic workspace Git",
+    "Task worktree and scratch cleanup",
+    "Stale dev-process cleanup",
+    "Native lifecycle heartbeat",
+    "Memory snapshot sampling",
+    "Session receipt reconciliation",
+    "Quiet-session liveness",
+    "Network recovery",
+  ];
+  const assertOrder = () =>
+    expect(screen.getAllByRole("article").map((row) => row.getAttribute("aria-label"))).toEqual(
+      expected,
+    );
+  const refresh = async () => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    assertOrder();
+  };
+  const observer = observeJob("network-recovery", "/scheduler-fixture", "[fixture] outage");
+  try {
+    const view = renderDialog();
+    assertOrder(); // Initial loading/unavailable projection.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    assertOrder();
+    observer.finish(observer.start(), "failure");
+    observer.active(false);
+    invoke.mockResolvedValue([{ ...native[0], active: false, current: null }]);
+    await refresh();
+    const recovery = within(screen.getByRole("article", { name: "Network recovery" }));
+    expect(recovery.getByText("Inactive")).toBeInTheDocument();
+    expect(recovery.getByText("failure")).toBeInTheDocument();
+    observer.active(true);
+    observer.start();
+    invoke.mockResolvedValue([]);
+    await refresh();
+    expect(recovery.getByText("Running")).toBeInTheDocument();
+    expect(recovery.getByText("failure")).toBeInTheDocument();
+    invoke.mockRejectedValue(new Error("collection unavailable"));
+    await refresh();
+    expect(screen.getByText(/Native collection unavailable/)).toBeInTheDocument();
+    view.unmount();
+    invoke.mockResolvedValue(native);
+    const reopened = renderDialog();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    assertOrder();
+    expect(
+      within(screen.getByRole("article", { name: "Network recovery" })).getByText("Running"),
+    ).toBeInTheDocument();
+    reopened.unmount();
+    expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
+      true,
+    );
+  } finally {
+    observer.dispose();
+  }
+});
 it("does read-only completion-delayed refresh while open and stops it on unmount", async () => {
   vi.useFakeTimers();
   const view = renderDialog();

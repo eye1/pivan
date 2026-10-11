@@ -135,7 +135,22 @@ export function createObservationRegistry(retiredLimit = 32) {
   };
 }
 
+/** Static scan order: workspace task/CI, state/Git, maintenance, diagnostics, session/outage. */
 export const SCHEDULER_JOBS = [
+  {
+    id: "task-reconcile",
+    label: "Task-start / successor reconciliation",
+    owner: "frontend",
+    schedule: "Immediate then 2s; one attempt in flight",
+    description: "Reconciles existing requests; dialog reads cannot create requests.",
+  },
+  {
+    id: "remote-ci",
+    label: "Remote CI monitor",
+    owner: "native",
+    schedule: "Immediate; minimum 60s while task-linked requests exist",
+    description: "Execution health is separate from observed CI verdicts.",
+  },
   {
     id: "local-check",
     label: "Workspace state validation",
@@ -145,11 +160,11 @@ export const SCHEDULER_JOBS = [
       "Validates local harness and task state; repairs generated summaries. Does not delete task worktrees or run hosted GitHub CI.",
   },
   {
-    id: "remote-ci",
-    label: "Remote CI monitor",
+    id: "git-background",
+    label: "Automatic workspace Git",
     owner: "native",
-    schedule: "Immediate; minimum 60s while task-linked requests exist",
-    description: "Execution health is separate from observed CI verdicts.",
+    schedule: "Startup 1s; watcher cooldown 5 min; eligible 60s opportunities",
+    description: "One cleanup-then-pull job. Explicit Git requests are not automatic runs.",
   },
   {
     id: "retention",
@@ -160,13 +175,6 @@ export const SCHEDULER_JOBS = [
       "Automatically removes source worktrees six hours after latest task closure and task scratch after seven days, under independent safety rules; not whole workspace folders or branch refs. Success may mean nothing was eligible to remove.",
   },
   {
-    id: "git-background",
-    label: "Automatic workspace Git",
-    owner: "native",
-    schedule: "Startup 1s; watcher cooldown 5 min; eligible 60s opportunities",
-    description: "One cleanup-then-pull job. Explicit Git requests are not automatic runs.",
-  },
-  {
     id: "process-cleanup",
     label: "Stale dev-process cleanup",
     owner: "frontend",
@@ -174,18 +182,18 @@ export const SCHEDULER_JOBS = [
     description: "Independent process cleanup owner; opportunities are not runs.",
   },
   {
-    id: "network-recovery",
-    label: "Network recovery",
-    owner: "frontend",
-    schedule: "60s while outage and automatic sync admission apply",
-    description: "Checks recovery through the existing sync owner.",
+    id: "heartbeat",
+    label: "Native lifecycle heartbeat",
+    owner: "native",
+    schedule: "5 min",
+    description: "Actual lifecycle append result, not renderer health.",
   },
   {
-    id: "task-reconcile",
-    label: "Task-start / successor reconciliation",
+    id: "memory",
+    label: "Memory snapshot sampling",
     owner: "frontend",
-    schedule: "Immediate then 2s; one attempt in flight",
-    description: "Reconciles existing requests; dialog reads cannot create requests.",
+    schedule: "60s after completion",
+    description: "Verified footprint collection; the age-display clock is not a job.",
   },
   {
     id: "session-receipts",
@@ -202,18 +210,11 @@ export const SCHEDULER_JOBS = [
     description: "Only eligible active turns; attributed by session ID.",
   },
   {
-    id: "heartbeat",
-    label: "Native lifecycle heartbeat",
-    owner: "native",
-    schedule: "5 min",
-    description: "Actual lifecycle append result, not renderer health.",
-  },
-  {
-    id: "memory",
-    label: "Memory snapshot sampling",
+    id: "network-recovery",
+    label: "Network recovery",
     owner: "frontend",
-    schedule: "60s after completion",
-    description: "Verified footprint collection; the age-display clock is not a job.",
+    schedule: "60s while outage and automatic sync admission apply",
+    description: "Checks recovery through the existing sync owner.",
   },
 ] as const;
 

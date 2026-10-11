@@ -34,6 +34,14 @@ process-memory frontend facts every two seconds **only while open**, using a com
 read loop. Reads, opening, Close and Escape have no scheduler, preference, sync, cleanup,
 merge or worker capability. It never mounts Git's effectful background projection.
 
+Rows use a fixed interest order: task-start/successor reconciliation → Remote CI →
+workspace state validation → automatic workspace Git → task worktree/scratch cleanup →
+stale dev-process cleanup → native lifecycle heartbeat → memory sampling. Conditional
+session receipt reconciliation, quiet-session liveness and outage recovery form the final
+group, in that order. Current activity, latest result and timestamps never move or hide
+rows: even a Running conditional job stays in the bottom group across refresh/reopen.
+These groups describe presentation, not changed eligibility, cadence or execution priority.
+
 The **Workspace state validation** row (`local-check`) validates local harness/task state
 and repairs generated summaries. It does not delete task worktrees or run hosted GitHub CI.
 The separate **Task worktree and scratch cleanup** row (`retention`) automatically removes
