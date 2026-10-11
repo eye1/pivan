@@ -713,6 +713,51 @@ describe("production tool event → shared rendering → editor command", () => 
   );
 });
 
+describe("log preview toolbar", () => {
+  it("uses an icon Refresh and controlled labeled checkbox with one action per activation", () => {
+    const result = store();
+    result.dispatch(
+      logPreviewOpened({ workspace: "/ws", lifetime: "toolbar", snapshot: snapshot() }),
+    );
+    function ToolbarHost() {
+      const tab = useAppSelector(selectActiveTab);
+      return tab?.kind === "log-preview" ? <LogPreviewToolbar tab={tab} /> : null;
+    }
+    const dispatch = vi.spyOn(result, "dispatch");
+    renderWithProviders(<ToolbarHost />, { store: result });
+    const refresh = screen.getByRole("button", { name: "Refresh" });
+    expect(refresh).toHaveAttribute("title", "Refresh log");
+    expect(refresh.textContent).toBe("↺");
+    expect(refresh.querySelector('[aria-hidden="true"]')).toHaveTextContent("↺");
+    fireEvent.click(refresh);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(selectActiveTab(result.getState())).toMatchObject({ refreshRequest: 1 });
+
+    const checkbox = screen.getByRole("checkbox", { name: "Auto-refresh" });
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(screen.getByText("Auto-refresh"));
+    expect(checkbox).toBeChecked();
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(dispatch).toHaveBeenLastCalledWith(
+      logAutoRefreshChanged({ tabId: result.getState().tabs.activeTabId!, enabled: true }),
+    );
+    fireEvent.click(checkbox);
+    expect(checkbox).not.toBeChecked();
+    expect(dispatch).toHaveBeenCalledTimes(3);
+    expect(dispatch).toHaveBeenLastCalledWith(
+      logAutoRefreshChanged({ tabId: result.getState().tabs.activeTabId!, enabled: false }),
+    );
+    act(() =>
+      result.dispatch(
+        logAutoRefreshChanged({ tabId: result.getState().tabs.activeTabId!, enabled: true }),
+      ),
+    );
+    expect(checkbox).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).toBe(checkbox);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
 describe("read-only preview lifecycle", () => {
   it("keeps owner/path identity unambiguous when paths contain separator punctuation", () => {
     const result = store();
@@ -743,11 +788,15 @@ describe("read-only preview lifecycle", () => {
       const result = store();
       await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
       const rendered = renderWithProviders(<PreviewHost />, { store: result });
-      fireEvent.click(screen.getByRole("button", { name: "Auto-refresh: Off" }));
+      const checkbox = screen.getByRole("checkbox", { name: "Auto-refresh" });
+      expect(checkbox).not.toBeChecked();
+      fireEvent.click(checkbox);
+      expect(checkbox).toBeChecked();
       await act(flush);
-      fireEvent.click(screen.getByRole("button", { name: "Auto-refresh: On" }));
+      fireEvent.click(checkbox);
+      expect(checkbox).not.toBeChecked();
       expect(cancel).toHaveBeenCalledTimes(1);
-      fireEvent.click(screen.getByRole("button", { name: "Auto-refresh: Off" }));
+      fireEvent.click(checkbox);
       await act(flush);
       const id = result.getState().tabs.activeTabId!;
       await act(async () => result.dispatch(userTabActivated(null)));
@@ -768,6 +817,8 @@ describe("read-only preview lifecycle", () => {
     const result = store();
     await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
     renderWithProviders(<PreviewHost />, { store: result });
+    const checkbox = screen.getByRole("checkbox", { name: "Auto-refresh" });
+    expect(checkbox).not.toBeChecked();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
@@ -784,20 +835,23 @@ describe("read-only preview lifecycle", () => {
           finish = resolve;
         }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Auto-refresh: Off" }));
+    fireEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
     await act(flush);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
     });
     expect(invoke).toHaveBeenCalledTimes(3);
-    fireEvent.click(screen.getByRole("button", { name: "Auto-refresh: On" }));
+    fireEvent.click(checkbox);
+    expect(checkbox).not.toBeChecked();
     await act(async () => {
       finish(snapshot("stale"));
       await flush();
     });
     expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("explicit");
     invoke.mockResolvedValue(snapshot("live"));
-    fireEvent.click(screen.getByRole("button", { name: "Auto-refresh: Off" }));
+    fireEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
     await act(flush);
     expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("live");
     const id = result.getState().tabs.activeTabId!;
@@ -811,7 +865,7 @@ describe("read-only preview lifecycle", () => {
       await flush();
     });
     expect(invoke).toHaveBeenCalledTimes(hiddenReads + 1);
-    expect(screen.getByRole("button", { name: "Auto-refresh: On" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).toBeChecked();
     await act(async () => {
       result.dispatch(userTabClosed(id));
       await vi.advanceTimersByTimeAsync(5000);
@@ -820,7 +874,7 @@ describe("read-only preview lifecycle", () => {
     await act(async () => {
       await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
     });
-    expect(screen.getByRole("button", { name: "Auto-refresh: Off" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).not.toBeChecked();
   });
   it("rejects old lifetimes, hidden tabs, older explicit generations and owner-switch responses", async () => {
     const result = store();
@@ -915,7 +969,7 @@ describe("read-only preview lifecycle", () => {
       await act(flush);
       expect(invoke).toHaveBeenCalledTimes(2);
       expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("first\nlast");
-      expect(screen.getByRole("button", { name: "Auto-refresh: Off" })).toBeTruthy();
+      expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).not.toBeChecked();
     },
   );
   it("preserves Follow, byte anchors and horizontal position across append, hide, eviction, truncation and recreation", async () => {
