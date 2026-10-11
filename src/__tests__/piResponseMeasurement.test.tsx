@@ -131,6 +131,7 @@ describe("session statistics scalar projection", () => {
         "Avg first",
         "Output",
         "Cost",
+        "Cache hit rate",
         "Total time",
         "Idle",
         "Model wait",

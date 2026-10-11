@@ -1,4 +1,5 @@
 import type { MutableRefObject } from "react";
+import type { PiSessionUsage } from "../../../shared/piSessionStatus";
 import type { AvailableModel, TreeEntry } from "../../../types/piRpc";
 import type { CommandEntry, SessionPresentation } from "../application/index";
 export interface PiRpcEventSetters {
@@ -7,6 +8,7 @@ export interface PiRpcEventSetters {
   setCurrentThinkingLevel: (level: string | null) => void;
   setContextPct: (pct: number) => void;
   setSessionCost: (cost: number) => void;
+  setSessionUsage: (usage: PiSessionUsage | null, sessionPath?: string | null) => void;
   setTurnCount: (count: number) => void;
   setAvailableModels: (models: AvailableModel[]) => void;
   refreshThinkingCapabilities?: (model: string | null) => void;
@@ -46,6 +48,9 @@ export function createSessionPresentation(
         return;
       case "sessionCost":
         setters.setSessionCost(fact.value);
+        return;
+      case "sessionUsage":
+        setters.setSessionUsage(fact.value, fact.sessionPath);
         return;
       case "turnCount":
         setters.setTurnCount(fact.value);

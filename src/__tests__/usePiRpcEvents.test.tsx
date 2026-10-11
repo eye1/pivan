@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 import {
   piRpcSlice,
   sessionConnecting,
+  sessionUsageReceived,
   sessionConnected,
   sessionDisconnected,
   sessionError,
@@ -155,6 +156,7 @@ function makeSetters(): PiRpcEventSetters {
     setCurrentThinkingLevel: vi.fn(),
     setContextPct: vi.fn(),
     setSessionCost: vi.fn(),
+    setSessionUsage: vi.fn(),
     setTurnCount: vi.fn(),
     setAvailableModels: vi.fn(),
     setAllCommands: vi.fn(),
@@ -193,6 +195,57 @@ describe("usePiRpcEvents", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.useRealTimers();
+  });
+
+  it("adapts authoritative cache totals into isolated Redux facts without navigation or liveness changes", async () => {
+    const store = configureStore({
+      reducer: {
+        ...syncReducers,
+        piRpc: piRpcSlice.reducer,
+        harness: harnessSlice.reducer,
+        selection: selectionSlice.reducer,
+        tabs: tabsSlice.reducer,
+      },
+    });
+    store.dispatch(sessionConnecting("sid-1"));
+    store.dispatch(sessionConnected("sid-1"));
+    const setters = makeSetters();
+    setters.setSessionUsage = (sessionUsage, sessionPath) => {
+      store.dispatch(sessionUsageReceived({ sessionId: "sid-1", sessionUsage, sessionPath }));
+    };
+    const { unmount } = renderHook(() =>
+      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, setters),
+    );
+    await flush();
+    const before = store.getState();
+    const respond = (command: string, data: unknown) =>
+      act(() => handlers.response?.({ sessionId: "sid-1", command, success: true, data }));
+    const identity = { sessionId: "saved", sessionFile: "/saved" };
+    const tokens = { input: 100, cacheRead: 300, cacheWrite: 100, output: 99999 };
+    respond("get_state", identity);
+    respond("get_session_stats", { ...identity, tokens });
+    expect(store.getState().piRpc.sessions["sid-1"].sessionUsage).toEqual({
+      input: 100,
+      cacheRead: 300,
+      cacheWrite: 100,
+    });
+    respond("get_session_stats", { ...identity, tokens });
+    expect(store.getState().piRpc.sessions["sid-1"].sessionUsage?.cacheRead).toBe(300);
+    expect(store.getState().selection).toEqual(before.selection);
+    expect(store.getState().tabs).toEqual(before.tabs);
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
+    expect(store.getState().harness.liveCockpitSessionId).toBe(before.harness.liveCockpitSessionId);
+    const retained = handlers.response;
+    unmount();
+    act(() =>
+      retained?.({
+        sessionId: "sid-1",
+        command: "get_session_stats",
+        success: true,
+        data: { ...identity, tokens: { ...tokens, cacheRead: 0 } },
+      }),
+    );
+    expect(store.getState().piRpc.sessions["sid-1"].sessionUsage?.cacheRead).toBe(300);
   });
 
   it("publishes current-model capacity only from the originating live subscription", async () => {

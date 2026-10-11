@@ -39,6 +39,7 @@ import {
   sessionRestorationStarted,
   sessionRestorationCompleted,
   sessionStatusSnapshotUpdated,
+  sessionUsageReceived,
   type PiRpcActivityEntry,
 } from "../state/piRpcSlice";
 
@@ -57,6 +58,7 @@ import {
 } from "../../../store/slices/uiPrefsSlice";
 import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
 import { loadSelectedResumeSessionState } from "../../../store/thunks/piResumeSessionThunks";
+import { refreshPiRpcSessionSnapshot } from "../../../services/piRpcRefresh";
 import { restorePiResumePreferences } from "../adapters/resumePreferences";
 import { openFile } from "../../editor/commands";
 
@@ -482,6 +484,8 @@ export function PiHarnessPanel({
         dispatch(sessionStatusSnapshotUpdated({ sessionId, contextPct })),
       setSessionCost: (sessionCost) =>
         dispatch(sessionStatusSnapshotUpdated({ sessionId, sessionCost })),
+      setSessionUsage: (sessionUsage, sessionPath) =>
+        dispatch(sessionUsageReceived({ sessionId, sessionUsage, sessionPath })),
       setTurnCount: (turnCount) => dispatch(sessionStatusSnapshotUpdated({ sessionId, turnCount })),
       setAvailableModels: (models) => {
         setAvailableModels(models);
@@ -903,7 +907,10 @@ export function PiHarnessPanel({
                 workspaceRoot,
                 isCurrent,
               });
-              if (isCurrent()) dispatch(sessionRestorationCompleted(sessionId));
+              if (isCurrent()) {
+                dispatch(sessionRestorationCompleted(sessionId));
+                refreshPiRpcSessionSnapshot(sessionId);
+              }
             })().catch((error: unknown) => {
               if (isCurrent())
                 dispatch(

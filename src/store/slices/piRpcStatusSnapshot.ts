@@ -1,4 +1,8 @@
-import { normalizeContextWindow, type PiSessionStatusSnapshot } from "../../shared/piSessionStatus";
+import {
+  normalizeContextWindow,
+  normalizeSessionUsage,
+  type PiSessionStatusSnapshot,
+} from "../../shared/piSessionStatus";
 import type { PiRpcSessionState } from "../../features/session-interaction/state/piRpcSlice";
 
 /** Metadata refresh must not overwrite the run's lifecycle or failure outcome. */
@@ -25,4 +29,6 @@ export function applyPiRpcStatusSnapshot(
   if ("contextPct" in snapshot) session.contextPct = snapshot.contextPct ?? 0;
   if ("turnCount" in snapshot) session.turnCount = snapshot.turnCount ?? 0;
   if ("sessionCost" in snapshot) session.sessionCost = snapshot.sessionCost ?? 0;
+  if ("sessionUsage" in snapshot)
+    session.sessionUsage = normalizeSessionUsage(snapshot.sessionUsage);
 }

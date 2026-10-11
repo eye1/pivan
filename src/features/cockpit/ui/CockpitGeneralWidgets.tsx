@@ -75,6 +75,7 @@ export function CockpitGeneralWidgets({
       <CockpitCallStatistics
         statistics={responseMeasurement?.measurement.callStatistics}
         cost={piSessionStatusSnapshot.sessionCost}
+        usage={piSessionStatusSnapshot.sessionUsage}
         elapsed={sessionElapsed}
         timing={timing}
       />

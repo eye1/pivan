@@ -2,6 +2,7 @@ import type { AvailableModel, PiResumeSessionSummary, TreeEntry } from "../../..
 import type { PiRpcDiffPayload } from "../../../types/piRpcDiff";
 import type { PiRpcToolInfoMap } from "../domain/toolMetadata";
 import type { SessionFacts } from "./facts";
+import type { PiSessionUsage } from "../../../shared/piSessionStatus";
 
 export type CommandEntry = { name: string; description: string; source: string };
 
@@ -15,6 +16,7 @@ export type SessionPresentation =
     }
   | { kind: "currentModel"; value: string | null; contextWindow: number | null }
   | { kind: "contextPct" | "sessionCost" | "turnCount"; value: number }
+  | { kind: "sessionUsage"; value: PiSessionUsage | null; sessionPath?: string | null }
   | { kind: "availableModels"; value: AvailableModel[] }
   | { kind: "rpcCommands" | "workspaceCommands"; value: CommandEntry[] }
   | { kind: "resumeSessions"; value: PiResumeSessionSummary[] }
@@ -99,6 +101,8 @@ export function createSessionRoutingState(memory = createSessionEventMemory()) {
     turnIdleSettled: false,
     pendingKanbanCostRefresh: false,
     compactionActive: false,
+    usageIdentity: null as { id: string | null; path: string | null } | null,
+    usageDisconnected: false,
   };
 }
 export type SessionRoutingState = ReturnType<typeof createSessionRoutingState>;

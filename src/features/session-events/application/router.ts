@@ -193,6 +193,7 @@ export function createPiRpcEventRouter(
       if (!shouldHandle(payload.sessionId)) return;
       const { status, message } = payload;
       if (status === "connected") {
+        state.usageDisconnected = false;
         if (state.turnActive) {
           effects.refreshSnapshot(payload.sessionId);
           return;
@@ -201,6 +202,8 @@ export function createPiRpcEventRouter(
         runGitSync("start");
         effects.refreshSnapshot(payload.sessionId);
       } else if (status === "disconnected") {
+        state.usageIdentity = null;
+        state.usageDisconnected = true;
         const wasActive = state.turnActive || !state.turnIdleSettled;
         state.turnActive = false;
         state.turnIdleSettled = true;
@@ -543,7 +546,7 @@ export function createPiRpcEventRouter(
       if (!shouldHandle(payload.sessionId)) return;
       const runActive = state.turnActive;
       const terminalFailure = isTerminalPiRpcResponseFailure(payload, runActive);
-      handlePiRpcResponse({ payload, sessionId, facts, present, effects, runActive });
+      handlePiRpcResponse({ payload, sessionId, facts, present, effects, runActive, state });
       if (terminalFailure) {
         state.turnActive = false;
         state.turnIdleSettled = true;

@@ -45,6 +45,7 @@ it("keeps two real session state owners isolated across global replies, ack, cla
         store.dispatch(sessionStatusSnapshotUpdated({ sessionId, currentThinkingLevel })),
       setContextPct: vi.fn(),
       setSessionCost: vi.fn(),
+      setSessionUsage: vi.fn(),
       setTurnCount: vi.fn(),
       setAvailableModels: vi.fn(),
       setAllCommands: vi.fn(),

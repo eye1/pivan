@@ -4,6 +4,7 @@ import type { RootState } from "../../../store/store";
 import {
   EMPTY_PI_SESSION_STATUS_SNAPSHOT,
   normalizeContextWindow,
+  normalizeSessionUsage,
   type PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
 import type { PiRpcActivityEntry } from "./piRpcSlice";
@@ -69,7 +70,10 @@ function samePiSessionStatusSnapshot(
     a.currentThinkingLevel === b.currentThinkingLevel &&
     a.contextPct === b.contextPct &&
     a.turnCount === b.turnCount &&
-    a.sessionCost === b.sessionCost
+    a.sessionCost === b.sessionCost &&
+    a.sessionUsage?.input === b.sessionUsage?.input &&
+    a.sessionUsage?.cacheRead === b.sessionUsage?.cacheRead &&
+    a.sessionUsage?.cacheWrite === b.sessionUsage?.cacheWrite
   );
 }
 
@@ -156,6 +160,7 @@ export function selectPiSessionStatusSnapshotForSession(
     contextPct: normalizedNumber(session.contextPct),
     turnCount: normalizedNumber(session.turnCount),
     sessionCost: normalizedNumber(session.sessionCost),
+    sessionUsage: normalizeSessionUsage(session.sessionUsage),
   };
   const previous = lastPiSessionStatusSnapshotsBySessionId.get(sessionId);
   if (previous && samePiSessionStatusSnapshot(previous, snapshot)) return previous;
