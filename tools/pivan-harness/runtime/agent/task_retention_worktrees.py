@@ -334,9 +334,9 @@ def scheduled_shared_reference(root, task, resource, tasks):
                     continue
                 if candidate == resource["path"]:
                     raise ValueError("worktree is referenced by another task")
-        scratch = task_scratch_path(other, root)
-        named = scratch / "source-worktrees"
         try:
+            scratch = task_scratch_path(other, root)
+            named = scratch / "source-worktrees"
             no_symlink_components(named, root)
             aliases = list(named.iterdir()) if named.is_dir() else []
             aliases.append(scratch / "source-worktree")

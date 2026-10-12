@@ -14,7 +14,7 @@ import task_worktree_owner as ownership
 import task_retention_policy as policy
 
 
-@pytest.mark.parametrize("activity", ["receipt", "probe", "shared-lease", "task-lock", "git-lock", "head", "admission", "bookkeeping", "dirty-bookkeeping", "unrelated-catalog"])
+@pytest.mark.parametrize("activity", ["receipt", "probe", "shared-lease", "task-lock", "git-lock", "head", "admission", "bookkeeping", "dirty-bookkeeping", "unrelated-catalog", "unrelated-alias"])
 def test_overdue_cleanup_ignores_activity_preserving_scratch(resources, monkeypatch, activity):
     root, task, scratch, primary, path, metadata = resources
     close(root, task, metadata, NOW)
@@ -46,11 +46,16 @@ def test_overdue_cleanup_ignores_activity_preserving_scratch(resources, monkeypa
         (task / "kanban.json").write_text(json.dumps(metadata))
         if activity == "bookkeeping":
             save_task(root, task, metadata)
-    elif activity == "unrelated-catalog":
+    elif activity in ("unrelated-catalog", "unrelated-alias"):
         other = task.parent / "T0002-unrelated"
         other.mkdir()
         (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
         (other / "kanban.json").write_text("broken unrelated catalog")
+        if activity == "unrelated-alias":
+            outside = root.parent / "outside-scratch-sentinel"
+            outside.mkdir()
+            (outside / "preserve.txt").write_text("outside must survive")
+            (scratch.parent / "T0002").symlink_to(outside)
         git(root, "add", ".")
         git(root, "commit", "-m", "unrelated task")
     original_task = (task / "kanban.json").read_bytes()
@@ -64,6 +69,8 @@ def test_overdue_cleanup_ignores_activity_preserving_scratch(resources, monkeypa
     assert (task / "kanban.json").read_bytes() == original_task
     assert git(primary, "show-ref") == refs
     assert result["nextSweepSeconds"] == 3600
+    if activity == "unrelated-alias":
+        assert (outside / "preserve.txt").read_text() == "outside must survive"
 
 
 def test_unknown_closure_grace_survives_bookkeeping_and_restart(resources):
