@@ -1224,6 +1224,14 @@ describe("KanbanBoardPane", () => {
       ".kanban-detail-indicator-group",
     ) as HTMLElement | null;
     expect(indicatorGroup).toBeTruthy();
+    expect(detail.querySelectorAll(".kanban-detail-indicator-group")).toHaveLength(1);
+    expect(indicatorGroup!.closest("section")).toBe(detail.querySelector(".kanban-task-brief"));
+    expect(
+      nextStepHeading.closest("section")!.querySelector(".kanban-detail-indicator-group"),
+    ).toBeNull();
+    expect(indicatorGroup!.closest("dl")).toBe(
+      detail.querySelector(".kanban-detail-status-grid")!.nextElementSibling,
+    );
     expect(Array.from(indicatorGroup!.querySelectorAll("dt")).map((el) => el.textContent)).toEqual([
       "Run state",
       "Planning cost",

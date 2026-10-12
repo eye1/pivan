@@ -219,6 +219,20 @@ export function KanbanTaskDetailContent({
           <DetailField label="Checklist progress">{task.progressPercent ?? 0}%</DetailField>
           <DetailField label="Current lane">{currentLaneLabel(card)}</DetailField>
         </dl>
+        <dl className="kanban-detail-grid kanban-detail-metadata-grid">
+          <div className="kanban-detail-indicator-group">
+            <DetailField label="Run state">{schedulerState}</DetailField>
+            <DetailField label="Planning cost">
+              {formatSchedulerSessionCost(metadata?.planningSessionCostUsd)}
+            </DetailField>
+            <DetailField label="Implementation cost">
+              {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
+            </DetailField>
+            <DetailField label="Execution time">
+              {formatExecutionTimeDuration(deriveTaskExecutionTimeDurationMs(task))}
+            </DetailField>
+          </div>
+        </dl>
       </section>
 
       <section className="kanban-detail-section kanban-task-files-section">
@@ -400,18 +414,6 @@ export function KanbanTaskDetailContent({
         <h3>Operator next step</h3>
         <p className="kanban-next-action-callout">{nextActionText}</p>
         <dl className="kanban-detail-grid kanban-detail-metadata-grid">
-          <div className="kanban-detail-indicator-group">
-            <DetailField label="Run state">{schedulerState}</DetailField>
-            <DetailField label="Planning cost">
-              {formatSchedulerSessionCost(metadata?.planningSessionCostUsd)}
-            </DetailField>
-            <DetailField label="Implementation cost">
-              {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
-            </DetailField>
-            <DetailField label="Execution time">
-              {formatExecutionTimeDuration(deriveTaskExecutionTimeDurationMs(task))}
-            </DetailField>
-          </div>
           <DetailField label="Execution model" className="kanban-detail-field-medium">
             {metadataText(scheduler?.executionModel)}
           </DetailField>
