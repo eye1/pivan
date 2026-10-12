@@ -51,6 +51,17 @@ It does not remove whole workspace folders or branch refs. A successful cleanup 
 may have nothing eligible to remove; **Success is not proof of a particular deletion**.
 These labels describe existing owners, not new controls or changed retention policy.
 
+The dialog starts with the job inventory, without an introductory paragraph or workspace
+Scope line; observation reads still filter by the selected workspace. **Stale dev-process
+cleanup** stops eligible leftover task-testing servers/app processes (for example, an
+orphaned Vite dev server) to free memory/resources. Existing safe-only task/ownership checks
+skip active, protected or ambiguous groups; this stops processes, not files or worktrees.
+**Success means no errors were reported, and may mean no process was stopped.**
+**Native lifecycle heartbeat** periodically writes a bounded diagnostic log entry to help
+troubleshoot native-app lifecycle gaps. Success means the entry was written, not UI
+responsiveness or task health; it does not restart or recover sessions or jobs. These
+explanations change presentation only, not either job's execution or safety rules.
+
 `shared/schedulerObservations.ts` owns the framework-free observation contract, bounded
 fact registry and pure inventory projection; `lib/schedulerObservations.ts` is the guarded
 frontend process-memory adapter. Native `scheduler_observations.rs` owns independent native

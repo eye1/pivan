@@ -190,55 +190,6 @@ export function AppSettingsModal({
           </div>
 
           <section
-            className="app-settings-section app-settings-section-card app-settings-workspace-git"
-            aria-labelledby="workspace-auto-sync-title"
-          >
-            <h3 id="workspace-auto-sync-title" className="app-settings-section-title">
-              Workspace Git
-            </h3>
-            <label className="app-setting-row">
-              <span className="app-setting-copy">
-                <span className="app-setting-label">Automatic workspace Git sync</span>
-                <span id="workspace-auto-sync-description" className="app-setting-description">
-                  Automatically commit, pull and push eligible workspace state. Saved locally for
-                  this workspace only. Git status, diffs, manual actions and source-repository
-                  workflows remain available. Turning off lets an already running Git operation
-                  finish safely.
-                </span>
-              </span>
-              <input
-                type="checkbox"
-                aria-label="Automatic workspace Git sync"
-                aria-describedby="workspace-auto-sync-description"
-                checked={autoSyncReady && autoSync.value?.enabled === true}
-                disabled={!workspaceRoot || !autoSyncReady || autoSync.applying || !!autoSync.error}
-                onChange={(event) => void dispatch(applyWorkspaceAutoSync(event.target.checked))}
-              />
-            </label>
-            <p className="app-setting-description">
-              {workspaceRoot ?? "Select a workspace to configure automatic sync."}
-            </p>
-            {autoSync.applying && <p role="status">Applying automatic sync preference…</p>}
-            {autoSync.error && (
-              <div role="alert">
-                <p>Automatic sync is paused: {autoSync.error}</p>
-                <button type="button" onClick={() => void dispatch(applyWorkspaceAutoSync())}>
-                  Reload sync preference
-                </button>
-              </div>
-            )}
-            {!autoSync.applying &&
-              !autoSync.error &&
-              autoSyncReady &&
-              !autoSyncEnvironmentAllowed(import.meta.env) && (
-                <p role="status">
-                  Automatic sync is inactive in this dev build; VITE_PIVAN_DEV_NATIVE_GIT_SYNC=1 is
-                  also required.
-                </p>
-              )}
-          </section>
-
-          <section
             className="app-settings-section app-settings-section-card"
             aria-labelledby="app-settings-tool-boundary-title"
           >
@@ -383,6 +334,55 @@ export function AppSettingsModal({
             {workspaceActionMessage ? (
               <div className="workspace-setup-message">{workspaceActionMessage}</div>
             ) : null}
+          </section>
+
+          <section
+            className="app-settings-section app-settings-section-card app-settings-workspace-git"
+            aria-labelledby="workspace-auto-sync-title"
+          >
+            <h3 id="workspace-auto-sync-title" className="app-settings-section-title">
+              Workspace Git
+            </h3>
+            <label className="app-setting-row">
+              <span className="app-setting-copy">
+                <span className="app-setting-label">Automatic workspace Git sync</span>
+                <span id="workspace-auto-sync-description" className="app-setting-description">
+                  Automatically commit, pull and push eligible workspace state. Saved locally for
+                  this workspace only. Git status, diffs, manual actions and source-repository
+                  workflows remain available. Turning off lets an already running Git operation
+                  finish safely.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                aria-label="Automatic workspace Git sync"
+                aria-describedby="workspace-auto-sync-description"
+                checked={autoSyncReady && autoSync.value?.enabled === true}
+                disabled={!workspaceRoot || !autoSyncReady || autoSync.applying || !!autoSync.error}
+                onChange={(event) => void dispatch(applyWorkspaceAutoSync(event.target.checked))}
+              />
+            </label>
+            <p className="app-setting-description">
+              {workspaceRoot ?? "Select a workspace to configure automatic sync."}
+            </p>
+            {autoSync.applying && <p role="status">Applying automatic sync preference…</p>}
+            {autoSync.error && (
+              <div role="alert">
+                <p>Automatic sync is paused: {autoSync.error}</p>
+                <button type="button" onClick={() => void dispatch(applyWorkspaceAutoSync())}>
+                  Reload sync preference
+                </button>
+              </div>
+            )}
+            {!autoSync.applying &&
+              !autoSync.error &&
+              autoSyncReady &&
+              !autoSyncEnvironmentAllowed(import.meta.env) && (
+                <p role="status">
+                  Automatic sync is inactive in this dev build; VITE_PIVAN_DEV_NATIVE_GIT_SYNC=1 is
+                  also required.
+                </p>
+              )}
           </section>
 
           <section

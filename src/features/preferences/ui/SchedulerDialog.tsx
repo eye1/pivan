@@ -27,7 +27,6 @@ export function SchedulerDialog({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="scheduler-title"
-        aria-describedby="scheduler-description"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
           if (event.key === "Tab") {
@@ -40,11 +39,6 @@ export function SchedulerDialog({ onClose }: { onClose: () => void }) {
         <h2 id="scheduler-title" className="modal-title">
           Scheduler
         </h2>
-        <p id="scheduler-description">
-          Read-only execution health since launch. Latest result only; no saved history. Opening
-          this dialog does not run jobs.
-        </p>
-        <p className="scheduler-scope">Scope: {root ?? "No workspace selected"}</p>
         {error && <p role="status">{error}</p>}
         <div
           ref={list}
