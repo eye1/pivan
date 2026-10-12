@@ -146,16 +146,19 @@ including available saved usage on resume. Here `input` is uncached input; outpu
 and `tokens.total` are excluded. This is a ratio of session token sums, not an
 average of per-call percentages or the fraction of requests that hit a cache.
 
-Snapshots replace totals at existing connection, session-change and settlement
-refresh boundaries; this is not a streaming counter. All three components must be
+Snapshots replace totals with Cost at existing connection, session-change,
+completed-step (assistant message/thinking end and tool result) and settlement
+refresh boundaries, including while a multi-step run remains active; this is not
+a streaming counter. All three components must be
 finite nonnegative numbers and their sum finite. A positive denominator with zero
 cache reads shows **0.0%**; missing/invalid usage or a zero denominator shows **—**.
 The focusable pill tooltip explains the basis and refresh cadence.
 
 Usage is one transient Redux session fact, independent of display-activity clearing
 and native call-statistics retention. Pi session ID/path checks reject known foreign
-stats; identity changes and disconnect clear availability until matching stats
-arrive. The Redux path guard also rejects a late old-path callback after a resume
+stats; the native stats adapter preserves Pi identity separately from the outer
+RPC transport identity (T1329). Identity changes and disconnect clear availability
+until matching stats arrive. The Redux path guard also rejects a late old-path callback after a resume
 path update. Workflow disposal prevents late publication. Older/missing usage stays
 unavailable rather than fabricating zero or deriving cache counts from cost.
 

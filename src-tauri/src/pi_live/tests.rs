@@ -3,6 +3,43 @@ use tauri::test::{mock_builder, mock_context, noop_assets};
 use tauri::Listener;
 
 #[test]
+fn session_stats_preserve_usage_identity_and_response_correlation() {
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let emitter = EventLoopEmitter::new(app.handle().clone(), "rpc-A".into(), 1);
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    let events = captured.clone();
+    app.listen("pi-rpc:response", move |event| {
+        events
+            .lock()
+            .unwrap()
+            .push(serde_json::from_str::<JsonValue>(event.payload()).unwrap());
+    });
+    for path in [Some("/fixture/A.jsonl"), None] {
+        let data = serde_json::json!({
+            "sessionId": "pi-A", "sessionFile": path,
+            "tokens": {"input": 100, "output": 999, "cacheRead": 300,
+                "cacheWrite": 100, "total": 1499},
+            "cost": 0.03, "assistantMessages": 2,
+            "contextUsage": {"percent": 10}
+        });
+        let raw = serde_json::json!({"type": "response", "id": "step-stats",
+            "command": "get_session_stats", "success": true, "data": data});
+        handle_stdout_line(
+            &raw.to_string(),
+            &emitter,
+            &mut HashMap::new(),
+            &mut HashMap::new(),
+        );
+        let events = captured.lock().unwrap();
+        let response = events.last().unwrap();
+        assert_eq!(response["sessionId"], "rpc-A");
+        assert_eq!(response["data"], data);
+        assert_eq!(response["responseId"], "step-stats");
+        assert_eq!(response["success"], true);
+    }
+}
+
+#[test]
 fn thinking_change_is_a_refresh_fact_not_skipped_or_terminal() {
     match wire::map_raw_event(r#"{"type":"thinking_level_changed","level":"max"}"#) {
         PiRpcEvent::Progress { event_type, .. } => assert_eq!(event_type, "thinking_level_changed"),

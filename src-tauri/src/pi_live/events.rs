@@ -613,7 +613,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
         }
         match command.as_str() {
             "get_fork_messages" => self.emit_session_tree_response(data),
-            "get_session_stats" => self.emit_session_stats_response(data),
+            "get_session_stats" => self.emit_session_stats_response(id, data),
             _ => self.emit(
                 "pi-rpc:response",
                 PiRpcEventPayload {
@@ -663,7 +663,11 @@ impl<R: Runtime> EventLoopEmitter<R> {
         );
     }
 
-    pub(super) fn emit_session_stats_response(&self, data: serde_json::Value) {
+    pub(super) fn emit_session_stats_response(
+        &self,
+        id: Option<serde_json::Value>,
+        data: serde_json::Value,
+    ) {
         let tokens = data.get("tokens").cloned();
         let cost = data
             .get("cost")
@@ -677,7 +681,12 @@ impl<R: Runtime> EventLoopEmitter<R> {
             PiRpcEventPayload {
                 session_id: self.sid.clone(),
                 command: Some("get_session_stats".to_string()),
+                success: Some(true),
+                response_id: id,
                 data: Some(serde_json::json!({
+                    // Keep Pi identity distinct from the outer RPC transport identity.
+                    "sessionId": data.get("sessionId"),
+                    "sessionFile": data.get("sessionFile"),
                     "tokens": tokens,
                     "cost": cost,
                     "contextUsage": context_usage,
