@@ -164,7 +164,7 @@ def command(args):
     return result.stdout
 
 
-def read_task(root, task, now=None, provenance=None):
+def read_task(root, task, now=None, provenance=None, *, scheduled=False):
     task_workspace(task, root)
     checklist = (task / "checklist.md").read_text()
     path = task / "kanban.json"
@@ -176,7 +176,7 @@ def read_task(root, task, now=None, provenance=None):
     # Git provenance is a generation discriminator, never an age clock. Pending
     # uncommitted lifecycle changes cannot become deletion authority.
     provenance = provenance if provenance is not None else snapshot(root, [task])
-    if relative in provenance["dirty"]:
+    if not scheduled and relative in provenance["dirty"]:
         raise ValueError("uncommitted task state; terminal generation is uncertain")
     history = provenance["histories"].get(relative, [])
     if not history:
@@ -186,6 +186,15 @@ def read_task(root, task, now=None, provenance=None):
     terminal_generation(checklist, metadata, revision)  # Validate raw history before conservative demotion.
     if metadata and any(instant(item["at"]) > now for item in metadata.get("transitions", []) if item.get("at")):
         raise ValueError("future terminal history")
+    if scheduled:
+        from task_retention_provenance import scheduled_lifecycle
+        projected, closure = scheduled_lifecycle(root, task, checklist, metadata, provenance)
+        terminal_generation(checklist, projected, closure)
+        metadata = None if projected is None else {**projected, "repositories": [
+            {key: repo.get(key) for key in ("name", "baseBranch", "featureBranch")}
+            for repo in metadata.get("repositories", [])]}
+        status = re.findall(r"^(?:## Status:|\*\*Status:\*\*)\s*(.+)$", checklist, re.M)[0]
+        return f"## Status: {status}\n", metadata, [path_identity(task), closure]
     admitted = revisions(root, task)
     raw_terminal = None
     if metadata and metadata.get("transitions"):
@@ -374,7 +383,12 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                 physical, _ = scheduled.inspect(root, now, ledger, SimpleNamespace(**globals()))
                 return report(root, physical + rows, now, False)
         with maintenance(root) as fd:
-            conflict = participant_conflict(app_pid, root)
+            # Scratch alone requires global participant quiescence. Failure to
+            # probe it is a scratch refusal, not a physical-worktree veto.
+            try:
+                conflict = participant_conflict(app_pid, root)
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                conflict = str(exc)[:500]
             # Single-flight remains held, but planning does not exclude Pi/writers.
             with admission(root):
                 ledger = read_ledger(root)
@@ -382,12 +396,9 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                 import task_retention_scheduled as scheduled
                 physical, clocks = scheduled.inspect(root, now, ledger, SimpleNamespace(**globals()), app_pid, parent_stream)
                 if conflict:
-                    # Scratch retains its global fence and no clock changes. Only
-                    # scheduled physical worktrees use scoped participant proof.
-                    scoped = worktree_participant_conflict(app_pid, root) if physical else conflict
-                    if scoped:
-                        return report(root, [{"task": None, "state": "skipped", "reason": scoped}], now, True)
                     rows = [{"task": None, "state": "skipped", "reason": conflict}]
+                    if not physical and not clocks:
+                        return report(root, rows, now, True)
                 rows = physical + rows
             if cancelled(app_pid, parent_stream):
                 return report(root, rows, now, True)
@@ -398,11 +409,24 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
             scheduled.validate_terminal_records(ledger["worktreeTerminals"])
             if len(ledger["tasks"]) > 100000:
                 raise ValueError("retention ledger exceeds safety bound; preserve resources")
-            with admission(root, exclusive=True):
+            # The maintenance lease serializes the ledger. Physical scheduling
+            # needs inode pinning, not exclusive participant admission. A
+            # scratch-only sweep retains its original exclusive bookkeeping fence.
+            with admission(root, exclusive=not physical):
                 verify_maintenance(root, fd)
-                from task_retention_processes import retire_quiescent
-                retire_quiescent(root, fd, command, app_pid)
                 persist(fd, ledger)
+            if not conflict:
+                try:
+                    with admission(root, exclusive=True):
+                        from task_retention_processes import retire_quiescent
+                        retire_quiescent(root, fd, command, app_pid)
+                except AdmissionBusy:
+                    pass  # Scratch/receipt housekeeping waits; physical effects continue.
+                except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+                    rows.append({"task": None, "state": "skipped", "reason": str(exc)[:500]})
+                    for row in rows:
+                        if row.get("resource") != "worktree" and row["state"] == "eligible":
+                            row.update(state="skipped", reason="scratch participant proof changed")
             for row in rows:
                 if cancelled(app_pid, parent_stream):
                     row.update(state="cancelled", reason="workspace sweep cancelled before next mutation")
@@ -410,7 +434,7 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                 if row["state"] != "eligible":
                     continue
                 try:
-                    with admission(root, exclusive=True) as root_fd:
+                    with admission(root, exclusive=row.get("resource") != "worktree") as root_fd:
                         verify_maintenance(root, fd)
                         if row.get("resource") == "worktree":
                             scheduled.apply(root, root_fd, fd, ledger, row, now, SimpleNamespace(**globals()), app_pid, parent_stream)
@@ -421,7 +445,7 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                     row.update(state="skipped", reason=str(exc))
             result = report(root, rows, now, True)
             try:
-                with admission(root, exclusive=True):
+                with admission(root):
                     verify_maintenance(root, fd)
                     ledger["lastSweep"] = result
                     persist(fd, ledger)

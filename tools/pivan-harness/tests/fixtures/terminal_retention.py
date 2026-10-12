@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import stat
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -50,7 +51,8 @@ def prepare(root):
     git(primary, "commit", "-m", "fixture base")
     paths = {}
     now = datetime.now(timezone.utc).replace(microsecond=0)
-    for number, label, hours in [(1, "expired", 7), (2, "recent", 5), (3, "live", 7)]:
+    for number, label, hours in [(1, "expired", 7), (2, "recent", 5), (3, "live", 7),
+                                 (4, "reopened", 7), (5, "unsafe", 7), (6, "failure", 7)]:
         task = workspace / f"epics/E0005-fixture/T{number:04d}-{label}"
         task.mkdir()
         branch = f"t{number:04d}-{label}"
@@ -83,11 +85,38 @@ def prepare(root):
         (task / "kanban.json").write_text(json.dumps(metadata))
         git(workspace, "add", ".")
         git(workspace, "commit", "-m", f"{label} terminal")
+        if label == "reopened":
+            metadata["currentLane"] = "Coding"
+            metadata["transitions"].append({"fromLane": "Done", "toLane": "Coding", "at": iso(now), "reason": "fixture reopen"})
+            (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+            (task / "kanban.json").write_text(json.dumps(metadata))
+            git(workspace, "add", ".")
+            git(workspace, "commit", "-m", "reopened fixture")
+        elif label == "unsafe":
+            from task_worktree_owner import registration, owner, NAME
+            receipt = owner(path)
+            receipt["exclusive"] = False
+            (registration(path) / NAME).write_text(json.dumps(receipt))
+        elif label == "failure":
+            # A real macOS immutable disposable file produces a filesystem
+            # refusal even with force. Native smoke clears only this fixture flag
+            # between sweeps to prove failure isolation and ordinary retry.
+            os.chflags(path / "source.txt", stat.UF_IMMUTABLE)
         scratch = workspace / f"tmp/E0005/T{number:04d}"
         scratch.mkdir(parents=True)
         (scratch / "evidence.txt").write_text("seven-day scratch preserved\n")
         (scratch / "source-worktree").symlink_to(path)
         paths[label] = str(path)
+    # Deliberately stale historical receipt whose PGID is a genuinely live
+    # fixture group. Scheduled cleanup must ignore it; scratch still refuses.
+    from task_resource_fence import state_directory
+    from task_scratch import path_identity
+    with state_directory(workspace, create=True):
+        (workspace / "tmp/.pivan-maintenance/participant-fixture.json").write_text(json.dumps({
+            "schemaVersion": 2, "workspaceIdentity": path_identity(workspace)[:2],
+            "processGroup": os.getpgrp(), "leaderStart": "stale historical leader",
+            "idle": True, "tasks": [{"path": "epics/E0005-fixture/T0001-expired",
+                                       "identity": path_identity(workspace / "epics/E0005-fixture/T0001-expired")[:2]}]}))
     (root / "outside.txt").write_text("outside protected\n")
     test_bin = workspace / ".test-bin"
     test_bin.mkdir()

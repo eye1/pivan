@@ -152,9 +152,13 @@ def register_exceptions(root, manifest):
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
-def remove_tree_at(parent_fd, name, expected_device):
-    """Descriptor-relative traversal: never follow aliases or remove a .git marker."""
-    if name == ".git":
+def remove_tree_at(parent_fd, name, expected_device, *, allow_repository_markers=False):
+    """No-follow traversal; only proven scheduled worktree residuals allow .git.
+
+    Scratch/manual callers keep the default repository-marker protection. This
+    option grants no target/age authority: the scheduled caller owns those proofs.
+    """
+    if name == ".git" and not allow_repository_markers:
         raise ValueError("new physical repository marker encountered; partial cleanup stopped")
     info = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
     if info.st_dev != expected_device:
@@ -165,10 +169,11 @@ def remove_tree_at(parent_fd, name, expected_device):
             if os.fstat(fd).st_ino != info.st_ino:
                 raise ValueError("directory changed while opening")
             names = os.listdir(fd)
-            if ".git" in names:
+            if ".git" in names and not allow_repository_markers:
                 raise ValueError("physical repository marker encountered; cleanup stopped")
             for child in names:
-                remove_tree_at(fd, child, expected_device)
+                remove_tree_at(fd, child, expected_device,
+                               allow_repository_markers=allow_repository_markers)
             current = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
             if current.st_ino != info.st_ino or current.st_dev != info.st_dev:
                 raise ValueError("directory replaced during cleanup")

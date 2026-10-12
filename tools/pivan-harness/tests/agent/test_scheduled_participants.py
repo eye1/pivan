@@ -93,21 +93,13 @@ def test_scheduler_integrates_scoped_proof_without_relaxing_scratch(resources, m
                         lambda app_pid, root: processes.conflict(root, command, app_pid))
     monkeypatch.setattr(retention, "worktree_live_use", LIVE_USE)
     refs, task_bytes = git(primary, "show-ref"), (task / "kanban.json").read_bytes()
-    if association == "missing":
-        with pytest.raises(ValueError, match="incomplete participant"):
-            retention.sweep(root, apply=True, now=NOW)
-    else:
-        result = retention.sweep(root, apply=True, now=NOW)
-        assert path.exists() == (association != "unrelated"), result
-        assert any("uncoordinated" in row["reason"] for row in result["items"]), result
-        if association == "unrelated":
-            assert result["counts"]["deleted"] == 1
+    result = retention.sweep(root, apply=True, now=NOW)
+    assert not path.exists() and result["counts"]["deleted"] == 1, result
+    assert any(row.get("resource") != "worktree" and row["state"] == "skipped"
+               for row in result["items"]), result
     assert scratch.exists()
     assert (task / "kanban.json").read_bytes() == task_bytes
     assert git(primary, "show-ref") == refs
     ledger = root / "tmp/.pivan-maintenance/retention-v1.json"
-    if association == "unrelated":
-        import json
-        assert json.loads(ledger.read_text())["tasks"] == {}  # no scratch clock advancement
-    elif association in ("workspace", "missing"):
-        assert path.exists() and not ledger.exists()
+    import json
+    assert json.loads(ledger.read_text())["tasks"] == {}  # no scratch clock advancement

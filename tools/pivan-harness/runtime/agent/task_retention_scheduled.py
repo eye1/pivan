@@ -1,7 +1,8 @@
 """Scheduler-only physical worktree retention, independent of scratch expiration.
 
 Candidates are discovered from canonical task metadata, never caller deletion paths.
-A planned row is a hint; fresh exclusive admission and proofs gate every Git effect.
+A planned row is a hint; fresh inode/lifecycle/ownership proofs gate every Git effect.
+Maintenance serializes effects; participant activity does not veto physical disposal.
 """
 from __future__ import annotations
 
@@ -23,21 +24,57 @@ def physical_identity(resource, proof):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def protected(task):
-    # Retained worker labels and red/pending CI are not current resource claims.
-    # Real task/Git locks, exclusive admission and participant/file probes remain.
-    if os.path.lexists(task / ".lock"):
-        return "execution lock present"
-    return None
-
-
 def invalidate_task(records, ledger, key, now):
     # An unreadable/proof-uncertain interval cannot resurrect old permission.
     for identity, previous in ledger.get("worktreeTerminals", {}).items():
         if previous["task"] == key and instant(previous["lastObservedAt"]) <= now:
             records[identity] = {"task": key, "target": previous["target"],
                 "generation": None, "terminalAt": None, "notTerminalSince": iso(now),
-                "firstObservedAt": iso(now), "lastObservedAt": iso(now)}
+                "firstObservedAt": iso(now), "lastObservedAt": iso(now),
+                **({"removalProof": previous["removalProof"]} if previous.get("removalProof") else {})}
+
+
+def associated(root, task, metadata, ledger):
+    """Independent repository candidates; a broken target cannot poison siblings."""
+    resources, failures = [], []
+    repositories = (metadata or {}).get("repositories", [])
+    if len(repositories) > 64:
+        raise ValueError("task worktree set exceeds bounded retention scope")
+    for repo in repositories:
+        target = None
+        try:
+            from worktree_paths import worktree_path
+            from repository_paths import repository_path
+            target = worktree_path(repo["name"], repo["featureBranch"])
+            previous = next((item for item in ledger.get("worktreeTerminals", {}).values()
+                             if item.get("task") == str(task.relative_to(root))
+                             and item.get("target") == str(target)
+                             and item.get("removalProof")), None)
+            if previous:
+                proof = previous["removalProof"]
+                workspace_common = worktrees.git_path(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+                primary = root if proof["common"][0] == workspace_common else repository_path(repo["name"])
+                common = Path(worktrees.git_path(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+                admin = Path(proof["admin"])
+                if admin.parent != common / "worktrees":
+                    raise ValueError("scheduled residual registration outside owning repository")
+                from task_scratch import no_symlink_components
+                no_symlink_components(admin, common)
+                if not os.path.lexists(target) and not os.path.lexists(admin):
+                    continue  # No destructive retry needed; both effects already absent.
+                resource = {"path": target, "primary": primary, "branch": repo["featureBranch"],
+                            "base": repo["baseBranch"], "metadata": repo, "residualProof": proof}
+                # Recovery is a fresh exact-target proof, not permission from a journal.
+                worktrees.inspect(root, task, resource, scheduled=True)
+                resources.append(resource)
+            else:
+                resources.extend(worktrees.associated(root, task, {"repositories": [repo]},
+                                 task_scratch_path(task, root), scheduled=True))
+        except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            failures.append({"task": str(task.relative_to(root)), "resource": "worktree",
+                             **({"target": str(target)} if target is not None else {}),
+                             "state": "skipped", "reason": str(exc)[:500]})
+    return resources, failures
 
 
 def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None):
@@ -49,19 +86,29 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None):
             break
         key = str(task.relative_to(root))
         try:
-            checklist, metadata, revision = retention.read_task(root, task, now, provenance)
-            if any(instant(entry["at"]) > now for entry in revision[2]):
-                raise ValueError("future resource admission timestamp or clock rollback")
-            resources = worktrees.associated(root, task, metadata, task_scratch_path(task, root))
-            if len(resources) > 64:
-                raise ValueError("task worktree set exceeds bounded retention scope")
+            from task_scratch import no_symlink_components
+            metadata_path = task / "kanban.json"
+            no_symlink_components(metadata_path, root)
+            metadata_hint = json.loads(metadata_path.read_text()) if metadata_path.exists() else None
+            if not (metadata_hint or {}).get("repositories"):
+                invalidate_task(records, ledger, key, now)
+                continue
+            checklist, metadata, revision = retention.read_task(root, task, now, provenance, scheduled=True)
+            resources, failures = associated(root, task, metadata, ledger)
+            rows.extend(failures)
+            for failure in failures:
+                for identity, previous in ledger.get("worktreeTerminals", {}).items():
+                    if previous["task"] == key and previous["target"] == failure.get("target"):
+                        invalidate_task(records, {"worktreeTerminals": {identity: previous}}, key, now)
             proofs = []
             for resource in resources:
                 try:
                     proofs.append(worktrees.inspect(root, task, resource, tasks, scheduled=True))
                 except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError) as exc:
                     proofs.append(None)
-                    invalidate_task(records, ledger, key, now)
+                    for identity, previous in ledger.get("worktreeTerminals", {}).items():
+                        if previous["task"] == key and previous["target"] == str(resource["path"]):
+                            invalidate_task(records, {"worktreeTerminals": {identity: previous}}, key, now)
                     rows.append({"task": key, "resource": "worktree", "target": str(resource["path"]),
                                  "state": "skipped", "reason": str(exc)[:500]})
             for resource, proof in zip(resources, proofs):
@@ -72,11 +119,11 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None):
                     previous = records.get(identity, ledger.get("worktreeTerminals", {}).get(identity))
                     decision, record = plan_worktree(checklist, metadata, revision, previous, now)
                     record.update(task=key, target=str(resource["path"]))
+                    if previous and previous.get("removalProof"):
+                        record["removalProof"] = previous["removalProof"]
                     records[identity] = record
                     row = {"task": key, "resource": "worktree", "target": str(resource["path"]),
-                           "physicalIdentity": identity, "head": proof["head"], **decision}
-                    if protected(task):
-                        row.update(state="skipped", reason=protected(task))
+                           "physicalIdentity": identity, **decision}
                     rows.append(row)
                 except (ValueError, KeyError, TypeError) as exc:
                     rows.append({"task": key, "resource": "worktree", "target": str(resource["path"]),
@@ -92,10 +139,10 @@ def apply(root, root_fd, fd, ledger, row, now, retention, app_pid, parent_stream
     task = root / row["task"]
     started = False
     try:
-        checklist, metadata, revision = retention.read_task(root, task, now)
-        if terminal_generation(checklist, metadata, revision) is None or protected(task):
-            raise ValueError(protected(task) or "task reopened before disposal")
-        resources = worktrees.associated(root, task, metadata, task_scratch_path(task, root))
+        checklist, metadata, revision = retention.read_task(root, task, now, scheduled=True)
+        if terminal_generation(checklist, metadata, revision) is None:
+            raise ValueError("task reopened before disposal")
+        resources, _ = associated(root, task, metadata, ledger)
         proofs = []
         for item in resources:
             try:
@@ -116,8 +163,6 @@ def apply(root, root_fd, fd, ledger, row, now, retention, app_pid, parent_stream
         identity = physical_identity(resource, proof)
         if identity != row["physicalIdentity"]:
             raise ValueError("physical worktree identity changed before disposal")
-        if proof["head"] != row["head"]:
-            raise ValueError("worktree HEAD changed before disposal")
         decision, _ = plan_worktree(checklist, metadata, revision, ledger["worktreeTerminals"][identity], now)
         if decision["state"] != "eligible" or decision.get("generation") != row.get("generation"):
             raise ValueError("worktree terminal generation/age eligibility changed before disposal")
@@ -126,20 +171,20 @@ def apply(root, root_fd, fd, ledger, row, now, retention, app_pid, parent_stream
         def before_remove():
             if retention.cancelled(app_pid, parent_stream):
                 raise ValueError("workspace sweep cancelled before worktree disposal")
-            if retention.read_task(root, task, now) != (checklist, metadata, revision) or protected(task):
-                raise ValueError("task/admission generation changed before worktree disposal")
-            reason = retention.worktree_live_use(root, task, [task_scratch_path(task, root), resource["path"]], app_pid)
-            if reason:
-                raise ValueError(reason)
+            if retention.read_task(root, task, now, scheduled=True) != (checklist, metadata, revision):
+                raise ValueError("task lifecycle changed before worktree disposal")
             verify_admission(root, root_fd)
             verify_maintenance(root, fd)
 
         before_remove()
+        # Per-identity retry proof cannot be evicted by the bounded report history.
+        ledger["worktreeTerminals"][identity]["removalProof"] = proof
         ledger["reports"] = (ledger["reports"] + [{"at": iso(now), **row, "state": "started"}])[-retention.REPORT_LIMIT:]
         retention.persist(fd, ledger)
         started = True
         worktrees.remove(root, task, resource, proof, retention.canonical_tasks(root),
                          scheduled=True, before_remove=before_remove)
+        ledger["worktreeTerminals"][identity].pop("removalProof", None)
         row.update(state="deleted", removedWorktreeCount=1, removedWorktrees=[row["target"]])
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         row.update(state="failed" if started else "skipped", reason=str(exc)[:500])

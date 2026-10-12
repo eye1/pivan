@@ -109,6 +109,9 @@ def test_effect_revalidates_planned_head_and_generation(resources, monkeypatch, 
         return original(*args, **kwargs)
     monkeypatch.setattr(scheduled, "apply", racing_apply)
     result = retention.sweep(root, apply=True, now=NOW)
-    assert path.exists() and scratch.exists()
+    assert scratch.exists()
     row = next(row for row in result["items"] if row.get("resource") == "worktree")
-    assert row["state"] == "skipped", result
+    if change == "reclose":
+        assert path.exists() and row["state"] == "skipped", result
+    else:
+        assert not path.exists() and row["state"] == "deleted", result

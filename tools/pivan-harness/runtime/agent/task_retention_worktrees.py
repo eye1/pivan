@@ -115,7 +115,7 @@ def read_references(root, task):
         raise metadata_refusal(root, task, "repositories", "unreadable or malformed catalog") from exc
 
 
-def associated(root, task, metadata, scratch, *, manual_target=None, allow_branch_drift=False):
+def associated(root, task, metadata, scratch, *, manual_target=None, allow_branch_drift=False, scheduled=False):
     resources, alias_targets = [], set()
     records = repository_records(root, task, metadata) if manual_target is not None else (metadata or {}).get("repositories", [])
     for index, repo in enumerate(records):
@@ -145,6 +145,8 @@ def associated(root, task, metadata, scratch, *, manual_target=None, allow_branc
             recovered = receipt_backed_drift_resource(root, task, repo, index, manual_target)
             if recovered is not None:
                 resources.append(recovered)
+    if scheduled:
+        return resources  # Task metadata plus exclusive receipt, not mutable scratch aliases.
     aliases = []
     if os.path.lexists(scratch):
         no_symlink_components(scratch, root)
@@ -307,6 +309,43 @@ def shared_reference(root, task, resource, tasks, *, manual=False, manual_legacy
     return observations
 
 
+def scheduled_shared_reference(root, task, resource, tasks):
+    """Refuse actual exact-target sharing, not unrelated catalog uncertainty.
+
+    The exclusive inode/registration-bound receipt is the primary owner proof.
+    Other tasks cannot veto it merely through absent/malformed unrelated records.
+    Never follow their redirected scratch/catalog paths.
+    """
+    for other in tasks:
+        if other == task:
+            continue
+        try:
+            records = read_references(root, other)
+        except (OSError, ValueError):
+            records = []
+        for repo in records:
+            if not isinstance(repo, dict):
+                continue
+            name, branch = repo.get("name"), repo.get("featureBranch")
+            if isinstance(name, str) and isinstance(branch, str):
+                try:
+                    candidate = worktree_path(name, branch)
+                except ValueError:
+                    continue
+                if candidate == resource["path"]:
+                    raise ValueError("worktree is referenced by another task")
+        try:
+            scratch = task_scratch_path(other, root)
+            named = scratch / "source-worktrees"
+            no_symlink_components(named, root)
+            aliases = list(named.iterdir()) if named.is_dir() else []
+            aliases.append(scratch / "source-worktree")
+        except (OSError, ValueError):
+            continue
+        if any(alias.is_symlink() and os.readlink(alias) == str(resource["path"]) for alias in aliases):
+            raise ValueError("worktree has another task's source alias")
+
+
 def legacy_candidate(root, path, tasks):
     """Read-only manual association proof, never adoption or an ownership receipt."""
     admin = registration(path)
@@ -354,15 +393,75 @@ def legacy_candidate(root, path, tasks):
     return task, resource, proof
 
 
+def residual_proof(root, task, resource, proof, tasks):
+    """Retry only a journaled scheduled effect's exact surviving identities.
+
+    Git may remove .git/content before failing to remove the directory or admin.
+    Never adopt a replacement path/receipt, prune globally or recursively delete.
+    """
+    path, primary = resource["path"], resource["primary"]
+    admin = Path(proof["admin"])
+    common = Path(git_path(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    no_symlink_components(path, canonical_root())
+    no_symlink_components(admin, common)
+    if (path in (root, primary) or path != worktree_path(resource["metadata"]["name"], resource["branch"])
+            or path_identity(path.parent) != proof["parent"]
+            or (os.path.lexists(path) and path_identity(path) != proof["identity"])
+            or path_identity(primary) != proof["primary"]
+            or [str(common), path_identity(common)] != proof["common"]
+            or admin.parent != common / "worktrees"
+            or (os.path.lexists(admin) and path_identity(admin) != proof["registration"])):
+        raise ValueError("scheduled residual ownership/topology changed; preserve")
+    receipt = proof["owner"]
+    if (receipt.get("exclusive") is not True
+            or receipt.get("workspace") != str(root) or receipt.get("task") != str(task.relative_to(root))
+            or receipt.get("workspaceIdentity") != path_identity(root)
+            or receipt.get("taskIdentity") != path_identity(task)
+            or receipt.get("identity") != proof["identity"]
+            or receipt.get("registration") != proof["registration"]):
+        raise ValueError("scheduled residual owner changed; preserve")
+    if os.path.lexists(admin):
+        receipt_path = admin / NAME
+        no_symlink_components(receipt_path, common)
+        if json.loads(receipt_path.read_text()) != receipt:
+            raise ValueError("scheduled residual owner changed; preserve")
+        gitdir = admin / "gitdir"
+        no_symlink_components(gitdir, common)
+        if Path(gitdir.read_text().strip()) != path / ".git":
+            raise ValueError("scheduled residual registration changed; preserve")
+        if os.path.lexists(path / ".git"):
+            if registration(path) != admin or exclusive_owner(root, task, path) != receipt:
+                raise ValueError("scheduled residual Git association changed; preserve")
+    else:
+        # Git can drop admin/receipt even after physical removal fails. The
+        # durable started-effect proof binds the still-identical directory, not
+        # an adopted worktree; a new registration/link must refuse this retry.
+        listed = git(primary, "worktree", "list", "--porcelain").splitlines()
+        if f"worktree {path}" in listed:
+            raise ValueError("scheduled residual has a replacement registration; preserve")
+        link = path / ".git"
+        no_symlink_components(link, canonical_root())
+        if os.path.lexists(link) and (not link.is_file() or link.read_text().strip() != f"gitdir: {admin}"):
+            raise ValueError("scheduled residual has a replacement Git link; preserve")
+    scheduled_shared_reference(root, task, resource, tasks)
+    return proof
+
+
 def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False, scheduled=False):
     if scheduled and (manual or manual_legacy is not None):
         raise ValueError("scheduled disposal cannot borrow manual exceptions")
     path, primary = resource["path"], resource["primary"]
     tasks = tuple(tasks)
+    if scheduled and resource.get("residualProof") is not None:
+        return residual_proof(root, task, resource, resource["residualProof"], tasks)
     no_symlink_components(path, canonical_root())
     if path_identity(path)[0] != path_identity(canonical_root())[0]:
         raise ValueError("worktree mount/device boundary")
-    references = shared_reference(root, task, resource, tasks, manual=manual, manual_legacy=manual_legacy)
+    if scheduled:
+        scheduled_shared_reference(root, task, resource, tasks)
+        references = None
+    else:
+        references = shared_reference(root, task, resource, tasks, manual=manual, manual_legacy=manual_legacy)
     if path in (primary, root) or not path.is_dir():
         raise ValueError("primary or missing worktree is protected")
     if manual_legacy is None:
@@ -374,12 +473,12 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False,
     if actual_common != expected_common:
         raise ValueError("worktree does not belong to expected primary repository")
     admin = registration(path)
-    if (admin / "locked").exists() or list(admin.glob("*.lock")) or list(expected_common.glob("*.lock")):
+    if not scheduled and ((admin / "locked").exists() or list(admin.glob("*.lock")) or list(expected_common.glob("*.lock"))):
         raise ValueError("Git operation/worktree lock present")
-    if git(path, "branch", "--show-current") != resource["branch"]:
+    if not scheduled and git(path, "branch", "--show-current") != resource["branch"]:
         raise ValueError("worktree branch ownership changed")
     if scheduled:
-        head = git(path, "rev-parse", "HEAD")
+        head = None  # Mutable Git content/HEAD is not ownership proof.
     else:
         if git(path, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"):
             raise ValueError("dirty or untracked worktree content")
@@ -387,6 +486,7 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False,
     proof = {"identity": path_identity(path), "parent": path_identity(path.parent),
              "registration": path_identity(admin), "head": head}
     if scheduled:
+        proof["admin"] = str(admin)
         proof["owner"] = exclusive_owner(root, task, path)
         proof["primary"] = path_identity(primary)
         proof["common"] = [str(expected_common), path_identity(expected_common)]
@@ -401,7 +501,7 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
     if before_remove is not None:
         before_remove()
     path = resource["path"]
-    if (path_identity(path) != proof["identity"]
+    if not scheduled and (path_identity(path) != proof["identity"]
             or path_identity(path.parent) != proof["parent"]
             or path_identity(registration(path)) != proof["registration"]
             or git(path, "rev-parse", "HEAD") != proof["head"]):
@@ -410,11 +510,59 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
         if inspect(root, task, resource, tasks, scheduled=True) != proof:
             raise ValueError("scheduled ownership/topology changed at effect boundary")
         if before_remove is not None:
-            before_remove()  # parent/task/live-use after the final bounded Git probes
-    admin = registration(path)
+            before_remove()  # parent/task lifecycle after final bounded Git probes
+    admin = Path(proof["admin"]) if scheduled else registration(path)
+    if scheduled and resource.get("residualProof") and not os.path.lexists(admin):
+        # Supported no-follow traversal, only for the freshly revalidated exact
+        # started-effect inode whose original registration Git already removed.
+        from task_resource_fence import DIRECTORY_FLAGS
+        from task_retention import legacy_safety
+        parent = os.open(path.parent, DIRECTORY_FLAGS)
+        try:
+            info = os.fstat(parent)
+            if [info.st_dev, info.st_ino] != proof["parent"][:2]:
+                raise ValueError("scheduled residual parent changed before deletion")
+            current = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
+            if [current.st_dev, current.st_ino] != proof["identity"][:2]:
+                raise ValueError("scheduled residual target changed before deletion")
+            if inspect(root, task, resource, tasks, scheduled=True) != proof:
+                raise ValueError("scheduled residual changed at descriptor boundary")
+            if before_remove is not None:
+                before_remove()
+            legacy_safety().remove_tree_at(parent, path.name, current.st_dev,
+                                          allow_repository_markers=True)
+        finally:
+            os.close(parent)
+        if os.path.lexists(path) or os.path.lexists(admin):
+            raise RuntimeError("scheduled residual removal left target/registration")
+        return
+    if scheduled and resource.get("residualProof") and path.exists() and not os.path.lexists(path / ".git"):
+        # Git cannot remove a partially deleted directory without its .git link.
+        # Reconstruct only that link inside the journaled, freshly verified inode;
+        # do not adopt a directory, alter refs, prune registrations or recurse.
+        from task_resource_fence import DIRECTORY_FLAGS
+        directory = os.open(path, DIRECTORY_FLAGS)
+        try:
+            info = os.fstat(directory)
+            if [info.st_dev, info.st_ino] != proof["identity"][:2]:
+                raise ValueError("scheduled residual replaced before Git link recovery")
+            descriptor = os.open(".git", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                                 0o600, dir_fd=directory)
+            with os.fdopen(descriptor, "w") as stream:
+                stream.write(f"gitdir: {admin}\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+        finally:
+            os.close(directory)
+        if inspect(root, task, resource, tasks, scheduled=True) != proof:
+            raise ValueError("scheduled residual changed after Git link recovery")
+        if before_remove is not None:
+            before_remove()
     args = ["git", "-C", str(resource["primary"]), "worktree", "remove"]
     if scheduled:
-        args.append("--force")
+        # Git requires force twice for an explicitly locked worktree. This is
+        # scheduled-only: no unlock, process signals, ref deletion or manual waiver.
+        args.extend(["--force", "--force"])
     result = subprocess.run([*args, "--", str(path)],
                             text=True, capture_output=True, timeout=60, check=False)
     if result.returncode:

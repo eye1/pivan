@@ -1039,7 +1039,11 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   sweeps run one hour after completion, independently of Pi and Remote CI. CI/lifecycle
   events, helper deadlines, skips and failures cannot accelerate cleanup. The helper
   owns six-hour latest-terminal worktree eligibility and unchanged seven-day scratch
-  expiry, not native scheduling. Clock rollback waits a full interval, completion
+  expiry, not native scheduling. Scheduled physical effects ignore session/process/
+  receipt/shared-lease/lock/content activity, while retaining fresh exact target ownership
+  and lifecycle proof; scratch/manual activity protection is independent. Real deletion
+  failures are target-local and retry at the next normal hourly opportunity.
+  Clock rollback waits a full interval, completion
   resets the cadence and missed opportunities never stack.
   Wait remains capped at 60 seconds; scheduling uses the existing thread and atomic token. Selected-workspace/run identity admission and old-stop
   rejection remain native. `RetentionSweep` retains its parent-stream cancellation,
