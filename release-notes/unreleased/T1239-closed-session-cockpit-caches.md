@@ -1,6 +1,6 @@
 ---
 task: T1239
-pr: pending
+pr: 555
 category: Fixed
 release_note_required: true
 ---
