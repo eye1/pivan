@@ -105,6 +105,58 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("AppSettingsModal", () => {
+  it.each([false, true])(
+    "places Workspace Git immediately after Workspace with loaded workspace: %s",
+    async (loaded) => {
+      const { store } = renderModal();
+      if (loaded) {
+        vi.mocked(getWorkspaceAutoSync).mockResolvedValue({
+          workspaceRoot: "/ws",
+          enabled: true,
+          revision: 0,
+        });
+        await act(async () => {
+          store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
+          await store.dispatch(applyWorkspaceAutoSync());
+        });
+      }
+
+      const modal = screen.getByRole("dialog", { name: "App Settings" });
+      const workspace = within(modal).getAllByRole("heading", { name: "Workspace", level: 3 });
+      const workspaceGit = within(modal).getAllByRole("heading", {
+        name: "Workspace Git",
+        level: 3,
+      });
+      expect(workspace).toHaveLength(1);
+      expect(workspaceGit).toHaveLength(1);
+      expect(workspace[0].closest("section")?.nextElementSibling).toBe(
+        workspaceGit[0].closest("section"),
+      );
+      expect(
+        within(modal)
+          .getAllByRole("heading", { level: 3 })
+          .map((heading) => heading.textContent),
+      ).toEqual([
+        "Tool safety",
+        "Kanban",
+        "Workspace",
+        "Workspace Git",
+        "AI sessions",
+        "Pi configuration",
+      ]);
+      const toggle = within(workspaceGit[0].closest("section")!).getByRole("checkbox", {
+        name: "Automatic workspace Git sync",
+      });
+      if (loaded) {
+        expect(toggle).toBeEnabled();
+        expect(toggle).toBeChecked();
+      } else {
+        expect(toggle).toBeDisabled();
+        expect(toggle).not.toBeChecked();
+      }
+    },
+  );
+
   it("shows the saved per-workspace choice and acknowledges native save success", async () => {
     vi.mocked(getWorkspaceAutoSync).mockResolvedValue({
       workspaceRoot: "/ws",
