@@ -179,14 +179,16 @@ export const SCHEDULER_JOBS = [
     label: "Stale dev-process cleanup",
     owner: "frontend",
     schedule: "Startup + eligible native minute opportunities; 10 min cooldown",
-    description: "Independent process cleanup owner; opportunities are not runs.",
+    description:
+      "Stops leftover task-testing servers or app processes, such as an orphaned Vite dev server, to free memory and resources. Safe-only task and ownership checks skip active, protected or ambiguous groups. Stops eligible processes, not files or worktrees. Success means no errors were reported; nothing may have been stopped.",
   },
   {
     id: "heartbeat",
     label: "Native lifecycle heartbeat",
     owner: "native",
     schedule: "5 min",
-    description: "Actual lifecycle append result, not renderer health.",
+    description:
+      "Periodically writes a bounded native-app diagnostic log entry to help troubleshoot lifecycle gaps. Success means the entry was written, not that the UI is responsive or tasks are healthy. Does not restart or recover sessions or jobs.",
   },
   {
     id: "memory",
