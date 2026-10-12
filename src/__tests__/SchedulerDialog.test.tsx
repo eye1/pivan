@@ -108,6 +108,74 @@ it("distinguishes workspace-state validation from safe cleanup without claiming 
     true,
   );
 });
+it("explains process-only safe cleanup and diagnostic heartbeat without overstating success", async () => {
+  invoke.mockResolvedValue([{ ...native[0], jobId: "heartbeat", current: null }]);
+  const view = renderDialog();
+  const cleanup = within(screen.getByRole("article", { name: "Stale dev-process cleanup" }));
+  expect(cleanup.getByText(/leftover task-testing servers or app processes/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/orphaned Vite dev server/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/free memory and resources/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/safe-only task and ownership checks/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/skip active, protected or ambiguous groups/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/processes, not files or worktrees/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/success means no errors were reported/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/nothing may have been stopped/i)).toBeInTheDocument();
+  const heartbeat = within(screen.getByRole("article", { name: "Native lifecycle heartbeat" }));
+  expect(
+    heartbeat.getByText(/periodically writes a bounded native-app diagnostic log entry/i),
+  ).toBeInTheDocument();
+  expect(heartbeat.getByText(/troubleshoot lifecycle gaps/i)).toBeInTheDocument();
+  expect(heartbeat.getByText(/success means the entry was written/i)).toBeInTheDocument();
+  expect(
+    heartbeat.getByText(/not that the UI is responsive or tasks are healthy/i),
+  ).toBeInTheDocument();
+  expect(heartbeat.getByText(/does not restart or recover sessions or jobs/i)).toBeInTheDocument();
+  expect(await heartbeat.findByText("success")).toBeInTheDocument();
+  view.unmount();
+  expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
+    true,
+  );
+});
+it.each([true, false])(
+  "omits both intro lines with valid dialog labeling and workspace filtering (workspace selected: %s)",
+  async (selected) => {
+    invoke.mockResolvedValue([
+      ...native,
+      { ...native[0], workspaceRoot: "/other-workspace", instance: "other workspace" },
+    ]);
+    const store = createTestStore();
+    if (selected)
+      store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/scheduler-fixture" })));
+    renderWithProviders(<SchedulerDialog onClose={vi.fn()} />, { store });
+    const dialog = screen.getByRole("dialog", { name: "Scheduler" });
+    expect(dialog).not.toHaveAttribute("aria-describedby");
+    expect(document.getElementById(dialog.getAttribute("aria-labelledby")!)).toHaveTextContent(
+      "Scheduler",
+    );
+    expect(screen.queryByText(/Read-only execution health since launch/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Scope:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No workspace selected/)).not.toBeInTheDocument();
+    expect(dialog.querySelector("#scheduler-description, .scheduler-scope")).toBeNull();
+    expect(screen.getAllByRole("article")).toHaveLength(11);
+    await waitFor(() =>
+      expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
+    );
+    const remote = within(screen.getByRole("article", { name: "Remote CI monitor" }));
+    expect(remote.queryByText("Running") !== null).toBe(selected);
+    expect(remote.queryByText("other workspace", { exact: false })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Close" }), { key: "Tab" });
+    expect(screen.getByLabelText("Recurring background jobs")).toHaveFocus();
+    fireEvent.keyDown(screen.getByLabelText("Recurring background jobs"), {
+      key: "Tab",
+      shiftKey: true,
+    });
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
+      true,
+    );
+  },
+);
 it("separates unavailable native collection, inactive inventory and previous frontend result", async () => {
   invoke.mockRejectedValue(new Error("unsupported installed command"));
   renderDialog();

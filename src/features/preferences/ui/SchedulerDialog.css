@@ -8,11 +8,6 @@
 .scheduler-modal > p {
   margin: 0;
 }
-.scheduler-scope {
-  overflow-wrap: anywhere;
-  color: var(--text-muted);
-  font-size: 12px;
-}
 .scheduler-list {
   min-height: 0;
   overflow: auto;
