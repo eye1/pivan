@@ -529,7 +529,8 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
                 raise ValueError("scheduled residual changed at descriptor boundary")
             if before_remove is not None:
                 before_remove()
-            legacy_safety().remove_tree_at(parent, path.name, current.st_dev)
+            legacy_safety().remove_tree_at(parent, path.name, current.st_dev,
+                                          allow_repository_markers=True)
         finally:
             os.close(parent)
         if os.path.lexists(path) or os.path.lexists(admin):

@@ -104,7 +104,7 @@ def test_one_effect_failure_does_not_block_other_target_and_retries_next_sweep(r
 
 @pytest.mark.parametrize("residual", ["missing-git", "missing-target", "replaced-target", "replaced-owner", "reclose",
                                       "missing-admin", "missing-admin-replaced-target", "missing-admin-reclose",
-                                      "missing-admin-shared", "missing-admin-symlink"])
+                                      "missing-admin-shared", "missing-admin-symlink", "missing-admin-markers"])
 def test_partial_effect_retry_is_exact_target_bound(resources, monkeypatch, residual):
     root, task, scratch, primary, path, metadata = resources
     close(root, task, metadata, NOW - timedelta(hours=6))
@@ -113,7 +113,8 @@ def test_partial_effect_retry_is_exact_target_bound(resources, monkeypatch, resi
     def partial(args, **kwargs):
         if "remove" in args and args[-1] == str(path):
             import subprocess
-            (path / ".git").unlink()
+            if residual != "missing-admin-markers":
+                (path / ".git").unlink()
             if residual.startswith("missing-admin"):
                 import shutil
                 shutil.rmtree(admin)  # Simulate Git's actual disposable registration effect.
@@ -149,6 +150,12 @@ def test_partial_effect_retry_is_exact_target_bound(resources, monkeypatch, resi
         outside = root.parent / "outside-git-sentinel"
         outside.write_text("outside must survive")
         (path / ".git").symlink_to(outside)
+    elif residual == "missing-admin-markers":
+        (path / "nested/.git").mkdir(parents=True)
+        (path / "nested/.git/local-only").write_text("disposable nested repository")
+        outside = root.parent / "outside-link-sentinel"
+        outside.write_text("outside must survive")
+        (path / "outside-link").symlink_to(outside)
     again = retention.sweep(root, apply=True, now=NOW + timedelta(hours=1))
     if residual in ("replaced-target", "replaced-owner", "reclose", "missing-admin-replaced-target",
                     "missing-admin-reclose", "missing-admin-shared", "missing-admin-symlink"):
@@ -158,6 +165,8 @@ def test_partial_effect_retry_is_exact_target_bound(resources, monkeypatch, resi
             assert not path.exists() and not admin.exists(), json.dumps(final, indent=2)
     else:
         assert not path.exists() and not admin.exists() and again["counts"]["deleted"] == 1, json.dumps(again, indent=2)
+    if residual == "missing-admin-markers":
+        assert outside.read_text() == "outside must survive"
     assert scratch.exists() and git(primary, "branch", "--list", "t0001-feature")
 
 
