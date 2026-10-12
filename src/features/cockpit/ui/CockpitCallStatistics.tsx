@@ -101,7 +101,7 @@ export function CockpitCallStatistics({
       label: "Cache hit rate",
       value: cacheHitRate === null ? "—" : `${cacheHitRate.toFixed(1)}%`,
       title:
-        "Full selected-session recorded usage from Pi, including available saved usage: 100 × cacheRead / (uncached input + cacheRead + cacheWrite). Output excluded; ratio of session sums, not average request rates. Snapshot refreshed on connection, session changes and run settlement, not live streaming. Missing/invalid usage or zero input denominator is unavailable (—).",
+        "Full selected-session recorded usage from Pi, including available saved usage: 100 × cacheRead / (uncached input + cacheRead + cacheWrite). Output excluded; ratio of session sums, not average request rates. Snapshot refreshed with Cost on connection, session changes, completed steps during a run and run settlement, not live streaming. Missing/invalid usage or zero input denominator is unavailable (—).",
     },
     {
       label: "Total time",

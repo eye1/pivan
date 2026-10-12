@@ -1,5 +1,8 @@
 import { act, fireEvent, render, renderHook } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
+import { Provider, useSelector } from "react-redux";
+import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
+import { selectPiSessionStatusSnapshotForSession } from "../features/session-interaction/state/piRpcSelectors";
 import { autoSyncFixture } from "./factories/workspaceAutoSync";
 import type { AppDispatch, RootState } from "../store/store";
 
@@ -24,6 +27,9 @@ import {
   piRpcSlice,
   sessionConnecting,
   sessionUsageReceived,
+  sessionStatusSnapshotUpdated,
+  sessionRestorationStarted,
+  sessionRestorationCompleted,
   sessionConnected,
   sessionDisconnected,
   sessionError,
@@ -246,6 +252,142 @@ describe("usePiRpcEvents", () => {
       }),
     );
     expect(store.getState().piRpc.sessions["sid-1"].sessionUsage?.cacheRead).toBe(300);
+  });
+
+  it("renders successive native-contract stats with Cost before settlement and preserves identity barriers", async () => {
+    const store = configureStore({
+      reducer: {
+        ...syncReducers,
+        piRpc: piRpcSlice.reducer,
+        harness: harnessSlice.reducer,
+        selection: selectionSlice.reducer,
+        tabs: tabsSlice.reducer,
+      },
+    });
+    store.dispatch(sessionConnecting("sid-1"));
+    store.dispatch(sessionConnected("sid-1"));
+    const setters = makeSetters();
+    // Same data-only production panel callbacks; no usage facts injected by the story.
+    setters.setSessionUsage = (sessionUsage, sessionPath) =>
+      void store.dispatch(sessionUsageReceived({ sessionId: "sid-1", sessionUsage, sessionPath }));
+    setters.setSessionCost = (sessionCost) =>
+      void store.dispatch(sessionStatusSnapshotUpdated({ sessionId: "sid-1", sessionCost }));
+    const subscription = renderHook(() =>
+      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, setters),
+    );
+    await flush();
+    function Indicators() {
+      const snapshot = useSelector((state: RootState) =>
+        selectPiSessionStatusSnapshotForSession(state, "sid-1"),
+      );
+      return <CockpitCallStatistics cost={snapshot.sessionCost} usage={snapshot.sessionUsage} />;
+    }
+    const view = render(
+      <Provider store={store}>
+        <Indicators />
+      </Provider>,
+    );
+    const value = (label: string) =>
+      view.getByText(label).parentElement?.querySelector("dd")?.textContent;
+    const respond = (command: string, data: unknown, sessionId = "sid-1") =>
+      act(() =>
+        handlers.response?.({ sessionId, command, success: true, responseId: "stats", data }),
+      );
+    const state = (id: string, path: string | null) =>
+      respond("get_state", { sessionId: id, sessionFile: path });
+    const stats = (id: string, path: string | null, cacheRead: number, cost: number) =>
+      respond("get_session_stats", {
+        sessionId: id,
+        sessionFile: path,
+        cost,
+        tokens: { input: 100, cacheRead, cacheWrite: 100, output: 99999, total: 99999 },
+      });
+    const before = store.getState();
+    // Stats arriving before the initial state cannot establish a foreign identity.
+    stats("pi-A", null, 300, 0.01);
+    expect(value("Cache hit rate")).toBe("—");
+    state("pi-A", null);
+    act(() => handlers.agentStart?.({ sessionId: "sid-1" }));
+    for (const [cacheRead, cost, percentage] of [
+      [300, 0.03, "60.0%"],
+      [800, 0.06, "80.0%"],
+    ] as const) {
+      act(() =>
+        handlers.messageEnd?.({
+          sessionId: "sid-1",
+          message: { role: "assistant", content: [{ type: "text", text: "Step" }] },
+        }),
+      );
+      expect(refreshPiRpcStats).toHaveBeenLastCalledWith("sid-1");
+      stats("pi-A", null, cacheRead, cost);
+      expect(value("Cache hit rate")).toBe(percentage);
+      expect(value("Cost")).toBe(`$${cost.toFixed(2)}`);
+      expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+      stats("pi-A", null, cacheRead, cost);
+      expect(store.getState().piRpc.sessions["sid-1"].sessionUsage?.cacheRead).toBe(cacheRead);
+    }
+    state("pi-A", "/A.jsonl"); // First saved path clears prior ephemeral availability.
+    expect(value("Cache hit rate")).toBe("—");
+    stats("pi-A", "/A.jsonl", 800, 0.06);
+    expect(value("Cache hit rate")).toBe("80.0%");
+    act(() => handlers.done?.({ sessionId: "sid-1" }));
+    stats("pi-A", "/A.jsonl", 1800, 0.09);
+    expect(value("Cache hit rate")).toBe("90.0%");
+    expect(value("Cost")).toBe("$0.09");
+    expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
+    stats("foreign-pi", "/foreign", 0, 1);
+    expect(value("Cache hit rate")).toBe("90.0%");
+    respond(
+      "get_session_stats",
+      { tokens: { input: 100, cacheRead: 0, cacheWrite: 100 } },
+      "other-rpc",
+    );
+    expect(value("Cache hit rate")).toBe("90.0%");
+    act(() => store.dispatch(sessionRestorationStarted("sid-1")));
+    respond("switch_session", {});
+    stats("pi-A", "/A.jsonl", 0, 0);
+    state("pi-B", "/B.jsonl");
+    stats("pi-B", "/B.jsonl", 300, 0.03);
+    expect(value("Cache hit rate")).toBe("—"); // Restoration barrier is not weakened.
+    act(() => store.dispatch(sessionRestorationCompleted("sid-1")));
+    stats("pi-B", "/B.jsonl", 0, 0.02);
+    expect(value("Cache hit rate")).toBe("0.0%");
+    stats("pi-A", "/A.jsonl", 1800, 0.09);
+    expect(value("Cache hit rate")).toBe("0.0%");
+    respond("get_session_stats", {
+      sessionId: "pi-B",
+      sessionFile: "/B.jsonl",
+      tokens: { input: 1 },
+    });
+    expect(value("Cache hit rate")).toBe("—");
+    act(() => handlers.status?.({ sessionId: "sid-1", status: "disconnected" }));
+    stats("pi-B", "/B.jsonl", 300, 0.03);
+    expect(value("Cache hit rate")).toBe("—");
+    act(() => handlers.status?.({ sessionId: "sid-1", status: "connected" }));
+    stats("pi-B", "/B.jsonl", 300, 0.03);
+    expect(value("Cache hit rate")).toBe("—");
+    state("pi-B", "/B.jsonl");
+    stats("pi-B", "/B.jsonl", 300, 0.03);
+    expect(value("Cache hit rate")).toBe("60.0%");
+    expect(store.getState().selection).toEqual(before.selection);
+    expect(store.getState().tabs).toEqual(before.tabs);
+    expect(store.getState().harness.liveCockpitSessionId).toBe(before.harness.liveCockpitSessionId);
+    const retained = handlers.response;
+    subscription.unmount();
+    act(() =>
+      retained?.({
+        sessionId: "sid-1",
+        command: "get_session_stats",
+        success: true,
+        data: {
+          sessionId: "pi-B",
+          sessionFile: "/B.jsonl",
+          tokens: { input: 100, cacheRead: 0, cacheWrite: 100 },
+        },
+      }),
+    );
+    expect(value("Cache hit rate")).toBe("60.0%");
+    view.unmount();
   });
 
   it("publishes current-model capacity only from the originating live subscription", async () => {
