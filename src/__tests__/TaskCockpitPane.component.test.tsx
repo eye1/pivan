@@ -1133,30 +1133,30 @@ describe("TaskCockpitPane — with data", () => {
     const detail = screen.getByLabelText("Cockpit task detail");
     const detailContent = within(detail).getByLabelText("Cockpit task detail content");
     expect(detailContent.classList.contains("kanban-detail-content-cockpit")).toBe(true);
-    const executionModelField = within(detail)
-      .getByText("Execution model")
-      .closest(".kanban-detail-field") as HTMLElement;
-    const runStateField = within(detail)
-      .getByText("Run state")
-      .closest(".kanban-detail-field") as HTMLElement;
-    const planningCostField = within(detail)
-      .getByText("Planning cost")
-      .closest(".kanban-detail-field") as HTMLElement;
-    const implementationCostField = within(detail)
-      .getByText("Implementation cost")
-      .closest(".kanban-detail-field") as HTMLElement;
+    const field = (label: string) =>
+      within(detail).getByText(label).closest<HTMLElement>(".kanban-detail-field")!;
+    const executionModelField = field("Execution model");
+    const runStateField = field("Run state");
+    const planningCostField = field("Planning cost");
+    const implementationCostField = field("Implementation cost");
     const ciMonitorField = within(detail).getByRole("group", { name: "CI monitor" });
-    const piSessionField = within(detail)
-      .getByText("AI session")
-      .closest(".kanban-detail-field") as HTMLElement;
+    const piSessionField = field("AI session");
     expect(executionModelField.classList.contains("kanban-detail-field-medium")).toBe(true);
     expect(executionModelField.classList.contains("kanban-detail-field-wide")).toBe(false);
-    // Run/cost indicators share one grouped row and are excluded from the
-    // medium-span cost layout contract; Execution model sits after the group.
+    // Task brief owns the run/cost group; remaining Operator next step metadata
+    // keeps its independent medium-span layout.
     const indicatorGroup = planningCostField.closest(
       ".kanban-detail-indicator-group",
     ) as HTMLElement | null;
     expect(indicatorGroup).toBeTruthy();
+    expect(detail.querySelectorAll(".kanban-detail-indicator-group")).toHaveLength(1);
+    expect(indicatorGroup!.closest("section")).toBe(detail.querySelector(".kanban-task-brief"));
+    expect(
+      executionModelField.closest("section")!.querySelector(".kanban-detail-indicator-group"),
+    ).toBeNull();
+    expect(indicatorGroup!.closest("dl")).toBe(
+      detail.querySelector(".kanban-detail-status-grid")!.nextElementSibling,
+    );
     expect(runStateField.closest(".kanban-detail-indicator-group")).toBe(indicatorGroup);
     expect(implementationCostField.closest(".kanban-detail-indicator-group")).toBe(indicatorGroup);
     expect(executionModelField.closest(".kanban-detail-indicator-group")).toBeNull();

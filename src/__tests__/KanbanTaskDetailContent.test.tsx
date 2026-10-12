@@ -21,6 +21,122 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
   it.each([
+    {
+      name: "missing metadata",
+      status: "🟡 Not started",
+      runState: null,
+      cost: null,
+      start: null,
+      end: null,
+      values: ["idle", "not recorded", "not recorded", ""],
+    },
+    {
+      name: "running with recorded costs",
+      status: "🟡 In progress",
+      runState: "running",
+      cost: 0.004321,
+      start: "2020-01-01T09:00:00Z",
+      end: null,
+      values: ["running", "$0.004321", "$0.004321", ""],
+    },
+    {
+      name: "completed with duration",
+      status: "✅ Done",
+      runState: "succeeded",
+      cost: 1.25,
+      start: "2020-01-01T09:00:00Z",
+      end: "2020-01-01T09:12:00Z",
+      values: ["succeeded", "$1.25", "$1.25", "12 min"],
+    },
+    {
+      name: "completed without a start",
+      status: "✅ Done",
+      runState: "succeeded",
+      cost: null,
+      start: null,
+      end: "2020-01-01T09:12:00Z",
+      values: ["succeeded", "not recorded", "not recorded", ""],
+    },
+  ] as const)(
+    "keeps unique ordered indicators inside Task brief: $name",
+    ({ status, runState, cost, start, end, values }) => {
+      const task = makeTaskSummary({
+        statusText: status,
+        completedAt: end,
+        kanban:
+          runState === null
+            ? null
+            : makeKanbanMetadata({
+                planningSessionCostUsd: cost,
+                implementationStartedAt: start,
+                handoffNextAction: "Inspect the task evidence.",
+                scheduler: {
+                  runState,
+                  runId: "indicator-fixture",
+                  attempt: 1,
+                  sessionCostUsd: cost,
+                  controller: null,
+                  taskPath: null,
+                  version: null,
+                  piSession: null,
+                  piSessionPath: null,
+                  piSessionName: null,
+                  continuationOf: null,
+                  executionModel: "fixture model",
+                  started: null,
+                  lastHeartbeat: null,
+                  pauseRequested: null,
+                  stopRequested: null,
+                  stopReason: null,
+                  lastOutcome: null,
+                },
+              }),
+      });
+      const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
+      const { container } = renderWithProviders(
+        <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+      );
+      const brief = screen.getByRole("heading", { name: "Task brief" }).closest("section")!;
+      const nextStep = screen
+        .getByRole("heading", { name: "Operator next step" })
+        .closest("section")!;
+      const groups = container.querySelectorAll(".kanban-detail-indicator-group");
+      expect(groups).toHaveLength(1);
+      const group = groups[0];
+      expect(brief).toContainElement(group as HTMLElement);
+      expect(nextStep.querySelector(".kanban-detail-indicator-group")).toBeNull();
+      expect(group.closest("dl")).toBe(
+        brief.querySelector(".kanban-detail-status-grid")!.nextElementSibling,
+      );
+      expect(brief.nextElementSibling).toHaveClass("kanban-task-files-section");
+      expect(
+        Array.from(
+          brief.querySelectorAll(".kanban-detail-status-grid dt"),
+          (field) => field.textContent,
+        ),
+      ).toEqual(["Task status", "Checklist progress", "Current lane"]);
+      const labels = ["Run state", "Planning cost", "Implementation cost", "Execution time"];
+      expect(Array.from(group.querySelectorAll("dt"), (field) => field.textContent)).toEqual(
+        labels,
+      );
+      for (const [index, label] of labels.entries()) {
+        const fields = screen.getAllByText(label, { selector: "dt" });
+        expect(fields).toHaveLength(1);
+        expect(fields[0].nextElementSibling?.tagName).toBe("DD");
+        expect(fields[0].nextElementSibling?.textContent).toBe(values[index]);
+      }
+      expect(within(nextStep).getByText("Execution model", { selector: "dt" })).toBeInTheDocument();
+      if (runState !== null) {
+        expect(nextStep.querySelector(".kanban-next-action-callout")).toHaveTextContent(
+          "Inspect the task evidence.",
+        );
+      }
+      expect(screen.getByRole("button", { name: "Checklist" })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "PR/CI section" })).toBeInTheDocument();
+    },
+  );
+
+  it.each([
     ["empty metadata", makeKanbanMetadata()],
     ["absent metadata", null],
   ])("opens raw history with the existing fallback for %s", (_label, kanban) => {
