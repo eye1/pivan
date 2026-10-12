@@ -410,24 +410,39 @@ def residual_proof(root, task, resource, proof, tasks):
             or path_identity(primary) != proof["primary"]
             or [str(common), path_identity(common)] != proof["common"]
             or admin.parent != common / "worktrees"
-            or path_identity(admin) != proof["registration"]):
+            or (os.path.lexists(admin) and path_identity(admin) != proof["registration"])):
         raise ValueError("scheduled residual ownership/topology changed; preserve")
-    receipt_path = admin / NAME
-    no_symlink_components(receipt_path, common)
-    receipt = json.loads(receipt_path.read_text())
-    if (receipt != proof["owner"] or receipt.get("exclusive") is not True
+    receipt = proof["owner"]
+    if (receipt.get("exclusive") is not True
             or receipt.get("workspace") != str(root) or receipt.get("task") != str(task.relative_to(root))
             or receipt.get("workspaceIdentity") != path_identity(root)
-            or receipt.get("taskIdentity") != path_identity(task)):
+            or receipt.get("taskIdentity") != path_identity(task)
+            or receipt.get("identity") != proof["identity"]
+            or receipt.get("registration") != proof["registration"]):
         raise ValueError("scheduled residual owner changed; preserve")
-    gitdir = admin / "gitdir"
-    no_symlink_components(gitdir, common)
-    if Path(gitdir.read_text().strip()) != path / ".git":
-        raise ValueError("scheduled residual registration changed; preserve")
-    if os.path.lexists(path / ".git"):
-        # If a functioning worktree remains, use normal registration proof.
-        if registration(path) != admin or exclusive_owner(root, task, path) != receipt:
-            raise ValueError("scheduled residual Git association changed; preserve")
+    if os.path.lexists(admin):
+        receipt_path = admin / NAME
+        no_symlink_components(receipt_path, common)
+        if json.loads(receipt_path.read_text()) != receipt:
+            raise ValueError("scheduled residual owner changed; preserve")
+        gitdir = admin / "gitdir"
+        no_symlink_components(gitdir, common)
+        if Path(gitdir.read_text().strip()) != path / ".git":
+            raise ValueError("scheduled residual registration changed; preserve")
+        if os.path.lexists(path / ".git"):
+            if registration(path) != admin or exclusive_owner(root, task, path) != receipt:
+                raise ValueError("scheduled residual Git association changed; preserve")
+    else:
+        # Git can drop admin/receipt even after physical removal fails. The
+        # durable started-effect proof binds the still-identical directory, not
+        # an adopted worktree; a new registration/link must refuse this retry.
+        listed = git(primary, "worktree", "list", "--porcelain").splitlines()
+        if f"worktree {path}" in listed:
+            raise ValueError("scheduled residual has a replacement registration; preserve")
+        link = path / ".git"
+        no_symlink_components(link, canonical_root())
+        if os.path.lexists(link) and (not link.is_file() or link.read_text().strip() != f"gitdir: {admin}"):
+            raise ValueError("scheduled residual has a replacement Git link; preserve")
     scheduled_shared_reference(root, task, resource, tasks)
     return proof
 
@@ -497,6 +512,29 @@ def remove(root, task, resource, proof, tasks=(), *, before_remove=None, manual_
         if before_remove is not None:
             before_remove()  # parent/task lifecycle after final bounded Git probes
     admin = Path(proof["admin"]) if scheduled else registration(path)
+    if scheduled and resource.get("residualProof") and not os.path.lexists(admin):
+        # Supported no-follow traversal, only for the freshly revalidated exact
+        # started-effect inode whose original registration Git already removed.
+        from task_resource_fence import DIRECTORY_FLAGS
+        from task_retention import legacy_safety
+        parent = os.open(path.parent, DIRECTORY_FLAGS)
+        try:
+            info = os.fstat(parent)
+            if [info.st_dev, info.st_ino] != proof["parent"][:2]:
+                raise ValueError("scheduled residual parent changed before deletion")
+            current = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
+            if [current.st_dev, current.st_ino] != proof["identity"][:2]:
+                raise ValueError("scheduled residual target changed before deletion")
+            if inspect(root, task, resource, tasks, scheduled=True) != proof:
+                raise ValueError("scheduled residual changed at descriptor boundary")
+            if before_remove is not None:
+                before_remove()
+            legacy_safety().remove_tree_at(parent, path.name, current.st_dev)
+        finally:
+            os.close(parent)
+        if os.path.lexists(path) or os.path.lexists(admin):
+            raise RuntimeError("scheduled residual removal left target/registration")
+        return
     if scheduled and resource.get("residualProof") and path.exists() and not os.path.lexists(path / ".git"):
         # Git cannot remove a partially deleted directory without its .git link.
         # Reconstruct only that link inside the journaled, freshly verified inode;

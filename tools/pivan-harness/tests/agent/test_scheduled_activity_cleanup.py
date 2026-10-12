@@ -102,7 +102,9 @@ def test_one_effect_failure_does_not_block_other_target_and_retries_next_sweep(r
     assert scratch.exists()
 
 
-@pytest.mark.parametrize("residual", ["missing-git", "missing-target", "replaced-target", "replaced-owner", "reclose"])
+@pytest.mark.parametrize("residual", ["missing-git", "missing-target", "replaced-target", "replaced-owner", "reclose",
+                                      "missing-admin", "missing-admin-replaced-target", "missing-admin-reclose",
+                                      "missing-admin-shared", "missing-admin-symlink"])
 def test_partial_effect_retry_is_exact_target_bound(resources, monkeypatch, residual):
     root, task, scratch, primary, path, metadata = resources
     close(root, task, metadata, NOW - timedelta(hours=6))
@@ -112,6 +114,9 @@ def test_partial_effect_retry_is_exact_target_bound(resources, monkeypatch, resi
         if "remove" in args and args[-1] == str(path):
             import subprocess
             (path / ".git").unlink()
+            if residual.startswith("missing-admin"):
+                import shutil
+                shutil.rmtree(admin)  # Simulate Git's actual disposable registration effect.
             if residual == "missing-target":
                 for child in path.iterdir():
                     child.unlink()
@@ -121,9 +126,9 @@ def test_partial_effect_retry_is_exact_target_bound(resources, monkeypatch, resi
     monkeypatch.setattr(worktrees.subprocess, "run", partial)
     result = retention.sweep(root, apply=True, now=NOW)
     assert result["counts"]["failed"] == 1, result
-    assert admin.exists()
+    assert admin.exists() == (not residual.startswith("missing-admin"))
     monkeypatch.setattr(worktrees.subprocess, "run", real)
-    if residual == "replaced-target":
+    if residual in ("replaced-target", "missing-admin-replaced-target"):
         path.rename(path.with_name("outside-replacement-sentinel"))
         path.mkdir()
         (path / "outside.txt").write_text("replacement must survive")
@@ -131,12 +136,24 @@ def test_partial_effect_retry_is_exact_target_bound(resources, monkeypatch, resi
         receipt = json.loads((admin / ownership.NAME).read_text())
         receipt["exclusive"] = False
         (admin / ownership.NAME).write_text(json.dumps(receipt))
-    elif residual == "reclose":
+    elif residual in ("reclose", "missing-admin-reclose"):
         close(root, task, metadata, NOW)
+    elif residual == "missing-admin-shared":
+        other = task.parent / "T0002-shared"
+        other.mkdir()
+        (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
+        (other / "kanban.json").write_text(json.dumps(metadata))
+        git(root, "add", ".")
+        git(root, "commit", "-m", "new exact sharing")
+    elif residual == "missing-admin-symlink":
+        outside = root.parent / "outside-git-sentinel"
+        outside.write_text("outside must survive")
+        (path / ".git").symlink_to(outside)
     again = retention.sweep(root, apply=True, now=NOW + timedelta(hours=1))
-    if residual in ("replaced-target", "replaced-owner", "reclose"):
-        assert path.exists() and admin.exists() and again["counts"]["deleted"] == 0, again
-        if residual == "reclose":
+    if residual in ("replaced-target", "replaced-owner", "reclose", "missing-admin-replaced-target",
+                    "missing-admin-reclose", "missing-admin-shared", "missing-admin-symlink"):
+        assert path.exists() and again["counts"]["deleted"] == 0, again
+        if residual in ("reclose", "missing-admin-reclose"):
             final = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
             assert not path.exists() and not admin.exists(), json.dumps(final, indent=2)
     else:

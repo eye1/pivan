@@ -340,6 +340,11 @@ mod tests {
                 }
             },
         );
+        std::fs::write(
+            root.join("native-reports.json"),
+            serde_json::to_vec_pretty(&reports).unwrap(),
+        )
+        .unwrap();
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0]["nextSweepSeconds"], 3600);
         assert_eq!(reports[0]["counts"]["deleted"], 2, "{reports:?}");
@@ -385,11 +390,6 @@ mod tests {
             String::from_utf8(refs.stdout).unwrap().trim(),
             before["refs"].as_str().unwrap()
         );
-        std::fs::write(
-            root.join("native-reports.json"),
-            serde_json::to_vec_pretty(&reports).unwrap(),
-        )
-        .unwrap();
         println!(
             "Native retention fixture: {}",
             serde_json::json!({"nativePid": std::process::id(),
