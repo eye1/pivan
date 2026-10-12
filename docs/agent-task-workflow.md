@@ -35,6 +35,15 @@ legacy/custom command bytes remain untouched. See [bundled command ownership,
 arguments and rollback](bundled-harness-skills.md#bundled-hygiene-command).
 Shared workspace guidance alignment remains a separately authorized change.
 
+Confirmed **Create new workspace** also creates an empty, Git-ignored
+`tmp/.metadata_never_index` using exclusive, no-follow scratch materialization.
+This is a best-effort macOS Spotlight hint, not a guarantee of exclusion on modern
+macOS or reduced CPU use; scratch scanning as the cause of CPU activity is unproven.
+It is not an embedded owned asset or a workspace-root marker. Unsafe tmp paths,
+marker collisions and I/O failures return a creation error and retain earlier
+scaffold artifacts. Clone/open/select do not backfill or repair this marker;
+existing workspaces require a separately authorized addition.
+
 Prompt edits ship only after rebuilding/updating Pivan. No on-disk migration occurs. Rollback requires a reviewed source revert and rebuilt older runtime; prompt-free workspaces may need that older runtime's matching scaffold restored before using its editable-prompt behavior. Never automatically restore, overwrite or delete legacy files.
 
 Tasks that touch `src-tauri/workspace-scaffold/**`, the embedded scaffold manifest, or startup/About scaffold-drift behavior use a source-first sequence. The selected maintained workspace for this flow is the configured Pivan workspace; do not generalize the task into multi-workspace synchronization.

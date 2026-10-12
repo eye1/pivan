@@ -103,6 +103,178 @@ fn scaffold_copy_failure_retains_prior_files_and_manifest_bytes_match() {
 }
 
 #[test]
+fn scaffold_scratch_marker_preserves_allocated_tmp_and_rejects_collisions() {
+    let root = tempfile::tempdir().unwrap();
+    let target = root.path().join("allocated tmp");
+    fs::create_dir_all(target.join("tmp")).unwrap();
+    fs::write(target.join("tmp/sentinel"), b"scratch retained").unwrap();
+    copy_workspace_scaffold(&target).unwrap();
+    let marker = target.join("tmp/.metadata_never_index");
+    let metadata = fs::symlink_metadata(&marker).unwrap();
+    assert!(metadata.is_file());
+    assert_eq!(metadata.len(), 0);
+    assert!(!target.join(".metadata_never_index").exists());
+    assert_eq!(
+        fs::read(target.join("tmp/sentinel")).unwrap(),
+        b"scratch retained"
+    );
+    for directory_marker in [false, true] {
+        let target = root.path().join(format!("collision-{directory_marker}"));
+        fs::create_dir_all(target.join("tmp")).unwrap();
+        let marker = target.join("tmp/.metadata_never_index");
+        if directory_marker {
+            fs::create_dir(&marker).unwrap();
+            fs::write(marker.join("sentinel"), b"directory retained").unwrap();
+        } else {
+            fs::write(&marker, b"file retained").unwrap();
+        }
+        let error = copy_workspace_scaffold(&target).unwrap_err();
+        assert!(error.contains(marker.to_str().unwrap()));
+        assert!(error.contains("prior scaffold files were retained"));
+        for file in WORKSPACE_SCAFFOLD_FILES {
+            assert_eq!(fs::read(target.join(file.path)).unwrap(), file.bytes);
+        }
+        let sentinel = if directory_marker {
+            marker.join("sentinel")
+        } else {
+            marker
+        };
+        assert_eq!(
+            fs::read(sentinel).unwrap(),
+            if directory_marker {
+                b"directory retained".as_slice()
+            } else {
+                b"file retained".as_slice()
+            }
+        );
+        assert!(!target.join(".git").exists());
+    }
+    let target = root.path().join("tmp file");
+    fs::create_dir(&target).unwrap();
+    fs::write(target.join("tmp"), b"not a directory").unwrap();
+    assert!(copy_workspace_scaffold(&target)
+        .unwrap_err()
+        .contains(target.join("tmp").to_str().unwrap()));
+    assert_eq!(fs::read(target.join("tmp")).unwrap(), b"not a directory");
+}
+
+#[cfg(unix)]
+#[test]
+fn scaffold_scratch_seed_preserves_collisions_and_outside_bytes() {
+    use std::os::unix::fs::symlink;
+    let root = tempfile::tempdir().unwrap();
+    for link in [false, true] {
+        let target = root.path().join(format!("seed-{link}"));
+        fs::create_dir_all(target.join("tmp")).unwrap();
+        let seed = target.join("tmp/.gitkeep");
+        let outside = root.path().join(format!("outside-seed-{link}"));
+        fs::write(&outside, b"outside seed retained").unwrap();
+        if link {
+            symlink(&outside, &seed).unwrap();
+        } else {
+            fs::write(&seed, b"seed retained").unwrap();
+        }
+        assert!(copy_workspace_scaffold(&target)
+            .unwrap_err()
+            .contains(seed.to_str().unwrap()));
+        assert!(!target.join("tmp/.metadata_never_index").exists());
+        assert_eq!(fs::read(&outside).unwrap(), b"outside seed retained");
+        if link {
+            assert_eq!(fs::read_link(&seed).unwrap(), outside);
+        } else {
+            assert_eq!(fs::read(&seed).unwrap(), b"seed retained");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn scaffold_scratch_marker_never_follows_tmp_or_marker_symlinks() {
+    use std::os::unix::fs::symlink;
+    let root = tempfile::tempdir().unwrap();
+    for tmp_link in [false, true] {
+        for dangling in [false, true] {
+            let target = root.path().join(format!("links-{tmp_link}-{dangling}"));
+            fs::create_dir_all(&target).unwrap();
+            let outside = root.path().join(format!("outside-{tmp_link}-{dangling}"));
+            if !dangling {
+                if tmp_link {
+                    fs::create_dir(&outside).unwrap();
+                    fs::write(outside.join("sentinel"), b"outside retained").unwrap();
+                } else {
+                    fs::write(&outside, b"outside retained").unwrap();
+                }
+            }
+            let link = if tmp_link {
+                target.join("tmp")
+            } else {
+                fs::create_dir(target.join("tmp")).unwrap();
+                target.join("tmp/.metadata_never_index")
+            };
+            symlink(&outside, &link).unwrap();
+            let error = copy_workspace_scaffold(&target).unwrap_err();
+            assert!(error.contains(link.to_str().unwrap()));
+            assert_eq!(fs::read_link(&link).unwrap(), outside);
+            if dangling {
+                assert!(!outside.exists());
+            } else if tmp_link {
+                assert_eq!(
+                    fs::read(outside.join("sentinel")).unwrap(),
+                    b"outside retained"
+                );
+                assert!(!outside.join(".metadata_never_index").exists());
+            } else {
+                assert_eq!(fs::read(&outside).unwrap(), b"outside retained");
+            }
+            // A rejected tmp redirection cannot materialize the scratch seed there.
+            for file in WORKSPACE_SCAFFOLD_FILES {
+                if tmp_link && file.path == "tmp/.gitkeep" {
+                    continue;
+                }
+                assert_eq!(fs::read(target.join(file.path)).unwrap(), file.bytes);
+            }
+            assert!(!target.join(".git").exists());
+        }
+    }
+}
+
+#[test]
+fn scaffold_rejected_creation_preserves_target_and_selection() {
+    let _environment = crate::test_support::env_guard();
+    let home = tempfile::tempdir().unwrap();
+    let _home = crate::test_support::HomeGuard::set(home.path());
+    let selected = home.path().join("selected");
+    fixture(&selected);
+    let _runtime = RuntimeWorkspaceRootGuard::clear();
+    select_workspace_root(selected.display().to_string()).unwrap();
+    let selection = fs::read(persisted_workspace_state_path().unwrap()).unwrap();
+    let target = home.path().join("unconfirmed");
+    assert!(
+        create_workspace_scaffold(target.display().to_string(), false)
+            .err()
+            .unwrap()
+            .contains("explicit confirmation")
+    );
+    assert!(!target.exists());
+    let target = home.path().join("nonempty");
+    fs::create_dir(&target).unwrap();
+    fs::write(target.join("sentinel"), b"untouched").unwrap();
+    assert!(
+        create_workspace_scaffold(target.display().to_string(), true)
+            .err()
+            .unwrap()
+            .contains("not empty")
+    );
+    assert_eq!(fs::read(target.join("sentinel")).unwrap(), b"untouched");
+    assert!(!target.join("tmp").exists());
+    assert_eq!(
+        fs::read(persisted_workspace_state_path().unwrap()).unwrap(),
+        selection
+    );
+    assert_eq!(runtime_workspace_root().unwrap(), selected);
+}
+
+#[test]
 fn prompt_connected_read_ignores_missing_colliding_and_hostile_legacy_files() {
     let _environment = crate::test_support::env_guard();
     let home = tempfile::tempdir().unwrap();
