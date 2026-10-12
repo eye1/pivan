@@ -1240,7 +1240,7 @@ describe("TaskCockpitPane — with data", () => {
     const rawDisclosure = within(detail)
       .getByText("Raw transitions and warnings")
       .closest("details") as HTMLDetailsElement;
-    expect(rawDisclosure.open).toBe(false);
+    expect(rawDisclosure.open).toBe(true);
     expect(
       within(rawDisclosure).getByText("Recorded feature branch differs from the latest scan."),
     ).toBeTruthy();
