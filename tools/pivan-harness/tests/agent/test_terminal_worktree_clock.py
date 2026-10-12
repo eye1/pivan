@@ -24,7 +24,7 @@ def test_proven_same_closure_keeps_legacy_terminal_clock_without_hiding_rollback
     assert decision["state"] == "eligible"
     assert migrated["clockAt"] == policy.iso(NOW)
     with pytest.raises(ValueError, match="rollback"):
-        policy.plan_worktree(DONE, data, "fresh semantic closure", record, NOW - timedelta(seconds=1))
+        policy.plan_worktree(DONE, data, "another semantic revision", migrated, NOW + timedelta(hours=5))
 
 
 def test_unknown_terminal_grace_and_restart_generation():

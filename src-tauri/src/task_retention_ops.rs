@@ -325,10 +325,12 @@ mod tests {
                 .unwrap();
                 reports.push(report);
                 if reports.len() == 1 {
-                    let repair = Command::new("git")
-                        .arg("-C")
-                        .arg(before["paths"]["failure"].as_str().unwrap())
-                        .args(["submodule", "deinit", "-f", "module"])
+                    let repair = Command::new("python3")
+                        .args(["-c", "import os,sys; os.chflags(sys.argv[1],0)"])
+                        .arg(
+                            Path::new(before["paths"]["failure"].as_str().unwrap())
+                                .join("source.txt"),
+                        )
                         .output()
                         .unwrap();
                     assert!(repair.status.success(), "{repair:?}");
@@ -394,7 +396,7 @@ mod tests {
             "root": root, "before": before, "reports": reports,
             "preserved": ["refs", "red CI history", "task state", "primary", "scratch", "outside", "recent", "reopened", "unsafe", "receipt"],
             "activity": ["live cwd", "shared workspace lease", "stale PGID receipt"],
-            "retry": "real Git submodule refusal then independent next-hour retry"})
+            "retry": "real macOS immutable-file refusal then independent next-hour retry"})
         );
     }
 

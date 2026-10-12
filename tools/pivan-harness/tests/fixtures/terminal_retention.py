@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import stat
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -97,10 +98,10 @@ def prepare(root):
             receipt["exclusive"] = False
             (registration(path) / NAME).write_text(json.dumps(receipt))
         elif label == "failure":
-            # Git itself refuses removal of an initialized submodule, even with
-            # repeated --force. Native smoke deinitializes this disposable module
-            # between sweeps to prove independent progress and ordinary retry.
-            git(path, "-c", "protocol.file.allow=always", "submodule", "add", str(primary), "module")
+            # A real macOS immutable disposable file produces a filesystem
+            # refusal even with force. Native smoke clears only this fixture flag
+            # between sweeps to prove failure isolation and ordinary retry.
+            os.chflags(path / "source.txt", stat.UF_IMMUTABLE)
         scratch = workspace / f"tmp/E0005/T{number:04d}"
         scratch.mkdir(parents=True)
         (scratch / "evidence.txt").write_text("seven-day scratch preserved\n")
