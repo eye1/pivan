@@ -20,6 +20,78 @@ function detailCard(kanban = makeKanbanMetadata(), statusText = "🟡 In progres
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
+  it.each([
+    ["empty metadata", makeKanbanMetadata()],
+    ["absent metadata", null],
+  ])("opens raw history with the existing fallback for %s", (_label, kanban) => {
+    const task = makeTaskSummary({ kanban });
+    const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
+    renderWithProviders(
+      <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+    );
+    const disclosure = screen.getByText("Raw transitions and warnings").closest("details")!;
+    expect(disclosure.open).toBe(true);
+    expect(within(disclosure).getByText("No raw transition history yet.")).toBeVisible();
+    expect(disclosure.querySelector(".warning")).toBeNull();
+  });
+
+  it("opens populated history and warnings, preserving collapse across same-task updates", () => {
+    const metadata = makeKanbanMetadata({
+      transitions: [
+        {
+          at: "2026-10-12T14:00:00Z",
+          fromLane: "Implementation",
+          toLane: "QA",
+          reason: "Ready for smoke.",
+        },
+        {
+          at: "2026-10-12T14:01:00Z",
+          phase: "qa",
+          fromLane: null,
+          toLane: null,
+          reason: null,
+          evidence: "Focused checks passed.",
+        },
+      ],
+      warnings: ["Recorded branch differs from scan.", "Local evidence retained."],
+    });
+    const props = { card: detailCard(metadata), mode, onOpenArtifact: vi.fn() };
+    const { rerender } = renderWithProviders(<KanbanTaskDetailContent {...props} />);
+    const summary = screen.getByText("Raw transitions and warnings");
+    const disclosure = summary.closest("details")!;
+    const assertContent = () => {
+      expect(
+        within(disclosure)
+          .getAllByRole("listitem")
+          .map((item) => item.textContent),
+      ).toEqual([
+        "2026-10-12T14:00:00Z — Implementation → QA — Ready for smoke.",
+        "2026-10-12T14:01:00Z — qa — Focused checks passed.",
+        "Recorded branch differs from scan.",
+        "Local evidence retained.",
+      ]);
+      expect(within(disclosure).queryByText("No raw transition history yet.")).toBeNull();
+    };
+    expect(disclosure.open).toBe(true);
+    assertContent();
+    fireEvent.click(summary);
+    expect(disclosure.open).toBe(false);
+    expect(within(disclosure).getByText("Recorded branch differs from scan.")).not.toBeVisible();
+
+    rerender(
+      <KanbanTaskDetailContent
+        {...props}
+        card={detailCard({ ...metadata, handoffNextAction: "Updated same-task handoff." })}
+      />,
+    );
+    expect(screen.getByText("Raw transitions and warnings").closest("details")).toBe(disclosure);
+    expect(disclosure.open).toBe(false);
+    fireEvent.click(summary);
+    expect(disclosure.open).toBe(true);
+    assertContent();
+    expect(within(disclosure).getByText("Recorded branch differs from scan.")).toBeVisible();
+  });
+
   it.each(["🟡 Not started", "✅ Done", "🔴 Blocked", "🔵 Research"])(
     "does not offer proposal Review for %s",
     (statusText) => {

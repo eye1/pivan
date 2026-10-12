@@ -526,7 +526,7 @@ export function KanbanTaskDetailContent({
         )}
       </section>
 
-      <details className="kanban-detail-section kanban-advanced-controls">
+      <details open className="kanban-detail-section kanban-advanced-controls">
         <summary>Raw transitions and warnings</summary>
         {metadata?.transitions.length ? (
           <ul className="kanban-detail-list">
