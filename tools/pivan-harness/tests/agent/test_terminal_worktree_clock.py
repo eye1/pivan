@@ -17,6 +17,16 @@ def test_six_full_hours(text, lane, seconds, eligible):
     assert decision["eligibleAt"] == policy.iso(NOW + timedelta(hours=6))
 
 
+def test_proven_same_closure_keeps_legacy_terminal_clock_without_hiding_rollback():
+    data = metadata(NOW)
+    _, record = policy.plan_worktree(DONE, data, "old activity-bound revision", None, NOW)
+    decision, migrated = policy.plan_worktree(DONE, data, "fresh semantic closure", record, NOW + timedelta(hours=6))
+    assert decision["state"] == "eligible"
+    assert migrated["clockAt"] == policy.iso(NOW)
+    with pytest.raises(ValueError, match="rollback"):
+        policy.plan_worktree(DONE, data, "fresh semantic closure", record, NOW - timedelta(seconds=1))
+
+
 def test_unknown_terminal_grace_and_restart_generation():
     decision, record = policy.plan_worktree(DONE, None, "a", None, NOW)
     assert decision["eligibleAt"] == policy.iso(NOW + timedelta(hours=6))

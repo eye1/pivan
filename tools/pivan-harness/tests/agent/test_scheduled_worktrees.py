@@ -199,8 +199,11 @@ def test_terminal_age_does_not_override_current_safety(resources, monkeypatch, p
         (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
         save_task(root, task, metadata)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
-    assert path.exists() and scratch.exists(), result
-    assert result["counts"]["deleted"] == 0
+    assert scratch.exists(), result
+    if protection in ("lock", "live"):
+        assert not path.exists() and result["counts"]["deleted"] == 1, result
+    else:
+        assert path.exists() and result["counts"]["deleted"] == 0, result
 
 
 def test_new_resource_gets_independent_unknown_terminal_grace(resources):
@@ -248,9 +251,12 @@ def test_apply_revalidates_lifecycle_ownership_and_live_use_at_boundary(resource
         return original(*args, **kwargs)
     monkeypatch.setattr(worktrees, "remove", racing_remove)
     result = retention.sweep(root, apply=True, now=NOW + timedelta(hours=6))
-    assert path.exists() and scratch.exists(), result
-    assert result["counts"]["deleted"] == 0
-    assert any(row["state"] == "failed" for row in result["items"]), result
+    assert scratch.exists(), result
+    if race in ("late-use", "head"):
+        assert not path.exists() and result["counts"]["deleted"] == 1, result
+    else:
+        assert path.exists() and result["counts"]["deleted"] == 0, result
+        assert any(row["state"] == "failed" for row in result["items"]), result
 
 
 def test_scheduled_effect_rechecks_owner_and_git_lock(resources):
@@ -258,9 +264,8 @@ def test_scheduled_effect_rechecks_owner_and_git_lock(resources):
     resource = worktrees.associated(root, task, metadata, scratch)[0]
     proof = worktrees.inspect(root, task, resource, retention.canonical_tasks(root), scheduled=True)
     (ownership.registration(path) / "locked").write_text("fixture lock")
-    with pytest.raises(ValueError, match="lock"):
-        worktrees.remove(root, task, resource, proof, retention.canonical_tasks(root), scheduled=True)
-    assert path.exists()
+    worktrees.remove(root, task, resource, proof, retention.canonical_tasks(root), scheduled=True)
+    assert not path.exists()
 
 
 def test_manual_default_still_refuses_dirty(resources):

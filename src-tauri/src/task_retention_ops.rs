@@ -252,7 +252,7 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn source_native_hourly_fixture_disposes_only_expired_quiescent_worktrees() {
+    fn source_native_hourly_fixture_disposes_overdue_worktrees_despite_activity() {
         use crate::test_support::{env_guard, EnvVarGuard};
         use std::process::Command;
         let _guard = env_guard();
@@ -290,6 +290,22 @@ mod tests {
                 .spawn()
                 .unwrap(),
         );
+        // A genuine long-lived shared participant admission must not veto the
+        // physical path. Read readiness, not a guessed sleep or stale PID.
+        use std::io::{BufRead, BufReader};
+        let mut lease = OwnedChild(
+            Command::new("python3")
+                .args(["-c", "import fcntl,os,sys,time; fd=os.open(sys.argv[1],os.O_RDONLY); fcntl.flock(fd,fcntl.LOCK_SH); print('ready',flush=True); time.sleep(120)"])
+                .arg(&workspace)
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        let mut ready = String::new();
+        BufReader::new(lease.0.stdout.take().unwrap())
+            .read_line(&mut ready)
+            .unwrap();
+        assert_eq!(ready.trim(), "ready");
         let (send, receive) = sync_channel(1);
         let cancelled = AtomicBool::new(false);
         let start = SystemTime::now();
@@ -308,6 +324,15 @@ mod tests {
                 )
                 .unwrap();
                 reports.push(report);
+                if reports.len() == 1 {
+                    let repair = Command::new("git")
+                        .arg("-C")
+                        .arg(before["paths"]["failure"].as_str().unwrap())
+                        .args(["submodule", "deinit", "-f", "module"])
+                        .output()
+                        .unwrap();
+                    assert!(repair.status.success(), "{repair:?}");
+                }
                 if reports.len() == 2 {
                     send.send(Signal::Stop).unwrap();
                 }
@@ -315,23 +340,24 @@ mod tests {
         );
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0]["nextSweepSeconds"], 3600);
-        assert_eq!(reports[0]["counts"]["deleted"], 1, "{reports:?}");
-        assert_eq!(reports[1]["counts"]["deleted"], 0, "{reports:?}");
-        assert!(!Path::new(before["paths"]["expired"].as_str().unwrap()).exists());
-        for label in ["recent", "live"] {
+        assert_eq!(reports[0]["counts"]["deleted"], 2, "{reports:?}");
+        assert_eq!(reports[0]["counts"]["failed"], 1, "{reports:?}");
+        assert_eq!(reports[1]["counts"]["deleted"], 1, "{reports:?}");
+        for label in ["expired", "live", "failure"] {
+            assert!(!Path::new(before["paths"][label].as_str().unwrap()).exists());
+        }
+        for label in ["recent", "reopened", "unsafe"] {
             assert!(Path::new(before["paths"][label].as_str().unwrap()).exists());
         }
         assert!(reports[0]["items"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|row| row["target"] == before["paths"]["live"]
-                && row["state"] == "skipped"
-                && row["reason"]
-                    .as_str()
-                    .unwrap_or("")
-                    .contains("live process")));
-        for number in 1..=3 {
+            .any(|row| row["target"] == before["paths"]["live"] && row["state"] == "deleted"));
+        assert!(workspace
+            .join("tmp/.pivan-maintenance/participant-fixture.json")
+            .exists());
+        for number in 1..=6 {
             assert!(workspace
                 .join(format!("tmp/E0005/T{number:04}/evidence.txt"))
                 .exists());
@@ -357,11 +383,18 @@ mod tests {
             String::from_utf8(refs.stdout).unwrap().trim(),
             before["refs"].as_str().unwrap()
         );
+        std::fs::write(
+            root.join("native-reports.json"),
+            serde_json::to_vec_pretty(&reports).unwrap(),
+        )
+        .unwrap();
         println!(
             "Native retention fixture: {}",
             serde_json::json!({"nativePid": std::process::id(),
             "root": root, "before": before, "reports": reports,
-            "preserved": ["refs", "red CI history", "task state", "primary", "scratch", "outside", "live worktree"]})
+            "preserved": ["refs", "red CI history", "task state", "primary", "scratch", "outside", "recent", "reopened", "unsafe", "receipt"],
+            "activity": ["live cwd", "shared workspace lease", "stale PGID receipt"],
+            "retry": "real Git submodule refusal then independent next-hour retry"})
         );
     }
 

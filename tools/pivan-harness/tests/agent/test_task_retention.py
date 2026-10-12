@@ -76,8 +76,9 @@ def test_historical_receipt_sweep_preserves_resources_and_outcomes(workspace, mo
     if outcome == "cancelled":
         monkeypatch.setattr(retention, "_CANCELLED", True)
     if outcome == "malformed":
-        with pytest.raises(ValueError, match="unproven scoped Pi participant ownership"):
-            retention.sweep(root, apply=True, now=NOW)
+        result = retention.sweep(root, apply=True, now=NOW)
+        assert result["counts"]["skipped"] == 1, result
+        assert "unproven scoped Pi participant ownership" in result["items"][0]["reason"]
     else:
         result = retention.sweep(root, apply=True, now=NOW)
         state = {"quiescent": "nonterminal", "live": "skipped", "cancelled": "cancelled"}[outcome]

@@ -91,6 +91,15 @@ def validate_legacy_worktree_clock(record):
 
 def plan_worktree(checklist, metadata, revision, previous, now):
     """Latest terminal generation, independent of CI and physical creation age."""
+    generation = terminal_generation(checklist, metadata, revision)
+    if (generation and generation["terminalAt"] and previous
+            and previous.get("generation") != generation["generation"]
+            and previous.get("terminalAt") == generation["terminalAt"]
+            and previous.get("clockSource") == "terminal timestamp"):
+        # Scheduled callers supply freshly proven semantic closure provenance.
+        # Compatible old activity-bound fingerprints cannot renew a real closure.
+        # Tombstones/unknown history do not enter this path; rollback still checks.
+        previous = {**previous, "generation": generation["generation"]}
     return plan_clock(checklist, metadata, revision, previous, now, retention=WORKTREE_RETENTION)
 
 
