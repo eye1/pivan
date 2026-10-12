@@ -1167,12 +1167,20 @@ fn copy_workspace_scaffold(target: &Path) -> Result<(), String> {
         .map_err(|err| format!("Failed to create {}: {}", target.display(), err))?;
 
     for relative in WORKSPACE_SCAFFOLD_DIRS {
+        // Scratch is allocated by the descriptor-relative marker helper below.
+        // create_dir_all would follow an existing tmp symlink.
+        if *relative == "tmp" {
+            continue;
+        }
         let destination = target.join(relative);
         fs::create_dir_all(&destination)
             .map_err(|err| format!("Failed to create {}: {}", destination.display(), err))?;
     }
 
     for scaffold_file in WORKSPACE_SCAFFOLD_FILES {
+        if scaffold_file.path == "tmp/.gitkeep" {
+            continue;
+        }
         let destination = target.join(scaffold_file.path);
         if destination.exists() {
             return Err(format!(
@@ -1194,6 +1202,84 @@ fn copy_workspace_scaffold(target: &Path) -> Result<(), String> {
             .map_err(|err| format!("Failed to write {}: {}", destination.display(), err))?;
     }
 
+    let scratch_seed = WORKSPACE_SCAFFOLD_FILES
+        .iter()
+        .find(|file| file.path == "tmp/.gitkeep")
+        .ok_or("Embedded scaffold scratch seed tmp/.gitkeep is missing")?;
+    materialize_scaffold_scratch(target, scratch_seed.bytes)
+}
+
+// Scratch-only Spotlight hint, not a mutable embedded asset. Keep both the
+// existing seed and new marker descriptor-relative so tmp cannot redirect writes.
+fn materialize_scaffold_scratch(target: &Path, gitkeep_bytes: &[u8]) -> Result<(), String> {
+    use std::fs::File;
+    use std::os::fd::{AsRawFd, FromRawFd};
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+
+    let scratch_path = target.join("tmp");
+    let fail = |path: &Path, error: std::io::Error| {
+        format!(
+            "Failed to create scaffold scratch marker at {}: {}; prior scaffold files were retained",
+            path.display(),
+            error
+        )
+    };
+    let root = File::options()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(target)
+        .map_err(|error| fail(target, error))?;
+    // Pin both directories. A replaced tmp path cannot redirect the marker write.
+    let made = unsafe { libc::mkdirat(root.as_raw_fd(), c"tmp".as_ptr(), 0o777) };
+    if made < 0 {
+        let error = std::io::Error::last_os_error();
+        if error.kind() != std::io::ErrorKind::AlreadyExists {
+            return Err(fail(&scratch_path, error));
+        }
+    }
+    let fd = unsafe {
+        libc::openat(
+            root.as_raw_fd(),
+            c"tmp".as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
+    if fd < 0 {
+        return Err(fail(&scratch_path, std::io::Error::last_os_error()));
+    }
+    // Each successful descriptor is owned exactly once by File.
+    let scratch = unsafe { File::from_raw_fd(fd) };
+    for (name, relative, bytes) in [
+        (c".gitkeep", ".gitkeep", gitkeep_bytes),
+        (c".metadata_never_index", ".metadata_never_index", &[][..]),
+    ] {
+        let path = scratch_path.join(relative);
+        let fd = unsafe {
+            libc::openat(
+                scratch.as_raw_fd(),
+                name.as_ptr(),
+                libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                0o666,
+            )
+        };
+        if fd < 0 {
+            return Err(fail(&path, std::io::Error::last_os_error()));
+        }
+        let mut file = unsafe { File::from_raw_fd(fd) };
+        file.write_all(bytes).map_err(|error| fail(&path, error))?;
+    }
+    let opened = scratch
+        .metadata()
+        .map_err(|error| fail(&scratch_path, error))?;
+    let current = scratch_path
+        .symlink_metadata()
+        .map_err(|error| fail(&scratch_path, error))?;
+    if !current.is_dir() || (opened.dev(), opened.ino()) != (current.dev(), current.ino()) {
+        return Err(format!(
+            "Scaffold scratch directory changed at {}; prior artifacts were retained",
+            scratch_path.display()
+        ));
+    }
     Ok(())
 }
 
@@ -2759,7 +2845,7 @@ mod tests {
         clear_runtime_workspace_root();
 
         let dir = tempfile::tempdir().unwrap();
-        let target = dir.path().join("new-workspace");
+        let target = dir.path().join("new workspace with spaces");
         let summary = create_workspace_scaffold(target.display().to_string(), true).unwrap();
 
         assert_eq!(summary.root, target.display().to_string());
@@ -2797,6 +2883,23 @@ mod tests {
         assert!(validate_workspace_candidate(&target).valid);
         assert!(summary.epics.iter().any(|epic| epic.id == "E0001"));
 
+        let marker = target.join("tmp/.metadata_never_index");
+        let metadata = fs::symlink_metadata(&marker).unwrap();
+        assert!(metadata.is_file());
+        assert_eq!(metadata.len(), 0);
+        assert!(!target.join(".metadata_never_index").exists());
+        assert_eq!(
+            run_git_command(&target, &["check-ignore", "tmp/.metadata_never_index"])
+                .unwrap()
+                .trim(),
+            "tmp/.metadata_never_index"
+        );
+        assert!(run_git_command(&target, &["ls-files", "tmp"])
+            .unwrap()
+            .is_empty());
+        assert!(run_git_command(&target, &["status", "--porcelain"])
+            .unwrap()
+            .is_empty());
         let remotes = run_git_command(&target, &["remote"]).unwrap();
         assert!(remotes.trim().is_empty());
         let log = run_git_command(&target, &["log", "--oneline", "-1"]).unwrap();
