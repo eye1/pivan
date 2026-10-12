@@ -88,31 +88,40 @@ vi.mock("../store/hooks", () => ({
   }),
 }));
 
-vi.mock("../store/slices/harnessSlice", () => ({
-  harnessSessionEnded: vi.fn(() => ({ type: "harness/harnessSessionEnded", payload: {} })),
-  agentBusy: vi.fn(() => ({ type: "harness/agentBusy", payload: {} })),
-  agentIdle: vi.fn(() => ({ type: "harness/agentIdle", payload: {} })),
-  fileEditing: vi.fn(() => ({ type: "harness/fileEditing", payload: {} })),
-  fileEdited: vi.fn(() => ({ type: "harness/fileEdited", payload: {} })),
-  taskActivated: vi.fn(() => ({ type: "harness/taskActivated", payload: {} })),
-  liveSessionChanged: vi.fn(() => ({ type: "harness/liveSessionChanged", payload: {} })),
-  harnessSlice: {
-    reducer: (s: unknown) =>
-      s ?? {
-        sessionStatuses: {},
-        sessionActivity: {},
-        liveCockpitSessionId: null,
-        piRpcSessionIds: [],
-        piRpcSessionIdByCockpitId: {},
-      },
-  },
-}));
+vi.mock("../store/slices/harnessSlice", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../store/slices/harnessSlice")>();
+  return {
+    ...actual,
+    harnessSessionEnded: vi.fn(() => ({ type: "harness/harnessSessionEnded", payload: {} })),
+    agentBusy: vi.fn(() => ({ type: "harness/agentBusy", payload: {} })),
+    agentIdle: vi.fn(() => ({ type: "harness/agentIdle", payload: {} })),
+    fileEditing: vi.fn(() => ({ type: "harness/fileEditing", payload: {} })),
+    fileEdited: vi.fn(() => ({ type: "harness/fileEdited", payload: {} })),
+    taskActivated: vi.fn(() => ({ type: "harness/taskActivated", payload: {} })),
+    liveSessionChanged: vi.fn(() => ({ type: "harness/liveSessionChanged", payload: {} })),
+    harnessSlice: {
+      ...actual.harnessSlice,
+      reducer: (s: unknown) =>
+        s ?? {
+          sessionStatuses: {},
+          sessionActivity: {},
+          liveCockpitSessionId: null,
+          piRpcSessionIds: [],
+          piRpcSessionIdByCockpitId: {},
+        },
+    },
+  };
+});
 
-vi.mock("../store/slices/sessionsSlice", () => ({
-  sessionEnded: vi.fn(() => ({ type: "sessions/sessionEnded", payload: {} })),
-  cockpitDiffSelected: vi.fn(() => ({ type: "sessions/cockpitDiffSelected", payload: {} })),
-  sessionsSlice: { reducer: (s: unknown) => s ?? { byId: {} } },
-}));
+vi.mock("../store/slices/sessionsSlice", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../store/slices/sessionsSlice")>();
+  return {
+    ...actual,
+    sessionEnded: vi.fn(() => ({ type: "sessions/sessionEnded", payload: {} })),
+    cockpitDiffSelected: vi.fn(() => ({ type: "sessions/cockpitDiffSelected", payload: {} })),
+    sessionsSlice: { ...actual.sessionsSlice, reducer: (s: unknown) => s ?? { byId: {} } },
+  };
+});
 
 vi.mock("../features/workspace/state/selectionSlice", () => ({
   epicSelected: vi.fn(() => ({ type: "selection/epicSelected", payload: {} })),
