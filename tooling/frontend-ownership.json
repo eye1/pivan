@@ -196,6 +196,7 @@
         "src/features/cockpit/hooks/useCockpitOptimizationToolbarAction.ts",
         "src/features/cockpit/model/cockpitOptimizationSessionPrompt.ts",
         "src/features/cockpit/state/cockpitSelectors.ts",
+        "src/features/cockpit/state/readModelLifetime.ts",
         "src/features/cockpit/state/sessionsSelectors.ts",
         "src/features/cockpit/ui/CockpitAiTracePane.tsx",
         "src/features/cockpit/ui/CockpitDiffPane.tsx",
@@ -600,6 +601,7 @@
       "src/features/cockpit/application/artifactReads.ts",
       "src/features/cockpit/application/taskActivation.ts",
       "src/features/cockpit/hooks/useCockpitOptimizationToolbarAction.ts",
+      "src/features/cockpit/state/readModelLifetime.ts",
       "src/features/cockpit/ui/TaskCockpitPane.tsx"
     ],
     "workspace": [

@@ -17,13 +17,15 @@ import { networkAvailabilitySlice } from "../features/monitoring/state/networkAv
 import { actionLogMiddleware } from "./middleware/actionLog";
 import { uiProfilerMiddleware } from "./middleware/uiProfiler";
 import { getPivanStorageItem } from "../lib/pivanStorage";
+import { cockpitReadModelLifetimeMiddleware } from "../features/cockpit/state/readModelLifetime";
 
 /**
  * Create the Redux store.
  *
  * Middleware chain:
  * 1. RTK default middleware (thunk, immutability check, serializability check)
- * 2. actionLogMiddleware — DEV ONLY, gated at registration time (Phase 2)
+ * 2. Cockpit read-model lifetime refresh after existing removal/clear facts
+ * 3. UI profiler and conditionally enabled action logging
  */
 export const store = configureStore({
   reducer: {
@@ -49,7 +51,7 @@ export const store = configureStore({
     const defaultOverride = import.meta.env.VITE_PIVAN_STATE_LOG_DEFAULT;
     const devDefaultEnabled = import.meta.env.DEV && defaultOverride !== "off";
     // Dev by default unless launch env disables it; release only when explicitly forced on.
-    chain.push(uiProfilerMiddleware);
+    chain.push(cockpitReadModelLifetimeMiddleware, uiProfilerMiddleware);
     if ((devDefaultEnabled && override !== "force-off") || override === "force-on") {
       chain.push(actionLogMiddleware);
     }

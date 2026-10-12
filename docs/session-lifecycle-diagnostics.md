@@ -94,6 +94,16 @@ app. A separately authorized release/install is needed before future production
 incidents can contain these fields/events. Do not retrospectively attribute an old
 incident to a newly published release.
 
+## Closed-session derived-cache reduction (T1239)
+
+Closing a session now refreshes the Cockpit's module-level bulk artifact and
+hydrated diff results even when the view is hidden/unmounted. See the
+[read-model lifetime contract](cockpit-projections.md#bulk-derived-result-lifetime-t1239).
+This addresses a demonstrated post-close retention path without altering primary
+session cleanup, native worker ownership, recovery or genuine-crash reload fallback.
+It does not establish how much the path contributed to production memory growth,
+force GC, guarantee physical reclamation or certify overnight reset prevention.
+
 ## Immutable recovery boundary
 
 A lost frontend projection is not worker death. Existing native OS-held RPC,

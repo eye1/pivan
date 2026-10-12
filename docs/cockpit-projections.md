@@ -76,6 +76,28 @@ presentation builder supplies full/compact size and duration rows; correlation o
 metric-specific name precedence, thresholds, measurements, compact identities and
 bounded preview/detail policies remain independent and unchanged.
 
+## Bulk derived-result lifetime (T1239)
+
+The module-level artifact and session-file selectors retain their latest computed
+result even when the Cockpit has no mounted consumer. Reselect's weak memoization
+and `clearCache()` do not by themselves release its strong `lastResult` reference.
+App-owned store middleware therefore refreshes the artifact composite and both
+session-file composites after existing session removal, unregister, end, artifact
+clear and per-session diff-clear facts reduce state. Their transitive artifact and
+hydrated-turn results advance too, using current state rather than a fabricated
+empty root. Surviving sessions retain their facts; navigation and native/session
+ownership are unchanged. Ordinary streaming updates retain lazy projection behavior.
+The refresh runs in `finally`, preserving downstream errors while reflecting any
+already-committed removal state.
+
+`cockpitReadModelLifetime.test.ts` uses the production store, synthetic bulk edits
+and artifacts, and a real React selector consumer that unmounts before closure.
+It checks the cached results without a rescuing post-close selector read, plus
+other-session preservation, repeated/reordered/missing close, artifact clear,
+streaming laziness and dispatch/failure semantics. This establishes a derived-cache
+lifetime repair, not complete heap collection, physical memory savings, attribution
+of production multi-GiB growth or prevention of every WebKit termination.
+
 ## Local smoke screenshot projection (T1180)
 
 Smoke is always available after Friction, including for empty tasks.
