@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useAppSelector } from "../../../store/hooks";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import { useSchedulerObservations } from "../hooks/useSchedulerObservations";
+import { schedulerExecutionDuration } from "../domain/schedulerExecutionDuration";
 import "./SchedulerDialog.css";
 
 function timestamp(value: number | null | undefined) {
@@ -86,8 +87,11 @@ export function SchedulerDialog({ onClose }: { onClose: () => void }) {
                         >
                           {row.latest.attempt.outcome}
                         </span>{" "}
-                        · started {timestamp(row.latest.attempt.startedAt)} · finished{" "}
-                        {timestamp(row.latest.attempt.finishedAt)}
+                        · started {timestamp(row.latest.attempt.startedAt)} · executed in{" "}
+                        {schedulerExecutionDuration(
+                          row.latest.attempt.startedAt,
+                          row.latest.attempt.finishedAt,
+                        )}
                         {row.latest.instance !== "workspace" && ` · ${row.latest.instance}`}
                       </>
                     ) : row.state === "Unavailable" ? (

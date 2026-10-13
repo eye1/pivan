@@ -44,6 +44,11 @@ it("renders all definitions and actual facts collected with the modal closed; re
   const row = within(screen.getByRole("article", { name: "Remote CI monitor" }));
   expect(row.getByText("Running")).toBeInTheDocument();
   expect(row.getByText("success")).toBeInTheDocument();
+  expect(row.getByText(/· executed in 10ms/)).toBeInTheDocument();
+  expect(row.getByText("Current run").nextElementSibling).toHaveTextContent(
+    `workspace: ${new Date(100).toLocaleString()}`,
+  );
+  expect(row.queryByText(/· finished/)).not.toBeInTheDocument();
   expect(row.getByText(/120s minimum/)).toBeInTheDocument();
   expect(
     within(
@@ -72,6 +77,94 @@ it("renders all definitions and actual facts collected with the modal closed; re
     true,
   );
   observer.dispose();
+});
+it.each(["success", "failure", "cancelled", "unavailable"] as const)(
+  "preserves completed %s styling, start and instance with stable duration across reopen",
+  async (outcome) => {
+    const startedAt = 1_000_000;
+    invoke.mockResolvedValue([
+      {
+        ...native[0],
+        instance: "[fixture] prior completion",
+        latest: { id: 2, startedAt, finishedAt: startedAt + 7120, outcome },
+      },
+    ]);
+    const assertCompletion = async () => {
+      const row = within(screen.getByRole("article", { name: "Remote CI monitor" }));
+      const result = await row.findByText(outcome);
+      expect(result).toHaveClass(`scheduler-result--${outcome}`);
+      expect(result.parentElement).toHaveTextContent(
+        `${outcome} · started ${new Date(startedAt).toLocaleString()} · executed in 7s 120ms · [fixture] prior completion`,
+      );
+      expect(row.getByText("Running")).toBeInTheDocument();
+      expect(row.getByText("Current run")).toBeInTheDocument();
+      expect(row.queryByText(/· finished/)).not.toBeInTheDocument();
+    };
+    const view = renderDialog();
+    await assertCompletion();
+    view.unmount();
+    const reopened = renderDialog();
+    await assertCompletion();
+    reopened.unmount();
+    expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
+      true,
+    );
+  },
+);
+it.each([
+  [49, "—"],
+  [50, "0s"],
+  [60_050, "1m 0s"],
+])(
+  "renders finishedAt %s as executed in %s without changing outcome",
+  async (finishedAt, display) => {
+    invoke.mockResolvedValue([
+      { ...native[0], current: null, latest: { ...native[0].latest!, finishedAt } },
+    ]);
+    renderDialog();
+    const row = within(screen.getByRole("article", { name: "Remote CI monitor" }));
+    const result = await row.findByText("success");
+    expect(result.parentElement).toHaveTextContent(`· executed in ${display}`);
+    expect(row.queryByText(/· finished/)).not.toBeInTheDocument();
+  },
+);
+it.each([null, NaN, Infinity])(
+  "preserves native collection rejection for malformed completed finishedAt %s",
+  async (finishedAt) => {
+    invoke.mockResolvedValue([
+      { ...native[0], current: null, latest: { ...native[0].latest!, finishedAt } },
+    ]);
+    renderDialog();
+    await screen.findByText(/Native collection unavailable/);
+    const row = within(screen.getByRole("article", { name: "Remote CI monitor" }));
+    expect(row.getAllByText("Unavailable")).toHaveLength(2);
+    expect(row.queryByText("success")).not.toBeInTheDocument();
+    expect(row.queryByText(/executed in/)).not.toBeInTheDocument();
+  },
+);
+it("uses the same duration for frontend facts and leaves no-completion rows unchanged", async () => {
+  const now = vi.spyOn(Date, "now");
+  const observer = observeJob("session-liveness", "/scheduler-fixture", "[fixture] frontend");
+  try {
+    now.mockReturnValue(1000);
+    const attempt = observer.start();
+    now.mockReturnValue(8120);
+    observer.finish(attempt, "success");
+    now.mockReturnValue(9000);
+    observer.start();
+    renderDialog();
+    const row = within(screen.getByRole("article", { name: "Quiet-session liveness" }));
+    expect(
+      await row.findByText(/· executed in 7s 120ms · \[fixture\] frontend/),
+    ).toBeInTheDocument();
+    expect(row.getByText("Running")).toBeInTheDocument();
+    const never = within(screen.getByRole("article", { name: "Session receipt reconciliation" }));
+    expect(never.getByText("Never run (no completion observed)")).toBeInTheDocument();
+    expect(never.queryByText(/executed in/)).not.toBeInTheDocument();
+  } finally {
+    observer.dispose();
+    now.mockRestore();
+  }
 });
 it("distinguishes workspace-state validation from safe cleanup without claiming that success deleted anything", async () => {
   invoke.mockResolvedValue([

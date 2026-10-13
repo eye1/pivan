@@ -366,6 +366,7 @@
         "src/features/preferences/application/diagnosticExport.ts",
         "src/features/preferences/domain/aboutSummary.ts",
         "src/features/preferences/domain/memorySparkline.ts",
+        "src/features/preferences/domain/schedulerExecutionDuration.ts",
         "src/features/preferences/hooks/useWorkspaceDriftCheck.ts",
         "src/features/preferences/hooks/useSchedulerObservations.ts",
         "src/features/preferences/ui/SchedulerDialog.tsx",
