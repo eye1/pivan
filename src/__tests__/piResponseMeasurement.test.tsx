@@ -33,7 +33,21 @@ afterEach(() => {
 describe("session statistics scalar projection", () => {
   it("retains weighted rates, first-output average and coverage without overlapping duration descriptors", () => {
     const statistics = callStatisticsFixture();
-    render(<CockpitCallStatistics statistics={statistics} />);
+    render(
+      <CockpitCallStatistics
+        statistics={statistics}
+        cost={0.1}
+        usage={{ input: 100, cacheRead: 300, cacheWrite: 100 }}
+        elapsed={{ ms: 125_000, label: "2m 05s" }}
+        timing={{
+          totals: { idle: 78_000, wait: 3_660_000, stream: 37_600, tool: 999 },
+          phase: null,
+          boundaryAt: 1000,
+          modelPhase: null,
+          pendingIdle: null,
+        }}
+      />,
+    );
     expect(statistics.summary.firstMsSum / statistics.summary.firstMeasuredCount).toBe(1250);
     expect(
       screen.getByText("14.3 tok/s").title || screen.getByText("14.3 tok/s").parentElement?.title,
@@ -45,6 +59,23 @@ describe("session statistics scalar projection", () => {
       screen.getByTitle("Measured first outputs / finalized observed attempts.").textContent,
     ).toBe("2/4");
     const widget = screen.getByLabelText("Session call statistics");
+    expect(
+      Array.from(widget.querySelectorAll("dl > div"), (row) => [
+        row.querySelector("dt")?.textContent,
+        row.querySelector("dd")?.textContent,
+      ]),
+    ).toEqual([
+      ["Cost", "$0.10"],
+      ["Cache hit", "60.0%"],
+      ["Calls", "5"],
+      ["Avg first", "1s"],
+      ["Output", "14.3 tok/s"],
+      ["Idle", "1m 18s"],
+      ["Model wait", "1h 01m"],
+      ["Model stream", "37s"],
+      ["Tool execute", "0s"],
+      ["Total", "2m 05s"],
+    ]);
     expect(widget.querySelector("p, h3")).toBeNull();
     expect(widget.textContent).not.toContain("Observed attempts since collection began");
     expect(screen.getByText("Restored").title).toContain("saved summary restored");
@@ -89,7 +120,7 @@ describe("session statistics scalar projection", () => {
     );
     for (const field of [
       "Avg first",
-      "Total time",
+      "Total",
       "Idle",
       "Model wait",
       "Model stream",
@@ -108,18 +139,27 @@ describe("session statistics scalar projection", () => {
     ).toBe("2/4");
     expect(screen.getByText("Restored")).toBeTruthy();
   });
-  it("keeps unavailable durations distinct from measured zero", () => {
+  it("keeps every descriptor in order with unavailable values", () => {
     render(<CockpitCallStatistics />);
-    for (const field of [
+    const rows = screen.getByLabelText("Session call statistics").querySelectorAll("dl > div");
+    expect(Array.from(rows, (row) => row.querySelector("dt")?.textContent)).toEqual([
+      "Cost",
+      "Cache hit",
+      "Calls",
       "Avg first",
-      "Total time",
+      "Output",
       "Idle",
       "Model wait",
       "Model stream",
       "Tool execute",
-    ]) {
-      expect(screen.getByText(field).nextElementSibling?.textContent).toBe("—");
+      "Total",
+    ]);
+    for (const row of rows) {
+      expect(row.querySelector("dd")?.textContent).toBe("—");
+      expect(row.getAttribute("tabindex")).toBe("0");
     }
+    expect(screen.queryByText("Cache hit rate")).toBeNull();
+    expect(screen.queryByText("Total time")).toBeNull();
   });
   it("shows only retained metrics across nonzero and zero pending/retry/failure facts", () => {
     const fixture = callStatisticsFixture();
@@ -127,21 +167,21 @@ describe("session statistics scalar projection", () => {
     const assertRetainedRows = () => {
       const widget = screen.getByLabelText("Session call statistics");
       expect(Array.from(widget.querySelectorAll("dt"), (entry) => entry.textContent)).toEqual([
+        "Cost",
+        "Cache hit",
         "Calls",
         "Avg first",
         "Output",
-        "Cost",
-        "Cache hit rate",
-        "Total time",
         "Idle",
         "Model wait",
         "Model stream",
         "Tool execute",
+        "Total",
       ]);
-      expect(widget.querySelector("dl > div")?.textContent).toBe("Calls5");
-      expect(
-        widget.querySelector("dl > div:first-child > .cockpit-call-statistics-coverage"),
-      ).toBeNull();
+      expect(widget.querySelector("dl > div")?.textContent).toBe("Cost—");
+      const calls = screen.getByText("Calls").parentElement!;
+      expect(calls.textContent).toBe("Calls5");
+      expect(calls.querySelector(".cockpit-call-statistics-coverage")).toBeNull();
       expect(widget.textContent).not.toMatch(/pending|Retries|Failures|other/);
     };
     assertRetainedRows();
@@ -193,9 +233,7 @@ describe("session statistics scalar projection", () => {
     expect(screen.queryByText("0.0 tok/s")).toBeNull();
     expect(screen.queryByText("Unsaved")).toBeNull();
     expect(document.querySelector(".cockpit-call-statistics-storage")).toBeNull();
-    expect(
-      screen.getByLabelText("Session call statistics").querySelector("dl > div")?.textContent,
-    ).toBe("Calls5");
+    expect(screen.getByText("Calls").parentElement?.textContent).toBe("Calls5");
     view.rerender(<CockpitCallStatistics />);
     expect(screen.getByText("Unavailable").title).toContain("Collection unavailable");
   });

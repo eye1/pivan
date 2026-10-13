@@ -55,7 +55,7 @@ describe("Pi aggregate session usage", () => {
     "renders %j immediately after Cost with a focusable explanatory tooltip",
     (value, expected) => {
       render(<CockpitCallStatistics usage={value} cost={1.25} />);
-      const pill = screen.getByText("Cache hit rate").parentElement!;
+      const pill = screen.getByText("Cache hit").parentElement!;
       expect(pill.querySelector("dd")?.textContent).toBe(expected);
       expect(pill.previousElementSibling?.textContent).toBe("Cost$1.25");
       expect(pill.tabIndex).toBe(0);

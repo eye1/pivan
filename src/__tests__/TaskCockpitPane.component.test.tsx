@@ -336,18 +336,19 @@ it("forwards session-owned response measurements through the connected General w
   ).toContain("saved summary restored");
   expect(statistics.textContent).toContain("2/4");
   expect(Array.from(statistics.querySelectorAll("dt"), (entry) => entry.textContent)).toEqual([
+    "Cost",
+    "Cache hit",
     "Calls",
     "Avg first",
     "Output",
-    "Cost",
-    "Cache hit rate",
-    "Total time",
     "Idle",
     "Model wait",
     "Model stream",
     "Tool execute",
+    "Total",
   ]);
-  expect(statistics.querySelector("dl > div")?.textContent).toBe("Calls5");
+  expect(statistics.querySelector("dl > div > dt")?.textContent).toBe("Cost");
+  expect(within(statistics).getByText("Calls").parentElement?.textContent).toBe("Calls5");
   expect(statistics.textContent).not.toMatch(/pending|Retries|Failures|other/);
   expect(statistics.querySelector("p, h3")).toBeNull();
   expect(statistics.textContent).not.toContain("Last 20 tok/s");
@@ -1908,7 +1909,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.queryByLabelText("Live AI session status")).toBeNull();
     expect(row.textContent).not.toMatch(/openai\/gpt-5.5|Think:|42%|⟳5|Elapsed/);
     expect(row.textContent).toContain("Cost$0.21");
-    expect(row.textContent).toContain("Total time2m 05s");
+    expect(row.textContent).toContain("Total2m 05s");
     for (const [field, label] of [
       ["Avg first", "1s"],
       ["Idle", "1m 18s"],
@@ -1982,7 +1983,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(row.textContent).not.toContain("Connected");
     expect(row.textContent).not.toContain("0%");
     expect(row.textContent).toContain("Cost$0.00");
-    expect(within(row).getByText("Total time").nextElementSibling?.textContent).toBe("—");
+    expect(within(row).getByText("Total").nextElementSibling?.textContent).toBe("—");
     expect(within(row).getByText("Model wait").nextElementSibling?.textContent).toBe("—");
     expect(row.textContent).not.toContain("Think:");
     expect(row.textContent).not.toContain("Elapsed");

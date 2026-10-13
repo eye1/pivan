@@ -64,6 +64,17 @@ export function CockpitCallStatistics({
     " Current-connection frontend-observed wall time, not provider/CPU compute; exclusive known phases only. Unknown/disconnected intervals are unmeasured. Resets on reconnect/session replacement, never restored. May not sum to retained activity Total time or saved call statistics.";
   const rows = [
     {
+      label: "Cost",
+      value: typeof cost === "number" && Number.isFinite(cost) ? `$${cost.toFixed(2)}` : "—",
+      title: "Existing session cost snapshot in dollars.",
+    },
+    {
+      label: "Cache hit",
+      value: cacheHitRate === null ? "—" : `${cacheHitRate.toFixed(1)}%`,
+      title:
+        "Full selected-session recorded usage from Pi, including available saved usage: 100 × cacheRead / (uncached input + cacheRead + cacheWrite). Output excluded; ratio of session sums, not average request rates. Snapshot refreshed with Cost on connection, session changes, completed steps during a run and run settlement, not live streaming. Missing/invalid usage or zero input denominator is unavailable (—).",
+    },
+    {
       label: "Calls",
       value: s ? `${s.calls}` : "—",
       title:
@@ -93,23 +104,6 @@ export function CockpitCallStatistics({
         "Successful attempts eligible for effective output rate / successful observed attempts.",
     },
     {
-      label: "Cost",
-      value: typeof cost === "number" && Number.isFinite(cost) ? `$${cost.toFixed(2)}` : "—",
-      title: "Existing session cost snapshot in dollars.",
-    },
-    {
-      label: "Cache hit rate",
-      value: cacheHitRate === null ? "—" : `${cacheHitRate.toFixed(1)}%`,
-      title:
-        "Full selected-session recorded usage from Pi, including available saved usage: 100 × cacheRead / (uncached input + cacheRead + cacheWrite). Output excluded; ratio of session sums, not average request rates. Snapshot refreshed with Cost on connection, session changes, completed steps during a run and run settlement, not live streaming. Missing/invalid usage or zero input denominator is unavailable (—).",
-    },
-    {
-      label: "Total time",
-      value: elapsed?.label ?? "—",
-      title:
-        "Unchanged activity elapsed interval: first to last reliable retained activity timestamp, not a live execution clock. Timing totals have different coverage and need not sum to this interval.",
-    },
-    {
       label: "Idle",
       value: totals ? formatSessionElapsedMs(totals.idle) : "—",
       title:
@@ -136,6 +130,12 @@ export function CockpitCallStatistics({
       title:
         "Wall-clock union with at least one confirmed executing tool. Parallel tools count once; argument preparation/output-only receipts do not start execution." +
         timingBasis,
+    },
+    {
+      label: "Total",
+      value: elapsed?.label ?? "—",
+      title:
+        "Unchanged activity elapsed interval: first to last reliable retained activity timestamp, not a live execution clock. Timing totals have different coverage and need not sum to this interval.",
     },
   ];
   const status = !statistics
