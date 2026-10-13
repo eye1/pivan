@@ -6,6 +6,57 @@ import {
   type MemoryOwnershipStats,
 } from "./memoryOwnership";
 
+export const SESSION_SHELL_LIFETIME_CAPACITY = 64;
+const SESSION_SHELL_LIFETIME_ROLES = [
+  "workspaceSummary",
+  "renamePiSession",
+  "openPiSession",
+] as const;
+export type SessionShellLifetimeRole = (typeof SESSION_SHELL_LIFETIME_ROLES)[number];
+interface LifetimeObservationCounts {
+  observations: number;
+  tracked: number;
+  collected: number;
+  notCollected: number;
+  evicted: number;
+}
+export interface SessionShellLifetimeStats {
+  trackingStartedAtMs: number;
+  supported: boolean;
+  counts: Record<SessionShellLifetimeRole, LifetimeObservationCounts> | null;
+}
+
+/** Fixed roles/numbers only; never export targets, weak cells or caller extras. */
+function lifetimeForExport(stats: SessionShellLifetimeStats | null | undefined) {
+  if (!stats || !Number.isSafeInteger(stats.trackingStartedAtMs) || stats.trackingStartedAtMs < 0)
+    return null;
+  const metadata = {
+    trackingStartedAtMs: stats.trackingStartedAtMs,
+    capacityPerRole: SESSION_SHELL_LIFETIME_CAPACITY,
+  };
+  if (stats.supported === false) {
+    return { ...metadata, supported: false, counts: null };
+  }
+  if (stats.supported !== true || !stats.counts) return null;
+  const counts = {} as Record<SessionShellLifetimeRole, LifetimeObservationCounts>;
+  for (const role of SESSION_SHELL_LIFETIME_ROLES) {
+    const row = stats.counts[role];
+    if (!row) return null;
+    const { observations, tracked, collected, notCollected, evicted } = row;
+    if (
+      ![observations, tracked, collected, notCollected, evicted].every(
+        (value) => Number.isSafeInteger(value) && value >= 0,
+      ) ||
+      tracked > SESSION_SHELL_LIFETIME_CAPACITY ||
+      collected + notCollected !== tracked ||
+      tracked + evicted !== observations
+    )
+      return null;
+    counts[role] = { observations, tracked, collected, notCollected, evicted };
+  }
+  return { ...metadata, supported: true, counts };
+}
+
 type MinimalPiRpcSession = {
   activityLog?: unknown[];
   isConnected?: boolean;
@@ -114,6 +165,7 @@ interface MemoryDiagnosticExportInput<Dom, Profiler, Webview> {
   memory: MemorySnapshot;
   dom?: Dom | null;
   ownership?: MemoryOwnershipStats | null;
+  sessionShellLifetime?: SessionShellLifetimeStats | null;
   profiler?: Profiler | null;
   webview?: Webview | null;
   generatedAt: string;
@@ -141,6 +193,7 @@ export function projectMemoryDiagnosticExport<Dom, Profiler, Webview>(
       promptsTranscriptsToolBodiesFileContents: "excluded",
       activityLog: "counts-and-estimated-character-size-only",
       ownership: "aggregate-counts-and-logical-UTF-16-character-slots-only",
+      sessionShellLifetime: "fixed-role-numeric-weak-observations-only",
       profilerMetadata: "bounded-and-redacted-by-ui-profiler",
       dom: "counts-classes-and-layout-boxes-only",
       paths: "about/workspace/repo identity paths may be included for operator attribution",
@@ -172,6 +225,7 @@ export function projectMemoryDiagnosticExport<Dom, Profiler, Webview>(
     memory: footprintOnly(input.memory) as MemorySnapshot,
     dom: input.dom ?? null,
     ownership: memoryOwnershipForExport(input.ownership),
+    sessionShellLifetime: lifetimeForExport(input.sessionShellLifetime),
     profiler: input.profiler ?? null,
     interpretation: {
       primaryMetric: selectMemoryDisplay(input.memory)
@@ -183,6 +237,7 @@ export function projectMemoryDiagnosticExport<Dom, Profiler, Webview>(
         "Stable WebContent or GPU plateaus are not leak proof without repeated repro growth and settle windows.",
         "Ownership counters count logical UTF-16 slots, including aliases across owners/content/saved-content/hunks, not physical bytes or reachable heap. Truncated groups are lower bounds; null means not sampled. Open review tabs may intentionally outlive sessions. RPC counts cover JS-owned shared registrations/helper response waits/serialized mutation sessions only, not all SDK/native IPC or late native cleanup.",
         "Pi child buckets contain counts and identities only, separate from measured WebKit helpers; defunct children indicate reaping cleanup evidence.",
+        "Session-shell lifetime counts cover bounded weak observations since this document loaded, not distinct objects, reference paths or bytes. Collected cells prove those targets became collectible; notCollected does not prove retention or that GC ran. Evictions are unknown, not collected. Sampling keeps dereferenced targets alive until this JS job ends; do not continuously poll. No heap snapshot or forced GC is requested.",
       ],
     },
   };

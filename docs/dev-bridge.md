@@ -359,6 +359,41 @@ Interpretation guidance:
 - An explicitly open agent-diff review tab can intentionally retain snapshots after its source session registry is cleared. A nonzero review counter is not automatically a leak. These observations narrow ownership hypotheses; they are neither a heap census nor proof of a memory fix. No Inspector opt-in, live recording or forced GC is required by this export.
 - Stable WebKit plateaus are not proof of a leak. File a follow-up leak-fix task only when repeated exports or profiler runs show bounded-repro growth and a contained source owner.
 
+#### Passive session-shell lifetime observations (T1239)
+
+The additive `sessionShellLifetime` field is a low-allocation alternative to a
+full heap snapshot when checking whether old summary/callback objects can be
+collected during ordinary work. It requires neither Inspector nor forced GC.
+
+- The provider observes committed `workspaceSummary`, `renamePiSession` and
+  `openPiSession` references, each from a separate effect scope. It does not wrap
+  actions or change their identity, selection, launch or close behavior.
+- Each role keeps at most **64 weak cells**. There is no strong historical target
+  cache, reverse identity index, timer, finalizer, automatic export or payload scan.
+  Registration reads only the previous cell to deduplicate consecutive identical
+  nonnull observations; a target revisited later may count again. The window is
+  bounded **observations**, not a globally unique object/version census.
+- The existing explicit export reads at most **192 cells**, returning only
+  `trackingStartedAtMs`, `supported`, `capacityPerRole` and per-role numbers:
+  `observations`, `tracked`, `collected`, `notCollected`, `evicted`.
+  `tracked = collected + notCollected`; `observations = tracked + evicted`.
+  Evicted observations are unknown, never counted as collected. Unsupported
+  WeakRef gives `supported: false, counts: null`; absent/invalid input is null,
+  not a zero-collection result. No object/function IDs, names or payloads escape.
+- `collected` means a tracked weak cell cleared. `notCollected` is **inconclusive**:
+  GC timing/generations are nondeterministic, and current/alternate React renders
+  legitimately retain some references. Neither number identifies an owner/path,
+  measures memory, proves all old versions released, or certifies overnight safety.
+- The local observation epoch resets on module/document load (including dev HMR).
+  Compare build/cohort and `trackingStartedAtMs`; never assume cross-epoch
+  continuity or interpret a reset/eviction as reclamation. Counts within the
+  rolling window need not be monotonic. This cannot inspect a previous crashed heap.
+- `WeakRef.deref()` keeps the result alive through the current JS job. Do **not**
+  continuously poll, force GC or allocate pressure just to get a collection result.
+  Use occasional explicit exports around ordinary work and subsequent idle time;
+  keep a no-collection result inconclusive. A new installed build is required to
+  observe its objects; this route never installs/restarts the operator app.
+
 ### UI-blocking profiler smoke
 
 Use the production-safe UI-blocking profiler when typing or multi-session work feels stuttery and you need ranked event/action evidence without browser devtools or a source rebuild. It is off by default, keeps only bounded in-memory aggregate buckets, and uses the narrow production-safe `ui-profiler-*` bridge commands. For file-based opt-in diagnostics and backpressure guidance, see [state architecture](state-architecture.md#action-log-and-perf-trace).

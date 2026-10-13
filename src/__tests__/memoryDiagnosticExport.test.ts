@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildMemoryDiagnosticExport } from "../lib/memoryDiagnosticExport";
-import { getMemoryDiagnosticLifecycleStats } from "../shared/diagnostics/memoryDiagnosticExport";
+import {
+  getMemoryDiagnosticLifecycleStats,
+  projectMemoryDiagnosticExport,
+} from "../shared/diagnostics/memoryDiagnosticExport";
+import { sessionShellLifetime } from "../lib/sessionShellLifetime";
 import type { AboutInfo } from "../services/about";
 import type { MemorySnapshot } from "../services/workspace";
 import type { UiProfilerSummary } from "../lib/uiResponsivenessProfiler";
@@ -34,6 +38,79 @@ const ABOUT: AboutInfo = {
     npmRole: "npm is not required at runtime",
   },
 };
+
+describe("passive lifetime export", () => {
+  const row = { observations: 3, tracked: 2, collected: 1, notCollected: 1, evicted: 1 };
+  const stats = {
+    trackingStartedAtMs: 1234,
+    supported: true,
+    counts: { workspaceSummary: row, renamePiSession: row, openPiSession: row },
+  };
+  const project = (value = stats) =>
+    projectMemoryDiagnosticExport({
+      about: ABOUT,
+      memory: MEMORY,
+      generatedVia: "script",
+      generatedAt: "test",
+      sessionShellLifetime: value,
+    }).sessionShellLifetime;
+
+  it("samples once per explicit export through the real platform builder", () => {
+    const sample = vi.spyOn(sessionShellLifetime, "sample").mockReturnValue(stats);
+    try {
+      const report = buildMemoryDiagnosticExport({
+        about: ABOUT,
+        memory: MEMORY,
+        generatedVia: "script",
+      });
+      expect(sample).toHaveBeenCalledTimes(1);
+      expect(report.sessionShellLifetime).toEqual({ ...stats, capacityPerRole: 64 });
+    } finally {
+      sample.mockRestore();
+    }
+  });
+
+  it("copies only fixed numeric fields and roles, never arbitrary targets or extra labels", () => {
+    const extra = { ...row, target: { secretPayload: "private-body" } };
+    const report = project({
+      ...stats,
+      counts: { workspaceSummary: extra, renamePiSession: extra, openPiSession: extra },
+    });
+    expect(report).toEqual({ ...stats, capacityPerRole: 64 });
+    expect(JSON.stringify(report)).not.toContain("private-body");
+    expect(report!.counts!.workspaceSummary).not.toBe(extra);
+  });
+
+  it("rejects invalid, contradictory or oversized numeric observations", () => {
+    for (const extra of [
+      { collected: -1 },
+      { tracked: 65 },
+      { notCollected: 9 },
+      { evicted: 2 },
+      { observations: Infinity },
+    ]) {
+      expect(
+        project({ ...stats, counts: { ...stats.counts, workspaceSummary: { ...row, ...extra } } }),
+      ).toBeNull();
+    }
+  });
+
+  it("keeps unavailable and unsampled distinct from zero collected", () => {
+    const base = {
+      about: ABOUT,
+      memory: MEMORY,
+      generatedVia: "script" as const,
+      generatedAt: "test",
+    };
+    expect(projectMemoryDiagnosticExport(base).sessionShellLifetime).toBeNull();
+    expect(
+      projectMemoryDiagnosticExport({
+        ...base,
+        sessionShellLifetime: { trackingStartedAtMs: 1234, supported: false, counts: null },
+      }).sessionShellLifetime,
+    ).toEqual({ trackingStartedAtMs: 1234, supported: false, capacityPerRole: 64, counts: null });
+  });
+});
 
 const bucket = (count: number) => ({ count });
 

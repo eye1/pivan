@@ -4,6 +4,7 @@ import {
   useOpenPiSession,
   useRenamePiSession,
 } from "../features/session-launch/hooks/usePiSessionShellActions";
+import { useSessionShellLifetime } from "../features/session-launch/hooks/useSessionShellLifetime";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
@@ -273,6 +274,8 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     setPiFocusCounter,
     responseReadinessBySessionIdRef,
   });
+
+  useSessionShellLifetime(workspaceSummary, renamePiSession, openPiSession);
 
   const selectPiSession = useCallback(
     (sessionId: string, options?: { showSession?: boolean }) => {
