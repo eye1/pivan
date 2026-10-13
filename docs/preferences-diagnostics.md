@@ -26,6 +26,18 @@ lower-bound truncation. Older callers have null ownership, not zero. Logical UTF
 slots can overlap/alias; intentionally open review snapshots may outlive sessions.
 Neither is a physical-memory or leak claim. See [memory export interpretation](dev-bridge.md#production-memory-diagnostic-export).
 
+### Passive session-shell observations (T1239)
+
+`lib/sessionShellLifetime.ts` is a platform-owned, document-local weak observer,
+not Redux or UI state. The session-launch hook registers committed summaries and
+the two isolated callbacks without sharing provider lexical scopes. Only the
+existing explicit export samples its fixed windows; the shared v2 projection
+copies numeric fields and fixed roles. No extra About UI, Inspector, timer,
+finalizer, strong target history, snapshot, GC or native command is introduced.
+See [bounds and interpretation](dev-bridge.md#passive-session-shell-lifetime-observations-t1239):
+noncollection is inconclusive, evictions/resets are not reclamation, and counts
+are not bytes, reference paths or a leak/prevention verdict.
+
 ## Scheduler execution visibility (T1247)
 
 The toolbar Scheduler dialog is observation-only. Eleven fixed logical definitions include
