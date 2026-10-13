@@ -89,7 +89,15 @@ Starts are recorded after owner eligibility/backpressure checks. Automatic Git a
 records only after mutex, preference, generation and resource admission, once for the whole
 cleanup/pull sequence; explicit Git activity and minute opportunities are not executions.
 Skipped opportunities leave completion evidence unchanged. Running retains the previous
-result; inactive retains its prior completion. Admitted cancellation/suppression is neutral,
+result; inactive retains its prior completion. Latest execution keeps outcome, localized
+started time and instance attribution, replacing finished time with **executed in** the
+same attempt's elapsed duration. Below a minute, nonzero seconds/milliseconds are compact
+(for example, `7s 120ms`, `85ms`, `1s`); zero is `0s`. At a minute or longer, total minutes
+and seconds omit milliseconds without rounding (`1m 0s`, `60m 0s`); hours/days never wrap.
+Missing/nonfinite timing or clock rollback displays `executed in —`, not a fabricated
+zero/success. Duration is stable across refresh/reopen and independent of Current run;
+this feature-local pure presentation does not change observations, clocks or ordering.
+Admitted cancellation/suppression is neutral,
 not success. Collection errors/malformed or missing transport show unavailable, never green.
 
 Classification follows structured owner results:
