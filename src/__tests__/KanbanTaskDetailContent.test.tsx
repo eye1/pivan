@@ -136,6 +136,27 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     },
   );
 
+  it("retains long status text and all seven fields when costs and duration are unavailable", () => {
+    const statusText = "🟡 In progress — inspecting a particularly long task status description";
+    const task = makeTaskSummary({ statusText, kanban: null });
+    const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
+    const { container } = renderWithProviders(
+      <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+    );
+    const brief = container.querySelector(".kanban-task-brief")!;
+    expect(brief.querySelectorAll(".kanban-detail-field")).toHaveLength(7);
+    expect(within(brief as HTMLElement).getByText(statusText, { selector: "dd" })).toBeVisible();
+    expect(
+      within(brief as HTMLElement).getAllByText("not recorded", { selector: "dd" }),
+    ).toHaveLength(2);
+    expect(
+      within(brief as HTMLElement).getByText("Execution time", { selector: "dt" })
+        .nextElementSibling?.textContent,
+    ).toBe("");
+    expect(brief.querySelectorAll("dl")).toHaveLength(2);
+    expect(brief.nextElementSibling).toHaveClass("kanban-task-files-section");
+  });
+
   it.each([
     ["empty metadata", makeKanbanMetadata()],
     ["absent metadata", null],
