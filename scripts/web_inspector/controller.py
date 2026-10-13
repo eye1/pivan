@@ -9,6 +9,7 @@ import time
 
 from .artifacts import compare, validate_export
 from .memory_timeline import validate_memory_timeline
+from .snapshot_export import inspect_export
 from .model import CaptureError, Limits
 from .storage import RunStore, capture_lock
 
@@ -21,7 +22,7 @@ class Capture:
     def __init__(self, backend, output: Path, limits: Limits, revoke=True, clock=time.monotonic, sleep=time.sleep,
                  mode="heaps", observe_seconds=15):
         limits.validate()
-        if mode not in ("heaps", "memory"):
+        if mode not in ("heaps", "memory", "snapshot"):
             raise CaptureError("unsupported-capture-mode", "unsupported")
         if mode == "memory" and (type(observe_seconds) not in (int, float)
                 or not 1 <= observe_seconds <= 60 or observe_seconds >= limits.duration_seconds):
@@ -42,6 +43,10 @@ class Capture:
                          "workload": "observation-only; no app/session mutations or injected scripts",
                          "forcedGC": False, "continuousAllocationHistory": False,
                          "rawArtifactsLocalOnly": True, "cleanup": None, "captureMode": mode}
+        if mode == "snapshot":
+            self.manifest["automaticAllocationTrackingRequested"] = False
+            self.manifest["validatedSnapshotExportMetadata"] = False
+            self.manifest["fullHeapGraphValidated"] = False
         if mode == "memory":
             self.manifest["observationSeconds"] = observe_seconds
             self.manifest["validatedMemoryTimeline"] = False
@@ -169,6 +174,31 @@ class Capture:
         self.manifest["validatedMemoryTimeline"] = True
         self.event("memory-validated")
 
+    def snapshot_export(self):
+        self.guard()
+        self.observe("snapshot-before")
+        self.backend.recording(False)
+        self.manifest["explicitSnapshotAttempts"] += 1
+        self.event("snapshot-requested")
+        self.backend.snapshot_inactive()
+        self.guard()
+        self.backend.recording(False)
+        self.event("snapshot-exporting")
+        self.active_file = self.store.export_path("snapshot")
+        self.backend.export(self.active_file, self.exported)
+        meta = inspect_export(self.active_file, self.limits, self.guard)
+        self.guard()
+        self.backend.recording(False)
+        self.active_file = None
+        self.artifacts.append(meta)
+        self.manifest["artifacts"] = self.artifacts
+        self.observe("snapshot-after")
+        self.store.write("analysis.json", {"schemaVersion": "pivan.web-inspector-snapshot-export.v1",
+            "exportMetadata": meta, "footprintObservations": self.manifest["footprints"],
+            "partialReferenceAnalysis": "separate bounded offline consumer; not performed by capture"})
+        self.manifest["validatedSnapshotExportMetadata"] = True
+        self.event("snapshot-metadata-inspected")
+
     def heap_checkpoints(self):
         exports = []
         for label in ("A", "B", "C"):
@@ -208,6 +238,8 @@ class Capture:
                     self.observe("attached")
                     if self.mode == "memory":
                         self.memory_timeline()
+                    elif self.mode == "snapshot":
+                        self.snapshot_export()
                     else:
                         self.heap_checkpoints()
                     self.manifest["outcome"] = "succeeded"

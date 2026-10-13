@@ -99,6 +99,45 @@ The controller:
 There is no generic shell/JavaScript workload callback. These are observation-only
 checkpoints; they do not reproduce a leak or reconstruct activity before attachment.
 
+## Single inactive snapshot archive
+
+`capture --mode snapshot` uses the same explicit PID, fresh output directory,
+opt-in, cohort, permissions, exclusion, focus, resources and default cleanup. It
+selects Memory and JavaScript Allocations, acknowledges inactive recording,
+presses the public camera **once**, waits for a completed public snapshot row,
+reattaches the Timelines view via public tabs to refresh its Export button, waits
+for Export readiness and rechecks inactivity. It never starts/resumes recording or requests allocation tracking.
+Cleanup still acknowledges inactivity, restores configuration, revokes and
+acknowledges detach. Native snapshots may collect/allocate; dispatched native
+work cannot be cancelled by a CLI cancellation request or Inspector revocation.
+An empty isolated success does not qualify an already-large production heap.
+
+The private `snapshot/native-timeline.json` is an **archive for a separate bounded
+offline reference-query consumer**, not a fully validated heap. `analysis.json`
+and capture/status JSON mark `validatedSnapshotExportMetadata`,
+`fullHeapGraphValidated: false`, `referencesValidated: false` and
+`validatedCheckpoints: 0`. Success means the admitted archive operation completed,
+not graph/reference/retainer analysis. No automatic camera-to-object-ID continuity
+across attachments or separate recordings is claimed.
+
+`analyze <absolute-file> --mode snapshot` streams outer JSON syntax and selected
+metadata/header only: one heap record, version/instruments, finite time bounds,
+no gaps, snapshot/target identity and Inspector-v3 header. There need not be Memory
+samples in an inactive recording. Embedded graph bodies, unqueried integrity,
+weak/ephemeron strength and ownership remain **unvalidated**, even if malformed.
+It never constructs a full graph/index or computes dominators/creator stacks.
+Standalone files cannot prove an external process cohort.
+
+This mode retains the native **128 MiB input ceiling**, reads 64 KiB chunks and
+limits inspection to 20 seconds, depth32,100k outer values,128keys/object and an
+8 MiB conservative cumulative metadata allocation estimate. These are cooperative
+checks/estimates, not hard OS memory limits. It does not relax the full analyzer's
+1M-node/4M-edge caps or turn a rejected full capture green. Do not feed a large
+native wrapper to an independently smaller full-owner parser. A separately
+admitted streaming query must enforce its own selected-node/edge/path, time,
+memory, disk and privacy bounds; its selected paths cannot certify the whole
+source, global dominance, exclusive ownership, a leak or physical savings.
+
 ## Memory-only observation
 
 Use `capture --mode memory --observe-seconds 15` with the same explicit PID,

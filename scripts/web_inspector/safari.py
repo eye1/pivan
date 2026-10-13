@@ -390,6 +390,27 @@ class Safari:
         self.recording(True)
         self.button("Take snapshot")  # Exactly once. Exported graph, not AXPress, is the acknowledgment.
 
+    def _completed_snapshot_row(self):
+        return any(node.get("AXRole") in ("AXStaticText", "AXCell") and
+                   any(isinstance(node.get(key), str) and
+                       re.fullmatch(r"Page Snapshot [1-9][0-9]{0,19}", node[key])
+                       for key in ("AXValue", "AXTitle", "AXDescription"))
+                   for node in rows(self.tree()))
+
+    def snapshot_inactive(self):
+        self.recording(False)
+        if self._completed_snapshot_row():
+            raise CaptureError("preexisting-snapshot-row", "identity")
+        self.button("Take snapshot")  # One public camera, no Start/Stop/tracking.
+        self.wait(self._completed_snapshot_row)
+        # This Inspector refreshes timeline Export on attachment/capturing-state
+        # changes, not inactive heap-record addition. Reattach through public tabs;
+        # never start a recording just to make Export available.
+        self.action(control(self.tree(), "Elements", "AXRadioButton"))
+        self.action(control(self.tree(), "Timelines", "AXRadioButton"))
+        self.wait(lambda: control(self.tree(), "Export").get("AXEnabled"))
+        self.recording(False)  # Export readiness is not evidence of inactivity.
+
     def stop(self):
         if not self.stop_requested:
             node = self.wait(lambda: self._recording_control())

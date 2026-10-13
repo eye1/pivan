@@ -66,7 +66,7 @@ class RunStore:
         atomic_json(self.path / name, data)
 
     def export_path(self, checkpoint: str) -> Path:
-        if checkpoint not in ("A", "B", "C", "final", "memory"):
+        if checkpoint not in ("A", "B", "C", "final", "memory", "snapshot"):
             raise CaptureError("invalid-checkpoint")
         folder = self.path / checkpoint
         folder.mkdir(mode=0o700)
