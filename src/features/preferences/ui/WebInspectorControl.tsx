@@ -67,14 +67,13 @@ export function WebInspectorControl() {
   }, []);
 
   return (
-    <div className="about-section" aria-label="Web Inspector">
+    <div className="about-section about-inspector" aria-label="Web Inspector">
       <strong>Web Inspector memory capture</strong>
       <p>
-        Off by default. Enable only for trusted local diagnostics: inspection can expose session
-        text and secrets, execute code, and add memory overhead. Access lasts until disabled here or
-        Pivan exits; closing About does not disable it.
+        Off by default. Trusted local diagnostics only: can expose session text/secrets, run code
+        and increase memory use. Stays on until disabled or Pivan exits—not when About closes.
       </p>
-      <p aria-live="polite">
+      <p className="about-inspector-status" aria-live="polite">
         {busy
           ? "Reading native inspection state…"
           : error
@@ -83,7 +82,7 @@ export function WebInspectorControl() {
               ? (status?.reason ?? "Web Inspector unavailable")
               : status.enabled
                 ? "Inspection enabled. In Safari, choose Develop → this Mac → Pivan → the main WebView."
-                : "Inspection disabled."}
+                : ""}
       </p>
       {status?.available && (
         <button

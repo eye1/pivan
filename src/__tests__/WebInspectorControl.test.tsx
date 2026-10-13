@@ -37,9 +37,31 @@ describe("WebInspectorControl", () => {
     render(<WebInspectorControl />);
     fireEvent.click(await screen.findByRole("button", { name: "Enable Web Inspector" }));
     fireEvent.click(await screen.findByRole("button", { name: "Disable Web Inspector" }));
-    await screen.findByText("Inspection disabled.");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Enable Web Inspector" })).toBeEnabled(),
+    );
+    expect(screen.queryByText("Inspection disabled.")).toBeNull();
+    expect(document.querySelector('[aria-live="polite"]')).toBeEmptyDOMElement();
     expect(setWebInspectorEnabled).toHaveBeenNthCalledWith(1, true);
     expect(setWebInspectorEnabled).toHaveBeenNthCalledWith(2, false);
+  });
+
+  it("keeps all caution facts visible without a disclosure", async () => {
+    render(<WebInspectorControl />);
+    await screen.findByRole("button", { name: "Enable Web Inspector" });
+    const caution = screen.getByText(/Off by default/);
+    for (const fact of [
+      /trusted local diagnostics only/i,
+      /session text\/secrets/,
+      /run code/,
+      /increase memory use/,
+      /until disabled or Pivan exits/,
+      /not when About closes/,
+    ]) {
+      expect(caution).toHaveTextContent(fact);
+    }
+    expect(caution.closest("details")).toBeNull();
+    expect(screen.queryByRole("button", { name: /details|expand/i })).toBeNull();
   });
 
   it("blocks duplicate requests and does not claim success before native acknowledgement", async () => {
@@ -51,6 +73,7 @@ describe("WebInspectorControl", () => {
     fireEvent.click(button);
     fireEvent.click(button);
     expect(button).toBeDisabled();
+    expect(screen.getByText("Reading native inspection state…")).toBeInTheDocument();
     expect(setWebInspectorEnabled).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/Inspection enabled/)).toBeNull();
     await act(async () => pending.resolve(enabled));

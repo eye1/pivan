@@ -275,46 +275,44 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             <h3 id="about-diagnostics-title" className="app-settings-section-title">
               Diagnostics
             </h3>
-            <span className="about-diagnostics-meta">
-              {startupWarnings.length
-                ? `${startupWarnings.length} startup warning${startupWarnings.length === 1 ? "" : "s"}`
-                : "No startup warnings"}
-            </span>
+            {startupWarnings.length > 0 && (
+              <span className="about-diagnostics-meta">
+                {`${startupWarnings.length} startup warning${startupWarnings.length === 1 ? "" : "s"}`}
+              </span>
+            )}
           </div>
           <WebInspectorControl />
           <div id="about-diagnostics-body" className="about-diagnostics-panel">
-            <div
-              className={`about-startup-diagnostics${startupWarnings.length ? "" : " is-clear"}`}
-              aria-label="Startup diagnostics"
-            >
-              <div className="about-startup-diagnostics-summary">
-                <strong>
-                  {startupWarnings.length
-                    ? "Startup warnings captured"
-                    : "No startup warnings captured"}
-                </strong>
-                <span>
-                  Warning-only readiness findings do not block startup, but remain available here
-                  after the setup wizard closes.
-                </span>
+            {startupWarnings.length > 0 && (
+              <div className="about-startup-diagnostics" aria-label="Startup diagnostics">
+                <div className="about-startup-diagnostics-summary">
+                  <strong>Startup warnings captured</strong>
+                  <span>
+                    Warning-only readiness findings do not block startup, but remain available here
+                    after the setup wizard closes.
+                  </span>
+                </div>
+                {startupWarnings.map((warning) => (
+                  <article
+                    key={`${warning.source}:${warning.id}`}
+                    className="about-startup-warning"
+                  >
+                    <div className="about-startup-warning-heading">
+                      <strong>{warning.title}</strong>
+                      <span>{warning.status}</span>
+                    </div>
+                    <p>{warning.explanation}</p>
+                    {warningDetails(warning).length ? (
+                      <ul>
+                        {warningDetails(warning).map((detail) => (
+                          <li key={detail}>{detail}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </article>
+                ))}
               </div>
-              {startupWarnings.map((warning) => (
-                <article key={`${warning.source}:${warning.id}`} className="about-startup-warning">
-                  <div className="about-startup-warning-heading">
-                    <strong>{warning.title}</strong>
-                    <span>{warning.status}</span>
-                  </div>
-                  <p>{warning.explanation}</p>
-                  {warningDetails(warning).length ? (
-                    <ul>
-                      {warningDetails(warning).map((detail) => (
-                        <li key={detail}>{detail}</li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </article>
-              ))}
-            </div>
+            )}
             <pre className="about-diagnostics">{diagnosticSummary || "Loading diagnostics…"}</pre>
           </div>
         </section>

@@ -1621,6 +1621,29 @@
   gap: 6px;
 }
 
+.about-inspector {
+  position: relative;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.about-inspector p {
+  margin: 0;
+  color: var(--text-dim);
+}
+
+.about-inspector-status:empty {
+  position: absolute;
+}
+
+.about-inspector .compact-button {
+  align-self: flex-start;
+  max-width: 100%;
+  white-space: normal;
+}
+
 .about-section-heading-row {
   display: flex;
   align-items: center;
@@ -1741,11 +1764,6 @@
   max-height: 170px;
   overflow: auto;
   padding: 7px;
-}
-
-.about-startup-diagnostics.is-clear {
-  max-height: none;
-  overflow: visible;
 }
 
 .about-startup-diagnostics-summary {
