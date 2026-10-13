@@ -82,7 +82,7 @@ security find-identity -v -p codesigning
 Require a clean/safe selected checkout and the pinned identity to appear as valid. Record `RELEASE_SHA` independently of CI status; do not substitute an older green commit. The task worktree must start from this recorded source. A bounded hosted observation, when needed for safety/evidence, is separate from readiness:
 
 ```bash
-gh run list --repo eye1/pivan --workflow ci.yaml --branch main \
+gh run list --repo codexa-bh/pivan --workflow ci.yaml --branch main \
   --event push --commit "$RELEASE_SHA" --limit 1 \
   --json databaseId,attempt,headSha,status,conclusion,url
 ```
@@ -158,9 +158,9 @@ Fetch `origin/main` and recheck that canonical main is clean at `RELEASE_SHA`, `
 ```bash
 git tag -a "v$VERSION" -m "Pivan $VERSION" "$RELEASE_SHA"
 git push origin "refs/tags/v$VERSION"
-gh release create "v$VERSION" "$PKG" --repo eye1/pivan --verify-tag --latest \
+gh release create "v$VERSION" "$PKG" --repo codexa-bh/pivan --verify-tag --latest \
   --title "Pivan $VERSION" --notes-file "$PIVAN_TASK_SCRATCH/release-body.md"
-gh api repos/eye1/pivan/releases/latest
+gh api repos/codexa-bh/pivan/releases/latest
 ```
 
 Verify latest points to `v$VERSION`, the remote tag resolves to `RELEASE_SHA`, the uploaded asset is the expected PKG, and its digest equals the verified local SHA-256. If no remote digest is exposed, download that asset into task scratch and compare hashes. Stop and record partial state on failure; never blindly repeat tag/release creation, overwrite an asset, or rebuild it during upload recovery.

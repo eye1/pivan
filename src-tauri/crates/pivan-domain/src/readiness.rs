@@ -14,7 +14,7 @@ pub const PI_CLI_DOCS_URL: &str = "https://pi.dev/docs/latest#quick-start";
 pub const PI_PROVIDERS_DOCS_URL: &str = "https://pi.dev/docs/latest/providers";
 const PI_SETTINGS_DOCS_URL: &str = "https://pi.dev/docs/latest/settings";
 pub const UNIFIED_INSTALLER_DOCS_URL: &str =
-    "https://github.com/eye1/pivan#new-machine-install-with-pivan-workspace";
+    "https://github.com/codexa-bh/pivan#new-machine-install-with-pivan-workspace";
 
 /// Canonical manual Pi install command for Terminal remediation.
 pub const PI_INSTALL_COMMAND: &str = "curl -fsSL https://pi.dev/install.sh | sh";

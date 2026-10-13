@@ -14,7 +14,7 @@ Built with Tauri 2, React 19, TypeScript, Redux Toolkit, Vite, and Rust. Agent s
 
 ## Install and connect a workspace
 
-Most operators **do not need this source repo**. Follow [normal operator setup](SETUP.md#normal-operator-setup): download the unified PKG from [GitHub Releases](https://github.com/eye1/pivan/releases/latest), verify its published SHA-256 before opening it, then select or clone a compatible workspace in startup setup. Follow the release's signing/notarization caveat; credentials, provider authentication, and model selection remain operator-owned.
+Most operators **do not need this source repo**. Follow [normal operator setup](SETUP.md#normal-operator-setup): download the unified PKG from [GitHub Releases](https://github.com/codexa-bh/pivan/releases/latest), verify its published SHA-256 before opening it, then select or clone a compatible workspace in startup setup. Follow the release's signing/notarization caveat; credentials, provider authentication, and model selection remain operator-owned.
 
 The installer places the app at `/Applications/Pivan.app`, the versioned harness runtime under `/Library/Pivan/harness`, and its launcher at `/usr/local/bin/pivan-harness`. GUI RPC uses bundled Pi; optional system Pi is not installed by the installer. [SETUP.md](SETUP.md) owns prerequisites, repair, and interactive setup instructions.
 
