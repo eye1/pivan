@@ -9,7 +9,7 @@ import { runGithubAuthSetupGit } from "../../../services/workspace";
 import { PiReadinessPanel } from "./PiReadinessPanel";
 
 const UNIFIED_INSTALLER_DOCS_URL =
-  "https://github.com/eye1/pivan#new-machine-install-with-pivan-workspace";
+  "https://github.com/codexa-bh/pivan#new-machine-install-with-pivan-workspace";
 
 type StartupReadinessBannerProps = {
   flow: WorkspaceSetupFlow;

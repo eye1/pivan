@@ -189,7 +189,7 @@ describe("evaluateStartupReadiness", () => {
             outputSummary:
               "checked 8 template-owned harness file(s); changed: AGENTS.md; 2 workspace-side extra file(s) ignored as informational; sample: local.md",
             remediationCommand: "Update scaffold-owned files from current Pivan release notes.",
-            docsUrl: "https://github.com/eye1/pivan#new-machine-install-with-pivan-workspace",
+            docsUrl: "https://github.com/codexa-bh/pivan#new-machine-install-with-pivan-workspace",
           },
         ],
         setupLog: [],

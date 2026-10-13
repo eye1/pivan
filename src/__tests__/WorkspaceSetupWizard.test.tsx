@@ -585,7 +585,7 @@ describe("WorkspaceSetupWizard", () => {
     expect(await screen.findByText("Install Pivan.pkg")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open installer docs" }));
     expect(mockOpenUrl).toHaveBeenCalledWith(
-      "https://github.com/eye1/pivan#new-machine-install-with-pivan-workspace",
+      "https://github.com/codexa-bh/pivan#new-machine-install-with-pivan-workspace",
     );
   });
 
@@ -977,7 +977,7 @@ describe("WorkspaceSetupWizard", () => {
       command: "/Library/Pivan/python/bin/python3 --version",
       outputSummary: "failed to start command: No such file or directory",
       remediationCommand: null,
-      docsUrl: "https://github.com/eye1/pivan#new-machine-install-with-pivan-workspace",
+      docsUrl: "https://github.com/codexa-bh/pivan#new-machine-install-with-pivan-workspace",
       retryable: true,
     };
     mockRunPrerequisiteChecks.mockResolvedValue({

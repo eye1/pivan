@@ -21,7 +21,7 @@ Most operators should follow **Normal operator setup** and should not clone this
 Open the latest Pivan release:
 
 ```text
-https://github.com/eye1/pivan/releases/latest
+https://github.com/codexa-bh/pivan/releases/latest
 ```
 
 Download the unified installer asset for your architecture. Current Apple Silicon releases use:
@@ -163,7 +163,7 @@ Manual equivalent:
 ```bash
 export PIVAN_REPOSITORIES_ROOT="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}"
 mkdir -p "$PIVAN_REPOSITORIES_ROOT"
-git clone git@github.com:eye1/pivan.git "$PIVAN_REPOSITORIES_ROOT/pivan"
+git clone git@github.com:codexa-bh/pivan.git "$PIVAN_REPOSITORIES_ROOT/pivan"
 cd "$PIVAN_REPOSITORIES_ROOT/pivan"
 npm ci
 ```
