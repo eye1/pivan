@@ -927,5 +927,14 @@ class Cli(unittest.TestCase):
         self.assertFalse(output.exists())
 
 
+def load_tests(loader, tests, pattern):
+    # Existing CI/local-full commands name this module. Keep the new contracts
+    # enrolled there; discovery already selects the separate file itself.
+    if pattern is None:
+        from scripts.tests import test_web_inspector_snapshot
+        tests.addTests(loader.loadTestsFromModule(test_web_inspector_snapshot))
+    return tests
+
+
 if __name__ == "__main__":
     unittest.main()

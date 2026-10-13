@@ -18,6 +18,9 @@ T1035 adds an [opt-in CLI capture and offline analysis workflow](web-inspector-c
 using proved public Accessibility APIs. It automates native A/B/C exports, target
 admission and cleanup without enabling inspection or restarting the app. Its
 explicit export pauses differ from the continuous manual protocol below.
+The CLI also has a [single inactive snapshot archive](web-inspector-cli.md#single-inactive-snapshot-archive)
+mode, without allocation tracking: exported envelope/header inspection and a
+separate bounded reference-query handoff are not full-graph/leak/prevention proof.
 
 ## Opt-in and lifetime
 

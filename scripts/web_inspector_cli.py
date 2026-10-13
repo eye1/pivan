@@ -17,6 +17,7 @@ from web_inspector.artifacts import read_json, validate_export
 from web_inspector.controller import Capture
 from web_inspector.model import CaptureError, EXIT, Limits
 from web_inspector.memory_timeline import public_summary, validate_memory_timeline
+from web_inspector.snapshot_export import inspect_export
 from web_inspector.safari import Safari
 from web_inspector.storage import canonical, private_directory
 
@@ -24,14 +25,14 @@ from web_inspector.storage import canonical, private_directory
 def parser():
     root = argparse.ArgumentParser(description=__doc__)
     commands = root.add_subparsers(dest="command", required=True)
-    capture = commands.add_parser("capture", help="Capture heap checkpoints or Memory-only timeline from an opted-in app; Safari UI is exclusive")
+    capture = commands.add_parser("capture", help="Capture heaps, Memory timeline or one inactive snapshot archive from an opted-in app; Safari UI is exclusive")
     capture.add_argument("--pid", type=int, required=True)
     capture.add_argument("--bridge-port", type=int, required=True)
     capture.add_argument("--output", type=Path, required=True, help="New absolute private run directory; parent must exist")
     capture.add_argument("--authorize-capture", action="store_true", required=True)
     capture.add_argument("--allow-development", action="store_true", help="Explicitly admit a matching unbundled dev instance")
-    capture.add_argument("--mode", choices=("heaps", "memory"), default="heaps",
-                         help="heaps: A/B/C snapshots; memory: one category timeline with no heap requests")
+    capture.add_argument("--mode", choices=("heaps", "memory", "snapshot"), default="heaps",
+                         help="heaps: full A/B/C validation; memory: categories only; snapshot: one inactive camera/archive with metadata-only inspection")
     capture.add_argument("--observe-seconds", type=float, default=None,
                          help="Memory-only observation, 1..60 seconds (default 15); within total duration budget")
     capture.add_argument("--duration-seconds", type=float, default=120)
@@ -43,7 +44,7 @@ def parser():
     capture.add_argument("--leave-enabled", action="store_true", help="Detach but preserve operator opt-in; default revokes via About")
     analyze = commands.add_parser("analyze", help="Validate a native export offline; no external identity/retention claim")
     analyze.add_argument("artifact", type=Path)
-    analyze.add_argument("--mode", choices=("heaps", "memory"), default="heaps")
+    analyze.add_argument("--mode", choices=("heaps", "memory", "snapshot"), default="heaps")
     analyze.add_argument("--max-artifact-mib", type=int, default=128)
     for name in ("status", "cancel"):
         command = commands.add_parser(name)
@@ -72,8 +73,16 @@ def summary(manifest, path):
         result["shallowJsByteDeltas"] = {key: deltas[key] for key in ("AB", "BC", "AC")}
         result["interpretation"] = "Shallow JS accounting, not retained size or physical footprint; export gaps are explicit."
     mode = manifest.get("captureMode", "heaps")
-    if mode not in ("heaps", "memory"):
+    if mode not in ("heaps", "memory", "snapshot"):
         raise CaptureError("invalid-run-manifest")
+    if mode == "snapshot":
+        inspected = manifest.get("validatedSnapshotExportMetadata")
+        if type(inspected) is not bool or manifest.get("fullHeapGraphValidated") is not False or result["validatedCheckpoints"] != 0:
+            raise CaptureError("invalid-run-manifest")
+        result.update(captureMode=mode, validatedSnapshotExportMetadata=inspected,
+                      fullHeapGraphValidated=False, referencesValidated=False,
+                      retainerAnalysisPerformed=False,
+                      interpretation="Inactive snapshot archive mode. Successful inspection covers outer envelope/header only; graph bodies/references unvalidated. Separate bounded offline query required.")
     if mode == "memory":
         validated = manifest.get("validatedMemoryTimeline")
         if type(validated) is not bool:
@@ -89,7 +98,7 @@ def summary(manifest, path):
 def tool_identity():
     script = Path(__file__).resolve()
     files = [script] + [script.parent / "web_inspector" / name for name in
-        ("__init__.py", "model.py", "storage.py", "artifacts.py", "memory_timeline.py", "controller.py", "safari.py", "safari_ax.m")]
+        ("__init__.py", "model.py", "storage.py", "artifacts.py", "memory_timeline.py", "snapshot_export.py", "controller.py", "safari.py", "safari_ax.m")]
     hashes = {str(path.relative_to(script.parent)): hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
     result = {"version": 1, "sourceDigest": hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest(),
               "files": hashes, "pythonVersion": sys.version.split()[0], "sourceCommit": None, "sourceDirty": None}
@@ -145,6 +154,13 @@ def main(argv=None):
                           "sha256": export.metadata["sha256"], "bytes": export.metadata["bytes"],
                           "nativeSnapshots": 0, "memorySummary": export.summary, "recordingGaps": 0,
                           "processCohort": "not-proved-by-standalone-file", "retainedSize": None, "rootPaths": None}
+            elif args.mode == "snapshot":
+                meta = inspect_export(canonical(args.artifact), limits)
+                result = {"schemaVersion": "pivan.web-inspector-snapshot-export.v1", "outcome": "metadata-inspected",
+                          "sha256": meta["sha256"], "bytes": meta["bytes"], "nativeSnapshots": 1,
+                          "validationScope": meta["validationScope"], "fullHeapGraphValidated": False,
+                          "referencesValidated": False, "retainerAnalysisPerformed": False,
+                          "processCohort": "not-proved-by-standalone-file"}
             else:
                 export = validate_export(canonical(args.artifact), limits)
                 result = {"schemaVersion": "pivan.web-inspector-analysis.v1", "outcome": "validated",

@@ -390,6 +390,12 @@ class Safari:
         self.recording(True)
         self.button("Take snapshot")  # Exactly once. Exported graph, not AXPress, is the acknowledgment.
 
+    def snapshot_inactive(self):
+        self.recording(False)
+        self.button("Take snapshot")  # One public camera, no Start/Stop/tracking.
+        self.wait(lambda: control(self.tree(), "Export").get("AXEnabled"))
+        self.recording(False)  # Export readiness is not evidence of inactivity.
+
     def stop(self):
         if not self.stop_requested:
             node = self.wait(lambda: self._recording_control())
