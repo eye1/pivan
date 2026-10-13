@@ -391,7 +391,18 @@ describe("AboutDialog", () => {
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
     expect(screen.getByText(/Build mode: development/)).toBeTruthy();
-    expect(screen.getByText("No startup warnings captured")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Diagnostics" })).toBeInTheDocument();
+    expect(screen.queryByText("No startup warnings")).toBeNull();
+    expect(screen.queryByLabelText("Startup diagnostics")).toBeNull();
+    expect(screen.queryByText(/Warning-only readiness findings/)).toBeNull();
+    expect(screen.queryByText("Inspection disabled.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Enable Web Inspector" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
+    await waitFor(() =>
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+        expect.stringContaining("Startup warnings: none captured"),
+      ),
+    );
     expect(appCssSource).toMatch(/\.about-startup-diagnostics \{[\s\S]*max-height: 170px;/);
     expect(appCssSource).toMatch(/\.about-startup-diagnostics \{[\s\S]*overflow: auto;/);
     expect(appCssSource).toMatch(/\.about-diagnostics \{[\s\S]*max-height: 88px;/);
@@ -420,6 +431,7 @@ describe("AboutDialog", () => {
     renderAboutDialog();
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
+    expect(screen.getByText("1 startup warning")).toBeInTheDocument();
     expect(screen.getByText("Startup warnings captured")).toBeTruthy();
     expect(screen.getByText("Workspace template drift")).toBeTruthy();
     expect(screen.getByText("warning")).toBeTruthy();
@@ -439,6 +451,32 @@ describe("AboutDialog", () => {
     expect(copied).toContain("Startup warning: Workspace template drift [warning]");
     expect(copied).toContain("ignored as informational");
     expect(screen.getByText("Copied diagnostics")).toBeTruthy();
+  });
+
+  it("shows plural metadata and every meaningful warning", async () => {
+    captureStartupDiagnostics({
+      ready: true,
+      checking: false,
+      blockers: [],
+      warnings: ["first", "second"].map((id) => ({
+        id,
+        title: `${id} warning`,
+        explanation: `${id} actionable explanation`,
+        source: "prerequisite" as const,
+        status: "warning" as const,
+        command: null,
+        outputSummary: null,
+        remediationCommand: null,
+        docsUrl: null,
+      })),
+    });
+    renderAboutDialog();
+    await screen.findByText("0.1.0");
+    expect(screen.getByText("2 startup warnings")).toBeInTheDocument();
+    const warnings = screen.getByLabelText("Startup diagnostics");
+    expect(warnings.querySelectorAll("article")).toHaveLength(2);
+    expect(warnings).toHaveTextContent("first actionable explanation");
+    expect(warnings).toHaveTextContent("second actionable explanation");
   });
 
   it("opens Release notes from the Links section", async () => {
