@@ -305,7 +305,7 @@ describe("usePiRpcEvents", () => {
     const before = store.getState();
     // Stats arriving before the initial state cannot establish a foreign identity.
     stats("pi-A", null, 300, 0.01);
-    expect(value("Cache hit rate")).toBe("—");
+    expect(value("Cache hit")).toBe("—");
     state("pi-A", null);
     act(() => handlers.agentStart?.({ sessionId: "sid-1" }));
     for (const [cacheRead, cost, percentage] of [
@@ -320,55 +320,55 @@ describe("usePiRpcEvents", () => {
       );
       expect(refreshPiRpcStats).toHaveBeenLastCalledWith("sid-1");
       stats("pi-A", null, cacheRead, cost);
-      expect(value("Cache hit rate")).toBe(percentage);
+      expect(value("Cache hit")).toBe(percentage);
       expect(value("Cost")).toBe(`$${cost.toFixed(2)}`);
       expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
       stats("pi-A", null, cacheRead, cost);
       expect(store.getState().piRpc.sessions["sid-1"].sessionUsage?.cacheRead).toBe(cacheRead);
     }
     state("pi-A", "/A.jsonl"); // First saved path clears prior ephemeral availability.
-    expect(value("Cache hit rate")).toBe("—");
+    expect(value("Cache hit")).toBe("—");
     stats("pi-A", "/A.jsonl", 800, 0.06);
-    expect(value("Cache hit rate")).toBe("80.0%");
+    expect(value("Cache hit")).toBe("80.0%");
     act(() => handlers.done?.({ sessionId: "sid-1" }));
     stats("pi-A", "/A.jsonl", 1800, 0.09);
-    expect(value("Cache hit rate")).toBe("90.0%");
+    expect(value("Cache hit")).toBe("90.0%");
     expect(value("Cost")).toBe("$0.09");
     expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(false);
     stats("foreign-pi", "/foreign", 0, 1);
-    expect(value("Cache hit rate")).toBe("90.0%");
+    expect(value("Cache hit")).toBe("90.0%");
     respond(
       "get_session_stats",
       { tokens: { input: 100, cacheRead: 0, cacheWrite: 100 } },
       "other-rpc",
     );
-    expect(value("Cache hit rate")).toBe("90.0%");
+    expect(value("Cache hit")).toBe("90.0%");
     act(() => store.dispatch(sessionRestorationStarted("sid-1")));
     respond("switch_session", {});
     stats("pi-A", "/A.jsonl", 0, 0);
     state("pi-B", "/B.jsonl");
     stats("pi-B", "/B.jsonl", 300, 0.03);
-    expect(value("Cache hit rate")).toBe("—"); // Restoration barrier is not weakened.
+    expect(value("Cache hit")).toBe("—"); // Restoration barrier is not weakened.
     act(() => store.dispatch(sessionRestorationCompleted("sid-1")));
     stats("pi-B", "/B.jsonl", 0, 0.02);
-    expect(value("Cache hit rate")).toBe("0.0%");
+    expect(value("Cache hit")).toBe("0.0%");
     stats("pi-A", "/A.jsonl", 1800, 0.09);
-    expect(value("Cache hit rate")).toBe("0.0%");
+    expect(value("Cache hit")).toBe("0.0%");
     respond("get_session_stats", {
       sessionId: "pi-B",
       sessionFile: "/B.jsonl",
       tokens: { input: 1 },
     });
-    expect(value("Cache hit rate")).toBe("—");
+    expect(value("Cache hit")).toBe("—");
     act(() => handlers.status?.({ sessionId: "sid-1", status: "disconnected" }));
     stats("pi-B", "/B.jsonl", 300, 0.03);
-    expect(value("Cache hit rate")).toBe("—");
+    expect(value("Cache hit")).toBe("—");
     act(() => handlers.status?.({ sessionId: "sid-1", status: "connected" }));
     stats("pi-B", "/B.jsonl", 300, 0.03);
-    expect(value("Cache hit rate")).toBe("—");
+    expect(value("Cache hit")).toBe("—");
     state("pi-B", "/B.jsonl");
     stats("pi-B", "/B.jsonl", 300, 0.03);
-    expect(value("Cache hit rate")).toBe("60.0%");
+    expect(value("Cache hit")).toBe("60.0%");
     expect(store.getState().selection).toEqual(before.selection);
     expect(store.getState().tabs).toEqual(before.tabs);
     expect(store.getState().harness.liveCockpitSessionId).toBe(before.harness.liveCockpitSessionId);
@@ -386,7 +386,7 @@ describe("usePiRpcEvents", () => {
         },
       }),
     );
-    expect(value("Cache hit rate")).toBe("60.0%");
+    expect(value("Cache hit")).toBe("60.0%");
     view.unmount();
   });
 

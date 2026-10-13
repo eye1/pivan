@@ -84,8 +84,9 @@ Existing model-rate formulas and completed timing statistics are unchanged.
 ## Numbers-only session statistics (T1223)
 
 Indicators (not the compact Session status bar) retains three native scalar metrics:
-Calls, Avg first and Output, beside Cost, Cache hit rate, Total time and the four transient phase
-totals described below. Total first and Response remain collected but are no longer
+Calls, Avg first and Output, beside Cost, Cache hit, Total and the four transient phase
+totals described below. The presentation order is Cost → Cache hit → Calls → Avg first →
+Output → Idle → Model wait → Model stream → Tool execute → Total (T1334). Total first and Response remain collected but are no longer
 rendered. Definitions, coverage and provenance are tooltip-only; pills wrap and
 provide pointer/focus access without per-tick live announcements. Calls are distinct observed
 response attempts, including pending work, without a pending suffix. Pending,
@@ -139,7 +140,7 @@ cleanup action is introduced.
 
 ## Session-wide cache hit rate (T1320)
 
-Indicators adds **Cache hit rate** immediately after Cost; the compact Session bar
+Indicators shows **Cache hit** immediately after Cost; the compact Session bar
 is unchanged. It is `100 × cacheRead / (input + cacheRead + cacheWrite)`, using Pi's
 `get_session_stats.tokens` aggregate recorded usage for the selected session,
 including available saved usage on resume. Here `input` is uncached input; output
@@ -207,7 +208,7 @@ preserve the current epoch. Normal settlement/abort stops model/tools, discards 
 unanswered question and begins a fresh pending connected between-run wait; terminal
 error discards pending Idle and is unmeasured until credible new facts.
 
-Total time keeps the unchanged first-to-last reliable retained activity interval and
+Total keeps the unchanged first-to-last reliable retained activity interval and
 format, so it can stop or change with retention. Cost keeps the existing snapshot and
 two-decimal dollars. Phase totals are neither persisted nor backfilled and may differ
 from both this activity interval and restored native call statistics. Tooltips explain

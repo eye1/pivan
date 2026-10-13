@@ -425,6 +425,6 @@ describe("exclusive current-connection timing", () => {
     act(() => vi.advanceTimersByTime(90000));
     render(<CockpitCallStatistics timing={timing} />);
     expect(screen.getByText("Model stream").nextElementSibling?.textContent).toBe("1m 32s");
-    expect(screen.getByText("Total time").nextElementSibling?.textContent).toBe("—");
+    expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("—");
   });
 });

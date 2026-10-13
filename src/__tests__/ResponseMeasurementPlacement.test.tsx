@@ -171,7 +171,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
   });
 });
 
-it("removes Indicators live signals while retaining cost and Total time", () => {
+it("removes Indicators live signals while retaining cost and Total", () => {
   const { container } = render(
     surface(
       "Indicators",
@@ -184,7 +184,7 @@ it("removes Indicators live signals while retaining cost and Total time", () => 
   expect(screen.queryByText(/Executing/)).toBeNull();
   expect(screen.queryByText("fixture/model")).toBeNull();
   expect(screen.getByText("$0.21")).toBeTruthy();
-  expect(screen.getByText("Total time").nextElementSibling?.textContent).toBe("5s");
+  expect(screen.getByText("Total").nextElementSibling?.textContent).toBe("5s");
 });
 
 it("preserves Session compaction/model-wait precedence and interactive metric buttons", () => {

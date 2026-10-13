@@ -51,20 +51,20 @@ it("renders session-owned cache usage only in connected Indicators and preserves
     );
   receive("rpc-1", 300);
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-  expect(screen.getByText("Cache hit rate").parentElement?.textContent).toBe("Cache hit rate60.0%");
-  expect(
-    screen.getByText("Cache hit rate").parentElement?.previousElementSibling?.textContent,
-  ).toMatch(/^Cost/);
+  expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit60.0%");
+  expect(screen.getByText("Cache hit").parentElement?.previousElementSibling?.textContent).toMatch(
+    /^Cost/,
+  );
   receive("rpc-2", 0);
-  expect(screen.getByText("Cache hit rate").parentElement?.textContent).toBe("Cache hit rate60.0%");
+  expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit60.0%");
   act(() => store.dispatch(userLiveSessionChanged(2)));
-  expect(screen.getByText("Cache hit rate").parentElement?.textContent).toBe("Cache hit rate0.0%");
+  expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit0.0%");
   act(() => store.dispatch(userLiveSessionChanged(1)));
-  expect(screen.getByText("Cache hit rate").parentElement?.textContent).toBe("Cache hit rate60.0%");
+  expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit60.0%");
   receive("rpc-1", 0);
-  expect(screen.getByText("Cache hit rate").parentElement?.textContent).toBe("Cache hit rate0.0%");
+  expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit0.0%");
   fireEvent.click(screen.getByRole("button", { name: /^Session/ }));
-  expect(screen.queryByText("Cache hit rate")).toBeNull();
+  expect(screen.queryByText("Cache hit")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
-  expect(screen.getByText("Cache hit rate").parentElement?.textContent).toBe("Cache hit rate0.0%");
+  expect(screen.getByText("Cache hit").parentElement?.textContent).toBe("Cache hit0.0%");
 });
