@@ -45,6 +45,32 @@ projection and shell-facing UI/hooks remain public for actual consumers. The
 [public contract inventory](frontend-public-contracts.md) records every retained
 consumer class; no facade or new provider lifetime is introduced.
 
+## Callback capture lifetime (T1239)
+
+The provider composes `useRenamePiSession` and `useOpenPiSession` from
+`hooks/usePiSessionShellActions.ts`. Each hook creates its memoized callback in a
+separate lexical scope with explicit inputs. Do not inline both callbacks into the
+provider or combine them in one hook scope: alternating workspace and registered-tab
+updates can link old render environments through cached callbacks, retaining whole
+workspace summaries even in a callback that never reads them.
+
+Rename captures only dispatch, registered tabs and the local-tab setter. Open retains
+its intended render-captured workspace/preferences, readiness ref and stable React
+setters, not provider-created sibling callbacks. Its Cockpit gesture dispatches stay
+inside the action; the existing process-wide default-name counter is module-owned.
+There is no latest-state ref, new cache, GC trigger or changed launch sampling point.
+Context signatures, memoization behavior, portal/drafts, native ownership and recovery
+remain unchanged. Other provider callbacks are not certified retention-free by this
+bounded repair.
+
+`PiSessionCallbackCapture.test.tsx` inspects actual callbacks in its own Node/V8 worker
+after alternating updates: the old provider exposes workspace/open bindings in rename
+and sibling bindings in open; the isolated actions do not. It also checks independent
+callback identity and confirmed-name projection. This regression uses no heap dump,
+forced collection, native app or provider. Existing connected launch/resume/close
+stories protect behavior. V8 lexical-scope evidence is not WebKit physical-reclamation,
+whole-heap dominance or overnight termination-prevention proof.
+
 ## Behavior matrix
 
 | Flow                              | Preserved sequencing and outcome                                                                                                                                                                                                             |

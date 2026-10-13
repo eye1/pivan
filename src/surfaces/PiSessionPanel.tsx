@@ -1,23 +1,15 @@
+import { closeSession, type LaunchLifetime } from "../features/session-launch/application/index";
 import {
-  createLaunchLifetime,
-  launchOrdinarySession,
-  closeSession,
-  applyLaunchPreferences,
-  type LaunchLifetime,
-} from "../features/session-launch/application/index";
-import { launchPreferenceCapabilities } from "../features/session-launch/index";
-import {
-  restorePiResumePreferences,
-  type SavedSessionSettings,
-} from "../features/session-interaction/adapters/resumePreferences";
+  generateDefaultSessionName,
+  useOpenPiSession,
+  useRenamePiSession,
+} from "../features/session-launch/hooks/usePiSessionShellActions";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
 import {
   userLiveSessionChanged,
-  piRpcSessionRegistered,
-  piRpcSessionLabelChanged,
   piRpcSessionUnregistered,
   harnessSessionEnded,
 } from "../store/slices/harnessSlice";
@@ -25,37 +17,16 @@ import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/session
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { selectPiStatuses } from "../features/session-interaction/state/piRpcSelectors";
 import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
-import {
-  cockpitRailPanelSet,
-  userCockpitShown,
-  workspaceErrorSet,
-} from "../store/slices/uiPrefsSlice";
+import { cockpitRailPanelSet, userCockpitShown } from "../store/slices/uiPrefsSlice";
 import { userTabActivated } from "../features/editor/state/tabsSlice";
+import { piRpcCloseSession } from "../services/piRpc";
 import {
-  piRpcStartSession,
-  piRpcLoadSessionActivity,
-  piRpcCloseSession,
-  piRpcSendRaw,
-  piRpcSendInput,
-  piRpcSendRawAndWaitForResponse,
-} from "../services/piRpc";
-import type { PiRpcShellContext } from "../services/piRpc";
-import {
-  initialPromptSent,
-  sessionConnecting,
-  sessionRestorationStarted,
-  sessionRestorationCompleted,
-  sessionConnected,
   sessionDisconnected,
   sessionRemoved,
-  turnRunning,
-  sessionError,
 } from "../features/session-interaction/state/piRpcSlice";
 import { onDevBridgeCommand, reportDevBridgeResult } from "../services/devBridgeEvents";
-import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 import { formatError } from "../lib/format";
 import { isGuidedCreateTaskSessionReference } from "../lib/piSessionTaskAssociation";
-import type { PiResumeSessionSummary } from "../types/piRpc";
 import { renameOperatorSession } from "../features/session-launch/adapters/sessionNaming";
 import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 import {
@@ -77,9 +48,6 @@ import {
   type QuestionnaireDraft,
   type QuestionnaireDraftsByInstance,
 } from "../features/session-interaction/domain/questionnaire";
-import { loadSelectedResumeSessionState } from "../store/thunks/piResumeSessionThunks";
-
-let piTabCounter = 0;
 
 export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const dispatch = useAppDispatch();
@@ -282,42 +250,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     setPiFocusCounter((c) => c + 1);
   }, [liveRegisteredPiTab]);
 
-  const showSessionCockpit = useCallback(() => {
-    dispatch(cockpitRailPanelSet("session"));
-    dispatch(userCockpitShown());
-    dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-  }, [dispatch]);
-
-  const renamePiSession = useCallback(
-    (sessionId: string, newName: string) => {
-      const registered = registeredPiTabs.find((tab) => tab.sessionId === sessionId);
-      if (registered?.cockpitSessionId !== undefined) {
-        dispatch(
-          piRpcSessionLabelChanged({
-            cockpitSessionId: registered.cockpitSessionId,
-            label: newName,
-          }),
-        );
-      }
-      setPiTabs((prev) => {
-        const existing = prev.find((tab) => tab.sessionId === sessionId);
-        if (existing) {
-          return prev.map((tab) =>
-            tab.sessionId === sessionId ? { ...tab, label: newName } : tab,
-          );
-        }
-        return [
-          ...prev,
-          {
-            sessionId,
-            cockpitSessionId: registered?.cockpitSessionId ?? null,
-            label: newName,
-          },
-        ];
-      });
-    },
-    [dispatch, registeredPiTabs],
-  );
+  const renamePiSession = useRenamePiSession(dispatch, registeredPiTabs, setPiTabs);
 
   const commandRenamePiSession = useCallback(
     async (sessionId: string, newName: string) => {
@@ -330,144 +263,16 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     [renamePiSession],
   );
 
-  const generateDefaultSessionName = useCallback(() => {
-    piTabCounter += 1;
-    return `Pi ${piTabCounter}`;
-  }, []);
-
-  const openPiSession = useCallback(
-    (options?: {
-      showCockpit?: boolean;
-      overrides?: PiSessionOverrides;
-      label?: string;
-      sessionName?: string;
-      initialPrompt?: string;
-      shellContext?: PiRpcShellContext | null;
-      openResumePicker?: boolean;
-      resumeSession?: PiResumeSessionSummary;
-    }) => {
-      if (!workspaceRoot) return null;
-      if (options?.showCockpit) showSessionCockpit();
-      const generatedLabel = generateDefaultSessionName();
-      const sid = `pi-session-${crypto.randomUUID()}`;
-      const label = options?.label?.trim() || options?.sessionName?.trim() || generatedLabel;
-      const sessionName = label;
-      const initialPrompt =
-        options?.resumeSession || options?.openResumePicker
-          ? undefined
-          : options?.initialPrompt?.trim();
-      const shellContext = options?.shellContext ?? null;
-      const openResumePicker = Boolean(options?.openResumePicker);
-      const resumeSession = options?.resumeSession?.path.trim() ? options.resumeSession : null;
-      const overrides = resumeSession || openResumePicker ? undefined : options?.overrides;
-      let savedSettings: SavedSessionSettings | undefined;
-      const responseReadiness = createLaunchLifetime();
-      responseReadinessBySessionIdRef.current.set(sid, responseReadiness);
-
-      dispatch(sessionConnecting(sid));
-      if (resumeSession) dispatch(sessionRestorationStarted(sid));
-      setPiTabs((prev) => [...prev, { sessionId: sid, cockpitSessionId: null, label }]);
-      setActivePiSessionId(sid);
-
-      const selectedResumeSessionStartOptions = {
-        sessionContext: shellContext,
-        ...(resumeSession ? { sessionPath: resumeSession.path } : {}),
-      };
-      void launchOrdinarySession(
-        {
-          sessionId: sid,
-          sessionName,
-          initialPrompt,
-          resume: resumeSession ? "selected" : openResumePicker ? "picker" : null,
-        },
-        responseReadiness,
-        {
-          start: async () => {
-            if (resumeSession) {
-              savedSettings = (await piRpcLoadSessionActivity(resumeSession.path)).savedSettings;
-              if (!responseReadiness.isCurrent()) throw new Error("Resume cancelled.");
-            }
-            return piRpcStartSession(sid, undefined, selectedResumeSessionStartOptions);
-          },
-          restore: (isCurrent) =>
-            restorePiResumePreferences({
-              sessionId: sid,
-              savedSettings,
-              defaultModel: defaultPiModel,
-              defaultThinking: defaultPiThinkingLevel,
-              isCurrent,
-            }),
-          name: (name) =>
-            piRpcSendRawAndWaitForResponse(
-              sid,
-              JSON.stringify({ type: "set_session_name", name }),
-              ["set_session_name"],
-            ),
-          configure: (isCurrent) =>
-            applyLaunchPreferences(
-              {
-                sessionId: sid,
-                overrides,
-                defaultModel: () => defaultPiModel,
-                defaultThinking: () => defaultPiThinkingLevel,
-                includeDefaultModelLabel: true,
-              },
-              launchPreferenceCapabilities(isCurrent),
-              isCurrent,
-            ),
-          recordInitialPrompt: (cockpitSessionId, text) =>
-            dispatch(
-              initialPromptSent({ sessionId: sid, text, source: "manual", cockpitSessionId }),
-            ),
-          connected: (cockpitSessionId, warnings) => {
-            dispatch(sessionConnected(sid));
-            setPiTabs((prev) =>
-              prev.map((t) => (t.sessionId === sid ? { ...t, cockpitSessionId } : t)),
-            );
-            dispatch(
-              piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sid, label: sessionName }),
-            );
-            dispatch(userLiveSessionChanged(cockpitSessionId));
-            dispatch(workspaceErrorSet(warnings.length > 0 ? warnings.join(" ") : null));
-            setPiFocusCounter((c) => c + 1);
-          },
-          resumeSelected: (cockpitSessionId) =>
-            loadSelectedResumeSessionState({
-              dispatch,
-              rpcSessionId: sid,
-              cockpitSessionId,
-              session: resumeSession!,
-              workspace: workspaceSummary ?? null,
-              workspaceRoot,
-              isCurrent: responseReadiness.isCurrent,
-            }),
-          sendRaw: (json) => piRpcSendRaw(sid, json),
-          running: () => dispatch(turnRunning(sid)),
-          sendPrompt: (text) => piRpcSendInput(sid, text),
-          failed: (error, context) =>
-            dispatch(
-              sessionError({ sessionId: sid, message: formatError(error, context), quiet: false }),
-            ),
-        },
-      ).finally(() => {
-        if (resumeSession && responseReadiness.isCurrent())
-          dispatch(sessionRestorationCompleted(sid));
-        if (responseReadinessBySessionIdRef.current.get(sid) === responseReadiness) {
-          responseReadinessBySessionIdRef.current.delete(sid);
-        }
-      });
-      return sid;
-    },
-    [
-      defaultPiModel,
-      defaultPiThinkingLevel,
-      dispatch,
-      generateDefaultSessionName,
-      showSessionCockpit,
-      workspaceRoot,
-      workspaceSummary,
-    ],
-  );
+  const openPiSession = useOpenPiSession({
+    dispatch,
+    workspaceSummary,
+    defaultPiModel,
+    defaultPiThinkingLevel,
+    setPiTabs,
+    setActivePiSessionId,
+    setPiFocusCounter,
+    responseReadinessBySessionIdRef,
+  });
 
   const selectPiSession = useCallback(
     (sessionId: string, options?: { showSession?: boolean }) => {
@@ -482,7 +287,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       // Cockpit is already open, the operator's active rail panel (Trace,
       // Plan, Diff, etc.) is preserved across session switches. Explicit
       // launch flows (openPiSession/dev-bridge) force Session via
-      // showSessionCockpit(); card-dot navigation opts in with showSession.
+      // openPiSession; card-dot navigation opts in with showSession.
       if (options?.showSession || !cockpitVisible) {
         dispatch(cockpitRailPanelSet("session"));
       }
