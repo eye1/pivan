@@ -256,7 +256,12 @@ class SnapshotAdapter(unittest.TestCase):
         backend.recording = mock.Mock()
         backend.button = mock.Mock()
         backend.wait = mock.Mock(side_effect=lambda callback: callback())
-        backend.tree = mock.Mock(return_value={"AXRole": "AXButton", "AXDescription": "Export", "AXEnabled": True})
+        backend.action = mock.Mock()
+        backend._completed_snapshot_row = mock.Mock(side_effect=[False, True])
+        backend.tree = mock.Mock(return_value={"children": [
+            {"AXRole": "AXButton", "AXDescription": "Export", "AXEnabled": True},
+            {"AXRole": "AXRadioButton", "AXTitle": "Elements", "AXEnabled": True},
+            {"AXRole": "AXRadioButton", "AXTitle": "Timelines", "AXEnabled": True}]})
         return backend
 
     def test_inactive_camera_enabled_export_and_inactive_readback(self):
@@ -264,12 +269,13 @@ class SnapshotAdapter(unittest.TestCase):
         backend.snapshot_inactive()
         self.assertEqual([mock.call(False), mock.call(False)], backend.recording.call_args_list)
         backend.button.assert_called_once_with("Take snapshot")
-        backend.wait.assert_called_once()
+        self.assertEqual(2, backend.wait.call_count)
+        self.assertEqual(["Elements", "Timelines"], [call.args[0]["AXTitle"] for call in backend.action.call_args_list])
 
     def test_disabled_export_times_out_and_post_camera_active_readback_refuses(self):
         backend = self.backend()
         backend.wait = lambda callback: Safari.wait(backend, callback)
-        backend.tree.return_value["AXEnabled"] = False
+        backend.tree.return_value["children"][0]["AXEnabled"] = False
         backend.sleep = mock.Mock()
         with mock.patch("web_inspector.safari.time.monotonic", side_effect=range(20)):
             with self.assertRaisesRegex(CaptureError, "native-acknowledgment-timeout"):
@@ -280,6 +286,31 @@ class SnapshotAdapter(unittest.TestCase):
         with self.assertRaises(CaptureError):
             backend.snapshot_inactive()
         backend.button.assert_called_once_with("Take snapshot")
+
+    def test_completed_snapshot_readiness_only_exact_public_labels(self):
+        backend = self.backend()
+        del backend._completed_snapshot_row
+        for role, label, expected in (("AXStaticText", "Page Snapshot 1", True),
+                                     ("AXCell", "Page Snapshot 2", True),
+                                     ("AXStaticText", "PRIVATE_LABEL", False),
+                                     ("AXStaticText", "Page Snapshot 0", False),
+                                     ("AXButton", "Page Snapshot 1", False)):
+            backend.tree.return_value = {"AXRole": role, "AXValue": label}
+            self.assertIs(expected, backend._completed_snapshot_row())
+
+    def test_existing_or_missing_snapshot_refuses_without_camera_replay(self):
+        backend = self.backend()
+        backend._completed_snapshot_row.side_effect = None
+        backend._completed_snapshot_row.return_value = True
+        with self.assertRaisesRegex(CaptureError, "preexisting-snapshot-row"):
+            backend.snapshot_inactive()
+        backend.button.assert_not_called()
+        backend = self.backend()
+        backend.wait.side_effect = CaptureError("native-acknowledgment-timeout")
+        with self.assertRaises(CaptureError):
+            backend.snapshot_inactive()
+        backend.button.assert_called_once_with("Take snapshot")
+        backend.action.assert_not_called()
 
     def test_ambiguous_active_start_or_failed_ack_no_repeat(self):
         backend = self.backend()

@@ -104,8 +104,9 @@ checkpoints; they do not reproduce a leak or reconstruct activity before attachm
 `capture --mode snapshot` uses the same explicit PID, fresh output directory,
 opt-in, cohort, permissions, exclusion, focus, resources and default cleanup. It
 selects Memory and JavaScript Allocations, acknowledges inactive recording,
-presses the public camera **once**, waits for Export readiness and rechecks
-inactivity. It never starts/resumes recording or requests allocation tracking.
+presses the public camera **once**, waits for a completed public snapshot row,
+reattaches the Timelines view via public tabs to refresh its Export button, waits
+for Export readiness and rechecks inactivity. It never starts/resumes recording or requests allocation tracking.
 Cleanup still acknowledges inactivity, restores configuration, revokes and
 acknowledges detach. Native snapshots may collect/allocate; dispatched native
 work cannot be cancelled by a CLI cancellation request or Inspector revocation.
