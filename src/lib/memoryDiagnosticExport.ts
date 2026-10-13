@@ -3,6 +3,7 @@ import type { MemorySnapshot } from "../services/workspace";
 import type { UiProfilerSummary } from "./uiResponsivenessProfiler";
 import type { WebviewOriginIdentity } from "./webviewOrigin";
 import { projectMemoryDiagnosticExport } from "../shared/diagnostics/memoryDiagnosticExport";
+import { sessionShellLifetime } from "./sessionShellLifetime";
 import {
   projectMemoryOwnership,
   type MemoryOwnershipInput,
@@ -37,5 +38,6 @@ export function buildMemoryDiagnosticExport<Dom>(input: MemoryDiagnosticExportIn
   return projectMemoryDiagnosticExport({
     ...input,
     generatedAt: input.generatedAt ?? new Date().toISOString(),
+    sessionShellLifetime: sessionShellLifetime.sample(),
   });
 }

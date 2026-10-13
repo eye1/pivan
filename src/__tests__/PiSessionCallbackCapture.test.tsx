@@ -1,4 +1,5 @@
 import { Session } from "node:inspector/promises";
+import { Suspense } from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +12,7 @@ import { summaryRefreshed } from "../features/workspace/state/workspaceSlice";
 import { piRpcSessionRegistered, piRpcSessionLabelChanged } from "../store/slices/harnessSlice";
 import { createTestStore } from "./factories/store";
 import type { WorkspaceSummary } from "../types";
+import { sessionShellLifetime } from "../lib/sessionShellLifetime";
 
 vi.mock("../services/devBridgeEvents", () => ({
   onDevBridgeCommand: vi.fn(async () => () => undefined),
@@ -118,6 +120,54 @@ function mountShell() {
 afterEach(cleanup);
 
 describe("session-shell callback capture lifetime", () => {
+  it("observes committed identities independently without sampling history on rerenders", () => {
+    const observation = vi.spyOn(sessionShellLifetime, "observe");
+    const sample = vi.spyOn(sessionShellLifetime, "sample");
+    try {
+      const shell = mountShell();
+      expect(observation.mock.calls.map(([role]) => role)).toEqual([
+        "workspaceSummary",
+        "renamePiSession",
+        "openPiSession",
+      ]);
+      observation.mockClear();
+      shell.refresh(1);
+      expect(observation.mock.calls.map(([role]) => role)).toEqual([
+        "workspaceSummary",
+        "openPiSession",
+      ]);
+      observation.mockClear();
+      shell.renameFact(1);
+      expect(observation.mock.calls.map(([role]) => role)).toEqual(["renamePiSession"]);
+      expect(sample).not.toHaveBeenCalled();
+    } finally {
+      observation.mockRestore();
+      sample.mockRestore();
+    }
+  });
+
+  it("does not register targets from an uncommitted suspended render", () => {
+    const observation = vi.spyOn(sessionShellLifetime, "observe");
+    const pending = new Promise(() => undefined);
+    function Suspend(): never {
+      throw pending;
+    }
+    try {
+      render(
+        <Suspense fallback={null}>
+          <Provider store={createTestStore()}>
+            <PiSessionShellProvider>
+              <Suspend />
+            </PiSessionShellProvider>
+          </Provider>
+        </Suspense>,
+      );
+      expect(observation).not.toHaveBeenCalled();
+    } finally {
+      observation.mockRestore();
+    }
+  });
+
   it("keeps rename out of the workspace/open render scope after alternating updates", async () => {
     const shell = mountShell();
     for (let i = 1; i <= 4; i += 1) {
