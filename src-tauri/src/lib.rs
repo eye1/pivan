@@ -249,7 +249,7 @@ pub fn run() {
 }
 
 /// Build the macOS application menu (app submenu with About/Services/Hide/Quit
-/// and an Edit submenu with cut/copy/paste/undo/redo).
+/// and a scoped Edit submenu with hidden, shortcut-only native history items).
 /// On non-macOS targets this returns an empty menu, matching the prior inline
 /// behaviour.
 fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
@@ -279,6 +279,8 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
             .paste()
             .separator()
             .item(&native_edit_menu::select_all(app)?)
+            .undo()
+            .redo()
             .build()?;
         menu.append(&edit_submenu)?;
     }
@@ -289,6 +291,8 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
 /// fallback), and dev bridge. Order is preserved exactly from the prior inline
 /// setup closure.
 fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(target_os = "macos")]
+    native_edit_menu::configure_hidden_history()?;
     lifecycle_diagnostics::start();
     #[cfg(not(debug_assertions))]
     if let Some(main_webview) = app.get_webview_window("main") {

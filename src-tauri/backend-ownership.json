@@ -4,8 +4,8 @@
     {
       "capability": "native-edit-menu",
       "layer": "outer",
-      "role": "Focused main-webview Select All routing and boolean-only availability; native history entries omitted, existing keyboard owners unchanged.",
-      "paths": ["src/native_edit_menu.rs"]
+      "role": "Focused main-webview Select All routing and boolean-only availability; public AppKit hides native history rows while retaining original key equivalents and keyboard owners.",
+      "paths": ["src/native_edit_menu.rs", "src/native_edit_menu.m"]
     },
     {
       "capability": "bundled-skills",
@@ -1111,7 +1111,7 @@
     "src/lib.rs": {
       "src/native_edit_menu.rs": {
         "owner": "outer:native-edit-menu",
-        "reason": "Static scoped Select All construction, dispatch and availability wiring; no native history actions, editor state or clipboard data in native composition."
+        "reason": "Static Select All construction/dispatch/availability and fail-closed setup of hidden shortcut-only predefined history rows; no app-owned history, editor state or clipboard data."
       },
       "src/git_background.rs": {
         "owner": "outer:git",

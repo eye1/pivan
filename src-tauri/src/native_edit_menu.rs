@@ -1,4 +1,4 @@
-//! Scoped Select All only; unsafe native history items are intentionally absent.
+//! Scoped Select All; native history rows hide with their key equivalents retained.
 use serde::Deserialize;
 use tauri::{Emitter, Listener, Manager, Runtime};
 
@@ -6,6 +6,21 @@ use tauri::{Emitter, Listener, Manager, Runtime};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Availability {
     select_all: bool,
+}
+
+extern "C" {
+    fn pivan_hide_native_history_entries() -> bool;
+}
+
+// Tauri setup runs on the main thread after installing the application menu.
+pub(super) fn configure_hidden_history() -> std::io::Result<()> {
+    if unsafe { pivan_hide_native_history_entries() } {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(
+            "Native Edit history shortcut configuration unavailable",
+        ))
+    }
 }
 
 pub(super) fn select_all<R: Runtime>(

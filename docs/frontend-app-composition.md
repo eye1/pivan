@@ -47,7 +47,11 @@ path. Only Select All is routed through `services/nativeEditMenu.ts`:
 contains one boolean `selectAll` flag. `src-tauri/src/native_edit_menu.rs`
 validates that shape and emits only to the focused main webview.
 
-Native Undo/Redo entries are deliberately omitted. WebKit form history is shared:
+Native Undo/Redo rows are deliberately hidden. Their original predefined responder
+actions and key equivalents remain registered: public AppKit `hidden` and
+`allowsKeyEquivalentWhenHidden` preserve shortcuts without exposing those rows.
+`native_edit_menu.m` configures only this app's two Edit items at main-thread
+setup and fails startup if they cannot be configured. WebKit form history is shared:
 invoking document Undo in a fresh empty textarea can change the previous input,
 and `canUndo` cannot prove which field the next history entry affects. A safe
 per-field native history redesign or parallel stack is outside this repair.
