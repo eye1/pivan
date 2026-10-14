@@ -34,6 +34,9 @@ import { useStartupGateState } from "./features/onboarding/hooks/useStartupGateS
 
 function App() {
   const dispatch = useAppDispatch();
+  const backgroundJobsEnabled = !(
+    import.meta.env.DEV && import.meta.env.VITE_PIVAN_MANUAL_DIAGNOSTIC === "1"
+  );
   const workspaceError = useAppSelector(selectWorkspaceError);
   const sidebarHidden = useAppSelector(selectSidebarHidden);
   const notifications = useAppSelector((s: RootState) => s.uiPrefs.notifications);
@@ -65,10 +68,10 @@ function App() {
   useFileSearchAutoFocus(isFileSearchVisible, fileSearchInputRef);
   useAppLifecycle();
   useDevBridge();
-  useCiFailureMonitor();
-  useRemoteCiMonitor();
-  useTaskRetention();
-  useTaskSuccessors();
+  useCiFailureMonitor(backgroundJobsEnabled);
+  useRemoteCiMonitor(backgroundJobsEnabled);
+  useTaskRetention(backgroundJobsEnabled);
+  useTaskSuccessors(backgroundJobsEnabled);
 
   const startWindowDrag = (event: MouseEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;

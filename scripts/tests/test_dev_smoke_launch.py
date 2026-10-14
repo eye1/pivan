@@ -129,6 +129,17 @@ class SmokeLaunchTests(unittest.TestCase):
             self.assertEqual(env['VITE_PIVAN_DEV_NATIVE_GIT_SYNC'], ' yes ')
             self.assertNotIn('OPENAI_API_KEY', env)
 
+    def test_manual_diagnostic_opt_in_keeps_credential_isolation(self):
+        with patch.dict(os.environ, self.env, clear=True):
+            os.environ.pop('VITE_PIVAN_MANUAL_DIAGNOSTIC', None)
+            env = launcher.child_environment(self.fixture, self.scratch / 'manual', 'manual', [1234, 1235, 1236])
+            self.assertNotIn('VITE_PIVAN_MANUAL_DIAGNOSTIC', env)
+            os.environ['VITE_PIVAN_MANUAL_DIAGNOSTIC'] = '1'
+            env = launcher.child_environment(self.fixture, self.scratch / 'manual', 'manual', [1234, 1235, 1236])
+            self.assertEqual(env['VITE_PIVAN_MANUAL_DIAGNOSTIC'], '1')
+            self.assertNotIn('OPENAI_API_KEY', env)
+            self.assertNotEqual(env['HOME'], os.environ.get('HOME'))
+
     def source_package(self):
         package = self.repo / 'tools/pivan-harness'
         (package / 'runtime').mkdir(parents=True)

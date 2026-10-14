@@ -14,14 +14,14 @@ import {
   remoteCiMonitorSweepStarted,
 } from "../state/remoteCiMonitorSlice";
 
-export function useRemoteCiMonitor() {
+export function useRemoteCiMonitor(enabled = true) {
   const dispatch = useAppDispatch();
   const workspaceRoot = useAppSelector((state) => state.workspace.summary?.root ?? null);
   const activeRequestKey = useAppSelector((state) =>
     remoteCiActiveRequestKey(state.workspace.summary),
   );
   useEffect(() => {
-    if (!workspaceRoot) return;
+    if (!enabled || !workspaceRoot) return;
     return observeRemoteMonitor(workspaceRoot, activeRequestKey, {
       subscribe: onRemoteCiMonitorSnapshot,
       start: startRemoteCiMonitorScheduler,
@@ -40,5 +40,5 @@ export function useRemoteCiMonitor() {
         dispatch(remoteCiMonitorSweepFinished(result));
       },
     });
-  }, [activeRequestKey, dispatch, workspaceRoot]);
+  }, [activeRequestKey, dispatch, enabled, workspaceRoot]);
 }

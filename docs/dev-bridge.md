@@ -181,6 +181,34 @@ fixture, disconnect, change operational files, and verify native outcome plus
 local Git refs/content before reconnecting. A held fixture Git hook can prove Off
 or root replacement permits admitted cleanup but denies obsolete follow-up pull.
 
+### Operator-driven manual diagnostic instance
+
+For an explicitly authorized diagnostic development instance, set
+`VITE_PIVAN_MANUAL_DIAGNOSTIC=1` **before launch**. App composition then leaves
+local Check/repair, remote CI observation, task-retention cleanup and queued
+Start/successor reconciliation inactive. Their subscriptions, timers and native
+starts are not created. The disposable fixture launcher forwards this one flag
+without forwarding provider credentials or accepting a live workspace.
+Normal development defaults and all production builds remain unchanged.
+
+Manual sessions, tool execution, workspace watching and ordinary UI actions remain
+available with their existing safety/ownership gates. This is not a sandbox,
+read-only workspace, cancellation mechanism or authorization bypass. It does not
+cancel work already admitted by another instance. Keep native Git auto-sync off
+separately (`VITE_PIVAN_DEV_NATIVE_GIT_SYNC=0` and the new profile's workspace
+preference off). Do not change shared task Stop/Pause, queued grants or production
+settings to configure the diagnostic instance.
+
+For operator use on an explicitly authorized real workspace, use the ordinary
+`launch-dev.sh` path with a distinct instance/ports, fresh HOME/XDG directories,
+explicit persisted workspace selection and separate session history. Do not
+bypass the disposable launcher's scratch-only boundary. Sharing an existing Pi
+login needs operator authority; do not duplicate or log credential values. Shared
+workspace files and task state remain shared, including edits from either app;
+never work on the same task concurrently. Leave a handed-off instance under the
+operator's control rather than stopping it on a test timer. Development footprint
+is not a production-memory measurement.
+
 ### Production build
 
 Normal production exposes capture-only screenshot support by default. For rebuild/restart tasks, install to the stable app path and launch the installed binary directly so bridge environment is inherited:

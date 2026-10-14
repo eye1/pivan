@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { ReactNode } from "react";
-import { beforeEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 
 // App.tsx imports ~12 custom hooks and Tauri services at module level.
 // A full render test requires mocking the entire dependency tree.
@@ -233,6 +233,10 @@ vi.mock("../features/monitoring/hooks/useRemoteCiMonitor", () => ({
   useRemoteCiMonitor: vi.fn(),
 }));
 
+vi.mock("../app/hooks/useTaskRetention", () => ({ useTaskRetention: vi.fn() }));
+vi.mock("../features/kanban/events/useTaskSuccessors", () => ({ useTaskSuccessors: vi.fn() }));
+afterEach(() => vi.unstubAllEnvs());
+
 vi.mock("../hooks/usePanelResize", () => ({
   usePanelResize: () => ({
     startSidebarResize: vi.fn(),
@@ -275,6 +279,38 @@ vi.mock("../features/onboarding/ui/WorkspaceSetupWizard", () => ({
 }));
 
 describe("App", () => {
+  it.each([
+    [true, "1", false],
+    [true, undefined, true],
+    [true, "true", true],
+    [false, "1", true],
+  ] as const)(
+    "gates automatic jobs only for explicit diagnostic development (%s, %s)",
+    async (dev, flag, enabled) => {
+      vi.stubEnv("DEV", dev);
+      vi.stubEnv("VITE_PIVAN_MANUAL_DIAGNOSTIC", flag);
+      const { render } = await import("@testing-library/react");
+      const { default: App } = await import("../App");
+      const { useCiFailureMonitor } =
+        await import("../features/monitoring/hooks/useCiFailureMonitor");
+      const { useRemoteCiMonitor } =
+        await import("../features/monitoring/hooks/useRemoteCiMonitor");
+      const { useTaskRetention } = await import("../app/hooks/useTaskRetention");
+      const { useTaskSuccessors } = await import("../features/kanban/events/useTaskSuccessors");
+      const view = render(<App />);
+      for (const hook of [
+        useCiFailureMonitor,
+        useRemoteCiMonitor,
+        useTaskRetention,
+        useTaskSuccessors,
+      ]) {
+        expect(hook).toHaveBeenLastCalledWith(enabled);
+      }
+      expect(view.container.querySelector(".app-shell")).not.toBeNull();
+      view.unmount();
+    },
+  );
+
   it("can be imported without throwing", async () => {
     // Dynamic import to ensure all mocks are in place
     const mod = await import("../App");
