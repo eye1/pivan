@@ -1,0 +1,130 @@
+"""Origin-only retention: disposable real Git and deterministic provider evidence."""
+import importlib
+import json
+import os
+import subprocess
+from datetime import timedelta
+
+import pytest
+
+from test_task_retention import workspace, git, NOW, retention  # noqa: F401
+from test_rh_kanban_remote_ci import canonical
+
+
+@pytest.fixture
+def branch_fixture(workspace, tmp_path, monkeypatch):
+    branches = importlib.import_module("task_retention_branches")
+    root, task, scratch = workspace
+    repositories = tmp_path / "repositories"
+    repositories.mkdir()
+    primary = repositories / "demo"
+    remote = tmp_path / "origin.git"
+    git(tmp_path, "init", "--bare", str(remote))
+    git(tmp_path, "clone", str(remote), str(primary))
+    git(primary, "config", "user.name", "Retention test")
+    git(primary, "config", "user.email", "retention@example.invalid")
+    git(primary, "switch", "-c", "main")
+    (primary / "source.txt").write_text("delivered\n")
+    date = (NOW - timedelta(days=7)).isoformat()
+    monkeypatch.setenv("GIT_COMMITTER_DATE", date)
+    monkeypatch.setenv("GIT_AUTHOR_DATE", date)
+    git(primary, "add", ".")
+    git(primary, "commit", "-m", "old delivered tip")
+    git(primary, "branch", "t0001-feature")
+    git(primary, "push", "origin", "main", "t0001-feature")
+    monkeypatch.setenv("PIVAN_REPOSITORIES_ROOT", str(repositories))
+    monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(tmp_path / "worktrees"))
+    metadata = canonical()
+    metadata["currentLane"] = "Done"
+    metadata["repositories"] = [{"name": "demo", "baseBranch": "main", "featureBranch": "t0001-feature",
+                                 "deployTarget": None, "pullRequests": []}]
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    git(root, "add", ".")
+    git(root, "commit", "-m", "terminal branch association")
+    provider = {"default_branch": "main", "protected": False, "rules": [], "prs": []}
+    # Only provider transport/origin parser is faked; Git effects remain real.
+    monkeypatch.setattr(branches, "provider_repository", lambda _url: "example/demo")
+    def api(_budget, _primary, endpoint):
+        if "/pulls?" in endpoint:
+            return provider["prs"]
+        if "/rules/branches/" in endpoint:
+            return provider["rules"]
+        if "/branches/" in endpoint:
+            return {"name": "t0001-feature", "protected": provider["protected"],
+                    "commit": {"sha": git(primary, "ls-remote", "origin", "refs/heads/t0001-feature").split()[0]}}
+        return {"id": provider.get("id", 1), "full_name": "example/demo", "default_branch": provider["default_branch"]}
+    monkeypatch.setattr(branches, "api", api)
+    return branches, root, task, primary, remote, metadata, provider
+
+
+def rows(fixture, *, apply=False, now=NOW):
+    _, root, *_ = fixture
+    return [row for row in retention.sweep(root, apply=apply, now=now)["items"]
+            if row.get("resource") == "origin-branch"]
+
+
+def test_exact_seven_days_without_worktree_or_scratch_preserves_local_heads(branch_fixture):
+    _, root, task, primary, _, _, _ = branch_fixture
+    # Discovery survives absent physical worktree AND absent scratch.
+    scratch = root / "tmp/E0005/T0001"
+    (scratch / "evidence.log").unlink()
+    scratch.rmdir()
+    local = git(primary, "show-ref")
+    task_bytes = (task / "kanban.json").read_bytes()
+    assert rows(branch_fixture, now=NOW - timedelta(microseconds=1))[0]["state"] == "retained"
+    assert rows(branch_fixture)[0]["state"] == "eligible"
+    assert not (root / "tmp/.pivan-maintenance").exists()
+    row = rows(branch_fixture, apply=True)[0]
+    assert row["state"] == "deleted", row
+    assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
+    assert git(primary, "show-ref") == local
+    assert (task / "kanban.json").read_bytes() == task_bytes
+    assert git(primary, "ls-remote", "origin", "refs/heads/main")
+
+
+@pytest.mark.parametrize("case", ["open", "protected", "rules", "default", "shared", "reopened", "disagree",
+                                   "local-ahead", "checked-out", "young", "future", "unknown-provider"])
+def test_unsafe_or_unknown_preserves_origin(branch_fixture, monkeypatch, tmp_path, case):
+    branches, root, task, primary, _, metadata, provider = branch_fixture
+    if case == "open":
+        provider["prs"] = [{"state": "open"}]
+    elif case == "protected":
+        provider["protected"] = True
+    elif case == "rules":
+        provider["rules"] = [{"type": "deletion"}]
+    elif case == "default":
+        provider["default_branch"] = "t0001-feature"
+    elif case == "shared":
+        other = task.parent / "T0002-other"
+        other.mkdir()
+        (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
+        (other / "kanban.json").write_text(json.dumps(metadata))
+        git(root, "add", ".")
+        git(root, "commit", "-m", "shared association")
+    elif case in ("reopened", "disagree"):
+        (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+        if case == "reopened":
+            metadata["currentLane"] = "Implementation"
+            (task / "kanban.json").write_text(json.dumps(metadata))
+        git(root, "add", ".")
+        git(root, "commit", "-m", "reopen")
+    elif case == "local-ahead":
+        git(primary, "switch", "t0001-feature")
+        (primary / "source.txt").write_text("unpublished\n")
+        git(primary, "commit", "-am", "unpushed")
+        git(primary, "switch", "main")
+    elif case == "checked-out":
+        git(primary, "worktree", "add", str(tmp_path / "checkout"), "t0001-feature")
+    elif case in ("young", "future"):
+        date = (NOW + timedelta(days=1) if case == "future" else NOW).isoformat()
+        monkeypatch.setenv("GIT_COMMITTER_DATE", date)
+        git(primary, "commit", "--allow-empty", "-m", "new tip")
+        git(primary, "push", "origin", "main:t0001-feature")
+    else:
+        def unavailable(*_args):
+            raise ValueError("provider unavailable")
+        monkeypatch.setattr(branches, "api", unavailable)
+    before = git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
+    result = rows(branch_fixture, apply=True)
+    assert result and all(row["state"] != "deleted" for row in result), result
+    assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature") == before

@@ -29,7 +29,7 @@ OPERATIONS = {
     "summaries.regenerate": ["generated-summaries"],
     "processes.cleanup-safe": ["safe-stale-process-termination"],
     "retention.inspect": [],
-    "retention.sweep": ["task-local-resource-deletion"],
+    "retention.sweep": ["task-local-resource-deletion", "origin-branch-deletion"],
     "source-worktree.inspect": [],
     "source-worktree.remove": ["worktree-only-removal"],
     "source-worktree.inspect-destructive": [],
