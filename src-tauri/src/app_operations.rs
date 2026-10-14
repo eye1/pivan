@@ -159,7 +159,7 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         "workspace.validate" | "task.ready-verify" | "task.ready-inspect" | "retention.inspect" => {
             &[]
         }
-        "retention.sweep" => &["task-local-resource-deletion"],
+        "retention.sweep" => &["task-local-resource-deletion", "origin-branch-deletion"],
         "source-worktree.inspect" | "source-worktree.inspect-destructive" => &[],
         "source-worktree.remove" => &["worktree-only-removal"],
         "source-worktree.remove-destructive" => &["destructive-worktree-only-removal"],
@@ -576,6 +576,49 @@ mod tests {
     }
 
     #[test]
+    fn retention_requires_explicit_matching_local_and_origin_effect_inventory() {
+        let result = json!({"schemaVersion": 1, "workspace": "/fixture", "applied": true,
+            "items": [], "counts": {"deleted": 0, "skipped": 0, "failed": 0, "cancelled": 0,
+            "eligible": 0, "retained": 0, "nonterminal": 0}, "nextSweepSeconds": 3600});
+        let mut envelope = json!({"version": 1, "id": "x", "operation": "retention.sweep",
+            "ok": true, "result": result, "effects": ["task-local-resource-deletion"], "error": null});
+        assert!(decode(
+            &serde_json::to_vec(&envelope).unwrap(),
+            "x",
+            "retention.sweep"
+        )
+        .is_err());
+        envelope["effects"] = json!(["task-local-resource-deletion", "origin-branch-deletion"]);
+        assert!(decode(
+            &serde_json::to_vec(&envelope).unwrap(),
+            "x",
+            "retention.sweep"
+        )
+        .is_ok());
+        envelope["effects"] = json!(["origin-branch-deletion"]);
+        assert!(decode(
+            &serde_json::to_vec(&envelope).unwrap(),
+            "x",
+            "retention.sweep"
+        )
+        .is_err());
+        envelope["operation"] = json!("retention.inspect");
+        assert!(decode(
+            &serde_json::to_vec(&envelope).unwrap(),
+            "x",
+            "retention.inspect"
+        )
+        .is_err());
+        envelope["effects"] = json!([]);
+        assert!(decode(
+            &serde_json::to_vec(&envelope).unwrap(),
+            "x",
+            "retention.inspect"
+        )
+        .is_ok());
+    }
+
+    #[test]
     fn rejects_skew_malformed_and_uncorrelated_responses() {
         assert!(validate_result("task.ready-inspect", &json!({"ready": true})).is_ok());
         assert!(validate_result(
@@ -719,7 +762,7 @@ subprocess.run([sys.executable, '-c', 'import time; time.sleep(0.2)'], check=Tru
 counts = dict.fromkeys(['deleted', 'skipped', 'failed', 'cancelled', 'eligible', 'retained', 'nonterminal'], 0)
 counts['cancelled'] = int(bool(select.select([sys.stdin], [], [], 0)[0]))
 result = {'schemaVersion': 1, 'workspace': str(root), 'applied': True, 'counts': counts, 'items': []}
-print(json.dumps({'version': 1, 'id': request['id'], 'operation': request['operation'], 'ok': True, 'result': result, 'effects': ['task-local-resource-deletion'], 'error': None}))
+print(json.dumps({'version': 1, 'id': request['id'], 'operation': request['operation'], 'ok': True, 'result': result, 'effects': ['task-local-resource-deletion', 'origin-branch-deletion'], 'error': None}))
 "#).unwrap();
         std::fs::set_permissions(&fixture, std::fs::Permissions::from_mode(0o755)).unwrap();
         let cancelled = std::sync::Arc::new(AtomicBool::new(false));

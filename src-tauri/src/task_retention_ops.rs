@@ -400,6 +400,134 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn source_native_hourly_origin_fixture_preserves_local_refs_and_task_history() {
+        use crate::test_support::{env_guard, EnvVarGuard};
+        use std::process::Command;
+        let _guard = env_guard();
+        let temporary = tempfile::tempdir().unwrap();
+        let root = std::env::var_os("PIVAN_ORIGIN_RETENTION_SMOKE_ROOT")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| temporary.path().to_path_buf());
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let prepared = Command::new("python3")
+            .arg(source.join("tools/pivan-harness/tests/fixtures/origin_retention.py"))
+            .arg(&root)
+            .output()
+            .unwrap();
+        assert!(
+            prepared.status.success(),
+            "{}",
+            String::from_utf8_lossy(&prepared.stderr)
+        );
+        let before: serde_json::Value = serde_json::from_slice(&prepared.stdout).unwrap();
+        let workspace = root.join("workspace");
+        let primary = root.join("repositories/demo");
+        let _repositories = EnvVarGuard::set("PIVAN_REPOSITORIES_ROOT", root.join("repositories"));
+        let _worktrees = EnvVarGuard::set("PIVAN_WORKTREE_ROOT", root.join("worktrees"));
+        let (send, receive) = sync_channel(1);
+        let cancelled = AtomicBool::new(false);
+        let start = SystemTime::now();
+        let mut clocks = [start, start, start + HOUR, start + HOUR, start + HOUR].into_iter();
+        let mut reports = Vec::new();
+        run_loop(
+            receive,
+            &cancelled,
+            HOUR,
+            || clocks.next().unwrap_or(start + HOUR),
+            || {
+                reports.push(
+                    crate::app_operations::call_cancellable(
+                        &workspace,
+                        crate::app_operations::Operation::RetentionSweep,
+                        Some(&cancelled),
+                    )
+                    .unwrap(),
+                );
+                if reports.len() == 2 {
+                    send.send(Signal::Stop).unwrap();
+                }
+            },
+        );
+        std::fs::write(
+            root.join("native-reports.json"),
+            serde_json::to_vec_pretty(&reports).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(reports.len(), 2);
+        assert_eq!(reports[0]["nextSweepSeconds"], 3600);
+        assert_eq!(reports[0]["counts"]["deleted"], 2, "{reports:?}");
+        assert_eq!(reports[0]["counts"]["failed"], 0, "{reports:?}");
+        assert_eq!(reports[1]["counts"]["deleted"], 0, "{reports:?}");
+        let refs = Command::new("git")
+            .arg("-C")
+            .arg(&primary)
+            .arg("show-ref")
+            .output()
+            .unwrap();
+        assert!(refs.status.success());
+        assert_eq!(
+            String::from_utf8(refs.stdout).unwrap().trim(),
+            before["localRefs"].as_str().unwrap()
+        );
+        let remote = Command::new("git")
+            .arg("-C")
+            .arg(&primary)
+            .args(["ls-remote", "--refs", "origin"])
+            .output()
+            .unwrap();
+        assert!(remote.status.success());
+        let remote = String::from_utf8(remote.stdout).unwrap();
+        for branch in ["t0001-done", "t0002-cancelled"] {
+            assert!(
+                !remote.contains(&format!("refs/heads/{branch}\n")),
+                "{remote}"
+            );
+        }
+        for branch in [
+            "main",
+            "unrelated",
+            "t0003-young",
+            "t0004-open",
+            "t0005-local-ahead",
+            "t0006-protected",
+        ] {
+            assert!(
+                remote.contains(&format!("refs/heads/{branch}\n")),
+                "{remote}"
+            );
+        }
+        for (task, bytes) in before["tasks"].as_object().unwrap() {
+            assert_eq!(
+                std::fs::read_to_string(workspace.join(task).join("checklist.md")).unwrap(),
+                bytes["checklist"].as_str().unwrap()
+            );
+            assert_eq!(
+                std::fs::read_to_string(workspace.join(task).join("kanban.json")).unwrap(),
+                bytes["kanban"].as_str().unwrap()
+            );
+        }
+        assert_eq!(
+            std::fs::read_to_string(primary.join("source.txt")).unwrap(),
+            before["primary"].as_str().unwrap()
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("outside.txt")).unwrap(),
+            "outside preserved\n"
+        );
+        std::fs::write(
+            root.join("after.json"),
+            serde_json::to_vec_pretty(&serde_json::json!({
+                "originRefs": remote, "localRefsUnchanged": true, "taskHistoryUnchanged": true,
+                "reports": reports, "nativePid": std::process::id(), "stoppedAfterTwoSweeps": true
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        println!("Native origin retention smoke: {}; two hourly sweeps; exact origin deletions=2; local refs/task history/primary/unrelated refs preserved; stop prevents next sweep", root.display());
+    }
+
     #[test]
     fn stale_cleanup_does_not_cancel_new_workspace() {
         let state = Mutex::new(Scheduler {

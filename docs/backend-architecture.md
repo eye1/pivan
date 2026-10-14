@@ -1043,6 +1043,13 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   receipt/shared-lease/lock/content activity, while retaining fresh exact target ownership
   and lifecycle proof; scratch/manual activity protection is independent. Real deletion
   failures are target-local and retry at the next normal hourly opportunity.
+  Independent origin-branch retention discovers canonical repository associations
+  even without worktrees/scratch, using seven-day UTC committer-tip age and fresh
+  exclusive ownership/provider/protection/open-PR/delivery/local-head proofs. It
+  compare-deletes only the proven origin SHA, preserves all local refs/history and
+  journals uncertain effects for authoritative reconciliation before another attempt.
+  Python/native inventories explicitly include `origin-branch-deletion`; policy and
+  transport budgets stay in the helper, not the native scheduler.
   Clock rollback waits a full interval, completion
   resets the cadence and missed opportunities never stack.
   Wait remains capped at 60 seconds; scheduling uses the existing thread and atomic token. Selected-workspace/run identity admission and old-stop
