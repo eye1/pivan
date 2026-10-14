@@ -17,7 +17,6 @@ import {
   filesSubtabChanged,
   hideDoneToggled,
 } from "../store/slices/uiPrefsSlice";
-import { browserRootExpansionChanged } from "../features/workspace/state/workspaceSlice";
 import { epicSelected } from "../features/workspace/state/selectionSlice";
 import { gitDiffPathSelected } from "../features/git/state/gitSlice";
 import { gitDiffTabOpened } from "../features/editor/state/tabsSlice";
@@ -65,7 +64,6 @@ export function Sidebar({
   fileSearchInputRef: RefObject<HTMLInputElement | null>;
 }) {
   const dispatch = useAppDispatch();
-  const workspaceTreeOpen = useAppSelector((s) => s.workspace.browserRootExpanded);
 
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
   const filesSubtab = useAppSelector((s: RootState) => s.uiPrefs.filesSubtab);
@@ -431,33 +429,22 @@ export function Sidebar({
                       fileContextMenuHandlers={fileContextMenuHandlers!}
                     />
                   ) : (
-                    <>
-                      <button
-                        className="tree-button"
-                        aria-expanded={workspaceTreeOpen}
-                        onClick={() => dispatch(browserRootExpansionChanged(!workspaceTreeOpen))}
-                      >
-                        📁 Workspace
-                      </button>
-                      {workspaceTreeOpen && (
-                        <ProjectTreePanel
-                          treeRef={projectTreeRef}
-                          data={projectTreeData}
-                          rootPath={workspaceRoot!}
-                          expandedPaths={expandedPaths}
-                          loadingDirectories={loadingDirectories}
-                          onToggleDirectory={handleToggleProjectDirectory}
-                          onOpenFile={handleOpenProjectFile}
-                          onOpenWithSystemApp={handleOpenWithSystemApp}
-                          onCreateDirectory={handleCreateDirectory}
-                          onCreateMarkdownFile={handleCreateMarkdownFile}
-                          onCreateTextFile={handleCreateTextFile}
-                          onDeleteEntry={handleDeleteEntry}
-                          projectSelectedPath={treeSelection}
-                          revealRevision={browserRevealRevision}
-                        />
-                      )}
-                    </>
+                    <ProjectTreePanel
+                      treeRef={projectTreeRef}
+                      data={projectTreeData}
+                      rootPath={workspaceRoot!}
+                      expandedPaths={expandedPaths}
+                      loadingDirectories={loadingDirectories}
+                      onToggleDirectory={handleToggleProjectDirectory}
+                      onOpenFile={handleOpenProjectFile}
+                      onOpenWithSystemApp={handleOpenWithSystemApp}
+                      onCreateDirectory={handleCreateDirectory}
+                      onCreateMarkdownFile={handleCreateMarkdownFile}
+                      onCreateTextFile={handleCreateTextFile}
+                      onDeleteEntry={handleDeleteEntry}
+                      projectSelectedPath={treeSelection}
+                      revealRevision={browserRevealRevision}
+                    />
                   )}
                 </>
               ) : (

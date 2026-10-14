@@ -522,10 +522,11 @@ describe("ProjectTreePanel", () => {
         <SourcesTreePanel />
       </Provider>,
     );
-    for (const name of ["Sources", "app"]) {
-      fireEvent.contextMenu(screen.getByText(name));
-      expect(screen.queryByText("New folder")).toBeNull();
-    }
+    expect(screen.queryByText("Sources", { selector: ".tree-node-name" })).toBeNull();
+    fireEvent.contextMenu(screen.getByText("app"));
+    expect(screen.queryByText("New folder")).toBeNull();
+    fireEvent.contextMenu(document.querySelector(".project-tree-panel")!);
+    expect(screen.queryByText("New folder")).toBeNull();
     for (const name of ["Primary clone", "Worktree · task"]) {
       fireEvent.contextMenu(screen.getByText(name));
       expect(screen.getByText("New folder")).toBeDefined();
@@ -564,7 +565,7 @@ describe("ProjectTreePanel", () => {
 
     act(() =>
       store.dispatch(
-        sourceBrowserSlice.actions.expansionChanged({ path: "pivan:sources", open: true }),
+        sourceBrowserSlice.actions.expansionChanged({ path: "pivan:repository:app", open: true }),
       ),
     );
     expect(mockTreeRenderCount.value).toBeGreaterThan(baseline);

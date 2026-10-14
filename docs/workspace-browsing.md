@@ -15,9 +15,11 @@ watching, native cancellation or backend admission is introduced.
   it freshly validates catalog membership, worktree branch association and shallow
   directory reads before revealing Sources or Workspace. Failed, aborted, stale
   workspace or superseded browsing intent never publishes navigation. Existing
-  file-reveal consumers keep their semantics. The Workspace top-group expansion
-  has one nonpersisted Redux owner; a successful reveal revision reconciles tree
-  scroll and dismisses file search without opening documents or retargeting sessions.
+  file-reveal consumers keep their semantics. Files → Workspace shows direct files
+  and folders; Sources shows direct repository groups with nested checkouts. Neither
+  pane has a redundant root row or whole-tree collapse control. Nested expansion
+  remains Redux-owned; a successful reveal revision reconciles tree scroll and
+  dismisses file search without opening documents or retargeting sessions.
 - `domain/fileWatcherRoutes.ts` computes routes from a narrow structural snapshot:
   tab kind/path, workspace root/listings/expansions and Git-surface visibility. It
   imports no root DTO, Redux, clock or transport. `domain/sourceCapabilities.ts`
@@ -60,7 +62,11 @@ parser leaf directly, not that barrel. No old moved source module remains.
 
 Sources retains independent catalog/request IDs and workspace generations. Duplicate
 in-flight listing suppression, unchanged-listing identity, collapsed-ancestor
-suspension, explicit refresh and stale-result rejection are unchanged. Sources is
+suspension, explicit refresh and stale-result rejection are unchanged. First visible
+Sources visit discovers only the catalog, once per workspace; explicit refresh
+recovers empty/error catalogs and refreshes visible expanded descendants without
+requiring a synthetic root expansion. The catalog request/context identity is not
+an expandable row. Sources is
 never subscribed to background source-file churn and never enqueues workspace
 native Git sync. Workspace search rejects stale UI publication, not native traversal.
 Tree view reconciliation remains a controlled projection, not navigation intent.

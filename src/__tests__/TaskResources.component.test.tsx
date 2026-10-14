@@ -13,10 +13,7 @@ import {
   makePivanWorkspaceWithTasks,
 } from "./factories/index";
 import { resourceCheckout, resourceGit, resourceRepo } from "./factories/taskResources";
-import {
-  workspaceLoaded,
-  browserRootExpansionChanged,
-} from "../features/workspace/state/workspaceSlice";
+import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { sidebarHiddenSet, sidebarViewChanged } from "../store/slices/uiPrefsSlice";
 import * as sourceService from "../services/sourceBrowser";
 import * as workspaceService from "../services/workspace";
@@ -72,7 +69,6 @@ function setup(mode: "kanban" | "cockpit", displayedTask = task) {
   const store = createTestStore();
   store.dispatch(workspaceLoaded(resourceSummary([displayedTask])));
   store.dispatch(sidebarHiddenSet(true));
-  store.dispatch(browserRootExpansionChanged(false));
   const onOpenArtifact = vi.fn();
   const content = (next: TaskSummary = displayedTask) => (
     <>
@@ -152,7 +148,7 @@ describe.each(["kanban", "cockpit"] as const)(
       await waitFor(() =>
         expect(view.store.getState().workspace.projectSelectedPath).toBe(scratch),
       );
-      expect(view.store.getState().workspace.browserRootExpanded).toBe(true);
+      expect(view.store.getState().sourceBrowser.expanded).not.toContain("pivan:sources");
       expect(view.store.getState().uiPrefs.filesSubtab).toBe("workspace");
       expect(
         within(screen.getByRole("tabpanel", { name: "Workspace" })).getByText("smoke.log"),
