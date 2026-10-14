@@ -328,7 +328,8 @@ describe("connected response measurements", () => {
       ),
     );
     const bar = document.querySelector(".pi-status-bar");
-    expect(bar?.textContent).toContain("Last 20 tok/s");
+    expect(bar?.textContent).toContain("Live ~20 tok/s");
+    expect(bar?.textContent).not.toContain("Last ");
     expect(bar?.textContent).toContain("First 2.0s");
     expect(bar?.querySelector(".pi-status-primary .pi-response-measurements")).toBeTruthy();
     expect(bar?.querySelector(".pi-status-metrics .pi-response-measurements")).toBeNull();
@@ -343,6 +344,32 @@ describe("connected response measurements", () => {
       ),
     );
     expect(bar?.textContent).not.toContain("Retrying");
+    for (const [index, phase] of (
+      ["tools", "idle", "waiting", "streaming", "unavailable"] as const
+    ).entries()) {
+      act(() =>
+        store.dispatch(
+          responseMeasurementReceived({
+            sessionId: "s1",
+            measurement: measurementFixture({
+              sequence: index + 2,
+              phase,
+              ...(phase === "waiting" ? { firstMs: null, lastMs: null, samples: [] } : {}),
+            }),
+            receivedAt: Date.now(),
+          }),
+        ),
+      );
+      expect(bar?.textContent).not.toContain("Live —");
+      if (phase === "streaming") {
+        expect(bar?.textContent).toContain("Live ~20 tok/s");
+        expect(bar?.textContent).not.toContain("Last ");
+      } else {
+        expect(bar?.textContent).toContain("Last 20 tok/s");
+        expect(bar?.textContent).not.toContain("Live ");
+      }
+      if (phase === "waiting") expect(bar?.textContent).toContain("Wait 4.5s");
+    }
   });
 });
 

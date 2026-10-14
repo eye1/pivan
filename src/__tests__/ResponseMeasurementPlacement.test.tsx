@@ -94,8 +94,10 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
           ),
         );
         expect(screen.getAllByText("Executing 3s")).toHaveLength(1);
-        expect(screen.getByText("Last 20 tok/s")).toBeTruthy();
+        if (phase === "streaming") expect(screen.queryByText(/^Last /)).toBeNull();
+        else expect(screen.getByText("Last 20 tok/s")).toBeTruthy();
         expect(screen.queryByText("Tools running")).toBeNull();
+        expect(screen.queryByText("Live —")).toBeNull();
         const signal =
           phase === "streaming"
             ? /Live ~/
@@ -103,7 +105,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
               ? "Retrying"
               : phase === "compacting"
                 ? "Compacting"
-                : "Live —";
+                : "Last 20 tok/s";
         expect(screen.getByText(signal)).toBeTruthy();
       }
       rerender(surface(kind, null, execution));
@@ -141,11 +143,13 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
       "retrying",
       "compacting",
       "idle",
+      "unavailable",
     ] as const) {
       rerender(
         surface(kind, {
           measurement: measurementFixture({
             phase,
+            ...(phase === "waiting" ? { samples: [], firstMs: null, lastMs: null } : {}),
             retryAttempt: phase === "retrying" ? 3 : null,
             rateLimited: phase === "retrying",
           }),
@@ -160,8 +164,15 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
       expect(primary.nextElementSibling).toBe(right);
       expect(right.querySelector(".pi-response-measurements")).toBeNull();
       expect(right.innerHTML).toBe(originalRight);
-      expect(group.textContent).toContain("Last 20 tok/s");
-      if (phase === "streaming") expect(group.textContent).toContain("Live ~");
+      expect(group.textContent).not.toContain("Live —");
+      if (phase === "streaming") {
+        expect(group.textContent).toContain("Live ~");
+        expect(group.textContent).not.toContain("Last ");
+      } else {
+        expect(group.textContent).not.toContain("Live ");
+        expect(group.textContent).toContain("Last 20 tok/s");
+      }
+      if (phase === "waiting") expect(group.textContent).toContain("Wait 4.5s");
       if (phase === "tools") expect(group.textContent).toBe("Last 20 tok/s");
       if (phase === "retrying") expect(group.textContent).toContain("Rate limited");
     }
