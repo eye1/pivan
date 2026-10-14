@@ -152,8 +152,11 @@ it("discovers primary-only clones through transport, lazily opens them and retai
   ).toBeVisible();
   fireEvent.click(screen.getByRole("tab", { name: "Sources" }));
   expect(store.getState().sourceBrowser).toBe(sourceState);
-  fireEvent.click(screen.getByText("Sources", { selector: ".tree-node-name" }).closest("button")!);
-  fireEvent.click(screen.getByText("Sources", { selector: ".tree-node-name" }).closest("button")!);
+  fireEvent.click(screen.getByRole("button", { name: /primary-only$/ }));
+  expect(store.getState().sourceBrowser.expanded).not.toContain("pivan:repository:primary-only");
+  fireEvent.click(screen.getByRole("button", { name: /primary-only$/ }));
+  expect(requests().filter((r) => r.operation === "catalog")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Refresh Sources" }));
   await waitFor(() => expect(requests().filter((r) => r.operation === "catalog")).toHaveLength(3));
   expect(await screen.findByRole("button", { name: /primary-only$/ })).toBeVisible();
   catalog = [];

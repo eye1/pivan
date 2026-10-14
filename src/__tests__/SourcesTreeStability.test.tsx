@@ -59,7 +59,7 @@ async function fixture(expanded: boolean) {
   settle(root, { catalog });
   settle(checkout, { entries: files });
   if (expanded) {
-    for (const path of [root, group, checkout])
+    for (const path of [group, checkout])
       store.dispatch(actions.expansionChanged({ path, open: true }));
     store.dispatch(actions.selectionChanged(`${checkout}/note.txt`));
   }
@@ -85,7 +85,6 @@ async function fixture(expanded: boolean) {
   // Initial discovery is now part of visiting Sources, not the later no-churn burst.
   await waitFor(() => expect(sourceService.readSourceCatalog).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(store.getState().sourceBrowser.requests).toEqual({}));
-  if (!expanded) act(() => store.dispatch(actions.expansionChanged({ path: root, open: false })));
   vi.clearAllMocks();
   const burst = () => {
     for (let tick = 0; tick < 20; tick++) {
@@ -114,7 +113,7 @@ describe("Sources in connected Sidebar with real react-arborist", () => {
     "retains row DOM, focus, selection and scroll during unrelated bursts (expanded=%s)",
     async (expanded) => {
       const { store, container, burst } = await fixture(expanded);
-      const name = expanded ? "note.txt" : "Sources";
+      const name = expanded ? "note.txt" : "app";
       const pane = within(screen.getByRole("tabpanel"));
       const row = (await pane.findByText(name)).closest("button")!;
       const workspaceRow = screen.getByRole("button", { name: /workspace.txt/, hidden: true });
@@ -137,13 +136,57 @@ describe("Sources in connected Sidebar with real react-arborist", () => {
       expect(sourceService.readSourceDirectory).not.toHaveBeenCalled();
       expect(sourceService.readSourceFile).not.toHaveBeenCalled();
       fireEvent.click(row);
-      await waitFor(() =>
-        expect(
-          expanded ? sourceService.readSourceFile : sourceService.readSourceCatalog,
-        ).toHaveBeenCalledTimes(1),
-      );
+      if (expanded)
+        await waitFor(() => expect(sourceService.readSourceFile).toHaveBeenCalledTimes(1));
+      else {
+        await screen.findByRole("button", { name: /Primary clone/ });
+        expect(store.getState().sourceBrowser.expanded).toEqual([group]);
+        expect(sourceService.readSourceCatalog).not.toHaveBeenCalled();
+        expect(sourceService.readSourceDirectory).not.toHaveBeenCalled();
+      }
     },
   );
+
+  it("renders direct depth-zero rows, preserves nesting and protects semantic containers", async () => {
+    const { container, store } = await fixture(true);
+    const sources = within(screen.getByRole("tabpanel", { name: "Sources" }));
+    const repository = sources.getByRole("button", { name: /app$/ });
+    const primary = sources.getByRole("button", { name: /Primary clone/ });
+    const file = sources.getByRole("button", { name: /note.txt/ });
+    const workspaceFile = screen.getByRole("button", { name: /workspace.txt/, hidden: true });
+    expect(repository.parentElement?.style.paddingLeft).toBe(
+      workspaceFile.parentElement?.style.paddingLeft,
+    );
+    expect(primary.parentElement?.style.paddingLeft).not.toBe(
+      repository.parentElement?.style.paddingLeft,
+    );
+    expect(file.parentElement?.style.paddingLeft).not.toBe(
+      primary.parentElement?.style.paddingLeft,
+    );
+    expect(screen.queryByRole("button", { name: /📁\s*Workspace$/, hidden: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: /📁\s*Sources$/, hidden: true })).toBeNull();
+    expect(store.getState().sourceBrowser.expanded).not.toContain(root);
+    fireEvent.contextMenu(repository);
+    expect(screen.queryByRole("button", { name: "New .txt file" })).toBeNull();
+    fireEvent.contextMenu(container.querySelector(".sources-tree-section .project-tree-panel")!);
+    expect(screen.queryByRole("button", { name: "New .txt file" })).toBeNull();
+    fireEvent.contextMenu(primary);
+    expect(screen.queryByRole("button", { name: /Delete/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "New .txt file" }));
+    expect(store.getState().modal.createEntryRequest).toMatchObject({
+      parentPath: checkout,
+      sourceCheckout: checkout,
+    });
+    fireEvent.click(sources.getByRole("button", { name: /app$/ }));
+    expect(store.getState().sourceBrowser.expanded).not.toContain(group);
+    await waitFor(() => expect(sources.queryByRole("button", { name: /note.txt/ })).toBeNull());
+    fireEvent.click(sources.getByRole("button", { name: /app$/ }));
+    expect(await sources.findByRole("button", { name: /note.txt/ })).toBeVisible();
+    fireEvent.click(sources.getByRole("button", { name: "Refresh Sources" }));
+    await waitFor(() =>
+      expect(sourceService.readSourceDirectory).toHaveBeenCalledWith(checkout, checkout),
+    );
+  });
 
   it("retains both real trees and dirty source buffers through hidden-pane and main-tab round trips", async () => {
     const { store, container, burst, settle } = await fixture(true);
@@ -259,7 +302,7 @@ describe("Sources in connected Sidebar with real react-arborist", () => {
     expect(screen.queryByText("added.txt")).toBeNull();
     expect(store.getState().sourceBrowser.generation).toBe(2);
     await waitFor(() => expect(store.getState().sourceBrowser.requests).toEqual({}));
-    expect(store.getState().sourceBrowser.expanded).toEqual([root]);
+    expect(store.getState().sourceBrowser.expanded).toEqual([]);
     expect(sourceService.readSourceCatalog).toHaveBeenCalledTimes(1);
     expect(sourceService.readSourceDirectory).not.toHaveBeenCalled();
   });

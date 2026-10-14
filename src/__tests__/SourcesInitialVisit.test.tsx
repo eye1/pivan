@@ -16,7 +16,7 @@ vi.mock("../surfaces/PiSessionPanel", () => ({ PiSessionsSidebarPane: () => null
 vi.mock("../features/workspace/hooks/useResolveGitHubUrl", () => ({
   useResolveGitHubUrl: () => ({ resolve: async () => null }),
 }));
-const root = "pivan:sources";
+const group = "pivan:repository:app";
 const prefs = uiPrefsSlice.actions;
 const catalog = [{ path: "/repos/app", kind: "primary" as const, name: "app", repository: "app" }];
 function fixture(visibleSources = false, workspace = true) {
@@ -60,13 +60,14 @@ describe("first visible Sources visit in connected real trees", () => {
     fireEvent.keyDown(screen.getByRole("tab", { name: "Workspace" }), { key: "End" });
     await discovered(store);
     expect(await screen.findByRole("button", { name: /app$/ })).toBeVisible();
-    expect(store.getState().sourceBrowser.expanded).toEqual([root]);
+    expect(store.getState().sourceBrowser.expanded).toEqual([]);
     expect(screen.queryByRole("button", { name: /Primary clone/ })).toBeNull();
     expect(service.readSourceDirectory).not.toHaveBeenCalled();
     expect(service.readSourceFile).not.toHaveBeenCalled();
-    fireEvent.click(
-      screen.getByText("Sources", { selector: ".tree-node-name" }).closest("button")!,
-    );
+    fireEvent.click(screen.getByRole("button", { name: /app$/ }));
+    expect(store.getState().sourceBrowser.expanded).toEqual([group]);
+    expect(screen.getByRole("button", { name: /Primary clone/ })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /app$/ }));
     expect(store.getState().sourceBrowser.expanded).toEqual([]);
     fireEvent.keyDown(screen.getByRole("tab", { name: "Sources" }), { key: "Home" });
     fireEvent.keyDown(screen.getByRole("tab", { name: "Workspace" }), { key: "ArrowRight" });
@@ -77,13 +78,10 @@ describe("first visible Sources visit in connected real trees", () => {
     act(() => store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] })));
     expect(store.getState().sourceBrowser.expanded).toEqual([]);
     expect(service.readSourceCatalog).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: /app$/ })).toBeNull();
-    fireEvent.click(
-      screen.getByText("Sources", { selector: ".tree-node-name" }).closest("button")!,
-    );
-    await discovered(store, 2);
+    expect(screen.getByRole("button", { name: /app$/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Primary clone/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Refresh Sources" }));
-    await discovered(store, 3);
+    await discovered(store, 2);
     expect(service.readSourceDirectory).not.toHaveBeenCalled();
     expect(service.readSourceFile).not.toHaveBeenCalled();
   });
@@ -100,11 +98,11 @@ describe("first visible Sources visit in connected real trees", () => {
     fireEvent.click(screen.getByRole("button", { name: "Files (⌘2)" }));
     await discovered(store);
     act(() =>
-      store.dispatch(sourceBrowserSlice.actions.expansionChanged({ path: root, open: false })),
+      store.dispatch(sourceBrowserSlice.actions.expansionChanged({ path: group, open: true })),
     );
     act(() => store.dispatch(workspaceLoaded({ root: "/other", epics: [], repos: [] })));
     await discovered(store, 2);
-    expect(store.getState().sourceBrowser.expanded).toEqual([root]);
+    expect(store.getState().sourceBrowser.expanded).toEqual([]);
     expect(await screen.findByRole("button", { name: /app$/ })).toBeVisible();
     expect(service.readSourceDirectory).not.toHaveBeenCalled();
     expect(service.readSourceFile).not.toHaveBeenCalled();

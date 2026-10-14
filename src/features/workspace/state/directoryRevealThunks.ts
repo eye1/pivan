@@ -12,12 +12,7 @@ import {
   fileBrowserDirectoryRevealed,
 } from "../../../store/slices/uiPrefsSlice";
 import { buildAncestorPaths } from "../model/project-tree";
-import {
-  directoryLoaded,
-  expandedPathsSet,
-  projectSelectedPathSet,
-  browserRootExpansionChanged,
-} from "./workspaceSlice";
+import { directoryLoaded, expandedPathsSet, projectSelectedPathSet } from "./workspaceSlice";
 import { sourceBrowserSlice } from "./sourceBrowserSlice";
 import { SOURCES_ROOT } from "../domain/sourceCapabilities";
 
@@ -43,8 +38,7 @@ export const revealDirectoryInFileBrowser = createAsyncThunk<
       getState().sourceBrowser.expanded === before.sourceBrowser.expanded &&
       getState().sourceBrowser.selected === before.sourceBrowser.selected &&
       getState().workspace.expandedPaths === before.workspace.expandedPaths &&
-      getState().workspace.projectSelectedPath === before.workspace.projectSelectedPath &&
-      getState().workspace.browserRootExpanded === before.workspace.browserRootExpanded;
+      getState().workspace.projectSelectedPath === before.workspace.projectSelectedPath;
     const requireCurrent = () => {
       if (!current()) throw new Error("Browsing intent changed; reveal cancelled.");
     };
@@ -98,7 +92,7 @@ export const revealDirectoryInFileBrowser = createAsyncThunk<
         actions.requestSettled({ path, id: requestId, generation: sourceGeneration, entries }),
       );
       dispatch(actions.initialVisitStarted());
-      for (const ancestor of [SOURCES_ROOT, `pivan:repository:${source.repository}`, path])
+      for (const ancestor of [`pivan:repository:${source.repository}`, path])
         dispatch(actions.expansionChanged({ path: ancestor, open: true }));
       dispatch(actions.selectionChanged(path));
       dispatch(fileBrowserDirectoryRevealed("sources"));
@@ -134,7 +128,6 @@ export const revealDirectoryInFileBrowser = createAsyncThunk<
           ...new Set([...getState().workspace.expandedPaths, ...ancestors.slice(1)]),
         ]),
       );
-      dispatch(browserRootExpansionChanged(true));
       dispatch(projectSelectedPathSet(path));
       dispatch(fileBrowserDirectoryRevealed("workspace"));
     }

@@ -35,9 +35,9 @@ export const sourceBrowserSlice = createSlice({
     initialVisitStarted(state) {
       if (!state.workspaceRoot || state.initialVisitStarted) return;
       state.initialVisitStarted = true;
-      if (!state.expanded.includes(SOURCES_ROOT)) state.expanded.push(SOURCES_ROOT);
     },
     expansionChanged(state, { payload }: PayloadAction<{ path: string; open: boolean }>) {
+      if (payload.path === SOURCES_ROOT) return; // Catalog identity is not expansion intent.
       if (payload.open && !state.expanded.includes(payload.path)) state.expanded.push(payload.path);
       if (!payload.open) state.expanded = state.expanded.filter((p) => p !== payload.path);
     },

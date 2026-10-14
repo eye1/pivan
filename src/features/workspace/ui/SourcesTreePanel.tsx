@@ -43,27 +43,21 @@ function SourcesTreePanelComponent() {
       name: string,
       children: ProjectTreeNode[],
     ): ProjectTreeNode => ({ id: path, path, name, isDirectory: true, isFile: false, children });
-    return [
+    return groups.map((repository) =>
       directory(
-        SOURCES_ROOT,
-        "Sources",
-        groups.map((repository) =>
-          directory(
-            `pivan:repository:${repository}`,
-            repository,
-            source.catalog
-              .filter((c) => c.repository === repository)
-              .map((c) =>
-                directory(
-                  c.path,
-                  c.kind === "primary" ? "Primary clone" : `Worktree · ${c.name}`,
-                  buildProjectTree(source.entries[c.path] ?? [], source.entries),
-                ),
-              ),
+        `pivan:repository:${repository}`,
+        repository,
+        source.catalog
+          .filter((c) => c.repository === repository)
+          .map((c) =>
+            directory(
+              c.path,
+              c.kind === "primary" ? "Primary clone" : `Worktree · ${c.name}`,
+              buildProjectTree(source.entries[c.path] ?? [], source.entries),
+            ),
           ),
-        ),
       ),
-    ];
+    );
   }, [source.catalog, source.entries]);
   const checkoutFor = (path: string) => checkoutForPath(source.catalog, path)?.path;
   const create = (parentPath: string, kind: "directory" | "md" | "txt") => {
