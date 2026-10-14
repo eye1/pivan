@@ -259,6 +259,54 @@ describe("useAppLifecycle shortcuts", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("beta"));
   });
 
+  it("restores native editing focus and the exact input selection after clipboard fallback", async () => {
+    const writeText = mockClipboard();
+    writeText.mockRejectedValue(new Error("clipboard denied"));
+    renderLifecycle();
+    const input = screen.getByLabelText("Pi prompt") as HTMLInputElement;
+    input.value = "alpha beta gamma";
+    input.focus();
+    input.setSelectionRange(6, 10, "backward");
+    const copy = vi.fn(() => {
+      const temporary = document.querySelector("textarea")!;
+      temporary.focus();
+      expect(temporary.value).toBe("beta");
+      return true;
+    });
+    Object.defineProperty(document, "execCommand", { configurable: true, value: copy });
+    fireEvent.keyDown(input, { key: "c", metaKey: true });
+    await waitFor(() => expect(copy).toHaveBeenCalledExactlyOnceWith("copy"));
+    expect(document.activeElement).toBe(input);
+    expect([input.selectionStart, input.selectionEnd, input.selectionDirection]).toEqual([
+      6,
+      10,
+      "backward",
+    ]);
+    expect(document.querySelector("textarea")).toBeNull();
+  });
+
+  it("retains DOM selection and focus even when fallback copy reports failure", async () => {
+    const writeText = mockClipboard();
+    writeText.mockRejectedValue(new Error("clipboard denied"));
+    renderLifecycle();
+    const text = screen.getByTestId("read-only-text");
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    window.getSelection()?.addRange(range);
+    const owner = document.activeElement;
+    const copy = vi.fn(() => {
+      document.querySelector<HTMLTextAreaElement>("textarea")!.focus();
+      window.getSelection()?.removeAllRanges();
+      return false;
+    });
+    Object.defineProperty(document, "execCommand", { configurable: true, value: copy });
+    fireEvent.keyDown(window, { key: "c", metaKey: true });
+    await waitFor(() => expect(copy).toHaveBeenCalled());
+    expect(document.activeElement).toBe(owner);
+    expect(window.getSelection()?.toString()).toBe("Read-only selected text");
+    expect(document.querySelector("textarea")).toBeNull();
+  });
+
   it("leaves the clipboard untouched when Cmd+C has no copyable selection", () => {
     const writeText = mockClipboard();
     renderLifecycle();

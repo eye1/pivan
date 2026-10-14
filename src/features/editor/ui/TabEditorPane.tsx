@@ -10,6 +10,7 @@ import { saveTabContent, openFile } from "../commands";
 import { tabContentDirtied, tabEditorSnapshotCaptured } from "../state/tabsSlice";
 import { shouldRenderMarkdownEditorPane, shouldRenderMarkdownPreviewPane } from "../domain/tabView";
 import { MarkdownPreviewPane } from "./MarkdownPreviewPane";
+import { registerNativeEditMenuTarget } from "../../../services/nativeEditMenu";
 
 type MonacoEditor = Parameters<OnMount>[0];
 type MonacoViewState = Parameters<MonacoEditor["restoreViewState"]>[0];
@@ -171,6 +172,20 @@ export function TabEditorPane({
     },
     [tab.id, tab.isReadOnly, dispatch, scheduleAutosave],
   );
+
+  useEffect(() => {
+    const editor = mountedEditor;
+    if (!editor || !editorPaneRendered) return;
+    return registerNativeEditMenuTarget({
+      isFocused: () =>
+        mountedEditorRef.current === editor &&
+        Boolean(document.activeElement?.closest(".monaco-editor")) &&
+        Boolean(editor.getDomNode()?.contains(document.activeElement)) &&
+        editor.hasTextFocus(),
+      availability: () => ({ selectAll: Boolean(editor.getModel()) }),
+      execute: () => editor.trigger("native-edit-menu", "editor.action.selectAll", null),
+    });
+  }, [mountedEditor, editorPaneRendered]);
 
   // Stable editor options — must be memoized so React.memo on Editor works
   // (inline objects break memo comparison on every parent re-render).

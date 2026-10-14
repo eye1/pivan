@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "owners": [
     {
+      "capability": "native-edit-menu",
+      "layer": "outer",
+      "role": "Focused main-webview Select All delegation and exact boolean availability; clipboard/history owners remain unchanged.",
+      "paths": ["src/native_edit_menu.rs"]
+    },
+    {
       "capability": "bundled-skills",
       "layer": "outer",
       "role": "Embedded skill-only assets, immutable readable generation materialization and finite read-only preview checks; no workspace mutation, provider or session authority.",
@@ -1105,6 +1111,10 @@
       }
     },
     "src/lib.rs": {
+      "src/native_edit_menu.rs": {
+        "owner": "outer:native-edit-menu",
+        "reason": "Static scoped Select All construction/dispatch/availability; no native history changes, editor state or clipboard data."
+      },
       "src/git_background.rs": {
         "owner": "outer:git",
         "reason": "Static managed-state/startup/shutdown wiring of the selected-workspace Git owner."

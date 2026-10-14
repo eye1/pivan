@@ -38,6 +38,27 @@ is enforced for type imports and re-exports as well as value imports. Shared and
 platform modules cannot depend on feature policy or app implementation (only outer
 Redux adapters may reference the erased state contract).
 
+## Native Edit menu routing (T1337)
+
+The existing app lifecycle installs `hooks/nativeEditMenu.ts`. Working predefined
+Cut/Copy/Paste remain native, including the composer’s normal paste/attachment
+path. `services/nativeEditMenu.ts` delegates only Select All to live selection
+owners. `native-edit-menu-action` accepts only `selectAll`; `native-edit-menu-state`
+contains exactly one boolean, `selectAll`. Rust validates the shape and emits only
+to the focused main webview. Predefined Undo/Redo, their key equivalents and
+system-provided macOS extras remain unchanged; history repair is not part of this
+fix. No new invoke command, clipboard payload, persisted preference, undo stack,
+AppKit helper or synthetic keyboard event is added.
+
+Each Select All click resolves live focus again. `TabEditorPane` registers a
+disposable selection callback for its mounted model; release, preview-only
+mode and focus movement reject stale editors. Fields select their own text;
+read-only selection stays within its Markdown preview or dialog, not unrelated
+navigation. Static inventories, focused tests and macOS native actions provide
+distinct evidence. Complete history checks before DOM self-capture: its cloned
+document/iframe can perturb WebKit history, so capture is not a neutral history
+observation.
+
 ## Editor composition responsibilities (T1018)
 
 `surfaces/EditorArea.tsx` still composes the shell, active keyed tab, shortcuts,
