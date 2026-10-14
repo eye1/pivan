@@ -457,16 +457,6 @@
   -webkit-box-orient: vertical;
 }
 
-.kanban-card-next-action {
-  color: var(--text-soft);
-  font-size: 11px;
-  line-height: 1.3;
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
 .kanban-badge {
   display: inline-flex;
   align-items: center;
