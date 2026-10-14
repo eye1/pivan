@@ -4,7 +4,7 @@
     {
       "capability": "native-edit-menu",
       "layer": "outer",
-      "role": "Focused main-webview Select All routing and boolean-only availability; public AppKit hides native history rows, retains original key equivalents and admits them only for writable DOM fields, never model-owned keys.",
+      "role": "Focused main-webview selection/hidden-history-key delegation with exact boolean availability; public AppKit hides only history rows while keeping their existing modifiers and editing-owner dispatch.",
       "paths": ["src/native_edit_menu.rs", "src/native_edit_menu.m"]
     },
     {
@@ -1111,7 +1111,7 @@
     "src/lib.rs": {
       "src/native_edit_menu.rs": {
         "owner": "outer:native-edit-menu",
-        "reason": "Static Select All construction/dispatch/availability and fail-closed setup of hidden shortcut-only predefined history rows; no app-owned history, editor state or clipboard data."
+        "reason": "Static selection/hidden-history-key construction/dispatch/availability and fail-closed row hiding; no app-owned history stack, editor state or clipboard data."
       },
       "src/git_background.rs": {
         "owner": "outer:git",

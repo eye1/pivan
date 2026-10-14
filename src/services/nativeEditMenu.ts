@@ -1,14 +1,10 @@
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 
-export type NativeEditMenuAction = "selectAll";
-export interface NativeEditMenuState {
-  selectAll: boolean;
-  // Hidden native key equivalents belong to writable DOM fields, not Monaco.
-  browserHistoryShortcuts: boolean;
-}
+export type NativeEditMenuAction = "selectAll" | "undo" | "redo";
+export type NativeEditMenuState = Record<NativeEditMenuAction, boolean>;
 
-// A live editor owns selection. Retain callbacks, never a text/selection
-// snapshot. Undo/Redo remain with the existing keyboard owners, not this bridge.
+// Live editor/browser owners retain selection/history. Callbacks delegate the
+// visible Select All and hidden history keys; never retain text/history snapshots.
 export interface NativeEditMenuTarget {
   isFocused(): boolean;
   availability(): NativeEditMenuState;
@@ -35,7 +31,7 @@ export function onNativeEditMenuAction(
   handler: (action: NativeEditMenuAction) => void,
 ): Promise<UnlistenFn> {
   return listen<unknown>("native-edit-menu-action", ({ payload }) => {
-    if (payload === "selectAll") handler(payload);
+    if (payload === "selectAll" || payload === "undo" || payload === "redo") handler(payload);
   });
 }
 export function setNativeEditMenuState(state: NativeEditMenuState): Promise<void> {

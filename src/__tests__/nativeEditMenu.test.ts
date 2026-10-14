@@ -5,7 +5,6 @@ import {
   type NativeEditMenuAction,
   type NativeEditMenuState,
 } from "../services/nativeEditMenu";
-
 const native = vi.hoisted(() => ({
   action: null as ((action: NativeEditMenuAction) => void) | null,
   emit: vi.fn().mockResolvedValue(undefined),
@@ -28,9 +27,7 @@ const settle = async () => {
 const stateCalls = () =>
   native.emit.mock.calls.filter(([event]) => event === "native-edit-menu-state");
 const latestState = (): NativeEditMenuState => stateCalls()[stateCalls().length - 1]![1];
-const unavailable = { selectAll: false, browserHistoryShortcuts: false };
-const selectionOnly = { selectAll: true, browserHistoryShortcuts: false };
-const browserField = { selectAll: true, browserHistoryShortcuts: true };
+const unavailable = { selectAll: false, undo: false, redo: false };
 function select(element: Element) {
   const range = document.createRange();
   range.selectNodeContents(element);
@@ -43,6 +40,10 @@ beforeEach(() => {
   native.stop.mockClear();
   document.body.innerHTML =
     '<aside>Unrelated navigation</aside><div class="markdown-preview"><p>First paragraph</p><p>Second paragraph</p></div><input value="Editable value" />';
+  Object.defineProperty(document, "queryCommandEnabled", {
+    configurable: true,
+    value: vi.fn(() => false),
+  });
   Object.defineProperty(document, "execCommand", { configurable: true, value: vi.fn(() => true) });
   dispose = installNativeEditMenu();
 });
@@ -55,24 +56,23 @@ afterEach(async () => {
   await settle();
   document.body.innerHTML = "";
 });
-
-describe("native Select All and hidden keyboard-owner admission", () => {
-  it("selects only the selected preview and never admits native history keys", async () => {
+describe("visible selection and hidden history-key focus routing", () => {
+  it("selects only the preview and refuses history on readonly content", async () => {
     select(document.querySelector("p")!);
     await settle();
-    expect(latestState()).toEqual(selectionOnly);
+    expect(latestState()).toEqual({ ...unavailable, selectAll: true });
     native.action!("selectAll");
     expect(window.getSelection()!.toString()).toBe("First paragraphSecond paragraph");
+    native.action!("undo");
     expect(document.execCommand).not.toHaveBeenCalled();
   });
-  it("uses selected dialog text and refuses stale selection when focus moves", async () => {
+  it("uses a selected dialog and refuses stale selection when focus moves", async () => {
     const dialog = document.createElement("div");
     dialog.setAttribute("role", "dialog");
     dialog.innerHTML = "<span>Dialog text</span><span>Other dialog text</span>";
     document.body.append(dialog);
     select(dialog.firstElementChild!);
     await settle();
-    expect(latestState()).toEqual(selectionOnly);
     native.action!("selectAll");
     expect(window.getSelection()!.toString()).toBe("Dialog textOther dialog text");
     const button = document.createElement("button");
@@ -84,29 +84,30 @@ describe("native Select All and hidden keyboard-owner admission", () => {
     native.action!("selectAll");
     expect(window.getSelection()!.toString()).toBe(original);
   });
-  it("admits hidden native history keys only for a writable DOM field, while selecting readonly text", async () => {
+  it("selects a field and delegates its existing available keyboard history exactly once", async () => {
     const input = document.querySelector("input")!;
+    vi.mocked(document.queryCommandEnabled).mockImplementation((command) => command === "undo");
     input.focus();
     await settle();
-    expect(latestState()).toEqual(browserField);
+    expect(latestState()).toEqual({ selectAll: true, undo: true, redo: false });
     native.action!("selectAll");
     expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]);
-    input.readOnly = true;
-    input.setSelectionRange(0, 0);
-    native.action!("selectAll");
-    await settle();
-    expect(latestState()).toEqual(selectionOnly);
-    expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]);
-    expect(input.value).toBe("Editable value");
-    expect(document.execCommand).not.toHaveBeenCalled();
+    native.action!("undo");
+    native.action!("redo");
+    expect(document.execCommand).toHaveBeenCalledExactlyOnceWith("undo");
   });
-  it("refuses disabled/non-text fields and their native history interception", async () => {
+  it("never mutates readonly/disabled/nontext fields", async () => {
     const input = document.querySelector("input")!;
+    vi.mocked(document.queryCommandEnabled).mockReturnValue(true);
+    input.readOnly = true;
     input.focus();
+    await settle();
+    expect(latestState()).toEqual({ ...unavailable, selectAll: true });
+    native.action!("undo");
+    native.action!("redo");
+    expect(document.execCommand).not.toHaveBeenCalled();
     input.disabled = true;
     native.action!("selectAll");
-    await settle();
-    expect(latestState()).toEqual(unavailable);
     expect(input.selectionEnd).not.toBe(input.value.length);
     input.disabled = false;
     input.type = "number";
@@ -114,70 +115,69 @@ describe("native Select All and hidden keyboard-owner admission", () => {
     await settle();
     expect(latestState()).toEqual(unavailable);
   });
-  it("leaves model-owned history keys alone and refuses empty/blurred/released models", async () => {
+  it("uses live model history and refuses unavailable/blurred/released owners", async () => {
     const execute = vi.fn();
     let focused = true;
-    let state = unavailable;
+    let state = { ...unavailable, selectAll: true, undo: true };
     unregister = registerNativeEditMenuTarget({
       isFocused: () => focused,
       availability: () => state,
       execute,
     });
     await settle();
-    native.action!("selectAll");
-    expect(execute).not.toHaveBeenCalled();
-    state = selectionOnly;
-    native.action!("selectAll");
-    await settle();
-    expect(latestState()).toEqual(selectionOnly);
-    expect(execute).toHaveBeenCalledExactlyOnceWith("selectAll");
+    native.action!("undo");
+    native.action!("redo");
+    expect(execute).toHaveBeenCalledExactlyOnceWith("undo");
+    state = { ...unavailable, selectAll: true, redo: true };
+    native.action!("redo");
+    expect(execute).toHaveBeenLastCalledWith("redo");
     focused = false;
-    native.action!("selectAll");
-    expect(execute).toHaveBeenCalledTimes(1);
+    native.action!("undo");
+    expect(execute).toHaveBeenCalledTimes(2);
     focused = true;
     unregister();
-    native.action!("selectAll");
-    expect(execute).toHaveBeenCalledTimes(1);
+    native.action!("undo");
+    expect(execute).toHaveBeenCalledTimes(2);
   });
-  it("never routes hidden history or unknown payloads even with a focused model", async () => {
+  it("rejects unknown payloads without invoking an available model", async () => {
     const execute = vi.fn();
     unregister = registerNativeEditMenuTarget({
       isFocused: () => true,
-      availability: () => selectionOnly,
+      availability: () => ({ selectAll: true, undo: true, redo: true }),
       execute,
     });
     await settle();
-    for (const action of ["undo", "redo", "copy", { selectAll: true }])
+    for (const action of ["copy", { selectAll: true }])
       native.action!(action as NativeEditMenuAction);
     expect(execute).not.toHaveBeenCalled();
-    expect(document.execCommand).not.toHaveBeenCalled();
   });
-  it("does not release a replacement editor when an old editor disposes late", async () => {
+  it("does not release the replacement when an old editor disposes late", async () => {
     const old = registerNativeEditMenuTarget({
       isFocused: () => true,
-      availability: () => selectionOnly,
+      availability: () => ({ ...unavailable, undo: true }),
       execute: vi.fn(),
     });
     const execute = vi.fn();
     unregister = registerNativeEditMenuTarget({
       isFocused: () => true,
-      availability: () => selectionOnly,
+      availability: () => ({ ...unavailable, undo: true }),
       execute,
     });
     old();
     await settle();
-    native.action!("selectAll");
-    expect(execute).toHaveBeenCalledExactlyOnceWith("selectAll");
+    native.action!("undo");
+    expect(execute).toHaveBeenCalledExactlyOnceWith("undo");
   });
-  it("refuses DOM/native-key fallthrough for an unregistered Monaco input", async () => {
+  it("refuses DOM history fallthrough for unregistered Monaco", async () => {
     document.body.innerHTML = '<div class="monaco-editor"><textarea>Editor</textarea></div>';
+    vi.mocked(document.queryCommandEnabled).mockReturnValue(true);
     document.querySelector("textarea")!.focus();
     await settle();
     expect(latestState()).toEqual(unavailable);
-    native.action!("selectAll");
+    native.action!("undo");
     expect(document.execCommand).not.toHaveBeenCalled();
   });
-  it("tears down listeners and disables both flags", async () => {
+  it("tears down listeners and disables availability", async () => {
     select(document.querySelector("p")!);
     await settle();
     dispose!();
@@ -188,7 +188,7 @@ describe("native Select All and hidden keyboard-owner admission", () => {
     native.action!("selectAll");
     expect(window.getSelection()!.toString()).toBe("First paragraph");
   });
-  it("publishes disabled flags after an in-flight update", async () => {
+  it("publishes disabled availability after an in-flight update", async () => {
     await settle();
     let resolve!: () => void;
     native.emit.mockImplementationOnce(
@@ -197,9 +197,9 @@ describe("native Select All and hidden keyboard-owner admission", () => {
           resolve = done;
         }),
     );
-    document.querySelector("input")!.focus();
+    select(document.querySelector("p")!);
     await settle();
-    expect(latestState()).toEqual(browserField);
+    expect(latestState().selectAll).toBe(true);
     dispose!();
     dispose = undefined;
     resolve();

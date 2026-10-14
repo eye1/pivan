@@ -42,30 +42,27 @@ Redux adapters may reference the erased state contract).
 
 The existing app lifecycle installs `hooks/nativeEditMenu.ts`. Working predefined
 Cut/Copy/Paste remain native, including the composer’s normal paste/attachment
-path. Only Select All is routed through `services/nativeEditMenu.ts`:
-`native-edit-menu-action` accepts `selectAll`, and `native-edit-menu-state`
-contains two booleans: `selectAll` and `browserHistoryShortcuts`. `src-tauri/src/native_edit_menu.rs`
-validates that shape and emits only to the focused main webview.
+path. `services/nativeEditMenu.ts` delegates visible Select All and hidden standard
+history key equivalents to live editing owners. `native-edit-menu-action` accepts
+`selectAll | undo | redo`; `native-edit-menu-state` contains exactly those three
+booleans. Rust validates the shape and emits only to the focused main webview.
 
-Native Undo/Redo rows are deliberately hidden. Their original predefined responder
-actions and key equivalents remain registered: public AppKit `hidden` and
-`allowsKeyEquivalentWhenHidden` preserve shortcuts without exposing those rows.
-Hidden native key equivalents are enabled only for a writable DOM text field;
-Monaco/read-only/no-target admission is false so model-owned keys are not
-intercepted. No shortcut masks/actions are changed. `native_edit_menu.m`
-configures only this app's two Edit items at main-thread setup (disabled by
-default), fails startup if they cannot be configured, and updates only their
-enabled flags on the main thread. WebKit form history is shared:
-invoking document Undo in a fresh empty textarea can change the previous input,
-and `canUndo` cannot prove which field the next history entry affects. A safe
-per-field native history redesign or parallel stack is outside this repair.
-Existing browser and Monaco keyboard history owners are unchanged; native
-shortcut smoke must prove Cmd+Z/Cmd+Shift+Z as well as Cmd+A/C/X/V remain usable.
+Native Undo/Redo rows are deliberately hidden. WebKit form history is shared:
+document Undo in a fresh empty textarea can change the previous input, so history
+is not safely advertised as a focused native menu action. Removing key equivalents
+also breaks browser Cmd+Z; hidden original responder items do not reliably reach
+Monaco. Explicit hidden key equivalents preserve Cmd+Z/Cmd+Shift+Z and delegate to
+the existing Monaco model or browser history, never an application-owned stack.
+Public AppKit `hidden`/`allowsKeyEquivalentWhenHidden` affect only these two own
+Edit items; setup fails if they cannot be configured. Shortcut modifiers are not
+remapped. Readonly/no-target guards refuse history; browser keyboard history keeps
+its existing window semantics rather than inventing per-field entries. Native
+smoke must prove model/field Cmd+Z/Cmd+Shift+Z as well as Cmd+A/C/X/V.
 System-provided macOS extras are unchanged. No new invoke command, clipboard
 payload, persisted preference, undo stack or synthetic keyboard event is added.
 
 Each Select All click resolves live focus again. `TabEditorPane` registers a
-disposable selection callback for its actual mounted model; release, preview-only
+disposable selection/history-key callbacks for its mounted model; release, preview-only
 mode and focus movement reject stale editors. Fields select their own text;
 read-only selection stays within its Markdown preview or dialog, not unrelated
 navigation. Static inventories, focused tests and macOS native actions provide

@@ -279,8 +279,8 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
             .paste()
             .separator()
             .item(&native_edit_menu::select_all(app)?)
-            .undo()
-            .redo()
+            .item(&native_edit_menu::undo(app)?)
+            .item(&native_edit_menu::redo(app)?)
             .build()?;
         menu.append(&edit_submenu)?;
     }
