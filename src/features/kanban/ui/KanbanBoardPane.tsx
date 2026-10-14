@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import type { CiMonitorRecord } from "../../../shared/monitoring";
 import type { TaskSummary, WorkspaceSummary } from "../../../types";
 import type { KanbanRemoteCiRequest } from "../../../shared/kanban";
@@ -48,6 +56,13 @@ import {
 export type { KanbanFilterToolbarState } from "./kanbanBoardUi";
 
 const NO_LIVE_SESSIONS: number[] = [];
+
+// The editor retains this stable callback; isolate it from board/catalog props.
+function useFilterToggle(setFiltersCollapsed: Dispatch<SetStateAction<boolean>>) {
+  return useCallback(() => {
+    setFiltersCollapsed((collapsed) => !collapsed);
+  }, [setFiltersCollapsed]);
+}
 
 export function KanbanBoardPane({
   workspace,
@@ -130,9 +145,7 @@ export function KanbanBoardPane({
   const [localResumeSessionPathsByTaskPath, setLocalResumeSessionPathsByTaskPath] = useState<
     Record<string, { lookupKey: string; path: string | null }>
   >({});
-  const toggleFilters = useCallback(() => {
-    setFiltersCollapsed((collapsed) => !collapsed);
-  }, []);
+  const toggleFilters = useFilterToggle(setFiltersCollapsed);
 
   useEffect(() => {
     persistKanbanFilterPrefs({

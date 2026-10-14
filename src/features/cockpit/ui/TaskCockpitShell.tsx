@@ -43,6 +43,36 @@ export function TaskCockpitHeader({
   );
 }
 
+// Resize callbacks need geometry, not the component's catalog-bearing handlers.
+function observeCockpitTabLayout(nav: HTMLElement) {
+  const rail = nav.firstElementChild;
+  if (!(rail instanceof HTMLElement)) return;
+  const buttons = Array.from(rail.querySelectorAll<HTMLButtonElement>(".task-cockpit-tab"));
+  const repack = () => {
+    const navStyle = getComputedStyle(nav);
+    const availableWidth =
+      nav.clientWidth -
+      (parseFloat(navStyle.paddingLeft) || 0) -
+      (parseFloat(navStyle.paddingRight) || 0);
+    const gap = parseFloat(getComputedStyle(rail).rowGap) || 0;
+    const placements = packCockpitTabs(
+      buttons.map((button) => button.getBoundingClientRect().width),
+      availableWidth,
+      gap,
+    );
+    buttons.forEach((button, index) => {
+      button.style.gridRow = String(placements[index].row);
+      button.style.marginLeft = `${placements[index].offset}px`;
+    });
+  };
+  repack();
+  if (typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(repack);
+  observer.observe(nav);
+  buttons.forEach((button) => observer.observe(button));
+  return () => observer.disconnect();
+}
+
 export function TaskCockpitTabs({
   activeTab,
   hasReadableTechSpec,
@@ -67,32 +97,7 @@ export function TaskCockpitTabs({
   // would remount them and discard keyboard focus on resize.
   useLayoutEffect(() => {
     const nav = navRef.current;
-    const rail = nav?.firstElementChild;
-    if (!nav || !(rail instanceof HTMLElement)) return;
-    const buttons = Array.from(rail.querySelectorAll<HTMLButtonElement>(".task-cockpit-tab"));
-    const repack = () => {
-      const navStyle = getComputedStyle(nav);
-      const availableWidth =
-        nav.clientWidth -
-        (parseFloat(navStyle.paddingLeft) || 0) -
-        (parseFloat(navStyle.paddingRight) || 0);
-      const gap = parseFloat(getComputedStyle(rail).rowGap) || 0;
-      const placements = packCockpitTabs(
-        buttons.map((button) => button.getBoundingClientRect().width),
-        availableWidth,
-        gap,
-      );
-      buttons.forEach((button, index) => {
-        button.style.gridRow = String(placements[index].row);
-        button.style.marginLeft = `${placements[index].offset}px`;
-      });
-    };
-    repack();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(repack);
-    observer.observe(nav);
-    buttons.forEach((button) => observer.observe(button));
-    return () => observer.disconnect();
+    if (nav) return observeCockpitTabLayout(nav);
   });
 
   return (

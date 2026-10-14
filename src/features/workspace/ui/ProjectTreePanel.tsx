@@ -117,6 +117,27 @@ function ProjectTreeNodeRow({
   );
 }
 
+// Keep the lifetime observer outside the component's file-action/props scope.
+function useProjectTreeSize() {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [size, setSize] = useState({ width: 280, height: 320 });
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      setSize({
+        width: Math.max(180, Math.floor(entry.contentRect.width)),
+        height: Math.max(180, Math.floor(entry.contentRect.height)),
+      });
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+  return { containerRef, size };
+}
+
 function ProjectTreePanelComponent({
   treeRef,
   data,
@@ -137,8 +158,7 @@ function ProjectTreePanelComponent({
   onRemoveWorktree,
   contextMenuDisabledPaths = [],
 }: ProjectTreePanelProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [size, setSize] = useState({ width: 280, height: 320 });
+  const { containerRef, size } = useProjectTreeSize();
   const { contextMenu, openFileContextMenu, closeFileContextMenu } = useFileContextMenu();
 
   function openContextMenu(menu: {
@@ -157,27 +177,6 @@ function ProjectTreePanelComponent({
       canRemoveWorktree: worktreePaths.includes(menu.targetPath),
     });
   }
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) {
-      return;
-    }
-
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) {
-        return;
-      }
-      setSize({
-        width: Math.max(180, Math.floor(entry.contentRect.width)),
-        height: Math.max(180, Math.floor(entry.contentRect.height)),
-      });
-    });
-
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, []);
 
   // One-way sync: Redux → react-arborist.
   // Three signals synced here: expandedPaths (via open/close diff),

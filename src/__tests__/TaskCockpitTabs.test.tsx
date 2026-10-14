@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { capturedBindings } from "./callbackCapture";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -47,7 +48,29 @@ describe("TaskCockpitTabs presentation", () => {
 });
 
 describe("TaskCockpitTabs responsive placement", () => {
-  it("observes viewport and badge geometry without replacing focused buttons", () => {
+  it("still packs initially and selects tabs when ResizeObserver is unavailable", () => {
+    vi.stubGlobal("ResizeObserver", undefined);
+    const onSelectTab = vi.fn();
+    const { unmount } = render(
+      <TaskCockpitTabs
+        activeTab="details"
+        hasReadableTechSpec={false}
+        frictionBadgeCount={0}
+        smokeBadgeCount={0}
+        diffBadgeCount={0}
+        gitBadgeCount={0}
+        checklistProgress={null}
+        onSelectTab={onSelectTab}
+      />,
+    );
+    const details = screen.getByRole("button", { name: "Details" });
+    expect(details.style.gridRow).toMatch(/^[12]$/);
+    fireEvent.click(details);
+    expect(onSelectTab).toHaveBeenCalledWith("details");
+    unmount();
+  });
+
+  it("observes geometry without capturing selection props or replacing focused buttons", async () => {
     let availableWidth = 350;
     let notifyResize = () => {};
     const observe = vi.fn();
@@ -112,20 +135,37 @@ describe("TaskCockpitTabs responsive placement", () => {
     notifyResize();
     expect(buttons.slice(1).every((button) => button.style.gridRow === "2")).toBe(true);
     expect(Number.parseFloat(details.style.marginLeft)).toBeGreaterThan(availableWidth);
-    rerender(<TaskCockpitTabs {...props} hasReadableTechSpec smokeBadgeCount={512} />);
+    const firstCallback = notifyResize;
+    const nextOnSelectTab = vi.fn();
+    rerender(
+      <TaskCockpitTabs
+        {...props}
+        onSelectTab={nextOnSelectTab}
+        hasReadableTechSpec
+        smokeBadgeCount={512}
+      />,
+    );
+    expect(disconnect).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Details" })).toBe(details);
     expect(details).toHaveFocus();
     expect(details).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /Smoke/ })).toHaveTextContent("512");
     fireEvent.click(details);
-    expect(onSelectTab).toHaveBeenCalledWith("details");
+    expect(nextOnSelectTab).toHaveBeenCalledWith("details");
+    expect(onSelectTab).not.toHaveBeenCalled();
     availableWidth = 2000;
     notifyResize();
     expect(
       Array.from(nav.querySelectorAll("button")).every((button) => button.style.gridRow === "1"),
     ).toBe(true);
     unmount();
-    expect(disconnect).toHaveBeenCalled();
+    expect(disconnect).toHaveBeenCalledTimes(2);
+    for (const callback of [firstCallback, notifyResize]) {
+      const bindings = await capturedBindings(callback);
+      expect(bindings).toContain("nav");
+      expect(bindings).not.toContain("onSelectTab");
+      expect(bindings).not.toContain("activeTab");
+    }
   });
 });
 

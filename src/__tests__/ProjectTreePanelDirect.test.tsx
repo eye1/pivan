@@ -1,7 +1,8 @@
 import { createRef } from "react";
 import { Provider } from "react-redux";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { capturedBindings } from "./callbackCapture";
 import { ProjectTreePanel } from "../features/workspace/ui/ProjectTreePanel";
 import { installClipboardMock, installResizeObserverMock } from "./test-utils";
 import type { ProjectTreeNode } from "../types";
@@ -41,6 +42,8 @@ vi.mock("react-arborist", async () => {
   const Tree = React.forwardRef(function MockTree(
     props: {
       data: ProjectTreeNode[];
+      width: number;
+      height: number;
       selection?: string;
       children: (args: {
         node: {
@@ -75,7 +78,7 @@ vi.mock("react-arborist", async () => {
     }));
 
     return (
-      <div data-testid="mock-tree">
+      <div data-testid="mock-tree" data-width={props.width} data-height={props.height}>
         {flatten(props.data).map((node) => (
           <div key={node.id} data-testid={`tree-row-${node.name}`}>
             {props.children({
@@ -139,6 +142,56 @@ function renderPanel(overrides: Partial<React.ComponentProps<typeof ProjectTreeP
 }
 
 describe("ProjectTreePanel", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps resize captures narrow while sizing and file actions remain current", async () => {
+    let notifyResize!: ResizeObserverCallback;
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    const construct = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          construct();
+          notifyResize = callback;
+        }
+        observe = observe;
+        disconnect = disconnect;
+      },
+    );
+    const { props, rerender, unmount } = renderPanel();
+    const firstCallback = notifyResize;
+    const tree = screen.getByTestId("mock-tree");
+    const resize = (entries: ResizeObserverEntry[]) => {
+      act(() => notifyResize(entries, {} as ResizeObserver));
+    };
+    expect(observe).toHaveBeenCalledWith(tree.parentElement);
+    resize([]);
+    expect(tree).toHaveAttribute("data-width", "280");
+    expect(tree).toHaveAttribute("data-height", "320");
+    resize([{ contentRect: { width: 281.9, height: 100.5 } } as ResizeObserverEntry]);
+    expect(tree).toHaveAttribute("data-width", "281");
+    expect(tree).toHaveAttribute("data-height", "180");
+    const onOpenFile = vi.fn(async () => undefined);
+    rerender(<ProjectTreePanel {...props} onOpenFile={onOpenFile} />);
+    fireEvent.click(screen.getByText("readme.md"));
+    expect(onOpenFile).toHaveBeenCalledWith("/ws/docs/readme.md");
+    expect(props.onOpenFile).not.toHaveBeenCalled();
+    expect(notifyResize).toBe(firstCallback);
+    expect(construct).toHaveBeenCalledTimes(1);
+    resize([{ contentRect: { width: 120.5, height: 400.9 } } as ResizeObserverEntry]);
+    expect(tree).toHaveAttribute("data-width", "180");
+    expect(tree).toHaveAttribute("data-height", "400");
+    unmount();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    const bindings = await capturedBindings(firstCallback);
+    expect(bindings).toContain("setSize");
+    expect(bindings).not.toContain("onOpenFile");
+    expect(bindings).not.toContain("data");
+    expect(bindings).not.toContain("openContextMenu");
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockTreeRenderCount.value = 0;
