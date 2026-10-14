@@ -1,6 +1,10 @@
 import { sanitizePiDiagnostic } from "../../../lib/piDiagnostic";
 import { confirmedPiSessionName } from "../../../lib/piSessionName";
-import { normalizeContextWindow, normalizeSessionUsage } from "../../../shared/piSessionStatus";
+import {
+  normalizeContextWindow,
+  normalizeSessionUsage,
+  normalizeSessionCompactionCount,
+} from "../../../shared/piSessionStatus";
 import { normalizeThinkingLevel } from "../../../shared/piThinkingLevel";
 import type {
   AvailableModel,
@@ -23,20 +27,24 @@ function projectSessionUsageResponse(
   present: SessionEventContext["present"],
 ): void {
   const { command, data } = payload;
+  const clear = () => {
+    present({ kind: "sessionUsage", value: null });
+    present({ kind: "sessionCompactionCount", value: null });
+  };
   if (payload.success === false) {
-    if (command === "get_session_stats") present({ kind: "sessionUsage", value: null });
+    if (command === "get_session_stats") clear();
     return;
   }
   if (["new_session", "switch_session", "resume_session", "fork", "clone"].includes(command)) {
     if (state) state.usageIdentity = null;
-    present({ kind: "sessionUsage", value: null });
+    clear();
     return;
   }
   if (!state || state.usageDisconnected) return;
   if (command === "get_state") {
     const next = usageIdentity(data);
     if (state.usageIdentity?.id !== next.id || state.usageIdentity?.path !== next.path) {
-      present({ kind: "sessionUsage", value: null });
+      clear();
     }
     state.usageIdentity = next;
     return;
@@ -58,6 +66,14 @@ function projectSessionUsageResponse(
     kind: "sessionUsage",
     sessionPath: expected.path,
     value: matches && isRecord(data) ? normalizeSessionUsage(data.tokens) : null,
+  });
+  present({
+    kind: "sessionCompactionCount",
+    sessionPath: expected.path,
+    value:
+      matches && isRecord(data)
+        ? normalizeSessionCompactionCount(data.sessionCompactionCount)
+        : null,
   });
 }
 

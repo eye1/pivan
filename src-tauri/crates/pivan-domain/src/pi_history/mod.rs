@@ -2,6 +2,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 pub mod attachments;
+pub mod compactions;
 pub mod diff;
 pub mod origin;
 pub mod settings;

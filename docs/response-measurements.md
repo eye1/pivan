@@ -168,6 +168,36 @@ available recorded session usage, not "since measurement collection began". It
 neither proves complete provider accounting nor measures cache effectiveness as a
 provider benchmark. No extra polling, provider requests or persistence are added.
 
+## Saved-session compactions (T1339)
+
+Indicators appends **Compactions** after Total only for a known positive integer;
+zero, invalid and unavailable evidence adds no pill. The compact Session bar and
+all existing measurements/storage badges are unchanged. The focusable tooltip
+explains the saved-session lifetime and snapshot freshness.
+
+The total counts distinct successfully persisted manual and automatic structural
+`compaction` IDs throughout the exact selected Pi session file, including retained
+tree branches and previous connections/reopens. Failed/cancelled attempts, retry
+without a new entry, display status text and activity retention do not contribute.
+Successful compaction end requests the existing read-only snapshot refresh, even
+when automatic recovery continues the run. Snapshots replace totals; duplicate end
+receipts never increment or settle work.
+
+Native projection streams metadata without transferring transcript bodies, validates
+the version-3 session header against Pi's stats identity and requires complete readable
+JSONL. Partial/malformed/foreign/unsupported evidence is unavailable, never a partial
+total. Reads are bounded to 64 MiB per file and 8 MiB per line; over-limit histories
+hide the counter. A worker-local scalar cache reuses unchanged file observations and
+invalidates on append/truncation/replacement metadata, rechecking file identity and
+metadata before publication. No transcript mutation, provider request, polling or
+second persistence store is added.
+
+The independently validated Redux scalar uses the existing Pi ID/path correlation
+plus current path/restoration/disconnect guards. Legacy stats without the field hide
+the pill; count validity does not depend on token-usage validity. Connection,
+session-change, completed-step, successful-compaction and settlement snapshots
+refresh this observation; it is not a continuously live counter.
+
 ## Current-connection exclusive timing totals (T1292)
 
 Idle, Model wait, Model stream and Tool execute are transient session Redux facts,

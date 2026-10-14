@@ -31,6 +31,11 @@ export function deriveCacheHitRate(value: unknown): number | null {
   return denominator > 0 ? (usage.cacheRead / denominator) * 100 : null;
 }
 
+/** Saved structural total; absence is unavailable, not a known zero. */
+export function normalizeSessionCompactionCount(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
 export interface PiSessionStatusSnapshot {
   status: PiSessionRuntimeStatus;
   /** Absent for legacy/history-only snapshots; never inferred from silence. */
@@ -44,6 +49,7 @@ export interface PiSessionStatusSnapshot {
   sessionCost: number;
   /** Authoritative aggregate usage from the selected Pi session, not display activity. */
   sessionUsage?: PiSessionUsage | null;
+  sessionCompactionCount?: number | null;
 }
 
 export const MODEL_WAIT_LABEL = "Waiting for model…";
@@ -62,6 +68,7 @@ export const EMPTY_PI_SESSION_STATUS_SNAPSHOT: PiSessionStatusSnapshot = {
   turnCount: 0,
   sessionCost: 0,
   sessionUsage: null,
+  sessionCompactionCount: null,
 };
 
 /** Validate untrusted model metadata without coercing strings or guessing from usage. */
