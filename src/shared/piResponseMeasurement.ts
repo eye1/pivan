@@ -140,6 +140,7 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
   const elapsed = m.elapsedMs + (clockValid ? age : 0);
   const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
   const labels: Array<{ text: string; title: string }> = [];
+  let hasLiveRate = false;
   if (m.phase === "waiting" || m.phase === "streaming") {
     const latest = m.samples[m.samples.length - 1];
     const cutoff = Math.max(0, elapsed - 5000);
@@ -149,11 +150,14 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
       clockValid && m.firstMs !== null && tokens !== null && elapsed > 0
         ? tokens / (Math.min(elapsed, 5000) / 1000)
         : null;
-    labels.push({
-      text: `Live ${rate === null ? "—" : `~${rate.toFixed(0)} tok/s`}`,
-      title:
-        "Approximate observed text/thinking/tool-argument output, offline cl100k BPE in bounded blocks; recent 5-second receipt window (100ms buckets). Not provider compute speed or hidden reasoning.",
-    });
+    if (rate !== null) {
+      hasLiveRate = true;
+      labels.push({
+        text: `Live ~${rate.toFixed(0)} tok/s`,
+        title:
+          "Approximate observed text/thinking/tool-argument output, offline cl100k BPE in bounded blocks; recent 5-second receipt window (100ms buckets). Not provider compute speed or hidden reasoning.",
+      });
+    }
     labels.push({
       text:
         m.firstMs === null
@@ -168,19 +172,18 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
         title:
           "Time since last observed nonempty model output; unavailable after clock discontinuity until fresh native facts.",
       });
-  } else if (m.phase !== "idle" && m.phase !== "tools") {
+  } else if (m.phase === "compacting" || m.phase === "retrying") {
     const text =
       m.phase === "compacting"
         ? "Compacting"
-        : m.phase === "retrying"
-          ? `Retrying${m.retryAttempt === null ? "" : ` #${m.retryAttempt}`}${m.retryDelayMs === null ? "" : ` · ${seconds(m.retryDelayMs)}`}${m.rateLimited ? " · Rate limited" : ""}`
-          : "Live —";
+        : `Retrying${m.retryAttempt === null ? "" : ` #${m.retryAttempt}`}${m.retryDelayMs === null ? "" : ` · ${seconds(m.retryDelayMs)}`}${m.rateLimited ? " · Rate limited" : ""}`;
     labels.push({
       text,
       title:
         "Response timing excluded or unavailable; no tool/backoff/compaction time is counted as model output.",
     });
   }
+  if (hasLiveRate) return labels;
   const last = m.completed;
   const rate =
     last?.outputTokens !== null && last?.outputTokens !== undefined && last.durationMs > 0

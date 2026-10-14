@@ -21,12 +21,18 @@ RPC-session selectors; it never ingests or owns measurements.
   UTF-8-safe 4096-byte block is retokenized; sealed blocks retain counts, not content.
   The recent window is five seconds with 100ms cumulative-count buckets (at most
   53 samples including the baseline). Silence ages/decays the numerator; neither
-  final provider usage nor repeated accumulated tool previews enter it.
+  final provider usage nor repeated accumulated tool previews enter it. The Session
+  CLI shows Live only when this numeric estimate is available, including valid or
+  rounded zero during silence; it never shows an empty `Live —` chip.
 - `Last N tok/s` divides final `message.usage.output` by the **full** observed attempt
   duration, including initial wait and gaps. Input/cache/total/reasoning fields are
   not added. Valid zero differs from missing/negative/nonfinite usage; missing usage,
   correlation or positive duration yields `Last —`. Hidden-reasoning-only attempts
-  can have a valid Last average without a visible First or live rate.
+  can have a valid Last average without a visible First or live rate. Last is shown
+  only when numeric Live is unavailable (including waiting, excluded phases or
+  invalid receipt-clock extrapolation). It returns with the same numeric/zero/
+  unavailable value; hiding its chip does not discard completed measurement facts.
+  Wait/First/Gap remain independent, and Indicators statistics is unchanged.
 - `Wait` grows until the first nonempty countable delta; `First` then freezes and
   `Gap` advances from the last delta. Empty starts do not count. Receipt-calibrated
   frontend display ages add to native relative offsets, never subtract epochs from
