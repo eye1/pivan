@@ -5,6 +5,8 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { KanbanBoardPane } from "../features/kanban/ui/KanbanBoardPane";
 import { renderWithProviders } from "./test-utils";
+import { capturedBindings } from "./callbackCapture";
+import { loadKanbanFilterPrefs } from "../features/kanban/ui/kanbanBoardUi";
 import { workspaceLoaded, summaryRefreshed } from "../features/workspace/state/workspaceSlice";
 import { useAppSelector } from "../store/hooks";
 import { piRpcSessionRegistered } from "../store/slices/harnessSlice";
@@ -307,6 +309,47 @@ describe("KanbanBoardPane", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("keeps the stable filter toggle free of workspace captures across refresh and unmount", async () => {
+    const onFilterToolbarStateChange = vi.fn<(state: TestFilterToolbarState) => void>();
+    const props = {
+      workspace: makePivanWorkspaceWithTasks([]),
+      selectedTaskPath: null,
+      onOpenTask,
+      onOpenArtifact,
+      onFilterToolbarStateChange,
+    };
+    const { rerender, unmount } = renderWithProviders(<KanbanBoardPane {...props} />);
+    const readToolbar = () => {
+      const toolbar = onFilterToolbarStateChange.mock.lastCall?.[0];
+      if (!toolbar) throw new Error("filter-toolbar-not-mounted");
+      return toolbar;
+    };
+    const toggleFilters = readToolbar().toggleFilters;
+    expect(readToolbar().filtersCollapsed).toBe(true);
+    for (let revision = 0; revision < 3; revision += 1) {
+      rerender(<KanbanBoardPane {...props} workspace={makePivanWorkspaceWithTasks([])} />);
+      expect(readToolbar().toggleFilters).toBe(toggleFilters);
+      act(() => toggleFilters());
+      expect(readToolbar().filtersCollapsed).toBe(revision % 2 === 1);
+      expect(loadKanbanFilterPrefs().filtersCollapsed).toBe(revision % 2 === 1);
+      expect(readToolbar().toggleFilters).toBe(toggleFilters);
+    }
+    // A batch still uses functional updates, rather than captured display state.
+    act(() => {
+      toggleFilters();
+      toggleFilters();
+    });
+    expect(readToolbar().filtersCollapsed).toBe(false);
+    expect(screen.getByRole("group", { name: "Assignee" })).toBeVisible();
+    unmount();
+    expect(onFilterToolbarStateChange).toHaveBeenLastCalledWith(null);
+    const bindings = await capturedBindings(toggleFilters);
+    expect(bindings).toContain("setFiltersCollapsed");
+    expect(bindings).not.toContain("workspace");
+    expect(bindings).not.toContain("onOpenTask");
+    expect(bindings).not.toContain("reviewProposal");
   });
 
   it("labels the current-user filter group as Assignee and gives Epics more desktop width than Lanes", () => {

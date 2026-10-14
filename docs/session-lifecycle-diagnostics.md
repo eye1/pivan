@@ -104,6 +104,23 @@ session cleanup, native worker ownership, recovery or genuine-crash reload fallb
 It does not establish how much the path contributed to production memory growth,
 force GC, guarantee physical reclamation or certify overnight reset prevention.
 
+## UI callback lexical lifetime (T1239)
+
+Tree sizing, Cockpit tab repacking and the stable Kanban filter toggle create
+callbacks in narrow top-level invocation scopes, outside their components' broader
+props environments. These callbacks do not need file/selection handlers or workspace
+catalogs. An empty dependency array alone does not exclude shared lexical bindings.
+Keep observer disconnection, current file/tab actions, focus-preserving layout and
+functional filter updates intact; do not substitute latest-state refs or evict data.
+
+The tree, Cockpit tab and Kanban component tests inspect actual callback scopes in
+an isolated Node worker and protect adjacent UI behavior. Their original-source
+negative controls retain the unwanted bindings; narrow scopes remove those edges.
+This complements source-correlated WebKit retainer paths, but is not a whole-heap
+collection test, a physical-memory savings measurement or proof that every background
+termination is prevented. DOM/Fiber and React state-setter references remain valid
+owners of current UI state. No runtime Inspector, forced GC or new monitoring is added.
+
 ## Immutable recovery boundary
 
 A lost frontend projection is not worker death. Existing native OS-held RPC,

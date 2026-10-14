@@ -1,4 +1,4 @@
-import { Session } from "node:inspector/promises";
+import { capturedBindings } from "./callbackCapture";
 import { Suspense } from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { Provider } from "react-redux";
@@ -22,51 +22,6 @@ vi.mock("../features/session-launch/ui/PiSessionShellPresentation", () => ({
   PiSessionHarnessDock: () => null,
   PiSessionsSidebarPane: () => null,
 }));
-
-// Inspect only this test worker's callback closure. No heap dump, forced GC,
-// target app, provider, native RPC, or timing-dependent WeakRef assertion.
-async function capturedBindings(callback: object): Promise<string[]> {
-  const inspector = new Session();
-  const global = globalThis as typeof globalThis & { __pivanCaptureTest?: object };
-  global.__pivanCaptureTest = callback;
-  inspector.connect();
-  try {
-    const { result } = await inspector.post("Runtime.evaluate", {
-      expression: "globalThis.__pivanCaptureTest",
-      objectGroup: "pivan-callback-capture-test",
-    });
-    expect(result.objectId).toBeDefined();
-    const properties = await inspector.post("Runtime.getProperties", {
-      objectId: result.objectId!,
-    });
-    const scopesId = properties.internalProperties?.find((p) => p.name === "[[Scopes]]")?.value
-      ?.objectId;
-    expect(scopesId).toBeDefined();
-    const scopes = await inspector.post("Runtime.getProperties", { objectId: scopesId! });
-    // Vite reports Block scopes; destructured parameters and the body can have
-    // separate environments. Check all non-global scopes, not just the first.
-    const closures = scopes.result.filter(
-      (p) => /^\d+$/.test(p.name) && p.value?.description !== "Global",
-    );
-    expect(closures.length).toBeGreaterThan(0);
-    expect(closures.length).toBeLessThan(10);
-    const names: string[] = [];
-    for (const closure of closures) {
-      expect(closure.value?.objectId).toBeDefined();
-      const bindings = await inspector.post("Runtime.getProperties", {
-        objectId: closure.value!.objectId!,
-      });
-      names.push(...bindings.result.map((p) => p.name));
-    }
-    return names;
-  } finally {
-    delete global.__pivanCaptureTest;
-    await inspector.post("Runtime.releaseObjectGroup", {
-      objectGroup: "pivan-callback-capture-test",
-    });
-    inspector.disconnect();
-  }
-}
 
 function mountShell() {
   const store = createTestStore();

@@ -8,6 +8,7 @@
   ],
   "ignore": [
     "src/__tests__/factories/**",
+    "src/__tests__/callbackCapture.ts",
     "src/__tests__/setup.ts",
     "src/__tests__/test-utils.tsx",
     "src/piExtensions/pivanToolBoundaryGuard.ts",
