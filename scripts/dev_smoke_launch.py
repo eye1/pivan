@@ -86,7 +86,7 @@ def check_ports(ports: list[int]) -> None:
 def child_environment(fixture: Path, run: Path, instance: str, ports: list[int]) -> dict[str, str]:
     # Do not forward provider credentials, shell hooks, TAURI_CONFIG, GUI channels,
     # PIVAN_SOURCE_*, task routing, npm config or user Python startup configuration.
-    env = {key: os.environ[key] for key in ("PATH", "LANG", "LC_ALL", "DEVELOPER_DIR", "SDKROOT", "VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "VITE_PIVAN_MANUAL_DIAGNOSTIC") if key in os.environ}
+    env = {key: os.environ[key] for key in ("PATH", "LANG", "LC_ALL", "DEVELOPER_DIR", "SDKROOT", "VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "VITE_PIVAN_MANUAL_DIAGNOSTIC", "VITE_PIVAN_DISABLE_STALE_DEV_PROCESS_CLEANUP") if key in os.environ}
     home = Path.home()
     for key, default in (("CARGO_HOME", home / ".cargo"), ("RUSTUP_HOME", home / ".rustup")):
         path = Path(os.environ.get(key, str(default))).resolve()

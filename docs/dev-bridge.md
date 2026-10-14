@@ -187,8 +187,12 @@ For an explicitly authorized diagnostic development instance, set
 `VITE_PIVAN_MANUAL_DIAGNOSTIC=1` **before launch**. App composition then leaves
 local Check/repair, remote CI observation, task-retention cleanup and queued
 Start/successor reconciliation inactive. Their subscriptions, timers and native
-starts are not created. The disposable fixture launcher forwards this one flag
-without forwarding provider credentials or accepting a live workspace.
+starts are not created. Also set the existing
+`VITE_PIVAN_DISABLE_STALE_DEV_PROCESS_CLEANUP=1` to suppress automatic stale-process
+cleanup; for defense in depth the native adapter accepts
+`PIVAN_DISABLE_STALE_DEV_PROCESS_CLEANUP=1`. The disposable fixture launcher forwards
+the two Vite diagnostic flags without forwarding provider credentials or accepting
+a live workspace.
 Normal development defaults and all production builds remain unchanged.
 
 Manual sessions, tool execution, workspace watching and ordinary UI actions remain

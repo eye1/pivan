@@ -135,8 +135,10 @@ class SmokeLaunchTests(unittest.TestCase):
             env = launcher.child_environment(self.fixture, self.scratch / 'manual', 'manual', [1234, 1235, 1236])
             self.assertNotIn('VITE_PIVAN_MANUAL_DIAGNOSTIC', env)
             os.environ['VITE_PIVAN_MANUAL_DIAGNOSTIC'] = '1'
+            os.environ['VITE_PIVAN_DISABLE_STALE_DEV_PROCESS_CLEANUP'] = '1'
             env = launcher.child_environment(self.fixture, self.scratch / 'manual', 'manual', [1234, 1235, 1236])
             self.assertEqual(env['VITE_PIVAN_MANUAL_DIAGNOSTIC'], '1')
+            self.assertEqual(env['VITE_PIVAN_DISABLE_STALE_DEV_PROCESS_CLEANUP'], '1')
             self.assertNotIn('OPENAI_API_KEY', env)
             self.assertNotEqual(env['HOME'], os.environ.get('HOME'))
 
