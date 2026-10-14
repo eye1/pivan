@@ -5,11 +5,11 @@ import { reconcileTaskSuccessors } from "./taskSuccessorThunks";
 import { reconcileTaskStarts } from "./taskStartThunks";
 import { notificationPush } from "../../../store/slices/uiPrefsSlice";
 
-export function useTaskSuccessors() {
+export function useTaskSuccessors(enabled = true) {
   const dispatch = useAppDispatch();
   const workspaceRoot = useAppSelector((state) => state.workspace.summary?.root);
   useEffect(() => {
-    if (!workspaceRoot) return;
+    if (!enabled || !workspaceRoot) return;
     let disposed = false;
     let inFlight = false;
     let notified = false;
@@ -51,5 +51,5 @@ export function useTaskSuccessors() {
       observer.dispose();
       clearInterval(timer);
     };
-  }, [dispatch, workspaceRoot]);
+  }, [dispatch, enabled, workspaceRoot]);
 }

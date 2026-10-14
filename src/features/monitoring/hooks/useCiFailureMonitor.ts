@@ -20,11 +20,11 @@ import {
 
 const CI_MONITOR_INTERVAL_MS = 3 * 60 * 1000;
 
-export function useCiFailureMonitor() {
+export function useCiFailureMonitor(enabled = true) {
   const dispatch = useAppDispatch();
   const workspace = useAppSelector((state) => state.workspace.summary);
   useEffect(() => {
-    if (!workspace) return;
+    if (!enabled || !workspace) return;
     return observeLocalMonitor(
       {
         workspaceRoot: workspace.root,
@@ -55,5 +55,5 @@ export function useCiFailureMonitor() {
         },
       },
     );
-  }, [dispatch, workspace]);
+  }, [dispatch, enabled, workspace]);
 }
