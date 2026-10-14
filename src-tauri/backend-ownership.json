@@ -5,7 +5,7 @@
       "capability": "native-edit-menu",
       "layer": "outer",
       "role": "Focused main-webview selection/hidden-history-key delegation with exact boolean availability; public AppKit hides only history rows while keeping their existing modifiers and editing-owner dispatch.",
-      "paths": ["src/native_edit_menu.rs", "src/native_edit_menu.m"]
+      "paths": ["src/native_edit_menu.rs"]
     },
     {
       "capability": "bundled-skills",
