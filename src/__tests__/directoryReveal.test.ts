@@ -86,7 +86,7 @@ describe("connected explicit directory reveal", () => {
         selected: source.path,
         initialVisitStarted: true,
         catalogLoaded: true,
-        expanded: ["pivan:sources", "pivan:repository:app", source.path],
+        expanded: ["pivan:repository:app", source.path],
       });
       expect(store.getState().sourceBrowser.entries[source.path]).toHaveLength(1);
       expect(sourceService.readSourceDirectory).toHaveBeenCalledWith(source.path, source.path);
@@ -183,6 +183,10 @@ describe("connected explicit directory reveal", () => {
         finish = resolve;
       }),
     );
+    if (change === "source-collapse")
+      store.dispatch(
+        sourceBrowserSlice.actions.expansionChanged({ path: "pivan:repository:app", open: true }),
+      );
     const pending = store.dispatch(revealDirectoryInFileBrowser(sourceArgs));
     await vi.waitFor(() => expect(sourceService.readSourceDirectory).toHaveBeenCalled());
     if (change === "workspace" || change === "workspace-aba") {
@@ -195,7 +199,7 @@ describe("connected explicit directory reveal", () => {
     if (change === "sidebar") store.dispatch(sidebarViewChanged("tasks"));
     if (change === "source-collapse")
       store.dispatch(
-        sourceBrowserSlice.actions.expansionChanged({ path: "pivan:sources", open: false }),
+        sourceBrowserSlice.actions.expansionChanged({ path: "pivan:repository:app", open: false }),
       );
     if (change === "workspace-collapse")
       store.dispatch(directoryExpandedStateSynced({ path: "/ws/tmp", isOpen: true }));

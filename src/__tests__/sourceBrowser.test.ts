@@ -39,7 +39,7 @@ describe("on-demand Sources", () => {
   const loadWorkspace = (store: ReturnType<typeof createTestStore>, root = "/ws") =>
     store.dispatch(workspaceLoaded({ root, epics: [], repos: [] }));
 
-  it("initializes only a valid workspace once, without deeper IO or overwriting pending collapse", async () => {
+  it("initializes only a valid workspace once, without deeper IO or changing nested intent", async () => {
     const store = createTestStore();
     await store.dispatch(initializeSourcesVisit());
     expect(service.readSourceCatalog).not.toHaveBeenCalled();
@@ -52,12 +52,12 @@ describe("on-demand Sources", () => {
     const pending = store.dispatch(initializeSourcesVisit());
     expect(store.getState().sourceBrowser).toMatchObject({
       initialVisitStarted: true,
-      expanded: [SOURCES_ROOT],
+      expanded: [],
     });
     await store.dispatch(initializeSourcesVisit());
-    await store.dispatch(toggleSourceDirectory({ path: SOURCES_ROOT, open: true }));
+    await store.dispatch(toggleSourceDirectory({ path: "pivan:repository:app", open: true }));
     expect(service.readSourceCatalog).toHaveBeenCalledTimes(1);
-    await store.dispatch(toggleSourceDirectory({ path: SOURCES_ROOT, open: false }));
+    await store.dispatch(toggleSourceDirectory({ path: "pivan:repository:app", open: false }));
     finish(catalog);
     await pending;
     loadWorkspace(store);
@@ -79,7 +79,7 @@ describe("on-demand Sources", () => {
       else vi.mocked(service.readSourceCatalog).mockResolvedValueOnce([]);
       await store.dispatch(initializeSourcesVisit());
       expect(store.getState().sourceBrowser.catalog).toEqual([]);
-      expect(store.getState().sourceBrowser.expanded).toEqual([SOURCES_ROOT]);
+      expect(store.getState().sourceBrowser.expanded).toEqual([]);
       if (result === "error")
         expect(store.getState().sourceBrowser.errors[SOURCES_ROOT]).toContain("access refused");
       await store.dispatch(initializeSourcesVisit());
@@ -87,8 +87,7 @@ describe("on-demand Sources", () => {
       await store.dispatch(refreshSources());
       expect(store.getState().sourceBrowser.catalog).toEqual(catalog);
       expect(store.getState().sourceBrowser.errors).toEqual({});
-      await store.dispatch(toggleSourceDirectory({ path: SOURCES_ROOT, open: false }));
-      await store.dispatch(toggleSourceDirectory({ path: SOURCES_ROOT, open: true }));
+      await store.dispatch(refreshSources());
       expect(service.readSourceCatalog).toHaveBeenCalledTimes(3);
       expect(service.readSourceDirectory).not.toHaveBeenCalled();
       expect(service.readSourceFile).not.toHaveBeenCalled();
@@ -115,7 +114,7 @@ describe("on-demand Sources", () => {
       workspaceRoot: "/other",
       initialVisitStarted: true,
       catalog: nextCatalog,
-      expanded: [SOURCES_ROOT],
+      expanded: [],
       requests: {},
     });
     expect(service.readSourceCatalog).toHaveBeenCalledTimes(2);
@@ -124,7 +123,8 @@ describe("on-demand Sources", () => {
   it("does no IO until expansion, rereads re-expansion, and retains unchanged listings", async () => {
     const store = createTestStore();
     expect(service.readSourceCatalog).not.toHaveBeenCalled();
-    await store.dispatch(toggleSourceDirectory({ path: SOURCES_ROOT, open: true }));
+    loadWorkspace(store);
+    await store.dispatch(initializeSourcesVisit());
     expect(service.readSourceDirectory).not.toHaveBeenCalled();
     await store.dispatch(toggleSourceDirectory({ path: checkout, open: true }));
     const reference = store.getState().sourceBrowser.entries[checkout];
@@ -156,7 +156,9 @@ describe("on-demand Sources", () => {
   });
   it("explicit refresh excludes collapsed ancestors and source churn actions cause zero reads", async () => {
     const store = createTestStore();
-    await store.dispatch(toggleSourceDirectory({ path: SOURCES_ROOT, open: true }));
+    loadWorkspace(store);
+    await store.dispatch(initializeSourcesVisit());
+    expect(store.getState().sourceBrowser.expanded).not.toContain(SOURCES_ROOT);
     store.dispatch(actions.expansionChanged({ path: checkout, open: true }));
     await store.dispatch(refreshSources());
     expect(service.readSourceDirectory).not.toHaveBeenCalled();
@@ -169,6 +171,29 @@ describe("on-demand Sources", () => {
         payload: `${checkout}/node_modules/${i}`,
       });
     expect(service.readSourceDirectory).toHaveBeenCalledTimes(1);
+  });
+  it("refreshes only visible expanded descendants without a whole-tree sentinel", async () => {
+    const store = createTestStore();
+    loadWorkspace(store);
+    await store.dispatch(initializeSourcesVisit());
+    const child = `${checkout}/child`;
+    const deep = `${child}/deep`;
+    for (const path of ["pivan:repository:app", checkout, child, deep])
+      store.dispatch(actions.expansionChanged({ path, open: true }));
+    await store.dispatch(refreshSources());
+    expect(vi.mocked(service.readSourceDirectory).mock.calls).toEqual([
+      [checkout, checkout],
+      [checkout, child],
+      [checkout, deep],
+    ]);
+    vi.mocked(service.readSourceDirectory).mockClear();
+    store.dispatch(actions.expansionChanged({ path: child, open: false }));
+    await store.dispatch(refreshSources());
+    expect(vi.mocked(service.readSourceDirectory).mock.calls).toEqual([[checkout, checkout]]);
+    expect(store.getState().sourceBrowser.expanded).not.toContain(SOURCES_ROOT);
+    await store.dispatch(toggleSourceDirectory({ path: SOURCES_ROOT, open: true }));
+    expect(store.getState().sourceBrowser.expanded).not.toContain(SOURCES_ROOT);
+    expect(service.readSourceCatalog).toHaveBeenCalledTimes(3);
   });
   it("revisits clean source text, preserves dirty buffers, routes save and excludes event refresh", async () => {
     const store = createTestStore();

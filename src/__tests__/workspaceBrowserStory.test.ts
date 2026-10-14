@@ -7,7 +7,7 @@ import {
   syncDirectoryOpenState,
 } from "../features/workspace/state/workspaceThunks";
 import {
-  SOURCES_ROOT,
+  initializeSourcesVisit,
   loadSourceDirectory,
   toggleSourceDirectory,
   refreshSources,
@@ -98,7 +98,7 @@ it("protects connected browse, mutation/cancel, watcher facts and workspace-gene
   const store = createTestStore();
   await store.dispatch(hydrateSelectedWorkspace(summary));
   await store.dispatch(syncDirectoryOpenState({ path: "/ws", isOpen: true }));
-  await store.dispatch(toggleSourceDirectory({ path: SOURCES_ROOT, open: true }));
+  await store.dispatch(initializeSourcesVisit());
   store.dispatch(
     sourceBrowserSlice.actions.expansionChanged({ path: "pivan:repository:app", open: true }),
   );
