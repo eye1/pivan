@@ -11,7 +11,7 @@ export interface NativeEditMenuTarget {
   execute(action: NativeEditMenuAction): void;
 }
 let editorTarget: NativeEditMenuTarget | null = null;
-export function notifyNativeEditMenuTargetChanged(): void {
+function notifyNativeEditMenuTargetChanged(): void {
   window.dispatchEvent(new Event("native-edit-menu-target-changed"));
 }
 export function registerNativeEditMenuTarget(target: NativeEditMenuTarget): () => void {
