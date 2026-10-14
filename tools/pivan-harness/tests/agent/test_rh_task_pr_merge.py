@@ -1,0 +1,351 @@
+"""Actual foreground entrypoint contracts with disposable Git and fake provider."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+PACKAGE = Path(__file__).resolve().parents[2]
+SCRIPT = PACKAGE / "runtime/agent/rh-task-pr-merge.py"
+
+FAKE_GH = r'''#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+root = Path(os.environ['FIXTURE'])
+with (root / 'gh.log').open('a') as stream:
+    stream.write(json.dumps({'args': args, 'GH_REPO': os.environ.get('GH_REPO'), 'GH_HOST': os.environ.get('GH_HOST')}) + '\n')
+mode = os.environ.get('MODE', '')
+merged = (root / 'merged').exists() or mode == 'already'
+if args[:2] == ['pr', 'merge']:
+    if mode in ('rejected', 'queued'):
+        sys.exit('required status check pending' if mode == 'queued' else 'protection refused')
+    (root / 'merged').touch()
+    if mode == 'change-origin':
+        import subprocess
+        subprocess.run([os.environ['REAL_GIT'], '-C', str(root / 'primary with spaces'), 'remote', 'set-url', 'origin', 'https://github.com/other/repo.git'], check=True)
+    if mode == 'transport':
+        sys.exit('transport failed after merge')
+    sys.exit(0)
+if args[:2] == ['pr', 'view']:
+    if mode == 'query-failed' or (mode == 'post-query-failed' and merged):
+        sys.exit('provider query unavailable')
+    count_path = root / 'views'
+    count = int(count_path.read_text()) + 1 if count_path.exists() else 1
+    count_path.write_text(str(count))
+    pr = dict(number=42, url='https://github.com/example/fixture/pull/42',
+              state='MERGED' if merged else 'OPEN', headRefOid=os.environ['HEAD_SHA'],
+              baseRefName='main', isDraft=False, mergeStateStatus='CLEAN', reviewDecision='',
+              statusCheckRollup=[], mergeCommit={'oid': os.environ['MERGE_SHA']} if merged else None,
+              mergedAt='2026-10-14T10:00:00Z' if merged else None)
+    overrides = json.loads(os.environ.get('PR_OVERRIDES', '{}'))
+    if mode != 'move-on-recheck' or count > 1:
+        pr.update(overrides)
+    print(json.dumps(pr))
+    sys.exit(0)
+sys.exit('unexpected gh call')
+'''
+
+FAKE_GIT = r'''#!/usr/bin/env python3
+import json, os, subprocess, sys
+from pathlib import Path
+args = sys.argv[1:]
+root = Path(os.environ['FIXTURE'])
+with (root / 'git.log').open('a') as stream:
+    stream.write(json.dumps(args) + '\n')
+if 'fetch' in args:
+    if os.environ.get('FETCH_FAIL'):
+        sys.exit('fetch failed')
+    args[args.index('origin')] = str(root / 'remote.git')
+    if os.environ.get('DIRTY_DURING_FETCH'):
+        (root / 'primary with spaces' / 'concurrent').write_text('preserve\n')
+if 'merge' in args and os.environ.get('UPDATE_FAIL'):
+    sys.exit('update failed')
+if 'fetch' in args and os.environ.get('OVERWRITE_FETCH_HEAD'):
+    p = subprocess.run([os.environ['REAL_GIT'], *args])
+    (root / 'primary with spaces/.git/FETCH_HEAD').write_text('f' * 40 + '\n')
+    sys.exit(p.returncode)
+sys.exit(subprocess.run([os.environ['REAL_GIT'], *args]).returncode)
+'''
+
+
+class Fixture:
+    def __init__(self, root):
+        self.root = root
+        self.primary = root / "primary with spaces"
+        self.feature = root / "task worktree with spaces"
+        self.remote = root / "remote.git"
+        self.real_git = shutil.which("git")
+        self.git(root, "init", "--bare", str(self.remote))
+        self.git(root, "clone", str(self.remote), str(self.primary))
+        self.git(self.primary, "switch", "-c", "main")
+        self.git(self.primary, "config", "user.name", "Fixture")
+        self.git(self.primary, "config", "user.email", "fixture@example.invalid")
+        (self.primary / "file").write_text("before\n")
+        self.git(self.primary, "add", "file")
+        self.git(self.primary, "commit", "-m", "before")
+        self.before = self.git(self.primary, "rev-parse", "HEAD")
+        self.git(self.primary, "push", "origin", "main")
+        self.git(self.primary, "worktree", "add", "-b", "task", str(self.feature))
+        (self.feature / "file").write_text("merged\n")
+        self.git(self.feature, "commit", "-am", "merged")
+        self.head = self.git(self.feature, "rev-parse", "HEAD")
+        self.git(self.feature, "push", "origin", "HEAD:main")
+        self.git(self.primary, "remote", "set-url", "origin", "https://github.com/example/fixture.git")
+        bin_dir = root / "bin"
+        bin_dir.mkdir()
+        for name, content in (("gh", FAKE_GH), ("git", FAKE_GIT)):
+            path = bin_dir / name
+            path.write_text(content)
+            path.chmod(0o755)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("PIVAN_", "GIT_", "GH_")) and k != "BASH_ENV"}
+        self.env.update(PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}", FIXTURE=str(root),
+                        REAL_GIT=self.real_git, HEAD_SHA=self.head, MERGE_SHA=self.head)
+        self.script = SCRIPT
+
+    def git(self, repo, *args):
+        return subprocess.run([self.real_git, "-C", str(repo), *args], capture_output=True,
+                              text=True, check=True).stdout.strip()
+
+    def invoke(self, *args, **env):
+        result = subprocess.run([sys.executable, str(self.script), "--repo", str(self.feature),
+                                 "--pr", "42", "--head", self.head, "--squash", *args],
+                                env={**self.env, **env}, capture_output=True, text=True)
+        assert result.stdout, result.stderr
+        return result.returncode, json.loads(result.stdout)
+
+    def calls(self, name):
+        path = self.root / f"{name}.log"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def merges(self):
+        return [call['args'] for call in self.calls('gh') if call['args'][:2] == ['pr', 'merge']]
+
+
+@pytest.fixture
+def fixture(tmp_path):
+    return Fixture(tmp_path)
+
+
+def test_default_update_dirty_feature_is_preserved_and_repeat_is_noop(fixture):
+    (fixture.feature / "untracked").write_text("task work\n")
+    code, report = fixture.invoke(GH_REPO="wrong/repo", GH_HOST="wrong.example", GIT_DIR="/nonexistent")
+    assert code == 0, report
+    assert report['merge']['status'] == 'merged'
+    assert report['sync']['status'] == 'updated'
+    assert report['sync']['before'] == fixture.before
+    assert report['sync']['after'] == report['sync']['fetched'] == fixture.head
+    assert fixture.git(fixture.feature, 'rev-parse', 'HEAD') == fixture.head
+    assert (fixture.feature / 'untracked').read_text() == 'task work\n'
+    assert all(call['GH_REPO'] is None and call['GH_HOST'] is None for call in fixture.calls('gh'))
+    assert fixture.merges() == [['pr', 'merge', '42', '--repo', 'example/fixture', '--squash', '--match-head-commit', fixture.head]]
+    code, report = fixture.invoke()
+    assert code == 0 and report['merge']['status'] == 'already-merged'
+    assert report['sync']['status'] == 'already-current'
+    assert len(fixture.merges()) == 1
+
+
+@pytest.mark.parametrize('unsafe', ['unstaged', 'staged', 'untracked', 'detached', 'off-base', 'ahead', 'diverged',
+                                    'operation', 'index-lock', 'branch-lock', 'wrong-origin'])
+def test_primary_refusals_preserve_work(fixture, unsafe):
+    if unsafe in ('unstaged', 'staged'):
+        (fixture.primary / 'file').write_text('local work\n')
+        if unsafe == 'staged':
+            fixture.git(fixture.primary, 'add', 'file')
+    elif unsafe == 'untracked':
+        (fixture.primary / 'untracked').write_text('local work\n')
+    elif unsafe == 'detached':
+        fixture.git(fixture.primary, 'switch', '--detach')
+    elif unsafe == 'off-base':
+        fixture.git(fixture.primary, 'switch', '-c', 'other')
+    elif unsafe in ('ahead', 'diverged'):
+        if unsafe == 'ahead':
+            fixture.git(fixture.primary, 'merge', '--ff-only', fixture.head)
+        (fixture.primary / 'local').write_text('local commit\n')
+        fixture.git(fixture.primary, 'add', 'local')
+        fixture.git(fixture.primary, 'commit', '-m', 'local')
+    elif unsafe in ('operation', 'index-lock', 'branch-lock'):
+        path = {'operation': 'MERGE_HEAD', 'index-lock': 'index.lock', 'branch-lock': 'refs/heads/main.lock'}[unsafe]
+        (fixture.primary / '.git' / path).write_text(fixture.head + '\n')
+    else:
+        # Config is shared: simulate a provider-confirmed merge for the wrong primary
+        # by changing origin between provider calls and sync in the dedicated test below.
+        fixture.git(fixture.primary, 'remote', 'set-url', 'origin', 'https://github.com/other/repo.git')
+    before = fixture.git(fixture.primary, 'rev-parse', 'HEAD')
+    file_before = (fixture.primary / 'file').read_bytes()
+    code, report = fixture.invoke()
+    assert code != 0
+    if unsafe == 'wrong-origin':
+        assert not fixture.merges()
+    else:
+        assert report['merge']['status'] == 'merged'
+        assert report['sync']['status'] in ('blocked', 'failed')
+        assert len(fixture.merges()) == 1
+    assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == before
+    assert (fixture.primary / 'file').read_bytes() == file_before
+
+
+@pytest.mark.parametrize('mode', ['dirty', 'missing'])
+def test_skip_does_not_resolve_or_fetch_primary(fixture, mode):
+    if mode == 'dirty':
+        (fixture.primary / 'file').write_text('preserve\n')
+    else:
+        # Linked feature still has accessible common metadata, but original checkout missing.
+        gitdir = Path(fixture.git(fixture.feature, 'rev-parse', '--absolute-git-dir'))
+        moved = fixture.root / 'moved primary'
+        fixture.primary.rename(moved)
+        # Preserve the actual Git-selected worktree metadata name, not its display basename.
+        (fixture.feature / '.git').write_text(f"gitdir: {moved / gitdir.relative_to(fixture.primary)}\n")
+    code, report = fixture.invoke('--skip-main-sync')
+    assert code == 0, report
+    assert report['sync']['status'] == 'skipped-by-option'
+    assert report['sync']['primary'] is None
+    assert not any('fetch' in call or 'merge' in call for call in fixture.calls('git'))
+
+
+@pytest.mark.parametrize('env', [{'FETCH_FAIL': '1'}, {'UPDATE_FAIL': '1'}, {'DIRTY_DURING_FETCH': '1'}, {'MERGE_SHA': 'f' * 40}])
+def test_partial_failure_keeps_confirmed_merge(fixture, env):
+    code, report = fixture.invoke(**env)
+    assert code == 2, report
+    assert report['merge']['status'] == 'merged'
+    assert report['sync']['status'] == 'failed'
+    assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == fixture.before
+    assert 'already-merged' in report['sync']['recovery']
+    assert len(fixture.merges()) == 1
+
+
+@pytest.mark.parametrize('overrides', [
+    {'headRefOid': 'f' * 40}, {'baseRefName': 'other'}, {'url': 'https://github.com/other/repo/pull/42'},
+    {'number': 43}, {'isDraft': True}, {'reviewDecision': 'CHANGES_REQUESTED'}, {'reviewDecision': 'REVIEW_REQUIRED'},
+    {'mergeStateStatus': 'DIRTY'}, {'mergeStateStatus': 'BLOCKED'}, {'mergeStateStatus': 'UNKNOWN'},
+    {'state': 'CLOSED'}, {'state': 'UNKNOWN'}, {'statusCheckRollup': None},
+    {'statusCheckRollup': [{'conclusion': 'FAILURE'}]}, {'statusCheckRollup': [{'state': 'ERROR'}]},
+])
+def test_provider_gates_no_mutation(fixture, overrides):
+    code, report = fixture.invoke(PR_OVERRIDES=json.dumps(overrides))
+    assert code == 1, report
+    assert fixture.merges() == []
+    assert report['sync']['status'] == 'not-attempted'
+    assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == fixture.before
+
+
+def test_head_movement_on_fresh_recheck(fixture):
+    code, report = fixture.invoke(MODE='move-on-recheck', PR_OVERRIDES=json.dumps({'headRefOid': 'f' * 40}))
+    assert code == 1 and not fixture.merges()
+    assert 'head/base changed' in report['merge']['reason']
+
+
+@pytest.mark.parametrize('mode,code,status,count', [('query-failed', 1, 'not-merged', 0), ('post-query-failed', 1, 'unknown', 1),
+                                                 ('rejected', 1, 'not-merged', 1), ('queued', 1, 'not-merged', 1),
+                                                 ('transport', 0, 'merged', 1), ('already', 0, 'already-merged', 0)])
+def test_provider_outcomes_not_process_exit_alone(fixture, mode, code, status, count):
+    actual, report = fixture.invoke(MODE=mode)
+    assert actual == code, report
+    assert report['merge']['status'] == status
+    assert len(fixture.merges()) == count
+
+
+def test_url_selector_mismatch_is_rejected_before_provider(fixture):
+    code, report = fixture.invoke('--pr', 'https://github.com/other/repo/pull/42')
+    assert code == 1 and not fixture.calls('gh')
+    assert report['sync']['status'] == 'not-attempted'
+
+
+def test_same_repo_url_and_explicit_non_main_base(fixture):
+    fixture.git(fixture.primary, 'branch', '-m', 'main', 'delivery')
+    fixture.git(fixture.feature, 'push', str(fixture.remote), 'HEAD:delivery')
+    code, report = fixture.invoke('--pr', 'https://github.com/example/fixture/pull/42', '--base', 'delivery',
+                                  PR_OVERRIDES=json.dumps({'baseRefName': 'delivery'}))
+    assert code == 0, report
+    assert report['sync']['base'] == 'delivery' and report['sync']['after'] == fixture.head
+
+
+def test_copied_package_behavior_smoke(fixture):
+    copied = fixture.root / 'copied package'
+    shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns('tests', '__pycache__', '.pytest_cache'))
+    fixture.script = copied / 'runtime/agent/rh-task-pr-merge.py'
+    code, report = fixture.invoke()
+    assert code == 0 and report['sync']['status'] == 'updated'
+    code, report = fixture.invoke('--skip-main-sync')
+    assert code == 0 and report['sync']['status'] == 'skipped-by-option'
+    (fixture.primary / 'file').write_text('local work\n')
+    code, report = fixture.invoke()
+    assert code == 2 and report['merge']['status'] == 'already-merged'
+    assert report['sync']['status'] == 'blocked'
+
+
+def test_origin_changed_after_merge_is_partial_not_retargeted(fixture):
+    code, report = fixture.invoke(MODE='change-origin')
+    assert code == 2 and report['merge']['status'] == 'merged'
+    assert report['sync']['status'] == 'blocked'
+    assert 'origin identity changed' in report['sync']['reason']
+    assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == fixture.before
+
+
+def test_fetch_receipt_not_mutable_fetch_head(fixture):
+    code, report = fixture.invoke(OVERWRITE_FETCH_HEAD='1')
+    assert code == 0, report
+    assert report['sync']['fetched'] == report['sync']['after'] == fixture.head
+    assert (fixture.primary / '.git/FETCH_HEAD').read_text().strip() == 'f' * 40
+    fetch = next(call for call in fixture.calls('git') if 'fetch' in call)
+    assert '--refmap=' in fetch and '--no-prune' in fetch
+
+
+def test_bare_common_directory_has_no_primary_and_skip_still_works(fixture):
+    fixture.git(fixture.remote, 'remote', 'add', 'origin', 'https://github.com/example/fixture.git')
+    source = fixture.root / 'bare-owned feature'
+    fixture.git(fixture.remote, 'worktree', 'add', '--detach', str(source), fixture.head)
+    code, report = fixture.invoke('--repo', str(source))
+    assert code == 2 and report['merge']['status'] == 'merged'
+    assert report['sync']['status'] == 'blocked'
+    assert 'primary' in report['sync']['reason']
+    code, report = fixture.invoke('--repo', str(source), '--skip-main-sync')
+    assert code == 0 and report['merge']['status'] == 'already-merged'
+    assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == fixture.before
+
+
+@pytest.mark.parametrize('kind', ['held', 'symlink', 'hardlink', 'fifo'])
+def test_sync_lock_preserves_primary(fixture, kind):
+    import fcntl
+    lock = fixture.primary / '.git/pivan-primary-sync.lock'
+    fd = None
+    if kind == 'held':
+        fd = os.open(lock, os.O_CREAT | os.O_RDWR, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+    elif kind == 'symlink':
+        lock.symlink_to(fixture.primary / 'file')
+    elif kind == 'hardlink':
+        os.link(fixture.primary / 'file', lock)
+    else:
+        os.mkfifo(lock)
+    try:
+        code, report = fixture.invoke()
+        assert code == 2 and report['merge']['status'] == 'merged'
+        assert report['sync']['status'] == 'blocked'
+        assert fixture.git(fixture.primary, 'rev-parse', 'HEAD') == fixture.before
+        assert (fixture.primary / 'file').read_text() == 'before\n'
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+@pytest.mark.parametrize('metadata', [{'mergeCommit': 'invalid'}, {'mergeCommit': {}}, {'mergedAt': None}])
+def test_malformed_merged_metadata_does_not_crash_or_sync(fixture, metadata):
+    code, report = fixture.invoke(MODE='already', PR_OVERRIDES=json.dumps(metadata))
+    assert code == 1 and report['sync']['status'] == 'not-attempted'
+    assert not fixture.merges()
+
+
+def test_unrelated_repo_and_task_refs_untouched(fixture):
+    other = fixture.root / 'unrelated'
+    fixture.git(fixture.root, 'init', '-b', 'main', str(other))
+    (other / 'untracked').write_text('preserve\n')
+    refs = fixture.git(fixture.feature, 'show-ref', '--heads')
+    code, report = fixture.invoke()
+    assert code == 0 and report['sync']['status'] == 'updated'
+    assert (other / 'untracked').read_text() == 'preserve\n'
+    assert f'{fixture.head} refs/heads/task' in refs
+    assert f'{fixture.head} refs/heads/task' in fixture.git(fixture.feature, 'show-ref', '--heads')

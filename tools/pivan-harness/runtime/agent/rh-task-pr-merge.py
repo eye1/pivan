@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""One checked foreground PR merge, followed by conservative primary synchronization."""
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+from urllib.parse import urlparse
+
+FIELDS = "number,url,state,headRefOid,baseRefName,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup,mergeCommit,mergedAt"
+SHA = re.compile(r"[0-9a-f]{40}")
+
+
+class Refusal(RuntimeError):
+    pass
+
+
+def run(argv, cwd, *, check=True, timeout=60):
+    # Explicit Git roots and gh routing must not inherit another caller's target.
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith("GIT_") and k not in {"GH_REPO", "GH_HOST"}}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    try:
+        result = subprocess.run(argv, cwd=cwd, env=env, capture_output=True,
+                                text=True, timeout=timeout, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Refusal(f"{argv[0]} unavailable or timed out; inspect before retrying") from exc
+    if check and result.returncode:
+        raise Refusal((result.stderr or result.stdout).strip()[:1500] or f"{argv[0]} failed")
+    return result
+
+
+def git(repo, *args):
+    return run(["git", "-C", str(repo), *args], repo).stdout.strip()
+
+
+def github_identity(remote):
+    if remote.startswith("git@github.com:"):
+        path = remote[len("git@github.com:"):]
+    else:
+        parsed = urlparse(remote)
+        if parsed.hostname != "github.com" or parsed.scheme not in {"https", "ssh"}:
+            raise Refusal("origin must identify a github.com repository")
+        if parsed.scheme == "https" and (parsed.username or parsed.password):
+            raise Refusal("credential-bearing origin URL is unsupported")
+        path = parsed.path.lstrip("/")
+    path = path.removesuffix(".git").rstrip("/")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", path):
+        raise Refusal("invalid GitHub origin identity")
+    return path.lower()
+
+
+def origin(repo):
+    urls = git(repo, "remote", "get-url", "--all", "origin").splitlines()
+    if len(urls) != 1:
+        raise Refusal("origin must have exactly one fetch URL")
+    return github_identity(urls[0])
+
+
+def selector(value, repository):
+    if re.fullmatch(r"[1-9][0-9]*", value):
+        return int(value)
+    match = re.fullmatch(r"https://github.com/([^/]+/[^/]+)/pull/([1-9][0-9]*)", value)
+    if not match or match[1].lower() != repository:
+        raise Refusal("PR selector must be an exact number or same-repository GitHub PR URL")
+    return int(match[2])
+
+
+def view(repo, repository, number, head, base):
+    try:
+        pr = json.loads(run(["gh", "pr", "view", str(number), "--repo", repository,
+                             "--json", FIELDS], repo).stdout)
+    except (ValueError, TypeError) as exc:
+        raise Refusal("invalid provider metadata; inspect the exact PR") from exc
+    if not isinstance(pr, dict) or pr.get("number") != number or selector(str(pr.get("url")), repository) != number:
+        raise Refusal("provider PR identity mismatch")
+    if pr.get("headRefOid") != head or pr.get("baseRefName") != base:
+        raise Refusal("PR head/base changed; revalidate the exact target")
+    if pr.get("state") not in {"OPEN", "MERGED", "CLOSED"}:
+        raise Refusal("unknown provider PR state")
+    if pr["state"] == "MERGED":
+        merge_commit = pr.get("mergeCommit")
+        commit = merge_commit.get("oid") if isinstance(merge_commit, dict) else None
+        if not isinstance(commit, str) or not SHA.fullmatch(commit) or not pr.get("mergedAt"):
+            raise Refusal("merged provider metadata lacks commit/time evidence")
+    return pr
+
+
+def merge_gates(pr):
+    if pr["state"] != "OPEN" or pr.get("isDraft") is not False:
+        raise Refusal("PR is closed or draft")
+    if pr.get("reviewDecision") not in {"", "APPROVED"}:
+        raise Refusal("PR review is required, adverse or unknown")
+    if pr.get("mergeStateStatus") not in {"CLEAN", "UNSTABLE", "HAS_HOOKS"}:
+        raise Refusal("PR conflict/protection/unknown mergeability gate")
+    checks = pr.get("statusCheckRollup")
+    if not isinstance(checks, list):
+        raise Refusal("provider checks unavailable")
+    for check in checks:
+        if not isinstance(check, dict):
+            raise Refusal("provider check metadata invalid")
+        conclusion = check.get("conclusion") or ""
+        state = check.get("state") or ""
+        if conclusion not in {"", "SUCCESS", "NEUTRAL", "SKIPPED"} or state in {"FAILURE", "ERROR"}:
+            raise Refusal("hosted check failed; resolve before merge")
+    # Pending checks are not green; GitHub still enforces its ordinary protection.
+
+
+def primary_for(repo):
+    common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve()
+    primary = common.parent
+    # Linked worktrees retain the original checkout's .git directory. Bare/common
+    # metadata without that evidence cannot identify an updateable primary.
+    if common.name != ".git" or not common.is_dir() or not primary.is_dir():
+        raise Refusal("missing identifiable primary checkout; reconcile repository topology")
+    if Path(git(primary, "rev-parse", "--show-toplevel")).resolve() != primary:
+        raise Refusal("primary is not the original checkout root")
+    return primary, common
+
+
+def safe_state(primary, common, repository, base):
+    if origin(primary) != repository:
+        raise Refusal("primary origin identity changed")
+    if git(primary, "symbolic-ref", "--quiet", "HEAD") != f"refs/heads/{base}":
+        raise Refusal(f"primary is detached/off-base; keep it on {base}")
+    for name in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD", "rebase-merge",
+                 "rebase-apply", "sequencer", "BISECT_LOG", "index.lock", "HEAD.lock", "packed-refs.lock",
+                 "config.lock", "shallow.lock", f"refs/heads/{base}.lock"):
+        if (common / name).exists():
+            raise Refusal(f"primary Git operation/lock present: {name}; resolve it without destructive repair")
+    if git(primary, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"):
+        raise Refusal("primary has staged/unstaged/untracked work; preserve and resolve it explicitly")
+    return git(primary, "rev-parse", "HEAD")
+
+
+@contextmanager
+def sync_lock(common):
+    # Cooperative serialization only: external Git/editor processes need not honor it.
+    path = common / "pivan-primary-sync.lock"
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        metadata = os.fstat(fd)
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+            raise Refusal("unsafe primary sync lock file")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise Refusal("another primary sync is active") from exc
+        yield
+    finally:
+        os.close(fd)
+
+
+def sync(repo, repository, base, merge_commit, result):
+    try:
+        primary, common = primary_for(repo)
+        result["primary"] = str(primary)
+        with sync_lock(common):
+            before = safe_state(primary, common, repository, base)
+            result["before"] = before
+            result["status"] = "failed"
+            fetched_output = run(["git", "-C", str(primary), "fetch", "--porcelain", "--refmap=",
+                                  "--no-prune", "--no-prune-tags", "--no-tags", "--no-recurse-submodules",
+                                  "origin", f"refs/heads/{base}"], primary, timeout=120).stdout.splitlines()
+            # Pin the actual fetch receipt, not shared FETCH_HEAD/origin refs which
+            # an unrelated fetch can replace. Empty refmap prevents configured
+            # force-updates of tracking refs; only objects/FETCH_HEAD are fetched.
+            receipt = fetched_output[0].split() if len(fetched_output) == 1 else []
+            if len(receipt) != 4 or receipt[3] != "FETCH_HEAD" or not SHA.fullmatch(receipt[2]):
+                raise Refusal("fetch receipt is ambiguous; inspect before updating primary")
+            fetched = receipt[2]
+            result["fetched"] = fetched
+            if safe_state(primary, common, repository, base) != before:
+                raise Refusal("primary changed during fetch; inspect before updating")
+            if run(["git", "merge-base", "--is-ancestor", merge_commit, fetched], primary, check=False).returncode:
+                raise Refusal("fetched base does not contain the provider merge commit; reconcile remote/fetch evidence")
+            if before == fetched:
+                result.update(status="already-current", after=before, reason="primary equals fetched base")
+                return
+            if run(["git", "merge-base", "--is-ancestor", before, fetched], primary, check=False).returncode:
+                raise Refusal("primary is ahead or divergent; preserve local commits and reconcile explicitly")
+            if safe_state(primary, common, repository, base) != before:
+                raise Refusal("primary changed before fast-forward")
+            git(primary, "merge", "--ff-only", "--no-edit", fetched)
+            after = safe_state(primary, common, repository, base)
+            result["after"] = after
+            if after != fetched:
+                raise Refusal("primary differs from pinned fetched commit after update; inspect concurrent changes")
+            result.update(status="updated", reason="fast-forwarded to pinned fetched base")
+    except (Refusal, OSError) as exc:
+        result["reason"] = str(exc)
+        result["recovery"] = "Remote merge remains confirmed. Resolve the primary issue, then reinvoke for the same already-merged PR; no blind merge retry."
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--repo", required=True, type=Path)
+    parser.add_argument("--pr", required=True)
+    parser.add_argument("--head", required=True, help="Exact expected PR head SHA")
+    parser.add_argument("--base", default="main")
+    strategy = parser.add_mutually_exclusive_group(required=True)
+    for name in ("squash", "merge", "rebase"):
+        strategy.add_argument(f"--{name}", dest="strategy", action="store_const", const=name)
+    parser.add_argument("--skip-main-sync", action="store_true")
+    args = parser.parse_args(argv)
+    result = {"repository": None, "pr": None, "url": None,
+              "merge": {"status": "not-merged", "state": None, "commit": None},
+              "sync": {"status": "not-attempted", "reason": "merge not confirmed", "primary": None,
+                       "base": args.base, "before": None, "after": None, "fetched": None}}
+    try:
+        repo = args.repo.resolve(strict=True)
+        if Path(git(repo, "rev-parse", "--show-toplevel")).resolve() != repo:
+            raise Refusal("--repo must identify an exact source checkout root")
+        if not SHA.fullmatch(args.head):
+            raise Refusal("--head must be a full lowercase SHA")
+        git(repo, "check-ref-format", f"refs/heads/{args.base}")
+        repository = origin(repo)
+        number = selector(args.pr, repository)
+        result.update(repository=repository, pr=number, url=f"https://github.com/{repository}/pull/{number}")
+        pr = view(repo, repository, number, args.head, args.base)
+        already = pr["state"] == "MERGED"
+        if not already:
+            merge_gates(pr)
+            # Fresh identity/gate check directly before the sole head-bound mutation.
+            pr = view(repo, repository, number, args.head, args.base)
+            if pr["state"] == "MERGED":
+                already = True
+            else:
+                merge_gates(pr)
+                result["merge"]["status"] = "unknown"
+                try:
+                    request = run(["gh", "pr", "merge", str(number), "--repo", repository,
+                                   f"--{args.strategy}", "--match-head-commit", args.head], repo, check=False)
+                    if request.returncode:
+                        result["merge"]["requestError"] = (request.stderr or request.stdout).strip()[:1500]
+                except Refusal as exc:
+                    result["merge"]["requestError"] = str(exc)
+                pr = view(repo, repository, number, args.head, args.base)
+        result["merge"]["state"] = pr["state"]
+        if pr["state"] != "MERGED":
+            result["merge"]["status"] = "not-merged"
+            raise Refusal("provider has not confirmed merge; inspect the PR/protection outcome, do not blindly retry")
+        commit = pr["mergeCommit"]["oid"]
+        result["merge"].update(status="already-merged" if already else "merged", commit=commit)
+        if args.skip_main_sync:
+            result["sync"].update(status="skipped-by-option", reason="intentional --skip-main-sync; no sync fetch/update")
+        else:
+            result["sync"]["status"] = "blocked"
+            sync(repo, repository, args.base, commit, result["sync"])
+    except (Refusal, OSError) as exc:
+        result["merge"]["reason"] = str(exc)
+    print(json.dumps(result, sort_keys=True))
+    if result["merge"]["status"] not in {"merged", "already-merged"}:
+        return 1
+    return 0 if result["sync"]["status"] in {"updated", "already-current", "skipped-by-option"} else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -33,6 +33,26 @@ def run(*args: str, cwd: Path | None = None, env: dict[str, str] | None = None):
     )
 
 
+@pytest.mark.parametrize("copied_package", [False, True])
+def test_foreground_pr_merge_named_dispatch_and_strict_arguments(tmp_path: Path, copied_package: bool):
+    package = PACKAGE
+    if copied_package:
+        package = tmp_path / "copied package"
+        shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+    ws = workspace(tmp_path / "workspace")
+    def invoke(*args):
+        return subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(ws),
+                               "task-pr-merge", *args], capture_output=True, text=True)
+    result = invoke("--help")
+    assert result.returncode == 0, result.stderr
+    assert "--skip-main-sync" in result.stdout and "--head" in result.stdout
+    # Do not admit passthrough bypass/cleanup/delegation flags, even in copied packages.
+    result = invoke("--repo", str(ws), "--pr", "42", "--head", "a" * 40, "--squash", "--admin")
+    assert result.returncode == 2 and "unrecognized arguments" in result.stderr
+    result = invoke("--repo", str(ws), "--pr", "42", "--head", "a" * 40)
+    assert result.returncode == 2 and "required" in result.stderr
+
+
 def test_version_and_doctor_report_runtime(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
     result = run("--workspace", str(ws), "doctor", "--json")
