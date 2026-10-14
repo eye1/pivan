@@ -21,6 +21,8 @@ mod local_ci_history;
 mod managed_git_tools;
 mod managed_python;
 mod memory_ops;
+#[cfg(target_os = "macos")]
+mod native_edit_menu;
 mod pi_attachments;
 mod pi_auth_ops;
 mod pi_history;
@@ -102,6 +104,8 @@ pub fn run() {
         )
         .menu(build_app_menu)
         .on_menu_event(|app, event| {
+            #[cfg(target_os = "macos")]
+            native_edit_menu::handle_action(app, event.id().as_ref());
             if event.id() == "show-about" {
                 let _ = app.emit("show-about", ());
             }
@@ -267,15 +271,15 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
             .build()?;
         menu.append(&app_submenu)?;
 
-        let edit_submenu = tauri::menu::SubmenuBuilder::new(app, "Edit")
+        let edit_submenu = tauri::menu::SubmenuBuilder::with_id(app, "native-edit", "Edit")
             .cut()
             .copy()
             .paste()
             .separator()
-            .select_all()
+            .item(&native_edit_menu::select_all(app)?)
             .separator()
-            .undo()
-            .redo()
+            .item(&native_edit_menu::undo(app)?)
+            .item(&native_edit_menu::redo(app)?)
             .build()?;
         menu.append(&edit_submenu)?;
     }
@@ -313,6 +317,8 @@ fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Err
         );
     }
 
+    #[cfg(target_os = "macos")]
+    native_edit_menu::listen_for_availability(app.handle());
     dev_bridge::start(app.handle().clone());
     Ok(())
 }

@@ -38,6 +38,29 @@ is enforced for type imports and re-exports as well as value imports. Shared and
 platform modules cannot depend on feature policy or app implementation (only outer
 Redux adapters may reference the erased state contract).
 
+## Native Edit menu routing (T1337)
+
+The existing app lifecycle installs `hooks/nativeEditMenu.ts`. Working predefined
+Cut/Copy/Paste remain native, including the composer’s normal paste/attachment
+path. Only Select All/Undo/Redo are routed through `services/nativeEditMenu.ts`:
+`native-edit-menu-action` carries one of `selectAll | undo | redo`, and
+`native-edit-menu-state` carries only those three boolean availability flags.
+`src-tauri/src/native_edit_menu.rs` validates the state shape, updates known items
+in the Edit submenu and emits actions only to the focused main webview. No new
+invoke command, clipboard payload, persisted preference or application undo stack
+is introduced. System-provided macOS extras and shortcut bindings are unchanged.
+
+Each native click resolves live focus again. `TabEditorPane` registers disposable
+callbacks for its mounted Monaco instance, using that model’s selection/history;
+release, preview-only mode and focus movement reject stale editors. Writable
+DOM fields use browser-owned editing history. Read-only selection enables only
+Select All within its Markdown preview or dialog, not unrelated app navigation.
+No synthetic keyboard event is dispatched, and existing keyboard handlers retain
+their ownership. Static inventory tests, focused routing/editor tests and native
+macOS menu/keyboard smoke provide distinct evidence. Complete browser-history
+checks before DOM self-capture: its cloned document/iframe can perturb WebKit
+history, so an interleaved snapshot is not a neutral history observation.
+
 ## Editor composition responsibilities (T1018)
 
 `surfaces/EditorArea.tsx` still composes the shell, active keyed tab, shortcuts,

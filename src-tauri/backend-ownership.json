@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "owners": [
     {
+      "capability": "native-edit-menu",
+      "layer": "outer",
+      "role": "Focused main-webview Edit menu action routing and boolean-only availability; renderer owns selection and history.",
+      "paths": ["src/native_edit_menu.rs"]
+    },
+    {
       "capability": "bundled-skills",
       "layer": "outer",
       "role": "Embedded skill-only assets, immutable readable generation materialization and finite read-only preview checks; no workspace mutation, provider or session authority.",
@@ -1103,6 +1109,10 @@
       }
     },
     "src/lib.rs": {
+      "src/native_edit_menu.rs": {
+        "owner": "outer:native-edit-menu",
+        "reason": "Static Edit menu construction, action dispatch and availability-listener wiring; no editor history or clipboard data in native composition."
+      },
       "src/git_background.rs": {
         "owner": "outer:git",
         "reason": "Static managed-state/startup/shutdown wiring of the selected-workspace Git owner."

@@ -13,10 +13,14 @@ import {
 import { useAppSelector } from "../store/hooks";
 import { resolveTabMarkdownMode } from "../features/editor/domain/tabView";
 import type { OpenTab, TabEditorViewState } from "../shared/editorTabs";
+import { focusedNativeEditMenuTarget } from "../services/nativeEditMenu";
 
 const editorMock = vi.hoisted(() => ({
   current: null as null | {
     getValue: ReturnType<typeof vi.fn>;
+    getDomNode: ReturnType<typeof vi.fn>;
+    hasTextFocus: ReturnType<typeof vi.fn>;
+    getModel: ReturnType<typeof vi.fn>;
     getPosition: ReturnType<typeof vi.fn>;
     getSelection: ReturnType<typeof vi.fn>;
     getScrollTop: ReturnType<typeof vi.fn>;
@@ -58,7 +62,11 @@ vi.mock("@monaco-editor/react", () => {
     React.useEffect(() => {
       if (editorMock.current && onMount) onMount(editorMock.current);
     }, [onMount]);
-    return <div data-testid="mock-monaco-editor" />;
+    return (
+      <div className="monaco-editor" data-testid="mock-monaco-editor">
+        <textarea />
+      </div>
+    );
   }
   return { default: MockEditor };
 });
@@ -66,6 +74,11 @@ vi.mock("@monaco-editor/react", () => {
 function makeEditor(overrides: Partial<NonNullable<typeof editorMock.current>> = {}) {
   return {
     getValue: vi.fn(() => "dirty buffer"),
+    getDomNode: vi.fn(() => document.querySelector(".monaco-editor")),
+    hasTextFocus: vi.fn(
+      () => document.activeElement === document.querySelector(".monaco-editor textarea"),
+    ),
+    getModel: vi.fn(() => ({ canUndo: () => true, canRedo: () => false })),
     getPosition: vi.fn(() => ({ lineNumber: 5, column: 7 })),
     getSelection: vi.fn(() => ({
       selectionStartLineNumber: 5,
@@ -137,6 +150,45 @@ describe("TabEditorPane singleton lifecycle", () => {
   afterEach(() => {
     vi.useRealTimers();
     editorMock.current = null;
+  });
+
+  it("delegates native selection/history to the focused live editor and unregisters on disposal", () => {
+    const tab = makeTab();
+    const store = createTestStore();
+    store.dispatch(tabOpened(tab));
+    const { unmount, rerender } = renderWithProviders(
+      <TabEditorPane tab={tab} markdownMode="source" />,
+      { store },
+    );
+    document.querySelector<HTMLTextAreaElement>(".monaco-editor textarea")!.focus();
+    const target = focusedNativeEditMenuTarget()!;
+    expect(target.availability()).toEqual({
+      selectAll: true,
+      undo: true,
+      redo: false,
+    });
+    target.execute("undo");
+    target.execute("selectAll");
+    expect(editorMock.current!.trigger).toHaveBeenNthCalledWith(
+      1,
+      "native-edit-menu",
+      "undo",
+      null,
+    );
+    expect(editorMock.current!.trigger).toHaveBeenNthCalledWith(
+      2,
+      "native-edit-menu",
+      "editor.action.selectAll",
+      null,
+    );
+    rerender(<TabEditorPane tab={{ ...tab, isReadOnly: true }} markdownMode="source" />);
+    expect(focusedNativeEditMenuTarget()!.availability()).toEqual({
+      selectAll: true,
+      undo: false,
+      redo: false,
+    });
+    unmount();
+    expect(focusedNativeEditMenuTarget()).toBeNull();
   });
 
   it("reconciles a newly opened editor layout even without a prior view snapshot", () => {

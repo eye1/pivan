@@ -1,6 +1,7 @@
 // Lifecycle effects for App.tsx — keyboard shortcuts, global event listeners.
 // Extracted to satisfy the no-app-tsx-prop-relay rule: App.tsx must not call useEffect.
 import { useEffect } from "react";
+import { installNativeEditMenu } from "./nativeEditMenu";
 import { retireSchedulerWorkspace } from "../lib/schedulerObservations";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
@@ -84,15 +85,39 @@ function isSelectedTextCopyShortcut(event: KeyboardEvent): boolean {
 }
 
 function copySelectedTextWithFallback(text: string): void {
+  const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const selection = window.getSelection();
+  const ranges = selection
+    ? Array.from({ length: selection.rangeCount }, (_, index) =>
+        selection.getRangeAt(index).cloneRange(),
+      )
+    : [];
+  const editable =
+    focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement ? focused : null;
+  const start = editable?.selectionStart;
+  const end = editable?.selectionEnd;
+  const direction = editable?.selectionDirection;
   const textArea = document.createElement("textarea");
   textArea.value = text;
   textArea.setAttribute("readonly", "");
   textArea.style.position = "fixed";
   textArea.style.left = "-9999px";
   document.body.appendChild(textArea);
-  textArea.select();
-  document.execCommand("copy");
-  textArea.remove();
+  try {
+    textArea.select();
+    document.execCommand("copy");
+  } finally {
+    textArea.remove();
+    if (focused?.isConnected) {
+      focused.focus({ preventScroll: true });
+      if (editable && start != null && end != null)
+        editable.setSelectionRange(start, end, direction ?? "none");
+    }
+    if (selection && ranges.every((range) => range.commonAncestorContainer.isConnected)) {
+      selection.removeAllRanges();
+      for (const range of ranges) selection.addRange(range);
+    }
+  }
 }
 
 async function copySelectedText(text: string): Promise<void> {
@@ -122,6 +147,7 @@ export function useAppLifecycle() {
   }, [workspaceRoot]);
 
   useEffect(() => startMainThreadStallMonitor(), []);
+  useEffect(installNativeEditMenu, []);
 
   useEffect(() => {
     const handleInputEvent = (event: Event) => {
