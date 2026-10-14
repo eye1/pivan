@@ -328,13 +328,14 @@ describe("response delivery measurement projection", () => {
   });
   it("separates live BPE estimates, full-response averages, first wait and silence decay", () => {
     const m = measurementFixture();
-    expect(texts(m)).toEqual(["Live ~20 tok/s", "First 2.0s", "Gap 0.5s", "Last 20 tok/s"]);
-    expect(texts(m, 6000)).toEqual(["Live ~0 tok/s", "First 2.0s", "Gap 5.5s", "Last 20 tok/s"]);
-    expect(texts(m, 62000)).toContain("Gap —");
-    expect(texts(m, 900)).toContain("Live —");
+    expect(texts(m)).toEqual(["Live ~20 tok/s", "First 2.0s", "Gap 0.5s"]);
+    expect(texts(m, 6000)).toEqual(["Live ~0 tok/s", "First 2.0s", "Gap 5.5s"]);
+    for (const now of [900, 62000]) {
+      expect(texts(m, now)).toEqual(["First 2.0s", "Gap —", "Last 20 tok/s"]);
+    }
     expect(
       texts(measurementFixture({ phase: "waiting", samples: [], firstMs: null, lastMs: null })),
-    ).toEqual(["Live —", "Wait 4.5s", "Last 20 tok/s"]);
+    ).toEqual(["Wait 4.5s", "Last 20 tok/s"]);
   });
   it("never labels missing usage as zero, retries as rate limits, or tool time as low throughput", () => {
     for (const phase of ["tools", "compacting", "retrying", "idle"] as const) {
@@ -355,20 +356,75 @@ describe("response delivery measurement projection", () => {
       "Rate limited",
     );
     expect(
-      texts(measurementFixture({ completed: { attempt: 1, durationMs: 5000, outputTokens: 0 } })),
+      texts(
+        measurementFixture({
+          phase: "idle",
+          completed: { attempt: 1, durationMs: 5000, outputTokens: 0 },
+        }),
+      ),
     ).toContain("Last 0 tok/s");
     expect(
-      texts(measurementFixture({ completed: { attempt: 1, durationMs: 0, outputTokens: 10 } })),
+      texts(
+        measurementFixture({
+          phase: "idle",
+          completed: { attempt: 1, durationMs: 0, outputTokens: 10 },
+        }),
+      ),
     ).toContain("Last —");
     expect(
       texts(
-        measurementFixture({ completed: { attempt: 1, durationMs: 5000, outputTokens: null } }),
+        measurementFixture({
+          phase: "idle",
+          completed: { attempt: 1, durationMs: 5000, outputTokens: null },
+        }),
       ),
     ).toContain("Last —");
     expect(validResponseMeasurement(measurementFixture({ elapsedMs: NaN }))).toBe(false);
     expect(
       validResponseMeasurement(measurementFixture({ samples: [{ atMs: 0, tokens: -1 }] })),
     ).toBe(false);
+  });
+  it("uses rate availability, not phase, positivity or completed usage, to choose Live versus Last", () => {
+    for (const completed of [null, { attempt: 1, durationMs: 5000, outputTokens: null }]) {
+      expect(texts(measurementFixture({ completed }))).toEqual([
+        "Live ~20 tok/s",
+        "First 2.0s",
+        "Gap 0.5s",
+      ]);
+      expect(texts(measurementFixture({ phase: "unavailable", completed }))).toEqual(["Last —"]);
+    }
+    for (const tokens of [0, 1]) {
+      expect(
+        texts(
+          measurementFixture({
+            samples: [
+              { atMs: 0, tokens: 0 },
+              { atMs: 4000, tokens },
+            ],
+          }),
+        ),
+      ).toEqual(["Live ~0 tok/s", "First 2.0s", "Gap 0.5s"]);
+    }
+    expect(texts(measurementFixture({ phase: "unavailable" }))).toEqual(["Last 20 tok/s"]);
+    expect(texts(measurementFixture({ samples: [] }))).toEqual([
+      "First 2.0s",
+      "Gap 0.5s",
+      "Last 20 tok/s",
+    ]);
+    expect(texts(measurementFixture({ firstMs: null, lastMs: null, samples: [] }))).toEqual([
+      "Wait 4.5s",
+      "Last 20 tok/s",
+    ]);
+    expect(
+      texts(
+        measurementFixture({
+          elapsedMs: 0,
+          firstMs: 0,
+          lastMs: 0,
+          samples: [{ atMs: 0, tokens: 0 }],
+        }),
+      ),
+    ).toEqual(["First 0.0s", "Gap 0.0s", "Last 20 tok/s"]);
   });
   it("owns transient facts per connected identity, rejects duplicates/foreign input and preserves clear", () => {
     const reduce = piRpcSlice.reducer;
@@ -410,7 +466,7 @@ describe("response delivery measurement projection", () => {
     };
     const elapsed = { label: "5s", ms: 5000 };
     const measurement = { measurement: measurementFixture(), receivedAt: 1000 };
-    render(
+    const view = render(
       <PiHarnessStatusBar
         {...metrics}
         status="running"
@@ -423,13 +479,46 @@ describe("response delivery measurement projection", () => {
       />,
     );
     expect(screen.getByText("Live ~20 tok/s")).toBeTruthy();
-    expect(screen.getByText("Last 20 tok/s").title).toContain("including first-output wait");
+    expect(screen.queryByText(/^Last /)).toBeNull();
     expect(screen.getByText("fixture/model")).toBeTruthy();
     expect(screen.getByText("Think: high")).toBeTruthy();
     expect(screen.getByText("Elapsed 5s")).toBeTruthy();
     act(() => vi.advanceTimersByTime(5000));
     expect(screen.getByText("Live ~0 tok/s")).toBeTruthy();
     expect(screen.getByText("Gap 5.5s")).toBeTruthy();
+    expect(screen.queryByText(/^Last /)).toBeNull();
+    for (const phase of ["tools", "idle", "waiting", "streaming"] as const) {
+      view.rerender(
+        <PiHarnessStatusBar
+          {...metrics}
+          status="running"
+          isCompacting={false}
+          compactionLabel={null}
+          elapsed={elapsed}
+          measurement={{
+            measurement: measurementFixture({
+              phase,
+              ...(phase === "waiting" ? { firstMs: null, lastMs: null, samples: [] } : {}),
+            }),
+            receivedAt: Date.now(),
+          }}
+          onOpenModelPicker={vi.fn()}
+          onOpenThinkingPicker={vi.fn()}
+        />,
+      );
+      if (phase === "streaming") {
+        expect(screen.getByText("Live ~20 tok/s")).toBeTruthy();
+        expect(screen.queryByText(/^Last /)).toBeNull();
+      } else {
+        expect(screen.queryByText(/^Live /)).toBeNull();
+        expect(screen.getByText("Last 20 tok/s").title).toContain("including first-output wait");
+      }
+      if (phase === "waiting") expect(screen.getByText("Wait 4.5s")).toBeTruthy();
+    }
+    act(() => vi.advanceTimersByTime(60_250));
+    expect(screen.queryByText(/^Live /)).toBeNull();
+    expect(screen.getByText("Gap —")).toBeTruthy();
+    expect(screen.getByText("Last 20 tok/s")).toBeTruthy();
     expect(document.querySelector("[aria-live]")).toBeNull();
   });
 });

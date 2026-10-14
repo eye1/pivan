@@ -1,12 +1,13 @@
 import type { PayloadAction } from "@reduxjs/toolkit";
 import {
   normalizeSessionUsage,
+  normalizeSessionCompactionCount,
   type PiSessionStatusSnapshot,
 } from "../../../shared/piSessionStatus";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
 import { applyPiRpcStatusSnapshot } from "../../../store/slices/piRpcStatusSnapshot";
 
-export const createInitialSessionState = (sessionId: string): PiRpcSessionState => ({
+const createInitialSessionState = (sessionId: string): PiRpcSessionState => ({
   sessionId,
   isConnected: false,
   isRunning: false,
@@ -19,17 +20,32 @@ export const createInitialSessionState = (sessionId: string): PiRpcSessionState 
   turnCount: 0,
   sessionCost: 0,
   sessionUsage: null,
+  sessionCompactionCount: null,
   activityLog: [],
   activeQuestion: null,
   error: null,
   activeSessionPath: null,
 });
 
+export function startSessionConnection(state: PiRpcState, action: PayloadAction<string>) {
+  const sid = action.payload;
+  state.sessions[sid] ??= createInitialSessionState(sid);
+  const session = state.sessions[sid];
+  session.sessionTiming = undefined;
+  session.sessionUsage = null;
+  session.sessionCompactionCount = null;
+  session.status = "connecting";
+  session.contextWindow = null;
+  session.liveResponse = undefined;
+  session.responseMeasurement = undefined;
+}
+
 /** History representation may change without changing the live RPC identity. */
 export function replaceSessionPath(session: PiRpcSessionState, sessionPath: string | null) {
   if (session.activeSessionPath !== sessionPath) {
     session.contextWindow = null;
     session.sessionUsage = null;
+    session.sessionCompactionCount = null;
   }
   if (session.activeSessionPath && session.activeSessionPath !== sessionPath) {
     session.liveResponse = undefined;
@@ -69,11 +85,36 @@ export function receiveSessionUsage(
   session.sessionUsage = normalizeSessionUsage(sessionUsage);
 }
 
+export function receiveSessionCompactionCount(
+  state: PiRpcState,
+  action: PayloadAction<{
+    sessionId: string;
+    sessionCompactionCount: number | null;
+    sessionPath?: string | null;
+  }>,
+) {
+  const { sessionId, sessionCompactionCount, sessionPath } = action.payload;
+  const session = state.sessions[sessionId];
+  if (!session) return;
+  // Path-bound replacements (including invalid/zero) must not undo a newer identity.
+  if (sessionPath !== undefined && sessionPath !== (session.activeSessionPath ?? null)) return;
+  const count = normalizeSessionCompactionCount(sessionCompactionCount);
+  if (
+    count !== null &&
+    (!session.isConnected ||
+      session.isRestoringSession ||
+      sessionPath !== (session.activeSessionPath ?? null))
+  )
+    return;
+  session.sessionCompactionCount = count;
+}
+
 export function sessionRestorationStarted(state: PiRpcState, action: PayloadAction<string>) {
   if (state.sessions[action.payload]) {
     state.sessions[action.payload].isRestoringSession = true;
     state.sessions[action.payload].contextWindow = null;
     state.sessions[action.payload].sessionUsage = null;
+    state.sessions[action.payload].sessionCompactionCount = null;
   }
 }
 

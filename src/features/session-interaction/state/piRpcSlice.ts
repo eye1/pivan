@@ -2,9 +2,10 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import type { PiSessionTiming } from "../../../shared/piSessionTiming";
 import {
-  createInitialSessionState,
+  startSessionConnection,
   replaceSessionPath,
   receiveSessionUsage,
+  receiveSessionCompactionCount,
   receiveStatusSnapshot,
   sessionRestorationStarted as startSessionRestoration,
   sessionRestorationCompleted as completeSessionRestoration,
@@ -68,6 +69,7 @@ export type PiRpcSessionState = {
   turnCount?: number;
   sessionCost?: number;
   sessionUsage?: PiSessionStatusSnapshot["sessionUsage"];
+  sessionCompactionCount?: number | null;
   activityLog: PiRpcActivityEntry[];
   /** Monotonic across history reloads/clears so stale inspection pins never alias. */
   nextTraceId?: number;
@@ -139,22 +141,12 @@ export const piRpcSlice = createSlice({
   initialState,
   reducers: {
     responseMeasurementReceived: receiveTimingMeasurement,
-    sessionConnecting(state, action: PayloadAction<string>) {
-      const sid = action.payload;
-      if (!state.sessions[sid]) {
-        state.sessions[sid] = createInitialSessionState(sid);
-      }
-      state.sessions[sid].sessionTiming = undefined;
-      state.sessions[sid].sessionUsage = null;
-      state.sessions[sid].status = "connecting";
-      state.sessions[sid].contextWindow = null;
-      state.sessions[sid].liveResponse = undefined;
-      state.sessions[sid].responseMeasurement = undefined;
-    },
+    sessionConnecting: startSessionConnection,
 
     sessionStatusSnapshotUpdated: receiveStatusSnapshot,
 
     sessionUsageReceived: receiveSessionUsage,
+    sessionCompactionCountReceived: receiveSessionCompactionCount,
 
     sessionRestorationStarted: startSessionRestoration,
     sessionRestorationCompleted: completeSessionRestoration,
@@ -177,6 +169,7 @@ export const piRpcSlice = createSlice({
       freezeSessionTiming(state.sessions[sid]);
       state.sessions[sid].isConnected = false;
       state.sessions[sid].sessionUsage = null;
+      state.sessions[sid].sessionCompactionCount = null;
       state.sessions[sid].contextWindow = null;
       state.sessions[sid].status = state.sessions[sid].error ? "error" : "disconnected";
       state.sessions[sid].isRunning = false;
@@ -931,6 +924,7 @@ export const {
   responseMeasurementReceived,
   sessionStatusSnapshotUpdated,
   sessionUsageReceived,
+  sessionCompactionCountReceived,
   sessionConnecting,
   sessionRestorationStarted,
   sessionRestorationCompleted,

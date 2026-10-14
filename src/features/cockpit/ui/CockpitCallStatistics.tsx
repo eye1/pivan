@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PiCallStatistics } from "../../../shared/piResponseMeasurement";
 import {
   deriveCacheHitRate,
+  normalizeSessionCompactionCount,
   formatSessionElapsedMs,
   type PiSessionElapsed,
   type PiSessionUsage,
@@ -13,12 +14,14 @@ export function CockpitCallStatistics({
   statistics,
   cost,
   usage,
+  compactionCount,
   elapsed,
   timing,
 }: {
   statistics?: PiCallStatistics;
   cost?: number;
   usage?: PiSessionUsage | null;
+  compactionCount?: number | null;
   elapsed?: PiSessionElapsed | null;
   timing?: PiSessionTiming | null;
 }) {
@@ -138,6 +141,15 @@ export function CockpitCallStatistics({
         "Unchanged activity elapsed interval: first to last reliable retained activity timestamp, not a live execution clock. Timing totals have different coverage and need not sum to this interval.",
     },
   ];
+  const count = normalizeSessionCompactionCount(compactionCount);
+  if (count !== null && count > 0) {
+    rows.push({
+      label: "Compactions",
+      value: String(count),
+      title:
+        "Successful manual and automatic compactions persisted across the entire selected saved Pi session, including retained branches and previous connections. Authoritative snapshot refreshed on connection, session changes, completed steps, successful compaction and settlement; not a live attempt counter.",
+    });
+  }
   const status = !statistics
     ? "Unavailable"
     : statistics.persistence === "saved"
