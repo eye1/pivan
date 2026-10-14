@@ -574,13 +574,16 @@ describe("KanbanBoardPane", () => {
   });
 
   it.each([
-    ["✅ Done", "Done", false],
-    ["🟡 In progress", "Done", false],
-    ["✅ Done", "Coding", false],
-    ["🟡 In progress", "Coding", true],
+    ["✅ Done", "Done", "Done"],
+    ["🟡 In progress", "Done", "Done"],
+    ["✅ Done", "Coding", "Done"],
+    ["🟡 In progress", "Coding", "Implementation"],
+    ["🟡 In progress", "QA", "QA"],
+    ["🟡 In progress", "Review/PR", "Review/PR"],
+    ["🟡 Not started", "Intake", "Intake"],
   ] as const)(
-    "keeps Next data but gates board visibility for %s in %s",
-    (statusText, currentLane, visible) => {
+    "omits the Next row but preserves data and lane for %s in %s",
+    (statusText, currentLane, expectedLane) => {
       const nextAction = "Inspect the compact layout evidence before lifecycle close.";
       const task = makeTaskSummary({
         slug: "enforce-feature-oriented-backend-layering",
@@ -599,11 +602,48 @@ describe("KanbanBoardPane", () => {
         onOpenArtifact,
       });
       const card = screen.getByText(task.slug).closest("article")!;
-      expect(Boolean(within(card).queryByText(`Next: ${nextAction}`))).toBe(visible);
-      expect(card.querySelector(".kanban-card-main")!.getAttribute("title")).toContain(nextAction);
+      const main = card.querySelector<HTMLButtonElement>(".kanban-card-main")!;
+      expect(card.querySelector(".kanban-card-next-action")).toBeNull();
+      expect(within(card).queryByText(`Next: ${nextAction}`)).toBeNull();
+      expect(main.title).toContain(`Next: ${nextAction}`);
       expect(within(card).getByText(task.goalText!)).toBeDefined();
+      expect(main.lastElementChild).toHaveClass("kanban-card-summary");
+      expect(within(card).getByText(task.id)).toBeDefined();
       expect(task.kanban!.handoffNextAction).toBe(nextAction);
-      if (!visible) expect(screen.getByLabelText("Done lane").contains(card)).toBe(true);
+      expect(screen.getByLabelText(`${expectedLane} lane`)).toContainElement(card);
+      fireEvent.click(within(card).getByRole("button", { name: "Details" }));
+      expect(
+        screen.getByRole("heading", { name: "Operator next step" }).closest("section"),
+      ).toHaveTextContent(nextAction);
+    },
+  );
+
+  it.each([null, "", "Inspect the long next step. ".repeat(30)])(
+    "omits the Next row with missing, empty or long metadata: %j",
+    (nextAction) => {
+      const task = makeTaskSummary({
+        slug: "compact-card-edge-case",
+        goalText: "Next: keep this task-authored summary unchanged.",
+        kanban: nextAction === null ? null : makeKanbanMetadata({ handoffNextAction: nextAction }),
+      });
+      renderBoardWithEditorToolbar({
+        workspace: makePivanWorkspaceWithTasks([task]),
+        selectedTaskPath: null,
+        onOpenTask,
+        onOpenArtifact,
+      });
+      const card = screen.getByText(task.slug).closest("article")!;
+      const main = card.querySelector<HTMLButtonElement>(".kanban-card-main")!;
+      expect(card.querySelector(".kanban-card-next-action")).toBeNull();
+      expect(main.lastElementChild).toHaveClass("kanban-card-summary");
+      expect(within(card).getByText(task.goalText!)).toBeInTheDocument();
+      expect(within(card).getByRole("button", { name: "Details" })).toBeEnabled();
+      if (nextAction) {
+        expect(main.title.split("\n").find((line) => line.startsWith("Next: "))).toBe(
+          `Next: ${nextAction.slice(0, 190).trimEnd()}…`,
+        );
+        expect(main.textContent).not.toContain(nextAction);
+      }
     },
   );
 
@@ -1181,7 +1221,10 @@ describe("KanbanBoardPane", () => {
     expect(within(card).queryByText("PR ready")).toBeNull();
     expect(within(card).queryByText("kanban.json")).toBeNull();
     expect(within(card).queryByText("Guardrails 1/2")).toBeNull();
-    expect(within(card).getByText(/Review explicit metadata\./)).toBeDefined();
+    expect(within(card).queryByText(/Review explicit metadata\./)).toBeNull();
+    expect(card.querySelector<HTMLButtonElement>(".kanban-card-main")!.title).toContain(
+      "Next: Review explicit metadata.",
+    );
 
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
@@ -1205,7 +1248,7 @@ describe("KanbanBoardPane", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);
-    expect(nextStepHeading).toBeDefined();
+    expect(nextStepHeading.closest("section")).toHaveTextContent("Review explicit metadata.");
     expect(within(detail).queryByText(/PR \/ CI \/ review state/)).toBeNull();
     for (const label of ["PR", "CI", "Review state"]) {
       expect(within(detail).queryByText(label, { selector: "dt" })).toBeNull();

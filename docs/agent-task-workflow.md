@@ -359,6 +359,29 @@ registered async-failure contract in the monitoring guide preserves observations
 through attributed completion; no notification grants retrospective repair, reopen
 or session-resume authority.
 
+### Foreground merge with primary reconciliation
+
+After sufficient local validation/current smoke and the applicable checked-merge
+policy, a compatible harness can package the foreground merge and immediate safe
+primary sync:
+
+```bash
+pivan-harness task-pr-merge --repo "$PIVAN_SOURCE_WORKTREE" --pr <number> \
+  --head <validated-pr-head-sha> --base main --squash
+# Add --skip-main-sync only when intentionally leaving the primary unchanged.
+```
+
+See [arguments, independent outcomes and recovery](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync).
+Record remote merge and local sync separately; a confirmed merge plus refused sync
+is partial success, not a failed/rolled-back remote merge. Do not retry an uncertain
+merge blindly. A confirmed already-merged target can reconcile sync without another
+remote mutation. Dirty/ahead/diverged/off-base primaries remain untouched for
+explicit repair. The command does not change unattended `task-merge` delegation,
+register CI, close tasks, synchronize the workspace or dispose worktrees. Existing
+monitoring and independent lifecycle/resource controls still apply. Until a
+compatible installation exists, use the existing repo-qualified checked merge and
+verified clean-primary fetch/fast-forward sequence; source delivery is not adoption.
+
 ## Optional chains and session starts
 
 Declare one workspace-relative `successor` per task in canonical Kanban metadata. Manual Start approves the displayed chain once or starts only the initial task; opted-in planner `task-start` approves its declared snapshot automatically. Coding sessions may use `task-start <target> --operator-message latest` only when explicit operator chat authorizes that target. The model interprets natural language; native code binds the request to its session/message and preserves all execution gates. Changed running links require renewed approval; revocation remains available. Completion registration is automatic behind the successful canonical finalizer plus native settlement—do not add manual registration items. See [task chains and shared starts](task-successors.md) for exact APIs, compatibility and recovery. Never infer permission from blockers, copy channel records or restart a completed predecessor.
