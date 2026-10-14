@@ -149,6 +149,67 @@ exists, use the printed URL to inspect/update that PR; do not repeat creation
 blindly. The helper neither enrolls repositories automatically nor waives close,
 merge, or hosted-CI policy gates.
 
+## Foreground PR merge and primary sync
+
+```bash
+pivan-harness task-pr-merge --repo /path/to/source-worktree --pr 42 \
+  --head <full-expected-head-sha> --base main --squash
+# Intentional opt-out, with no deferred/background sync:
+pivan-harness task-pr-merge --repo /path/to/source-worktree --pr 42 \
+  --head <full-expected-head-sha> --squash --skip-main-sync
+```
+
+This additive **foreground** command does not grant merge authority. Apply current
+caller/task/repository gates first. Existing `task-merge inspect|grant|revoke`
+continues to control exact unattended delegation; this command neither reads nor
+changes those grants, scheduler state, task lifecycle or CI enrollment. Source
+publication does not install the command: compatible installer adoption is separate.
+
+`--repo` requires an exact source checkout root, `--pr` an exact positive number or
+same-repository GitHub URL, and `--head` the full lowercase expected SHA. `--base`
+defaults to `main`; a different base is checked explicitly and never mapped into
+main. Exactly one of `--squash`, `--merge`, or `--rebase` is required. Origin must
+identify a single github.com repository; inherited Git/gh routing is cleared.
+Draft, closed-unmerged, conflict, adverse/required review, unknown metadata and
+failed-check states refuse mutation. Pending checks are not green: ordinary
+GitHub protection still applies. No admin, auto, deletion or passthrough flags
+are accepted. Identity/gates are freshly checked immediately before the sole
+head-bound merge request, and the exact PR is queried afterwards without polling.
+GitHub's head match protects the mutation; the base is freshly checked, not an
+atomic lock against an unrelated concurrent retarget.
+
+After a provider-confirmed merge, the default sync identifies the original primary
+checkout through shared Git worktree metadata, verifies its origin/base and clean
+staged/unstaged/untracked state, and refuses in-progress operations or locks. It
+fetches only the explicit base without force-updating tracking refs, pins the fetch
+receipt and verifies it contains the provider merge commit. An equal primary is a
+no-op; an ancestor is fast-forwarded. Ahead/diverged, detached/off-base, missing,
+dirty or unsafe primaries are preserved. No branch switching, stash/reset/rebase,
+push, workspace sync or worktree/branch cleanup occurs. The task feature checkout
+may be dirty and is never updated. A cooperative sync lock and repeated local-state
+checks reduce races; arbitrary Git/editor processes need not honor that lock.
+
+`--skip-main-sync` suppresses primary resolution, sync fetch and update even if the
+primary is dirty/unavailable; it does not waive remote checks. Already-merged PRs
+skip the remote mutation and can reconcile safe sync for the same head/base.
+
+Output is one JSON object with `repository`, `pr`, `url`, independent `merge`
+(`status`, provider `state`, `commit`, optional `reason`/`requestError`) and `sync`
+(`status`, `reason`, `primary`, `base`, `before`, `after`, `fetched`, optional
+`recovery`). Unknown fields/revisions are null or omitted, never fabricated.
+
+- Exit **0**: confirmed `merged`/`already-merged` plus `updated`, `already-current`
+  or intentional `skipped-by-option` sync.
+- Exit **1**: refused/unconfirmed `not-merged` or `unknown` merge; sync
+  `not-attempted`. Parser errors exit **2** before any provider effect.
+- Exit **2** after a valid invocation: confirmed remote merge but `blocked`/`failed`
+  sync. The remote success remains real; it was not rolled back.
+
+For partial sync, preserve local work, resolve the reported primary issue explicitly
+and reinvoke for the same provider-confirmed already-merged PR. For an unknown
+remote outcome, inspect that exact PR first; never blindly replay the mutation.
+This command performs at most one merge request and no scheduled follow-up.
+
 ## Managed Python readiness and recovery
 
 The required **Pivan-managed Python** readiness card probes that same package-owned executable,

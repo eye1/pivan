@@ -43,6 +43,7 @@ COMMANDS = {
     "sync-progress": "agent/rh-sync-progress.py",
     "task-finalize": "agent/rh-task-finalize.py",
     "task-pr": "agent/rh-task-pr.sh",
+    "task-pr-merge": "agent/rh-task-pr-merge.py",
     "task-source-setup": "agent/rh-task-source-setup.py",
     "task-scratch": "agent/rh-task-scratch.py",
     "task-retention": "agent/rh-task-retention.py",
