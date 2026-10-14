@@ -232,9 +232,6 @@ export function KanbanCardView({
           {task.slug}
         </span>
         <span className="kanban-card-summary">{card.summary}</span>
-        {card.laneId !== "done" && card.showNextAction ? (
-          <span className="kanban-card-next-action">Next: {card.nextAction}</span>
-        ) : null}
       </button>
 
       <div className="kanban-card-overlays" aria-label="Card overlays">

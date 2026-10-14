@@ -136,6 +136,27 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     },
   );
 
+  it.each(["🟡 In progress", "✅ Done"])(
+    "preserves the full long Operator next step for %s",
+    (statusText) => {
+      const nextAction = "Inspect the long next step without board-card truncation. "
+        .repeat(20)
+        .trim();
+      const card = detailCard(makeKanbanMetadata({ handoffNextAction: nextAction }), statusText);
+      renderWithProviders(
+        <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+      );
+      const nextStep = screen
+        .getByRole("heading", { name: "Operator next step" })
+        .closest("section")!;
+      expect(nextStep.querySelector(".kanban-next-action-callout")?.textContent).toBe(nextAction);
+      expect(card.nextAction).toBe(nextAction);
+      expect(card.tooltip.split("\n").find((line) => line.startsWith("Next: "))).toBe(
+        `Next: ${nextAction.slice(0, 190).trimEnd()}…`,
+      );
+    },
+  );
+
   it("retains long status text and all seven fields when costs and duration are unavailable", () => {
     const statusText = "🟡 In progress — inspecting a particularly long task status description";
     const task = makeTaskSummary({ statusText, kanban: null });
