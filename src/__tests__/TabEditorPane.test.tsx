@@ -78,7 +78,7 @@ function makeEditor(overrides: Partial<NonNullable<typeof editorMock.current>> =
     hasTextFocus: vi.fn(
       () => document.activeElement === document.querySelector(".monaco-editor textarea"),
     ),
-    getModel: vi.fn(() => ({ canUndo: () => true, canRedo: () => false })),
+    getModel: vi.fn(() => ({})),
     getPosition: vi.fn(() => ({ lineNumber: 5, column: 7 })),
     getSelection: vi.fn(() => ({
       selectionStartLineNumber: 5,
@@ -152,7 +152,7 @@ describe("TabEditorPane singleton lifecycle", () => {
     editorMock.current = null;
   });
 
-  it("delegates native selection/history to the focused live editor and unregisters on disposal", () => {
+  it("delegates native Select All to the focused live model, including readonly, and unregisters", () => {
     const tab = makeTab();
     const store = createTestStore();
     store.dispatch(tabOpened(tab));
@@ -162,31 +162,15 @@ describe("TabEditorPane singleton lifecycle", () => {
     );
     document.querySelector<HTMLTextAreaElement>(".monaco-editor textarea")!.focus();
     const target = focusedNativeEditMenuTarget()!;
-    expect(target.availability()).toEqual({
-      selectAll: true,
-      undo: true,
-      redo: false,
-    });
-    target.execute("undo");
+    expect(target.availability()).toEqual({ selectAll: true });
     target.execute("selectAll");
-    expect(editorMock.current!.trigger).toHaveBeenNthCalledWith(
-      1,
-      "native-edit-menu",
-      "undo",
-      null,
-    );
-    expect(editorMock.current!.trigger).toHaveBeenNthCalledWith(
-      2,
+    expect(editorMock.current!.trigger).toHaveBeenCalledExactlyOnceWith(
       "native-edit-menu",
       "editor.action.selectAll",
       null,
     );
     rerender(<TabEditorPane tab={{ ...tab, isReadOnly: true }} markdownMode="source" />);
-    expect(focusedNativeEditMenuTarget()!.availability()).toEqual({
-      selectAll: true,
-      undo: false,
-      redo: false,
-    });
+    expect(focusedNativeEditMenuTarget()!.availability()).toEqual({ selectAll: true });
     unmount();
     expect(focusedNativeEditMenuTarget()).toBeNull();
   });

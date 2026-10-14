@@ -271,15 +271,14 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
             .build()?;
         menu.append(&app_submenu)?;
 
+        // Hide only native Undo/Redo: WebKit's shared form history can mutate an
+        // unrelated field. Existing browser/Monaco keyboard owners are unchanged.
         let edit_submenu = tauri::menu::SubmenuBuilder::with_id(app, "native-edit", "Edit")
             .cut()
             .copy()
             .paste()
             .separator()
             .item(&native_edit_menu::select_all(app)?)
-            .separator()
-            .item(&native_edit_menu::undo(app)?)
-            .item(&native_edit_menu::redo(app)?)
             .build()?;
         menu.append(&edit_submenu)?;
     }

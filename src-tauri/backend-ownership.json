@@ -4,7 +4,7 @@
     {
       "capability": "native-edit-menu",
       "layer": "outer",
-      "role": "Focused main-webview Edit menu action routing and boolean-only availability; renderer owns selection and history.",
+      "role": "Focused main-webview Select All routing and boolean-only availability; native history entries omitted, existing keyboard owners unchanged.",
       "paths": ["src/native_edit_menu.rs"]
     },
     {
@@ -1111,7 +1111,7 @@
     "src/lib.rs": {
       "src/native_edit_menu.rs": {
         "owner": "outer:native-edit-menu",
-        "reason": "Static Edit menu construction, action dispatch and availability-listener wiring; no editor history or clipboard data in native composition."
+        "reason": "Static scoped Select All construction, dispatch and availability wiring; no native history actions, editor state or clipboard data in native composition."
       },
       "src/git_background.rs": {
         "owner": "outer:git",

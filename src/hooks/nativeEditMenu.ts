@@ -7,27 +7,20 @@ import {
   type NativeEditMenuTarget,
 } from "../services/nativeEditMenu";
 
-const UNAVAILABLE: NativeEditMenuState = { selectAll: false, undo: false, redo: false };
+const UNAVAILABLE: NativeEditMenuState = { selectAll: false };
 
 function currentTarget(): NativeEditMenuTarget | null {
   const editor = focusedNativeEditMenuTarget();
   if (editor) return editor;
   const active = document.activeElement;
-  // An unregistered/unmounted Monaco input must never fall through to DOM undo.
+  // An unregistered/unmounted Monaco input must never masquerade as a field.
   if (active?.closest(".monaco-editor")) return null;
   if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
     if (active.disabled || active.selectionStart === null) return null;
     return {
       isFocused: () => active.isConnected && document.activeElement === active,
-      availability: () => ({
-        selectAll: true,
-        undo: !active.readOnly && (document.queryCommandEnabled?.("undo") ?? false),
-        redo: !active.readOnly && (document.queryCommandEnabled?.("redo") ?? false),
-      }),
-      execute: (action) => {
-        if (action === "selectAll") active.select();
-        else if (!active.readOnly) document.execCommand(action);
-      },
+      availability: () => ({ selectAll: true }),
+      execute: () => active.select(),
     };
   }
 
@@ -41,7 +34,7 @@ function currentTarget(): NativeEditMenuTarget | null {
     return null;
   return {
     isFocused: () => surface.isConnected,
-    availability: () => ({ selectAll: true, undo: false, redo: false }),
+    availability: () => ({ selectAll: true }),
     execute: (action) => {
       if (action !== "selectAll") return;
       const range = document.createRange();
@@ -76,7 +69,7 @@ export function installNativeEditMenu(): () => void {
     }
   };
   const refresh = () => {
-    // Defer until the current input/Monaco handler has updated its own history.
+    // Defer until the current input/Monaco handler has settled focus/selection.
     queueMicrotask(() => {
       latest = disposed ? UNAVAILABLE : (currentTarget()?.availability() ?? UNAVAILABLE);
       void publish();
