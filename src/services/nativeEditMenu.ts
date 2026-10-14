@@ -1,10 +1,10 @@
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 
-export type NativeEditMenuAction = "selectAll" | "undo" | "redo";
+export type NativeEditMenuAction = "selectAll";
 export type NativeEditMenuState = Record<NativeEditMenuAction, boolean>;
 
-// Live editor/browser owners retain selection/history. Callbacks delegate the
-// visible Select All and hidden history keys; never retain text/history snapshots.
+// A live editor owns selection. Retain a disposable callback, never a snapshot.
+// Clipboard and history remain with their existing native/keyboard owners.
 export interface NativeEditMenuTarget {
   isFocused(): boolean;
   availability(): NativeEditMenuState;
@@ -31,7 +31,7 @@ export function onNativeEditMenuAction(
   handler: (action: NativeEditMenuAction) => void,
 ): Promise<UnlistenFn> {
   return listen<unknown>("native-edit-menu-action", ({ payload }) => {
-    if (payload === "selectAll" || payload === "undo" || payload === "redo") handler(payload);
+    if (payload === "selectAll") handler(payload);
   });
 }
 export function setNativeEditMenuState(state: NativeEditMenuState): Promise<void> {

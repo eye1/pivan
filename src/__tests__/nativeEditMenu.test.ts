@@ -5,6 +5,7 @@ import {
   type NativeEditMenuAction,
   type NativeEditMenuState,
 } from "../services/nativeEditMenu";
+
 const native = vi.hoisted(() => ({
   action: null as ((action: NativeEditMenuAction) => void) | null,
   emit: vi.fn().mockResolvedValue(undefined),
@@ -27,7 +28,7 @@ const settle = async () => {
 const stateCalls = () =>
   native.emit.mock.calls.filter(([event]) => event === "native-edit-menu-state");
 const latestState = (): NativeEditMenuState => stateCalls()[stateCalls().length - 1]![1];
-const unavailable = { selectAll: false, undo: false, redo: false };
+const unavailable = { selectAll: false };
 function select(element: Element) {
   const range = document.createRange();
   range.selectNodeContents(element);
@@ -40,10 +41,6 @@ beforeEach(() => {
   native.stop.mockClear();
   document.body.innerHTML =
     '<aside>Unrelated navigation</aside><div class="markdown-preview"><p>First paragraph</p><p>Second paragraph</p></div><input value="Editable value" />';
-  Object.defineProperty(document, "queryCommandEnabled", {
-    configurable: true,
-    value: vi.fn(() => false),
-  });
   Object.defineProperty(document, "execCommand", { configurable: true, value: vi.fn(() => true) });
   dispose = installNativeEditMenu();
 });
@@ -56,14 +53,14 @@ afterEach(async () => {
   await settle();
   document.body.innerHTML = "";
 });
-describe("visible selection and hidden history-key focus routing", () => {
-  it("selects only the preview and refuses history on readonly content", async () => {
+
+describe("native Select All focus routing", () => {
+  it("selects only the preview, never unrelated navigation", async () => {
     select(document.querySelector("p")!);
     await settle();
-    expect(latestState()).toEqual({ ...unavailable, selectAll: true });
+    expect(latestState()).toEqual({ selectAll: true });
     native.action!("selectAll");
     expect(window.getSelection()!.toString()).toBe("First paragraphSecond paragraph");
-    native.action!("undo");
     expect(document.execCommand).not.toHaveBeenCalled();
   });
   it("uses a selected dialog and refuses stale selection when focus moves", async () => {
@@ -84,28 +81,23 @@ describe("visible selection and hidden history-key focus routing", () => {
     native.action!("selectAll");
     expect(window.getSelection()!.toString()).toBe(original);
   });
-  it("selects a field and delegates its existing available keyboard history exactly once", async () => {
+  it("selects writable and readonly field text without editing content", async () => {
     const input = document.querySelector("input")!;
-    vi.mocked(document.queryCommandEnabled).mockImplementation((command) => command === "undo");
     input.focus();
     await settle();
-    expect(latestState()).toEqual({ selectAll: true, undo: true, redo: false });
+    expect(latestState()).toEqual({ selectAll: true });
     native.action!("selectAll");
     expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]);
-    native.action!("undo");
-    native.action!("redo");
-    expect(document.execCommand).toHaveBeenCalledExactlyOnceWith("undo");
-  });
-  it("never mutates readonly/disabled/nontext fields", async () => {
-    const input = document.querySelector("input")!;
-    vi.mocked(document.queryCommandEnabled).mockReturnValue(true);
     input.readOnly = true;
-    input.focus();
-    await settle();
-    expect(latestState()).toEqual({ ...unavailable, selectAll: true });
-    native.action!("undo");
-    native.action!("redo");
+    input.setSelectionRange(0, 0);
+    native.action!("selectAll");
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, input.value.length]);
+    expect(input.value).toBe("Editable value");
     expect(document.execCommand).not.toHaveBeenCalled();
+  });
+  it("refuses disabled and nontext fields", async () => {
+    const input = document.querySelector("input")!;
+    input.focus();
     input.disabled = true;
     native.action!("selectAll");
     expect(input.selectionEnd).not.toBe(input.value.length);
@@ -115,66 +107,65 @@ describe("visible selection and hidden history-key focus routing", () => {
     await settle();
     expect(latestState()).toEqual(unavailable);
   });
-  it("uses live model history and refuses unavailable/blurred/released owners", async () => {
+  it("uses a live model callback and refuses empty/blurred/released owners", async () => {
     const execute = vi.fn();
     let focused = true;
-    let state = { ...unavailable, selectAll: true, undo: true };
+    let state = unavailable;
     unregister = registerNativeEditMenuTarget({
       isFocused: () => focused,
       availability: () => state,
       execute,
     });
     await settle();
-    native.action!("undo");
-    native.action!("redo");
-    expect(execute).toHaveBeenCalledExactlyOnceWith("undo");
-    state = { ...unavailable, selectAll: true, redo: true };
-    native.action!("redo");
-    expect(execute).toHaveBeenLastCalledWith("redo");
+    native.action!("selectAll");
+    expect(execute).not.toHaveBeenCalled();
+    state = { selectAll: true };
+    native.action!("selectAll");
+    expect(execute).toHaveBeenCalledExactlyOnceWith("selectAll");
     focused = false;
-    native.action!("undo");
-    expect(execute).toHaveBeenCalledTimes(2);
+    native.action!("selectAll");
+    expect(execute).toHaveBeenCalledTimes(1);
     focused = true;
     unregister();
-    native.action!("undo");
-    expect(execute).toHaveBeenCalledTimes(2);
+    native.action!("selectAll");
+    expect(execute).toHaveBeenCalledTimes(1);
   });
-  it("rejects unknown payloads without invoking an available model", async () => {
+  it("never intercepts history/clipboard or unknown payloads", async () => {
     const execute = vi.fn();
     unregister = registerNativeEditMenuTarget({
       isFocused: () => true,
-      availability: () => ({ selectAll: true, undo: true, redo: true }),
+      availability: () => ({ selectAll: true }),
       execute,
     });
     await settle();
-    for (const action of ["copy", { selectAll: true }])
+    for (const action of ["undo", "redo", "copy", { selectAll: true }])
       native.action!(action as NativeEditMenuAction);
     expect(execute).not.toHaveBeenCalled();
+    expect(document.execCommand).not.toHaveBeenCalled();
   });
-  it("does not release the replacement when an old editor disposes late", async () => {
+  it("does not release a replacement when the old model disposes late", async () => {
     const old = registerNativeEditMenuTarget({
       isFocused: () => true,
-      availability: () => ({ ...unavailable, undo: true }),
+      availability: () => ({ selectAll: true }),
       execute: vi.fn(),
     });
     const execute = vi.fn();
     unregister = registerNativeEditMenuTarget({
       isFocused: () => true,
-      availability: () => ({ ...unavailable, undo: true }),
+      availability: () => ({ selectAll: true }),
       execute,
     });
     old();
     await settle();
-    native.action!("undo");
-    expect(execute).toHaveBeenCalledExactlyOnceWith("undo");
+    native.action!("selectAll");
+    expect(execute).toHaveBeenCalledExactlyOnceWith("selectAll");
   });
-  it("refuses DOM history fallthrough for unregistered Monaco", async () => {
+  it("refuses DOM fallthrough for an unregistered Monaco input", async () => {
     document.body.innerHTML = '<div class="monaco-editor"><textarea>Editor</textarea></div>';
-    vi.mocked(document.queryCommandEnabled).mockReturnValue(true);
     document.querySelector("textarea")!.focus();
     await settle();
     expect(latestState()).toEqual(unavailable);
-    native.action!("undo");
+    native.action!("selectAll");
     expect(document.execCommand).not.toHaveBeenCalled();
   });
   it("tears down listeners and disables availability", async () => {
@@ -206,7 +197,7 @@ describe("visible selection and hidden history-key focus routing", () => {
     await settle();
     expect(latestState()).toEqual(unavailable);
   });
-  it("unsubscribes if registration resolves after disposal", async () => {
+  it("unsubscribes when registration resolves after disposal", async () => {
     const { listen } = await import("@tauri-apps/api/event");
     dispose!();
     let resolve!: (stop: () => void) => void;

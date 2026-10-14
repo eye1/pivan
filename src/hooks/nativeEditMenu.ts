@@ -7,7 +7,7 @@ import {
   type NativeEditMenuTarget,
 } from "../services/nativeEditMenu";
 
-const UNAVAILABLE: NativeEditMenuState = { selectAll: false, undo: false, redo: false };
+const UNAVAILABLE: NativeEditMenuState = { selectAll: false };
 
 function currentTarget(): NativeEditMenuTarget | null {
   const editor = focusedNativeEditMenuTarget();
@@ -19,17 +19,8 @@ function currentTarget(): NativeEditMenuTarget | null {
     if (active.disabled || active.selectionStart === null) return null;
     return {
       isFocused: () => active.isConnected && document.activeElement === active,
-      // History is never offered as a native row: only existing standard keys
-      // delegate to browser history, whose window-wide semantics are preserved.
-      availability: () => ({
-        selectAll: true,
-        undo: !active.readOnly && (document.queryCommandEnabled?.("undo") ?? false),
-        redo: !active.readOnly && (document.queryCommandEnabled?.("redo") ?? false),
-      }),
-      execute: (action) => {
-        if (action === "selectAll") active.select();
-        else if (!active.readOnly) document.execCommand(action);
-      },
+      availability: () => ({ selectAll: true }),
+      execute: () => active.select(),
     };
   }
 
@@ -43,7 +34,7 @@ function currentTarget(): NativeEditMenuTarget | null {
     return null;
   return {
     isFocused: () => surface.isConnected,
-    availability: () => ({ selectAll: true, undo: false, redo: false }),
+    availability: () => ({ selectAll: true }),
     execute: (action) => {
       if (action !== "selectAll") return;
       const range = document.createRange();

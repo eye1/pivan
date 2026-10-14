@@ -249,7 +249,7 @@ pub fn run() {
 }
 
 /// Build the macOS application menu (app submenu with About/Services/Hide/Quit
-/// and a scoped Edit submenu with hidden, shortcut-only native history items).
+/// and an Edit submenu with scoped Select All and unchanged native history).
 /// On non-macOS targets this returns an empty menu, matching the prior inline
 /// behaviour.
 fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
@@ -271,16 +271,15 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
             .build()?;
         menu.append(&app_submenu)?;
 
-        // Hide only native Undo/Redo: WebKit's shared form history can mutate an
-        // unrelated field. Existing browser/Monaco keyboard owners are unchanged.
         let edit_submenu = tauri::menu::SubmenuBuilder::with_id(app, "native-edit", "Edit")
             .cut()
             .copy()
             .paste()
             .separator()
             .item(&native_edit_menu::select_all(app)?)
-            .item(&native_edit_menu::undo(app)?)
-            .item(&native_edit_menu::redo(app)?)
+            .separator()
+            .undo()
+            .redo()
             .build()?;
         menu.append(&edit_submenu)?;
     }
@@ -291,8 +290,6 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
 /// fallback), and dev bridge. Order is preserved exactly from the prior inline
 /// setup closure.
 fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    #[cfg(target_os = "macos")]
-    native_edit_menu::configure_hidden_history()?;
     lifecycle_diagnostics::start();
     #[cfg(not(debug_assertions))]
     if let Some(main_webview) = app.get_webview_window("main") {

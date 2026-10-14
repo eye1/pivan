@@ -42,27 +42,16 @@ Redux adapters may reference the erased state contract).
 
 The existing app lifecycle installs `hooks/nativeEditMenu.ts`. Working predefined
 Cut/Copy/Paste remain native, including the composer’s normal paste/attachment
-path. `services/nativeEditMenu.ts` delegates visible Select All and hidden standard
-history key equivalents to live editing owners. `native-edit-menu-action` accepts
-`selectAll | undo | redo`; `native-edit-menu-state` contains exactly those three
-booleans. Rust validates the shape and emits only to the focused main webview.
-
-Native Undo/Redo rows are deliberately hidden. WebKit form history is shared:
-document Undo in a fresh empty textarea can change the previous input, so history
-is not safely advertised as a focused native menu action. Removing key equivalents
-also breaks browser Cmd+Z; hidden original responder items do not reliably reach
-Monaco. Explicit hidden key equivalents preserve Cmd+Z/Cmd+Shift+Z and delegate to
-the existing Monaco model or browser history, never an application-owned stack.
-Public AppKit `hidden`/`allowsKeyEquivalentWhenHidden` affect only these two own
-Edit items; setup fails if they cannot be configured. Shortcut modifiers are not
-remapped. Readonly/no-target guards refuse history; browser keyboard history keeps
-its existing window semantics rather than inventing per-field entries. Native
-smoke must prove model/field Cmd+Z/Cmd+Shift+Z as well as Cmd+A/C/X/V.
-System-provided macOS extras are unchanged. No new invoke command, clipboard
-payload, persisted preference, undo stack or synthetic keyboard event is added.
+path. `services/nativeEditMenu.ts` delegates only Select All to live selection
+owners. `native-edit-menu-action` accepts only `selectAll`; `native-edit-menu-state`
+contains exactly one boolean, `selectAll`. Rust validates the shape and emits only
+to the focused main webview. Predefined Undo/Redo, their key equivalents and
+system-provided macOS extras remain unchanged; history repair is not part of this
+fix. No new invoke command, clipboard payload, persisted preference, undo stack,
+AppKit helper or synthetic keyboard event is added.
 
 Each Select All click resolves live focus again. `TabEditorPane` registers a
-disposable selection/history-key callbacks for its mounted model; release, preview-only
+disposable selection callback for its mounted model; release, preview-only
 mode and focus movement reject stale editors. Fields select their own text;
 read-only selection stays within its Markdown preview or dialog, not unrelated
 navigation. Static inventories, focused tests and macOS native actions provide
