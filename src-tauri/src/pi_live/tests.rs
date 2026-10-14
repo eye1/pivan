@@ -33,10 +33,53 @@ fn session_stats_preserve_usage_identity_and_response_correlation() {
         let events = captured.lock().unwrap();
         let response = events.last().unwrap();
         assert_eq!(response["sessionId"], "rpc-A");
-        assert_eq!(response["data"], data);
+        let mut expected = data;
+        expected["sessionCompactionCount"] = JsonValue::Null;
+        assert_eq!(response["data"], expected);
         assert_eq!(response["responseId"], "step-stats");
         assert_eq!(response["success"], true);
     }
+}
+
+#[test]
+fn session_stats_add_saved_compactions_without_transcript_bodies_or_identity_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("saved.jsonl");
+    let original = concat!(
+        "{\"type\":\"session\",\"id\":\"saved\",\"version\":3}\n",
+        "{\"type\":\"compaction\",\"id\":\"a\",\"summary\":\"secret summary\",\"firstKeptEntryId\":\"m\",\"tokensBefore\":10}\n"
+    );
+    fs::write(&path, original).unwrap();
+    let app = mock_builder().build(mock_context(noop_assets())).unwrap();
+    let emitter = EventLoopEmitter::new(app.handle().clone(), "transport".into(), 1);
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    let events = captured.clone();
+    app.listen("pi-rpc:response", move |event| {
+        events
+            .lock()
+            .unwrap()
+            .push(serde_json::from_str::<JsonValue>(event.payload()).unwrap());
+    });
+    for (id, expected) in [("saved", Some(1)), ("foreign", None)] {
+        emitter.emit_session_stats_response(
+            Some(JsonValue::String("stats".into())),
+            serde_json::json!({
+                "sessionId": id, "sessionFile": path, "cost": 0.5, "assistantMessages": 4,
+            }),
+        );
+        let events = captured.lock().unwrap();
+        let response = events.last().unwrap();
+        assert_eq!(response["sessionId"], "transport");
+        assert_eq!(response["data"]["sessionId"], id);
+        assert_eq!(
+            response["data"]["sessionCompactionCount"],
+            serde_json::json!(expected)
+        );
+        assert_eq!(response["data"]["cost"], 0.5);
+        assert_eq!(response["responseId"], "stats");
+        assert!(!response.to_string().contains("secret summary"));
+    }
+    assert_eq!(fs::read_to_string(path).unwrap(), original);
 }
 
 #[test]

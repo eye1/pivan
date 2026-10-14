@@ -534,6 +534,10 @@ export function createPiRpcEventRouter(
         willRetry: payload.willRetry,
         errorMessage: payload.errorMessage ? sanitizePiDiagnostic(payload.errorMessage) : undefined,
       });
+      if (!payload.aborted && !payload.errorMessage) {
+        // Persisted snapshots replace totals; duplicate end receipts never increment.
+        effects.refreshSnapshot(payload.sessionId);
+      }
       if (payload.aborted && !payload.willRetry) {
         state.turnActive = false;
         state.turnIdleSettled = true;

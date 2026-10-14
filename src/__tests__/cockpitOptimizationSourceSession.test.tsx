@@ -36,6 +36,7 @@ function setup() {
       setContextPct: vi.fn(),
       setSessionCost: vi.fn(),
       setSessionUsage: vi.fn(),
+      setSessionCompactionCount: vi.fn(),
       setTurnCount: (turnCount) => {
         store.dispatch(sessionStatusSnapshotUpdated({ sessionId, turnCount }));
       },

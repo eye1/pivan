@@ -27,6 +27,7 @@ import {
   piRpcSlice,
   sessionConnecting,
   sessionUsageReceived,
+  sessionCompactionCountReceived,
   sessionStatusSnapshotUpdated,
   sessionRestorationStarted,
   sessionRestorationCompleted,
@@ -163,6 +164,7 @@ function makeSetters(): PiRpcEventSetters {
     setContextPct: vi.fn(),
     setSessionCost: vi.fn(),
     setSessionUsage: vi.fn(),
+    setSessionCompactionCount: vi.fn(),
     setTurnCount: vi.fn(),
     setAvailableModels: vi.fn(),
     setAllCommands: vi.fn(),
@@ -201,6 +203,93 @@ describe("usePiRpcEvents", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.useRealTimers();
+  });
+
+  it("refreshes saved totals after successful manual/automatic compaction without incrementing or settling", async () => {
+    const store = configureStore({
+      reducer: { ...syncReducers, piRpc: piRpcSlice.reducer, harness: harnessSlice.reducer },
+    });
+    store.dispatch(sessionConnecting("sid-1"));
+    store.dispatch(sessionConnected("sid-1"));
+    const setters = makeSetters();
+    setters.setSessionCompactionCount = (sessionCompactionCount, sessionPath) => {
+      store.dispatch(
+        sessionCompactionCountReceived({ sessionId: "sid-1", sessionCompactionCount, sessionPath }),
+      );
+    };
+    const { unmount } = renderHook(() =>
+      usePiRpcEvents("sid-1", null, pendingPromptRef, store.dispatch as never, setters),
+    );
+    await flush();
+    const identity = { sessionId: "saved", sessionFile: "/saved" };
+    const respond = (command: string, data: unknown) =>
+      act(() => handlers.response?.({ sessionId: "sid-1", command, success: true, data }));
+    const count = () => store.getState().piRpc.sessions["sid-1"].sessionCompactionCount;
+    respond("get_session_stats", { ...identity, sessionCompactionCount: 12 });
+    expect(count()).toBeNull(); // Stats cannot establish identity.
+    respond("get_state", identity);
+    respond("get_session_stats", { ...identity, tokens: "invalid", sessionCompactionCount: 1 });
+    expect(count()).toBe(1); // Count validity is independent of token validity.
+    act(() => handlers.agentStart?.({ sessionId: "sid-1" }));
+    for (const reason of ["manual", "overflow"]) {
+      vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
+      act(() => {
+        handlers.compactionStart?.({ sessionId: "sid-1", reason });
+        handlers.compactionEnd?.({ sessionId: "sid-1", reason, willRetry: true });
+        handlers.compactionEnd?.({ sessionId: "sid-1", reason, willRetry: true });
+      });
+      expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+      expect(count()).toBe(1);
+      expect(store.getState().piRpc.sessions["sid-1"].isRunning).toBe(true);
+    }
+    respond("get_session_stats", { ...identity, sessionCompactionCount: 2 });
+    respond("get_session_stats", { ...identity, sessionCompactionCount: 2 });
+    expect(count()).toBe(2);
+    respond("get_session_stats", {
+      sessionId: "foreign",
+      sessionFile: "/foreign",
+      sessionCompactionCount: 99,
+    });
+    expect(count()).toBe(2);
+    for (const failure of [{ aborted: true, willRetry: true }, { errorMessage: "Failed" }]) {
+      vi.mocked(refreshPiRpcSessionSnapshot).mockClear();
+      act(() => handlers.compactionEnd?.({ sessionId: "sid-1", reason: "overflow", ...failure }));
+      expect(refreshPiRpcSessionSnapshot).not.toHaveBeenCalled();
+      expect(count()).toBe(2);
+    }
+    respond("get_session_stats", { ...identity }); // Legacy response clears availability.
+    expect(count()).toBeNull();
+    respond("get_session_stats", { ...identity, sessionCompactionCount: 2 });
+    act(() =>
+      handlers.response?.({
+        sessionId: "sid-1",
+        command: "get_session_stats",
+        success: false,
+        error: "Unavailable",
+      }),
+    );
+    expect(count()).toBeNull();
+    respond("get_session_stats", { ...identity, sessionCompactionCount: 2 });
+    respond("get_state", { sessionId: "new", sessionFile: "/new" });
+    expect(count()).toBeNull();
+    respond("get_session_stats", { ...identity, sessionCompactionCount: 2 });
+    expect(count()).toBeNull();
+    respond("get_session_stats", {
+      sessionId: "new",
+      sessionFile: "/new",
+      sessionCompactionCount: 0,
+    });
+    expect(count()).toBe(0);
+    const retained = handlers.response;
+    unmount();
+    act(() =>
+      retained?.({
+        sessionId: "sid-1",
+        command: "get_session_stats",
+        data: { sessionId: "new", sessionFile: "/new", sessionCompactionCount: 99 },
+      }),
+    );
+    expect(count()).toBe(0);
   });
 
   it("adapts authoritative cache totals into isolated Redux facts without navigation or liveness changes", async () => {

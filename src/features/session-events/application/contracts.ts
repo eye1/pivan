@@ -17,6 +17,7 @@ export type SessionPresentation =
   | { kind: "currentModel"; value: string | null; contextWindow: number | null }
   | { kind: "contextPct" | "sessionCost" | "turnCount"; value: number }
   | { kind: "sessionUsage"; value: PiSessionUsage | null; sessionPath?: string | null }
+  | { kind: "sessionCompactionCount"; value: number | null; sessionPath?: string | null }
   | { kind: "availableModels"; value: AvailableModel[] }
   | { kind: "rpcCommands" | "workspaceCommands"; value: CommandEntry[] }
   | { kind: "resumeSessions"; value: PiResumeSessionSummary[] }

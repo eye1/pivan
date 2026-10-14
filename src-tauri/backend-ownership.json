@@ -202,6 +202,7 @@
       "paths": [
         "src/pi_attachments.rs",
         "src/pi_history.rs",
+        "src/pi_history/compactions.rs",
         "src/pi_protocol.rs",
         "src/pi_rpc_diff.rs"
       ]
@@ -272,6 +273,7 @@
       "role": "Framework-free capability values/policy and associated pure tests.",
       "paths": [
         "crates/pivan-domain/src/pi_history/attachments.rs",
+        "crates/pivan-domain/src/pi_history/compactions.rs",
         "crates/pivan-domain/src/pi_history/diff.rs",
         "crates/pivan-domain/src/pi_history/mod.rs",
         "crates/pivan-domain/src/pi_history/origin.rs",
@@ -1268,7 +1270,17 @@
         "reason": "Consume pure pi_live values/policy at their domain owner; no native effect authority flows inward."
       }
     },
+    "src/pi_history/compactions.rs": {
+      "crates/pivan-domain/src/pi_history/compactions.rs": {
+        "owner": "domain:pi_history",
+        "reason": "Feed exact-file metadata lines to the pure structural count projector; file IO and cache remain native, with no transcript mutation or live authority."
+      }
+    },
     "src/pi_live/events.rs": {
+      "src/pi_history/compactions.rs": {
+        "owner": "outer:pi-history",
+        "reason": "Attach a bounded read-only saved structural scalar to identity-bearing stats replies; no provider, transcript-write or settlement capability."
+      },
       "crates/pivan-domain/src/pi_live/measurement.rs": {
         "owner": "domain:pi_live",
         "reason": "Serialize bounded pure response observation values; no raw output or clocks enter the DTO."
