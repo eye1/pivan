@@ -44,14 +44,18 @@ The existing app lifecycle installs `hooks/nativeEditMenu.ts`. Working predefine
 Cut/Copy/Paste remain native, including the composer’s normal paste/attachment
 path. Only Select All is routed through `services/nativeEditMenu.ts`:
 `native-edit-menu-action` accepts `selectAll`, and `native-edit-menu-state`
-contains one boolean `selectAll` flag. `src-tauri/src/native_edit_menu.rs`
+contains two booleans: `selectAll` and `browserHistoryShortcuts`. `src-tauri/src/native_edit_menu.rs`
 validates that shape and emits only to the focused main webview.
 
 Native Undo/Redo rows are deliberately hidden. Their original predefined responder
 actions and key equivalents remain registered: public AppKit `hidden` and
 `allowsKeyEquivalentWhenHidden` preserve shortcuts without exposing those rows.
-`native_edit_menu.m` configures only this app's two Edit items at main-thread
-setup and fails startup if they cannot be configured. WebKit form history is shared:
+Hidden native key equivalents are enabled only for a writable DOM text field;
+Monaco/read-only/no-target admission is false so model-owned keys are not
+intercepted. No shortcut masks/actions are changed. `native_edit_menu.m`
+configures only this app's two Edit items at main-thread setup (disabled by
+default), fails startup if they cannot be configured, and updates only their
+enabled flags on the main thread. WebKit form history is shared:
 invoking document Undo in a fresh empty textarea can change the previous input,
 and `canUndo` cannot prove which field the next history entry affects. A safe
 per-field native history redesign or parallel stack is outside this repair.

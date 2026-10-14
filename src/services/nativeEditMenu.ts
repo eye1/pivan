@@ -1,7 +1,11 @@
 import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 export type NativeEditMenuAction = "selectAll";
-export type NativeEditMenuState = Record<NativeEditMenuAction, boolean>;
+export interface NativeEditMenuState {
+  selectAll: boolean;
+  // Hidden native key equivalents belong to writable DOM fields, not Monaco.
+  browserHistoryShortcuts: boolean;
+}
 
 // A live editor owns selection. Retain callbacks, never a text/selection
 // snapshot. Undo/Redo remain with the existing keyboard owners, not this bridge.

@@ -182,7 +182,10 @@ export function TabEditorPane({
         Boolean(document.activeElement?.closest(".monaco-editor")) &&
         Boolean(editor.getDomNode()?.contains(document.activeElement)) &&
         editor.hasTextFocus(),
-      availability: () => ({ selectAll: Boolean(editor.getModel()) }),
+      availability: () => ({
+        selectAll: Boolean(editor.getModel()),
+        browserHistoryShortcuts: false,
+      }),
       execute: () => editor.trigger("native-edit-menu", "editor.action.selectAll", null),
     });
   }, [mountedEditor, editorPaneRendered]);

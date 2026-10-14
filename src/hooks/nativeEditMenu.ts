@@ -7,7 +7,7 @@ import {
   type NativeEditMenuTarget,
 } from "../services/nativeEditMenu";
 
-const UNAVAILABLE: NativeEditMenuState = { selectAll: false };
+const UNAVAILABLE: NativeEditMenuState = { selectAll: false, browserHistoryShortcuts: false };
 
 function currentTarget(): NativeEditMenuTarget | null {
   const editor = focusedNativeEditMenuTarget();
@@ -19,7 +19,7 @@ function currentTarget(): NativeEditMenuTarget | null {
     if (active.disabled || active.selectionStart === null) return null;
     return {
       isFocused: () => active.isConnected && document.activeElement === active,
-      availability: () => ({ selectAll: true }),
+      availability: () => ({ selectAll: true, browserHistoryShortcuts: !active.readOnly }),
       execute: () => active.select(),
     };
   }
@@ -34,7 +34,7 @@ function currentTarget(): NativeEditMenuTarget | null {
     return null;
   return {
     isFocused: () => surface.isConnected,
-    availability: () => ({ selectAll: true }),
+    availability: () => ({ selectAll: true, browserHistoryShortcuts: false }),
     execute: (action) => {
       if (action !== "selectAll") return;
       const range = document.createRange();

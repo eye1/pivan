@@ -4,7 +4,7 @@
     {
       "capability": "native-edit-menu",
       "layer": "outer",
-      "role": "Focused main-webview Select All routing and boolean-only availability; public AppKit hides native history rows while retaining original key equivalents and keyboard owners.",
+      "role": "Focused main-webview Select All routing and boolean-only availability; public AppKit hides native history rows, retains original key equivalents and admits them only for writable DOM fields, never model-owned keys.",
       "paths": ["src/native_edit_menu.rs", "src/native_edit_menu.m"]
     },
     {

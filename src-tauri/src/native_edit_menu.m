@@ -1,25 +1,41 @@
 #import <AppKit/AppKit.h>
 #include <stdbool.h>
 
-// Keep the original responder actions and key equivalents. Only their rows hide.
-bool pivan_hide_native_history_entries(void) {
-    if (![NSThread isMainThread]) return false;
+static NSArray<NSMenuItem *> *history_items(void) {
+    if (![NSThread isMainThread]) return nil;
     NSMenu *edit = [[NSApp.mainMenu itemWithTitle:@"Edit"] submenu];
-    if (!edit) return false;
+    if (!edit) return nil;
     NSMenuItem *undo = nil, *redo = nil;
     for (NSMenuItem *item in edit.itemArray) {
         if (item.action == @selector(undo:)) {
-            if (undo) return false;
+            if (undo) return nil;
             undo = item;
         } else if (item.action == @selector(redo:)) {
-            if (redo) return false;
+            if (redo) return nil;
             redo = item;
         }
     }
-    if (!undo || !redo) return false;
-    undo.hidden = YES;
-    redo.hidden = YES;
-    undo.allowsKeyEquivalentWhenHidden = YES;
-    redo.allowsKeyEquivalentWhenHidden = YES;
-    return undo.hidden && redo.hidden && undo.allowsKeyEquivalentWhenHidden && redo.allowsKeyEquivalentWhenHidden;
+    return undo && redo ? @[undo, redo] : nil;
+}
+
+// Retain original responder actions/masks. Never intercept model-owned keys.
+bool pivan_hide_native_history_entries(void) {
+    NSArray<NSMenuItem *> *items = history_items();
+    if (!items) return false;
+    for (NSMenuItem *item in items) {
+        item.hidden = YES;
+        item.allowsKeyEquivalentWhenHidden = YES;
+        item.enabled = NO;
+    }
+    return true;
+}
+
+bool pivan_set_native_history_shortcuts_enabled(bool enabled) {
+    NSArray<NSMenuItem *> *items = history_items();
+    if (!items) return false;
+    for (NSMenuItem *item in items) {
+        if (!item.hidden || !item.allowsKeyEquivalentWhenHidden) return false;
+    }
+    for (NSMenuItem *item in items) item.enabled = enabled;
+    return true;
 }

@@ -162,7 +162,7 @@ describe("TabEditorPane singleton lifecycle", () => {
     );
     document.querySelector<HTMLTextAreaElement>(".monaco-editor textarea")!.focus();
     const target = focusedNativeEditMenuTarget()!;
-    expect(target.availability()).toEqual({ selectAll: true });
+    expect(target.availability()).toEqual({ selectAll: true, browserHistoryShortcuts: false });
     target.execute("selectAll");
     expect(editorMock.current!.trigger).toHaveBeenCalledExactlyOnceWith(
       "native-edit-menu",
@@ -170,7 +170,10 @@ describe("TabEditorPane singleton lifecycle", () => {
       null,
     );
     rerender(<TabEditorPane tab={{ ...tab, isReadOnly: true }} markdownMode="source" />);
-    expect(focusedNativeEditMenuTarget()!.availability()).toEqual({ selectAll: true });
+    expect(focusedNativeEditMenuTarget()!.availability()).toEqual({
+      selectAll: true,
+      browserHistoryShortcuts: false,
+    });
     unmount();
     expect(focusedNativeEditMenuTarget()).toBeNull();
   });
