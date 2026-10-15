@@ -181,19 +181,25 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
   it.each([
     ["empty metadata", makeKanbanMetadata()],
     ["absent metadata", null],
-  ])("opens raw history with the existing fallback for %s", (_label, kanban) => {
+  ])("starts raw history collapsed and reveals the existing fallback for %s", (_label, kanban) => {
     const task = makeTaskSummary({ kanban });
     const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
     renderWithProviders(
       <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
     );
-    const disclosure = screen.getByText("Raw transitions and warnings").closest("details")!;
+    const summary = screen.getByText("Raw transitions and warnings");
+    const disclosure = summary.closest("details")!;
+    expect(disclosure.open).toBe(false);
+    expect(disclosure).not.toHaveAttribute("open");
+    expect(summary).toBeVisible();
+    expect(within(disclosure).getByText("No raw transition history yet.")).not.toBeVisible();
+    fireEvent.click(summary);
     expect(disclosure.open).toBe(true);
     expect(within(disclosure).getByText("No raw transition history yet.")).toBeVisible();
     expect(disclosure.querySelector(".warning")).toBeNull();
   });
 
-  it("opens populated history and warnings, preserving collapse across same-task updates", () => {
+  it("starts populated history collapsed and preserves explicit toggles across same-task updates", () => {
     const metadata = makeKanbanMetadata({
       transitions: [
         {
@@ -230,8 +236,26 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       ]);
       expect(within(disclosure).queryByText("No raw transition history yet.")).toBeNull();
     };
+    expect(disclosure.open).toBe(false);
+    expect(disclosure).not.toHaveAttribute("open");
+    expect(summary).toBeVisible();
+    expect(within(disclosure).getByText("Recorded branch differs from scan.")).not.toBeVisible();
+    expect(within(disclosure).getByText(/Ready for smoke\./)).not.toBeVisible();
+    fireEvent.click(summary);
     expect(disclosure.open).toBe(true);
     assertContent();
+    expect(within(disclosure).getByText("Recorded branch differs from scan.")).toBeVisible();
+
+    rerender(
+      <KanbanTaskDetailContent
+        {...props}
+        card={detailCard({ ...metadata, handoffNextAction: "Updated while expanded." })}
+      />,
+    );
+    expect(screen.getByText("Raw transitions and warnings").closest("details")).toBe(disclosure);
+    expect(disclosure.open).toBe(true);
+    assertContent();
+    expect(within(disclosure).getByText("Recorded branch differs from scan.")).toBeVisible();
     fireEvent.click(summary);
     expect(disclosure.open).toBe(false);
     expect(within(disclosure).getByText("Recorded branch differs from scan.")).not.toBeVisible();

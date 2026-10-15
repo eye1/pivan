@@ -1364,12 +1364,14 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText("Resume prompt")).toBeNull();
     expect(within(detail).getByText("Trace entry 19:50.")).toBeDefined();
     expect(within(detail).getByText(/feature e0007-test/)).toBeDefined();
-    expect(within(detail).getByText("Raw transitions and warnings").closest("details")!.open).toBe(
-      true,
+    const rawSummary = within(detail).getByText("Raw transitions and warnings");
+    expect(rawSummary.closest("details")!.open).toBe(false);
+    const transition = within(detail).getByText(
+      "2026-06-03T19:50:00Z — QA → Review/PR — Ready for review.",
     );
-    expect(
-      within(detail).getByText("2026-06-03T19:50:00Z — QA → Review/PR — Ready for review."),
-    ).toBeVisible();
+    expect(transition).not.toBeVisible();
+    fireEvent.click(rawSummary);
+    expect(transition).toBeVisible();
   });
 
   it("renders Tech Spec button in Task files when task has tech-spec.md", () => {
@@ -2925,7 +2927,7 @@ describe("KanbanBoardPane", () => {
     const rawDisclosure = within(detail)
       .getByText("Raw transitions and warnings")
       .closest("details") as HTMLDetailsElement;
-    expect(rawDisclosure.open).toBe(true);
+    expect(rawDisclosure.open).toBe(false);
     expect(within(rawDisclosure).queryByText("Working tree")).toBeNull();
     expect(within(rawDisclosure).queryByText("Git root")).toBeNull();
     expect(within(rawDisclosure).queryByText("Branch confidence")).toBeNull();
@@ -3006,9 +3008,10 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByRole("button", { name: "Open transition form" })).toBeNull();
     expect(screen.queryByLabelText("Kanban transition form")).toBeNull();
 
-    expect(within(detail).getByText("Raw transitions and warnings").closest("details")!.open).toBe(
-      true,
-    );
+    const rawSummary = within(detail).getByText("Raw transitions and warnings");
+    expect(rawSummary.closest("details")!.open).toBe(false);
+    expect(within(detail).getByText(/Coding → QA — Focused validation passed\./)).not.toBeVisible();
+    fireEvent.click(rawSummary);
     expect(within(detail).getByText(/Coding → QA — Focused validation passed\./)).toBeVisible();
     expect(within(detail).queryByRole("button", { name: "Open transition form" })).toBeNull();
     expect(screen.queryByLabelText("Kanban transition form")).toBeNull();

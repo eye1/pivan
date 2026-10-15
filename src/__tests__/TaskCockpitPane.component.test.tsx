@@ -1241,10 +1241,12 @@ describe("TaskCockpitPane — with data", () => {
     const rawDisclosure = within(detail)
       .getByText("Raw transitions and warnings")
       .closest("details") as HTMLDetailsElement;
+    expect(rawDisclosure.open).toBe(false);
+    const warning = screen.getByText("Recorded feature branch differs from the latest scan.");
+    expect(warning).not.toBeVisible();
+    fireEvent.click(within(rawDisclosure).getByText("Raw transitions and warnings"));
     expect(rawDisclosure.open).toBe(true);
-    expect(
-      within(rawDisclosure).getByText("Recorded feature branch differs from the latest scan."),
-    ).toBeTruthy();
+    expect(warning).toBeVisible();
     expect(within(rawDisclosure).queryByText("Working tree")).toBeNull();
     expect(within(rawDisclosure).queryByText("Git root")).toBeNull();
     expect(within(rawDisclosure).queryByText("Branch confidence")).toBeNull();
