@@ -358,6 +358,10 @@ describe("WorkspaceSetupWizard", () => {
 
     expect(await screen.findByLabelText("Startup blockers")).toBeTruthy();
     expect(screen.getByText("Startup blocker: Workspace")).toBeTruthy();
+    // The workspace blocker renders before asynchronous prerequisite checks unlock the picker.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Choose folder…" })).toBeEnabled(),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
     await screen.findByText("Workspace markers look good. You can connect this folder.");

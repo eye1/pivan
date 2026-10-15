@@ -117,7 +117,11 @@ export const frontendBoundaries = {
         check(node.source, typeOnly);
       },
       ExportNamedDeclaration(node) {
-        if (node.source) check(node.source, node.exportKind === "type");
+        const typeOnly =
+          node.exportKind === "type" ||
+          (node.specifiers.length > 0 &&
+            node.specifiers.every((specifier) => specifier.exportKind === "type"));
+        if (node.source) check(node.source, typeOnly);
       },
       ExportAllDeclaration(node) {
         check(node.source, node.exportKind === "type");

@@ -129,6 +129,32 @@ describe("real-config resolved feature boundaries", () => {
       await messages("export * from '../../../shared/diagnostics/preferenceCodec';", domain),
     ).toEqual([]);
   });
+  it.each([
+    ["export type { RootState }", 0],
+    ["export { type RootState }", 0],
+    ["export { type RootState as State }", 0],
+    ["export { type RootState, type AppDispatch as Dispatch }", 0],
+    ["export { type RootState, store }", 1],
+    ["export { store, type RootState }", 1],
+    ["export { store }", 1],
+    ["export {}", 1],
+  ])("classifies erased store re-export syntax: %s", async (declaration, expected) => {
+    const code = `${declaration} from '../../../store/store';`;
+    expect(await messages(code, "src/features/editor/state/probe.ts")).toHaveLength(expected);
+    for (const layer of ["domain", "application"]) {
+      const result = await messages(code, `src/features/editor/${layer}/probe.ts`);
+      expect(result).toHaveLength(1);
+      expect(result[0].message).toContain("inward dependency");
+    }
+  });
+  it("keeps all-inline-type re-exports subject to feature privacy", async () => {
+    const result = await messages(
+      "export { type KanbanEligibilityInput } from '../../kanban/domain/eligibility';",
+      "src/features/editor/state/probe.ts",
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0].message).toContain("private");
+  });
   it.each(["domain", "application"])(
     "enforces preferences %s effects and capability direction",
     async (layer) => {
