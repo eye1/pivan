@@ -81,7 +81,7 @@ Whenever editing `checklist.md` or `kanban.json`, explicitly declare or reaffirm
 Minimum sync expectation:
 
 - `trace.md` — concise deltas: outcome/decision, current state, validation, next step.
-- `friction.md` — retrospective friction/learning findings only, created/updated when Step 0 finds something to record.
+- `friction.md` — only evidenced avoidable harness/process drag with a plausible reusable remedy, qualified under Step 0; ordinary task events stay in trace/checklist.
 - `checklist.md` — current phase work, status, blockers, outputs and Notes next action. Legacy What's left sections are inert; do not create or synchronize them. Progress derives from status and eligible phase leaves; never maintain percentage metadata or bars. `[-]` cancels that item only, with independently eligible children. Historical narrative belongs in `trace.md`.
 - `tech-spec.md` — for applicable implementation tasks, update before phase completion or handoff when repository evidence materially changes the technical contract; minor local adaptations can wait for the next normal task-state update.
 - `plan.md` — update only when the intended approach or scope materially changes.
@@ -240,7 +240,7 @@ Use `pivan-harness calc-proposal-cost <input.json>` for deterministic cost. Do n
 
 ## Friction capture and task completion
 
-Read `task-state.md` Step 0 for mandatory friction/learning routing. One high-severity reusable T1/T2 harness event can justify an E0001 `🔵 Proposed` stub; ordinary task/transient noise should not.
+Read `task-state.md` Step 0 to qualify candidate signals before capture, then route qualified findings separately. Operator input, retries and historical labels alone are not friction. One high-severity reusable T1/T2 harness event can justify an E0001 `🔵 Proposed` stub; capture itself grants no implementation approval.
 
 Complete only on explicit operator judgment or lifecycle-close authority in the active session contract. Default engineering practice is to finish agreed delivery and assess sufficient validation; intentional acceptance with an open PR, failed result or unchecked work must explain what remains and its disposition. Never mark those facts successful to obtain Done. A selected lifecycle-close human gate still needs its actual approval; merge/deploy/start gates govern their own actions.
 

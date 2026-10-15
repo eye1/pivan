@@ -4,20 +4,31 @@ Run before switching tasks, ending a session, releasing a lock, after significan
 
 ## 0. Friction + learning scan (mandatory)
 
-Scan the conversation since the last `### YYYY-MM-DD HH:MM` trace entry. Friction is avoidable harness/process drag, not ordinary implementation uncertainty. Include hidden overhead, not only operator-visible mistakes.
+Scan the conversation since the last `### YYYY-MM-DD HH:MM` trace entry. Include hidden overhead, not only operator-visible mistakes.
 
 ### What counts as friction
 
-- **Operator disruption:** corrections/redirects, repeated clarification, wrong task/Kanban state, blocked creation/close, operator-noticed cleanup.
-- **Tooling breakdown:** denied/failed prescribed helpers, retries caused by stale/contradictory guidance, missing helpers or non-obvious manual work.
-- **Hidden overhead:** excessive tool sequences, broad rediscovery, avoidable waits/polls, large context-polluting dumps, repeated quoting/backtick/path/script errors or mechanical setup.
-- **Duplicated work:** redoing analysis/routing discovery because durable state/indexes/hot-path guidance are missing.
-- **Stale assumptions:** outdated task/repo/branch/PR/command/summary facts cause incorrect or unsafe choices.
-- **Reusable learning:** a process improvement opportunity, even when execution succeeds.
+Capture only evidenced avoidable harness/process drag with a plausible reusable harness/workflow improvement. A specific incident can expose a general defect; task-specific detail alone neither qualifies nor excludes it. A supported remedy hypothesis is enough; a completed fix is not required.
+
+1. Treat operator input, tool failures/retries, scanner counts/snippets and historical friction labels as **candidate signals**, not findings. Inspect bounded context for what happened and why it was avoidable.
+2. Identify the reusable mechanism that could prevent/reduce the drag. Ordinary implementation uncertainty or a signal without supporting context does not qualify.
+3. If unqualified, do not create/append a friction entry. Keep consequential decisions, actual validation failures, blockers and recovery evidence in normal trace/checklist state; do not erase adverse facts or log every message.
+4. If qualified, capture the generalized issue and plausible remedy in Finding, with incident references in Evidence; then apply routing below. Capture neither requires a new ticket nor grants implementation approval.
+
+**Types describe the drag, not its scope, severity or destination.** Choose the dominant type in Finding; use the compatible Category vocabulary for the observed symptom (mappings below are examples, not new stored values). Types can overlap; do not duplicate an incident merely to assign labels.
+
+| Type                | Distinction and qualifying example                                                                                                       | Category examples     |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| Operator disruption | Avoidable interaction/lifecycle disruption: repeated clarification caused by contradictory intake rules, not merely an operator response | correction, ambiguity |
+| Tooling breakdown   | Prescribed path fails: helper retries caused by contradictory instructions; identify the broken contract and remedy                      | tool-failure, retry   |
+| Hidden overhead     | Unnecessary effort/context: repeated dumps or setup that bounded reads/reusable setup could avoid, even on a successful run              | retry, other          |
+| Duplicated work     | Work redone because durable routing/state is missing: repeated rediscovery that a persistent owner/index could prevent                   | other                 |
+| Stale assumptions   | Outdated canonical task/branch/command facts cause a wrong action: operator corrects a wrong branch caused by stale routing              | correction, ambiguity |
+| Reusable learning   | Supported process improvement exposed by avoidable drag, even when work succeeds; not a catch-all for coding discoveries                 | learning              |
 
 For repeated command failures, record the unsafe construction and safer form (see `bash-cli`). For repeated large outputs, record the search/read/log pattern, why a bounded excerpt/artifact sufficed, and any existing output-budget task. A reusable harness fix need not have disrupted the operator visibly.
 
-When findings exist, append to task-local `friction.md`, not trace. With none, leave any existing file unchanged; do not create one.
+Append only qualified findings to task-local `friction.md`, not trace. With none, leave any existing file unchanged; do not create one. Preserve existing fields/categories and historical entries; do not relabel history.
 
 ```markdown
 ← [checklist](checklist.md)
@@ -28,20 +39,22 @@ When findings exist, append to task-local `friction.md`, not trace. With none, l
 
 - Scope: task | epic | harness
 - Category: correction | retry | tool-failure | ambiguity | learning | other
-- Finding: <bounded summary>
-- Evidence: <tool/command/operator prompt/task reference, no secrets>
+- Finding: <type; generalized avoidable drag and plausible reusable remedy>
+- Evidence: <bounded incident/context and tool/command/operator prompt/task reference, no secrets>
 - Routed to: inline | epic task | E0001 proposal | none
 ```
 
 ### Non-examples
 
-Do not promote ordinary code/test/format failures, unfamiliar-code exploration, bounded validation, immediately corrected one-off typos, transient external/network/registry failures without a Pivan fix, task-local scope gaps, epic-local process gaps or downstream bugs—unless they expose a reusable T1/T2 harness defect.
+Do not capture new requests, preferences, questionnaire answers, deliberate scope changes or normal clarifications merely because the operator spoke. “Actually use X” after a requirements change is not friction by itself; a correction qualifies only with evidence of avoidable reusable process drag, not automatic operator blame or failure.
+
+Ordinary code/test/format failures, unfamiliar-code exploration, bounded validation, immediately corrected one-off typos, task-local scope gaps and downstream bugs are not friction unless context establishes a reusable harness/workflow defect. Transient external/network/registry failure without a Pivan remedy is not friction; preserve its actual blocker/recovery evidence normally. Repeated failure alone is not proof.
 
 ### Routing and E0001 proposal decision tree
 
-1. Filter non-examples: route `none` or fix task state inline.
+1. Qualify before capture using the rule above; unqualified signals stay out of friction records. Routing is a separate decision for qualified findings.
 2. Classify: task fixes go inline; epic gaps use a normal epic task (`🟡 Not started`) or `epic.md` update if no task is warranted; shared rules/skills/scripts/state/Kanban issues are harness scope.
-3. Assess severity: one high-severity event can qualify (operator disruption, unsafe/wrong state, blocked lifecycle, failed prescribed path, excessive calls, repeated rediscovery or stale-info wrong action). Medium friction requires recurrence here or in recent scanner evidence; low one-offs normally stay local.
+3. Assess proposal severity separately: one evidenced high-severity reusable event can suffice (unsafe/wrong state, blocked lifecycle or serious prescribed-path failure). Medium friction requires recurrence here or in context-checked recent scanner evidence; low one-offs normally stay local. Recurrence is not a universal capture requirement.
 4. Propose only if the fix is reusable, T1/T2, not already covered and not transient/task-local/downstream noise. Otherwise record `none` or the existing task reference.
 5. For eligible harness findings, read `e0001-proposals.md`, create an E0001 `🔵 Proposed` stub with target layer and cost-script evidence, and stop. **Never implement before operator approval.**
 
