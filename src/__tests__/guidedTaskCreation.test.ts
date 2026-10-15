@@ -1034,6 +1034,27 @@ describe("guided task creation prompt", () => {
         ]) {
           expect(prompt).not.toContain(obsolete);
         }
+        for (const qualification of [
+          "canonical friction definition and routing source",
+          "scanner counts/snippets and historical friction entries as candidate evidence, not proven friction",
+          "do not rewrite scanner output or historical records",
+          "Before ranking or grouping, qualify each candidate against canonical Step 0",
+          "evidenced avoidable harness/process drag and a plausible reusable harness/workflow improvement",
+          "not a completed fix",
+          "Do not infer friction merely from operator input, corrective keywords or retries",
+          "Only qualified findings enter the ranked list and substantive-finding dispositions",
+          "Rejected noise needs no permanent row per message",
+          "actual failures/recovery evidence in normal task state",
+          "No qualifying findings is a valid result with no new friction file or quota-driven ticket",
+          "leave existing friction files unchanged",
+          "Capture and proposal eligibility are separate",
+          "preserve canonical ownership, severity/recurrence, duplicate and approval gates",
+        ]) {
+          expect(prompt).toContain(qualification);
+        }
+        expect(prompt.indexOf("qualify each candidate against canonical Step 0")).toBeLessThan(
+          prompt.indexOf("concise ranked findings/recommendations list"),
+        );
         expect(prompt).toContain("concise ranked findings/recommendations list");
         expect(prompt).toContain("Do not default to scanner/tooling improvements");
         expect(prompt).toContain("Pivan questionnaire protocol block");
@@ -1049,21 +1070,35 @@ describe("guided task creation prompt", () => {
     "increase-test-coverage",
     "improve-code-abstraction-refactoring",
     "improve-documentation",
-  ] as const)("keeps friction multi-ticket instructions out of %s", (category) => {
-    const prompt = buildGuidedCreateTaskPrompt({
+  ] as const)("keeps friction-only instructions out of both %s prompts", async (category) => {
+    const input = {
       workspace,
       intake: {
         idea: "A bounded follow-up task.",
         category,
-        target: { mode: "existing", epicId: "E0007" },
+        target: { mode: "existing" as const, epicId: "E0007" },
       },
+    };
+    vi.mocked(readWorkspacePromptTemplate).mockResolvedValueOnce({
+      id: "guided-create-task",
+      relativePath: ".agents/prompts/guided-create-task.md",
+      path: "/workspace/.agents/prompts/guided-create-task.md",
+      content: guidedCreatePromptSeed,
     });
-    expect(prompt).not.toContain("Prefer 1–2 coherent follow-up tasks");
-    expect(prompt).not.toContain("canonical disposition table");
-    expect(prompt).not.toContain("singular references to a task/ticket");
-    expect(prompt).not.toContain("remaining findings/count");
-    expect(prompt).toContain("Do not ask for a separate final approval");
-    expectPostCreationArtifactLinks(prompt);
+    for (const prompt of [
+      buildGuidedCreateTaskPrompt(input),
+      await buildWorkspaceGuidedCreateTaskPrompt(input),
+    ]) {
+      expect(prompt).not.toContain("Prefer 1–2 coherent follow-up tasks");
+      expect(prompt).not.toContain("canonical disposition table");
+      expect(prompt).not.toContain("singular references to a task/ticket");
+      expect(prompt).not.toContain("remaining findings/count");
+      expect(prompt).not.toContain("qualify each candidate against canonical Step 0");
+      expect(prompt).not.toContain("Only qualified findings enter the ranked list");
+      expect(prompt).not.toContain("scanner counts/snippets and historical friction entries");
+      expect(prompt).toContain("Do not ask for a separate final approval");
+      expectPostCreationArtifactLinks(prompt);
+    }
   });
 
   it("renders auto-create-after-complete-contract rules for every existing-epic template", () => {
