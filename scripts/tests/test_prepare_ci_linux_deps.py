@@ -63,7 +63,6 @@ if '--no-download' in args:
         (root / 'transaction-ready').write_text('ready')
         time.sleep(30)
     sys.exit(0)
-if scenario == 'aggregate': time.sleep(0.4)
 if scenario == 'child-hang' and primary:
     child = subprocess.Popen([sys.executable, '-c',
         "import fcntl,os,signal,time; from pathlib import Path; "
@@ -351,9 +350,24 @@ class DependencySetupTests(unittest.TestCase):
         self.assertEqual(len(self.calls()), 2)
 
     def test_aggregate_deadline_does_not_reset_between_operations(self):
-        self.installer.deadline = self.clock.monotonic() + deps.CLEANUP_SECONDS + 0.7
+        # Model two 0.4s operations against one 0.7s budget deterministically.
+        # Real subprocesses still run, but host scheduling cannot exhaust the
+        # aggregate budget before the second operation has started.
+        now = 0.0
+
+        def start_operation(argv, **kwargs):
+            nonlocal now
+            process = self.start_fake(argv, **kwargs)
+            if argv[0] == self.installer.apt:
+                now += 0.4
+            return process
+
+        self.installer.started = now
+        self.installer.deadline = now + deps.CLEANUP_SECONDS + 0.7
         self.installer.attempts = (10, 10)
-        self.execute('aggregate', 'aggregate-deadline')
+        with patch.object(deps.time, 'monotonic', side_effect=lambda: now), \
+                patch.object(deps.subprocess, 'Popen', side_effect=start_operation):
+            self.execute(category='aggregate-deadline')
         self.assertFalse(any('--no-download' in row['args'] for row in self.calls()))
         self.assertEqual(len(self.calls()), 2)
         self.assertTrue(all('azure.archive' in row['source'] for row in self.calls()))
