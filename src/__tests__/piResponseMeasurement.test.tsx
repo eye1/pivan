@@ -25,7 +25,8 @@ import { selectPiResponseMeasurementForSession } from "../features/session-inter
 import { createTestStore } from "./factories/store";
 const labels = (measurement: PiResponseMeasurement, now = 1000) =>
   responseMeasurementLabels({ measurement, receivedAt: 1000 }, now);
-const texts = (measurement: PiResponseMeasurement, now = 1000) => labels(measurement, now).map((s) => s.text);
+const texts = (measurement: PiResponseMeasurement, now = 1000) =>
+  labels(measurement, now).map((s) => s.text);
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -330,9 +331,11 @@ describe("response delivery measurement projection", () => {
   it("separates live BPE estimates, full-response averages, first wait and silence decay", () => {
     const m = measurementFixture();
     for (const lastMs of [null, 0, 1500]) {
-      expect(labels(measurementFixture({ lastMs })).some(({ text, title }) =>
-        `${text} ${title}`.includes("Gap"),
-      )).toBe(false);
+      expect(
+        labels(measurementFixture({ lastMs })).some(({ text, title }) =>
+          `${text} ${title}`.includes("Gap"),
+        ),
+      ).toBe(false);
     }
     expect(texts(m)).toEqual(["Live ~20 tok/s", "First 2.0s"]);
     expect(texts(m, 6000)).toEqual(["Live ~0 tok/s", "First 2.0s"]);
@@ -392,10 +395,7 @@ describe("response delivery measurement projection", () => {
   });
   it("uses rate availability, not phase, positivity or completed usage, to choose Live versus Last", () => {
     for (const completed of [null, { attempt: 1, durationMs: 5000, outputTokens: null }]) {
-      expect(texts(measurementFixture({ completed }))).toEqual([
-        "Live ~20 tok/s",
-        "First 2.0s",
-      ]);
+      expect(texts(measurementFixture({ completed }))).toEqual(["Live ~20 tok/s", "First 2.0s"]);
       expect(texts(measurementFixture({ phase: "unavailable", completed }))).toEqual(["Last —"]);
     }
     for (const tokens of [0, 1]) {
