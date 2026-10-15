@@ -10,6 +10,11 @@ normal Vitest CI shards. A green source baseline alone does not prove rejection.
 `frontend-boundaries/imports` in the real flat config checks browser production imports
 against `tooling/frontend-ownership.json`, including type-only imports, re-exports,
 import types, literal dynamic imports and relative/index resolution via TypeScript.
+Named re-exports written as `export type { RootState }` or
+`export { type RootState }` (including aliases and multiple all-type specifiers)
+share the erased store-type allowance for outer adapters. Mixed/value and empty
+re-export lists do not gain that allowance; inward domain/application and
+cross-feature private-access restrictions still apply to both type syntaxes.
 The pure Kanban domain and application routes reject outward/root DTO/package imports;
 only explicitly pure shared contracts are allowed. Migrated code rejects computed
 module loading. Cross-feature private paths are forbidden, public dependencies must
@@ -97,7 +102,9 @@ CommonJS imports, reassigned/local hook aliases and other hooks such as
 Effect execution includes inline block/expression callbacks and nested control
 flow, direct IIFEs, and inline cleanup functions directly returned by the effect.
 A callback referenced by a local immutable `const` function or unreassigned
-function declaration is also resolved. Merely creating/registering a nested
+function declaration is also resolved. Direct callback arguments wrapped in one
+or nested TypeScript `as` assertions resolve identically, without following
+callback aliases or adding other assertion families. Merely creating/registering a nested
 handler does not execute it: gesture handlers and deferred callbacks stay valid.
 Returning a handler from an IIFE factory is not mistaken for React cleanup.
 Mutable/reassigned callbacks, callback aliases, imported callbacks, referenced

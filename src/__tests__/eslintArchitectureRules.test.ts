@@ -40,6 +40,62 @@ function useProbe() {
   it.each([
     ["expression body", "useEffect(() => dispatch(userCockpitShown()), []);", 1],
     [
+      "asserted expression callback",
+      "useEffect((() => dispatch(userCockpitShown())) as () => void, []);",
+      1,
+    ],
+    [
+      "nested assertions and block callback",
+      "useEffect(((() => { dispatch(userCockpitShown()); }) as () => void) as () => void, []);",
+      1,
+    ],
+    [
+      "asserted callback with React import alias",
+      "effect((() => dispatch(userCockpitShown())) as () => void, []);",
+      1,
+    ],
+    [
+      "asserted referenced const",
+      "const sync = () => dispatch(userCockpitShown()); useEffect(sync as () => void, []);",
+      1,
+    ],
+    [
+      "asserted referenced declaration",
+      "useEffect(sync as () => void, []); function sync() { dispatch(userCockpitShown()); }",
+      1,
+    ],
+    ["asserted domain fact", "useEffect((() => dispatch(sessionUpdated())) as () => void, []);", 0],
+    [
+      "asserted deferred gesture",
+      "useEffect((() => { const click = () => dispatch(userCockpitShown()); target.addEventListener('click', click); }) as () => void, []);",
+      0,
+    ],
+    [
+      "asserted shadowed hook",
+      "function nested(useEffect) { useEffect((() => dispatch(userCockpitShown())) as () => void, []); }",
+      0,
+    ],
+    [
+      "asserted shadowed alias",
+      "function nested(effect) { effect((() => dispatch(userCockpitShown())) as () => void, []); }",
+      0,
+    ],
+    [
+      "asserted unrelated hook",
+      "other.useEffect((() => dispatch(userCockpitShown())) as () => void, []);",
+      0,
+    ],
+    [
+      "asserted mutable callback limitation",
+      "let sync = () => dispatch(userCockpitShown()); useEffect(sync as () => void, []);",
+      0,
+    ],
+    [
+      "asserted callback alias limitation",
+      "const sync = () => dispatch(userCockpitShown()); const alias = sync; useEffect(alias as () => void, []);",
+      0,
+    ],
+    [
       "nested control flow",
       "useEffect(() => { if (ready) dispatch(userCockpitShown()); }, []);",
       1,
@@ -129,10 +185,13 @@ function useProbe() { const dispatch = useAppDispatch(); ${body} }`;
     expect(await findings(code, "src/hooks/useProbe.ts", effectRule)).toHaveLength(count);
   });
 
-  it("does not recognize an unrelated imported hook name", async () => {
+  it.each([
+    "() => dispatch(userCockpitShown())",
+    "(() => dispatch(userCockpitShown())) as () => void",
+  ])("does not recognize an unrelated imported hook name: %s", async (callback) => {
     expect(
       await findings(
-        `import { useEffect } from 'other'; useEffect(() => dispatch(userCockpitShown()), []);`,
+        `import { useEffect } from 'other'; useEffect(${callback}, []);`,
         "src/hooks/probe.ts",
         effectRule,
       ),

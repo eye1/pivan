@@ -108,6 +108,8 @@ function isFunction(node) {
 }
 
 function effectCallback(context, node) {
+  // Direct callback assertions erase to the same expression at runtime.
+  while (node?.type === "TSAsExpression") node = node.expression;
   if (!node) return undefined;
   if (isFunction(node)) return node;
   if (node.type !== "Identifier") return undefined;
