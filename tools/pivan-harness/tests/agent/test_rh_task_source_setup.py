@@ -246,3 +246,51 @@ def test_task_source_setup_fails_closed_for_ambiguous_repos(tmp_path: Path):
     assert "source repo is ambiguous" in result.stderr
     assert "pass --repo <name>" in result.stderr
     assert not (tmp_path / "fake-args.txt").exists()
+
+
+def test_real_source_setup_preserves_untracked_and_forwards_preflight_diagnostics(tmp_path):
+    ws, task = workspace(tmp_path / "workspace", repos_md="| **Repo** | `pivan` |\n")
+    write_kanban(task, modeType="Dispatcher-managed", autonomyLevel="A3")
+    repo = tmp_path / "repositories/pivan"
+    repo.mkdir(parents=True)
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("PIVAN_", "GIT_")) and key not in ("BASH_ENV", "ENV")}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+               PIVAN_REPOSITORIES_ROOT=str(repo.parent),
+               PIVAN_WORKTREE_ROOT=str(tmp_path / "worktrees"))
+    def git(*args):
+        return subprocess.run(["git", "-C", str(repo), *map(str, args)], env=env,
+                              text=True, capture_output=True, check=True)
+    git("init", "-b", "main")
+    git("config", "user.name", "Fixture")
+    git("config", "user.email", "fixture@example.invalid")
+    (repo / "source.txt").write_text("committed source\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    origin = tmp_path / "origin.git"
+    git("clone", "--bare", repo, origin)
+    git("remote", "add", "origin", origin)
+    dirty = repo / 'unrelated 雪 "quote"\tline\nend.bin'
+    dirty.write_bytes(b"synthetic\x00\xff")
+    before = ((repo / ".git/index").read_bytes(), git("rev-parse", "HEAD").stdout)
+    result = run_setup(ws, task, env)
+    assert result.returncode == 0, result.stderr
+    assert "untracked=1" in result.stderr
+    assert "committed base" in result.stderr
+    assert "\\n" in result.stderr and "\\t" in result.stderr
+    assert dirty.read_bytes() == b"synthetic\x00\xff"
+    assert ((repo / ".git/index").read_bytes(), git("rev-parse", "HEAD").stdout) == before
+    alias = ws / "tmp/E0005/T0825/source-worktrees/pivan"
+    assert alias.is_symlink()
+    assert not (alias / dirty.name).exists()
+    assert git("branch", "--show-current").stdout.strip() == "main"
+    assert json.loads((task / "kanban.json").read_text())["repositories"][0]["featureBranch"] == task.name.lower()
+
+    # A subsequent tracked ambiguity is actionable and cannot be hidden by setup.
+    (repo / "source.txt").write_text("unclassified tracked edit\n")
+    result = run_setup(ws, task, env)
+    assert result.returncode != 0
+    assert "task-worktree failed:" in result.stderr
+    assert "tracked-unclassified=1" in result.stderr
+    assert "source.txt" in result.stderr
+    assert alias.is_symlink()  # preserve earlier partial/successful effects

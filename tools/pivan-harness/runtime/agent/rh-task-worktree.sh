@@ -61,11 +61,15 @@ Options:
   --delete-leftovers           Delete only eligible direct-child leftovers
   --dry-run                    Print resolved paths/actions without mutation
   --no-fetch                   Skip Git fetch before creation
-  --allow-dirty-primary        Explicitly allow explained primary dirt; branch still starts from --base
+  --allow-dirty-primary        Explicitly accept classified unrelated tracked dirt (not conflicts/unsafe paths)
   -h, --help
 
 Primary clones default to PIVAN_REPOSITORIES_ROOT/<normalized-repo>, or
 ~/Library/Application Support/com.pivan.app/repositories/<normalized-repo>.
+Unrelated untracked files, exact existing task-state paths and generated-only summary
+changes are automatically preserved; arbitrary tracked edits require explicit resolution.
+The feature checkout uses the committed --base, never primary dirt. Conflicts, ongoing
+Git operations, branch/target/ownership and write-root safety remain independent gates.
 Absolute paths are always passed to git worktree. Cleanup never removes a registered
 worktree, symlink, non-directory, or child containing a local .git marker.
 USAGE
@@ -469,13 +473,18 @@ fi
 
 primary_branch=$(git -C "$PRIMARY_REPO" branch --show-current 2>/dev/null || true)
 [ "$primary_branch" = "$EXPECTED_PRIMARY_BRANCH" ] || fail "primary checkout must be on $EXPECTED_PRIMARY_BRANCH before creating task worktrees (current: ${primary_branch:-detached})"
-primary_status=$(git -C "$PRIMARY_REPO" status --porcelain)
-if [ -n "$primary_status" ]; then
-  if [ "$ALLOW_DIRTY_PRIMARY" -eq 0 ]; then
-    fail "primary checkout has uncommitted changes; resolve them or pass --allow-dirty-primary only after classifying them as explained and unrelated"
-  fi
-  warn "primary checkout dirt was explicitly accepted; the feature worktree still starts from $BASE_REF"
+preflight_args=(--primary "$PRIMARY_REPO" --target "$WORKTREE_PATH")
+if [ "$WORKTREE_ROOT_EXPLICIT" -eq 0 ]; then
+  preflight_args+=(--write-root "$APP_WORKTREES_ROOT" --write-root "$WORKTREE_ROOT")
+else
+  preflight_args+=(--write-root "$WORKTREE_ROOT")
 fi
+if [ "$ALLOW_DIRTY_PRIMARY" -eq 1 ]; then
+  preflight_args+=(--allow-dirty-primary)
+fi
+# Python owns NUL-safe status parsing and canonical write-set checks; never put
+# porcelain -z in a Bash variable. Optional locks are disabled to preserve index bytes.
+primary_status=$(python3 "$SCRIPT_DIR/task_worktree_preflight.py" "${preflight_args[@]}") || exit 1
 
 if [ "$CHECK_ONLY" -eq 0 ] && [ "$NO_FETCH" -eq 0 ]; then
   if [ -n "$FETCH_BRANCH" ]; then
@@ -550,7 +559,7 @@ Pivan task worktree ready.
   Created:       $worktree_created
   HEAD:          $head_sha
   Status:        $status_line
-  Primary repo:  $PRIMARY_REPO (branch: $primary_branch, $([ -z "$primary_status" ] && printf clean || printf 'explained dirt accepted'))
+  Primary repo:  $PRIMARY_REPO (branch: $primary_branch, $primary_status)
 
 Next steps:
   cd "$WORKTREE_PATH"
