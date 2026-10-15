@@ -1,9 +1,9 @@
 export const MEMORY_TREND_CONSTANTS = {
   pollMs: 60_000,
   footprintCacheMs: 30_000,
-  historyWindowMs: 6 * 60 * 60_000,
-  // Six hours at the minute cadence, including both window boundaries.
-  maxSamples: 361,
+  historyWindowMs: 24 * 60 * 60_000,
+  // One day at the minute cadence, including both window boundaries; current run only.
+  maxSamples: 1441,
   collectionTimeToleranceMs: 1_500,
 } as const;
 

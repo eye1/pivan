@@ -105,6 +105,25 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("AppSettingsModal", () => {
+  it("controls the saved memory visibility and explains current-run, always-on collection", async () => {
+    localStorage.setItem("pivan.memory-indicator-visible", "false");
+    const { store, unmount } = renderModal();
+    await act(async () => {});
+    const toggle = screen.getByRole("checkbox", { name: "Show memory indicator" });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(
+      /Collection continues while hidden.*24 hours.*current app run only.*Only this visibility choice is saved/,
+    );
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(store.getState().uiPrefs.memoryIndicatorVisible).toBe(true);
+    expect(localStorage.getItem("pivan.memory-indicator-visible")).toBe("true");
+    unmount();
+    renderModal();
+    await act(async () => {});
+    expect(screen.getByRole("checkbox", { name: "Show memory indicator" })).toBeChecked();
+  });
+
   it.each([false, true])(
     "places Workspace Git immediately after Workspace with loaded workspace: %s",
     async (loaded) => {
@@ -137,6 +156,7 @@ describe("AppSettingsModal", () => {
           .getAllByRole("heading", { level: 3 })
           .map((heading) => heading.textContent),
       ).toEqual([
+        "Display",
         "Tool safety",
         "Kanban",
         "Workspace",

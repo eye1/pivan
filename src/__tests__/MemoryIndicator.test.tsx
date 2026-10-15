@@ -74,6 +74,67 @@ describe("MemoryIndicator", () => {
     vi.useRealTimers();
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
   });
+  it("collects from hidden startup and retains fresh hidden samples without storage writes or extra polls", async () => {
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    mockGetMemorySnapshot.mockImplementation(() => Promise.resolve(snapshot()));
+    const mounted = render(<MemoryIndicator visible={false} />);
+    await act(async () => {});
+    expect(mounted.container).toBeEmptyDOMElement();
+    await advance();
+    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(2);
+    mounted.rerender(<MemoryIndicator visible />);
+    expect(indicator()).toHaveTextContent(/^96M$/);
+    expect(details().querySelector("polyline")!.getAttribute("points")!.split(" ")).toHaveLength(2);
+    mounted.rerender(<MemoryIndicator visible={false} />);
+    expect(mounted.container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    mounted.rerender(<MemoryIndicator visible />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(indicator()).toHaveAttribute("aria-expanded", "false");
+    expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(2);
+    expect(write).not.toHaveBeenCalled();
+    write.mockRestore();
+  });
+
+  it.each(["success", "failure"])(
+    "does not cancel or duplicate a pending %s when repeatedly toggled",
+    async (outcome) => {
+      let resolve!: (value: MemorySnapshot) => void;
+      let reject!: (error: Error) => void;
+      mockGetMemorySnapshot.mockResolvedValueOnce(snapshot()).mockReturnValueOnce(
+        new Promise<MemorySnapshot>((done, fail) => {
+          resolve = done;
+          reject = fail;
+        }),
+      );
+      const mounted = render(<MemoryIndicator />);
+      await act(async () => {});
+      details();
+      await advance();
+      for (let i = 0; i < 3; i++) {
+        mounted.rerender(<MemoryIndicator visible={false} />);
+        expect(mounted.container).toBeEmptyDOMElement();
+        mounted.rerender(<MemoryIndicator visible />);
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(indicator()).toHaveTextContent("96Mstale");
+      }
+      mounted.rerender(<MemoryIndicator visible={false} />);
+      await advance(120_000);
+      expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        if (outcome === "success") resolve(snapshot({ appFootprintKb: 64 * 1024 }));
+        else reject(new Error("offline"));
+      });
+      mounted.rerender(<MemoryIndicator visible />);
+      expect(indicator()).toHaveTextContent(outcome === "success" ? /^128M$/ : /96Mstale/);
+      expect(details().querySelector("polyline") !== null).toBe(outcome === "success");
+      await advance(59_999);
+      expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(2);
+      await advance(1);
+      expect(mockGetMemorySnapshot).toHaveBeenCalledTimes(3);
+    },
+  );
+
   it("delays pointer admission but opens immediately on a non-actionable memory click", async () => {
     mockGetMemorySnapshot.mockResolvedValue(snapshot());
     render(<MemoryIndicator />);
@@ -253,17 +314,18 @@ describe("MemoryIndicator", () => {
       await expectCompactDetails();
     },
   );
-  it("retains six-hour history while closed, prunes during prolonged pending collection, and resets on a fresh mount", async () => {
+  it("expires current-run history while hidden and pending, and resets on a fresh mount", async () => {
     mockGetMemorySnapshot.mockImplementation(() =>
       Promise.resolve(snapshot({ measuredAtMs: Date.now() })),
     );
     const mounted = render(<MemoryIndicator />);
     await act(async () => {});
-    for (let minute = 0; minute < 362; minute++) await advance();
+    await advance();
+    await advance();
     const graph = details().querySelector("polyline")!;
-    expect(graph.getAttribute("points")!.split(" ")).toHaveLength(361);
-    expect(details()).toHaveTextContent("6h ago3h agonow");
-    fireEvent.keyDown(indicator(), { key: "Escape" });
+    expect(graph.getAttribute("points")!.split(" ")).toHaveLength(3);
+    expect(details()).toHaveTextContent("2m ago1m agonow");
+    mounted.rerender(<MemoryIndicator visible={false} />);
     let resolve!: (value: MemorySnapshot) => void;
     mockGetMemorySnapshot.mockReturnValueOnce(
       new Promise<MemorySnapshot>((done) => {
@@ -271,7 +333,10 @@ describe("MemoryIndicator", () => {
       }),
     );
     await advance();
-    await advance(MEMORY_TREND_CONSTANTS.historyWindowMs + 1);
+    // Jump the wall clock, then tick pruning once rather than rendering 86,400 clock ticks.
+    vi.setSystemTime(Date.now() + MEMORY_TREND_CONSTANTS.historyWindowMs + 1);
+    await advance(1000);
+    mounted.rerender(<MemoryIndicator visible />);
     expect(details().querySelector("circle, polyline")).toBeNull();
     await act(async () => resolve(snapshot()));
     expect(details().querySelectorAll("circle")).toHaveLength(1);

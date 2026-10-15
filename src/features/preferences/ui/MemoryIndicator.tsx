@@ -14,7 +14,7 @@ import {
 import { getMemorySnapshot } from "../../../services/workspace";
 import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
 
-export function MemoryIndicator() {
+export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
   const [memory, setMemory] = useState(emptyMemoryDisplayState);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -59,6 +59,9 @@ export function MemoryIndicator() {
       window.clearInterval(clock);
     };
   }, []);
+
+  // Hide only the presentation child (including any open tooltip), never the collector.
+  if (!visible) return null;
 
   const display = memory.lastGood?.display;
   const ageMs = memory.lastGood ? Math.max(0, now - memory.lastGood.measuredAtMs) : 0;

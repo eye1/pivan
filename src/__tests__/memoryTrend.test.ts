@@ -43,16 +43,17 @@ describe("memory trend", () => {
     );
   });
 
-  it("retains six hours including both boundaries at minute-spaced cadence", () => {
+  it("retains 24 hours including both boundaries at minute-spaced cadence", () => {
     const state = footprintSeries(
-      Array.from({ length: 1000 }, () => 500),
+      Array.from({ length: 1600 }, () => 500),
       60_000,
     );
-    expect(state.samples).toHaveLength(361);
+    expect(MEMORY_TREND_CONSTANTS.maxSamples).toBe(1441);
+    expect(state.samples).toHaveLength(1441);
     const now = state.samples[state.samples.length - 1].collectedAtMs;
-    expect(now - state.samples[0].collectedAtMs).toBe(6 * 60 * 60_000);
+    expect(now - state.samples[0].collectedAtMs).toBe(24 * 60 * 60_000);
     expect(pruneMemoryHistory(state, now)).toBe(state);
-    expect(pruneMemoryHistory(state, now + 1).samples).toHaveLength(360);
+    expect(pruneMemoryHistory(state, now + 1).samples).toHaveLength(1440);
     expect(
       pruneMemoryHistory(state, now + MEMORY_TREND_CONSTANTS.historyWindowMs + 1).samples,
     ).toEqual([]);
@@ -106,7 +107,9 @@ describe("memory trend", () => {
   it("bounds and prunes history for long-running sessions", () => {
     const values = Array.from({ length: 2000 }, (_, index) => 500 + index * 2);
     const state = footprintSeries(values);
-    expect(state.samples).toHaveLength(MEMORY_TREND_CONSTANTS.maxSamples);
+    expect(state.samples).toHaveLength(1441);
+    expect(state.samples[0].valueKb).toBe(values[values.length - 1441] * 1024);
+    expect(state.samples[state.samples.length - 1].valueKb).toBe(values[values.length - 1] * 1024);
     expect(
       (state.samples[state.samples.length - 1]?.collectedAtMs ?? 0) -
         (state.samples[0]?.collectedAtMs ?? 0),
