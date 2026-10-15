@@ -146,6 +146,9 @@ def run_task_worktree(
         detail = stderr or stdout or f"exit {completed.returncode}"
         fail(f"task-worktree failed: {detail}")
 
+    # Preserve canonical preflight diagnostics even on successful delegation.
+    if completed.stderr.strip():
+        print(completed.stderr.rstrip(), file=sys.stderr)
     fields: dict[str, str] = {}
     for line in completed.stdout.splitlines():
         match = OUTPUT_FIELD_RE.match(line)

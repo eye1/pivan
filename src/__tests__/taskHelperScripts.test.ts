@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -298,7 +299,7 @@ describe("Pivan task helper scripts", () => {
     expect(slash.stdout).not.toContain("repos/_worktrees");
   });
 
-  it("fails fast when the primary checkout is dirty", () => {
+  it("preserves unrelated untracked primary bytes while creating a committed-base worktree", () => {
     const harnessRoot = tempHarness("pivan-task-worktree-dirty-");
     const primaryRepo = resolve(harnessRoot, "repos/pivan");
     mkdirSync(primaryRepo, { recursive: true });
@@ -314,19 +315,58 @@ describe("Pivan task helper scripts", () => {
       "bash",
       [
         worktreeScript,
-        "--check",
         "--task",
         "T0001-dirty",
         "--harness-root",
         harnessRoot,
         "--repo-path",
         primaryRepo,
+        "--root",
+        resolve(harnessRoot, "worktrees"),
+        "--base",
+        "main",
+        "--no-fetch",
       ],
-      { encoding: "utf8" },
+      { encoding: "utf8", env: isolatedFixtureEnv() },
     );
 
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stderr).toContain("untracked=1");
+    expect(readFileSync(resolve(primaryRepo, "dirty.txt"), "utf8")).toBe("dirty\n");
+    const feature = resolve(harnessRoot, "worktrees/pivan/e0007-t0001-dirty");
+    expect(existsSync(resolve(feature, "dirty.txt"))).toBe(false);
+    expect(execFileSync("git", ["rev-parse", "HEAD"], { cwd: feature })).toEqual(
+      execFileSync("git", ["rev-parse", "HEAD"], { cwd: primaryRepo }),
+    );
+  });
+
+  it("retains a distinct tracked-primary refusal without allocating a feature branch", () => {
+    const harnessRoot = tempHarness("pivan-task-tracked-dirt-");
+    const primaryRepo = resolve(harnessRoot, "repos/pivan");
+    initGitRepo(primaryRepo);
+    writeFileSync(resolve(primaryRepo, "README.md"), "human source change\n");
+    const result = spawnSync(
+      "/bin/bash",
+      [
+        worktreeScript,
+        "--harness-root",
+        harnessRoot,
+        "--repo-path",
+        primaryRepo,
+        "--branch",
+        "t1354-refuse",
+        "--root",
+        resolve(harnessRoot, "worktrees"),
+        "--base",
+        "main",
+        "--no-fetch",
+      ],
+      { encoding: "utf8", env: isolatedFixtureEnv() },
+    );
     expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain("primary checkout has uncommitted changes");
+    expect(result.stderr).toContain("tracked-unclassified=1");
+    expect(readFileSync(resolve(primaryRepo, "README.md"), "utf8")).toBe("human source change\n");
+    expect(existsSync(resolve(harnessRoot, "worktrees"))).toBe(false);
   });
 
   it("lists stale leftover worktree directories without deleting preserved worktrees", () => {

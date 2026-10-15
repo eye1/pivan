@@ -337,7 +337,9 @@ def test_owned_script_tests_stay_enrolled_in_selected_domains():
     for name in (
         "test_dry_run_absolute_spaced_path_and_default_branch_prefix",
         "test_allocation_creates_markers_before_worktree_content",
-        "test_explicit_root_overrides_environment", "test_dirty_primary_is_refused_without_allocating",
+        "test_explicit_root_overrides_environment",
+        "test_unrelated_untracked_primary_is_preserved_and_not_inherited",
+        "test_tracked_primary_is_refused_without_allocating",
         "test_list_leftovers_preserves_everything", "test_delete_only_eligible_leftovers",
         "test_ambiguous_child_refuses_all_deletion", "test_wrapper_helper_boundary_and_argument_forwarding",
     ):

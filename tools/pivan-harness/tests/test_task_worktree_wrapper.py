@@ -89,13 +89,54 @@ def test_explicit_root_overrides_environment(fixture, tmp_path):
     assert "Library/Application Support" not in result.stdout
 
 
-def test_dirty_primary_is_refused_without_allocating(fixture):
-    repo, root, _, run, _ = fixture
-    (repo / "dirty.txt").write_text("dirty\n")
-    result = run("--check", "--task", "T1009-dirty")
+def primary_snapshot(repo, git):
+    return (
+        git("rev-parse", "HEAD").stdout,
+        git("branch", "--show-current").stdout,
+        (repo / ".git/index").read_bytes(),
+        {str(path.relative_to(repo)): path.read_bytes()
+         for path in repo.rglob("*") if path.is_file() and ".git" not in path.parts},
+    )
+
+
+def test_unrelated_untracked_primary_is_preserved_and_not_inherited(fixture):
+    repo, root, git, run, _ = fixture
+    for name in ("epics/E0010-fixture/T0019-input/content/input.bin",
+                 'epics/E0010-fixture/content/spaces 雪 "quote"\tline\nend.bin'):
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"synthetic\x00unrelated\xff")
+    before = primary_snapshot(repo, git)
+    result = run("--task", "T1009-dirty")
+    assert result.returncode == 0, result.stderr
+    worktree = root / "pivan/e0007-t1009-dirty"
+    assert "untracked=2" in result.stderr
+    assert "committed base" in result.stderr
+    assert primary_snapshot(repo, git) == before
+    assert not (worktree / "epics").exists()
+    assert subprocess.check_output(["git", "-C", str(worktree), "rev-parse", "HEAD"],
+                                   text=True).strip() == before[0].strip()
+    for args in ((), ("--check",)):
+        result = run("--task", "T1009-dirty", *args)
+        assert result.returncode == 0, result.stderr
+        assert primary_snapshot(repo, git) == before
+
+
+@pytest.mark.parametrize("staged", [False, True])
+def test_tracked_primary_is_refused_without_allocating(fixture, staged):
+    repo, root, git, run, _ = fixture
+    (repo / "README.md").write_text("human edit\n")
+    (repo / "untracked.txt").write_text("unrelated\n")
+    if staged:
+        git("add", "README.md")
+    before = primary_snapshot(repo, git)
+    result = run("--task", "T1009-dirty")
     assert result.returncode != 0
-    assert "primary checkout has uncommitted changes" in result.stderr
+    assert "tracked-unclassified=1" in result.stderr
+    assert "README.md" in result.stderr
+    assert primary_snapshot(repo, git) == before
     assert not root.exists()
+    assert git("show-ref", "--heads").stdout.count("e0007-t1009-dirty") == 0
 
 
 @pytest.fixture
@@ -174,3 +215,274 @@ def test_wrapper_helper_boundary_and_argument_forwarding(fixture, tmp_path, help
     else:
         assert result.returncode == 1
         assert "canonical task worktree helper is unavailable: " + str(helper) in result.stderr
+
+
+def operational_workspace(repo, git):
+    files = {
+        "AGENTS.md": "# rules\n",
+        "README.md": "# Workspace\n| [E0010](epics/E0010-fixture/INDEX.md) | active |\n",
+        "epics/E0010-fixture/INDEX.md": "# Epic\n| [T0019](T0019-fixture/checklist.md) | active |\n",
+        "epics/E0010-fixture/epic.md": "# Epic\n**Status:** active\nHuman rationale\n",
+        "epics/E0010-fixture/T0019-fixture/checklist.md": "# Task T0019\n## Status: 🟡 In progress\n",
+        "epics/E0010-fixture/T0019-fixture/trace.md": "# Trace\n",
+    }
+    for name, text in files.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    git("add", ".")
+    git("commit", "-qm", "operational workspace")
+    return files
+
+
+@pytest.mark.parametrize("entry", [WRAPPER, ROOT / "tools/pivan-harness/runtime/agent/rh-task-worktree.sh"])
+def test_mixed_operational_fixture_smoke(fixture, entry):
+    repo, root, git, _, env = fixture
+    files = operational_workspace(repo, git)
+    # Stage one generated/task boundary, then alter the other boundary too.
+    for name in files:
+        if name == "AGENTS.md":
+            continue
+        path = repo / name
+        path.write_text(path.read_text().replace("active", "pending") + ("- saved state\n" if name.endswith("trace.md") else ""))
+    checklist = repo / "epics/E0010-fixture/T0019-fixture/checklist.md"
+    checklist.write_text(checklist.read_text() + "\n## Notes\nSaved operational note\n")
+    git("add", "README.md", str(checklist))
+    (repo / "README.md").write_text((repo / "README.md").read_text().replace("pending", "done"))
+    untracked = repo / "epics/E0010-fixture/content/synthetic.bin"
+    untracked.parent.mkdir()
+    untracked.write_bytes(b"never copy\x00\xff")
+    before = primary_snapshot(repo, git)
+    args = ["/bin/bash", str(entry), "--harness-root", str(repo.parent.parent),
+            "--repo-path", str(repo), "--root", str(root), "--base", "main", "--no-fetch",
+            "--branch", "t1354-smoke"]
+    for extra in ([], [], ["--check"]):
+        result = subprocess.run(args + extra, env=env, text=True, capture_output=True)
+        assert result.returncode == 0, result.stderr
+        assert "task-state=2" in result.stderr
+        assert "generated-summary=3" in result.stderr
+        assert "untracked=1" in result.stderr
+        assert primary_snapshot(repo, git) == before
+    worktree = root / "pivan/t1354-smoke"
+    assert (worktree / "README.md").read_text() == files["README.md"]
+    assert (worktree / checklist.relative_to(repo)).read_text() == files[str(checklist.relative_to(repo))]
+    assert not (worktree / untracked.relative_to(repo)).exists()
+
+
+@pytest.mark.parametrize("name", ["README.md", "epics/E0010-fixture/INDEX.md", "epics/E0010-fixture/epic.md"])
+@pytest.mark.parametrize("change", ["human", "staged-human-inverse", "delete", "rename"])
+def test_summary_ambiguity_is_not_automatically_operational(fixture, name, change):
+    repo, root, git, run, _ = fixture
+    files = operational_workspace(repo, git)
+    path = repo / name
+    if change in ("human", "staged-human-inverse"):
+        path.write_text(files[name] + "Human prose\n")
+        if change == "staged-human-inverse":
+            git("add", name)
+            path.write_text(files[name])
+    elif change == "delete":
+        path.unlink()
+    else:
+        git("mv", name, name + ' snow 雪 -> "quote"\tline\nend')
+    before = primary_snapshot(repo, git)
+    result = run("--branch", "t1354-refuse")
+    assert result.returncode != 0
+    assert "tracked-unclassified=1" in result.stderr
+    assert primary_snapshot(repo, git) == before
+    assert not root.exists()
+    assert len(result.stderr.splitlines()) < 10
+    if change == "rename":
+        assert "\\n" in result.stderr and "\\t" in result.stderr
+
+
+@pytest.mark.parametrize("name", ["epics/E0010-fixture/T0019-fixture/content/output.md",
+                                  "epics/E0010-fixture/T0019-fixture/custom.md",
+                                  "epics/E0010-fixture/T0019-fixture/plan.md"])
+def test_not_every_epic_markdown_path_is_operational(fixture, name):
+    repo, root, git, run, _ = fixture
+    path = repo / name
+    path.parent.mkdir(parents=True)
+    path.write_text("not an existing task packet\n")
+    git("add", ".")
+    git("commit", "-qm", "human document")
+    path.write_text("changed\n")
+    before = primary_snapshot(repo, git)
+    result = run("--branch", "t1354-refuse")
+    assert result.returncode != 0
+    assert "tracked-unclassified=1" in result.stderr
+    assert primary_snapshot(repo, git) == before
+    assert not root.exists()
+
+
+@pytest.mark.parametrize("operation", ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer"])
+def test_git_operation_cannot_be_overridden(fixture, operation):
+    repo, root, git, run, _ = fixture
+    marker = repo / ".git" / operation
+    if operation.endswith("HEAD"):
+        marker.write_text(git("rev-parse", "HEAD").stdout)
+    else:
+        marker.mkdir()
+    before = primary_snapshot(repo, git)
+    result = run("--branch", "t1354-refuse", "--allow-dirty-primary")
+    assert result.returncode != 0
+    assert "in-progress Git operation: " + operation in result.stderr
+    assert primary_snapshot(repo, git) == before
+    assert not root.exists()
+
+
+def test_unmerged_index_cannot_be_overridden(fixture):
+    repo, root, git, run, env = fixture
+    blob = git("rev-parse", "HEAD:README.md").stdout.strip()
+    subprocess.run(["git", "-C", str(repo), "update-index", "--index-info"],
+                   input=f"0 {'0' * 40}\tREADME.md\n100644 {blob} 1\tREADME.md\n100644 {blob} 2\tREADME.md\n",
+                   env=env, text=True, check=True)
+    before = primary_snapshot(repo, git)
+    result = run("--branch", "t1354-refuse", "--allow-dirty-primary")
+    assert result.returncode != 0
+    assert "unmerged=1" in result.stderr
+    assert primary_snapshot(repo, git) == before
+    assert not root.exists()
+
+
+@pytest.mark.parametrize("kind", ["direct-root", "aliased-root", "target-symlink", "marker-symlink", "foreign-target"])
+def test_write_set_collisions_are_independent_of_dirt_override(fixture, tmp_path, kind):
+    repo, root, git, run, _ = fixture
+    branch = "t1354-refuse"
+    if kind == "direct-root":
+        args = ("--root", repo)
+    elif kind == "aliased-root":
+        alias = tmp_path / "alias"
+        alias.symlink_to(repo, target_is_directory=True)
+        args = ("--root", alias)
+    else:
+        (root / "pivan").mkdir(parents=True)
+        args = ()
+        if kind == "target-symlink":
+            (root / "pivan" / branch).symlink_to(repo, target_is_directory=True)
+        elif kind == "marker-symlink":
+            (root / ".metadata_never_index").symlink_to(repo / "README.md")
+        else:
+            foreign = root / "pivan" / branch
+            foreign.mkdir()
+            subprocess.run(["git", "-C", str(foreign), "init", "-b", branch], check=True, capture_output=True)
+    before = primary_snapshot(repo, git)
+    result = run("--branch", branch, "--allow-dirty-primary", *args)
+    assert result.returncode != 0
+    assert primary_snapshot(repo, git) == before
+    assert "refs/heads/" + branch not in git("show-ref", "--heads").stdout
+
+
+@pytest.mark.parametrize("state", ["wrong", "detached", "missing-base", "branch-collision", "path-collision"])
+def test_independent_branch_base_target_checks(fixture, state, tmp_path):
+    repo, root, git, run, _ = fixture
+    args = []
+    if state == "wrong":
+        git("checkout", "-b", "other")
+    elif state == "detached":
+        git("checkout", "--detach")
+    elif state == "missing-base":
+        args = ["--base", "missing"]
+    elif state == "branch-collision":
+        git("worktree", "add", "-b", "t1354-refuse", tmp_path / "elsewhere")
+    else:
+        (root / "pivan/t1354-refuse").mkdir(parents=True)
+        (root / "pivan/t1354-refuse/keep").write_text("keep\n")
+    (repo / "unrelated").write_text("keep\n")
+    before = primary_snapshot(repo, git)
+    result = run("--branch", "t1354-refuse", "--allow-dirty-primary", *args)
+    assert result.returncode != 0
+    assert primary_snapshot(repo, git) == before
+
+
+def test_dirty_feature_reuse_preserves_content_but_check_refuses(fixture):
+    repo, root, git, run, _ = fixture
+    assert run("--branch", "t1354-reuse").returncode == 0
+    path = root / "pivan/t1354-reuse/README.md"
+    path.write_text("feature work in progress\n")
+    (repo / "unrelated").write_text("keep\n")
+    before = primary_snapshot(repo, git)
+    assert run("--branch", "t1354-reuse").returncode == 0
+    result = run("--branch", "t1354-reuse", "--check")
+    assert result.returncode != 0
+    assert "existing worktree has uncommitted changes" in result.stderr
+    assert path.read_text() == "feature work in progress\n"
+    assert primary_snapshot(repo, git) == before
+
+
+def test_diagnostics_are_bounded_and_check_does_not_allocate(fixture):
+    repo, root, git, run, _ = fixture
+    for index in range(20):
+        (repo / (str(index) + "x" * 220)).write_text("synthetic\n")
+    before = primary_snapshot(repo, git)
+    result = run("--branch", "t1354-check", "--check")
+    assert result.returncode != 0  # missing feature worktree, not unrelated dirt
+    assert "worktree does not exist" in result.stderr
+    assert "untracked=20" in result.stderr
+    assert "10 additional entries omitted" in result.stderr
+    assert max(map(len, result.stderr.splitlines())) < 280
+    assert primary_snapshot(repo, git) == before
+    assert not root.exists()
+
+
+def test_explicit_override_remains_explicit_and_committed_base_isolated(fixture):
+    repo, root, git, run, _ = fixture
+    base = git("rev-parse", "HEAD").stdout.strip()
+    (repo / "local-commit.txt").write_text("not in requested base\n")
+    git("add", ".")
+    git("commit", "-qm", "primary local commit")
+    (repo / "README.md").write_text("explained tracked dirt\n")
+    before = primary_snapshot(repo, git)
+    result = run("--branch", "t1354-explicit", "--base", base, "--allow-dirty-primary")
+    assert result.returncode == 0, result.stderr
+    assert "explained dirt accepted" in result.stdout
+    assert primary_snapshot(repo, git) == before
+    feature = root / "pivan/t1354-explicit"
+    assert not (feature / "local-commit.txt").exists()
+    assert (feature / "README.md").read_text() == "fixture\n"
+
+
+@pytest.mark.parametrize("name", ["checklist.md", "plan.md", "trace.md", "tech-spec.md", "friction.md", "kanban.json", ".lock"])
+def test_exact_operational_state_additions_and_edits(fixture, name):
+    repo, _, git, run, _ = fixture
+    operational_workspace(repo, git)
+    path = repo / "epics/E0010-fixture/T0019-fixture" / name
+    path.write_text("saved state\n")
+    git("add", str(path))
+    path.write_text("newer saved state\n")
+    before = primary_snapshot(repo, git)
+    result = run("--branch", "t1354-state")
+    assert result.returncode == 0, result.stderr
+    assert "task-state=1" in result.stderr
+    assert primary_snapshot(repo, git) == before
+
+
+def test_tracked_symlink_cannot_be_accepted_as_task_state(fixture):
+    repo, root, git, run, _ = fixture
+    operational_workspace(repo, git)
+    path = repo / "epics/E0010-fixture/T0019-fixture/trace.md"
+    path.unlink()
+    path.symlink_to(repo / "README.md")
+    before_index = (repo / ".git/index").read_bytes()
+    result = run("--branch", "t1354-symlink", "--allow-dirty-primary")
+    assert result.returncode != 0
+    assert "unsafe-path=1" in result.stderr
+    assert path.is_symlink()
+    assert (repo / ".git/index").read_bytes() == before_index
+    assert not root.exists()
+
+
+def test_workspace_itself_can_be_the_primary(fixture):
+    repo, root, git, _, env = fixture
+    operational_workspace(repo, git)
+    (repo / "epics/E0010-fixture/content").mkdir()
+    (repo / "epics/E0010-fixture/content/synthetic").write_text("keep\n")
+    (repo / "epics/E0010-fixture/T0019-fixture/trace.md").write_text("saved state\n")
+    before = primary_snapshot(repo, git)
+    result = subprocess.run(
+        ["/bin/bash", str(ROOT / "tools/pivan-harness/runtime/agent/rh-task-worktree.sh"),
+         "--harness-root", str(repo), "--repo-path", str(repo), "--root", str(root),
+         "--base", "main", "--no-fetch", "--branch", "t1354-workspace"],
+        env=env, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert primary_snapshot(repo, git) == before
+    assert not (root / "pivan/t1354-workspace/epics/E0010-fixture/content").exists()
