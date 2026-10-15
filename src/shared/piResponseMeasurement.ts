@@ -166,12 +166,6 @@ export function responseMeasurementLabels(observation: PiResponseObservation, no
       title:
         "Native-observed time from turn_start to first nonempty output; includes app/runtime request preparation, not provider-only latency.",
     });
-    if (m.lastMs !== null)
-      labels.push({
-        text: `Gap ${clockValid ? seconds(elapsed - m.lastMs) : "—"}`,
-        title:
-          "Time since last observed nonempty model output; unavailable after clock discontinuity until fresh native facts.",
-      });
   } else if (m.phase === "compacting" || m.phase === "retrying") {
     const text =
       m.phase === "compacting"

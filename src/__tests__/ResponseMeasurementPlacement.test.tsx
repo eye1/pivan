@@ -165,6 +165,7 @@ describe.each(["Session"] as const)("%s measurement placement", (kind) => {
       expect(right.querySelector(".pi-response-measurements")).toBeNull();
       expect(right.innerHTML).toBe(originalRight);
       expect(group.textContent).not.toContain("Live —");
+      expect(group.textContent).not.toContain("Gap");
       if (phase === "streaming") {
         expect(group.textContent).toContain("Live ~");
         expect(group.textContent).not.toContain("Last ");

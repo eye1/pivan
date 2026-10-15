@@ -32,9 +32,12 @@ RPC-session selectors; it never ingests or owns measurements.
   only when numeric Live is unavailable (including waiting, excluded phases or
   invalid receipt-clock extrapolation). It returns with the same numeric/zero/
   unavailable value; hiding its chip does not discard completed measurement facts.
-  Wait/First/Gap remain independent, and Indicators statistics is unchanged.
-- `Wait` grows until the first nonempty countable delta; `First` then freezes and
-  `Gap` advances from the last delta. Empty starts do not count. Receipt-calibrated
+  Wait and First remain independent, and Indicators statistics is unchanged. The
+  last-output receipt remains an internal measurement fact; no Gap badge or tooltip
+  is projected, including during silence or when receipt-clock extrapolation is invalid.
+- `Wait` grows until the first nonempty countable delta; `First` then freezes.
+  Empty starts do not count. The retained last-output time remains available to the
+  completed measurement model but is not presented as a live gap. Receipt-calibrated
   frontend display ages add to native relative offsets, never subtract epochs from
   native clocks. Backwards or greater-than-60-second extrapolation is unavailable
   until new facts. This conservative suspension bound is not a provider timeout.

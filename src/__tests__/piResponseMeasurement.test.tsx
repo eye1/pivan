@@ -23,8 +23,10 @@ import { deriveSessionElapsed } from "../shared/piSessionStatus";
 import { projectSessionTiming, type PiSessionTiming } from "../shared/piSessionTiming";
 import { selectPiResponseMeasurementForSession } from "../features/session-interaction/state/piRpcSelectors";
 import { createTestStore } from "./factories/store";
+const labels = (measurement: PiResponseMeasurement, now = 1000) =>
+  responseMeasurementLabels({ measurement, receivedAt: 1000 }, now);
 const texts = (measurement: PiResponseMeasurement, now = 1000) =>
-  responseMeasurementLabels({ measurement, receivedAt: 1000 }, now).map((s) => s.text);
+  labels(measurement, now).map((s) => s.text);
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -328,10 +330,17 @@ describe("response delivery measurement projection", () => {
   });
   it("separates live BPE estimates, full-response averages, first wait and silence decay", () => {
     const m = measurementFixture();
-    expect(texts(m)).toEqual(["Live ~20 tok/s", "First 2.0s", "Gap 0.5s"]);
-    expect(texts(m, 6000)).toEqual(["Live ~0 tok/s", "First 2.0s", "Gap 5.5s"]);
+    for (const lastMs of [null, 0, 1500]) {
+      expect(
+        labels(measurementFixture({ lastMs })).some(({ text, title }) =>
+          `${text} ${title}`.includes("Gap"),
+        ),
+      ).toBe(false);
+    }
+    expect(texts(m)).toEqual(["Live ~20 tok/s", "First 2.0s"]);
+    expect(texts(m, 6000)).toEqual(["Live ~0 tok/s", "First 2.0s"]);
     for (const now of [900, 62000]) {
-      expect(texts(m, now)).toEqual(["First 2.0s", "Gap —", "Last 20 tok/s"]);
+      expect(texts(m, now)).toEqual(["First 2.0s", "Last 20 tok/s"]);
     }
     expect(
       texts(measurementFixture({ phase: "waiting", samples: [], firstMs: null, lastMs: null })),
@@ -386,11 +395,7 @@ describe("response delivery measurement projection", () => {
   });
   it("uses rate availability, not phase, positivity or completed usage, to choose Live versus Last", () => {
     for (const completed of [null, { attempt: 1, durationMs: 5000, outputTokens: null }]) {
-      expect(texts(measurementFixture({ completed }))).toEqual([
-        "Live ~20 tok/s",
-        "First 2.0s",
-        "Gap 0.5s",
-      ]);
+      expect(texts(measurementFixture({ completed }))).toEqual(["Live ~20 tok/s", "First 2.0s"]);
       expect(texts(measurementFixture({ phase: "unavailable", completed }))).toEqual(["Last —"]);
     }
     for (const tokens of [0, 1]) {
@@ -403,14 +408,10 @@ describe("response delivery measurement projection", () => {
             ],
           }),
         ),
-      ).toEqual(["Live ~0 tok/s", "First 2.0s", "Gap 0.5s"]);
+      ).toEqual(["Live ~0 tok/s", "First 2.0s"]);
     }
     expect(texts(measurementFixture({ phase: "unavailable" }))).toEqual(["Last 20 tok/s"]);
-    expect(texts(measurementFixture({ samples: [] }))).toEqual([
-      "First 2.0s",
-      "Gap 0.5s",
-      "Last 20 tok/s",
-    ]);
+    expect(texts(measurementFixture({ samples: [] }))).toEqual(["First 2.0s", "Last 20 tok/s"]);
     expect(texts(measurementFixture({ firstMs: null, lastMs: null, samples: [] }))).toEqual([
       "Wait 4.5s",
       "Last 20 tok/s",
@@ -424,7 +425,7 @@ describe("response delivery measurement projection", () => {
           samples: [{ atMs: 0, tokens: 0 }],
         }),
       ),
-    ).toEqual(["First 0.0s", "Gap 0.0s", "Last 20 tok/s"]);
+    ).toEqual(["First 0.0s", "Last 20 tok/s"]);
   });
   it("owns transient facts per connected identity, rejects duplicates/foreign input and preserves clear", () => {
     const reduce = piRpcSlice.reducer;
@@ -485,7 +486,7 @@ describe("response delivery measurement projection", () => {
     expect(screen.getByText("Elapsed 5s")).toBeTruthy();
     act(() => vi.advanceTimersByTime(5000));
     expect(screen.getByText("Live ~0 tok/s")).toBeTruthy();
-    expect(screen.getByText("Gap 5.5s")).toBeTruthy();
+    expect(screen.queryByText(/^Gap /)).toBeNull();
     expect(screen.queryByText(/^Last /)).toBeNull();
     for (const phase of ["tools", "idle", "waiting", "streaming"] as const) {
       view.rerender(
@@ -517,7 +518,7 @@ describe("response delivery measurement projection", () => {
     }
     act(() => vi.advanceTimersByTime(60_250));
     expect(screen.queryByText(/^Live /)).toBeNull();
-    expect(screen.getByText("Gap —")).toBeTruthy();
+    expect(screen.queryByText(/^Gap /)).toBeNull();
     expect(screen.getByText("Last 20 tok/s")).toBeTruthy();
     expect(document.querySelector("[aria-live]")).toBeNull();
   });
