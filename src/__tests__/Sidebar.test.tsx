@@ -240,7 +240,9 @@ describe("Sidebar", () => {
 
     expect(screen.getByText("Files")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Refresh files" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Search files" }));
+    const search = screen.getByRole("button", { name: "Search files" });
+    expect(search.closest(".section-title-row")).toHaveClass("files-workspace-controls");
+    fireEvent.click(search);
     expect(setIsFileSearchVisible).toHaveBeenCalledWith(true);
   });
 
