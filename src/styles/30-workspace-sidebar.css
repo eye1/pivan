@@ -201,7 +201,7 @@
   display: none;
 }
 
-.files-workspace-controls {
+.section-title-row.files-workspace-controls {
   justify-content: flex-end;
 }
 
