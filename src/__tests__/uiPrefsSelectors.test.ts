@@ -8,6 +8,7 @@ import {
   defaultPiModelSet,
   defaultPiThinkingLevelSet,
   newSessionEpicChosen,
+  memoryIndicatorVisibleSet,
 } from "../store/slices/uiPrefsSlice";
 import {
   selectDefaultKanbanDeployReleaseGate,
@@ -18,7 +19,18 @@ import {
   selectDefaultPiThinkingLevel,
   selectDefaultPiThinkingLevelLabel,
   selectNewSessionEpicId,
+  selectMemoryIndicatorVisible,
 } from "../store/selectors/uiPrefsSelectors";
+
+describe("uiPrefsSelectors — memory visibility", () => {
+  it("reads the single preference owner for both choices", () => {
+    const store = createTestStore();
+    store.dispatch(memoryIndicatorVisibleSet(false));
+    expect(selectMemoryIndicatorVisible(store.getState())).toBe(false);
+    store.dispatch(memoryIndicatorVisibleSet(true));
+    expect(selectMemoryIndicatorVisible(store.getState())).toBe(true);
+  });
+});
 
 describe("uiPrefsSelectors — New AI Session epic default", () => {
   it("requires matching root and current membership without mutating the saved default", () => {

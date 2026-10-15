@@ -9,6 +9,7 @@ const { reducer, actions } = uiPrefsSlice;
 function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
   return {
     workspaceAutoSync: { root: null, value: null, requestId: null, applying: false, error: null },
+    memoryIndicatorVisible: true,
     toolBoundaryGuardEnabled: true,
     toolBoundaryGuardApplying: false,
     toolBoundaryGuardError: null,
@@ -52,6 +53,45 @@ beforeEach(() => {
     removeItem: vi.fn((key: string) => {
       delete storage[key];
     }),
+  });
+});
+
+describe("Memory indicator visibility", () => {
+  const key = "pivan.memory-indicator-visible";
+
+  it.each([undefined, "invalid", "null", '"false"', "0", "[]", "{}", "true"])(
+    "defaults shown for absent, malformed or non-boolean hidden choice %s",
+    (raw) => {
+      if (raw !== undefined) storage[key] = raw;
+      expect(reducer(undefined, { type: "@@INIT" }).memoryIndicatorVisible).toBe(true);
+      expect(storage[key]).toBe(raw);
+    },
+  );
+
+  it("persists only the boolean and hydrates saved false in each fresh store", () => {
+    let state = reducer(undefined, { type: "@@INIT" });
+    state = reducer(state, actions.memoryIndicatorVisibleSet(false));
+    expect(state.memoryIndicatorVisible).toBe(false);
+    expect(storage[key]).toBe("false");
+    expect(localStorage.setItem).toHaveBeenCalledExactlyOnceWith(key, "false");
+    expect(reducer(undefined, { type: "@@INIT" }).memoryIndicatorVisible).toBe(false);
+    state = reducer(state, actions.memoryIndicatorVisibleSet(true));
+    expect(state.memoryIndicatorVisible).toBe(true);
+    expect(reducer(undefined, { type: "@@INIT" }).memoryIndicatorVisible).toBe(true);
+  });
+
+  it("defaults shown on read failure and keeps in-memory changes on write failure", () => {
+    vi.mocked(localStorage.getItem).mockImplementation(() => {
+      throw new Error("denied");
+    });
+    vi.mocked(localStorage.setItem).mockImplementation(() => {
+      throw new Error("quota");
+    });
+    const state = reducer(undefined, { type: "@@INIT" });
+    expect(state.memoryIndicatorVisible).toBe(true);
+    expect(reducer(state, actions.memoryIndicatorVisibleSet(false)).memoryIndicatorVisible).toBe(
+      false,
+    );
   });
 });
 

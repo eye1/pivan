@@ -9,8 +9,10 @@ import {
   defaultPiThinkingLevelCleared,
   defaultPiThinkingLevelSet,
   workspaceErrorSet,
+  memoryIndicatorVisibleSet,
 } from "../../../store/slices/uiPrefsSlice";
 import {
+  selectMemoryIndicatorVisible,
   selectToolBoundaryGuardEnabled,
   selectToolBoundaryGuardApplying,
   selectToolBoundaryGuardError,
@@ -45,6 +47,7 @@ export function AppSettingsModal({
   initialSection?: "general" | "pi";
 }) {
   const dispatch = useAppDispatch();
+  const memoryIndicatorVisible = useAppSelector(selectMemoryIndicatorVisible);
   const toolBoundaryGuardEnabled = useAppSelector(selectToolBoundaryGuardEnabled);
   const toolBoundaryGuardApplying = useAppSelector(selectToolBoundaryGuardApplying);
   const toolBoundaryGuardError = useAppSelector(selectToolBoundaryGuardError);
@@ -188,6 +191,31 @@ export function AppSettingsModal({
               according to each setting’s scope.
             </p>
           </div>
+
+          <section
+            className="app-settings-section app-settings-section-card"
+            aria-labelledby="app-settings-display-title"
+          >
+            <h3 id="app-settings-display-title" className="app-settings-section-title">
+              Display
+            </h3>
+            <label className="app-setting-row">
+              <span className="app-setting-copy">
+                <span className="app-setting-label">Show memory indicator</span>
+                <span id="memory-indicator-description" className="app-setting-description">
+                  Collection continues while hidden. History covers up to 24 hours in the current
+                  app run only; it resets when Pivan restarts. Only this visibility choice is saved.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                aria-label="Show memory indicator"
+                aria-describedby="memory-indicator-description"
+                checked={memoryIndicatorVisible}
+                onChange={(e) => dispatch(memoryIndicatorVisibleSet(e.target.checked))}
+              />
+            </label>
+          </section>
 
           <section
             className="app-settings-section app-settings-section-card"

@@ -82,6 +82,8 @@ export interface UiPrefsState {
     applying: boolean;
     error: string | null;
   };
+  /** Presentation only; collection and current-run history remain mounted. */
+  memoryIndicatorVisible: boolean;
   toolBoundaryGuardEnabled: boolean;
   toolBoundaryGuardApplying: boolean;
   toolBoundaryGuardError: string | null;
@@ -158,6 +160,7 @@ function persistPref<T>(key: string, value: T) {
 
 const initialState: UiPrefsState = {
   workspaceAutoSync: { root: null, value: null, requestId: null, applying: false, error: null },
+  memoryIndicatorVisible: true,
   toolBoundaryGuardEnabled: true,
   toolBoundaryGuardApplying: false,
   toolBoundaryGuardError: null,
@@ -190,12 +193,17 @@ export const uiPrefsSlice = createSlice({
   name: "uiPrefs",
   initialState: () => ({
     ...initialState,
+    memoryIndicatorVisible: loadPref<unknown>("memory-indicator-visible", true) !== false,
     toolBoundaryGuardEnabled: loadPref<unknown>("tool-boundary-guard-enabled", true) !== false,
     kanbanStayInKanbanByWorkspace: loadKanbanStayPreferences(),
     newSessionEpic: loadNewSessionEpic(),
     guidedCreateAutostart: loadPref<unknown>("guided-create-autostart", false) === true,
   }),
   reducers: {
+    memoryIndicatorVisibleSet(state, action: PayloadAction<boolean>) {
+      state.memoryIndicatorVisible = action.payload;
+      persistPref("memory-indicator-visible", action.payload);
+    },
     appSettingsOpened(state, action: PayloadAction<"general" | "pi">) {
       state.appSettingsSection = action.payload;
     },
@@ -415,6 +423,7 @@ export const uiPrefsSlice = createSlice({
 });
 
 export const {
+  memoryIndicatorVisibleSet,
   appSettingsOpened,
   appSettingsClosed,
   workspaceAutoSyncRequested,

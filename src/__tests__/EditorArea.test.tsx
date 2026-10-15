@@ -459,6 +459,7 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
 describe("EditorArea component", () => {
   beforeEach(() => {
     localStorage.removeItem("pivan.new-session-epic");
+    localStorage.removeItem("pivan.memory-indicator-visible");
     vi.clearAllMocks();
     shell.reset();
     vi.mocked(usePiSessionShell).mockReturnValue(shell.value);
@@ -514,6 +515,46 @@ describe("EditorArea component", () => {
     cleanup();
     vi.clearAllTimers();
     vi.useRealTimers();
+  });
+
+  it("connects saved hidden startup and Settings toggles to the continuously mounted toolbar collector", async () => {
+    vi.useFakeTimers();
+    localStorage.setItem("pivan.memory-indicator-visible", "false");
+    const original = mockTauriInvoke.getMockImplementation()!;
+    mockTauriInvoke.mockImplementation((command: string, args?: Record<string, unknown>) => {
+      if (command === "get_memory_snapshot") return Promise.resolve(memorySnapshot());
+      if (command === "get_pivan_worktree_root_info")
+        return Promise.resolve({ root: "/worktrees" });
+      return original(command, args);
+    });
+    const store = createTestStore();
+    const { container } = renderEditorArea(store);
+    await act(async () => {});
+    expect(container.querySelector(".memory-indicator")).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(60_000);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "App Settings" }));
+    await act(async () => {});
+    const toggle = screen.getByRole("checkbox", { name: "Show memory indicator" });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    const trigger = container.querySelector(".memory-indicator")!;
+    expect(trigger).toHaveTextContent("96M");
+    fireEvent.focus(trigger);
+    expect(
+      document.querySelector(".memory-sparkline polyline")!.getAttribute("points")!.split(" "),
+    ).toHaveLength(2);
+    fireEvent.click(toggle);
+    expect(container.querySelector(".memory-indicator")).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Status indicator details" })).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.queryByRole("dialog", { name: "Status indicator details" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Scheduler" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "About Pivan" })).toBeEnabled();
+    expect(
+      mockTauriInvoke.mock.calls.filter(([command]) => command === "get_memory_snapshot"),
+    ).toHaveLength(2);
   });
 
   it("retains the memory owner and history across editor, Cockpit and Kanban navigation", async () => {

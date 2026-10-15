@@ -38,6 +38,33 @@ See [bounds and interpretation](dev-bridge.md#passive-session-shell-lifetime-obs
 noncollection is inconclusive, evictions/resets are not reclamation, and counts
 are not bytes, reference paths or a leak/prevention verdict.
 
+## Memory indicator visibility and current-run history (T1347)
+
+App Settings → Display → **Show memory indicator** controls only toolbar/tooltip
+presentation. It defaults shown; the single `uiPrefs.memoryIndicatorVisible` boolean
+is lazily restored for each store using `pivan.memory-indicator-visible`. Only a
+saved boolean `false` hides it; absent, malformed or unreadable storage defaults
+shown. Storage write failure leaves the session-local choice effective.
+
+EditorArea keeps MemoryIndicator mounted even when hidden and across body navigation.
+Its existing immediate/completion-delayed minute sampling and one-second age/pruning
+clock continue; toggling visibility never restarts requests, clears history or adds
+polls. Hiding disposes the tooltip and its focus target; re-showing starts closed.
+
+History is memory-only for the current app run: up to a rolling 24 hours, inclusive
+at the cutoff, capped at 1,441 minute-cadence points. Slow collection, failures and
+sleep can produce fewer points; no catch-up values are fabricated. Expiry continues
+while hidden, failed or pending. Cache/collection-time provenance, birth-identity
+reset, last-good values, stale graph suppression and recovery remain unchanged.
+A fresh owner/app run starts empty; only visibility persists, never sample history.
+The chart uses actual available timestamps (24h/12h/now for a full day), preserving
+short-run scales and MB/GB values.
+
+Deterministic trend/chart tests prove day boundaries, +1ms expiry and cap. Connected
+indicator/Settings/EditorArea tests prove hidden startup, pending success/failure,
+repeated toggles, no sample storage, tooltip disposal, copy/Escape and navigation.
+Short isolated live smoke verifies presentation, not a real-time 24-hour soak.
+
 ## Scheduler execution visibility (T1247)
 
 The toolbar Scheduler dialog is observation-only. Eleven fixed logical definitions include
@@ -157,7 +184,8 @@ closed. See the [verified native capture protocol and privacy limits](web-inspec
 ## Retained outer owners (intentional, not pure by directory)
 
 - `store/slices/uiPrefsSlice.ts` remains the sole shared-consumer Redux owner;
-  selectors, keys/defaults and initialization timing are unchanged. The shared codec
+  selectors and lazy storage initialization live alongside it, including memory
+  visibility above. Existing preference keys/defaults remain unchanged. The shared codec
   preserves permissive JSON parsing; `lib/pivanStorage.ts` owns browser namespaces,
   migration and failure handling.
 - `lib/memoryDiagnosticExport.ts` retains clock-defaulted browser export and
