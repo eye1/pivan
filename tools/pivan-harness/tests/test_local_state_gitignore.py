@@ -9,6 +9,8 @@ import pytest
 SCAFFOLD = Path(__file__).resolve().parents[3] / "src-tauri/workspace-scaffold"
 ASSOCIATIONS = ".pivan/task-id-associations.json"
 RUNTIME = (
+    "artifacts/E0005/T0001/output.pdf",
+    ".pivan/artifact-backup/rclone.conf",
     ".pivan/task-successors/ledger.json",
     ".pivan/task-successors/owner.lock",
     ".pivan/task-successors/run-1/context.json",
@@ -19,6 +21,10 @@ RUNTIME = (
 VISIBLE = (
     ASSOCIATIONS,
     ".pivan/other.json",
+    ".pivan/artifact-backup-notes/readme.md",
+    "artifacts-notes/readme.md",
+    "nested/artifacts/output.pdf",
+    "nested/.pivan/artifact-backup/rclone.conf",
     ".pivan/task-successors-backup/ledger.json",
     ".pivan/kanban-start-claims-backup/claim",
     "nested/.pivan/task-successors/ledger.json",
@@ -67,8 +73,8 @@ def test_scaffold_ignores_only_local_runtime_and_preserves_bytes(
 
     for path in RUNTIME:
         result = git("check-ignore", "-v", "--no-index", "--", path)
-        tree = path.split("/")[1]
-        assert f"/.pivan/{tree}/\t{path}" in result.stdout
+        rule = "/artifacts/" if path.startswith("artifacts/") else f"/.pivan/{path.split('/')[1]}/"
+        assert f"{rule}\t{path}" in result.stdout
     for path in VISIBLE:
         result = git("check-ignore", "-v", "--no-index", "--", path, check=False)
         assert result.returncode == 1, result.stdout + result.stderr

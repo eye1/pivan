@@ -1206,7 +1206,31 @@ fn copy_workspace_scaffold(target: &Path) -> Result<(), String> {
         .iter()
         .find(|file| file.path == "tmp/.gitkeep")
         .ok_or("Embedded scaffold scratch seed tmp/.gitkeep is missing")?;
-    materialize_scaffold_scratch(target, scratch_seed.bytes)
+    materialize_scaffold_scratch(target, scratch_seed.bytes)?;
+    materialize_scaffold_artifacts(target)
+}
+
+// Retained output storage is not a scratch seed or a tracked embedded marker.
+// Exclusive descriptor-relative creation refuses collisions without following them.
+fn materialize_scaffold_artifacts(target: &Path) -> Result<(), String> {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let fail = |error: std::io::Error| {
+        format!(
+            "Failed to create scaffold artifacts directory at {}: {}; prior scaffold files were retained",
+            target.join("artifacts").display(), error
+        )
+    };
+    let root = fs::File::options()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(target)
+        .map_err(fail)?;
+    if unsafe { libc::mkdirat(root.as_raw_fd(), c"artifacts".as_ptr(), 0o777) } < 0 {
+        return Err(fail(std::io::Error::last_os_error()));
+    }
+    Ok(())
 }
 
 // Scratch-only Spotlight hint, not a mutable embedded asset. Keep both the
@@ -2888,6 +2912,18 @@ mod tests {
         assert!(metadata.is_file());
         assert_eq!(metadata.len(), 0);
         assert!(!target.join(".metadata_never_index").exists());
+        assert!(target.join("artifacts").is_dir());
+        assert_eq!(fs::read_dir(target.join("artifacts")).unwrap().count(), 0);
+        fs::write(target.join("artifacts/example.pdf"), b"retained output").unwrap();
+        assert_eq!(
+            run_git_command(&target, &["check-ignore", "artifacts/example.pdf"])
+                .unwrap()
+                .trim(),
+            "artifacts/example.pdf"
+        );
+        assert!(run_git_command(&target, &["ls-files", "artifacts"])
+            .unwrap()
+            .is_empty());
         assert_eq!(
             run_git_command(&target, &["check-ignore", "tmp/.metadata_never_index"])
                 .unwrap()

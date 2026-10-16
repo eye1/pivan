@@ -38,6 +38,8 @@ Conditional workflow sections: scaffold/runtime/workspace alignment → [Scaffol
 
 **Version/notes-only release:** instead of implementation validation/app smoke, read [Routine release exception](agent-task-workflow.md#routine-release-exception), worktree/PR/cleanup above, [version ownership](release-notes.md#app-version-source-of-truth), fragment checklist/format and the **complete release runbook including nested commands/signing/publication/lifecycle**: [Release/version cut](release-notes.md#releaseversion-cut-runbook). Exact main, production build, pinned Codexa Pivan app signing, unsigned/non-notarized PKG and artifact verification remain mandatory. Implementation cannot use this exception.
 
+Retained large outputs and optional explicit private Drive backup: [Workspace artifacts](workspace-artifacts.md). These are not disposable scratch or automatic synchronization.
+
 ## Behavior routes and code evidence
 
 Code changes first read codebase [Source map](agent-codebase-guide.md#source-map), [Frontend ownership](agent-codebase-guide.md#frontend-feature-ownership), [Ownership rules](agent-codebase-guide.md#ownership-rules). Pure docs/CI/release omit unrelated frontend reads. Then select below; inspect actual implementations and matching tests, not filenames alone.
