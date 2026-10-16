@@ -1,5 +1,7 @@
 # WebKit lifetime mitigation and native diagnostics
 
+Start with [Memory investigation](memory-investigation.md) for the concise tool-selection workflow and known memory incidents, fixes and regression coverage. This page owns native lifecycle evidence and recovery boundaries.
+
 ## Best-effort background policy
 
 The main view uses Tauri's supported `backgroundThrottling: disabled` setting to
