@@ -6,6 +6,10 @@
 
 Built-ins are app-owned, advertised by native Pi. Resolve `SKILL.md` at the advertised location and helpers relative to it; historical `.agents/skills/<built-in>/...` references mean that location, **not legacy workspace copies**. Custom skills/plugins remain selected-workspace-owned; `.agents/commands/` retains only `rh-hygiene`.
 
+### Initial harness CLI orientation
+
+At the beginning of each new Pivan LLM working session, including guided creation and task execution, run and inspect `pivan-harness --help` once before selecting operational harness commands. Do not repeat for ordinary turns, task switches or Resume of the same session; compaction alone is not a rerun trigger. Use `<command> --help` later when syntax or behavior is uncertain. Listing grants no execution authority and replaces no required reads or gates. If help fails or is unavailable, retain the error and use existing affected-action blocker routing, not guessed commands or runtime installation/patching.
+
 ### Baseline skill reads for traceability
 
 On first use, explicitly read advertised `rh-task/SKILL.md` and its `task-state.md` with the read tool. Discovery alone is not a read. Load other helpers only for invoked subflows (creation/close, epic selection, conflicts, E0001 proposals).

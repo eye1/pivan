@@ -63,6 +63,24 @@ documentation, regardless of event arrival order. Older runtimes without that na
 prompt retain the workspace-documentation fallback; unrelated collision rules stay
 unchanged.
 
+## Initial CLI orientation
+
+The shared appended working-session context instructs one initial inspection of
+`pivan-harness --help` before selecting operational harness commands in each new
+LLM session, including guided creation and task execution. Ordinary turns, task
+switches, Resume of the same session and compaction alone do not require repeating
+it; a new session on a previously visited task does. Later command-specific help
+is demand-driven. Required skill/plugin reads and independent action gates remain
+unchanged; command discovery grants no execution authority. Failed/unavailable help
+retains its actual error and existing affected-action blocker routing, never guessed
+commands or an implicit installation/patch.
+
+This is instruction-level orientation, not native help execution, admission state
+or proof of model compliance. Working-session attachment and resource-free probes
+are unchanged. New context bytes create a new immutable generation; old sessions,
+legacy copies and installed generations are not rewritten. Packaged adoption needs
+a later compatible app build/install; source delivery authorizes no install/restart.
+
 ## Reads and optional plugins
 
 Use the advertised native Pi `SKILL.md` location; resolve helpers relative to its
