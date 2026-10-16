@@ -161,6 +161,26 @@ describe("artifact native projection", () => {
       }),
     );
   });
+  it("offers optional help even with missing prerequisites without launching from status or retry", async () => {
+    mocks.listArtifactBackupRemotes.mockRejectedValueOnce(new Error("rclone missing"));
+    const help = vi.fn();
+    renderWithProviders(<ArtifactBackupSection onRequestHelp={help} />, { store: setup() });
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("rclone missing"));
+    expect(help).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Help me configure a backup" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Reload backup status" }));
+    await waitFor(() => expect(mocks.getArtifactBackup).toHaveBeenCalledTimes(2));
+    expect(help).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Help me configure a backup" }));
+    expect(help).toHaveBeenCalledOnce();
+    expect(mocks.requestArtifactBackup).not.toHaveBeenCalled();
+    expect(mocks.saveArtifactBackup).not.toHaveBeenCalled();
+  });
+  it("disables help without a selected workspace", () => {
+    const store = createTestStore();
+    renderWithProviders(<ArtifactBackupSection onRequestHelp={vi.fn()} />, { store });
+    expect(screen.getByRole("button", { name: "Help me configure a backup" })).toBeDisabled();
+  });
   it("surfaces unavailable dependency/aliases and cannot enable through unknown configuration", async () => {
     mocks.listArtifactBackupRemotes.mockRejectedValueOnce(new Error("rclone missing"));
     const store = setup();

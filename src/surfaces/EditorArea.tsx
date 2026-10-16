@@ -593,6 +593,10 @@ export function EditorArea() {
       {showAppSettings ? (
         <AppSettingsModal
           initialSection={appSettingsSection ?? "general"}
+          onRequestBackupHelp={() => {
+            piSessionLaunchActions.backupHelpDialog.request();
+            dispatch(appSettingsClosed());
+          }}
           onClose={() => dispatch(appSettingsClosed())}
         />
       ) : null}
@@ -601,6 +605,15 @@ export function EditorArea() {
           workspace={workspaceSummary}
           onCancel={piSessionLaunchActions.newSessionDialog.cancel}
           onStart={piSessionLaunchActions.newSessionDialog.start}
+        />
+      ) : null}
+      {piSessionLaunchActions.backupHelpDialog.open ? (
+        <ManualPiSessionDialog
+          title="Start backup setup AI session"
+          description="Optional Drive-first setup or troubleshooting with a bounded backup snapshot. Normal model costs apply; scheduled uploads never use AI. Authentication stays in your local terminal/browser, never in chat. No upload or automation enablement is authorized by starting this session."
+          startLabel="Start backup help"
+          onCancel={piSessionLaunchActions.backupHelpDialog.cancel}
+          onStart={piSessionLaunchActions.backupHelpDialog.start}
         />
       ) : null}
       {piSessionLaunchActions.harnessSyncRepairDialog.open ? (

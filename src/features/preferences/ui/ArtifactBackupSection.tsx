@@ -81,7 +81,7 @@ function DestinationForm({
 const time = (at: number | null | undefined) =>
   at ? new Date(at).toLocaleString() : "Never verified";
 
-export function ArtifactBackupSection() {
+export function ArtifactBackupSection({ onRequestHelp }: { onRequestHelp?: () => void }) {
   const dispatch = useAppDispatch();
   const root = useAppSelector((state) => state.workspace.summary?.root ?? null);
   const projection = useAppSelector((state) => state.uiPrefs.artifactBackup);
@@ -142,6 +142,19 @@ export function ArtifactBackupSection() {
       <p className="app-setting-description">
         {root ? `Backup workspace: ${root}` : "Select a workspace to configure artifact backup."}
       </p>
+      <p className="app-setting-description">
+        Optional AI help for setup or troubleshooting uses normal model costs. Scheduled backups
+        never use AI. Authentication stays in your local terminal/browser; never paste credentials
+        into chat.
+      </p>
+      <button
+        type="button"
+        className="secondary-button compact-button"
+        disabled={!root || !onRequestHelp}
+        onClick={onRequestHelp}
+      >
+        Help me configure a backup
+      </button>
       <label className="app-setting-row">
         <span className="app-setting-label">Automatic artifact backup</span>
         <input
