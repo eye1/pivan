@@ -26,6 +26,23 @@ export function callStatisticsFixture(overrides: Partial<PiCallStatistics> = {})
   };
 }
 
+export function partialCoverageCallStatisticsFixture(): PiCallStatistics {
+  const fixture = callStatisticsFixture();
+  return {
+    ...fixture,
+    summary: {
+      ...fixture.summary,
+      completed: 4,
+      failures: 1,
+      interrupted: 0,
+      pending: 0,
+      firstMsSum: 2000,
+      firstMeasuredCount: 2,
+      rateMeasuredCount: 2,
+    },
+  };
+}
+
 export function measurementFixture(
   overrides: Partial<PiResponseMeasurement> = {},
 ): PiResponseMeasurement {
