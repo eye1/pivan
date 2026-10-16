@@ -231,6 +231,15 @@ const defaults: Case[] = [
 ];
 
 describe("action-log payload characterization", () => {
+  it.each(workspacePrefixes)(
+    "handles null and absent summaries for %s without leaking content",
+    (type) => {
+      for (const payload of [null, undefined]) {
+        expect(serialize(type, payload)).toStrictEqual({ root: "?", epicCount: 0, repoCount: 0 });
+      }
+    },
+  );
+
   it.each(cases)(
     "preserves $type projection, key order, omissions, and input",
     ({ type, payload, expected }) => {
@@ -297,7 +306,10 @@ describe("action-log payload characterization", () => {
 
   it.each(
     cases.filter(
-      ({ type }) => type !== "workspace/directoryLoaded" && !repoPrefixes.includes(type),
+      ({ type }) =>
+        type !== "workspace/directoryLoaded" &&
+        !repoPrefixes.includes(type) &&
+        !workspacePrefixes.includes(type),
     ),
   )("retains malformed known-input failure for $type", ({ type }) => {
     expect(() => serialize(type, null)).toThrow(TypeError);

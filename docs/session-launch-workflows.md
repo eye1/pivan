@@ -63,6 +63,16 @@ Context signatures, memoization behavior, portal/drafts, native ownership and re
 remain unchanged. Other provider callbacks are not certified retention-free by this
 bounded repair.
 
+The editor launch hook likewise creates its six stable dialog request/cancel callbacks
+in setter-only hook invocations. Its mounted-ref effect and cleanup have their own
+scope, separate from catalog-bearing launch callbacks. Keep these boundaries when
+changing dialog wiring: a callback need not read a catalog to retain its shared
+render environment. Dialog identity, proposal-review cancellation and render-captured
+launch inputs are unchanged; no latest-state indirection or GC trigger is added.
+`EditorPiSessionLaunchLifetime.test.tsx` checks mounted callbacks and the actual
+installed cleanup (using pinned React 19 effect storage), plus request/cancel behavior
+across catalog replacements. Existing EditorArea stories cover launch and cancellation.
+
 `PiSessionCallbackCapture.test.tsx` inspects actual callbacks in its own Node/V8 worker
 after alternating updates: the old provider exposes workspace/open bindings in rename
 and sibling bindings in open; the isolated actions do not. It also checks independent

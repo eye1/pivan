@@ -95,6 +95,22 @@ function findUsableProposalReviewTab(
   });
 }
 
+// Keep persistent dialog actions out of the launch hook's catalog-bearing scope.
+function useDialogVisibilityAction(setVisible: (visible: boolean) => void, visible: boolean) {
+  return useCallback(() => setVisible(visible), [setVisible, visible]);
+}
+
+function useMountedRef() {
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  return mounted;
+}
+
 export function useEditorPiSessionLaunchActions({
   workspaceRoot,
   allReposGitStatus,
@@ -132,13 +148,7 @@ export function useEditorPiSessionLaunchActions({
       ),
     [assignments, reviews, tabs, workspaceRoot],
   );
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMountedRef();
   const [showManualPiSession, setShowManualPiSession] = useState(false);
   const [showHarnessSyncRepairSession, setShowHarnessSyncRepairSession] = useState(false);
   const [showLocalHarnessCheckRepairSession, setShowLocalHarnessCheckRepairSession] =
@@ -156,29 +166,24 @@ export function useEditorPiSessionLaunchActions({
     [dispatch, hideKanbanBoard, openPiSession],
   );
 
-  const requestNewPiSession = useCallback(() => {
-    setShowManualPiSession(true);
-  }, []);
-
-  const cancelNewPiSession = useCallback(() => {
-    setShowManualPiSession(false);
-  }, []);
-
-  const requestHarnessSyncRepairSession = useCallback(() => {
-    setShowHarnessSyncRepairSession(true);
-  }, []);
-
-  const cancelHarnessSyncRepairSession = useCallback(() => {
-    setShowHarnessSyncRepairSession(false);
-  }, []);
-
-  const requestLocalHarnessCheckRepairSession = useCallback(() => {
-    setShowLocalHarnessCheckRepairSession(true);
-  }, []);
-
-  const cancelLocalHarnessCheckRepairSession = useCallback(() => {
-    setShowLocalHarnessCheckRepairSession(false);
-  }, []);
+  const requestNewPiSession = useDialogVisibilityAction(setShowManualPiSession, true);
+  const cancelNewPiSession = useDialogVisibilityAction(setShowManualPiSession, false);
+  const requestHarnessSyncRepairSession = useDialogVisibilityAction(
+    setShowHarnessSyncRepairSession,
+    true,
+  );
+  const cancelHarnessSyncRepairSession = useDialogVisibilityAction(
+    setShowHarnessSyncRepairSession,
+    false,
+  );
+  const requestLocalHarnessCheckRepairSession = useDialogVisibilityAction(
+    setShowLocalHarnessCheckRepairSession,
+    true,
+  );
+  const cancelLocalHarnessCheckRepairSession = useDialogVisibilityAction(
+    setShowLocalHarnessCheckRepairSession,
+    false,
+  );
 
   const startManualPiSession = useCallback(
     async ({
