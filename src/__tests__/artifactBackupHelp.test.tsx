@@ -6,10 +6,7 @@ import { createTestStore } from "./factories/store";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { artifactBackupReceived, artifactBackupRequested } from "../store/slices/uiPrefsSlice";
 import type { ArtifactBackupProjection, ArtifactBackupSnapshot } from "../shared/artifactBackup";
-import {
-  artifactBackupHelpSnapshot,
-  buildArtifactBackupSetupPrompt,
-} from "../features/session-launch/prompts/artifactBackupSetupPrompt";
+import { buildArtifactBackupSetupPrompt } from "../features/session-launch/prompts/artifactBackupSetupPrompt";
 import { useArtifactBackupHelpSession } from "../features/session-launch/hooks/useArtifactBackupHelpSession";
 import {
   readWorkspacePromptTemplate,
@@ -112,8 +109,12 @@ describe("backup safe compiled prompt", () => {
     text = await buildArtifactBackupSetupPrompt("/A", p);
     expect(text).toContain("backup-failed-partial-effects-possible");
     p.snapshot!.outcome.run.target = "drive:old";
-    expect(artifactBackupHelpSnapshot("/A", p).latestFailureCategory).toBe("none-observed");
-    expect(artifactBackupHelpSnapshot("/B", p).configurationState).toBe("unavailable");
+    expect(await buildArtifactBackupSetupPrompt("/A", p)).toContain(
+      '"latestFailureCategory":"none-observed"',
+    );
+    expect(await buildArtifactBackupSetupPrompt("/B", p)).toContain(
+      '"configurationState":"unavailable"',
+    );
   });
   it("bounds/rejects controls, URLs and credential-shaped values and encodes Markdown as data", async () => {
     const p = projection();
@@ -129,12 +130,14 @@ describe("backup safe compiled prompt", () => {
       "x\u202e",
     ]) {
       p.snapshot!.preference!.configuration.folder = folder;
-      expect(artifactBackupHelpSnapshot("/A", p).relativeDestination).toBe(
-        "unavailable-unsafe-or-oversized-value",
+      expect(await buildArtifactBackupSetupPrompt("/A", p)).toContain(
+        '"relativeDestination":"unavailable-unsafe-or-oversized-value"',
       );
     }
     p.snapshot!.preference!.lastSuccessAt = 1e100;
-    expect(artifactBackupHelpSnapshot("/A", p).lastVerifiedSuccess).toBe("unknown");
+    expect(await buildArtifactBackupSetupPrompt("/A", p)).toContain(
+      '"lastVerifiedSuccess":"unknown"',
+    );
   });
   it("refuses missing required template placeholder rather than launching empty help", async () => {
     read.mockResolvedValueOnce({ ...template, content: "broken asset" });

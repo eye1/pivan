@@ -4,7 +4,7 @@ import { readWorkspacePromptTemplate } from "../../../services/promptTemplates";
 
 // A fixed-key projection, never an arbitrary config/status serialization. Raw error
 // text and unrelated run targets cannot enter the model's context.
-export function artifactBackupHelpSnapshot(root: string, projection: ArtifactBackupProjection) {
+function artifactBackupHelpSnapshot(root: string, projection: ArtifactBackupProjection) {
   const snapshot = projection.root === root ? projection.snapshot : null;
   const preference = snapshot?.workspaceRoot === root ? snapshot.preference : null;
   const known = preference?.workspaceRoot === root && !projection.applying && !snapshot?.error;
