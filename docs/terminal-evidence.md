@@ -22,6 +22,13 @@ and atomically replaces each owned file. It is not a multi-file transaction:
 `finalized-partial` (exit 2) means lifecycle persisted with a named pending/refused tail;
 inspect/reconcile that effect rather than undoing completion or repeating successful actions.
 Pre-write target/representation/foreign-lock failures persist no lifecycle.
+The same is true of current-task content durability refusals: uncommitted or
+ignored/untracked recursive `content/`, or unknown/unsafe local Git inspection,
+blocks canonical close before effects. Explicit [task-content commit](pivan-harness-cli.md#explicit-local-task-content-commits)
+persists only that task's content locally; close never commits/pushes and unrelated
+tickets' dirt or unpushed commits do not block clean content. This is a narrow
+local durability rule, not report/evidence/worker/PR certification; lifecycle
+authority and independent action controls retain their meaning.
 `--dry-run` has no lifecycle, enrollment or acknowledgment effects.
 Acknowledgment metadata readers accept bounded task histories up to 1,048,576 encoded
 bytes, without widening original context/binding budgets or changing lifecycle order.

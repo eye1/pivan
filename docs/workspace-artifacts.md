@@ -7,6 +7,15 @@ open, select and clone do not migrate existing outputs. No tracked marker is add
 Small Markdown contracts, provenance, inputs and a metadata catalog stay in Git.
 Ignored files are local-only until an actual backup is independently verified.
 
+Task `content/` primarily holds small Markdown and other textual inputs/outputs.
+Large files (including large text) and binary retained outputs belong in canonical
+`artifacts/E000N/TNNNN/`, with small tracked links/provenance in the task. Scratch
+remains in `tmp/`; no numeric size or extension gate or automatic migration is
+introduced. Use the explicit [task-content commit](pivan-harness-cli.md#explicit-local-task-content-commits)
+action for current-task tracked content. Canonical close requires its local Git
+commit, not a push or another ticket's clean tree; excluded untracked content must
+be deliberately relocated or its exclusion corrected, never silently force-added.
+
 ## Deliberate migration
 
 For each explicitly selected file, record original relative path, destination,

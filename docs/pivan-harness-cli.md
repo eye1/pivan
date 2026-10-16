@@ -585,6 +585,47 @@ remain. Historical files stay untouched; optional single-task `adopt` reuses its
 retained report-format/CAS validation and grants no operation authority.
 See [defaults, participant admission and rollback limits](terminal-evidence.md#future-task-defaults-and-explicit-adoption-t1207).
 
+## Explicit local task-content commits
+
+```bash
+pivan-harness task-content status /absolute/workspace/epics/E0005-example/T0001-example
+pivan-harness task-content commit /absolute/workspace/epics/E0005-example/T0001-example
+```
+
+This explicit action owns only that canonical task's recursive `content/`, on the
+selected workspace's `main`. It creates a **local** commit, never fetches/pulls/pushes,
+never enables automatic sync, and never includes task-state files, epic content or
+another ticket's staging. Source deliverables still require a feature worktree/PR.
+`status` inspects without committing; exit 0 can report dirty content. `commit`
+reports the actual SHA or a successful no-op; refused operations exit 3. If staged
+changes cancel against working bytes already in HEAD, only that content's index
+entries are reconciled, without an empty commit. Unrelated staging and working
+bytes survive. Normal Git hooks/signing remain enabled; hooks are trusted executable
+repository configuration, not sandboxed code.
+
+New/nested files, staged/unstaged edits, deletions and internal renames are included.
+Git-recognized cross-boundary renames and exact untracked/deleted blob matches
+refuse with escaped, bounded paths; reconcile moves deliberately outside this
+command. An unstaged copy plus deletion is indistinguishable from such a move.
+Ignored untracked content is **not durable**: explicitly correct the exclusion or
+relocate retained large/binary outputs to [artifacts](workspace-artifacts.md) with
+small tracked provenance; the helper never force-adds. Tracked ignored files still
+count. Missing/empty content is clean, but missing Git/HEAD, wrong/detached branch,
+active operations/conflicts, index flags hiding changes, aliases/symlinks/nonregular
+content, foreign task locks or competing writers refuse rather than pretend clean.
+
+Task admission, the real index lock, private indexes and fresh input snapshots
+protect cooperating writers and unrelated staging. External editors and hooks are
+not a multi-file transaction. A commit can persist before later index reconciliation
+fails: the error names its HEAD and retained effects; inspect HEAD/index before a
+new explicit attempt, never roll back or blindly replay. No remote durability is
+claimed. Automatic content-sync eligibility is unchanged.
+
+Matching installation is required. Source/package tests do not upgrade the app;
+contributors can use `python3 <source>/tools/pivan-harness/cli.py --workspace
+<workspace> task-content ...` on disposable fixtures. Do not patch installed bytes,
+rewrite historical packets, or infer install/restart/release authority.
+
 ## Attributed task completion
 
 `task-finalize --capabilities` reports supported attributed lifecycle semantics.
@@ -602,7 +643,14 @@ and refuse excess before parse; larger histories never manufacture completion au
 See [record budgets and matching adoption](task-successors.md#encoded-record-budgets).
 
 The finalizer checks canonical task identity, supported mutation shape, writer ownership
-and concurrent changes. It atomically replaces individual files, not an entire transaction.
+and concurrent changes. Before its first lifecycle write (and in dry-run), it checks
+only the current task's recursive `content/` against local Git HEAD/index/working
+bytes, then rechecks immediately before persisting Done. Uncommitted or excluded
+content and unknown/unsafe inspection refuse **before** summaries, lock removal,
+dependent unblocking or successor acknowledgment. `--close-authorized` does not
+bypass this durability rule; use explicit `task-content commit` first. Close never
+commits or pushes. Other tickets' dirt, unrelated staging and ahead/unpushed local
+commits do not veto a clean current task. No remote or evidence certificate is added. It atomically replaces individual files, not an entire transaction.
 `RESULT: finalized` (exit 0) reports completed lifecycle/tail; `finalized-partial` (exit 2)
 reports persisted lifecycle plus a named unresolved independent effect. Pre-write
 representation/ownership failures report no completion. Inspect partial effects before

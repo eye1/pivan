@@ -24,7 +24,7 @@ The task packet and active run contract authorize work; this runbook supplies me
    [Worktree guardrails](#worktree-guardrails) owns setup, source selection and preparation.
 2. Inspect applicable [hosted jobs](../.github/workflows/ci.yaml); implement reviewed deliverables on the task branch, primary on main.
 3. Follow [single-publish ordering](#single-publish-pr-handoff): sync/review impact → sufficient final validation → current smoke → commit/push/PR. No full-parity claim without equivalent checks. [Validation](#validation) owns check selection; [smoke](#dev-app-and-smoke-evidence) owns evidence.
-4. Before close, record [fragment decision](#release-note-decision), [PR/provider/lifecycle facts](#pr-and-close-readiness) and [resource disposition](#cleanup-pointers).
+4. Before close, record [fragment decision](#release-note-decision), [PR/provider/lifecycle facts](#pr-and-close-readiness) and [resource disposition](#cleanup-pointers). Explicitly persist current-task `content/` using [task-content commit](pivan-harness-cli.md#explicit-local-task-content-commits) when dirty; canonical close checks local Git durability, never commits or requires a push. Unrelated task content/staging does not block it.
 
 ## Scaffold-owned workspace files
 
@@ -70,7 +70,7 @@ Preparation, dev launch, bridge JSON, capture and smoke Python calls share one e
 
 Preparation honors `PIVAN_HARNESS_PYTHON` as an exact absolute executable path to managed Python 3.12.x, including paths with spaces; invalid selections fail without ambient fallback. Without that variable, contributors need a working `python3` in PATH at the source CLI minimum, Python 3.9 or newer. No Python installation is performed. If supplied, `PIVAN_PRIMARY_REPO_PATH` must be an absolute existing Git repository root, not the repository name (for example, `PIVAN_SOURCE_REPO` is a name, not a path). Roots and aliases are canonicalized before comparison; a valid primary checkout still produces a warning, not a ban. Interpreter and explicit-root errors stop before npm/Rust dependency actions.
 
-Commit only source/docs/script deliverables from the task branch. Do not manually commit Pivan task-state files from the harness repo into a feature PR.
+Commit only source/docs/script deliverables from the task branch. Do not manually commit Pivan task-state files from the harness repo into a feature PR. The separate explicit `task-content commit` command is a narrowly scoped operational local-workspace commit category on `main`, only for the canonical current task's `content/`; it is not generic direct-main source delivery or automatic sync.
 
 ## Validation
 
