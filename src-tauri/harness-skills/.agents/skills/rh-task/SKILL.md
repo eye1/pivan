@@ -26,11 +26,13 @@ A genuine prior read can satisfy skill/helper prereads while the applicable cont
 
 ## Task command choice
 
+Once at the beginning of each new Pivan LLM working session (including guided creation and task execution), run and inspect `pivan-harness --help` before selecting operational harness commands. Do not repeat initial orientation for ordinary turns, task switches or Resume of that session; compaction alone is not a rerun trigger. Command listing grants no execution authority and replaces no guidance reads or gates. Failed/unavailable help must retain its actual error and use existing affected-action blocker routing, not guessed commands or runtime installation/patching.
+
 Choose the mode for the authorized action, not to evade a refusal:
 
 - **Descriptive Kanban bookkeeping:** `pivan-harness kanban-transition <task-path> --bookkeeping --next-action "..." --evidence "..."` requires an existing valid record and preserves its lane/substate, scheduler and ownership. Optional lane/substate only reaffirm current values; no phase/run-state, execution, repository or PR controls. Agreeing already-Done/Complete task/checklist bookkeeping retains completion attribution; cancelled, pre-close or disagreeing lifecycle state is not repaired this way. Do not fabricate Kanban for non-Kanban work.
 - **Already-authorized execution:** use `--phase <phase>` for preset lane/substate/run-state; those preset values win over manual state flags. Custom transitions instead require all of `--lane`, `--substate` and a supported `--run-state` (`pending` is not supported). Neither mode grants Start, merge or close authority; `--phase done` is a handoff, not lifecycle finalization.
-- **Uncertain command name/syntax:** consult the command manifest/top-level `pivan-harness --help`, then the relevant command's `--help`, rather than guessing variants. Canonical stems are `kanban-remote-ci`, `task-pr` and `task-source-setup`; discovery is conditional, not a mandatory preflight.
+- **Subsequent uncertain command name/syntax:** after initial session orientation, consult the catalog again only as needed and the relevant command's `--help` when syntax or behavior is uncertain, rather than guessing variants or enumerating every subcommand. Canonical stems are `kanban-remote-ci`, `task-pr` and `task-source-setup`; detailed lookup is conditional, not a repeated mandatory preflight.
 
 Inspect each prerequisite result before dependent effects or success claims. A refusal stops dependent actions, not separately authorized safe analysis. Preserve partial effects and adverse outcomes; reconcile saved state before retrying setup, registration or finalization, never blindly replay or narrate success after a refused prerequisite. Existing lifecycle judgment and independent gates remain unchanged.
 

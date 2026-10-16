@@ -427,6 +427,31 @@ def test_dependency_index_round_trip_public_cli(tmp_path: Path, copied_package: 
         assert snapshot() == before_refusal
 
 
+@pytest.mark.parametrize("copied_package", [False, True])
+def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path, copied_package: bool):
+    package = PACKAGE
+    if copied_package:
+        package = tmp_path / "copied package"
+        shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+        # Catalog inspection must not depend on a runnable operational helper tree.
+        shutil.rmtree(package / "runtime")
+    outside = tmp_path / "not a workspace"
+    outside.mkdir()
+    env = dict(os.environ, PIVAN_WORKSPACE_ROOT=str(outside / "missing workspace"),
+               PYTHONDONTWRITEBYTECODE="1")
+    result = subprocess.run(
+        [sys.executable, str(package / "cli.py"), "--help"],
+        cwd=outside, env=env, capture_output=True, text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "Usage:" in result.stdout
+    assert "task-source-setup" in result.stdout
+    assert "kanban-transition" in result.stdout
+    assert not result.stderr
+    assert not list(outside.iterdir())
+
+
 def test_copied_package_runs_without_source_checkout(tmp_path: Path):
     copied = tmp_path / "installed" / "pivan-harness"
     shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))

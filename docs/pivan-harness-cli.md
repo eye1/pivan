@@ -38,6 +38,11 @@ Native app automation uses `pivan-harness app`, a versioned, allowlisted JSON in
 
 `pivan-harness` is the stable command surface. It accepts `--workspace <path>` or discovers the nearest valid workspace from the current directory. The installed launcher uses Pivan's package-owned Python 3.12 entrypoint at `/Library/Pivan/python/bin/python3` and fails with reinstall/repair guidance if that managed runtime is missing or not Python 3.12. It does not search Homebrew, `PATH`, or old system/CLT Python as the normal runtime path. `pivan-harness --version` and `pivan-harness doctor` report the product version, runtime source, selected workspace, and Python/runtime paths.
 
+New Pivan LLM working sessions inspect `pivan-harness --help` once before choosing
+operational commands; subsequent command-specific help is conditional on need.
+Top-level help lists the catalog without workspace discovery or operational dispatch.
+See [session boundaries and adoption limits](bundled-harness-skills.md#initial-cli-orientation).
+
 Examples:
 
 ```bash
