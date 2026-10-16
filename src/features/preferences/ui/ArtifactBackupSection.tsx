@@ -8,6 +8,7 @@ import {
 } from "../../../store/slices/uiPrefsSlice";
 import { onArtifactBackup } from "../../../services/artifactBackup";
 import type { ArtifactBackupPreference } from "../../../shared/artifactBackup";
+import "./ArtifactBackupSection.css";
 
 function DestinationForm({
   preference,
@@ -35,8 +36,9 @@ function DestinationForm({
       }}
     >
       <label className="app-setting-row">
-        Dedicated Drive remote
+        <span className="app-setting-label">Dedicated Drive remote</span>
         <select
+          className="modal-input"
           aria-label="Artifact backup Drive remote"
           value={remote}
           disabled={busy}
@@ -56,8 +58,9 @@ function DestinationForm({
         </select>
       </label>
       <label className="app-setting-row">
-        Destination folder
+        <span className="app-setting-label">Destination folder</span>
         <input
+          className="modal-input"
           aria-label="Artifact backup destination folder"
           value={folder}
           disabled={busy}
@@ -65,7 +68,11 @@ function DestinationForm({
           onChange={(event) => setFolder(event.target.value)}
         />
       </label>
-      <button type="submit" disabled={busy || !aliases.includes(remote) || !folder.trim()}>
+      <button
+        className="secondary-button compact-button"
+        type="submit"
+        disabled={busy || !aliases.includes(remote) || !folder.trim()}
+      >
         Save backup destination
       </button>
     </form>
@@ -116,7 +123,7 @@ export function ArtifactBackupSection() {
   const configured = !!preference?.configuration.remote && !!preference.configuration.folder;
   return (
     <section
-      className="app-settings-section app-settings-section-card"
+      className="app-settings-section app-settings-section-card artifact-backup-section"
       aria-labelledby="artifact-backup-title"
     >
       <h3 id="artifact-backup-title" className="app-settings-section-title">
@@ -136,7 +143,7 @@ export function ArtifactBackupSection() {
         {root ? `Backup workspace: ${root}` : "Select a workspace to configure artifact backup."}
       </p>
       <label className="app-setting-row">
-        <span>Automatic artifact backup</span>
+        <span className="app-setting-label">Automatic artifact backup</span>
         <input
           type="checkbox"
           aria-label="Automatic artifact backup"
@@ -165,6 +172,7 @@ export function ArtifactBackupSection() {
       {snapshot?.error && (
         <button
           type="button"
+          className="secondary-button compact-button"
           disabled={projection.applying}
           onClick={() => void dispatch(applyArtifactBackup({ type: "reload" }))}
         >
@@ -203,6 +211,7 @@ export function ArtifactBackupSection() {
       )}
       <button
         type="button"
+        className="secondary-button compact-button"
         disabled={busy || !configured || !!error}
         onClick={() => void dispatch(applyArtifactBackup({ type: "run" }))}
       >
@@ -210,6 +219,7 @@ export function ArtifactBackupSection() {
       </button>{" "}
       <button
         type="button"
+        className="secondary-button compact-button"
         disabled={!root || projection.applying}
         onClick={() => void dispatch(applyArtifactBackup({ type: "read" }))}
       >

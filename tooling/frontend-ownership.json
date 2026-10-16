@@ -374,6 +374,7 @@
         "src/features/preferences/ui/SchedulerDialog.css",
         "src/features/preferences/ui/AboutDialog.tsx",
         "src/features/preferences/ui/AppSettingsModal.tsx",
+        "src/features/preferences/ui/ArtifactBackupSection.css",
         "src/features/preferences/ui/ArtifactBackupSection.tsx",
         "src/features/preferences/ui/PiConfigSettingsSection.tsx",
         "src/features/preferences/ui/HarnessDivergenceIndicator.tsx",
