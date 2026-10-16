@@ -10,6 +10,10 @@ Practical findings from T1239 through 2026-10-16. **Several retention paths are 
 4. **Prove ownership and release.** Trace a root to source; remove it in a controlled fixture and add an original-fail/repaired-pass regression. Empty callback dependencies do not exclude shared lexical captures. Reuse [callback scope tests](../src/__tests__/callbackCapture.ts) sequentially.
 5. **Demand a decisive next experiment.** Empty known owners plus high footprint calls for live-object/capacity accounting or coarse matched subsystem isolation—not endless small-callback hunting or reparsing absent fields.
 
+## Reusable offline toolkit
+
+Use the [maintained analysis tools and synthetic examples](../tools/memory-analysis/README.md) for saved Inspector graphs/dominators, allocation-stack reports/comparisons, OS memory summaries and action-log counts. The same reference preserves [experimental methods](../tools/memory-analysis/README.md#experimental-methods-worth-reusing) and explains [which script families were promoted, reused or left archived](../tools/memory-analysis/README.md#curation-disposition). It does not grant live profiling authority or turn allocation origins into retaining owners.
+
 ## Tools that helped—and their limits
 
 | Tool                                                               | Useful evidence                                                                                                                                                                                                             | Important limit                                                                                                                                                                                                                                                                          |

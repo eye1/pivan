@@ -1,0 +1,5 @@
+Synthetic summary, not a real process capture.
+REGION TYPE VIRTUAL RESIDENT DIRTY SWAPPED REGIONS
+WebKit Malloc 10M 8M 6M 0K 12
+WebKit Malloc (reserved) 2M 0K 0K 0K 1
+TOTAL 12M 8M 6M 0K 13
