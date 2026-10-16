@@ -1,10 +1,13 @@
 """Explicit manual loss acceptance; independent of task history/retention policy."""
 from __future__ import annotations
 
+from contextlib import contextmanager, ExitStack
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 
@@ -19,6 +22,35 @@ from task_worktree_owner import git, git_path, registration
 from worktree_paths import canonical_root, normalize_segment
 
 CONFIRMATION = "discard-worktree"
+PRIMARY_SYNC_LOCK = 'pivan-primary-sync.lock'
+
+
+def verify_primary_sync_lock(common, fd):
+    metadata = os.fstat(fd)
+    current = (common / PRIMARY_SYNC_LOCK).lstat()
+    if (not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1
+            or not stat.S_ISREG(current.st_mode) or current.st_nlink != 1
+            or (metadata.st_dev, metadata.st_ino) != (current.st_dev, current.st_ino)):
+        raise ValueError('Unsafe or changed primary sync lock; no locks were removed')
+
+
+@contextmanager
+def primary_sync_lock(common):
+    # rh-task-pr-merge.py deliberately persists this advisory coordination file.
+    # Hold the same lock through inspection/removal, including when initially absent.
+    # This does not serialize external Git clients that ignore the advisory lock.
+    fd = os.open(common / PRIMARY_SYNC_LOCK,
+                 os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        verify_primary_sync_lock(common, fd)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ValueError('Primary sync is active; no removal started') from exc
+        verify_primary_sync_lock(common, fd)
+        yield fd
+    finally:
+        os.close(fd)
 
 
 def topology(root, requested):
@@ -49,7 +81,7 @@ def topology(root, requested):
         if pointer.is_symlink() or not pointer.is_file():
             raise ValueError('Aliased or missing Git registration pointer')
     if (os.path.lexists(admin / 'locked') or list(admin.glob('*.lock'))
-            or list(common.glob('*.lock'))):
+            or any(item.name != PRIMARY_SYNC_LOCK for item in common.glob('*.lock'))):
         raise ValueError('Git operation/worktree lock present; no locks were removed')
     proof = {
         'intent': CONFIRMATION, 'workspace': str(root), 'checkout': requested,
@@ -78,8 +110,10 @@ def execute(root, requested, *, expected=None, confirmation=None, app_pid=None, 
             raise ValueError('Inspection cannot confirm removal')
         if expected is not None and confirmation != CONFIRMATION:
             raise ValueError('Explicit discard-worktree confirmation required; no removal started')
-        with admission(root) as root_fd:
+        with admission(root) as root_fd, ExitStack() as locks:
             proof, branch = topology(root, requested)
+            common = Path(proof['common'])
+            sync_fd = locks.enter_context(primary_sync_lock(common))
             token = fingerprint(proof)
             result.update(repository=Path(proof['primary']).name, branch=branch)
             if retention.cancelled(app_pid, parent_stream):
@@ -99,6 +133,7 @@ def execute(root, requested, *, expected=None, confirmation=None, app_pid=None, 
                 verify_admission(root, root_fd)
                 verify_admission(proof['admin'], admin_fd)
                 verify_maintenance(root, directory)
+                verify_primary_sync_lock(common, sync_fd)
                 if retention.cancelled(app_pid, parent_stream):
                     raise ValueError('Workspace operation cancelled immediately before removal')
                 started = True

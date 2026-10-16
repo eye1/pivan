@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 
@@ -83,7 +84,7 @@ def test_explicit_loss_acceptance_ignores_task_history_and_preserves_resources(r
 
 
 def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_paths(resources):
-    root, task, _, _, path, _ = resources
+    root, task, _, primary, path, _ = resources
     (root / 'AGENTS.md').write_text('# Packaged operation fixture\n')
     (root / 'README.md').write_text('# Workspace\n')
     (task / 'kanban.json').write_text('{malformed historical task}')
@@ -100,13 +101,25 @@ def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_pat
                                 env=env, text=True, capture_output=True, timeout=30)
         assert result.returncode == 0, result.stderr + result.stdout
         return json.loads(result.stdout)
+    common = primary / '.git'
+    with SYNC_OWNER['sync_lock'](common):
+        refused = call('source-worktree.inspect-destructive')
+        assert refused['result']['state'] == 'refused', refused
+    marker = common / 'pivan-primary-sync.lock'
+    identity = marker.stat()
     inspected = call('source-worktree.inspect-destructive')
     assert inspected['result']['state'] == 'eligible', inspected
+    with SYNC_OWNER['sync_lock'](common):
+        refused = call('source-worktree.remove-destructive', expected=inspected['result']['token'],
+                       confirmation='discard-worktree')
+        assert refused['result']['state'] == 'refused', refused
+        assert path.exists()
     removed = call('source-worktree.remove-destructive', expected=inspected['result']['token'],
                    confirmation='discard-worktree')
     assert removed['result']['state'] == 'removed', removed
     assert removed['effects'] == ['destructive-worktree-only-removal']
     assert not path.exists()
+    assert marker.stat().st_ino == identity.st_ino
 
 
 def test_legacy_caller_stays_conservative(resources, monkeypatch):
@@ -227,5 +240,174 @@ def test_git_effect_truth_and_exact_single_force(resources, monkeypatch, effect)
     result = remove(resources, token)
     assert result['state'] == ('removed' if effect == 'cancel-after-effect' else 'failed'), result
     assert scratch.exists()
+    with SYNC_OWNER['sync_lock'](primary / '.git'):
+        pass  # Also release coordination on failure, residue and post-effect cancellation.
     if effect == 'residual':
         assert (path / 'recreated.txt').read_text() == 'external process residue'
+
+
+SYNC_OWNER = runpy.run_path(str(Path(destructive.__file__).with_name('rh-task-pr-merge.py')))
+
+
+@pytest.mark.parametrize('existing', [False, True])
+def test_primary_sync_marker_is_preserved_and_cooperatively_locked(resources, existing):
+    common = resources[3] / '.git'
+    marker = common / 'pivan-primary-sync.lock'
+    if existing:
+        # Use the actual producer: its closed descriptor leaves a persistent file.
+        with SYNC_OWNER['sync_lock'](common):
+            pass
+    before = marker.stat() if existing else None
+    result = inspect(resources)
+    assert result['state'] == 'eligible', result
+    identity = marker.stat()
+    if before:
+        assert (identity.st_dev, identity.st_ino) == (before.st_dev, before.st_ino)
+    refs = git(resources[3], 'show-ref')
+    assert remove(resources, result['token'])['state'] == 'removed'
+    assert marker.stat().st_ino == identity.st_ino
+    assert marker.read_bytes() == b''
+    assert git(resources[3], 'show-ref') == refs
+    with SYNC_OWNER['sync_lock'](common):
+        pass  # Both inspection and removal released their descriptors, never the file.
+
+
+@pytest.mark.parametrize('after_inspection', [False, True])
+def test_active_primary_sync_refuses_inspection_and_confirmed_removal(resources, after_inspection):
+    token = inspect(resources)['token'] if after_inspection else None
+    common = resources[3] / '.git'
+    with SYNC_OWNER['sync_lock'](common):
+        result = remove(resources, token) if after_inspection else inspect(resources)
+        assert result['state'] == 'refused', result
+        assert resources[4].exists()
+    assert (common / 'pivan-primary-sync.lock').exists()
+    assert inspect(resources)['state'] == 'eligible'
+
+
+@pytest.mark.parametrize('kind', ['symlink', 'dangling', 'hardlink', 'directory', 'fifo'])
+def test_unsafe_primary_sync_marker_refuses_without_repair(resources, kind):
+    common = resources[3] / '.git'
+    marker = common / 'pivan-primary-sync.lock'
+    target = common / 'keep-marker-target'
+    if kind == 'directory':
+        marker.mkdir()
+    elif kind == 'fifo':
+        os.mkfifo(marker)
+    elif kind == 'dangling':
+        marker.symlink_to(target)
+    else:
+        target.write_text('preserve marker target')
+        if kind == 'symlink':
+            marker.symlink_to(target)
+        else:
+            os.link(target, marker)
+    before = marker.lstat()
+    assert inspect(resources)['state'] == 'refused'
+    assert marker.lstat().st_ino == before.st_ino
+    assert resources[4].exists()
+    if kind in ('symlink', 'hardlink'):
+        assert target.read_text() == 'preserve marker target'
+
+
+@pytest.mark.parametrize('where,name', [
+    ('common', 'index.lock'), ('common', 'HEAD.lock'),
+    ('common', 'pivan-primary-sync-other.lock'), ('admin', 'index.lock'),
+    ('admin', 'pivan-primary-sync.lock'),
+])
+def test_only_exact_common_coordination_marker_is_special(resources, where, name):
+    parent = resources[3] / '.git' if where == 'common' else registration(resources[4])
+    marker = parent / name
+    marker.write_text('real Git or unknown operation lock')
+    assert inspect(resources)['state'] == 'refused'
+    assert resources[4].exists()
+    assert marker.read_text() == 'real Git or unknown operation lock'
+
+
+@pytest.mark.parametrize('change', ['replace', 'hardlink', 'symlink'])
+def test_sync_marker_change_during_final_probe_refuses(resources, monkeypatch, change):
+    token = inspect(resources)['token']
+    marker = resources[3] / '.git/pivan-primary-sync.lock'
+    real = destructive.topology
+    calls = 0
+    def replace_after_final_probe(*args):
+        nonlocal calls
+        proof = real(*args)
+        calls += 1
+        if calls == 2:
+            kept = marker.with_name('preserved-coordination-file')
+            if change == 'hardlink':
+                os.link(marker, kept)
+            else:
+                marker.rename(kept)
+                if change == 'symlink':
+                    marker.symlink_to(kept)
+                else:
+                    marker.touch()
+        return proof
+    monkeypatch.setattr(destructive, 'topology', replace_after_final_probe)
+    result = remove(resources, token)
+    assert result['state'] == 'refused', result
+    assert resources[4].exists()
+    assert marker.with_name('preserved-coordination-file').exists()
+
+
+def test_primary_sync_cannot_enter_during_git_removal(resources, monkeypatch):
+    token = inspect(resources)['token']
+    real = subprocess.run
+    probed = []
+    def run(args, **kwargs):
+        if args[:5] == ['git', '-C', str(resources[3]), 'worktree', 'remove']:
+            code = (
+                'import runpy, sys; from pathlib import Path\n'
+                'owner = runpy.run_path(sys.argv[1])\n'
+                'try:\n'
+                '    with owner["sync_lock"](Path(sys.argv[2])): pass\n'
+                'except owner["Refusal"]: sys.exit(23)\n'
+            )
+            attempt = real([sys.executable, '-c', code,
+                            str(Path(destructive.__file__).with_name('rh-task-pr-merge.py')),
+                            str(resources[3] / '.git')], capture_output=True, text=True, timeout=10)
+            assert attempt.returncode == 23, attempt.stderr
+            probed.append(True)
+        return real(args, **kwargs)
+    monkeypatch.setattr(destructive.subprocess, 'run', run)
+    assert remove(resources, token)['state'] == 'removed'
+    assert probed == [True]
+    with SYNC_OWNER['sync_lock'](resources[3] / '.git'):
+        pass
+
+
+def test_inspection_holds_coordination_until_token_is_built(resources, monkeypatch):
+    real = destructive.fingerprint
+    def fingerprint(proof):
+        with pytest.raises(SYNC_OWNER['Refusal'], match='another primary sync is active'):
+            with SYNC_OWNER['sync_lock'](resources[3] / '.git'):
+                pass
+        return real(proof)
+    monkeypatch.setattr(destructive, 'fingerprint', fingerprint)
+    assert inspect(resources)['state'] == 'eligible'
+
+
+@pytest.mark.parametrize('operation', ['open', 'flock'])
+def test_coordination_io_errors_refuse_without_removal(resources, monkeypatch, operation):
+    token = inspect(resources)['token']
+    marker = resources[3] / '.git/pivan-primary-sync.lock'
+    identity = marker.stat()
+    if operation == 'open':
+        real = os.open
+        def fail(path, *args, **kwargs):
+            if Path(path) == marker:
+                raise PermissionError('fixture coordination open denied')
+            return real(path, *args, **kwargs)
+        monkeypatch.setattr(destructive.os, 'open', fail)
+    else:
+        real = destructive.fcntl.flock
+        def fail(fd, flags):
+            if os.fstat(fd).st_ino == identity.st_ino:
+                raise OSError('fixture coordination lock failed')
+            return real(fd, flags)
+        monkeypatch.setattr(destructive.fcntl, 'flock', fail)
+    result = remove(resources, token)
+    assert result['state'] == 'refused', result
+    assert resources[4].exists()
+    assert marker.stat().st_ino == identity.st_ino
