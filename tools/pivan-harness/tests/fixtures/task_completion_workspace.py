@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import shutil
+import subprocess
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 
@@ -61,4 +62,17 @@ def make_workspace(root, *, kanban=True, status="ðŸŸ¡ In progress", progress="â–
     (task / ".lock").write_text(json.dumps({"owner": "tester", "started": "2026-06-19T12:00:00Z"}))
     for script in ["rh-checklist.py", "rh-kanban-terminal-state.py", "rh-sync-progress.py"]:
         copy_script(root, script)
+    # Content durability now requires a real local HEAD, even with no content.
+    # Existing lifecycle/provider assertions remain unchanged; no remote needed.
+    def git(*args):
+        return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+    if not (root / ".git").exists():
+        git("init", "-q", "--initial-branch=main")
+    if subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "HEAD"], capture_output=True).returncode:
+        git("symbolic-ref", "HEAD", "refs/heads/main")
+        git("config", "user.name", "tester")
+        git("config", "user.email", "tester@example.invalid")
+        git("config", "commit.gpgsign", "false")
+        git("add", "--", ".")
+        git("commit", "-qm", "Initialize disposable completion workspace")
     return task
