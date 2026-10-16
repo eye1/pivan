@@ -238,6 +238,11 @@ impl Runtime {
         {
             return;
         }
+        // One pending intent also means one fact publication, not an unbounded
+        // WebView event backlog for every file in a native notification storm.
+        if state.schedule.pending.is_some() {
+            return;
+        }
         state.schedule.hint(Reason::Event);
         let snapshot = self.project(&mut state);
         drop(state);
@@ -256,6 +261,9 @@ impl Runtime {
                 "Artifact configuration changed or unavailable; reload before requesting backup"
                     .into(),
             );
+        }
+        if state.schedule.pending == Some(Reason::Manual) {
+            return Ok(state.snapshot.clone());
         }
         state.schedule.hint(Reason::Manual);
         let snapshot = self.project(&mut state);
@@ -545,6 +553,11 @@ mod tests {
         assert!(runtime.snapshot().unwrap().queued.is_none());
         runtime.hint(Path::new("/A"));
         assert_eq!(runtime.snapshot().unwrap().queued, Some(Reason::Event));
+        let sequence = runtime.snapshot().unwrap().sequence;
+        for _ in 0..10_000 {
+            runtime.hint(Path::new("/A"));
+        }
+        assert_eq!(runtime.snapshot().unwrap().sequence, sequence);
         preference.revision += 1;
         preference.configuration.enabled = false;
         runtime
