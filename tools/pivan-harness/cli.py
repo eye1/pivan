@@ -43,6 +43,7 @@ COMMANDS = {
     "plan-checklist-lint": "agent/rh-plan-checklist-lint.py",
     "reserve-task-id": "agent/rh-reserve-task-id.py",
     "sync-progress": "agent/rh-sync-progress.py",
+    "task-content": "agent/rh-task-content.py",
     "task-finalize": "agent/rh-task-finalize.py",
     "task-pr": "agent/rh-task-pr.sh",
     "task-pr-merge": "agent/rh-task-pr-merge.py",

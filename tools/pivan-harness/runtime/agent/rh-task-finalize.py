@@ -23,6 +23,7 @@ from pathlib import Path
 
 from checklist_progress import has_unchecked_phase_items
 import task_completion
+import task_content
 from terminal_gate_facts import owner as load_owner
 
 DONE_STATUS = "✅ Done"
@@ -528,7 +529,8 @@ def finalize(
         result.next_action = "Supply the operator or authorized session's lifecycle judgment with --close-authorized."
         return result
     try:
-        with task_completion.task_writer(ctx.task_dir, ctx.workspace) as (before, identity):
+        with task_completion.task_writer(ctx.task_dir, ctx.workspace) as (before, identity), \
+                task_content.index_lock(ctx.workspace) as (index, _, _):
             actor = current_owner or resolve_current_owner(ctx, result)
             result.accepted_by = actor
             if not verify_lock_owner(ctx, result, actor):
@@ -541,10 +543,15 @@ def finalize(
             if ctx.kanban_path is not None:
                 load_owner("rh-kanban-json-validate").validate(json.loads(before["kanban.json"]), profile="active")
             task_completion.unchanged(ctx.task_dir, before, identity=identity)
+            content = task_content.inspect(ctx.task_dir, ctx.workspace, index)
+            task_content.require_clean(content, ctx.task_dir)
             if dry_run:
                 result.outcome = "finalized"
                 result.next_action = "Dry run only; no lifecycle, monitoring, summary or acknowledgment effects occurred."
                 return result
+            # Recheck immediately before the first lifecycle write. External
+            # editors are not made transactional by advisory task/Git locks.
+            task_content.recheck(ctx.task_dir, ctx.workspace, index, content)
             if set_checklist_done(ctx.checklist_path, actor=actor, judgment=judgment):
                 result.changed.append(f"updated {ctx.checklist_path.relative_to(ctx.workspace)}")
             result.lifecycle_persisted = True
