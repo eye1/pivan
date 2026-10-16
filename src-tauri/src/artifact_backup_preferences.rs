@@ -16,7 +16,7 @@ pub(crate) struct Configuration {
     pub folder: String,
 }
 impl Configuration {
-    pub fn validate(&self) -> Result<(), String> {
+    pub(crate) fn validate(&self) -> Result<(), String> {
         if self.remote.is_empty() && self.folder.is_empty() && !self.enabled {
             return Ok(());
         }
@@ -46,10 +46,10 @@ impl Configuration {
         }
         Ok(())
     }
-    pub fn configured(&self) -> bool {
+    pub(crate) fn configured(&self) -> bool {
         !self.remote.is_empty() && self.validate().is_ok()
     }
-    pub fn target(&self) -> String {
+    pub(crate) fn target(&self) -> String {
         format!("{}:{}", self.remote, self.folder)
     }
 }
