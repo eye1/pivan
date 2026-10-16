@@ -96,6 +96,13 @@ export interface UiPrefsState {
   fileBrowserIntentGeneration: number;
   /** Successful explicit directory reveal pulse for controlled scroll/search reconciliation. */
   fileBrowserRevealRevision: number;
+  /** One-shot, nonpersisted repository reveal; group expansion and DOM refs stay in Sidebar. */
+  gitRepositoryReveal: {
+    workspaceRoot: string;
+    taskPath: string;
+    repoRoot: string;
+    revision: number;
+  } | null;
   sidebarWidth: number;
   hideDone: boolean;
   activeCockpitRailPanel: CockpitRailPanel;
@@ -138,6 +145,7 @@ function clearMismatchedNewSessionEpic(
   // Authoritative root facts, including initial hydration, own invalidation.
   // Loading/no summary and same-root catalog refresh never delete the default.
   const root = action.payload.root;
+  if (state.gitRepositoryReveal?.workspaceRoot !== root) state.gitRepositoryReveal = null;
   if (root && state.newSessionEpic && state.newSessionEpic.workspaceRoot !== root) {
     state.newSessionEpic = null;
     removePivanStorageItem(NEW_SESSION_EPIC_KEY);
@@ -184,6 +192,7 @@ const initialState: UiPrefsState = {
   activeCockpitRailPanel: "session",
   fileBrowserIntentGeneration: 0,
   fileBrowserRevealRevision: 0,
+  gitRepositoryReveal: null,
   sidebarHidden: loadPref<boolean>("sidebar-hidden", false),
   defaultPiModel: loadPref<DefaultPiModel | null>("default-pi-model", null),
   defaultPiThinkingLevel: loadPref<DefaultPiThinkingLevel>("default-pi-thinking-level", null),
@@ -329,24 +338,45 @@ export const uiPrefsSlice = createSlice({
       state.kanbanStayInKanbanByWorkspace[workspaceRoot] = stayInKanban;
       persistPref("kanban-stay-in-kanban-by-workspace", state.kanbanStayInKanbanByWorkspace);
     },
+    gitRepositoryRevealed(
+      state,
+      action: PayloadAction<{ workspaceRoot: string; taskPath: string; repoRoot: string }>,
+    ) {
+      state.fileBrowserIntentGeneration += 1;
+      state.gitRepositoryReveal = {
+        ...action.payload,
+        revision: state.fileBrowserIntentGeneration,
+      };
+      state.sidebarView = "diff";
+      state.sidebarHidden = false;
+    },
+    gitRepositoryRevealDismissed(state, action: PayloadAction<{ taskPath: string }>) {
+      if (state.gitRepositoryReveal?.taskPath === action.payload.taskPath)
+        state.gitRepositoryReveal = null;
+    },
     sidebarViewChanged(state, action: PayloadAction<SidebarView>) {
+      state.gitRepositoryReveal = null;
       state.fileBrowserIntentGeneration += 1;
       state.sidebarView = action.payload;
     },
     filesSubtabChanged(state, action: PayloadAction<UiPrefsState["filesSubtab"]>) {
+      state.gitRepositoryReveal = null;
       state.fileBrowserIntentGeneration += 1;
       state.filesSubtab = action.payload;
     },
     fileBrowserRevealRequested(state) {
+      state.gitRepositoryReveal = null;
       state.fileBrowserIntentGeneration += 1;
     },
     fileBrowserDirectoryRevealed(state, action: PayloadAction<UiPrefsState["filesSubtab"]>) {
+      state.gitRepositoryReveal = null;
       state.fileBrowserRevealRevision += 1;
       state.sidebarView = "project";
       state.filesSubtab = action.payload;
       state.sidebarHidden = false;
     },
     workspaceBrowserRevealed(state) {
+      state.gitRepositoryReveal = null;
       state.fileBrowserIntentGeneration += 1;
       state.sidebarView = "project";
       state.filesSubtab = "workspace";
@@ -363,6 +393,7 @@ export const uiPrefsSlice = createSlice({
       state.activeCockpitRailPanel = action.payload;
     },
     sidebarHiddenSet(state, action: PayloadAction<boolean>) {
+      state.gitRepositoryReveal = null;
       state.fileBrowserIntentGeneration += 1;
       state.sidebarHidden = action.payload;
       persistPref("sidebar-hidden", action.payload);
@@ -470,6 +501,7 @@ export const uiPrefsSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder.addCase("selection/taskOpened", (state) => {
+      state.gitRepositoryReveal = null;
       state.sidebarView = "tasks";
     });
     // Public fact names avoid importing a feature into the shared preference owner.
@@ -498,6 +530,8 @@ export const {
   newSessionEpicChosen,
   guidedCreateAutostartChosen,
   sidebarViewChanged,
+  gitRepositoryRevealed,
+  gitRepositoryRevealDismissed,
   filesSubtabChanged,
   workspaceBrowserRevealed,
   fileBrowserRevealRequested,

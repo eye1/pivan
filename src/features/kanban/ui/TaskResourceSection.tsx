@@ -1,8 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { TaskSummary } from "../../../types";
 import type { KanbanRepository } from "../../../shared/kanban";
 import type { GitRepoStatus } from "../../../shared/git";
-import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/hooks";
+import {
+  gitRepositoryRevealed,
+  gitRepositoryRevealDismissed,
+} from "../../../store/slices/uiPrefsSlice";
+import { selectReposWithChanges, gitRepositoryRevealReason } from "../../git/state/gitSelectors";
 import { readSourceDirectory } from "../../../services/sourceBrowser";
 import { readWorkspaceDirectory } from "../../../services/workspace";
 import { loadSourceDirectory, revealDirectoryInFileBrowser } from "../../workspace";
@@ -37,6 +42,8 @@ export function TaskResourceSection({
   inventory: { phase: string; error: string | null; statuses: GitRepoStatus[] | null };
 }) {
   const dispatch = useAppDispatch();
+  const store = useAppStore();
+  const changedRepos = useAppSelector(selectReposWithChanges);
   const summary = useAppSelector((state) => state.workspace.summary);
   const source = useAppSelector((state) => state.sourceBrowser);
   const root = summary?.root ?? null;
@@ -121,6 +128,38 @@ export function TaskResourceSection({
     };
   }, [root, rows, identity]);
 
+  useLayoutEffect(
+    () => () => {
+      dispatch(gitRepositoryRevealDismissed({ taskPath: task.path }));
+    },
+    [dispatch, identity, task.path],
+  );
+
+  const openGitView = (row: TaskResource) => {
+    const state = store.getState();
+    // Gesture-time checks use current admitted facts, not a previously rendered enabled button.
+    if (
+      !root ||
+      state.workspace.summary?.root !== root ||
+      !taskScratchPath(state.workspace.summary, task) ||
+      state.sourceBrowser.requests[SOURCES_ROOT] ||
+      state.sourceBrowser.errors[SOURCES_ROOT] ||
+      !state.sourceBrowser.catalogLoaded ||
+      gitRepositoryRevealReason(selectReposWithChanges(state), row.path)
+    )
+      return;
+    const current = projectTaskSources(
+      repositoryRecords,
+      state.sourceBrowser.catalog,
+      state.git.inventory,
+      null,
+    ).find((candidate) => candidate.id === row.id && candidate.path === row.path);
+    if (!current || current.reason || !current.path || current.role !== "Worktree") return;
+    dispatch(
+      gitRepositoryRevealed({ workspaceRoot: root, taskPath: task.path, repoRoot: current.path }),
+    );
+  };
+
   const reveal = async (row: TaskResource) => {
     if (!root || !row.path) return;
     revealController.current?.abort();
@@ -159,12 +198,16 @@ export function TaskResourceSection({
         {rows.map((row) => {
           const result =
             revealResult?.identity === identity && revealResult.id === row.id ? revealResult : null;
-          const reason =
+          const availabilityReason =
             row.reason ??
-            result?.error ??
             (observation.identity !== identity || !(row.id in observation.reasons)
               ? "Checking directory availability…"
               : observation.reasons[row.id]);
+          const reason = availabilityReason ?? result?.error;
+          const gitReason =
+            (!scratch ? "Task is not present in the selected workspace." : null) ??
+            availabilityReason ??
+            gitRepositoryRevealReason(changedRepos, row.path);
           const label = [
             row.repository,
             row.role,
@@ -177,16 +220,36 @@ export function TaskResourceSection({
             <li key={row.id}>
               <div className="task-resource-heading">
                 <strong>{label}</strong>
-                <button
-                  type="button"
-                  className="secondary-button compact-button"
-                  aria-label={`Reveal ${label} in ${row.role === "Scratch" ? "Workspace" : "Sources"}${row.path ? `: ${row.path}` : ""}`}
-                  aria-describedby={`${descriptionPrefix}-${encodeURIComponent(row.id)}`}
-                  disabled={Boolean(reason) || Boolean(result && !result.error)}
-                  onClick={() => void reveal(row)}
-                >
-                  {result && !result.error ? "Revealing…" : "Reveal in tree"}
-                </button>
+                <div className="task-resource-actions">
+                  <button
+                    type="button"
+                    className="secondary-button compact-button"
+                    aria-label={`Reveal ${label} in ${row.role === "Scratch" ? "Workspace" : "Sources"}${row.path ? `: ${row.path}` : ""}`}
+                    aria-describedby={`${descriptionPrefix}-${encodeURIComponent(row.id)}`}
+                    disabled={Boolean(reason) || Boolean(result && !result.error)}
+                    onClick={() => void reveal(row)}
+                  >
+                    {result && !result.error ? "Revealing…" : "Reveal in tree"}
+                  </button>
+                  {row.role === "Worktree" ? (
+                    <>
+                      <button
+                        type="button"
+                        className="secondary-button compact-button"
+                        aria-label={`Open ${label} in Git view${row.path ? `: ${row.path}` : ""}`}
+                        aria-describedby={`${descriptionPrefix}-${encodeURIComponent(row.id)}-git`}
+                        title={gitReason ?? "Show and expand this checkout in the sidebar Git view"}
+                        disabled={Boolean(gitReason)}
+                        onClick={() => openGitView(row)}
+                      >
+                        Open in Git view
+                      </button>
+                      <span id={`${descriptionPrefix}-${encodeURIComponent(row.id)}-git`} hidden>
+                        {gitReason ?? "Show and expand this checkout in the sidebar Git view."}
+                      </span>
+                    </>
+                  ) : null}
+                </div>
               </div>
               <p
                 id={`${descriptionPrefix}-${encodeURIComponent(row.id)}`}

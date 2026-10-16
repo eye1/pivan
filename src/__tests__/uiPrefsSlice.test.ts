@@ -25,6 +25,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     filesSubtab: "workspace",
     fileBrowserIntentGeneration: 0,
     fileBrowserRevealRevision: 0,
+    gitRepositoryReveal: null,
     sidebarWidth: 310,
     hideDone: false,
     activeCockpitRailPanel: "checklist",
@@ -122,6 +123,53 @@ describe("Files session-only intent", () => {
       sidebarView: "project",
       filesSubtab: "workspace",
     });
+  });
+});
+
+describe("Git repository reveal intent", () => {
+  const target = {
+    workspaceRoot: "/ws",
+    taskPath: "/ws/epics/E0001-test/T0001-task",
+    repoRoot: "/worktrees/a path",
+  };
+
+  it("atomically shows Diff with a repeat pulse, cancels delayed tree intent and never persists a request", () => {
+    const initial = makeUiPrefsState({ sidebarHidden: true, sidebarView: "project" });
+    const first = reducer(initial, actions.gitRepositoryRevealed(target));
+    expect(first).toMatchObject({
+      sidebarHidden: false,
+      sidebarView: "diff",
+      gitRepositoryReveal: { ...target, revision: 1 },
+    });
+    const repeated = reducer(first, actions.gitRepositoryRevealed(target));
+    expect(repeated.gitRepositoryReveal?.revision).toBe(2);
+    expect(repeated.fileBrowserIntentGeneration).toBe(2);
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+    expect(reducer(undefined, { type: "@@INIT" }).gitRepositoryReveal).toBeNull();
+  });
+
+  it.each([
+    actions.sidebarViewChanged("diff"),
+    actions.filesSubtabChanged("sources"),
+    actions.sidebarHiddenSet(true),
+    actions.fileBrowserRevealRequested(),
+    actions.fileBrowserDirectoryRevealed("sources"),
+    actions.workspaceBrowserRevealed(),
+    { type: "selection/taskOpened" },
+    workspaceLoaded(makeWorkspaceSummary({ root: "/another" })),
+    summaryRefreshed(makeWorkspaceSummary({ root: "/another" })),
+    actions.gitRepositoryRevealDismissed({ taskPath: target.taskPath }),
+  ])("invalidates a pending request on superseding %s", (event) => {
+    const state = reducer(makeUiPrefsState(), actions.gitRepositoryRevealed(target));
+    expect(reducer(state, event).gitRepositoryReveal).toBeNull();
+  });
+
+  it("retains request identity on same-workspace facts and unrelated task teardown", () => {
+    let state = reducer(makeUiPrefsState(), actions.gitRepositoryRevealed(target));
+    state = reducer(state, workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
+    state = reducer(state, actions.gitRepositoryRevealDismissed({ taskPath: "/different-task" }));
+    expect(state.gitRepositoryReveal).toMatchObject(target);
+    expect(state.sidebarView).toBe("diff");
   });
 });
 

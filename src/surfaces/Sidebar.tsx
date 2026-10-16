@@ -1,4 +1,12 @@
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { type TreeApi } from "react-arborist";
 import { type FileSearchResult, type ProjectTreeNode } from "../types";
 import { type GitChangedFile } from "../shared/git";
@@ -11,6 +19,7 @@ import {
   selectIsLoadingAllReposGitStatus,
   selectSelectedDiffPath,
   selectReposWithChanges,
+  gitRepositoryRevealReason,
 } from "../features/git/state/gitSelectors";
 import {
   sidebarViewChanged,
@@ -66,6 +75,8 @@ export function Sidebar({
   const dispatch = useAppDispatch();
 
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
+  const sidebarHidden = useAppSelector((s) => s.uiPrefs.sidebarHidden);
+  const gitReveal = useAppSelector((s) => s.uiPrefs.gitRepositoryReveal);
   const filesSubtab = useAppSelector((s: RootState) => s.uiPrefs.filesSubtab);
   const browserRevealRevision = useAppSelector((s) => s.uiPrefs.fileBrowserRevealRevision);
   const previousRevealRevision = useRef(browserRevealRevision);
@@ -146,6 +157,29 @@ export function Sidebar({
       }),
     [reposWithChanges, selectedDiffPath, expandedRepoRoots],
   );
+
+  const repoNodes = useRef(new Map<string, HTMLElement>());
+  const consumedGitReveal = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (!gitReveal || consumedGitReveal.current === gitReveal.revision) return;
+    const { repoRoot, revision } = gitReveal;
+    if (
+      gitReveal.workspaceRoot !== workspaceRoot ||
+      sidebarHidden ||
+      sidebarView !== "diff" ||
+      gitRepositoryRevealReason(reposWithChanges, repoRoot)
+    ) {
+      consumedGitReveal.current = revision;
+      return;
+    }
+    // First commit expansion, then scroll the real group node after that render.
+    if (expandedRepoRoots[repoRoot] !== true) {
+      setExpandedRepoRoots((previous) => ({ ...previous, [repoRoot]: true }));
+      return;
+    }
+    consumedGitReveal.current = revision;
+    repoNodes.current.get(repoRoot)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [gitReveal, workspaceRoot, sidebarHidden, sidebarView, reposWithChanges, expandedRepoRoots]);
 
   const allReposExpanded = repoGroups.length > 0 && repoGroups.every((group) => group.isExpanded);
 
@@ -600,6 +634,10 @@ export function Sidebar({
                   {repoGroups.map(({ repoStatus, isExpanded }) => (
                     <DiffRepoGroup
                       key={repoStatus.repoRoot}
+                      groupRef={(node) => {
+                        if (node) repoNodes.current.set(repoStatus.repoRoot, node);
+                        else repoNodes.current.delete(repoStatus.repoRoot);
+                      }}
                       label={formatRepoLabel(repoStatus)}
                       repoStatus={repoStatus}
                       selectedDiffPath={selectedDiffPath}

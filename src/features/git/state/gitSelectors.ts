@@ -99,6 +99,17 @@ export const selectHarnessDivergenceIndicator = createSelector(
   },
 );
 
+/** Exact sidebar membership, not complete inventory or repository/branch display names. */
+export function gitRepositoryRevealReason(
+  statuses: ReturnType<typeof selectReposWithChanges>,
+  repoRoot: string | null,
+): string | null {
+  if (!repoRoot) return "Worktree root unavailable.";
+  const matches = statuses.filter((status) => status.repoRoot === repoRoot);
+  if (matches.length > 1) return "Conflicting Git view entries for this checkout.";
+  return matches.length === 1 ? null : "No changes for this checkout in Git view.";
+}
+
 export const selectReposWithChanges = createSelector(
   [selectAllReposGitStatus],
   (statuses) => statuses ?? [],

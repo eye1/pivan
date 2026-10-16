@@ -1,4 +1,4 @@
-import { useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useMemo, useState, type MouseEvent as ReactMouseEvent, type Ref } from "react";
 import { dirnamePath, isNewGitStatus } from "../../../parsers/path-helpers";
 import type { GitChangedFile, GitRepoStatus } from "../../../shared/git";
 import { formatError } from "../../../lib/format";
@@ -36,6 +36,7 @@ function canDeleteDiffFile(file: GitChangedFile): boolean {
 }
 
 export function DiffRepoGroup({
+  groupRef,
   label,
   repoStatus,
   selectedDiffPath,
@@ -48,6 +49,7 @@ export function DiffRepoGroup({
   onCommitSelected,
   fileContextMenuHandlers,
 }: {
+  groupRef?: Ref<HTMLElement>;
   label: string;
   repoStatus: GitRepoStatus;
   selectedDiffPath: string | null;
@@ -158,7 +160,7 @@ export function DiffRepoGroup({
   };
 
   return (
-    <section className={`diff-repo-group${isExpanded ? " expanded" : " collapsed"}`}>
+    <section ref={groupRef} className={`diff-repo-group${isExpanded ? " expanded" : " collapsed"}`}>
       <div className="diff-repo-group-header">
         <button
           type="button"
