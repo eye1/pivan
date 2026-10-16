@@ -89,6 +89,19 @@ describe("actionLog middleware", () => {
     expect(parseEntry().type).toBe("workspace/summaryRefreshed");
   });
 
+  it("logs a null no-op refresh fulfillment without changing the workspace", async () => {
+    const { store } = await createTestStore();
+    const before = store.getState().workspace.summary;
+    const action = { type: "workspace/refreshSummary/fulfilled", payload: null };
+    expect(store.dispatch(action)).toBe(action);
+    expect(store.getState().workspace.summary).toBe(before);
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(parseEntry()).toMatchObject({
+      type: action.type,
+      payload: { root: "?", epicCount: 0, repoCount: 0 },
+    });
+  });
+
   it("coalesces piRpc/toolCallUpdate bursts into one summary entry", async () => {
     const { store } = await createTestStore();
 
