@@ -300,7 +300,7 @@ it("projects confirmed tool-union timing without the removed live-status row", a
 it("forwards session-owned response measurements through the connected General wrappers", async () => {
   const { responseMeasurementReceived } =
     await import("../features/session-interaction/state/piRpcSlice");
-  const { measurementFixture, callStatisticsFixture } =
+  const { measurementFixture, partialCoverageCallStatisticsFixture } =
     await import("./factories/piResponseMeasurement");
   const { store } = renderCockpitWithAiActivity([]);
   act(() =>
@@ -309,7 +309,7 @@ it("forwards session-owned response measurements through the connected General w
         sessionId: "rpc-1",
         measurement: measurementFixture({
           phase: "tools",
-          callStatistics: callStatisticsFixture(),
+          callStatistics: partialCoverageCallStatisticsFixture(),
         }),
         receivedAt: Date.now(),
       }),
@@ -330,11 +330,11 @@ it("forwards session-owned response measurements through the connected General w
   );
   expect(screen.getByLabelText("Session call statistics").textContent).not.toContain("Retrying");
   const statistics = screen.getByLabelText("Session call statistics");
-  expect(statistics.textContent).toContain("14.3 tok/s");
+  expect(statistics.textContent).toMatch(/Avg first1s.*Output14\.3 tok\/s/);
   expect(
     statistics.querySelector(".cockpit-call-statistics-storage")?.getAttribute("title"),
   ).toContain("saved summary restored");
-  expect(statistics.textContent).toContain("2/4");
+  expect(statistics.textContent).not.toMatch(/\b2\/[24]\b/);
   expect(Array.from(statistics.querySelectorAll("dt"), (entry) => entry.textContent)).toEqual([
     "Cost",
     "Cache hit",
@@ -355,7 +355,7 @@ it("forwards session-owned response measurements through the connected General w
   fireEvent.click(screen.getByRole("button", { name: /^Session/ }));
   fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
   expect(screen.queryByLabelText("Live AI session status")).toBeNull();
-  expect(screen.getByLabelText("Session call statistics").textContent).toContain("14.3 tok/s");
+  expect(screen.getByLabelText("Session call statistics").textContent).not.toMatch(/\b2\/[24]\b/);
 });
 
 function renderCockpitWithAiActivity(

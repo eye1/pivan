@@ -96,8 +96,10 @@ Indicators (not the compact Session status bar) retains three native scalar metr
 Calls, Avg first and Output, beside Cost, Cache hit, Total and the four transient phase
 totals described below. The presentation order is Cost → Cache hit → Calls → Avg first →
 Output → Idle → Model wait → Model stream → Tool execute → Total (T1334). Total first and Response remain collected but are no longer
-rendered. Definitions, coverage and provenance are tooltip-only; pills wrap and
-provide pointer/focus access without per-tick live announcements. Calls are distinct observed
+rendered. Metric definitions and persistence provenance remain available by
+pointer/focus; measurement-coverage counts are retained in the summary data but
+not displayed beside Avg first or Output. Pills wrap and provide pointer/focus
+access without per-tick live announcements. Calls are distinct observed
 response attempts, including pending work, without a pending suffix. Pending,
 retry, failure, cancelled, interrupted and incomplete counters remain collected,
 but pending annotations and Retries/Failures entries are not displayed in this row.
@@ -111,8 +113,9 @@ Effective output tok/s is summed final provider output divided by summed positiv
 full durations of **exactly the same eligible successful attempts**. It includes
 wait and gaps, is not an average of per-call rates, and never uses live estimates.
 Known zero usage is eligible; missing/invalid usage, nonpositive duration, failures
-and interruptions are not. Coverage lists measured timings, first outputs and
-successful rates separately; absent measurements render an em dash, not zero.
+and interruptions are not. Coverage counts for measured timings, first outputs and
+successful rates remain separately collected and validated; they are not displayed
+in the statistics row. An unavailable metric renders an em dash, not zero.
 
 The pure measurement owner updates counters/sums at start, terminal, retry and
 correlated late-usage boundaries. Streaming updates only existing live observations;
