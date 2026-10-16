@@ -77,6 +77,27 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
           refreshOpportunity: 0,
           outcome: null,
         };
+      case "get_artifact_backup":
+        expect(args).toEqual({ workspaceRoot: workspace.root });
+        return {
+          workspaceRoot: workspace.root,
+          generation: 1,
+          sequence: 1,
+          preference: {
+            workspaceRoot: workspace.root,
+            revision: 0,
+            configuration: { enabled: false, remote: "", folder: "" },
+            lastSuccessAt: null,
+          },
+          error: null,
+          running: null,
+          queued: null,
+          earliestStartAt: null,
+          outcome: null,
+        };
+      case "list_artifact_backup_remotes":
+        expect(args).toEqual({ workspaceRoot: workspace.root });
+        return [];
       case "get_workspace_auto_sync":
         return { workspaceRoot: workspace.root, enabled: false, revision: 0 };
       case "read_workspace_file":
