@@ -1,0 +1,3 @@
+Synthetic by-size example, not a real process capture.
+2 calls for 128 bytes: WebCore::fulfillPromiseWithJSON JSC::JSONParse JSC::LocalAllocator::allocateSlowCase | (libsystem_malloc.dylib) malloc
+1 call for 16 bytes: JSC::ArrayBuffer::tryCreate | (libsystem_malloc.dylib) malloc

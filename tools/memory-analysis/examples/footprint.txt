@@ -1,0 +1,4 @@
+Synthetic summary, not a real process capture.
+Dirty Clean Reclaimable Regions Category
+1.2 MB 3 KB 0 B 2 WebKit Malloc
+0 B 1 MB 0 B 1 Mapped File
