@@ -53,6 +53,21 @@ def test_foreground_pr_merge_named_dispatch_and_strict_arguments(tmp_path: Path,
     assert result.returncode == 2 and "required" in result.stderr
 
 
+@pytest.mark.parametrize("copied_package", [False, True])
+def test_artifact_backup_named_dispatch(tmp_path, copied_package):
+    package = PACKAGE
+    if copied_package:
+        package = tmp_path / "copied package"
+        shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+    ws = workspace(tmp_path / "workspace")
+    argv = [sys.executable, str(package / "cli.py"), "--workspace", str(ws), "artifact-backup"]
+    result = subprocess.run([*argv, "--help"], capture_output=True, text=True)
+    assert result.returncode == 0 and "--apply" in result.stdout
+    result = subprocess.run([*argv, "--catalog", "absent", "--destination", "drive:folder", "--config", "absent", "--apply", "--dry-run"], capture_output=True, text=True)
+    assert result.returncode == 2
+    assert "not allowed" in result.stderr
+
+
 def test_version_and_doctor_report_runtime(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
     result = run("--workspace", str(ws), "doctor", "--json")

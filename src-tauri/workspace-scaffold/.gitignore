@@ -6,6 +6,10 @@ epics/*/*/tmp/
 tmp/
 /.pivan-state-log/
 
+# Retained outputs (not disposable scratch) and dedicated private Drive credentials.
+/artifacts/
+/.pivan/artifact-backup/
+
 # Local launch/recovery state; retain on disk, never commit or purge as scratch.
 # Keep task-id-associations.json tracked and unknown .pivan siblings visible.
 /.pivan/task-successors/
