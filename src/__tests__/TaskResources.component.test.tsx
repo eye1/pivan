@@ -4,7 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
 import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import { Sidebar } from "../surfaces/Sidebar";
-import { allReposGitStatusRefreshed } from "../features/git/state/gitSlice";
+import {
+  allReposGitStatusRefreshed,
+  allReposGitStatusLoadFailed,
+  gitDiffPathSelected,
+} from "../features/git/state/gitSlice";
+import { gitDiffTabOpened } from "../features/editor/state/tabsSlice";
 import { renderWithProviders, installResizeObserverMock } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import {
@@ -14,7 +19,12 @@ import {
 } from "./factories/index";
 import { resourceCheckout, resourceGit, resourceRepo } from "./factories/taskResources";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
-import { sidebarHiddenSet, sidebarViewChanged } from "../store/slices/uiPrefsSlice";
+import {
+  sidebarHiddenSet,
+  sidebarViewChanged,
+  gitRepositoryRevealed,
+  cockpitRailPanelSet,
+} from "../store/slices/uiPrefsSlice";
 import * as sourceService from "../services/sourceBrowser";
 import * as workspaceService from "../services/workspace";
 import * as gitService from "../services/git";
@@ -31,6 +41,11 @@ const checkout = resourceCheckout();
 const primary = resourceCheckout("app", "primary");
 const other = resourceCheckout("other");
 const scratch = "/ws/tmp/E0001/T0001";
+const scrollIntoView = vi.fn();
+const dirty = (source = checkout) =>
+  resourceGit(source, {
+    files: [{ path: `${source.path}/change.txt`, repoRelativePath: "change.txt", status: "M" }],
+  });
 const entry = (path: string, directory = true): FileTreeEntry => ({
   path,
   name: path.split("/").pop()!,
@@ -91,6 +106,10 @@ function setup(mode: "kanban" | "cockpit", displayedTask = task) {
 beforeEach(() => {
   vi.resetAllMocks();
   installResizeObserverMock();
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value: scrollIntoView,
+  });
   vi.mocked(sourceService.readSourceCatalog).mockResolvedValue([checkout, primary, other]);
   vi.mocked(sourceService.readSourceDirectory).mockImplementation(async (path) => [
     entry(`${path}/source child`),
@@ -108,6 +127,193 @@ beforeEach(() => {
 describe.each(["kanban", "cockpit"] as const)(
   "%s shared resources with connected browser",
   (mode) => {
+    it("reveals only the exact dirty worktree, repeats after collapse, and preserves populated context", async () => {
+      vi.mocked(gitService.listAllGitChanges).mockResolvedValue([dirty(), dirty(other)]);
+      const view = setup(mode);
+      const button = () =>
+        view.resources().getByRole("button", { name: /^Open app · Worktree.*in Git view/ });
+      await waitFor(() => expect(button()).toBeEnabled());
+      expect(view.resources().getAllByRole("button", { name: /^Open .*in Git view/ })).toHaveLength(
+        2,
+      );
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      act(() => {
+        view.store.dispatch(gitDiffPathSelected(`${other.path}/change.txt`));
+        view.store.dispatch(gitDiffTabOpened({ path: `${other.path}/change.txt` }));
+        view.store.dispatch(cockpitRailPanelSet("details"));
+      });
+      const before = view.store.getState();
+      const context = {
+        tabs: before.tabs,
+        git: before.git,
+        selection: before.selection,
+        sessions: before.sessions,
+        harness: before.harness,
+      };
+      fireEvent.click(button());
+      const target = screen.getAllByRole("button", { name: /^task worktree/ })[0];
+      const otherGroup = screen.getAllByRole("button", { name: /^task worktree/ })[1];
+      expect(target).toHaveAttribute("aria-expanded", "true");
+      expect(otherGroup).toHaveAttribute("aria-expanded", "true");
+      expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({
+        block: "nearest",
+        inline: "nearest",
+      });
+      expect(scrollIntoView.mock.contexts[0]).toBe(target.closest(".diff-repo-group"));
+      expect(view.store.getState().uiPrefs).toMatchObject({
+        sidebarView: "diff",
+        sidebarHidden: false,
+        activeCockpitRailPanel: "details",
+      });
+      fireEvent.click(target);
+      expect(target).toHaveAttribute("aria-expanded", "false");
+      act(() => view.store.dispatch(allReposGitStatusRefreshed([dirty(), dirty(other)])));
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(target).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(button());
+      expect(target).toHaveAttribute("aria-expanded", "true");
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+      const after = view.store.getState();
+      expect({
+        tabs: after.tabs,
+        git: after.git,
+        selection: after.selection,
+        sessions: after.sessions,
+        harness: after.harness,
+      }).toEqual(context);
+      expect(view.onOpenArtifact).not.toHaveBeenCalled();
+      expect(gitService.commitAndPushAll).not.toHaveBeenCalled();
+    });
+
+    it("derives accessible dirty/clean/removal/failure availability without extra directory IO or background navigation", async () => {
+      const view = setup(mode);
+      const button = () =>
+        view.resources().getByRole("button", { name: /^Open app · Worktree.*in Git view/ });
+      await waitFor(() =>
+        expect(
+          view.resources().getByRole("button", { name: /^Reveal app · Worktree/ }),
+        ).toBeEnabled(),
+      );
+      expect(button()).toBeDisabled();
+      expect(button()).toHaveAccessibleDescription("No changes for this checkout in Git view.");
+      const reads = vi.mocked(sourceService.readSourceDirectory).mock.calls.length;
+      act(() => view.store.dispatch(allReposGitStatusRefreshed([dirty(), resourceGit(other)])));
+      expect(button()).toBeEnabled();
+      act(() =>
+        view.store.dispatch(allReposGitStatusRefreshed([resourceGit(checkout), dirty(other)])),
+      );
+      expect(button()).toBeDisabled();
+      expect(sourceService.readSourceDirectory).toHaveBeenCalledTimes(reads);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      expect(view.store.getState().uiPrefs.sidebarHidden).toBe(true);
+      act(() => view.store.dispatch(allReposGitStatusLoadFailed("Inventory denied")));
+      expect(button()).toBeDisabled();
+      expect(button()).toHaveAccessibleDescription("Inventory denied");
+      act(() => view.store.dispatch(allReposGitStatusRefreshed([dirty(other)])));
+      expect(button()).toBeDisabled();
+      expect(button()).toHaveAccessibleDescription(/No admitted worktree/);
+    });
+
+    it("rejects duplicate changed roots and does not substitute a same-name checkout", async () => {
+      vi.mocked(gitService.listAllGitChanges).mockResolvedValue([dirty(), dirty(), dirty(other)]);
+      const view = setup(mode);
+      const button = () =>
+        view.resources().getByRole("button", { name: /^Open app · Worktree.*in Git view/ });
+      await waitFor(() =>
+        expect(button()).toHaveAccessibleDescription(
+          "Conflicting Git view entries for this checkout.",
+        ),
+      );
+      expect(button()).toBeDisabled();
+      fireEvent.click(button());
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      expect(view.store.getState().uiPrefs.sidebarHidden).toBe(true);
+    });
+
+    it("rechecks current membership at click time before a stale enabled DOM button can navigate", async () => {
+      vi.mocked(gitService.listAllGitChanges).mockResolvedValue([dirty(), dirty(other)]);
+      const view = setup(mode);
+      await waitFor(() =>
+        expect(
+          view.resources().getByRole("button", { name: /^Open app · Worktree.*in Git view/ }),
+        ).toBeEnabled(),
+      );
+      const button = view
+        .resources()
+        .getByRole("button", { name: /^Open app · Worktree.*in Git view/ });
+      act(() => {
+        view.store.dispatch(allReposGitStatusRefreshed([resourceGit(checkout), dirty(other)]));
+        fireEvent.click(button);
+      });
+      expect(view.store.getState().uiPrefs.gitRepositoryReveal).toBeNull();
+      expect(view.store.getState().uiPrefs.sidebarHidden).toBe(true);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it("does not revive a removed, superseded, foreign-workspace or obsolete-task request", async () => {
+      vi.mocked(gitService.listAllGitChanges).mockResolvedValue([dirty(), dirty(other)]);
+      const view = setup(mode);
+      await waitFor(() =>
+        expect(
+          view.resources().getByRole("button", { name: /^Open app · Worktree.*in Git view/ }),
+        ).toBeEnabled(),
+      );
+      const request = { workspaceRoot: "/ws", taskPath: task.path, repoRoot: checkout.path };
+      act(() => {
+        view.store.dispatch(gitRepositoryRevealed(request));
+        view.store.dispatch(allReposGitStatusRefreshed([dirty(other)]));
+      });
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      act(() => view.store.dispatch(allReposGitStatusRefreshed([dirty(), dirty(other)])));
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      act(() => {
+        view.store.dispatch(gitRepositoryRevealed(request));
+        view.store.dispatch(sidebarViewChanged("tasks"));
+      });
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      act(() =>
+        view.store.dispatch(gitRepositoryRevealed({ ...request, workspaceRoot: "/foreign" })),
+      );
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      const next = makeTaskSummary({
+        id: "T0002",
+        path: "/ws/epics/E0001-test/T0002-next",
+        kanban: null,
+      });
+      act(() => {
+        view.store.dispatch(gitRepositoryRevealed(request));
+        view.rerender(view.content(next));
+      });
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      expect(view.store.getState().uiPrefs.gitRepositoryReveal).toBeNull();
+      act(() =>
+        view.store.dispatch(workspaceLoaded({ ...summary, root: "/replacement", epics: [] })),
+      );
+      expect(view.resources().getByRole("button", { name: /^Open .*in Git view/ })).toBeDisabled();
+    });
+
+    it("keeps Git reveal usable during a pending tree reveal and supersedes that delayed navigation", async () => {
+      vi.mocked(gitService.listAllGitChanges).mockResolvedValue([dirty()]);
+      const view = setup(mode);
+      const button = () =>
+        view.resources().getByRole("button", { name: /^Open app · Worktree.*in Git view/ });
+      await waitFor(() => expect(button()).toBeEnabled());
+      let finish!: (entries: FileTreeEntry[]) => void;
+      vi.mocked(sourceService.readSourceDirectory).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      fireEvent.click(view.resources().getByRole("button", { name: /^Reveal app · Worktree/ }));
+      await waitFor(() => expect(view.resources().getByText("Revealing…")).toBeVisible());
+      expect(button()).toBeEnabled();
+      fireEvent.click(button());
+      await act(async () => finish([]));
+      expect(view.store.getState().uiPrefs.sidebarView).toBe("diff");
+      expect(view.store.getState().sourceBrowser.selected).toBeNull();
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    });
+
     it("does not navigate on read; reveals each resource kind with visible contents and preserves displayed context", async () => {
       const view = setup(mode);
       const state = view.store.getState();
@@ -207,6 +413,9 @@ describe.each(["kanban", "cockpit"] as const)(
       expect(
         view.resources().getByRole("button", { name: /^Reveal app · Worktree/ }),
       ).toBeDisabled();
+      expect(
+        view.resources().getByRole("button", { name: /^Open app · Worktree.*in Git view/ }),
+      ).toBeDisabled();
       expect(sourceService.readSourceDirectory).not.toHaveBeenCalled();
     });
     it("rejects obsolete shallow availability results after a workspace switch", async () => {
@@ -241,6 +450,9 @@ describe.each(["kanban", "cockpit"] as const)(
       ).toBeDisabled();
       expect(view.store.getState().sourceBrowser.selected).toBeNull();
       expect(view.store.getState().workspace.projectSelectedPath).toBeNull();
+      expect(
+        view.resources().getByRole("button", { name: /^Open app · Worktree.*in Git view/ }),
+      ).toBeDisabled();
       expect(workspaceService.createWorkspaceDirectory).not.toHaveBeenCalled();
       expect(workspaceService.createWorkspaceFile).not.toHaveBeenCalled();
       expect(sourceService.createSourceEntry).not.toHaveBeenCalled();

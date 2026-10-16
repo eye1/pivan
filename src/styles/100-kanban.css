@@ -1130,6 +1130,12 @@
   gap: 8px;
 }
 
+.task-resource-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .task-resource-heading button {
   flex-shrink: 0;
 }
