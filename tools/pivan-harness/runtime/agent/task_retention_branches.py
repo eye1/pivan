@@ -38,7 +38,6 @@ class Budget:
         self.retention, self.app_pid, self.parent_stream = retention, app_pid, parent_stream
         self.deadline = time.monotonic() + 240
         self.candidate_deadline = self.deadline
-        self.historical = {}  # Operation-local planning hints, never effect authority.
 
     def begin(self):
         self.candidate_deadline = min(self.deadline, time.monotonic() + 60)
@@ -246,6 +245,18 @@ def provider_proof(budget, primary, provider, branch, head, base):
 
 
 def proof(root, task, repo, now, retention, budget, associations=None):
+    primary, origin, provider, identity = repository(budget, repo["name"])
+    branch, base = repo["featureBranch"], repo["baseBranch"]
+    ref = valid_ref(budget, primary, branch)
+    tip = remote_head(budget, primary, ref)
+    binding = hashlib.sha256(json.dumps([str(primary), origin, ref], sort_keys=True).encode()).hexdigest()
+    result = {"repository": repo["name"], "remote": "origin", "ref": ref, "head": tip,
+              "binding": binding, "identity": identity, "origin": origin, "provider": provider,
+              "repo": repo, "primary": primary}
+    if tip is None:
+        # Absence needs no deletion permission. Do not repeat expensive proof
+        # for already-cleaned refs, nor persist a skip that could hide recreation.
+        return {**result, "state": "retained", "reason": "origin feature ref already absent"}
     checklist, metadata, revision = retention.read_task(root, task, now, scheduled=True, full_repositories=True)
     if terminal_generation(checklist, metadata, revision) is None:
         raise ValueError("task is not currently terminal")
@@ -256,22 +267,14 @@ def proof(root, task, repo, now, retention, budget, associations=None):
     committed = json.loads(raw) if raw else None
     if not committed or committed.get("repositories") != metadata.get("repositories") or repo not in metadata["repositories"]:
         raise ValueError("uncommitted or changed repository association")
-    primary, origin, provider, identity = repository(budget, repo["name"])
-    branch, base = repo["featureBranch"], repo["baseBranch"]
-    ref, base_ref = valid_ref(budget, primary, branch), valid_ref(budget, primary, base)
+    base_ref = valid_ref(budget, primary, base)
     if branch == base or branch.lower().split("/", 1)[0] in SHARED:
         raise ValueError("base/shared branch excluded")
-    association, historical, _ = exclusive_association(root, task, repo, primary, provider, retention, budget, associations)
+    association, _ = exclusive_association(root, task, repo, primary, provider, retention, budget, associations)
     checked = git(budget, primary, "worktree", "list", "--porcelain", "-z").split("\0")
     if "branch " + ref in checked:
         raise ValueError("feature branch checked out in registered worktree")
-    tip = remote_head(budget, primary, ref)
-    binding = hashlib.sha256(json.dumps([str(primary), origin, ref], sort_keys=True).encode()).hexdigest()
-    result = {"repository": repo["name"], "remote": "origin", "ref": ref, "head": tip,
-              "binding": binding, "identity": identity, "origin": origin, "provider": provider,
-              "revision": revision, "repo": repo, "primary": primary, "association": association}
-    if tip is None:
-        return {**result, "state": "retained", "reason": "origin feature ref already absent"}
+    result.update(revision=revision, association=association)
     base_sha = remote_head(budget, primary, base_ref)
     if base_sha is None:
         raise ValueError("current origin base unavailable")
@@ -288,8 +291,6 @@ def proof(root, task, repo, now, retention, budget, associations=None):
     if age < AGE_SECONDS:
         return {**result, "state": "retained", "reason": "origin tip younger than seven full days"}
     prs, provider_id = provider_proof(budget, primary, provider, branch, tip, base)
-    if any(item["providerId"] != provider_id for item in historical):
-        raise ValueError("historical/current provider repository identity mismatch")
     delivery(budget, primary, tip, base_sha, base, prs)
     local = git(budget, primary, "rev-parse", "--verify", "--quiet", ref, allowed=(0, 1))
     if local and local != tip:
@@ -301,22 +302,20 @@ def proof(root, task, repo, now, retention, budget, associations=None):
             delivery(budget, primary, local, base_sha, base, prs)
     proof_identity = hashlib.sha256(json.dumps([revision, repo, identity, binding, provider_id, association], sort_keys=True).encode()).hexdigest()
     return {**result, "baseHead": base_sha, "localHead": local, "providerId": provider_id,
-            "proofIdentity": proof_identity, "state": "eligible", "reason": "seven-day origin tip with fresh delivery/exclusion proofs"
-            + (f"; {len(historical)} verified historical PR branch exclusions" if historical else "")}
+            "proofIdentity": proof_identity, "state": "eligible", "reason": "seven-day origin tip with fresh delivery/exclusion proofs"}
 
 
 def exclusive_association(root, task, repo, primary, provider, retention, budget, records=None):
-    import task_retention_branch_history as history
     records = catalog(root, retention) if records is None else records
-    matches, historical, clones = [], [], []
+    matches, clones = [], []
     for other, record in records:
+        feature, base = record.get("featureBranch"), record.get("baseBranch")
+        if feature != repo["featureBranch"] and base != repo["featureBranch"]:
+            continue  # No exact claim. Empty feature identity is not a wildcard.
         name = record.get("name")
         if not isinstance(name, str) or not name:
             raise ValueError("uncertain repository association")
         same_clone = repository_path(name) == primary
-        feature, base = record.get("featureBranch"), record.get("baseBranch")
-        if not same_clone and feature is not None and feature != repo["featureBranch"] and base != repo["featureBranch"]:
-            continue  # Exact, different refs cannot share this origin/ref.
         if same_clone:
             same_origin = True
         else:
@@ -327,20 +326,14 @@ def exclusive_association(root, task, repo, primary, provider, retention, budget
             continue
         if base == repo["featureBranch"]:
             raise ValueError("origin branch is another task's shared base")
-        if feature is None:
-            if other == task or "featureBranch" not in record:
-                raise ValueError("uncertain same-origin branch association")
-            recovered = history.recover(root, other, record, primary, provider, budget, sys.modules[__name__])
-            if recovered["head"] == repo["featureBranch"]:
-                raise ValueError("historical PR identifies the exact origin branch; preserve")
-            historical.append(recovered)
         if feature == repo["featureBranch"]:
             matches.append((other, record))
     if matches != [(task, repo)]:
         raise ValueError("shared/nonexclusive origin branch association")
-    association = history.digest([[(str(owner), record) for owner, record in records], history.binding(historical),
-                                  [[name, str(value[0]), *value[1:]] for name, value in clones]])
-    return association, historical, clones
+    observations = [[(str(owner), record) for owner, record in records],
+                    [[name, str(value[0]), *value[1:]] for name, value in clones]]
+    association = hashlib.sha256(json.dumps(observations, sort_keys=True).encode()).hexdigest()
+    return association, clones
 
 
 def final_fence(root, task, repo, proven, retention, budget):
@@ -351,15 +344,13 @@ def final_fence(root, task, repo, proven, retention, budget):
     if provider_id != proven["providerId"]:
         raise ValueError("provider repository identity changed before deletion")
     # Slow provider calls may create/reopen/rebind a claimant. Never reuse the
-    # planning catalog or historical transport cache at the mutation boundary.
-    import task_retention_branch_history as history
-    budget.historical.clear()
+    # planning catalog at the mutation boundary.
     records = catalog(root, retention)
-    association, historical, clones = exclusive_association(root, task, repo, primary, provider, retention, budget, records)
-    if association != proven["association"] or any(item["providerId"] != provider_id for item in historical):
-        raise ValueError("origin historical/catalog association changed before deletion")
-    # Supplemental transport can be slow too: fence Git/checkout identity only
-    # after it, before the final local task/catalog checks and exact-SHA effect.
+    association, clones = exclusive_association(root, task, repo, primary, provider, retention, budget, records)
+    if association != proven["association"]:
+        raise ValueError("origin catalog association changed before deletion")
+    # Competing clone probes may also be slow; fence Git/checkout identity only
+    # after them, before final local task/catalog checks and exact-SHA effect.
     for name, observed in clones:
         if repository(budget, name) != observed:
             raise ValueError("competing clone identity changed during provider proof")
@@ -373,7 +364,6 @@ def final_fence(root, task, repo, proven, retention, budget):
     if (remote_head(budget, primary, proven["ref"]) != proven["head"]
             or remote_head(budget, primary, "refs/heads/" + repo["baseBranch"]) != proven["baseHead"]):
         raise ValueError("origin feature/base changed before deletion")
-    history.revalidate(root, historical, budget)
     if catalog(root, retention) != records:
         raise ValueError("branch catalog changed during final provider proof")
     checklist, metadata, revision = retention.read_task(root, task, scheduled=True, full_repositories=True)
@@ -388,9 +378,9 @@ def public(proven):
 def inspect(root, now, ledger, retention, budget):
     rows = []
     try:
-        candidates = catalog(root, retention)
-        associations = candidates
-        budget.historical.clear()
+        associations = catalog(root, retention)
+        candidates = [(task, repo) for task, repo in associations
+                      if isinstance(repo.get("featureBranch"), str) and repo["featureBranch"]]
     except ERRORS as exc:
         return [{"task": None, "resource": "origin-branch", "state": "skipped", "reason": str(exc)[:500]}]
     # Rotate bounded windows so an unavailable first repository cannot starve tail.
@@ -409,7 +399,6 @@ def inspect(root, now, ledger, retention, budget):
     if len(candidates) > CANDIDATE_LIMIT:
         rows.append({"task": None, "resource": "origin-branch", "state": "skipped",
                      "reason": "bounded branch candidate window exhausted; rotating next hourly sweep"})
-    budget.historical.clear()
     return rows
 
 
@@ -433,7 +422,6 @@ def needs_reconciliation(ledger, row):
 def apply(root, root_fd, fd, ledger, row, now, retention, budget):
     started = False
     budget.begin()
-    budget.historical.clear()
     pending = ledger.setdefault("originBranchEffects", {})
     try:
         task = root / row["task"]

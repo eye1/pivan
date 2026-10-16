@@ -86,29 +86,21 @@ def prepare(root):
         tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
                                                   "kanban": (task / "kanban.json").read_text()}
         facts[branch] = {"protected": label == "protected", "prs": [{"state": "open"}] if label == "open" else []}
-    historical_prs = {}
-    tip = git(primary, "rev-parse", "main")
     for number in range(100, 111):
         task = workspace / f"epics/E0001-history/T{number:04d}-historical-null"
         task.mkdir(parents=True)
         metadata = canonical()
         metadata["currentLane"], metadata["substate"] = "Done", "Closed"
-        metadata["repositories"] = [{"name": "demo", "baseBranch": "main", "featureBranch": None,
-            "deployTarget": None, "pullRequests": [{"number": number,
-                "url": f"https://github.com/previous/demo/pull/{number}", "state": "merged",
-                "ci": "historical", "taskLink": "present"}]}]
+        metadata["ownerSession"] = "pi"
+        metadata["repositories"] = [{"name": "demo", "featureBranch": None,
+            "baseBranch": "t0007-conflict" if number == 100 else "origin/main",
+            "deployTarget": None, "pullRequests": []}]
         metadata["historicalExecutionEvidence"] = [{"field": "featureBranch", "value": "ambiguous; retained",
             "reason": "repository association was not uniquely derivable"}]
         (task / "checklist.md").write_text("## Status: ✅ Done\n")
         (task / "kanban.json").write_text(json.dumps(metadata))
         tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
                                                   "kanban": (task / "kanban.json").read_text()}
-        historical_prs[str(number)] = {"number": number, "state": "closed", "merged_at": old,
-            "merge_commit_sha": tip,
-            "head": {"ref": "t0007-conflict" if number == 100 else f"historical-{number}", "sha": tip,
-                     "repo": {"id": 1, "full_name": "fixture/demo"}},
-            "base": {"ref": "main", "repo": {"id": 1, "full_name": "fixture/demo"}}}
-    (root / "historical-prs.json").write_text(json.dumps(historical_prs))
     git(primary, "push", "origin", "main:unrelated")
     git(workspace, "add", ".")
     git(workspace, "commit", "-m", "terminal fixture associations")
@@ -149,15 +141,13 @@ def app(root, args):
             branch = unquote(endpoint.split("/branches/", 1)[1])
             head = git(primary, "ls-remote", "origin", "refs/heads/" + branch).split()[0]
             return {"name": branch, "protected": facts[branch]["protected"], "commit": {"sha": head}}
-        if endpoint.startswith("repos/previous/demo/pulls/"):
-            return json.loads((root / "historical-prs.json").read_text())[endpoint.rsplit("/", 1)[1]]
         if endpoint.startswith("repos/fixture/demo/pulls?"):
             branch = parse_qs(urlparse(endpoint).query)["head"][0].split(":", 1)[1]
             return facts[branch]["prs"]
         raise ValueError("unsupported fixture provider endpoint")
     branches.provider_repository, branches.api = provider, api
     result = cli.main(args)
-    # The connected native story must preserve a real historical exact-ref
+    # The connected native story must preserve a real explicit exact-base
     # conflict, not merely provider-open/protected or age exclusions.
     if not git(root / "repositories/demo", "ls-remote", "origin", "refs/heads/t0007-conflict"):
         raise ValueError("native historical ownership conflict was not preserved")
