@@ -14,6 +14,10 @@ description: >
 
 Task truth is root `plan.md`, `trace.md`, `checklist.md`, applicable `tech-spec.md`, and `friction.md` when findings exist. Read to resume; write to persist. This replaces the former task commands.
 
+## Reusing loaded guidance
+
+A genuine prior read can satisfy skill/helper prereads while the applicable content remains usable and unchanged in current context. Ordinary replies, handoffs, replay and actual Resume are not themselves reread triggers. Compaction/restoration alone establishes neither retention nor loss; read required missing, truncated, summary-only, changed or freshness-uncertain guidance before its next use. Follow the runtime/AGENTS reuse rule, including changed generation and selected-workspace registry/ordered plugin provenance. Preserve first-use and conditional safety reads; do not fabricate read events. This applies to helper-read instructions below, not mutable task truth: activation/Resume still refreshes current task/control state, and reusing sweep instructions never skips executing the sweep.
+
 ## Helper refs — read on demand
 
 - `task-state.md` — mandatory state sweep, friction scan, checklist sync, optional terminal inspection, generated progress sync.

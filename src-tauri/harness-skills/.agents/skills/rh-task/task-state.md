@@ -1,6 +1,6 @@
 # rh-task helper — task-state sweep
 
-Run before switching tasks, ending a session, releasing a lock, after significant plan/scope decisions, and first in task close. Read current task state before writing; persist deltas, then verify/sync as applicable.
+Run before switching tasks, ending a session, releasing a lock, after significant plan/scope decisions, and first in task close. Read current task state before writing; persist deltas, then verify/sync as applicable. These helper instructions may be reused under the runtime/AGENTS guidance-reuse rule when usable and unchanged; Resume alone does not require rereading them. Missing/changed/uncertain guidance still needs a genuine read. Reuse never skips this sweep or fresh mutable task/control checks.
 
 ## 0. Friction + learning scan (mandatory)
 

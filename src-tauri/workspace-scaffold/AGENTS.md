@@ -8,7 +8,9 @@ Built-ins are app-owned, advertised by native Pi. Resolve `SKILL.md` at the adve
 
 ### Baseline skill reads for traceability
 
-At start/resume, explicitly use the read tool for advertised `rh-task/SKILL.md` and its `task-state.md`. Discovery alone is not a read. Load other helpers only for invoked subflows (creation/close, epic selection, conflicts, E0001 proposals).
+On first use, explicitly read advertised `rh-task/SKILL.md` and its `task-state.md` with the read tool. Discovery alone is not a read. Load other helpers only for invoked subflows (creation/close, epic selection, conflicts, E0001 proposals).
+
+A genuine prior skill/helper read satisfies an applicable preread while its content remains usable and unchanged in current context. Ordinary replies, handoffs, replay and actual Resume do not themselves require rereading. Compaction/restoration proves neither retention nor loss: read required missing, truncated, summary-only, changed or freshness-uncertain guidance before the action that needs it, not every skill. Changed bundled generation or applicable mutable guidance requires renewed reads; no per-turn hash/stat/read preflight or reuse ledger is required. Preserve first-use and conditional safety prerequisites and actual read tracking; never synthesize read events for reuse. This rule covers guidance, not mutable task truth: refresh applicable task/spec/trace and current controls, gates, Stop/Pause and ownership; execute required sweeps.
 
 ### Conditional engineering skill reads
 
@@ -18,7 +20,7 @@ For validation selection, heavy tests/process or parallel CI contention, read ad
 
 ### Additive bundled skill plugins
 
-Whenever loading a built-in, explicitly read selected-workspace `.agents/skills/plugins.json` if present, then enabled schema-v1 matching plugin SKILL files in registry order before acting. Resolve paths against workspace `.agents/skills/`. Plugins add guidance; bundled baseline wins conflicts absent an explicit operator override. Independent skills need no registry entry.
+On first loading a built-in, explicitly read selected-workspace `.agents/skills/plugins.json` if present, then enabled schema-v1 matching plugin SKILL files in registry order before acting. Reuse requires usable unchanged baseline and ordered plugin guidance with known selected-workspace/registry provenance; read changed or uncertain registry/plugin guidance before acting. Resolve paths against workspace `.agents/skills/`. Plugins add guidance; bundled baseline wins conflicts absent an explicit operator override. Independent skills need no registry entry.
 
 ## Task-state sweep — when to run (non-negotiable)
 

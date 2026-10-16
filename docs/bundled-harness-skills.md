@@ -67,10 +67,23 @@ unchanged.
 
 Use the advertised native Pi `SKILL.md` location; resolve helpers relative to its
 directory, not the process working directory. Resolve historical built-in
-`.agents/skills/<name>/...` references the same way. Mandatory `rh-task` and
-`task-state.md` read-tool loads still occur at session start/resume. Discovery does
-not count as a successful read. Tracking preserves actual bundled, legacy and
-custom paths and read-size metadata; same-name paths are distinct reads.
+`.agents/skills/<name>/...` references the same way. On first use, genuinely read
+required `rh-task` and `task-state.md` guidance with the read tool; discovery does
+not count. A prior skill/helper read satisfies an applicable prerequisite only
+while its content remains usable and unchanged in current context. Ordinary
+replies, handoffs, replay and actual Resume are not themselves reread triggers.
+Compaction/restoration alone proves neither retention nor loss. Read required
+missing, truncated, summary-only, changed or freshness-uncertain guidance before
+the action that needs it, rather than blindly reloading every skill. Changed
+bundled generation or applicable mutable guidance requires renewed reads; immutable
+generation identity supports reuse without a per-turn hash/stat/read preflight or
+persistent reuse ledger. First-use and conditional safety prerequisites remain.
+
+This is guidance reuse, not task-state reuse: refresh applicable checklist/spec/trace,
+current controls, gates, Stop/Pause and ownership; execute required sweeps even when
+their instructions remain loaded. Tracking preserves actual bundled, legacy and
+custom paths and read-size metadata; same-name paths are distinct reads. Reuse
+never synthesizes another successful-read event.
 
 The existing guard grants read-only file/search-tool access to the exact runtime
 skill directory, not its parents/siblings or mutation/Bash access. Cockpit read-file
@@ -80,9 +93,12 @@ permissions are unchanged.
 
 Optional custom skills and `.agents/skills/plugins.json` belong to the **selected
 workspace**. The registry remains schema v1 and ordered; an absent/empty optional
-tree is valid. When reading a bundled base, explicitly read the workspace registry,
-then enabled matching plugin `SKILL.md` files in registry order. Resolve plugin
-paths against the workspace skill tree. Baseline conflict/override policy is
+tree is valid. On first loading a bundled base, explicitly read the workspace registry,
+then enabled matching plugin `SKILL.md` files in registry order. Reuse requires
+usable unchanged baseline and ordered plugin guidance with known selected-workspace
+and registry provenance; read changed or uncertain registry/plugin guidance before
+acting. Baseline retention cannot make unknown workspace/plugin state current.
+Resolve plugin paths against the workspace skill tree. Baseline conflict/override policy is
 unchanged. Validation accepts extensions of every bundled base while rejecting
 name collisions, malformed entries and paths escaping the selected workspace.
 

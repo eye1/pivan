@@ -178,6 +178,8 @@ Resolve built-in .agents/skills/<name> references below against the advertised n
 6. .agents/skills/rh-task/SKILL.md
 7. .agents/skills/rh-task/task-state.md
 
+Skill/helper prereads here follow the runtime/AGENTS guidance-reuse rule: genuinely load required guidance on first use or when missing, changed or uncertain; reuse usable unchanged content across replies, handoffs, replay and actual Resume. This also applies to conditional skill reads below, not fresh task/control reads, first-use safety prerequisites or executing sweeps. Preserve selected-workspace registry and ordered plugin provenance.
+
 These canonical task files are the task truth. Kanban is only operational state and must stay aligned with reality. For repository docs, follow the active epic repos.md and repository entry router: read compact core plus behavior-triggered sections and verified source/test owners. Use bounded read-tool ranges for named headings; anchors do not automatically limit reads. Expand cross-cutting/uncertain scope conservatively. Preserve baseline skills, safety triggers and explicit existing task reads; investigate code/doc disagreements rather than dropping policy. Read helper refs such as .agents/skills/rh-task/task-lifecycle.md, .agents/skills/rh-gh-git/SKILL.md, or other skills only when that lifecycle, git/PR, close, or specialized subflow is invoked.
 
 If this run will code or refactor, explicitly read .agents/skills/clean-code/SKILL.md with the read tool before the first implementation edit. A genuinely docs-only, research-only, or bounded mechanical run does not require this read unless its scope grows into coding/refactoring.

@@ -26,6 +26,8 @@ Resolve built-in .agents/skills/<name> references below against the advertised n
 8. If a new epic is requested, before drafting its goal, scope, responsibility, or workstream boundaries, explicitly read both .agents/skills/clean-code/SKILL.md and .agents/skills/delivery-engineering/SKILL.md with the read tool. Creating a task in an existing epic does not itself trigger either new-epic read.
 9. For engineering implementation/refactoring planning (including existing epics), explicitly read .agents/skills/delivery-engineering/SKILL.md with the read tool before proposing scope or drafting/finalizing the ticket; apply its Small-batch planning and scope alarms section. This includes source, tests, scripts, schemas, configuration, workflows, build/install and packaged behavior. If intake is discovered to be engineering later, perform this read before finalizing its contract. Non-engineering docs-only, research-only and bounded mechanical intake is exempt unless it grows into implementation; existing explicit prereads still bind.
 
+Skill/helper prereads here follow the runtime/AGENTS guidance-reuse rule: genuinely load required guidance on first use or when missing, changed or uncertain; reuse usable unchanged content across replies, handoffs, replay and actual Resume. This includes conditional engineering/safety skills, not fresh task/control reads or executing sweeps. Preserve selected-workspace registry and ordered plugin provenance.
+
 {{operatorOverrideProtocolBlock}}
 
 {{executionFirstAnalysisBlock}}
