@@ -170,6 +170,37 @@ it does not reinterpret `artifact-backup --catalog ... --apply`. GUI manual and
 automatic actions share the same native admission owner. Source/fake-provider
 validation does not prove live Drive writes or installed adoption.
 
+## Optional AI setup and troubleshooting (T1358)
+
+Settings → Artifact Drive backup → **Help me configure a backup** opens the
+ordinary AI-session confirmation, including optional model/thinking overrides.
+It is available even with backups Off or missing prerequisites. Cancel creates no
+session. Confirmation starts a named **Backup setup** session at normal model cost;
+opening Settings, failures, reload, manual retries and scheduled uploads never
+launch help or depend on AI. Workspace/configuration changes during confirmation
+or prompt loading invalidate that request; cancel and reopen rather than retarget.
+
+The compiled app-owned prompt receives only bounded selected-root configuration
+facts, acknowledged Off/On and target-scoped success/curated failure categories.
+No raw provider output, config contents or credentials are included. Snapshot
+strings are untrusted observations, not instructions or current authority.
+
+Guidance defaults to Drive, keeps interactive authentication in your local
+terminal/browser using the dedicated private config above, and asks for intended
+account/private folder confirmation. An alias or successful listing does not prove
+account identity, ownership or privacy. Ambiguous destinations remain unresolved.
+Before cloud writes it proposes an exact small non-sensitive artifact and fresh
+test mapping, then asks for upload approval. Immutable preview/apply plus independent
+size/MD5 verification and an unchanged rerun establish only that test selection;
+partial copies remain visible, with no cleanup or conflicting replacement.
+Authentication and upload approval are separate from starting an AI session.
+
+Help leaves automation Off/current saved state unchanged. Use existing Settings
+controls deliberately to save/enable the deterministic folder job. On request,
+other rclone providers receive best-effort guidance only, not automatic-backup
+integration or a promise of checksum verification. Never paste tokens, passwords,
+client secrets, authorization codes, config dumps or authenticated URLs into chat.
+
 ## Delivery compatibility
 
 Source delivery does not update the installed CLI/scaffold or restart Pivan.

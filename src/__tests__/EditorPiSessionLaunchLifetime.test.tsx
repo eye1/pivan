@@ -22,6 +22,7 @@ const disposals: (() => void)[] = [];
 const noop = () => undefined;
 const dialogNames = [
   "newSessionDialog",
+  "backupHelpDialog",
   "harnessSyncRepairDialog",
   "localCheckRepairDialog",
 ] as const;
