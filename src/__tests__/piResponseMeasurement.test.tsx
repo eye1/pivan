@@ -33,8 +33,21 @@ afterEach(() => {
 });
 
 describe("session statistics scalar projection", () => {
-  it("retains weighted rates, first-output average and coverage without overlapping duration descriptors", () => {
-    const statistics = callStatisticsFixture();
+  it("retains weighted rates and first-output average without overlapping duration descriptors", () => {
+    const base = callStatisticsFixture();
+    const statistics = {
+      ...base,
+      summary: {
+        ...base.summary,
+        pending: 0,
+        completed: 4,
+        failures: 1,
+        interrupted: 0,
+        firstMsSum: 2000,
+        firstMeasuredCount: 2,
+        rateMeasuredCount: 2,
+      },
+    };
     render(
       <CockpitCallStatistics
         statistics={statistics}
@@ -50,17 +63,23 @@ describe("session statistics scalar projection", () => {
         }}
       />,
     );
-    expect(statistics.summary.firstMsSum / statistics.summary.firstMeasuredCount).toBe(1250);
+    expect(statistics.summary.firstMsSum / statistics.summary.firstMeasuredCount).toBe(1000);
     expect(
       screen.getByText("14.3 tok/s").title || screen.getByText("14.3 tok/s").parentElement?.title,
     ).toContain("summed provider-reported output");
     expect(screen.getByText("1s")).toBeTruthy();
     expect(screen.queryByText("Total first")).toBeNull();
     expect(screen.queryByText("Response")).toBeNull();
-    expect(
-      screen.getByTitle("Measured first outputs / finalized observed attempts.").textContent,
-    ).toBe("2/4");
     const widget = screen.getByLabelText("Session call statistics");
+    expect(screen.getByText("Avg first").parentElement?.textContent).toBe("Avg first1s");
+    expect(screen.getByText("Output").parentElement?.textContent).toBe("Output14.3 tok/s");
+    expect(screen.getByText("Avg first").parentElement?.title).toContain(
+      "Average first-output wait",
+    );
+    expect(screen.getByText("Output").parentElement?.title).toContain(
+      "summed provider-reported output",
+    );
+    expect(widget.textContent).not.toMatch(/\b2\/[45]\b/);
     expect(
       Array.from(widget.querySelectorAll("dl > div"), (row) => [
         row.querySelector("dt")?.textContent,
@@ -136,9 +155,8 @@ describe("session statistics scalar projection", () => {
     expect(screen.getByText("14.3 tok/s")).toBeTruthy();
     expect(screen.getByText("$0.21")).toBeTruthy();
     expect(screen.getByText("Calls").nextElementSibling?.textContent).toBe("5");
-    expect(
-      screen.getByTitle("Measured first outputs / finalized observed attempts.").textContent,
-    ).toBe("2/4");
+    expect(screen.getByText("Avg first").parentElement?.textContent).toBe(`Avg first${label}`);
+    expect(screen.getByText("Output").parentElement?.textContent).toBe("Output14.3 tok/s");
     expect(screen.getByText("Restored")).toBeTruthy();
   });
   it("keeps every descriptor in order with unavailable values", () => {
@@ -163,55 +181,67 @@ describe("session statistics scalar projection", () => {
     expect(screen.queryByText("Cache hit rate")).toBeNull();
     expect(screen.queryByText("Total time")).toBeNull();
   });
-  it("shows only retained metrics across nonzero and zero pending/retry/failure facts", () => {
+  it("never projects coverage counts across partial, full, zero and missing measurement states or rerenders", () => {
     const fixture = callStatisticsFixture();
     const view = render(<CockpitCallStatistics statistics={fixture} />);
-    const assertRetainedRows = () => {
+    const assertNoCoverage = () => {
       const widget = screen.getByLabelText("Session call statistics");
-      expect(Array.from(widget.querySelectorAll("dt"), (entry) => entry.textContent)).toEqual([
-        "Cost",
-        "Cache hit",
-        "Calls",
-        "Avg first",
-        "Output",
-        "Idle",
-        "Model wait",
-        "Model stream",
-        "Tool execute",
-        "Total",
-      ]);
-      expect(widget.querySelector("dl > div")?.textContent).toBe("Cost—");
-      const calls = screen.getByText("Calls").parentElement!;
-      expect(calls.textContent).toBe("Calls5");
-      expect(calls.querySelector(".cockpit-call-statistics-coverage")).toBeNull();
-      expect(widget.textContent).not.toMatch(/pending|Retries|Failures|other/);
+      expect(widget.textContent).not.toMatch(/\b2\/[45]\b/);
+      expect(screen.getByText("Avg first").parentElement?.textContent).toBe("Avg first1s");
+      expect(screen.getByText("Output").parentElement?.textContent).toBe("Output14.3 tok/s");
     };
-    assertRetainedRows();
+    assertNoCoverage();
+    const partial = {
+      ...fixture,
+      summary: {
+        ...fixture.summary,
+        pending: 0,
+        retries: 0,
+        failures: 1,
+        interrupted: 0,
+        completed: 4,
+        firstMsSum: 2000,
+        firstMeasuredCount: 2,
+        rateMeasuredCount: 2,
+      },
+    };
+    view.rerender(<CockpitCallStatistics statistics={partial} />);
+    assertNoCoverage();
     view.rerender(
       <CockpitCallStatistics
         statistics={{
-          ...fixture,
-          summary: { ...fixture.summary, pending: 0, retries: 0, failures: 0, completed: 4 },
+          ...partial,
+          summary: {
+            ...partial.summary,
+            firstMsSum: 4000,
+            firstMeasuredCount: 4,
+            rateMeasuredCount: 4,
+          },
         }}
       />,
     );
-    assertRetainedRows();
-    expect(
-      screen.getByTitle("Measured first outputs / finalized observed attempts.").textContent,
-    ).toBe("2/5");
-    expect(
-      screen.queryByTitle("Measured finalized timings / finalized observed attempts."),
-    ).toBeNull();
-    expect(
-      screen.getByTitle(
-        "Successful attempts eligible for effective output rate / successful observed attempts.",
-      ).textContent,
-    ).toBe("2/4");
-    view.rerender(<CockpitCallStatistics statistics={fixture} />);
-    assertRetainedRows();
-    expect(
-      screen.getByTitle("Measured first outputs / finalized observed attempts.").textContent,
-    ).toBe("2/4");
+    expect(screen.getByText("Avg first").parentElement?.textContent).toBe("Avg first1s");
+    expect(screen.getByText("Output").parentElement?.textContent).toBe("Output14.3 tok/s");
+    view.rerender(
+      <CockpitCallStatistics
+        statistics={{
+          ...partial,
+          summary: {
+            ...partial.summary,
+            firstMsSum: 0,
+            firstMeasuredCount: 0,
+            outputTokensSum: 0,
+            rateDurationMsSum: 0,
+            rateMeasuredCount: 0,
+          },
+        }}
+      />,
+    );
+    expect(screen.getByText("Avg first").parentElement?.textContent).toBe("Avg first—");
+    expect(screen.getByText("Output").parentElement?.textContent).toBe("Output—");
+    view.rerender(<CockpitCallStatistics />);
+    expect(screen.getByText("Avg first").parentElement?.textContent).toBe("Avg first—");
+    expect(screen.getByText("Output").parentElement?.textContent).toBe("Output—");
   });
   it("keeps empty, missing and valid zero usage distinct and reports unavailable persistence", () => {
     const fixture = callStatisticsFixture();

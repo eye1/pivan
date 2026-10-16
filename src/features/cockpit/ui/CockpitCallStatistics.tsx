@@ -59,7 +59,6 @@ export function CockpitCallStatistics({
   const totals = projectSessionTiming(timing, now);
   const cacheHitRate = deriveCacheHitRate(usage);
   const s = statistics?.summary;
-  const finalized = s ? s.calls - s.pending : 0;
   const provenance = !s
     ? "Collection unavailable — this runtime has no measured summary."
     : `Observed attempts since collection began; ${statistics?.restored ? "saved summary restored" : "no historical backfill"}. ${statistics?.persistence === "saved" ? "Saved locally." : statistics?.persistence === "loading" ? "Saving/restoring local summary." : statistics?.persistence === "unavailable" ? "Local persistence unavailable; coverage may be partial." : "Ephemeral (not yet saved)."}`;
@@ -90,9 +89,6 @@ export function CockpitCallStatistics({
         : "—",
       title:
         "Average first-output wait: arithmetic average of known first nonempty output waits, including failed/interrupted attempts.",
-      coverage:
-        s && s.firstMeasuredCount < finalized ? `${s.firstMeasuredCount}/${finalized}` : null,
-      coverageTitle: "Measured first outputs / finalized observed attempts.",
     },
     {
       label: "Output",
@@ -101,10 +97,6 @@ export function CockpitCallStatistics({
         : "—",
       title:
         "Effective output: summed provider-reported output / summed full observed durations of exactly the same eligible successful attempts. Includes initial wait and gaps; not an average of rates or a provider benchmark.",
-      coverage:
-        s && s.rateMeasuredCount < s.completed ? `${s.rateMeasuredCount}/${s.completed}` : null,
-      coverageTitle:
-        "Successful attempts eligible for effective output rate / successful observed attempts.",
     },
     {
       label: "Idle",
@@ -168,15 +160,10 @@ export function CockpitCallStatistics({
       aria-label="Session call statistics"
     >
       <dl className="cockpit-call-statistics-values">
-        {rows.map(({ label, value, title, coverage, coverageTitle }) => (
+        {rows.map(({ label, value, title }) => (
           <div key={label} title={title} tabIndex={0}>
             <dt>{label}</dt>
             <dd>{value}</dd>
-            {coverage && (
-              <span className="cockpit-call-statistics-coverage" title={coverageTitle}>
-                {coverage}
-              </span>
-            )}
           </div>
         ))}
       </dl>
