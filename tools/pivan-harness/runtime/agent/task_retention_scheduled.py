@@ -45,6 +45,9 @@ def associated(root, task, metadata, ledger):
         try:
             from worktree_paths import worktree_path
             from repository_paths import repository_path
+            if any(not isinstance(repo.get(field), str) or not repo[field]
+                   for field in ("name", "featureBranch")):
+                raise ValueError("incomplete physical worktree association; preserve")
             target = worktree_path(repo["name"], repo["featureBranch"])
             previous = next((item for item in ledger.get("worktreeTerminals", {}).values()
                              if item.get("task") == str(task.relative_to(root))

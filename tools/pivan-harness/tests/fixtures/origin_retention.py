@@ -54,7 +54,7 @@ def prepare(root):
     git(primary, "remote", "add", "origin", str(remote))
     git(primary, "push", "origin", "main")
     facts, tasks = {}, {}
-    for number, label in enumerate(["done", "cancelled", "young", "open", "local-ahead", "protected"], 1):
+    for number, label in enumerate(["done", "cancelled", "young", "open", "local-ahead", "protected", "conflict"], 1):
         branch = f"t{number:04d}-{label}"
         git(primary, "branch", branch)
         if label == "young":
@@ -86,6 +86,21 @@ def prepare(root):
         tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
                                                   "kanban": (task / "kanban.json").read_text()}
         facts[branch] = {"protected": label == "protected", "prs": [{"state": "open"}] if label == "open" else []}
+    for number in range(100, 111):
+        task = workspace / f"epics/E0001-history/T{number:04d}-historical-null"
+        task.mkdir(parents=True)
+        metadata = canonical()
+        metadata["currentLane"], metadata["substate"] = "Done", "Closed"
+        metadata["ownerSession"] = "pi"
+        metadata["repositories"] = [{"name": "demo", "featureBranch": None,
+            "baseBranch": "t0007-conflict" if number == 100 else "origin/main",
+            "deployTarget": None, "pullRequests": []}]
+        metadata["historicalExecutionEvidence"] = [{"field": "featureBranch", "value": "ambiguous; retained",
+            "reason": "repository association was not uniquely derivable"}]
+        (task / "checklist.md").write_text("## Status: ✅ Done\n")
+        (task / "kanban.json").write_text(json.dumps(metadata))
+        tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
+                                                  "kanban": (task / "kanban.json").read_text()}
     git(primary, "push", "origin", "main:unrelated")
     git(workspace, "add", ".")
     git(workspace, "commit", "-m", "terminal fixture associations")
@@ -131,7 +146,12 @@ def app(root, args):
             return facts[branch]["prs"]
         raise ValueError("unsupported fixture provider endpoint")
     branches.provider_repository, branches.api = provider, api
-    return cli.main(args)
+    result = cli.main(args)
+    # The connected native story must preserve a real explicit exact-base
+    # conflict, not merely provider-open/protected or age exclusions.
+    if not git(root / "repositories/demo", "ls-remote", "origin", "refs/heads/t0007-conflict"):
+        raise ValueError("native historical ownership conflict was not preserved")
+    return result
 
 
 if __name__ == "__main__":
