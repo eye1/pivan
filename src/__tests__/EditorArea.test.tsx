@@ -60,6 +60,7 @@ const {
     "local-harness-check-repair":
       "Pivan local harness Check repair Pi session\n{{diagnosticsBlock}}",
     "remote-ci-repair": "Pivan remote CI repair Pi session\n{{REMOTE_CI_EVIDENCE}}",
+    "artifact-backup-setup": "Backup guidance\n{{snapshot}}",
   };
   return {
     mockRequestHarnessGitCleanup: vi.fn(),
@@ -2146,6 +2147,53 @@ describe("EditorArea component", () => {
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("checklist");
     expect(store.getState().uiPrefs.cockpitVisible).toBe(false);
     expect(store.getState().tabs.activeTabId).toBeNull();
+  });
+
+  it("connects Settings backup help to optional confirmation, cancel and ordinary named launch", async () => {
+    const state = makeTabStoreState([]);
+    state.workspace.summary = { root: "/ws", epics: [], repos: [] };
+    const store = createTestStore(state);
+    renderEditorArea(store);
+    fireEvent.click(screen.getByRole("button", { name: "App Settings" }));
+    const settings = await screen.findByRole("dialog", { name: "App Settings" });
+    await waitFor(() =>
+      expect(within(settings).queryByText("Loading or saving backup settings…")).toBeNull(),
+    );
+    expect(mockReadWorkspacePromptTemplate).not.toHaveBeenCalled();
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
+    fireEvent.click(within(settings).getByRole("button", { name: "Help me configure a backup" }));
+    expect(screen.queryByRole("dialog", { name: "App Settings" })).toBeNull();
+    let dialog = await screen.findByRole("dialog", { name: "Start backup setup AI session" });
+    expect(dialog).toHaveTextContent("Normal model costs");
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByText("Cancel"));
+    expect(mockReadWorkspacePromptTemplate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "App Settings" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Loading or saving backup settings…")).toBeNull(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Help me configure a backup" }));
+    dialog = await screen.findByRole("dialog", { name: "Start backup setup AI session" });
+    fireEvent.click(within(dialog).getByText("Start backup help"));
+    await waitFor(() => expect(mockOpenPiSession).toHaveBeenCalledOnce());
+    expect(mockOpenPiSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        showCockpit: true,
+        label: "Backup setup",
+        sessionName: "Backup setup",
+        overrides: undefined,
+        initialPrompt: expect.stringContaining('"workspaceRoot":"/ws"'),
+      }),
+    );
+    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
+    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+    expect(
+      mockTauriInvoke.mock.calls.some(([command]) =>
+        ["save_artifact_backup", "request_artifact_backup", "pi_rpc_start_session"].includes(
+          command,
+        ),
+      ),
+    ).toBe(false);
   });
 
   it("opens a harness sync repair confirmation dialog and starts with a bounded initial prompt", async () => {

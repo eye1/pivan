@@ -42,9 +42,11 @@ import { ArtifactBackupSection } from "./ArtifactBackupSection";
 
 export function AppSettingsModal({
   onClose,
+  onRequestBackupHelp,
   initialSection = "general",
 }: {
   onClose: () => void;
+  onRequestBackupHelp?: () => void;
   initialSection?: "general" | "pi";
 }) {
   const dispatch = useAppDispatch();
@@ -414,7 +416,7 @@ export function AppSettingsModal({
               )}
           </section>
 
-          <ArtifactBackupSection />
+          <ArtifactBackupSection onRequestHelp={onRequestBackupHelp} />
 
           <section
             className="app-settings-section app-settings-section-card"

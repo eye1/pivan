@@ -7,6 +7,7 @@ import { renderWorkspacePromptTemplate } from "../lib/workspacePromptRenderer";
 import { prepareGuidedCreateTaskLaunchPrompt } from "../features/session-launch/prompts/guidedCreateTaskPromptBuilder";
 import { buildWorkspaceEpicAssistantPrompt } from "../features/session-launch/prompts/epicAssistantPrompt";
 import { buildWorkspaceHarnessSyncRepairPrompt } from "../features/session-launch/prompts/harnessSyncRepairPrompt";
+import { buildArtifactBackupSetupPrompt } from "../features/session-launch/prompts/artifactBackupSetupPrompt";
 import { buildWorkspaceLocalHarnessCheckRepairPrompt } from "../features/monitoring/prompts/localHarnessCheckRepairPrompt";
 import { buildRemoteCiRepairPrompt } from "../features/monitoring/prompts/remoteCiRepairPrompt";
 import { renderWorkspaceSingleCardDispatcherPrompt } from "../features/kanban/prompts/kanbanDispatcherPrompt";
@@ -25,6 +26,7 @@ const ids = [
   "guided-create-task",
   "epic-assistant",
   "harness-sync-repair",
+  "artifact-backup-setup",
   "local-harness-check-repair",
   "remote-ci-repair",
   "kanban-dispatcher",
@@ -85,7 +87,7 @@ describe("app-owned prompt corpus", () => {
       expect(text).toContain("including after Done");
     }
   });
-  it("enrolls exactly eleven assets, including backend-only transition, with strict single-pass syntax", () => {
+  it("enrolls exactly twelve assets, including backend-only transition, with strict single-pass syntax", () => {
     expect(readdirSync(root).sort()).toEqual(ids.map((id) => `${id}.md`).sort());
     for (const id of ids) {
       const template = asset(id);
@@ -126,6 +128,16 @@ describe("app-owned prompt corpus", () => {
       ]),
     ).toContain('"sourcePath": "/fixture/image.png"');
     expect(invoke).toHaveBeenCalledTimes(1);
+    expect(
+      await buildArtifactBackupSetupPrompt(workspace.root, {
+        root: null,
+        snapshot: null,
+        aliases: [],
+        requestId: null,
+        applying: false,
+        error: null,
+      }),
+    ).toContain('"workspaceRoot":"/fixture"');
     expect(
       await buildWorkspaceEpicAssistantPrompt({ epic, workspaceRoot: workspace.root }),
     ).toContain(epic.path);
