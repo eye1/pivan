@@ -251,6 +251,7 @@ Core commands by category:
 - Diff/tab flow: `open-git-diff`, `close-active-tab`, `close-all-diff-tabs`.
 - DOM assertions: `assert-selector`, `wait-for-selector`, `assert-text`, `wait-for-text` (failures return HTTP `409`).
 - DOM interactions: `click-selector`, `contextmenu-selector`, `focus-selector`, `press-escape-selector`, `set-input-value`, `scroll-selector`.
+- `set-input-value` supports inputs/textareas and explicitly available options of enabled HTML selects (T1357). Disabled selects and disabled/unknown options refuse without dispatching change. It uses ordinary synthetic input/change delivery, never native keyboard or upload authority.
 - State setup/debug: `dispatch`; prefer semantic commands for happy-path smoke.
 - Screenshot internals: `capture-self` (called by `capture_app_window.sh`).
 - Raw/debug: `raw`.
