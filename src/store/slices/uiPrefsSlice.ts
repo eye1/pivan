@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { SidebarView, WorkspaceSummary } from "../../types";
+import type { ArtifactBackupProjection, ArtifactBackupSnapshot } from "../../shared/artifactBackup";
 import type { WorkspaceAutoSyncPreference } from "../../shared/workspaceAutoSync";
 import type { DefaultPiModel } from "../../shared/piModel";
 import type { DefaultPiThinkingLevel } from "../../shared/piThinkingLevel";
@@ -75,6 +76,7 @@ function loadNewSessionEpic(): NewSessionEpicPreference | null {
 
 /** @public */
 export interface UiPrefsState {
+  artifactBackup: ArtifactBackupProjection;
   workspaceAutoSync: {
     root: string | null;
     value: WorkspaceAutoSyncPreference | null;
@@ -159,6 +161,14 @@ function persistPref<T>(key: string, value: T) {
 }
 
 const initialState: UiPrefsState = {
+  artifactBackup: {
+    root: null,
+    snapshot: null,
+    aliases: [],
+    requestId: null,
+    applying: false,
+    error: null,
+  },
   workspaceAutoSync: { root: null, value: null, requestId: null, applying: false, error: null },
   memoryIndicatorVisible: true,
   toolBoundaryGuardEnabled: true,
@@ -209,6 +219,55 @@ export const uiPrefsSlice = createSlice({
     },
     appSettingsClosed(state) {
       state.appSettingsSection = null;
+    },
+    artifactBackupRequested(
+      state,
+      action: PayloadAction<{ root: string | null; requestId: string }>,
+    ) {
+      const previous = state.artifactBackup;
+      state.artifactBackup = {
+        root: action.payload.root,
+        requestId: action.payload.requestId,
+        applying: true,
+        error: null,
+        snapshot: previous.root === action.payload.root ? previous.snapshot : null,
+        aliases: previous.root === action.payload.root ? previous.aliases : [],
+      };
+    },
+    artifactBackupReceived(
+      state,
+      action: PayloadAction<{ snapshot: ArtifactBackupSnapshot; requestId?: string }>,
+    ) {
+      const projection = state.artifactBackup;
+      const { snapshot, requestId } = action.payload;
+      if (
+        projection.root !== snapshot.workspaceRoot ||
+        (requestId && projection.requestId !== requestId)
+      )
+        return;
+      const previous = projection.snapshot;
+      if (
+        !previous ||
+        snapshot.generation > previous.generation ||
+        (snapshot.generation === previous.generation && snapshot.sequence >= previous.sequence)
+      )
+        projection.snapshot = snapshot;
+      if (requestId) {
+        projection.applying = false;
+        projection.error = null;
+      }
+    },
+    artifactBackupAliasesReceived(
+      state,
+      action: PayloadAction<{ requestId: string; aliases: string[] }>,
+    ) {
+      if (state.artifactBackup.requestId === action.payload.requestId)
+        state.artifactBackup.aliases = action.payload.aliases;
+    },
+    artifactBackupFailed(state, action: PayloadAction<{ requestId: string; error: string }>) {
+      if (state.artifactBackup.requestId !== action.payload.requestId) return;
+      state.artifactBackup.applying = false;
+      state.artifactBackup.error = action.payload.error;
     },
     workspaceAutoSyncRequested(
       state,
@@ -426,6 +485,10 @@ export const {
   memoryIndicatorVisibleSet,
   appSettingsOpened,
   appSettingsClosed,
+  artifactBackupRequested,
+  artifactBackupReceived,
+  artifactBackupAliasesReceived,
+  artifactBackupFailed,
   workspaceAutoSyncRequested,
   workspaceAutoSyncReceived,
   workspaceAutoSyncFailed,

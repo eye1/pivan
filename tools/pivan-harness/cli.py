@@ -21,6 +21,7 @@ PACKAGE_ROOT = Path(__file__).resolve().parent
 
 COMMANDS = {
     "artifact-backup": "agent/rh-artifact-backup.py",
+    "artifact-folder-backup": "agent/rh-artifact-folder-backup.py",
     "calc-proposal-cost": "agent/rh-calc-proposal-cost.py",
     "checklist": "agent/rh-checklist.py",
     "create-epic": "agent/rh-create-epic.py",

@@ -276,6 +276,15 @@ unavailable state into the unchanged event name/kind; unavailable means no event
 The native delivery closure emits the existing `{path, kind}` payload and logs
 failures. Scope classification cannot register watchers or write files.
 
+T1357 adds artifact-only positive admission in the native explicit planner, separate
+from domain Workspace/Git filters. Native `artifact-changed` hints derive from safe
+file events or admitted topology deltas, not hidden/symlink-only directory churn.
+`artifact_backup.rs` is the sole automatic/manual selected-workspace effect owner;
+its monotonic cooldown, one pending intent, captured target and global single flight
+are independent of WebView mounts. Local default-Off preferences are persisted by
+`artifact_backup_preferences.rs`; the distinct bounded folder adapter delegates
+copy/update and comparison to rclone without changing immutable catalog CLI behavior.
+
 Subscription discovery stays outer, separate from delivered-event admission.
 Domain also supplies pure positive Workspace/Git-container plan admission; native
 materializes only symlink-free explicit paths. Logical recursive discovery is not

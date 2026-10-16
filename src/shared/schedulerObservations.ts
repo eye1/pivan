@@ -167,6 +167,14 @@ export const SCHEDULER_JOBS = [
     description: "One cleanup-then-pull job. Explicit Git requests are not automatic runs.",
   },
   {
+    id: "artifact-backup",
+    label: "Artifact Drive backup",
+    owner: "native",
+    schedule: "Artifacts events + hourly fallback; all starts at least 2 min apart",
+    description:
+      "Opt-in selected-workspace folder copy with verified replacement, no remote deletion. Configure in Settings; dialog reads never request a backup.",
+  },
+  {
     id: "retention",
     label: "Task worktree and scratch cleanup",
     owner: "native",

@@ -67,14 +67,14 @@ Short isolated live smoke verifies presentation, not a real-time 24-hour soak.
 
 ## Scheduler execution visibility (T1247)
 
-The toolbar Scheduler dialog is observation-only. Eleven fixed logical definitions include
+The toolbar Scheduler dialog is observation-only. Twelve fixed logical definitions include
 inactive/never-run native and frontend jobs. It reads `get_scheduler_observations` plus
 process-memory frontend facts every two seconds **only while open**, using a completion-delayed
 read loop. Reads, opening, Close and Escape have no scheduler, preference, sync, cleanup,
 merge or worker capability. It never mounts Git's effectful background projection.
 
 Rows use a fixed interest order: task-start/successor reconciliation → Remote CI →
-workspace state validation → automatic workspace Git → task worktree/scratch cleanup →
+workspace state validation → automatic workspace Git → artifact Drive backup → task worktree/scratch cleanup →
 stale dev-process cleanup → native lifecycle heartbeat → memory sampling. Conditional
 session receipt reconciliation, quiet-session liveness and outage recovery form the final
 group, in that order. Current activity, latest result and timestamps never move or hide
@@ -151,6 +151,24 @@ connected toolbar tests and native execution-versus-verdict/Git admission regres
 these seams. Existing owner tests remain intact. Development/full bridge `scheduler-smoke`
 seeds visibly `[fixture]`-attributed frontend facts for presentation only; production rejects
 it. It never invokes a job and is only for disposable smoke, not native execution evidence.
+
+## Artifact Drive backup (T1357)
+
+Settings owns local unsaved destination form text only; `uiPrefs.artifactBackup` is
+the single acknowledged native preference/status projection. Typed services/thunks
+subscribe before reading, reject stale root/generation/sequence/request facts and
+never schedule from a mount or snapshot read. Native `artifact_backup.rs` owns
+all automatic/manual admission, cooldown and single flight independently of dialogs.
+`artifact_backup_preferences.rs` persists default-Off per-workspace configuration
+and target-bound last success. Only dedicated local Drive aliases are exposed.
+
+Controls disclose replacement/no deletion, fixed event/hourly cadence, manual
+backup/retry and captured in-flight target. Native storage/transfer errors remain
+unavailable/failed, not enabled-and-healthy; Off can stop future automatic admission
+while an admitted upload finishes. Explicit configuration reload after repair is
+distinct from read-only status refresh. Scheduler's artifact row reads owner-written
+cadence/queue and actual execution observations, never transfer authority. See
+[the full storage/backup contract](workspace-artifacts.md#settings-controlled-folder-backup-t1357).
 
 ## About workspace-template observation
 

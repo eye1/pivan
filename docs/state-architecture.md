@@ -140,6 +140,15 @@ with the dev safety gate. Async native get/set is not a reducer/localStorage wri
 Request identities reject late results; switching roots cannot reuse another root's
 choice. Settings, watcher, Pi effects and recovery consume this same projection.
 
+T1357 artifact backup likewise has one `uiPrefs.artifactBackup` projection of
+native acknowledged configuration, safe alias inventory, job snapshot and IO
+request/error facts. `artifactBackupThunks` owns typed calls; Settings subscribes
+before reading and rejects stale root/generation/sequence/request results. Only
+unsaved destination form text is component-local. No component timer schedules
+uploads. Native persistence/admission owns default Off, captured target, global
+single flight and the two-minute all-start minimum. Scheduler reads independent
+execution observations; neither dialog read requests work.
+
 [Preferences and diagnostics](preferences-diagnostics.md) retains uiPrefs as the sole
 Redux preference owner with unchanged keys/defaults and initialization timing. Pure
 JSON and diagnostic projections live inward. About owns its ordinary copy status,
