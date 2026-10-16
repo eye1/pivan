@@ -367,6 +367,7 @@ The action log is a debug aid, not a runtime requirement. It is separate from th
 - Backend log append is debug-build gated.
 - Logs write JSONL under `<workspace_root>/.pivan-state-log/` and rotate around 10 MB.
 - Pure payload projections and metadata-only fallback live in `src/shared/diagnostics/actionLogPayload.ts`, directly characterized by `actionLogPayload.test.ts`; middleware owns digest assembly, buffering, and best-effort writes.
+- Superseded/no-op workspace refreshes may fulfill with a null summary. The payload projection uses its existing missing-summary defaults (`root: "?"`, zero counts), so the fulfilled event is still logged rather than lost to a serialization exception. This does not change or clear the current workspace, and the placeholder is not evidence of an empty catalog.
 - High-frequency Pi RPC stream actions are coalesced before writing.
 - Each slice may register a lightweight `logDigest` when useful.
 

@@ -75,7 +75,8 @@ registerPayloadSerializer("tabs/tabsRefreshedFromDisk", (payload: unknown) => {
 // ── Workspace summaries — full cockpit summary tree ──
 
 function summarizeWorkspace(payload: unknown): Record<string, unknown> {
-  const p = payload as { root?: string; epics?: unknown[]; repos?: unknown[] };
+  // Superseded/no-op refresh thunks legitimately fulfill without a summary.
+  const p = (payload ?? {}) as { root?: string; epics?: unknown[]; repos?: unknown[] };
   return {
     root: p.root ?? "?",
     epicCount: p.epics?.length ?? 0,
