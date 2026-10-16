@@ -8,6 +8,14 @@ const { reducer, actions } = uiPrefsSlice;
 
 function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
   return {
+    artifactBackup: {
+      root: null,
+      snapshot: null,
+      aliases: [],
+      requestId: null,
+      applying: false,
+      error: null,
+    },
     workspaceAutoSync: { root: null, value: null, requestId: null, applying: false, error: null },
     memoryIndicatorVisible: true,
     toolBoundaryGuardEnabled: true,

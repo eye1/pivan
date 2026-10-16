@@ -134,6 +134,26 @@ pub(crate) fn observe(
         .map(|mut state| state.observe(job, root, active, schedule.into()))
         .unwrap_or(Observer { generation: 0 })
 }
+/// Owner-written cadence/queue facts, never called by observation reads.
+pub(crate) fn describe(job: &str, root: Option<&str>, active: bool, schedule: String) {
+    if let Ok(mut state) = registry().lock() {
+        if let Some(cell) = state
+            .cells
+            .iter_mut()
+            .find(|cell| cell.job_id == job && cell.workspace_root.as_deref() == root)
+        {
+            cell.active = active || cell.current.is_some();
+            cell.schedule = schedule;
+        } else if !state
+            .cells
+            .iter()
+            .any(|cell| cell.job_id == job && cell.current.is_some())
+        {
+            state.observe(job, root, active, schedule);
+        }
+    }
+}
+
 pub(crate) fn inactive(job: &str) {
     if let Ok(mut state) = registry().lock() {
         for cell in &mut state.cells {

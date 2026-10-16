@@ -50,7 +50,7 @@ fn node(path: &Path) -> Result<Option<Node>, String> {
 }
 
 fn workspace_path_allowed(scope: &WatchScope, path: &Path) -> bool {
-    scope.accepts_native_workspace_path(path)
+    scope.accepts_native_workspace_path(path) || super::artifact_path_allowed(scope, path)
 }
 
 fn collect_tree(
@@ -256,6 +256,14 @@ impl ScopedWatch {
                         if !running.load(Ordering::Acquire) {
                             return Ok(());
                         }
+                        // Directory vnode churn alone cannot distinguish a hidden or
+                        // symlink child. Hint only safe file events or actual admitted
+                        // plan deltas, not every artifacts directory notification.
+                        let mut artifact_paths: BTreeSet<PathBuf> = paths
+                            .iter()
+                            .filter(|path| plan.get(*path).is_some_and(|node| !node.directory))
+                            .cloned()
+                            .collect();
                         if topology {
                             let discovery = roots(interests.git_live)?;
                             let mut next: Plan = plan
@@ -298,11 +306,13 @@ impl ScopedWatch {
                             native.reconcile(&plan, &next)?;
                             for (path, value) in &next {
                                 if plan.get(path) != Some(value) {
+                                    artifact_paths.insert(path.clone());
                                     paths.insert(path.clone());
                                 }
                             }
                             for path in plan.keys() {
                                 if !next.contains_key(path) {
+                                    artifact_paths.insert(path.clone());
                                     paths.insert(path.clone());
                                 }
                             }
@@ -320,6 +330,9 @@ impl ScopedWatch {
                                 && is_git_metadata_path(&path)
                             {
                                 continue;
+                            }
+                            if artifact_paths.contains(&path) {
+                                super::emit_artifact_hint(&path, &scope, &sink);
                             }
                             emit_event_for_path(&path, &sink, &scope);
                         }

@@ -1,4 +1,4 @@
-# Retained workspace artifacts and manual Drive backup
+# Retained workspace artifacts and Drive backup
 
 A workspace-root `artifacts/E000N/TNNNN/` holds accepted large outputs outside Git.
 It is **not** expiring `tmp/` scratch and must not live only in a disposable source
@@ -106,7 +106,8 @@ not a claim that Drive supplied SHA-256.
 This is not an atomic lock against concurrent third-party Drive changes. Do not
 edit the folder concurrently. Independent post-upload listing detects ambiguity
 and reports failure rather than guessing. There is no recursive workspace upload,
-`sync`, `move`, purge, overwrite mode or automatic/background job.
+`sync`, `move`, purge or overwrite mode in this immutable CLI. The opt-in native
+folder job below is a distinct operation, not a change to these invocations.
 
 Each process has a five-minute deadline, 15-second connect/60-second idle limits
 and one high/low-level attempt (no hidden retry loop). Listings are bounded to
@@ -117,6 +118,57 @@ partial uploads return nonzero. Per-file outcomes retain earlier successful
 effects; stop at first upload failure and reconcile before another intentional
 invocation. No rollback deletion occurs. Temporary snapshots are discarded;
 canonical retained originals remain untouched.
+
+## Settings-controlled folder backup (T1357)
+
+**Settings → Artifact Drive backup** configures the selected workspace only.
+Every unseen workspace defaults **Off**, including upgrades. Choose an existing
+config-file Google Drive alias and an explicit relative folder; private setup,
+config permissions and authentication requirements above still apply. No OAuth,
+credential discovery outside the dedicated config, sharing change or cloud purge
+is performed. The alias picker reads local rclone metadata, not tokens.
+
+This job selects non-hidden regular files recursively below real `artifacts/`,
+with any extension, including nested `build`, `target` and `tmp` names. Any
+dot-prefixed component is excluded, as are symlinks and special files; unsafe
+root/case-colliding names refuse. No catalog is read or rewritten. Files map to
+`remote:folder/<relative path below artifacts>`.
+
+**Different remote content is replaced automatically.** This is not immutable
+retention or a version archive. Identical size/MD5 content is skipped; remote-only
+files survive local deletion. Remote duplicate/case-colliding paths and missing
+MD5 evidence refuse instead of guessing. rclone performs checksum copy; independent
+size/MD5 listing verifies actual uploaded content. Inputs use private per-file
+snapshots and no-follow opens; observed source/tree changes fail reconciliation
+without undoing earlier effects. There is no writer-finished/atomicity promise.
+
+Artifact events coalesce one pending reconciliation; hourly fallback works with
+Settings and Scheduler closed. **All starts are at least two minutes apart**,
+including Back up now, Retry backup now and failed attempts, with one global run
+in flight. There is no extra quiet period or early automatic retry loop. Reopen,
+workspace selection, enable and wake establish a future hourly opportunity rather
+than replaying missed ticks. Explicit manual runs work with automation Off when
+configuration is valid. Turning Off cancels queued automatic work, not an admitted
+upload or an explicitly queued manual request. Target/root changes retire queued
+intent; an underway run finishes for its captured root/target, never the new one.
+
+Local app-support `artifact-backup.json` stores acknowledged configuration/revision
+and target-bound last verified success outside tracked workspace state. Malformed
+storage denies automatic admission; repair it and explicitly reload configuration.
+Status reload and Scheduler reads never enqueue a backup. Native facts show queued
+cooldown, captured in-flight target, known counts, latest failure/partial effects
+and previous verified success. Missing/empty artifacts is a no-files result, not
+verified backup success or deletion. Scheduler adds the twelfth native job row.
+
+Processes have finite time/output limits; a directory inventory is bounded to
+4 MiB and traversal depth to 128. Capacity, authentication and timeout failures
+remain visible; there is no universal file-count allowlist. A subsequent ordinary
+event/hourly opportunity or explicit retry re-enumerates current state.
+
+The separate `artifact-folder-backup` subprocess adapter serves the native job;
+it does not reinterpret `artifact-backup --catalog ... --apply`. GUI manual and
+automatic actions share the same native admission owner. Source/fake-provider
+validation does not prove live Drive writes or installed adoption.
 
 ## Delivery compatibility
 

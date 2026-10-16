@@ -70,6 +70,13 @@ impl FileWatcher {
             pivan_worktrees_root(),
         );
         Self::start_with_interests(scope, interests, move |name, payload| {
+            if name == "artifact-changed" {
+                app_handle
+                    .state::<crate::artifact_backup::ArtifactBackupState>()
+                    .0
+                    .hint(&workspace_root);
+                return Ok(());
+            }
             if name == "file-changed" {
                 app_handle
                     .state::<crate::git_background::GitBackgroundState>()
@@ -516,6 +523,48 @@ fn resolve_gitdir_file(git_file: &Path) -> Option<PathBuf> {
     } else {
         git_file.parent().map(|parent| parent.join(path))
     }
+}
+
+/// Separate positive artifact interest; never relax ordinary Workspace/Git policy.
+fn artifact_path_allowed(scope: &WatchScope, path: &Path) -> bool {
+    let Ok(relative) = path.strip_prefix(scope.workspace_root.join("artifacts")) else {
+        return false;
+    };
+    !relative.components().any(|part| match part {
+        std::path::Component::Normal(name) => name.to_str().is_none_or(|s| s.starts_with('.')),
+        _ => true,
+    })
+}
+fn emit_artifact_hint(
+    path: &Path,
+    scope: &WatchScope,
+    sink: &impl Fn(&str, FileWatchEvent) -> Result<(), String>,
+) {
+    if !artifact_path_allowed(scope, path) {
+        return;
+    }
+    let Ok(relative) = path.strip_prefix(&scope.workspace_root) else {
+        return;
+    };
+    let mut current = scope.workspace_root.clone();
+    for part in relative.components() {
+        current.push(part);
+        match fs::symlink_metadata(&current) {
+            Ok(value) if value.file_type().is_symlink() || !(value.is_file() || value.is_dir()) => {
+                return
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+            Err(_) => return,
+            _ => {}
+        }
+    }
+    let _ = sink(
+        "artifact-changed",
+        FileWatchEvent {
+            path: path.display().to_string(),
+            kind: "reconcile".into(),
+        },
+    );
 }
 
 fn emit_event_for_path(

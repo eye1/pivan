@@ -59,6 +59,14 @@ function setInputValue(target: HTMLElement, value: string): boolean {
   } else if (target instanceof HTMLTextAreaElement) {
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
     setter?.call(target, value);
+  } else if (target instanceof HTMLSelectElement) {
+    if (
+      target.disabled ||
+      !Array.from(target.options).some((option) => option.value === value && !option.disabled)
+    )
+      return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+    setter?.call(target, value);
   } else {
     return false;
   }
@@ -472,7 +480,7 @@ export function useDevBridge() {
           }
           const value = command.value ?? "";
           if (!setInputValue(target, value)) {
-            return fail("set-input-value target is not an input or textarea", {
+            return fail("set-input-value requires an input, textarea or available select option", {
               selector: command.selector,
               index,
               tagName: target.tagName,

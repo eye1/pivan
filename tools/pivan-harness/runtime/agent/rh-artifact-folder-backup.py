@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""Native artifact job transfer adapter; distinct from immutable catalog backup."""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import tempfile
+import time
+
+_spec = importlib.util.spec_from_file_location("immutable_backup", Path(__file__).with_name("rh-artifact-backup.py"))
+legacy = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(legacy)
+BackupError = legacy.BackupError
+
+
+def target(value):
+    match = re.fullmatch(r"([A-Za-z][A-Za-z0-9_-]*):(.+)", value)
+    if not match:
+        raise BackupError("Choose a dedicated Drive alias and relative destination folder")
+    alias, folder = match.groups()
+    parts = legacy.relative_path(folder).parts
+    if any(p.startswith(".") or ":" in p for p in parts):
+        raise BackupError("Destination must be an explicit non-hidden relative folder")
+    return alias, parts
+
+
+class FolderRclone(legacy.Rclone):
+    def run(self, *args):
+        # Bound both streams while draining them; never retain provider stderr.
+        import threading
+        argv = [self.executable, *args, "--config", str(self.config), "--ask-password=false", "--retries", "1", "--low-level-retries", "1", "--contimeout", "15s", "--timeout", "60s"]
+        process = legacy.subprocess.Popen(argv, stdout=legacy.subprocess.PIPE, stderr=legacy.subprocess.PIPE, env=self.environment)
+        exceeded = threading.Event()
+        output = bytearray()
+        def drain(stream, capture):
+            count = 0
+            with stream:
+                for block in iter(lambda: stream.read(8192), b""):
+                    count += len(block)
+                    if count > 4 * 1024 * 1024:
+                        exceeded.set()
+                        process.kill()
+                        break
+                    if capture:
+                        output.extend(block)
+        readers = [threading.Thread(target=drain, args=(process.stdout, True)), threading.Thread(target=drain, args=(process.stderr, False))]
+        for reader in readers:
+            reader.start()
+        try:
+            code = process.wait(timeout=300)
+        except legacy.subprocess.TimeoutExpired as exc:
+            process.kill()
+            process.wait()
+            raise BackupError("rclone operation timed out; partial effects retained") from exc
+        finally:
+            for reader in readers:
+                reader.join()
+        if exceeded.is_set() or code:
+            raise BackupError("rclone failed or exceeded diagnostic capacity; partial effects retained")
+        return output.decode("utf-8")
+
+
+@legacy.contextmanager
+def client_for(workspace):
+    config = legacy.private_config(workspace, str(workspace / ".pivan/artifact-backup/rclone.conf"))
+    # Pin the dedicated config too: rclone must not follow a later symlink swap
+    # or consume unrelated defaults. Never print or persist credential bytes.
+    with tempfile.TemporaryDirectory(prefix="pivan-artifact-config-") as temporary:
+        snapshot = Path(temporary) / "rclone.conf"
+        with legacy.open_artifact(workspace, ".pivan/artifact-backup/rclone.conf") as source:
+            contents = source.read(1024 * 1024 + 1)
+            if len(contents) > 1024 * 1024:
+                raise BackupError("Dedicated rclone config exceeds 1 MiB capacity")
+        fd = os.open(snapshot, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as output:
+            output.write(contents)
+        # The fixture explicitly binds its state to the dedicated config path;
+        # production rclone needs only the pinned snapshot, not that directory.
+        client = FolderRclone(snapshot)
+        version = client.run("version").splitlines()[0]
+        if not re.fullmatch(r"rclone v1\.(?:[7-9]\d|[1-9]\d{2,})\.\d+.*", version):
+            raise BackupError("rclone 1.70+ required")
+        yield client
+
+
+def aliases(client):
+    rows = json.loads(client.run("listremotes", "--json"))
+    if not isinstance(rows, list):
+        raise BackupError("Invalid configured remote inventory")
+    result = []
+    for row in rows:
+        if isinstance(row, dict) and row.get("type") == "drive" and row.get("source") == "file" and isinstance(row.get("name"), str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", row["name"]):
+            if row["name"] in result:
+                raise BackupError("Ambiguous configured Drive alias")
+            result.append(row["name"])
+    return result
+
+
+def selected_files(workspace, deadline, counts):
+    """Descriptor-relative, bounded breadth per directory; no symlink traversal."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    root = os.open(workspace, flags)
+    try:
+        try:
+            artifacts = os.open("artifacts", flags, dir_fd=root)
+        except FileNotFoundError:
+            return
+        try:
+            yield from walk(artifacts, (), deadline, counts)
+        finally:
+            os.close(artifacts)
+    finally:
+        os.close(root)
+
+
+def walk(fd, parts, deadline, counts):
+    if len(parts) > 128:
+        raise BackupError("Artifact directory depth exceeds safe traversal capacity")
+    names = []
+    budget = 0
+    seen = set()
+    with os.scandir(fd) as entries:
+        for entry in entries:
+            if time.monotonic() >= deadline:
+                raise BackupError("Artifact reconciliation deadline exceeded; partial effects retained")
+            if entry.name.startswith("."):
+                counts["excluded"] += 1
+                continue
+            # Names are passed as argv, never flags/shell. Control characters and
+            # non-roundtrippable names cannot be represented by the transport.
+            if any(ord(c) < 32 or 0xD800 <= ord(c) <= 0xDFFF for c in entry.name):
+                raise BackupError("Artifact name cannot be safely represented")
+            folded = entry.name.casefold()
+            if folded in seen:
+                raise BackupError("Ambiguous local case-colliding artifact names")
+            seen.add(folded)
+            names.append(entry.name)
+            budget += len(entry.name.encode("utf-8")) + 128
+            if budget > 4 * 1024 * 1024:
+                raise BackupError("Artifact directory inventory exceeds 4 MiB capacity")
+    for name in sorted(names):
+        metadata = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        relative = (*parts, name)
+        if stat.S_ISDIR(metadata.st_mode):
+            child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+            try:
+                yield from walk(child, relative, deadline, counts)
+            finally:
+                os.close(child)
+        elif stat.S_ISREG(metadata.st_mode):
+            yield "artifacts/" + "/".join(relative)
+        else:
+            counts["excluded"] += 1
+
+
+def remote_identity(row):
+    hashes = row.get("Hashes")
+    values = [v for k, v in hashes.items() if isinstance(k, str) and k.lower() == "md5"] if isinstance(hashes, dict) else []
+    if row.get("IsDir") is not False or type(row.get("Size")) is not int or len(values) != 1 or not isinstance(values[0], str) or not re.fullmatch(r"[a-fA-F0-9]{32}", values[0]):
+        raise BackupError("Remote file has no unambiguous size/MD5 evidence")
+    return row["Size"], values[0].lower()
+
+
+def tree_identity(workspace, deadline):
+    digest = legacy.hashlib.sha256()
+    for relative in selected_files(workspace, deadline, {"excluded": 0}):
+        with legacy.open_artifact(workspace, relative) as source:
+            info = os.fstat(source.fileno())
+            digest.update(json.dumps([relative, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns], ensure_ascii=True).encode())
+    return digest.digest()
+
+
+class PartialTransferError(BackupError):
+    def __init__(self, counts):
+        super().__init__("Folder reconciliation failed; admitted partial effects retained")
+        self.counts = dict(counts)
+
+
+def transfer(workspace, destination, client):
+    counts = {"verified": 0, "identical": 0, "uploaded": 0, "replaced": 0, "excluded": 0}
+    try:
+        return transfer_selected(workspace, destination, client, counts)
+    except (BackupError, OSError, ValueError, TypeError, legacy.subprocess.SubprocessError) as exc:
+        # Carry actual known prior effects, not provider text or an implied rollback.
+        error = PartialTransferError(counts)
+        raise error from exc
+
+
+def transfer_selected(workspace, destination, client, counts):
+    alias, folder = target(destination)
+    if alias not in aliases(client):
+        raise BackupError("Selected alias is not a dedicated config-file Drive backend")
+    deadline = time.monotonic() + 900
+    before = tree_identity(workspace, deadline)
+    # One private snapshot at a time, not an unbounded duplicate tree. Each file
+    # reopens through pinned no-follow ancestors before and after the effect.
+    with tempfile.TemporaryDirectory(prefix="pivan-artifact-folder-") as temporary:
+        snapshot = Path(temporary) / "content"
+        for relative in selected_files(workspace, deadline, counts):
+            if time.monotonic() >= deadline:
+                raise BackupError("Artifact reconciliation deadline exceeded; partial effects retained")
+            with snapshot.open("wb") as output, legacy.open_artifact(workspace, relative) as source:
+                size, sha, md5 = legacy.identity(source, output)
+            entry = {"artifactPath": relative, "sizeBytes": size, "sha256": sha}
+            parts = (*folder, *relative.split("/")[1:])
+            row = client.lookup(alias, parts)
+            identical = row is not None and remote_identity(row) == (size, md5)
+            legacy.check_local(workspace, entry)
+            if not identical:
+                # --checksum may fall back to size when a provider omits MD5.
+                # We reject missing MD5 above and force known-different content;
+                # independent listing below is the success authority.
+                client.run("copyto", str(snapshot), alias + ":" + "/".join(parts), "--checksum", "--ignore-times", "--no-traverse")
+                counts["replaced" if row else "uploaded"] += 1
+            verified = client.lookup(alias, parts)
+            if verified is None:
+                raise BackupError("Transferred file absent from independent verification; effects retained")
+            legacy.same_remote(verified, entry, md5)
+            legacy.check_local(workspace, entry)
+            counts["verified"] += 1
+            counts["identical"] += int(identical)
+    if tree_identity(workspace, deadline) != before:
+        raise BackupError("Artifact tree changed during reconciliation; effects retained, not current verified success")
+    return counts
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--destination")
+    parser.add_argument("--list-remotes", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        workspace = Path(os.environ["PIVAN_WORKSPACE_ROOT"])
+        if not workspace.is_absolute() or workspace.is_symlink() or workspace.resolve() != workspace:
+            raise BackupError("Workspace must be the selected canonical non-aliased root")
+        with client_for(workspace) as client:
+            result = {"aliases": aliases(client)} if args.list_remotes else transfer(workspace, args.destination or "", client)
+        print(json.dumps({"ok": True, "result": result}))
+        return 0
+    except PartialTransferError as exc:
+        print(json.dumps({"ok": False, "result": exc.counts, "error": "Folder reconciliation failed; admitted partial effects retained"}))
+        return 1
+    except (BackupError, OSError, ValueError, KeyError, TypeError, legacy.subprocess.SubprocessError):
+        # No raw filesystem/provider/config data leaves this subprocess. Detailed
+        # non-secret categories are tested at the adapter boundary.
+        print(json.dumps({"ok": False, "error": "Artifact backup failed: check dedicated rclone/config/auth, safe names, stable inputs and remote size/MD5 uniqueness; partial effects may remain."}))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

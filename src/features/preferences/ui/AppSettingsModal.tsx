@@ -38,6 +38,7 @@ import type { PivanWorktreeRootInfo } from "../../../types";
 import type { AvailableModel } from "../../../types/piRpc";
 
 import { PiConfigSettingsSection } from "./PiConfigSettingsSection";
+import { ArtifactBackupSection } from "./ArtifactBackupSection";
 
 export function AppSettingsModal({
   onClose,
@@ -412,6 +413,8 @@ export function AppSettingsModal({
                 </p>
               )}
           </section>
+
+          <ArtifactBackupSection />
 
           <section
             className="app-settings-section app-settings-section-card"

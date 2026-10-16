@@ -108,6 +108,31 @@ describe("full bridge keyboard commands", () => {
     );
     expect(bridge.report).not.toHaveBeenCalled();
   });
+  it("sets an explicitly available select value and refuses disabled or unknown options without effects", async () => {
+    const select = document.createElement("select");
+    select.id = "drive";
+    select.innerHTML =
+      '<option value="">Choose</option><option value="drive">Drive</option><option disabled value="unsafe">Unavailable</option>';
+    document.body.append(select);
+    const changed = vi.fn();
+    select.addEventListener("change", changed);
+    expect(
+      await command({ type: "set-input-value", selector: "#drive", value: "drive" }),
+    ).toMatchObject({ ok: true, value: "drive" });
+    expect(select.value).toBe("drive");
+    expect(changed).toHaveBeenCalledOnce();
+    for (const value of ["unsafe", "unknown"]) {
+      expect(await command({ type: "set-input-value", selector: "#drive", value })).toMatchObject({
+        ok: false,
+      });
+      expect(select.value).toBe("drive");
+    }
+    select.disabled = true;
+    expect(await command({ type: "set-input-value", selector: "#drive", value: "" })).toMatchObject(
+      { ok: false },
+    );
+    expect(changed).toHaveBeenCalledOnce();
+  });
   it("observes real focus, defaults index to zero, and accepts already-focused targets", async () => {
     const payload = { type: "focus-selector", selector: ".target" };
     expect(await command(payload)).toMatchObject({ ok: true, focused: true, index: 0 });

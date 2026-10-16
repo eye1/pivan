@@ -7,6 +7,28 @@ import { uiPrefsSlice, type UiPrefsState } from "../store/slices/uiPrefsSlice";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { applyWorkspaceAutoSync } from "../store/thunks/workspaceAutoSyncThunks";
 import { getWorkspaceAutoSync, setWorkspaceAutoSync } from "../services/git";
+vi.mock("../services/artifactBackup", () => ({
+  onArtifactBackup: vi.fn(async () => () => {}),
+  getArtifactBackup: vi.fn(async (workspaceRoot: string) => ({
+    workspaceRoot,
+    generation: 1,
+    sequence: 1,
+    preference: {
+      workspaceRoot,
+      revision: 0,
+      configuration: { enabled: false, remote: "", folder: "" },
+      lastSuccessAt: null,
+    },
+    error: null,
+    running: null,
+    queued: null,
+    earliestStartAt: null,
+    outcome: null,
+  })),
+  listArtifactBackupRemotes: vi.fn(async () => []),
+  saveArtifactBackup: vi.fn(),
+  requestArtifactBackup: vi.fn(),
+}));
 vi.mock("../services/git", () => ({
   getWorkspaceAutoSync: vi.fn(),
   setWorkspaceAutoSync: vi.fn(),
@@ -161,6 +183,7 @@ describe("AppSettingsModal", () => {
         "Kanban",
         "Workspace",
         "Workspace Git",
+        "Artifact Drive backup",
         "AI sessions",
         "Pi configuration",
       ]);

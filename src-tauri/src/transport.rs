@@ -227,6 +227,9 @@ pub(crate) async fn clear_workspace_selection(app: AppHandle) -> Result<(), Stri
             app.state::<crate::git_background::GitBackgroundState>()
                 .0
                 .clear();
+            app.state::<crate::artifact_backup::ArtifactBackupState>()
+                .0
+                .clear();
             workspace_ops::clear_workspace_selection()
         })
     })
@@ -242,6 +245,9 @@ pub(crate) fn reset_workspace_and_restart(app: AppHandle) -> Result<(), String> 
         watcher.stop()?;
         task_retention_ops::cancel_current(&app.state::<task_retention_ops::SchedulerState>())?;
         app.state::<crate::git_background::GitBackgroundState>()
+            .0
+            .clear();
+        app.state::<crate::artifact_backup::ArtifactBackupState>()
             .0
             .clear();
         workspace_ops::clear_workspace_selection()
@@ -551,6 +557,122 @@ pub(crate) async fn commit_and_push_selected(
         git_ops::commit_and_push_selected(path, selected_paths, message)
     })
     .await
+}
+
+#[tauri::command]
+pub(crate) async fn get_artifact_backup(
+    app: AppHandle,
+    workspace_root: String,
+) -> Result<crate::artifact_backup::Snapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::artifact_backup_preferences::selected(&workspace_root)?;
+        app.state::<crate::artifact_backup::ArtifactBackupState>()
+            .0
+            .snapshot()
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub(crate) async fn reload_artifact_backup(
+    app: AppHandle,
+    workspace_root: String,
+) -> Result<crate::artifact_backup::Snapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<file_watcher::FileWatcherState>()
+            .with_lifecycle(|| {
+                crate::artifact_backup_preferences::selected(&workspace_root)?;
+                let preference = crate::artifact_backup_preferences::get(&workspace_root);
+                let owner = &app.state::<crate::artifact_backup::ArtifactBackupState>().0;
+                owner.reconcile(Some(workspace_root), preference)?;
+                owner.snapshot()
+            })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn save_artifact_backup(
+    app: AppHandle,
+    workspace_root: String,
+    configuration: crate::artifact_backup_preferences::Configuration,
+    revision: u64,
+) -> Result<crate::artifact_backup::Snapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<file_watcher::FileWatcherState>()
+            .with_lifecycle(|| {
+                let owner = &app.state::<crate::artifact_backup::ArtifactBackupState>().0;
+                crate::artifact_backup_preferences::selected(&workspace_root)?;
+                if configuration.enabled {
+                    let inventory = crate::artifact_backup::transfer(
+                        std::path::Path::new(&workspace_root),
+                        None,
+                    )?;
+                    if !inventory
+                        .get("aliases")
+                        .and_then(serde_json::Value::as_array)
+                        .is_some_and(|aliases| {
+                            aliases
+                                .iter()
+                                .any(|alias| alias.as_str() == Some(&configuration.remote))
+                        })
+                    {
+                        return Err("Select an available dedicated Drive alias".into());
+                    }
+                }
+                let result = crate::artifact_backup::save(&workspace_root, configuration, revision);
+                owner.reconcile(Some(workspace_root), result)?;
+                owner.snapshot()
+            })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub(crate) async fn request_artifact_backup(
+    app: AppHandle,
+    workspace_root: String,
+    revision: u64,
+) -> Result<crate::artifact_backup::Snapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<crate::artifact_backup::ArtifactBackupState>()
+            .0
+            .manual(&workspace_root, revision)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub(crate) async fn list_artifact_backup_remotes(
+    workspace_root: String,
+) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::artifact_backup_preferences::selected(&workspace_root)?;
+        let value = crate::artifact_backup::transfer(std::path::Path::new(&workspace_root), None)?;
+        let aliases: Vec<String> = serde_json::from_value(
+            value
+                .get("aliases")
+                .ok_or("Drive aliases unavailable")?
+                .clone(),
+        )
+        .map_err(|_| "Invalid Drive alias inventory")?;
+        if aliases.iter().any(|alias| {
+            alias.len() > 128
+                || !alias
+                    .as_bytes()
+                    .first()
+                    .is_some_and(u8::is_ascii_alphabetic)
+                || !alias
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+        }) {
+            return Err("Unsafe Drive alias inventory".into());
+        }
+        Ok(aliases)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
