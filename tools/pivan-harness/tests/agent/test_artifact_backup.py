@@ -43,7 +43,7 @@ elif args[0] == 'lsjson':
   isdir='/' in suffix
   row=dict(Name=name,Path=name,IsDir=isdir,Size=-1 if isdir else len(bytes.fromhex(content)),ID='fixture-'+name)
   if not isdir and not data.get('missing_hash'):
-   row['Hashes']={'MD5':hashlib.md5(bytes.fromhex(content)).hexdigest()}
+   row['Hashes']={'md5':hashlib.md5(bytes.fromhex(content)).hexdigest()}
   rows[name]=row
  values=list(rows.values())
  if data.get('duplicate') and values: values.append(values[0])
@@ -210,6 +210,24 @@ def test_partial_upload_failure_preserves_success_and_originals(case, capsys):
     assert case['artifact'].exists() and second.exists()
     text = capsys.readouterr().out
     assert 'uploaded-verified' in text and 'failed' in text
+
+
+@pytest.mark.parametrize('key', ['md5', 'MD5', 'Md5'])
+def test_remote_hash_algorithm_key_casing_preserves_strong_comparison(case, key):
+    digest = hashlib.md5(case['artifact'].read_bytes()).hexdigest()
+    row = dict(IsDir=False, Size=case['entry']['sizeBytes'], Hashes={key: digest.upper()})
+    backup.same_remote(row, case['entry'], digest)
+    row['Size'] += 1
+    with pytest.raises(backup.BackupError):
+        backup.same_remote(row, case['entry'], digest)
+
+
+@pytest.mark.parametrize('hashes', [None, {}, [], {'sha256': 'a' * 64}, {'md5': None}, {'md5': 'a' * 31}, {'md5': 'g' * 32}, {'md5': 'a' * 32}, {'md5': 'a' * 32, 'MD5': 'b' * 32}])
+def test_missing_malformed_conflicting_or_ambiguous_hashes_never_pass(case, hashes):
+    digest = hashlib.md5(case['artifact'].read_bytes()).hexdigest()
+    row = dict(IsDir=False, Size=case['entry']['sizeBytes'], Hashes=hashes)
+    with pytest.raises(backup.BackupError):
+        backup.same_remote(row, case['entry'], digest)
 
 
 def test_change_during_upload_is_not_success(case):

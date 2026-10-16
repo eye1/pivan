@@ -173,7 +173,12 @@ class Rclone:
 
 
 def same_remote(row, entry, md5):
-    if row.get("IsDir") is not False or row.get("Size") != entry["sizeBytes"] or row.get("Hashes", {}).get("MD5", "").lower() != md5:
+    # rclone lsjson emits "md5"; tolerate algorithm-key casing, never missing,
+    # malformed or ambiguous evidence. Checksum content and size remain mandatory.
+    hashes = row.get("Hashes")
+    values = [value for key, value in hashes.items() if isinstance(key, str) and key.lower() == "md5"] if isinstance(hashes, dict) else []
+    checksum = values[0] if len(values) == 1 else None
+    if row.get("IsDir") is not False or row.get("Size") != entry["sizeBytes"] or not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-fA-F]{32}", checksum) or checksum.lower() != md5:
         raise BackupError("Remote conflict or missing MD5 evidence: " + entry["artifactPath"])
 
 
