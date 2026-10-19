@@ -488,12 +488,31 @@ writer fallback or installed patch. Source delivery alone is not installed adopt
 
 ## Task creation index-lock recovery
 
-`create-task-stub` retries confirmed Git index-lock acquisition contention during
-path-scoped staging and demonstrably safe commit preparation. Increasing backoff
-uses one 10-second recovery budget shared by staging, commit recovery and all
-publication attempts. Ordinary Git/network operations have no new timeout;
+`create-task-stub` waits for an existing Git index lock **before** its initial
+fast-forward, and retries confirmed acquisition contention during path-scoped
+staging and demonstrably safe commit preparation. Increasing backoff uses one
+10-second recovery budget shared by initial-sync waiting, staging, commit recovery
+and all publication attempts. Ordinary Git/network operations have no new timeout;
 `--max-retries` still controls remote-movement publication attempts. Merge, push
 and cleanup commands are not replayed for index-lock errors.
+
+Initial sync fetches `origin/main`, pins that commit, and resolves the index path
+through Git (including linked worktrees). If its lock already exists, the helper
+waits before attempting the merge, then revalidates HEAD, branch, fetched target,
+index bytes and tracked/nonignored untracked worktree contents. Changes refuse
+continuation rather than overwriting another writer's work. No lock means no
+sleep or full worktree snapshot. A persistent lock fails before reservation: no
+new task files, publication commit or receipt. Cancellation does not proceed to
+later stages. A lock appearing after preflight can still make the single merge
+fail; disappearance or matching stderr never authorizes replay. Failed merge
+observation can include partial effects: inspect HEAD, index and worktree first.
+
+Diagnostics identify the stage and recovery disposition (waiting/continued,
+exhausted, unsafe/not eligible or uncertain outcome), preserving the original
+command error. The index is shared by other workspace Git operations, including
+Pivan native sync **when enabled**; contention does not require another ticket.
+Without independent evidence the lock owner is unknown, not inferred from age
+or ticket frequency. No Git lock is removed.
 
 Commit recovery requires a complete private Git Trace2 record proving a native
 index-acquisition failure during read-only preparation, before hooks, child
@@ -529,6 +548,11 @@ descendant fast-forwards normally without regenerating newer task state. Success
 keeps `push_status: pushed`; the attempt reports `already-published` and the
 verified remote commit. Receipts keep the original publication commit as event ID.
 Notification failure remains a warning, never a reason to republish.
+
+A reconciliation failure retains the original push error plus the task path,
+local commit and last observed remote commit. These diagnostics distinguish a
+retained local commit from verified remote publication; do not blindly rerun the
+whole invocation after partial or uncertain effects.
 
 Unknown fetch/ancestry, removed/replaced task artifacts, changed local task or
 summary files, and failed reconciliation stop with retained-path/commit diagnostics,
