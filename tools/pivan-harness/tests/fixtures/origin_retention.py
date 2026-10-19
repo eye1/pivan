@@ -101,6 +101,32 @@ def prepare(root):
         (task / "kanban.json").write_text(json.dumps(metadata))
         tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
                                                   "kanban": (task / "kanban.json").read_text()}
+    # Keep 1,500 committed associations in a compact 30-packet catalog. Only
+    # 64 nonempty identities enter branch windows; nulls never consume slots.
+    # One old, delivered local ref is published between native opportunities.
+    git(primary, "branch", "t0008-late")
+    facts["t0008-late"] = {"protected": False, "prs": []}
+    remaining = 1500 - 18
+    for group in range(30):
+        task = workspace / f"epics/E0001-history/T{200 + group:04d}-backlog"
+        task.mkdir(parents=True)
+        metadata = canonical()
+        metadata["currentLane"], metadata["substate"] = "Done", "Closed"
+        metadata["repositories"] = []
+        for index in range(min(50, remaining)):
+            number = group * 50 + index
+            feature = None
+            if number == 0:
+                feature = "t0008-late"
+            elif number <= 56:
+                feature = f"absent-{number}" if number % 7 else f"invalid ref {number}"
+            metadata["repositories"].append({"name": "demo", "baseBranch": "main",
+                "featureBranch": feature, "deployTarget": None, "pullRequests": []})
+        remaining -= len(metadata["repositories"])
+        (task / "checklist.md").write_text("## Status: ✅ Done\n")
+        (task / "kanban.json").write_text(json.dumps(metadata))
+        tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
+                                                  "kanban": (task / "kanban.json").read_text()}
     git(primary, "push", "origin", "main:unrelated")
     git(workspace, "add", ".")
     git(workspace, "commit", "-m", "terminal fixture associations")
@@ -114,7 +140,8 @@ def prepare(root):
     adapter.chmod(0o700)
     before = {"root": str(root), "source": str(SOURCE), "preparedAt": now.isoformat(), "tasks": tasks,
               "localRefs": git(primary, "show-ref"), "originRefs": git(primary, "ls-remote", "--refs", "origin"),
-              "primary": (primary / "source.txt").read_text(), "facts": facts}
+              "primary": (primary / "source.txt").read_text(), "facts": facts,
+              "associationCount": 1500, "lateBranch": "t0008-late"}
     (root / "before.json").write_text(json.dumps(before, indent=2))
     print(json.dumps(before))
 

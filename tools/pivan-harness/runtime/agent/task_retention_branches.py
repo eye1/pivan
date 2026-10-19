@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -36,13 +37,20 @@ SHARED = {"main", "master", "trunk", "dev", "develop", "development", "staging",
 class Budget:
     def __init__(self, retention, app_pid=None, parent_stream=None):
         self.retention, self.app_pid, self.parent_stream = retention, app_pid, parent_stream
-        self.deadline = time.monotonic() + 240
-        self.candidate_deadline = self.deadline
+        self.deadline = None
+        self.candidate_deadline = None
+
+    def start(self):
+        if self.deadline is None:
+            self.deadline = time.monotonic() + 240
+            self.candidate_deadline = self.deadline
 
     def begin(self):
+        self.start()
         self.candidate_deadline = min(self.deadline, time.monotonic() + 60)
 
     def timeout(self):
+        self.start()
         if self.retention.cancelled(self.app_pid, self.parent_stream):
             raise ValueError("workspace sweep cancelled before branch operation")
         remaining = min(self.deadline, self.candidate_deadline) - time.monotonic()
@@ -172,6 +180,19 @@ def remote_head(budget, primary, ref):
     if len(values) != 2 or values[1] != ref or not SHA.fullmatch(values[0]):
         raise ValueError("malformed current origin SHA/ref")
     return values[0]
+
+
+def remote_heads(budget, primary):
+    """Bounded planning inventory only; effects never reuse this observation."""
+    output = git(budget, primary, "ls-remote", "--heads", "origin")
+    heads = {}
+    for line in output.splitlines():
+        values = line.split()
+        if (len(values) != 2 or not SHA.fullmatch(values[0])
+                or not values[1].startswith("refs/heads/") or values[1] in heads):
+            raise ValueError("malformed or duplicate origin heads inventory")
+        heads[values[1]] = values[0]
+    return heads
 
 
 def fetch_objects(budget, primary, *commits):
@@ -376,30 +397,58 @@ def public(proven):
 
 
 def inspect(root, now, ledger, retention, budget):
-    rows = []
+    return list(iter_inspect(root, now, ledger, retention, budget))
+
+
+def iter_inspect(root, now, ledger, retention, budget):
+    """Yield hints for immediate fresh effects within one bounded allowance."""
+    budget.start()
     try:
+        budget.timeout()
         associations = catalog(root, retention)
         candidates = [(task, repo) for task, repo in associations
                       if isinstance(repo.get("featureBranch"), str) and repo["featureBranch"]]
     except ERRORS as exc:
-        return [{"task": None, "resource": "origin-branch", "state": "skipped", "reason": str(exc)[:500]}]
-    # Rotate bounded windows so an unavailable first repository cannot starve tail.
-    start = (int(now.timestamp()) // 3600 * CANDIDATE_LIMIT) % max(1, len(candidates))
+        yield {"task": None, "resource": "origin-branch", "state": "skipped", "reason": str(exc)[:500]}
+        return
+    # A coprime stride also visits every first position when time permits only
+    # a short prefix. A fixed stride of 64 can strand residues forever.
+    count = max(1, len(candidates))
+    stride = CANDIDATE_LIMIT
+    while math.gcd(stride, count) != 1:
+        stride -= 1
+    start = (int(now.timestamp()) // 3600 * stride) % count
     candidates = candidates[start:] + candidates[:start]
+    inventories = {}
     for task, repo in candidates[:CANDIDATE_LIMIT]:
         row = {"task": str(task.relative_to(root)), "resource": "origin-branch", "repository": repo.get("name"),
                "remote": "origin", "ref": "refs/heads/" + str(repo.get("featureBranch")), "state": "skipped"}
         budget.begin()
         try:
-            proven = proof(root, task, repo, now, retention, budget, associations)
-            row.update(public(proven))
+            budget.timeout()
+            name = repo.get("name")
+            if name not in inventories:
+                try:
+                    primary = repository(budget, name)[0]
+                    inventories[name] = (primary, remote_heads(budget, primary))
+                except ERRORS as exc:
+                    inventories[name] = exc
+            inventory = inventories[name]
+            if isinstance(inventory, Exception):
+                raise inventory
+            primary, heads = inventory
+            ref = valid_ref(budget, primary, repo.get("featureBranch"))
+            if ref not in heads:
+                row.update(head=None, state="retained", reason="origin feature ref already absent")
+            else:
+                proven = proof(root, task, repo, now, retention, budget, associations)
+                row.update(public(proven))
         except ERRORS as exc:
             row["reason"] = str(exc)[:500]
-        rows.append(row)
+        yield row
     if len(candidates) > CANDIDATE_LIMIT:
-        rows.append({"task": None, "resource": "origin-branch", "state": "skipped",
-                     "reason": "bounded branch candidate window exhausted; rotating next hourly sweep"})
-    return rows
+        yield {"task": None, "resource": "origin-branch", "state": "skipped",
+               "reason": "bounded branch candidate window exhausted; rotating next hourly sweep"}
 
 
 def validate_effects(records):
@@ -421,7 +470,8 @@ def needs_reconciliation(ledger, row):
 
 def apply(root, root_fd, fd, ledger, row, now, retention, budget):
     started = False
-    budget.begin()
+    # The yielded plan and its effect share one candidate deadline. A fresh
+    # proof is still mandatory; resetting here would grant another 60 seconds.
     pending = ledger.setdefault("originBranchEffects", {})
     try:
         task = root / row["task"]
