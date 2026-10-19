@@ -120,33 +120,22 @@ def test_recovery_uncertainty_never_removes(resources, monkeypatch, case):
     assert preserved(resources, task) == before
 
 
-@pytest.mark.parametrize("case", ["unchanged", "schema2", "unknown", "extra", "journal", "override", "owner", "lock", "stop", "pause", "lane", "active-ci", "dirty", "use"])
-def test_archive_is_integrity_not_current_deletion_authority(resources, monkeypatch, case):
-    root = resources[0]
-    task, data = archived(resources)
-    if case == "schema2": data["schemaVersion"] = 2
-    elif case == "unknown": data["schemaVersion"] = 4
-    elif case == "extra": data["unknown"] = True
-    elif case == "journal": data["localValidation"]["observations"][0]["requirementId"] = "foreign"
-    elif case == "override": data["operatorOverrides"][0]["effects"] = ["bypass-protection"]
-    elif case == "owner": data["ownerSession"] = "live"
-    elif case == "lock": (task / ".lock").write_text("{}")
-    elif case == "stop": data["scheduler"]["stopRequested"] = True
-    elif case == "pause": data["scheduler"]["pauseRequested"] = True
-    elif case == "lane": data["currentLane"] = "Coding"
-    elif case == "active-ci": data["remoteCi"] = {"activeRequests": [{}]}
-    elif case == "dirty": (resources[4] / "untracked").write_text("preserve")
-    elif case == "use": monkeypatch.setattr(lifecycle, "target_use", lambda *_: "live process file/cwd use")
-    (task / "kanban.json").write_text(json.dumps(data))
-    commit(root)
+@pytest.mark.parametrize("version", [2, 3])
+def test_unsupported_archive_is_not_current_deletion_authority(resources, version):
+    # Unsupported versions refuse before nested values matter. Current-schema
+    # owner/Stop/Pause/alias and late-write negatives stay in the replay suites.
+    task, _ = archived(resources, version)
     before = preserved(resources, task)
     result = check(resources)
     assert result["state"] == "refused" and resources[4].exists(), result
     assert preserved(resources, task) == before
 
 
-@pytest.mark.parametrize("shape", ["recovery", "supported-v1"])
-@pytest.mark.parametrize("mutation", ["raw", "owner", "scheduler", "claim", "alias", "head", "receipt"])
+@pytest.mark.parametrize("shape,mutation", [
+    ("recovery", "raw"), ("recovery", "owner"), ("recovery", "scheduler"),
+    ("supported-v1", "claim"), ("supported-v1", "alias"),
+    ("supported-v1", "head"), ("supported-v1", "receipt"),
+])
 def test_compatible_history_is_rechecked_after_slow_proof(resources, monkeypatch, shape, mutation):
     task, data = recovered(resources) if shape == "recovery" else settled_v1(resources)
     token = check(resources)["token"]

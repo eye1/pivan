@@ -104,9 +104,11 @@ def assert_identity(fixture):
     return [Path(entry["argv"][0]).name for entry in entries]
 
 
-@pytest.mark.parametrize("layout", ["source", "package"])
-@pytest.mark.parametrize("entrypoint", ["direct", "cli"])
-@pytest.mark.parametrize("kanban", [False, True])
+# Interpreter selection is orthogonal to layout/entrypoint/metadata. Keep both
+# real Git routes with each boundary represented, not their full cross-product.
+@pytest.mark.parametrize("layout,entrypoint,kanban", [
+    ("source", "direct", False), ("package", "cli", True),
+])
 def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_fixture, layout, entrypoint, kanban):
     root, _, _ = dispatch_fixture
     task = make_workspace(root, kanban=kanban,

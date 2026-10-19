@@ -47,10 +47,9 @@ def tree_hashes(root):
     return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob("*") if p.is_file()}
 
 
-@pytest.mark.parametrize("version", [2, 3])
-@pytest.mark.parametrize("run_state", ["succeeded", "running", "blocked"])
-@pytest.mark.parametrize("noise", [False, True])
-def test_historical_integrity_never_adopts_executes_or_writes(tmp_path, version, run_state, noise):
+@pytest.mark.parametrize("version,noise", [(2, False), (3, True)])
+def test_historical_integrity_never_adopts_executes_or_writes(tmp_path, version, noise):
+    run_state = "running"
     value = historical(version, run_state)
     value["hitlGates"]["reviewPr"] = True  # Retained selection is not current approval.
     task = historical_task(tmp_path, value)
@@ -63,54 +62,15 @@ def test_historical_integrity_never_adopts_executes_or_writes(tmp_path, version,
             mod.validate(value, profile=profile, local_check_noise_policy=noise)
 
 
-@pytest.mark.parametrize("case", [
-    "missing-status", "duplicate-status", "nonterminal", "cancelled", "malformed-status", "lock", "malformed-lock",
-    "owner", "lane", "condition", "pushback", "return", "stop-condition", "stop", "pause", "queued", "needs-operator",
-    "version", "bool-version", "unknown", "unknown-nested", "missing-phase", "bad-phase", "schema2-phase",
-    "bad-journal", "unknown-journal", "unknown-observation", "foreign-requirement", "bad-outcome", "bad-digest",
-    "bad-sequence", "bad-completion", "bad-environment", "bool-generation", "schema2-journal2", "bad-override",
-])
-@pytest.mark.parametrize("noise", [False, True])
-def test_historical_refusals_are_strict_even_when_scoped(tmp_path, case, noise):
-    value = historical()
-    status = "✅ Done"
-    if case == "nonterminal": status = "🟡 In progress"
-    elif case == "cancelled": status = "❌ Cancelled"
-    elif case == "malformed-status": status = "✅ Done extra"
-    elif case == "owner": value["ownerSession"] = "live-session"
-    elif case == "lane": value["currentLane"] = "Coding"
-    elif case == "condition": value["substate"] = "Needs operator"
-    elif case == "pushback": value["pushback"] = {}
-    elif case == "return": value["targetReturnLane"] = "QA"
-    elif case == "stop-condition": value["stopConditions"] = ["await approval"]
-    elif case in {"stop", "pause"}: value["scheduler"][case + "Requested"] = True
-    elif case in {"queued", "needs-operator"}: value["scheduler"]["runState"] = case
-    elif case == "version": value["schemaVersion"] = 4
-    elif case == "bool-version": value["schemaVersion"] = True
-    elif case == "unknown": value["unrecognizedExecutableField"] = True
-    elif case == "unknown-nested": value["scheduler"]["authority"] = True
-    elif case == "missing-phase": del value["phaseDeclaredAt"]
-    elif case == "bad-phase": value["phaseDeclaredAt"] = "2026-02-30T09:00:00Z"
-    elif case == "schema2-phase": value["schemaVersion"] = 2
-    elif case == "bad-journal": value["localValidation"]["version"] = True
-    elif case == "unknown-journal": value["localValidation"]["authority"] = True
-    elif case == "unknown-observation": value["localValidation"]["observations"][0]["unknown"] = True
-    elif case == "foreign-requirement": value["localValidation"]["observations"][0]["requirementId"] = "foreign"
-    elif case == "bad-outcome": value["localValidation"]["observations"][0]["outcome"] = "green"
-    elif case == "bad-digest": value["localValidation"]["observations"][0]["logDigest"] = "bad"
-    elif case == "bad-sequence": value["localValidation"]["observations"][0]["sequence"] = 2
-    elif case == "bad-completion": value["localValidation"]["observations"][0]["executionId"] = "d" * 64
-    elif case == "bad-environment": value["localValidation"]["observations"][0]["environment"] = {"unknown": "value"}
-    elif case == "bool-generation": value["localValidation"]["observations"][0]["failureGeneration"] = True
-    elif case == "schema2-journal2": value["schemaVersion"] = 2; del value["phaseDeclaredAt"]
-    elif case == "bad-override": value["operatorOverrides"] = [{"state": "accepted"}]
-    task = historical_task(tmp_path, value, status)
-    if case == "missing-status": (task / "checklist.md").unlink()
-    elif case == "duplicate-status": (task / "checklist.md").write_text("## Status: ✅ Done\n## Status: 🟡 In progress\n")
-    elif case in {"lock", "malformed-lock"}: (task / ".lock").write_text("{}" if case == "lock" else "{bad")
+@pytest.mark.parametrize("version", [2, 3])
+def test_scope_cannot_adopt_unsupported_history(tmp_path, version):
+    # Unsupported schema rejection happens before nested state, journal or
+    # optional override parsing. Their old cross-product did not test those
+    # guards. Supported-schema negatives live in test_rh_kanban_json_validate.
+    task = historical_task(tmp_path, historical(version))
     before = tree_hashes(tmp_path)
-    with pytest.raises(mod.ValidationError):
-        mod.run(task / "kanban.json", local_check_noise_policy=noise, scope_roots=[tmp_path / "unrelated"])
+    with pytest.raises(mod.ValidationError, match="schemaVersion must be 1"):
+        mod.run(task / "kanban.json", local_check_noise_policy=True, scope_roots=[tmp_path / "unrelated"])
     assert tree_hashes(tmp_path) == before
 
 

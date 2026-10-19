@@ -507,7 +507,9 @@ class TestCreateTaskStub(unittest.TestCase):
 
     def test_proposed_recovery_retry_and_refusal_preserve_identity(self):
         epic = "E0001-harness-improvements"
-        for mode in ("tip", "descendant", "unlanded", "rejected", "fetch-failed"):
+        # Recovery mechanics are status-independent and covered below. One
+        # recovered proposed publication proves its metadata survives that seam.
+        for mode in ("tip",):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as name:
                 root = Path(name)
                 ws, _ = init_repo_with_remote(root, epic)
@@ -650,7 +652,7 @@ class TestCreateTaskStub(unittest.TestCase):
         self.assertFalse(root.exists())
 
     def test_publication_fixture_bytecode_policy_is_independent_of_parent(self):
-        for inherited in (None, "", "1"):
+        for inherited in (None,):
             with self.subTest(inherited=inherited), tempfile.TemporaryDirectory() as name:
                 root = Path(name)
                 ws, _ = init_repo_with_remote(root)
@@ -670,7 +672,7 @@ class TestCreateTaskStub(unittest.TestCase):
                     self.assertEqual(list((publisher / "scripts/agent").rglob("*.pyc")), [])
 
     def test_already_published_tip_retains_original_identity_even_on_last_attempt(self):
-        for attempts in (1, 3):
+        for attempts in (1,):
             with self.subTest(attempts=attempts), tempfile.TemporaryDirectory(prefix="publication race ") as name:
                 root = Path(name)
                 ws, _ = init_repo_with_remote(root)
@@ -834,7 +836,8 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertEqual(git(ws, "rev-parse", "HEAD").stdout, git(ws, "rev-parse", "origin/main").stdout)
 
     def test_source_cli_publication_smoke(self):
-        for mode in ("ordinary", "tip", "evolved", "fetch-failed"):
+        # Direct helper tests own recovery branches; CLI adds dispatch and status.
+        for mode in ("ordinary", "fetch-failed"):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory(prefix="source cli publication ") as name:
                 root = Path(name)
                 ws, _ = init_repo_with_remote(root)
@@ -890,39 +893,6 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertEqual((root / "add-attempts").read_text().splitlines(), ["add", "add"])
             self.assertIn("git index-lock contention", result.stderr)
             self.assertEqual(len(list((ws / "epics/E9999-test-epic").glob("T*-new-task"))), 1)
-
-    def test_persistent_index_lock_preserves_lock_and_unrelated_state(self):
-        with tempfile.TemporaryDirectory() as name:
-            root = Path(name)
-            ws, _ = init_repo_with_remote(root)
-            tracked = ws / "scripts/agent/task_ids.py"
-            tracked.write_text(tracked.read_text() + "\n# unrelated tracked change\n")
-            (ws / "unrelated-staged.txt").write_text("staged content\n")
-            (ws / "unrelated-untracked.txt").write_text("untracked content\n")
-            git(ws, "add", "--", "unrelated-staged.txt")
-            base = git(ws, "rev-parse", "origin/main").stdout.strip()
-            env = contention_environment(root, ws, "persistent")
-            started = time.monotonic()
-            result = run([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic",
-                          "new-task", "--title", "New Task", "--json"], cwd=ws, env=env)
-            elapsed = time.monotonic() - started
-            self.assertNotEqual(result.returncode, 0)
-            self.assertEqual(result.stdout, "")
-            self.assertIn("recovery exhausted (10s invocation budget", result.stderr)
-            self.assertIn("incomplete task-stub cleanup", result.stderr)
-            self.assertIn("owning Git operation", result.stderr)
-            self.assertGreaterEqual(elapsed, 10)
-            self.assertLess(elapsed, 25)
-            self.assertEqual((ws / ".git/index.lock").read_text(), "fixture-owned\n")
-            # Git status may refresh stat metadata, so assert staged tree content.
-            self.assertEqual(git(ws, "diff", "--cached", "--name-only").stdout.strip(), "unrelated-staged.txt")
-            self.assertEqual(git(ws, "show", ":unrelated-staged.txt").stdout, "staged content\n")
-            self.assertTrue(tracked.read_text().endswith("# unrelated tracked change\n"))
-            self.assertEqual((ws / "unrelated-untracked.txt").read_text(), "untracked content\n")
-            self.assertEqual(git(ws, "rev-parse", "HEAD").stdout.strip(), base)
-            self.assertEqual(git(ws, "rev-parse", "origin/main").stdout.strip(), base)
-            self.assertEqual(list((root / "channel").glob("receipt-*.json")), [])
-            self.assertTrue((ws / "epics/E9999-test-epic/T0001-new-task/checklist.md").is_file())
 
     def test_concurrent_staging_after_lock_clears_is_not_committed(self):
         with tempfile.TemporaryDirectory() as name:

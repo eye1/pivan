@@ -140,8 +140,7 @@ def test_repeated_completion_does_not_duplicate_lifecycle_effects(completion_tas
     assert snapshot(task) == before
 
 
-@pytest.mark.parametrize("copied_package", [False, True])
-@pytest.mark.parametrize("worker", [None, "running", "failed"])
+@pytest.mark.parametrize("copied_package,worker", [(False, None), (True, "failed")])
 def test_close_then_descriptive_bookkeeping_public_cli(completion_task, tmp_path, copied_package, worker):
     workspace, task = completion_task
     package = HARNESS_ROOT
@@ -202,8 +201,7 @@ def test_close_then_descriptive_bookkeeping_public_cli(completion_task, tmp_path
         assert protected_snapshot() == protected
 
 
-@pytest.mark.parametrize("channels", ["start", "successor", "both"])
-@pytest.mark.parametrize("worker", ["running", "failed"])
+@pytest.mark.parametrize("channels,worker", [("start", "running"), ("both", "failed")])
 def test_public_finalize_large_history_original_binding(completion_task, channels, worker):
     from fixtures.task_completion_workspace import add_metadata_history
     from test_rh_task_successor import WIRE

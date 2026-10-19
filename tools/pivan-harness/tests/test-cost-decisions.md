@@ -1,0 +1,35 @@
+# Portable harness test cost decisions — T1372
+
+This is a family-level review record, not a coverage floor, performance certificate,
+or new test profile. The ordinary Linux/macOS/local enrollment remains the complete
+`python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal` suite, with the
+same dependency pins and worker budget. No production behavior changed.
+
+## Measured starting point
+
+At `acc9ecd9f4232d520c65751454f8bcba9200a786`, Python 3.12.14 / pytest 9.0.2 /
+xdist 3.8.0 / execnet 2.1.2 on macOS: 3,413 tests and 587 subtests passed, one
+existing opt-in real-PyPI smoke skipped. Pytest took 187.49s; the isolated focused
+wrapper plus process teardown took 203.97s. Summed per-test time was 1,464.83s.
+These local measurements do **not** prove the hosted Linux three-minute goal.
+
+## Value/cost decisions
+
+| Family | Decision and cost removed | Retained protection / accepted loss |
+| --- | --- | --- |
+| Aggregate validator (25.07s summed baseline) | Delete noise/scope/lifecycle enum cross-products that each initialized Git and launched the shell validator. | Representative scoped/unscoped and noise modes, supported/unsupported schemas, read-only bytes, every distinct lock refusal, progress repair and CI write-back failures remain. Lower-level in-process schema matrices remain. Exhaustive option interactions are no longer exercised through the shell. |
+| Interpreter dispatch (52.13s) | Replace source/package × direct/CLI × Kanban product with two representative combinations, both still crossed with real direct/source-adapter Git. | Selected Python, poisoned ambient PATH, nested helper identities, channels, dependent updates and every failure category remain. Arbitrary layout/entrypoint combinations no longer get duplicate full completion runs. |
+| Attributed completion (79.40s) and certification retirement (37.04s) | Prune repeated copied-package/worker/channel and optional-report combinations. | Public CLI coverage for adverse facts, malformed reports, original worker outcomes, both native channels, idempotency, writer/target races, Stop/Pause and non-attribution refusal remains. No exhaustive optional-report/dispatcher cross-product. |
+| Manual recovery/history (124.02s blockers/history) | Replace fact-shape/digest/path decisions with immutable committed-file inputs in process; delete duplicate incident labels and registered/legacy and history-shape cross-products. Remove nested mutations of unsupported archive schemas. | Real Git introduction/predecessor, shallow history, reopen, current controls, ownership, symlink/alias, generation and late identity changes remain. Both recovery fact formats have positive and negative pure checks. Not every historical format repeats every resource refusal. |
+| Origin progress (40.94s) | Use 160 mixed tasks / three opportunities instead of 1,500 tasks / twenty opportunities. | Still crosses the actual 64-candidate boundary with absent/invalid/present refs, wraparound, interleaved real effects, bounded simulated time and preserved history/refs. This is no longer a 1,500-task volume stress test; the separate coprime-stride/exhausted-prefix regression remains. |
+| Foreground merge (69.47s) | Replace Python-per-command fake Git/provider logging with Bash exec proxies and precomputed provider responses. | Every existing real-Git safety/refusal/race/partial-effect test stays, plus exact empty/multiline argv and nonzero-status proxy coverage. Each test still has an independent repository/origin/checkout; no shared mutable cache or mock merge effect. |
+| Task publication (124.93s including initial sync) | Prune repeated proposed-status recovery, CLI recovery and bytecode variants. Delete the redundant ten-second staging-lock integration wait. | Direct helper recovery branches, concurrent publishers, uncertain pushes, cleanup refusal, notifications, source CLI success/failure, fake-clock real-Git acquisition/exhaustion and one real public initial-sync ten-second deadline remain. Full timeout is not repeated at each staging/commit/dispatch layer. |
+| Unsupported historical JSON | Delete nested-state permutations that all failed first at the unsupported schema version. | Both old versions refuse, including scoped/noise paths, without writing/adopting records. Current-schema negative parsing and typed coverage-history tests remain. No claim those removed tests proved nested legacy guards. |
+| Other safety/integration and standalone/native fixtures | Keep. | Real process cancellation, FIFO/symlink safety, publication races, content/index preservation, provider identity/coverage, exact merge delegation and standalone unittest/native fixture contracts are not replaced by these cost reductions. |
+
+The review deliberately accepts loss of low-value repeated combinations, not a
+one-for-one replacement obligation or a deletion quota. No failing test was
+removed, assertion weakened, new skip introduced, test moved to nightly, or result
+cached. Restore a reviewed family through an ordinary PR if a material protection
+gap is found. Actual source-bound local/hosted results and residual obligations
+belong in the task/PR evidence; a lower test count is not speed evidence.
