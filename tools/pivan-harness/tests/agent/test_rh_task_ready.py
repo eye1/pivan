@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import subprocess
 import pytest
 
 AGENT = Path(__file__).resolve().parents[2] / "runtime/agent"
@@ -180,4 +181,73 @@ def test_replay_reads_outcome_without_reverify_or_republishing(ticket, tmp_path,
         (channel / name).write_text(json.dumps(value))
     monkeypatch.setenv("PIVAN_TASK_CREATED_CHANNEL", str(channel))
     (ticket / "checklist.md").write_text("already being implemented")
+    def forbidden(*args, **kwargs):
+        pytest.fail("Replay must not sync or verify handed-off task state")
+    monkeypatch.setattr(ready, "verify", forbidden)
+    monkeypatch.setattr(ready.subprocess, "run", forbidden)
     assert ready.handoff(ticket) == {"status": "started"}
+
+
+@pytest.fixture
+def origin(ticket, tmp_path, monkeypatch):
+    channel = tmp_path / "channel"
+    channel.mkdir()
+    event = "a" * 40
+    for name, value in {
+        "context.json": {"origin": "test", "workspaceRoot": str(tmp_path)},
+        "ready-capability.json": {"taskReady": 1, "enabled": True},
+        "receipt-1.json": {"taskPath": str(ticket.relative_to(tmp_path)), "origin": "test", "eventId": event},
+    }.items():
+        (channel / name).write_text(json.dumps(value))
+    monkeypatch.setenv("PIVAN_TASK_CREATED_CHANNEL", str(channel))
+    return ticket, channel, event
+
+
+@pytest.mark.parametrize("status", [None, "claimed", "launching", "unknown", "started", "rejected", "skipped"])
+def test_native_outcome_is_not_inflated(origin, monkeypatch, status):
+    task, channel, event = origin
+    (channel / f"ready-{event}.json").write_text("{}")
+    if status:
+        (channel / f"outcome-{event}.json").write_text(json.dumps({"status": status, "message": "native outcome"}))
+    ticks = iter([0, 0, 16])
+    monkeypatch.setattr(ready.time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(ready.time, "sleep", lambda _: None)
+    result = ready.handoff(task)
+    if status in {None, "claimed"}:
+        assert result["status"] == "unknown" and "Do not retry" in result["message"]
+    else:
+        assert result == {"status": status, "message": "native outcome"}
+
+
+@pytest.mark.parametrize("error", [subprocess.CalledProcessError(1, "MARKER-SECRET", stderr="MARKER-SECRET"), subprocess.TimeoutExpired("MARKER-SECRET", 30)])
+def test_sync_failure_is_safe_and_never_submits(origin, monkeypatch, error):
+    task, channel, event = origin
+    def fail(*args, **kwargs):
+        raise error
+    monkeypatch.setattr(ready.subprocess, "run", fail)
+    with pytest.raises(ready.Refusal) as caught:
+        ready.handoff(task)
+    result = ready.rejection(caught.value)
+    assert result["reason"] == "sync-failed"
+    assert "MARKER-SECRET" not in json.dumps(result)
+    assert not (channel / f"ready-{event}.json").exists()
+
+
+def test_verify_only_cli_keeps_safe_target_classification(ticket, tmp_path):
+    (ticket / "checklist.md").write_bytes(b"\xffMARKER-SECRET")
+    result = subprocess.run([sys.executable, str(AGENT / "rh-task-ready.py"), str(ticket), "--verify-only", str(tmp_path)], capture_output=True, text=True, timeout=10)
+    assert result.returncode == 1
+    assert json.loads(result.stdout)["reason"] == "target-rejected"
+    assert "MARKER-SECRET" not in result.stdout + result.stderr
+    assert result.stderr == ""
+
+
+def test_malformed_outcome_is_safe_not_started(origin):
+    task, channel, event = origin
+    (channel / f"ready-{event}.json").write_text("{}")
+    (channel / f"outcome-{event}.json").write_text('{"MARKER-SECRET":')
+    with pytest.raises(ready.Refusal) as caught:
+        ready.handoff(task)
+    result = ready.rejection(caught.value)
+    assert result["reason"] == "handoff-unavailable" and result["status"] == "rejected"
+    assert "MARKER-SECRET" not in json.dumps(result)
