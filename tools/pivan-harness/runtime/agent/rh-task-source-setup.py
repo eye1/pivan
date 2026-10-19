@@ -122,11 +122,14 @@ def run_task_worktree(
     repo: str,
     branch: str | None,
     base: str,
+    repo_path: str | None = None,
 ) -> dict[str, str]:
     helper = worktree_helper()
     if not helper.is_file():
         fail(f"task-worktree helper is unavailable: {helper}")
     command = ["/bin/bash", str(helper), "--repo", repo, "--harness-root", str(workspace), "--base", base]
+    if repo_path is not None:
+        command.extend(["--repo-path", repo_path])
     if branch:
         command.extend(["--branch", branch])
     else:
@@ -269,6 +272,7 @@ def append_trace(
     named_alias_outcome: str,
     named_alias: Path,
     kanban_updated: bool,
+    repo_path: str | None = None,
 ) -> None:
     helper = trace_helper()
     if not helper.is_file():
@@ -279,6 +283,8 @@ def append_trace(
         "Kanban repository metadata refreshed." if kanban_updated else "Kanban repository metadata skipped because kanban.json is absent.",
         f"Next: use git -C {shlex.quote(str(named_alias))} status --short --branch for this repo; one-repo tasks may also use $PIVAN_SOURCE_WORKTREE with the updated runtime.",
     ]
+    if repo_path is not None:
+        bullets.insert(1, f"Explicit primary checkout: {repo_path}.")
     command = [
         sys.executable,
         str(helper),
@@ -305,7 +311,8 @@ def append_trace(
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog=CLI, description=__doc__)
     root.add_argument("task_path", help="canonical task directory containing checklist.md")
-    root.add_argument("--repo", help="source repository name; required when repos.md is missing/ambiguous")
+    root.add_argument("--repo", help="source repository name; required with --repo-path or when repos.md is missing/ambiguous")
+    root.add_argument("--repo-path", help="explicit absolute primary checkout; requires --repo and retains task-worktree safeguards")
     root.add_argument("--branch", help="explicit feature branch; defaults to task-worktree task normalization")
     root.add_argument("--base", default="origin/main", help="base ref for task-worktree (default: origin/main)")
     return root
@@ -316,6 +323,11 @@ def setup(argv: Sequence[str] | None = None) -> int:
     try:
         workspace = workspace_root()
         task_path = resolve_task_path(args.task_path, workspace)
+        if args.repo_path is not None:
+            if not args.repo or not args.repo.strip():
+                fail("--repo-path requires explicit --repo <name>")
+            if not args.repo_path or not Path(args.repo_path).is_absolute():
+                fail("--repo-path must be a nonempty absolute path")
         from task_resource_fence import invalidate
         invalidate(workspace, task_path)
         repo = resolve_repo(task_path, args.repo)
@@ -335,6 +347,7 @@ def setup(argv: Sequence[str] | None = None) -> int:
             repo=repo,
             branch=branch_override,
             base=args.base,
+            repo_path=args.repo_path,
         )
         branch = fields["branch"]
         base = fields["base"]
@@ -354,6 +367,7 @@ def setup(argv: Sequence[str] | None = None) -> int:
             named_alias_outcome=named_alias_outcome,
             named_alias=named_alias,
             kanban_updated=kanban_updated,
+            repo_path=args.repo_path,
         )
     except (ValueError, OSError) as exc:
         print(f"{CLI}: {exc}", file=sys.stderr)
@@ -362,6 +376,8 @@ def setup(argv: Sequence[str] | None = None) -> int:
     alias = task_scratch_path(task_path) / "source-worktree"
     print("Pivan task source setup ready.")
     print(f"  Repository: {repo}")
+    if args.repo_path is not None:
+        print(f"  Primary:    {args.repo_path}")
     print(f"  Branch:     {branch}")
     print(f"  Base:       {base}")
     print(f"  Alias:      {alias}")
