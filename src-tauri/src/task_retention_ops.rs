@@ -445,7 +445,19 @@ mod tests {
                     )
                     .unwrap(),
                 );
-                if reports.len() == 2 {
+                if reports.len() == 1 {
+                    // Publish an already-associated old delivered ref between
+                    // opportunities: absence must not become a permanent cache.
+                    let published = Command::new("git")
+                        .arg("-C")
+                        .arg(&primary)
+                        .arg("push")
+                        .arg(root.join("origin.git"))
+                        .arg(before["lateBranch"].as_str().unwrap())
+                        .output()
+                        .unwrap();
+                    assert!(published.status.success());
+                } else if reports.len() == 2 {
                     send.send(Signal::Stop).unwrap();
                 }
             },
@@ -459,7 +471,9 @@ mod tests {
         assert_eq!(reports[0]["nextSweepSeconds"], 3600);
         assert_eq!(reports[0]["counts"]["deleted"], 2, "{reports:?}");
         assert_eq!(reports[0]["counts"]["failed"], 0, "{reports:?}");
-        assert_eq!(reports[1]["counts"]["deleted"], 0, "{reports:?}");
+        assert_eq!(before["associationCount"], 1500);
+        assert_eq!(reports[1]["counts"]["deleted"], 1, "{reports:?}");
+        assert_eq!(reports[1]["counts"]["failed"], 0, "{reports:?}");
         let refs = Command::new("git")
             .arg("-C")
             .arg(&primary)
@@ -479,7 +493,7 @@ mod tests {
             .unwrap();
         assert!(remote.status.success());
         let remote = String::from_utf8(remote.stdout).unwrap();
-        for branch in ["t0001-done", "t0002-cancelled"] {
+        for branch in ["t0001-done", "t0002-cancelled", "t0008-late"] {
             assert!(
                 !remote.contains(&format!("refs/heads/{branch}\n")),
                 "{remote}"
@@ -525,7 +539,7 @@ mod tests {
             .unwrap(),
         )
         .unwrap();
-        println!("Native origin retention smoke: {}; two hourly sweeps; exact origin deletions=2; local refs/task history/primary/unrelated refs preserved; stop prevents next sweep", root.display());
+        println!("Native origin retention smoke: {}; two hourly sweeps; 1500 associations; exact origin deletions=2+1; local refs/task history/primary/unrelated refs preserved; stop prevents next sweep", root.display());
     }
 
     #[test]

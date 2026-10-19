@@ -168,8 +168,8 @@ def test_incident_sized_catalog_reuses_one_scan_without_historical_pr_probes(bra
     for hour in range(3):
         result = branches.inspect(root, NOW + timedelta(hours=hour), {}, context, branches.Budget(context))
         seen.extend(row for row in result if row.get("ref") == "refs/heads/t0001-feature")
-    assert len(scans) == 3 and len(features) == 3 * 64
-    assert all(features)  # Empty records never enter a candidate proof.
+    assert len(scans) == 3
+    assert features and set(features) == {"t0001-feature"}  # Absent/empty refs need no full proof.
     assert not any("/pulls/" in endpoint for endpoint in endpoints)
     assert seen and all(row["state"] == "eligible" for row in seen), seen
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")

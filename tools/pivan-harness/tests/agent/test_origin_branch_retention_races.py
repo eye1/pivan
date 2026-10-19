@@ -236,6 +236,8 @@ def test_bounded_candidate_window_and_corrupt_uncertainty_ledger(branch_fixture,
     from types import SimpleNamespace
     candidates = [(task, {**metadata["repositories"][0], "featureBranch": f"feature-{i}"}) for i in range(130)]
     monkeypatch.setattr(branches, "catalog", lambda *_: candidates)
+    monkeypatch.setattr(branches, "remote_heads", lambda *_: {
+        "refs/heads/" + repo["featureBranch"]: "a" * 40 for _, repo in candidates})
     seen = []
     def prove(_root, _task, repo, *_args):
         seen.append(repo["featureBranch"])

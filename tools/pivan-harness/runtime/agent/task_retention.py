@@ -402,12 +402,9 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                 rows, records = ([], {}) if conflict else inspect(root, now, ledger, app_pid, parent_stream)
                 import task_retention_scheduled as scheduled
                 physical, clocks = scheduled.inspect(root, now, ledger, SimpleNamespace(**globals()), app_pid, parent_stream)
-                remote = branches.inspect(root, now, ledger, retention, budget)
                 if conflict:
                     rows = [{"task": None, "state": "skipped", "reason": conflict}]
-                    if not physical and not clocks and not remote:
-                        return report(root, rows, now, True)
-                rows = physical + rows + remote
+                rows = physical + rows
             if cancelled(app_pid, parent_stream):
                 return report(root, rows, now, True)
             # Missing/reopened identities retain bounded tombstones. Discarding
@@ -417,12 +414,19 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
             scheduled.validate_terminal_records(ledger["worktreeTerminals"])
             if len(ledger["tasks"]) > 100000:
                 raise ValueError("retention ledger exceeds safety bound; preserve resources")
-            # The maintenance lease serializes the ledger. Physical scheduling
-            # needs inode pinning, not exclusive participant admission. A
-            # scratch-only sweep retains its original exclusive bookkeeping fence.
-            with admission(root, exclusive=not (physical or remote)):
-                verify_maintenance(root, fd)
-                persist(fd, ledger)
+            # Preserve scratch-only exclusive bookkeeping. Branch discovery is
+            # deferred until siblings finish; a scratch refusal must not consume
+            # branch time or prevent independently admitted branch work.
+            bookkeeping_admitted = False
+            if physical or not conflict:
+                try:
+                    with admission(root, exclusive=not physical):
+                        verify_maintenance(root, fd)
+                        persist(fd, ledger)
+                        bookkeeping_admitted = True
+                except AdmissionBusy as exc:
+                    rows = [{"task": None, "state": "skipped", "reason": str(exc)}]
+            remote_seen = False
             if not conflict:
                 try:
                     with admission(root, exclusive=True):
@@ -435,7 +439,18 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                     for row in rows:
                         if row.get("resource") not in ("worktree", "origin-branch") and row["state"] == "eligible":
                             row.update(state="skipped", reason="scratch participant proof changed")
-            for row in rows:
+            def origin_rows():
+                nonlocal remote_seen
+                # Keep planning hints adjacent to their fresh effects. Do not
+                # spend branch time on sibling resources or a full proof window.
+                with admission(root):
+                    for row in branches.iter_inspect(root, now, ledger, retention, budget):
+                        remote_seen = True
+                        rows.append(row)
+                        yield row
+
+            from itertools import chain
+            for row in chain(list(rows), origin_rows()):
                 if cancelled(app_pid, parent_stream):
                     row.update(state="cancelled", reason="workspace sweep cancelled before next mutation")
                     continue
@@ -457,8 +472,9 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
             try:
                 with admission(root):
                     verify_maintenance(root, fd)
-                    ledger["lastSweep"] = result
-                    persist(fd, ledger)
+                    if bookkeeping_admitted or remote_seen:
+                        ledger["lastSweep"] = result
+                        persist(fd, ledger)
             except AdmissionBusy:
                 pass  # Operation journals are durable; return the full summary.
             return result
