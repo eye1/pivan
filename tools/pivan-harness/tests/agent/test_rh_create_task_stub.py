@@ -303,6 +303,24 @@ class TestIndexLockRecovery(unittest.TestCase):
                 self.stub.run(["git", "commit"])
             self.assertEqual(command.call_count, 2)
 
+    def test_publication_diagnostic_preserves_original_push_output_and_retained_identity(self):
+        for stream in ("stdout", "stderr"):
+            with self.subTest(stream=stream):
+                push = self.stub.CommandResult(["git", "push", "origin", "HEAD:main"], 1,
+                                               "original push error" if stream == "stdout" else "",
+                                               "original push error" if stream == "stderr" else "")
+                failed = self.stub.PushFailed(base_sha="base", reservation={"task_dir": "/retained/task"},
+                                             commit_sha="retained-commit", push=push)
+                with mock.patch.object(self.stub, "ensure_on_main"), \
+                     mock.patch.object(self.stub, "creator_name_from_git_config", return_value="Test"), \
+                     mock.patch.object(self.stub, "publish_once", side_effect=failed), \
+                     mock.patch.object(self.stub, "fresh_remote_publication", side_effect=self.stub.StubError("fetch unavailable")):
+                    with self.assertRaisesRegex(self.stub.StubError, "original push error") as caught:
+                        self.stub.publish_with_retries(Path("epic"), "slug", "Title", 1)
+                for evidence in ("git push origin HEAD:main", "/retained/task", "retained-commit", "remote=unknown",
+                                 "fetch unavailable", "no new reservation", "inspect before another invocation"):
+                    self.assertIn(evidence, str(caught.exception))
+
     def test_remote_publication_attempts_share_one_recovery_object(self):
         seen = []
         reservation = {"task_id": "T0001"}
@@ -1187,7 +1205,8 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             commands = log.read_text().splitlines()
             self.assertIn("fetch origin main", commands)
-            self.assertIn("merge --ff-only origin/main", commands)
+            fetched = git(ws, "rev-parse", "HEAD^").stdout.strip()
+            self.assertIn(f"merge --ff-only {fetched}", commands)
             self.assertNotIn("pull --ff-only origin main", commands)
 
     def test_allows_unrelated_untracked_file_outside_helper_paths(self):
@@ -1471,6 +1490,290 @@ class TestCreateTaskStub(unittest.TestCase):
             self.assertEqual([attempt["task_id"] for attempt in payload["attempts"]], ["T0002", "T0003"])
             commit_paths = git(ws, "show", "--format=", "--name-only", "HEAD").stdout.splitlines()
             self.assertNotIn("epics/E9999-test-epic/T0001-existing-task/trace.md", commit_paths)
+
+
+class TestInitialSyncRecovery(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory(prefix="initial sync with spaces ")
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        self.ws, self.remote = init_repo_with_remote(self.root)
+        self.stub = load_stub_module()
+        self.stub.WORKSPACE = self.ws
+        self.stub.README = self.ws / "README.md"
+        self.clock = FakeClock()
+        self.recovery = self.stub.IndexLockRecovery(clock=self.clock.monotonic, sleep=self.clock.sleep)
+        self.index = Path(git(self.ws, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.strip())
+        self.lock = self.index.with_name("index.lock")
+        self.before = git(self.ws, "rev-parse", "HEAD").stdout.strip()
+
+    def hold(self):
+        self.lock.write_bytes(b"foreign fixture bytes\n")
+
+    def advance_remote(self):
+        other = self.root / "other"
+        git(self.root, "clone", str(self.remote), str(other))
+        git(other, "config", "user.name", "Fixture")
+        git(other, "config", "user.email", "fixture@example.com")
+        (other / "incoming").write_text("remote advancement\n")
+        git(other, "add", "incoming")
+        git(other, "commit", "-m", "advance origin")
+        git(other, "push", "origin", "main")
+        return git(other, "rev-parse", "HEAD").stdout.strip()
+
+    def test_no_lock_does_not_sleep_or_snapshot_and_merges_pinned_target(self):
+        with mock.patch.object(self.stub, "InitialSyncInputs") as inputs, \
+             mock.patch.object(self.stub, "run", wraps=self.stub.run) as command:
+            self.assertEqual(self.stub.fetch_and_fast_forward_main(self.recovery), self.before)
+        inputs.assert_not_called()
+        self.assertEqual(self.clock.delays, [])
+        merges = [call.args[0] for call in command.call_args_list if call.args[0][:2] == ["git", "merge"]]
+        self.assertEqual(merges, [["git", "merge", "--ff-only", self.before]])
+
+    def test_transient_wait_fast_forwards_behind_main_preserving_unrelated_dirt(self):
+        target = self.advance_remote()
+        (self.ws / "scripts/agent/task_ids.py").write_text("unrelated dirty content\n")
+        (self.ws / "untracked with spaces").write_text("untouched\n")
+        (self.ws / "foreign staged").write_text("foreign staged bytes\n")
+        git(self.ws, "add", "foreign staged")
+        staged = git(self.ws, "diff", "--cached", "--binary").stdout
+        index = self.index.read_bytes()
+        self.hold()
+        def release(delay):
+            self.clock.sleep(delay)
+            self.assertEqual(self.index.read_bytes(), index)
+            self.lock.unlink()  # Fixture holder releases only its own lock.
+        self.recovery.sleep = release
+        self.assertEqual(self.stub.fetch_and_fast_forward_main(self.recovery), target)
+        self.assertEqual(self.clock.delays, [0.1])
+        self.assertAlmostEqual(self.recovery.remaining, 9.9)
+        self.assertEqual((self.ws / "incoming").read_text(), "remote advancement\n")
+        self.assertEqual(git(self.ws, "diff", "--cached", "--binary").stdout, staged)
+        self.assertEqual((self.ws / "untracked with spaces").read_text(), "untouched\n")
+        self.assertEqual((self.ws / "scripts/agent/task_ids.py").read_text(), "unrelated dirty content\n")
+
+    def test_persistent_wait_preserves_state_and_never_attempts_merge(self):
+        self.advance_remote()
+        self.hold()
+        index = self.index.read_bytes()
+        with mock.patch.object(self.stub, "run", wraps=self.stub.run) as command:
+            with self.assertRaisesRegex(self.stub.StubError, "initial sync recovery exhausted.*10s invocation budget") as caught:
+                self.stub.fetch_and_fast_forward_main(self.recovery)
+        self.assertEqual(self.clock.now, 10)
+        self.assertEqual(self.recovery.remaining, 0)
+        self.assertEqual(self.index.read_bytes(), index)
+        self.assertEqual(self.lock.read_bytes(), b"foreign fixture bytes\n")
+        self.assertEqual(git(self.ws, "rev-parse", "HEAD").stdout.strip(), self.before)
+        self.assertFalse(any(call.args[0][:2] == ["git", "merge"] for call in command.call_args_list))
+        self.assertIn("no reservation", str(caught.exception))
+        self.assertIn("lock owner unknown", str(caught.exception))
+
+    def test_deadline_overshoot_interrupt_and_shared_stage_budget(self):
+        for mode in ("deadline", "overshoot", "interrupt", "revalidation"):
+            with self.subTest(mode=mode):
+                self.hold()
+                clock = FakeClock()
+                recovery = self.stub.IndexLockRecovery(clock=clock.monotonic)
+                recovery.remaining = 0.1
+                def sleep(delay):
+                    clock.sleep(delay + (1 if mode == "overshoot" else 0))
+                    if mode == "interrupt":
+                        raise KeyboardInterrupt()
+                    self.lock.unlink()
+                recovery.sleep = sleep
+                def verify():
+                    clock.now += 1
+                if mode == "revalidation":
+                    recovery.remaining = 0.5
+                with self.assertRaises(KeyboardInterrupt if mode == "interrupt" else self.stub.StubError):
+                    recovery.wait_before_initial_sync(self.lock, verify)
+                self.assertEqual(recovery.remaining, 0)
+        self.hold()
+        self.recovery.sleep = lambda delay: (self.clock.sleep(delay), self.lock.unlink())
+        self.stub.fetch_and_fast_forward_main(self.recovery)
+        self.assertAlmostEqual(self.recovery.remaining, 9.9)
+        self.recovery.sleep = self.clock.sleep
+        failure = self.stub.CommandResult([], 128, "", f"fatal: Unable to create '{self.lock}': File exists\n")
+        with mock.patch.object(self.stub, "run", return_value=failure):
+            with self.assertRaisesRegex(self.stub.StubError, "exhausted"):
+                self.recovery.stage(["README.md"])
+        self.assertAlmostEqual(self.clock.now, 10)
+
+    def test_changed_inputs_during_wait_refuse_before_merge(self):
+        for mode in ("HEAD", "branch", "index", "tracked", "untracked", "target"):
+            with self.subTest(mode=mode):
+                # Each mutation is isolated in a fresh fixture.
+                root = self.root / mode
+                root.mkdir()
+                ws, _ = init_repo_with_remote(root)
+                self.stub.WORKSPACE = ws
+                lock = ws / ".git/index.lock"
+                lock.write_bytes(b"fixture\n")
+                clock = FakeClock()
+                def change(delay):
+                    clock.sleep(delay)
+                    lock.unlink()
+                    if mode == "HEAD":
+                        git(ws, "commit", "--allow-empty", "-m", "other writer")
+                    elif mode == "branch":
+                        git(ws, "checkout", "-b", "other")
+                    elif mode == "index":
+                        (ws / "other").write_text("staged\n")
+                        git(ws, "add", "other")
+                    elif mode == "tracked":
+                        (ws / "README.md").write_text("changed\n")
+                    elif mode == "untracked":
+                        (ws / "new file").write_text("changed\n")
+                    else:
+                        git(ws, "update-ref", "-d", "refs/remotes/origin/main")
+                recovery = self.stub.IndexLockRecovery(clock=clock.monotonic, sleep=change)
+                with mock.patch.object(self.stub, "run", wraps=self.stub.run) as command:
+                    with self.assertRaisesRegex(self.stub.StubError, "initial sync stopped"):
+                        self.stub.fetch_and_fast_forward_main(recovery)
+                self.assertFalse(any(c.args[0][:2] == ["git", "merge"] for c in command.call_args_list))
+
+    def test_post_preflight_race_and_non_lock_failure_are_never_replayed(self):
+        self.advance_remote()
+        real_run = self.stub.run
+        for mode in ("lock", "non-lock"):
+            with self.subTest(mode=mode):
+                merges = []
+                def race(args, **kwargs):
+                    if args[:2] == ["git", "merge"]:
+                        merges.append(args)
+                        if mode == "lock":
+                            self.hold()
+                        else:
+                            raise self.stub.StubError("command failed (1): merge; permission denied")
+                    return real_run(args, **kwargs)
+                with mock.patch.object(self.stub, "run", side_effect=race):
+                    with self.assertRaisesRegex(self.stub.StubError, "no merge replay"):
+                        self.stub.fetch_and_fast_forward_main(self.recovery)
+                self.assertEqual(len(merges), 1)
+                self.assertEqual(self.clock.delays, [])
+                if mode == "lock":
+                    self.assertEqual(self.lock.read_bytes(), b"foreign fixture bytes\n")
+                    self.lock.unlink()
+
+    def test_zero_budget_and_non_lock_fetch_failure_never_merge(self):
+        self.hold()
+        self.recovery.remaining = 0
+        with mock.patch.object(self.stub, "run", wraps=self.stub.run) as command:
+            with self.assertRaisesRegex(self.stub.StubError, "exhausted"):
+                self.stub.fetch_and_fast_forward_main(self.recovery)
+        self.assertFalse(any(c.args[0][:2] == ["git", "merge"] for c in command.call_args_list))
+        self.assertEqual(self.clock.delays, [])
+        git(self.ws, "remote", "set-url", "origin", str(self.root / "missing.git"))
+        with self.assertRaisesRegex(self.stub.StubError, "stopped at fetch.*command failed"):
+            self.stub.fetch_and_fast_forward_main(self.recovery)
+        self.assertEqual(self.clock.delays, [])
+        self.assertEqual(self.lock.read_bytes(), b"foreign fixture bytes\n")
+
+    def test_unobserved_merge_result_preserves_partial_effects_without_replay(self):
+        target = self.advance_remote()
+        real_run = self.stub.run
+        merges = []
+        def unobserved(args, **kwargs):
+            result = real_run(args, **kwargs)
+            if args[:2] == ["git", "merge"]:
+                merges.append(args)
+                (self.ws / "hook-side-effect").write_text("retained\n")
+                raise UnicodeError("simulated observation failure after fast-forward/hook")
+            return result
+        with mock.patch.object(self.stub, "run", side_effect=unobserved):
+            with self.assertRaisesRegex(self.stub.StubError, "partial effects.*observation failure"):
+                self.stub.fetch_and_fast_forward_main(self.recovery)
+        self.assertEqual(len(merges), 1)
+        self.assertEqual(git(self.ws, "rev-parse", "HEAD").stdout.strip(), target)
+        self.assertEqual((self.ws / "hook-side-effect").read_text(), "retained\n")
+        self.assertEqual(self.clock.delays, [])
+
+    def test_linked_worktree_uses_git_resolved_index(self):
+        git(self.ws, "branch", "-m", "primary")
+        linked = self.root / "linked worktree"
+        git(self.ws, "worktree", "add", "-b", "main", str(linked))
+        self.stub.WORKSPACE = linked
+        index = Path(git(linked, "rev-parse", "--path-format=absolute", "--git-path", "index").stdout.strip())
+        lock = index.with_name("index.lock")
+        lock.write_text("fixture\n")
+        self.recovery.sleep = lambda delay: (self.clock.sleep(delay), lock.unlink())
+        self.stub.fetch_and_fast_forward_main(self.recovery)
+        self.assertEqual(self.clock.delays, [0.1])
+        self.assertTrue((linked / ".git").is_file())
+
+    def test_supported_source_cli_persistent_lock_has_no_publication_effects(self):
+        self.advance_remote()
+        (self.ws / "AGENTS.md").write_text("# Isolated CLI fixture\n")
+        (self.ws / "foreign staged").write_text("preserved\n")
+        git(self.ws, "add", "foreign staged")
+        index = self.index.read_bytes()
+        channel = self.root / "channel"
+        channel.mkdir()
+        (channel / "context.json").write_text(json.dumps({
+            "schemaVersion": 1, "origin": "initial-sync-fixture", "workspaceRoot": str(self.ws.resolve())
+        }))
+        marker = self.root / "hook-count"
+        hook = self.ws / ".git/hooks/pre-commit"
+        hook.write_text(f"#!/bin/sh\nprintf 'hook\\n' >> {shlex.quote(str(marker))}\n")
+        hook.chmod(0o755)
+        self.hold()
+        env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(self.ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
+        result = run([sys.executable, str(HARNESS_ROOT / "cli.py"), "create-task-stub", "epics/E9999-test-epic",
+                      "new-task", "--title", "New Task", "--json"], cwd=self.ws, env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("initial sync recovery exhausted", result.stderr)
+        self.assertIn("no reservation", result.stderr)
+        self.assertEqual(self.lock.read_bytes(), b"foreign fixture bytes\n")
+        self.assertEqual(self.index.read_bytes(), index)
+        self.assertEqual(git(self.ws, "rev-parse", "HEAD").stdout.strip(), self.before)
+        self.assertFalse(marker.exists())
+        self.assertFalse(list((self.ws / "epics/E9999-test-epic").glob("T*")))
+        self.assertFalse((self.ws / "tmp/task-id-reservation-locks").exists())
+        self.assertEqual(list(channel.glob("receipt-*.json")), [])
+
+    def test_supported_source_cli_recovers_once_with_receipt_and_hook(self):
+        self.advance_remote()
+        channel = self.root / "channel"
+        channel.mkdir()
+        (channel / "context.json").write_text(json.dumps({
+            "schemaVersion": 1, "origin": "initial-sync-fixture", "workspaceRoot": str(self.ws.resolve())
+        }))
+        (self.ws / "AGENTS.md").write_text("# Isolated CLI fixture\n")
+        hook = self.ws / ".git/hooks/pre-commit"
+        marker = self.root / "hook-count"
+        hook.write_text(f"#!/bin/sh\nprintf 'hook\\n' >> {shlex.quote(str(marker))}\n")
+        hook.chmod(0o755)
+        self.hold()
+        env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(self.ws),
+               "PIVAN_TASK_CREATED_CHANNEL": str(channel),
+               "PIVAN_TASK_CREATED_ORIGIN": "initial-sync-fixture"}
+        cli = HARNESS_ROOT / "cli.py"
+        process = subprocess.Popen(
+            [sys.executable, str(cli), "create-task-stub", "epics/E9999-test-epic", "new-task",
+             "--title", "New Task", "--json"], cwd=self.ws, env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            first = process.stderr.readline()
+            self.assertIn("initial sync: waiting", first)
+            self.assertEqual(self.lock.read_bytes(), b"foreign fixture bytes\n")
+            self.lock.unlink()
+            stdout, stderr = process.communicate(timeout=30)
+            self.assertEqual(process.returncode, 0, first + stderr)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.communicate()
+        payload = json.loads(stdout)
+        self.assertEqual(payload["task_id"], "T0001")
+        self.assertEqual(len(payload["attempts"]), 1)
+        self.assertEqual(marker.read_text().splitlines(), ["hook"])
+        receipts = list(channel.glob("receipt-*.json"))
+        self.assertEqual(len(receipts), 1)
+        receipt = json.loads(receipts[0].read_text())
+        self.assertEqual(receipt["commit"], payload["commit"])
+        self.assertEqual(receipt["eventId"], payload["commit"])
+        self.assertEqual((channel / "sequence").read_text(), "1")
+        self.assertEqual(git(self.ws, "rev-parse", "origin/main").stdout.strip(), payload["commit"])
 
 
 if __name__ == "__main__":

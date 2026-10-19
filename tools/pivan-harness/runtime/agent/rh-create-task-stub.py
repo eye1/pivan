@@ -36,6 +36,10 @@ RESERVE_SCRIPT = RUNTIME_ROOT / "agent" / "rh-reserve-task-id.py"
 CHECKLIST_SCRIPT = RUNTIME_ROOT / "agent" / "rh-checklist.py"
 SYNC_SCRIPT = RUNTIME_ROOT / "agent" / "rh-sync-progress.py"
 README = WORKSPACE / "README.md"
+INDEX_LOCK_CONTEXT = (
+    "The workspace index is shared with other Git operations, including Pivan native sync when enabled; "
+    "lock owner unknown. No Git lock was removed."
+)
 
 
 class StubError(RuntimeError):
@@ -87,6 +91,34 @@ class IndexLockRecovery:
         self.sleep = sleep
         self.remaining = 10.0
 
+    def wait_before_initial_sync(self, lock: Path, verify) -> None:
+        """Wait before effects, never replay a merge that Git has attempted."""
+        started = self.clock()
+        delay = 0.1
+        waits = 0
+        try:
+            while os.path.lexists(lock):
+                remaining = self.remaining - (self.clock() - started)
+                if remaining <= 0:
+                    raise StubError(f"initial sync recovery exhausted (10s invocation budget, {waits} waits): {lock}")
+                wait = min(delay, remaining)
+                print(f"initial sync: waiting {wait:.2f}s before merge for index-lock contention "
+                      f"({remaining:.2f}s recovery budget left)", file=sys.stderr)
+                if waits == 0:
+                    print(INDEX_LOCK_CONTEXT, file=sys.stderr)
+                self.sleep(wait)
+                waits += 1
+                if self.clock() - started >= self.remaining:
+                    raise StubError(f"initial sync recovery exhausted (10s invocation budget, {waits} waits): {lock}")
+                delay = min(delay * 2, 1.0)
+            verify()
+            if self.clock() - started >= self.remaining:
+                raise StubError("initial sync recovery exhausted during input revalidation; merge not attempted")
+            print(f"initial sync recovery continued after {waits} waits; unchanged inputs; merge not yet attempted",
+                  file=sys.stderr)
+        finally:
+            self.remaining = max(0.0, self.remaining - (self.clock() - started))
+
     def stage(self, paths: list[str]) -> None:
         args = ["git", "add", "--", *paths]
         env = {**os.environ, "LC_ALL": "C"}
@@ -103,11 +135,12 @@ class IndexLockRecovery:
             while result.returncode != 0:
                 if not is_index_lock_contention(result):
                     raise StubError(
-                        f"command failed ({result.returncode}): {' '.join(args)}\n"
+                        f"{operation} recovery not eligible; command failed ({result.returncode}): {' '.join(args)}\n"
                         f"{(result.stderr or result.stdout).strip()}"
                     )
                 if started is None:
                     started = self.clock()
+                    print(INDEX_LOCK_CONTEXT, file=sys.stderr)
                 remaining = self.remaining - (self.clock() - started)
                 if remaining > 0:
                     wait = min(delay, remaining)
@@ -120,8 +153,8 @@ class IndexLockRecovery:
                     raise StubError(
                         f"git index-lock recovery exhausted (10s invocation budget, {retries} {operation} retries): "
                         f"{' '.join(args)}\n{result.stderr.strip()}\n"
-                        "Let the owning Git operation finish, inspect any incomplete cleanup, then retry; "
-                        "no Git lock was removed."
+                        "Let the owning Git operation finish; inspect HEAD, index and any retained helper paths "
+                        "before another invocation; no Git lock was removed."
                     )
                 before_retry()
                 # State validation itself can take time; it cannot authorize a
@@ -131,6 +164,8 @@ class IndexLockRecovery:
                 retries += 1
                 result = invoke()
                 delay = min(delay * 2, 1.0)
+            if retries:
+                print(f"{operation} recovery continued after {retries} retries", file=sys.stderr)
         finally:
             if started is not None:
                 self.remaining = max(0.0, self.remaining - (self.clock() - started))
@@ -444,10 +479,81 @@ def ensure_worktree_safe_for_stub(epic_dir: Path, slug: str) -> None:
         )
 
 
-def fetch_and_fast_forward_main() -> str:
-    run(["git", "fetch", "origin", "main"])
-    run(["git", "merge", "--ff-only", "origin/main"])
-    return run(["git", "rev-parse", "origin/main"]).stdout.strip()
+class InitialSyncInputs:
+    """Conservative read-only snapshot only when an existing lock requires waiting."""
+
+    def __init__(self, index: Path):
+        self.index = index
+        self.original = self.snapshot()
+
+    def snapshot(self):
+        # Do not refresh/write the index while observing another Git writer.
+        env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
+        files = {}
+        paths = run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"], env=env).stdout
+        for relative in paths.split("\0"):
+            if not relative:
+                continue
+            path = WORKSPACE / relative
+            try:
+                mode = path.lstat().st_mode
+                if stat.S_ISLNK(mode):
+                    content = os.readlink(path)
+                elif stat.S_ISREG(mode):
+                    content = hashlib.sha256(path.read_bytes()).digest()
+                elif stat.S_ISDIR(mode):
+                    content = None  # Gitlinks: do not traverse another repository.
+                else:
+                    raise StubError(f"unsupported initial-sync input: {relative}")
+                files[relative] = (mode, content)
+            except FileNotFoundError:
+                files[relative] = None
+        return (
+            run(["git", "rev-parse", "HEAD"]).stdout.strip(),
+            run(["git", "symbolic-ref", "-q", "HEAD"]).stdout.strip(),
+            run(["git", "rev-parse", "origin/main"]).stdout.strip(),
+            hashlib.sha256(self.index.read_bytes()).digest(),
+            files,
+        )
+
+    def verify(self):
+        changed = [name for name, before, after in zip(
+            ("HEAD", "HEAD ref", "origin/main", "index", "worktree content"),
+            self.original, self.snapshot()
+        ) if before != after]
+        if changed:
+            raise StubError("initial sync recovery unsafe: changed " + ", ".join(changed))
+
+
+def fetch_and_fast_forward_main(recovery: IndexLockRecovery) -> str:
+    stage = "fetch"
+    try:
+        ensure_on_main()
+        run(["git", "fetch", "origin", "main"])
+        target = run(["git", "rev-parse", "origin/main"]).stdout.strip()
+        stage = "pre-effect lock wait/revalidation"
+        index = Path(run(["git", "rev-parse", "--path-format=absolute", "--git-path", "index"]).stdout.strip())
+        lock = index.with_name(index.name + ".lock")
+        if os.path.lexists(lock):
+            inputs = InitialSyncInputs(index)
+            if inputs.original[2] != target or inputs.original[1] != "refs/heads/main":
+                raise StubError("initial sync recovery unsafe: fetched target or branch changed before waiting")
+            recovery.wait_before_initial_sync(lock, inputs.verify)
+        stage = "fast-forward (single attempt; outcome may include partial effects)"
+        # Pin the fetched target: another writer cannot silently retarget our merge.
+        run(["git", "merge", "--ff-only", target])
+        return target
+    except KeyboardInterrupt:
+        print(f"initial sync interrupted at {stage}; no reservation; no automatic continuation or merge replay. "
+              f"Inspect repository state before another invocation. {INDEX_LOCK_CONTEXT}", file=sys.stderr)
+        raise
+    except Exception as exc:
+        raise StubError(
+            f"initial sync stopped at {stage}: {exc}\n"
+            "Recovery disposition: no merge replay; no reservation or task created by this attempt. "
+            "Inspect HEAD, index and worktree before another invocation, especially after an attempted merge. "
+            f"{INDEX_LOCK_CONTEXT} Let any owning Git operation finish."
+        ) from exc
 
 
 def validate_epic_in_workspace(epic_path: Path) -> Path:
@@ -767,7 +873,7 @@ def reset_unpublished(exc: PushFailed, remote: str, epic_dir: Path) -> None:
 def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at: str,
                  recovery: IndexLockRecovery, *, status: str = "not-started") -> dict[str, Any]:
     reservation_module = load_reservation_module()
-    base_sha = fetch_and_fast_forward_main()
+    base_sha = fetch_and_fast_forward_main(recovery)
     ensure_worktree_safe_for_stub(epic_dir, slug)
     reservation: dict[str, str] | None = None
     inputs: CommitInputs | None = None
@@ -796,7 +902,11 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
               "cleanup not attempted. Inspect HEAD, index and task files before retrying; no Git lock was removed.",
               file=sys.stderr)
         raise
-    except Exception:
+    except Exception as exc:
+        print(f"task creation stopped before publication: {exc}; "
+              f"reserved task={reservation['task_dir'] if reservation else 'none'}; "
+              "cleanup is single-shot; retained paths require inspection, not blind invocation replay. "
+              f"{INDEX_LOCK_CONTEXT}", file=sys.stderr)
         cleanup_helper_changes(epic_dir, reservation, inputs)
         raise
 
@@ -881,7 +991,10 @@ def publish_with_retries(epic_dir: Path, slug: str, title: str, max_retries: int
                 reset_unpublished(exc, remote_sha, epic_dir)
             except (StubError, OSError, UnicodeError) as recovery_error:
                 raise StubError(
-                    f"publication recovery stopped: {recovery_error}; helper files retained for inspection; "
+                    f"publication recovery stopped at reconciliation: {recovery_error}; original push command "
+                    f"{' '.join(exc.push.args)} failed ({exc.push.returncode}): "
+                    f"{(exc.push.stderr or exc.push.stdout).strip()}; "
+                    "helper files retained for inspection; inspect before another invocation; no Git lock was removed; "
                     f"task={exc.reservation['task_dir']} commit={exc.commit_sha} remote={remote_sha}; "
                     f"no new reservation; attempts={json.dumps(attempts, sort_keys=True)}"
                 ) from exc
