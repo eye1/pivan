@@ -40,7 +40,16 @@ Native app automation uses `pivan-harness app`, a versioned, allowlisted JSON in
 
 New Pivan LLM working sessions inspect `pivan-harness --help` once before choosing
 operational commands; subsequent command-specific help is conditional on need.
-Top-level help lists the catalog without workspace discovery or operational dispatch.
+Top-level help groups named commands by purpose, with short summaries rather than
+implementation paths. No arguments, `-h`, `--help` and `help` show the same catalog
+without workspace discovery, operational dispatch or a runnable runtime tree.
+Use `pivan-harness <command> --help` for named operational commands. Built-in `docs`,
+`doctor` and version/help entry points are listed separately; `app` is the
+[machine-facing JSON interface](app-operations.md), not an `app --help` workflow.
+`run` remains a low-level compatibility entry point. Help is static presentation:
+it does not change dispatch, command arguments, safety admission or authority.
+Technical script mappings remain in the source `cli.py` dispatch map and the
+[operational file manifest](#operational-file-manifest-26-commands) below.
 See [session boundaries and adoption limits](bundled-harness-skills.md#initial-cli-orientation).
 
 Examples:

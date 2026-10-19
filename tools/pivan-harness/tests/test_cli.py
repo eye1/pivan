@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import ast
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -427,6 +429,33 @@ def test_dependency_index_round_trip_public_cli(tmp_path: Path, copied_package: 
         assert snapshot() == before_refusal
 
 
+def help_catalog():
+    # Read only static literals: the catalog must not need runtime imports or probes.
+    values = {
+        node.targets[0].id: ast.literal_eval(node.value)
+        for node in ast.parse(CLI.read_text()).body
+        if isinstance(node, ast.Assign)
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id in {"COMMANDS", "HELP_GROUPS"}
+    }
+    return values["COMMANDS"], values["HELP_GROUPS"]
+
+
+def test_help_metadata_covers_dispatch_catalog_once_with_purpose_summaries():
+    commands, groups = help_catalog()
+    labels = [label for label, _ in groups]
+    assert len(labels) == len(set(labels))
+    names = [name for _, entries in groups for name, _ in entries]
+    assert len(names) == len(set(names)), "A command appears in multiple help rows"
+    assert set(names) == set(commands), "Help and dispatch catalogs have drifted"
+    for label, entries in groups:
+        assert label.strip() and entries
+        for name, summary in entries:
+            assert summary == summary.strip() and 0 < len(summary) <= 90, name
+            assert not re.search(r"(?:agent|ci|hygiene|bootstrap)/|\.(?:py|sh)\b", summary), name
+            assert summary != name and summary != commands[name]
+
+
 @pytest.mark.parametrize("copied_package", [False, True])
 def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path, copied_package: bool):
     package = PACKAGE
@@ -439,17 +468,52 @@ def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path
     outside.mkdir()
     env = dict(os.environ, PIVAN_WORKSPACE_ROOT=str(outside / "missing workspace"),
                PYTHONDONTWRITEBYTECODE="1")
-    result = subprocess.run(
-        [sys.executable, str(package / "cli.py"), "--help"],
+    commands, groups = help_catalog()
+    outputs = []
+    for args in ([], ["-h"], ["--help"], ["help"]):
+        result = subprocess.run(
+            [sys.executable, str(package / "cli.py"), "--workspace", str(outside / "absent"), *args],
+            cwd=outside, env=env, capture_output=True, text=True,
+        )
+        assert result.returncode == 0, result.stderr
+        assert not result.stderr
+        outputs.append(result.stdout)
+    assert len(set(outputs)) == 1
+    output = outputs[0]
+    assert "Usage:" in output
+    # Inspect the rendered structure without pinning the page's editorial prose.
+    headings = re.findall(r"^([^ \n].*):$", output, re.MULTILINE)
+    assert [label for label, _ in groups] == [h for h in headings if h in dict(groups)]
+    rows = [re.split(r"\s{2,}", line.strip(), maxsplit=1)
+            for line in output.splitlines() if re.match(r"^  [a-z][a-z-]*\s{2,}", line)]
+    operational_rows = [(name, summary) for name, summary in rows if name in commands]
+    assert operational_rows == [(name, summary) for _, entries in groups for name, summary in entries]
+    assert {name for name, _ in rows} == set(commands) | {"docs", "doctor", "app", "run"}
+    for builtin in ("help, -h, --help", "version, -V, --version", "docs", "doctor", "app", "run"):
+        assert builtin in output
+    assert "Machine-facing JSON" in output
+    assert "Low-level compatibility" in output
+    assert "pivan-harness <command> --help" in output
+    assert "app --help" not in output
+    assert not any(path in output for path in commands.values())
+
+    unknown = subprocess.run(
+        [sys.executable, str(package / "cli.py"), "not-a-command"],
         cwd=outside, env=env, capture_output=True, text=True,
     )
-
-    assert result.returncode == 0, result.stderr
-    assert "Usage:" in result.stdout
-    assert "task-source-setup" in result.stdout
-    assert "kanban-transition" in result.stdout
-    assert not result.stderr
+    assert unknown.returncode == 1
+    assert unknown.stdout == ""
+    assert "unknown command: not-a-command" in unknown.stderr
+    assert output.strip() in unknown.stderr
     assert not list(outside.iterdir())
+
+
+@pytest.mark.parametrize("alias", ["-V", "--version", "version"])
+def test_version_aliases_remain_available_outside_workspace(tmp_path: Path, alias: str):
+    result = run(alias, cwd=tmp_path, env=dict(os.environ, PIVAN_WORKSPACE_ROOT=str(tmp_path / "absent")))
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.startswith("pivan-harness ")
+    assert not result.stderr
 
 
 def test_copied_package_runs_without_source_checkout(tmp_path: Path):
