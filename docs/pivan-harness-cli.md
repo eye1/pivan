@@ -540,6 +540,25 @@ commit/files. Unrelated edits are preserved; overlapping changes refuse recovery
 This is failed-push recovery within one invocation, not cross-invocation request
 deduplication. Normal installed delivery requires a later compatible installer.
 
+A verified recovered receipt can feed the ordinary opted-in creator `task-start`
+handoff with its original publication ID; recovery itself grants no launch consent.
+A manually/externally persisted ticket without that same-origin receipt is refused
+as `publication-missing`, not adopted or republished. Inspect recorded Kanban/session
+evidence, Resume a preserved session, or use normal Kanban Start only after proving
+no worker started. Never copy receipts, clear claims, or blindly retry an uncertain
+launch. Missing/unsupported capability requires a coordinated app/runtime upgrade
+(or supported manual recovery), not another launch API.
+
+Guided `task-start` and legacy `task-ready` helper refusals preserve `status` and
+`message`, adding fixed `reason`, `stage`, and `recovery` strings. Stages are `origin`,
+`capability`, `publication`, `target`, `sync`, or `handoff`; recovery is `inspect-kanban`,
+`upgrade-app-runtime`, or `inspect-session`. These are safe diagnostics, not consent
+or incident-root-cause proof. Unknown internal/malformed failures use a sanitized
+fallback; native outcome objects and operator-message authority remain unchanged.
+Expected rejection remains nonzero at task-start, while unknown remains unknown.
+The legacy task-ready alias retains its existing exit behavior for returned native
+outcomes; producer exceptions remain nonzero.
+
 ## Trace append
 
 `pivan-harness trace append <trace-path> [--note <text>] (--bullet <text>... | --body-file <path>)` appends one canonical entry to an existing `trace.md` inside the selected workspace. The heading uses the machine's current local minute (`### YYYY-MM-DD HH:MM`) and includes ` — <note>` only for a supplied nonempty single-line note.

@@ -120,7 +120,11 @@ def main():
         elif args.approve_chain or args.revoke:
             raise ValueError("Link approval/revocation requires explicit operator-message consent")
         else:
-            result = load("task-ready").handoff(args.task)
+            ready = load("task-ready")
+            try:
+                result = ready.handoff(args.task)
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                result = ready.rejection(error)
         print(json.dumps(result))
         return 1 if result.get("status") == "rejected" else 0
     except (OSError, ValueError, KeyError, TypeError):

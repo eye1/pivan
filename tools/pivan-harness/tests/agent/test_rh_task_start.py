@@ -1,5 +1,8 @@
 import importlib.util
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -130,6 +133,127 @@ def test_metadata_completion_at_one_mib_never_widens_context(fixture, excess):
     context.write_bytes(raw + b" " * (16385 - len(raw)))
     with pytest.raises(ValueError, match="16384"):
         start.context()
+
+
+@pytest.mark.parametrize("case,reason,stage", [
+    ("no-channel", "origin-channel-missing", "origin"),
+    ("missing-context", "origin-channel-unavailable", "origin"),
+    ("unavailable-channel", "origin-channel-unavailable", "origin"),
+    ("malformed-context", "origin-channel-unavailable", "origin"),
+    ("missing-capability", "capability-unavailable", "capability"),
+    ("unsupported", "capability-unsupported", "capability"),
+    ("boolean-version", "capability-unsupported", "capability"),
+    ("malformed-capability", "capability-unavailable", "capability"),
+    ("disabled", "autostart-disabled", "capability"),
+    ("no-receipt", "publication-missing", "publication"),
+    ("foreign-receipt", "publication-missing", "publication"),
+    ("ambiguous", "publication-ambiguous", "publication"),
+    ("invalid-event", "publication-invalid", "publication"),
+    ("malformed-receipt", "publication-invalid", "publication"),
+    ("locked", "target-rejected", "target"),
+    ("unsafe-checklist", "target-rejected", "target"),
+    ("missing-target", "target-rejected", "target"),
+    ("foreign-target", "target-rejected", "target"),
+    ("alias", "target-rejected", "target"),
+])
+@pytest.mark.parametrize("entry", ["task-start", "task-ready"])
+def test_public_guided_refusals_are_classified_private_and_nonmutating(tmp_path, case, reason, stage, entry):
+    from fixtures.task_ready_fixture import finalize
+    task = finalize(tmp_path / "epics/E0005-test/T0951-ready")
+    channel = tmp_path / "private-MARKER-SECRET"
+    channel.mkdir()
+    context = {"origin": "MARKER-SECRET", "workspaceRoot": str(tmp_path)}
+    capability = {"taskReady": 1, "enabled": True}
+    receipt = {"origin": context["origin"], "taskPath": str(task.relative_to(tmp_path)), "eventId": "b" * 40}
+    (channel / "context.json").write_text(json.dumps(context))
+    (channel / "ready-capability.json").write_text(json.dumps(capability))
+    (channel / "receipt-1.json").write_text(json.dumps(receipt))
+    env = {**os.environ, "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
+    if case == "no-channel":
+        env.pop("PIVAN_TASK_CREATED_CHANNEL")
+    elif case == "unavailable-channel":
+        env["PIVAN_TASK_CREATED_CHANNEL"] = str(channel / "missing-MARKER-SECRET")
+    elif case == "missing-context":
+        (channel / "context.json").unlink()
+    elif case == "malformed-context":
+        (channel / "context.json").write_text('{"MARKER-SECRET":')
+    elif case == "missing-capability":
+        (channel / "ready-capability.json").unlink()
+    elif case == "boolean-version":
+        (channel / "ready-capability.json").write_text(json.dumps({"taskReady": True, "enabled": True}))
+    elif case == "malformed-capability":
+        (channel / "ready-capability.json").write_text('["MARKER-SECRET"]')
+    elif case in {"unsupported", "disabled"}:
+        (channel / "ready-capability.json").write_text(json.dumps({"taskReady": 2 if case == "unsupported" else 1, "enabled": case != "disabled"}))
+    elif case == "no-receipt":
+        (channel / "receipt-1.json").unlink()
+    elif case == "foreign-receipt":
+        receipt["origin"] = "foreign-MARKER-SECRET"
+        (channel / "receipt-1.json").write_text(json.dumps(receipt))
+    elif case == "ambiguous":
+        (channel / "receipt-2.json").write_text(json.dumps(receipt))
+    elif case == "invalid-event":
+        receipt["eventId"] = "MARKER-SECRET"
+        (channel / "receipt-1.json").write_text(json.dumps(receipt))
+    elif case == "malformed-receipt":
+        (channel / "receipt-1.json").write_text('["MARKER-SECRET"]')
+    elif case == "locked":
+        (task / ".lock").touch()
+    elif case == "unsafe-checklist":
+        (task / "checklist.md").unlink()
+        (task / "checklist.md").symlink_to(task / "plan.md")
+    elif case == "missing-target":
+        task = task.with_name("T0952-missing")
+    elif case == "foreign-target":
+        task = tmp_path.parent
+    elif case == "alias":
+        alias = task.with_name("T0952-alias")
+        alias.symlink_to(task, target_is_directory=True)
+        task = alias
+    before = {str(p.relative_to(tmp_path)): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    result = subprocess.run([sys.executable, str(AGENT / f"rh-{entry}.py"), str(task)], env=env, capture_output=True, text=True, timeout=10)
+    assert result.returncode == 1
+    payload = json.loads(result.stdout)
+    assert payload["status"] == "rejected"
+    assert payload["reason"] == reason and payload["stage"] == stage
+    assert payload["recovery"] and ("Kanban" in payload["message"] or "upgrade" in payload["message"])
+    assert "MARKER-SECRET" not in result.stdout + result.stderr
+    assert result.stderr == ""
+    assert {str(p.relative_to(tmp_path)): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
+
+
+@pytest.mark.parametrize("error", [ValueError("MARKER-SECRET"), KeyError("MARKER-SECRET"), TypeError("MARKER-SECRET"), OSError("MARKER-SECRET")])
+@pytest.mark.parametrize("operator", [False, True])
+def test_unclassified_errors_never_echo_private_text(monkeypatch, capsys, error, operator):
+    ready = start.load("task-ready")
+    def fail(*args, **kwargs):
+        raise error
+    monkeypatch.setattr(ready, "handoff", fail)
+    monkeypatch.setattr(start, "load", lambda _: ready)
+    monkeypatch.setattr(start, "request", fail)
+    monkeypatch.setattr(sys, "argv", ["task-start", "/unused"] + (["--operator-message", "latest"] if operator else []))
+    assert start.main() == 1
+    captured = capsys.readouterr()
+    assert "MARKER-SECRET" not in captured.out + captured.err
+    assert captured.err == ""
+    result = json.loads(captured.out)
+    assert result["status"] == "rejected"
+    if not operator:
+        assert result["reason"] == "unclassified-failure"
+
+
+@pytest.mark.parametrize("status", ["unknown", "claimed", "launching", "started", "rejected", "skipped"])
+def test_operator_message_results_and_exit_semantics_unchanged(monkeypatch, capsys, status):
+    result = {"status": status, "message": "native result"}
+    calls = []
+    def request(*args):
+        calls.append(args)
+        return result
+    monkeypatch.setattr(start, "request", request)
+    monkeypatch.setattr(sys, "argv", ["task-start", "/canonical", "--operator-message", "latest"])
+    assert start.main() == (1 if status == "rejected" else 0)
+    assert json.loads(capsys.readouterr().out) == result
+    assert calls == [(Path("/canonical"), "latest", "start")]
 
 
 def test_generated_or_missing_operator_message_is_not_helper_consent(fixture):
