@@ -62,6 +62,62 @@ COMMANDS = {
 }
 
 
+# Presentation only: COMMANDS remains the dispatch map. Tests require exact coverage.
+HELP_GROUPS = (
+    ("Task and epic lifecycle", (
+        ("create-epic", "Create and publish a canonical epic."),
+        ("reserve-task-id", "Atomically reserve the next task ID in an epic."),
+        ("create-task-stub", "Create and publish a minimal task packet."),
+        ("lock", "Acquire or refresh a task lock."),
+        ("task-ready", "Verify a task target without publishing or starting it."),
+        ("task-start", "Request an operator-authorized task start or chain approval."),
+        ("task-successor", "Register a native-authorized successor without launching it."),
+        ("task-finalize", "Persist attributed task completion and reconcile its close tail."),
+    )),
+    ("Task state and validation", (
+        ("checklist", "Inspect, verify or complete selected task checkboxes."),
+        ("trace", "Append a canonical entry to an existing task trace."),
+        ("sync-progress", "Regenerate task and epic summaries from checklists."),
+        ("plan-checklist-lint", "Check one task for duplicated plan/checklist action steps."),
+        ("index-audit", "Audit or repair generated epic INDEX task rows."),
+        ("validate-harness", "Run workspace harness consistency checks and audits."),
+        ("validate-harness-core", "Validate core workspace Markdown and task consistency."),
+    )),
+    ("Source and PR delivery", (
+        ("task-source-setup", "Prepare a source worktree, task metadata and scratch aliases."),
+        ("task-worktree", "Create or verify a task-scoped source worktree."),
+        ("task-pr", "Open or inspect a task PR and register task-linked CI."),
+        ("task-pr-merge", "Merge a specific checked PR and safely reconcile the primary checkout."),
+        ("task-merge", "Inspect or manage exact unattended merge delegation."),
+        ("kanban-pr-disposition", "Record descriptive PR delivery intent without executing it."),
+        ("kanban-remote-ci", "Register or observe task-linked CI and handle delegated merges."),
+        ("pr-smoke-assets", "Record inspected local smoke evidence without uploading images."),
+    )),
+    ("Kanban state and diagnostics", (
+        ("kanban-transition", "Update saved Kanban lane/state and handoff metadata."),
+        ("kanban-json-validate", "Validate Kanban record integrity without writing."),
+        ("kanban-terminal-state", "Inspect saved lifecycle structure, not completion authority."),
+        ("terminal-evidence", "Record or assess terminal evidence without granting authority."),
+        ("scan-open-kanban", "Report operational health and gates of live dispatcher tasks."),
+    )),
+    ("Artifacts and resources", (
+        ("task-content", "Explicitly persist task-local workspace content without network effects."),
+        ("task-scratch", "Resolve task scratch paths and check legacy scratch transitions."),
+        ("task-retention", "Inspect or apply task resource retention policy."),
+        ("artifact-backup", "Back up catalogued retained outputs immutably to Drive."),
+        ("artifact-folder-backup", "Transfer retained artifact folders through native backup jobs."),
+    )),
+    ("Setup, testing and hygiene", (
+        ("bootstrap", "Bootstrap or check a Pivan workstation."),
+        ("script-tests", "Run the portable harness test suite."),
+        ("dev-process-audit", "Audit ownership of task-scoped local dev-server processes."),
+        ("worktree-audit", "Audit app-owned and legacy task worktrees."),
+        ("pi-session-friction-scan", "Scan bounded Pi-session and task-friction evidence."),
+        ("calc-proposal-cost", "Calculate proposal cost from structured token counts."),
+    )),
+)
+
+
 def version() -> str:
     version_file = PACKAGE_ROOT / "VERSION"
     if version_file.is_file():
@@ -116,7 +172,10 @@ def resolve_workspace(explicit: str | None) -> Path:
 
 
 def usage() -> str:
-    commands = "\n".join(f"  {name:26} {path}" for name, path in sorted(COMMANDS.items()))
+    commands = "\n\n".join(
+        f"{group}:\n" + "\n".join(f"  {name:26} {summary}" for name, summary in entries)
+        for group, entries in HELP_GROUPS
+    )
     return f"""Usage:
   {CLI_NAME} [--workspace PATH] <command> [args...]
   {CLI_NAME} [--workspace PATH] run <runtime-relative-path> [args...]
@@ -124,8 +183,20 @@ def usage() -> str:
   {CLI_NAME} docs list|show <name>|path <name>
   {CLI_NAME} --version
 
-Commands:
+Built-in entry points:
+  help, -h, --help            Show this command catalog (also shown with no arguments).
+  version, -V, --version      Print the harness version.
+  docs                       List, show or locate packaged offline reference documents.
+  doctor                     Report harness, runtime and workspace readiness.
+
 {commands}
+
+Machine interface and compatibility:
+  app                        Machine-facing JSON interface; not an ordinary command-help entry.
+  run                        Low-level compatibility: execute a runtime-relative path.
+
+For named operational commands, use: {CLI_NAME} <command> --help
+For the machine JSON interface, see docs/app-operations.md in the source repository.
 """
 
 
