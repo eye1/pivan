@@ -1123,6 +1123,25 @@ def effective_checks_passed(request: dict[str, Any], success: dict[str, Any], ch
         return False, "incremental CI unresolved: actual failed or incomplete replacement run"
     if not checks or any(job.get("status") != "completed" for job in checks):
         return False, "incremental CI proof unavailable: incomplete provider job data"
+    startup_failures = [failure for failure in failures
+                        if failure.get("conclusion") == "failure" and not failure.get("checks")]
+    if startup_failures:
+        try:
+            # No executable original topology exists to inherit: require actual
+            # complete successful replacement jobs and every enrolled obligation.
+            raw = attempts.single_workflow_run(gh_json, request["repository"], success, request["workflow"])
+            actual = attempts.jobs(gh_json, request["repository"], raw)
+            if (not attempts.same_jobs(checks, actual)
+                or any(job["conclusion"] != "success" for job in actual)
+                or not set(request.get("requiredChecks") or []) <= {job["name"] for job in actual}):
+                return False, "startup CI unresolved: complete actual successful job coverage required"
+            for failure in startup_failures:
+                original = attempts.single_workflow_run(gh_json, request["repository"], failure, request["workflow"])
+                if (attempts.jobs(gh_json, request["repository"], original)
+                    or not provider_success_is_newer(attempts.manifest(original), attempts.manifest(raw))):
+                    return False, "startup CI unresolved: complete zero jobs and distinct newer success required"
+        except (RuntimeError, KeyError, TypeError, ValueError) as exc:
+            return False, str(exc)
     required = set(request.get("requiredChecks") or []) or {job.get("name") for job in checks}
     failed_names = {job.get("name") for failure in failures for job in failure.get("checks") or []
                     if job.get("conclusion") in FAILURE_CONCLUSIONS - {"cancelled"}}
@@ -1376,6 +1395,15 @@ def candidate_runs(request: dict[str, Any]) -> list[dict[str, Any]]:
 def retained_provider_run(request: dict[str, Any], receipt: dict[str, Any], runs: list[dict[str, Any]]) -> dict[str, Any] | None:
     """Bounded exact lookup, not archival search or trust in a retained ID alone."""
     matches = [run for run in runs if run_id(run) == receipt.get("runId")]
+    if receipt.get("conclusion") == "failure" and not receipt.get("checks"):
+        try:
+            raw = attempts.single_workflow_run(gh_json, request["repository"], receipt, request["workflow"])
+            provider = attempts.manifest(raw)
+            if (replacement_run_matches_request(request, provider)
+                and not attempts.jobs(gh_json, request["repository"], raw)):
+                return provider
+        except (RuntimeError, KeyError, TypeError, ValueError):
+            return None
     # Explicit retained attempts (or a legacy receipt contradicted by a rerun)
     # need bounded exact association, not the latest manifest's conclusion.
     if attempts.attempt(receipt) is not None or (len(matches) == 1 and (attempts.attempt(matches[0]) or 1) > 1):
@@ -1426,9 +1454,24 @@ def replacement_run_matches_request(request: dict[str, Any], run: dict[str, Any]
         and run_id(run) is not None
         and run_url(run) == expected_url + str(run_id(run))
         and run_branch(run) == request_target_branch(request)
-        and (not request["workflow"].get("name")
-             or run.get("workflowName") == request["workflow"]["name"])
+        and (not request["workflow"].get("id") or run.get("workflowDatabaseId") is None
+             or str(run["workflowDatabaseId"]) == str(request["workflow"]["id"]))
+        and workflow_run_name_matches(request, run)
     )
+
+
+def workflow_run_name_matches(request: dict[str, Any], run: dict[str, Any]) -> bool:
+    workflow = request["workflow"]
+    if not workflow.get("name") or run.get("workflowName") == workflow["name"]:
+        return True
+    if (run.get("workflowName") != workflow.get("path") or not run_terminal_failure(run)
+        or run.get("conclusion") != "failure"):
+        return False
+    try:
+        raw = attempts.single_workflow_run(gh_json, request["repository"], run, workflow)
+        return attempts.jobs(gh_json, request["repository"], raw) == []
+    except (RuntimeError, KeyError, TypeError, ValueError):
+        return False
 
 
 def required_check_failed(checks: list[dict[str, Any]]) -> bool:
@@ -1471,6 +1514,18 @@ def proven_empty_cancellation(request: dict[str, Any], run: dict[str, Any], chec
     try:
         import incremental_ci_coverage
         return incremental_ci_coverage.cancelled_before_jobs(gh_json, request["repository"], run)
+    except (RuntimeError, KeyError, TypeError, ValueError):
+        return False
+
+
+def proven_empty_adverse(request: dict[str, Any], run: dict[str, Any], checks: list[dict[str, Any]]) -> bool:
+    if proven_empty_cancellation(request, run, checks):
+        return True
+    if checks or run.get("conclusion") != "failure" or not replacement_run_matches_request(request, run):
+        return False
+    try:
+        raw = attempts.single_workflow_run(gh_json, request["repository"], run, request["workflow"])
+        return attempts.jobs(gh_json, request["repository"], raw) == []
     except (RuntimeError, KeyError, TypeError, ValueError):
         return False
 
@@ -1640,7 +1695,7 @@ def retrospective_feature_success(metadata: dict[str, Any], feature: dict[str, A
                     jobs = jobs if jobs is not None else relevant_checks(feature["repository"], failed, feature.get("requiredChecks") or [])
                     if run_pending(failed) and not required_check_failed(jobs):
                         continue
-                    if (not jobs and not proven_empty_cancellation(query if run_branch(failed) == branch else feature, failed, jobs)) or not provider_success_is_newer(failed, success):
+                    if (not jobs and not proven_empty_adverse(query if run_branch(failed) == branch else feature, failed, jobs)) or not provider_success_is_newer(failed, success):
                         break
                     evidence.append({**failed, "headSha": run_head_sha(failed), "checks": jobs})
                 else:
@@ -1682,6 +1737,8 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
     checks_unavailable = False
     for run in runs:
         if not isinstance(run, dict) or not replacement_run_matches_request(request, run):
+            if isinstance(run, dict) and run_id(run) == (request.get("lastObservation") or {}).get("runId"):
+                coverage_errors.append("startup CI proof unavailable: original provider workflow identity not bound")
             continue
         head_sha = run_head_sha(run)
         try:
@@ -1738,14 +1795,18 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
         scoped_failures = [(failed, jobs) for failed, jobs in failed_runs
                            if not (request.get("kind") == "base" and run_terminal_failure(failed) and run_head_sha(failed) != request["requiredSha"]
                                    and provider_creation_precedes(success, failed))]
-        if any((not jobs and not proven_empty_cancellation(request, failed, jobs))
+        if any((not jobs and not proven_empty_adverse(request, failed, jobs))
                or not successful_replaces_failure(request, failed, success) for failed, jobs in scoped_failures):
+            coverage_errors.append("startup CI proof unavailable: complete adverse jobs or distinct newer provider order not proven")
             continue
         witnesses = [{**run, "headSha": run_head_sha(run), "checks": jobs} for run, jobs in successful_runs
                      if provider_creation_precedes(run, success)]
         used = []
         covered, reason = effective_checks_passed(request, success, checks,
-                           [{**failed, "headSha": run_head_sha(failed), "checks": jobs} for failed, jobs in scoped_failures],
+                           [{**failed, "headSha": run_head_sha(failed), "checks": jobs} for failed, jobs in scoped_failures]
+                           + [receipt for receipt in adverse if receipt.get("checks") and any(
+                               receipt.get("runId") == run_id(failed) and receipt.get("headSha") == run_head_sha(failed)
+                               for failed, _ in scoped_failures)],
                            successes=witnesses, used_witnesses=used)
         if not covered:
             coverage_errors.append(reason)

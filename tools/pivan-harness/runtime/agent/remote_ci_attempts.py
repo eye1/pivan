@@ -44,6 +44,35 @@ def provider_run(query, repository, witness, selected=None):
     return raw
 
 
+def single_workflow_run(query, repository, witness, workflow):
+    """Bind pre-job evidence without guessing an earlier empty retry attempt.
+
+    GitHub may report the workflow path as the name when startup fails. Only
+    the canonical workflow endpoint can bind that fallback to the enrolled name.
+    Always read current metadata: an empty legacy receipt cannot identify a retry.
+    """
+    if (not workflow.get("path") or not workflow.get("name")
+        or (witness.get("workflowName") is not None and witness["workflowName"] not in (workflow["name"], workflow["path"]))
+        or (witness.get("workflowDatabaseId") is not None
+            and (type(witness["workflowDatabaseId"]) is not int or witness["workflowDatabaseId"] <= 0))
+        or any(witness.get(key) is not None and (type(witness[key]) is not int or witness[key] != 1)
+               for key in ("attempt", "run_attempt"))):
+        raise RuntimeError("startup CI proof unavailable: missing workflow identity or ambiguous attempt")
+    raw = provider_run(query, repository, {**witness, "attempt": None, "run_attempt": None,
+        "workflowName": None, "workflow": {**workflow, "name": None}})
+    if (raw["run_attempt"] != 1 or raw["name"] not in (workflow["name"], workflow["path"])
+        or (witness.get("runUrl") or witness.get("url")) != raw["html_url"]
+        or any(witness.get(field) is not None and witness[field] != raw.get(provider_field)
+               for field, provider_field in (("createdAt", "created_at"), ("updatedAt", "updated_at")))):
+        raise RuntimeError("startup CI proof unavailable: provider identity or attempt mismatch")
+    canonical = query(["api", f"repos/{repository['owner']}/{repository['name']}/actions/workflows/{raw['workflow_id']}"])
+    if (not isinstance(canonical, dict) or type(canonical.get("id")) is not int
+        or canonical["id"] != raw["workflow_id"] or canonical.get("path") != workflow["path"]
+        or canonical.get("name") != workflow["name"]):
+        raise RuntimeError("startup CI proof unavailable: canonical workflow binding mismatch")
+    return raw
+
+
 def manifest(raw):
     return {"databaseId": raw["id"], "url": raw["html_url"], "headSha": raw["head_sha"],
             "headBranch": raw["head_branch"], "workflowName": raw["name"], "workflowDatabaseId": raw["workflow_id"],

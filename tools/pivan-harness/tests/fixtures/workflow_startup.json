@@ -1,0 +1,509 @@
+{
+  "contracts": {
+    "T1378": {
+      "remoteCi": {
+        "activeRequests": [
+          {
+            "requestId": "E0005-T1378-example-org-startup-fixture-base-1ca1fb8eed1e973d",
+            "epicId": "E0005",
+            "epicPath": "/fixture/epics/E0005-pivan",
+            "taskId": "T1378",
+            "taskPath": "/fixture/epics/E0005-pivan/T1378-incident",
+            "repository": {
+              "owner": "example-org",
+              "name": "startup-fixture",
+              "label": "startup-fixture"
+            },
+            "kind": "base",
+            "workflow": {
+              "name": "Validate",
+              "path": ".github/workflows/validate.yml",
+              "id": null
+            },
+            "requiredChecks": [],
+            "targetBranch": "main",
+            "targetRef": "refs/heads/main",
+            "requiredSha": "43c4fa1ae133f221fe1924bcbfb66255a6b4c0cb",
+            "pullRequest": {
+              "number": 1,
+              "url": "https://github.com/example-org/startup-fixture/pull/1"
+            },
+            "registeredAt": "2026-10-20T15:48:46Z",
+            "state": "failed",
+            "lastObservation": {
+              "runId": 39450892732,
+              "runUrl": "https://github.com/example-org/startup-fixture/actions/runs/39450892732",
+              "branch": "main",
+              "headSha": "43c4fa1ae133f221fe1924bcbfb66255a6b4c0cb",
+              "status": "completed",
+              "conclusion": "failure",
+              "observedAt": "2026-10-20T16:02:55Z",
+              "error": null,
+              "checks": []
+            }
+          }
+        ],
+        "runHistory": [
+          {
+            "runId": 39450892732,
+            "attempt": null,
+            "runUrl": "https://github.com/example-org/startup-fixture/actions/runs/39450892732",
+            "repository": {
+              "owner": "example-org",
+              "name": "startup-fixture",
+              "label": "startup-fixture"
+            },
+            "workflow": {
+              "name": "Validate",
+              "path": ".github/workflows/validate.yml",
+              "id": null
+            },
+            "branch": "main",
+            "headSha": "43c4fa1ae133f221fe1924bcbfb66255a6b4c0cb",
+            "status": "completed",
+            "conclusion": "failure",
+            "observedAt": "2026-10-20T16:02:55Z",
+            "requestIds": ["E0005-T1378-example-org-startup-fixture-base-1ca1fb8eed1e973d"],
+            "epicId": "E0005",
+            "taskId": "T1378",
+            "checks": []
+          },
+          {
+            "coverage": {
+              "version": 1,
+              "requiredSha": "43c4fa1ae133f221fe1924bcbfb66255a6b4c0cb",
+              "requiredChecks": [],
+              "createdAt": "2026-10-20T15:42:25Z"
+            },
+            "runId": 39450892732,
+            "attempt": 1,
+            "runUrl": "https://github.com/example-org/startup-fixture/actions/runs/39450892732",
+            "repository": {
+              "owner": "example-org",
+              "name": "startup-fixture",
+              "label": "startup-fixture"
+            },
+            "workflow": {
+              "name": "Validate",
+              "path": ".github/workflows/validate.yml",
+              "id": null
+            },
+            "branch": "main",
+            "headSha": "43c4fa1ae133f221fe1924bcbfb66255a6b4c0cb",
+            "status": "completed",
+            "conclusion": "failure",
+            "observedAt": "2026-10-20T18:49:55Z",
+            "requestIds": ["E0005-T1378-example-org-startup-fixture-base-1ca1fb8eed1e973d"],
+            "epicId": "E0005",
+            "taskId": "T1378",
+            "checks": []
+          }
+        ]
+      }
+    }
+  },
+  "responses": {
+    "[\"api\",\"repos/example-org/startup-fixture/actions/runs/39450892732\"]": {
+      "data": {
+        "id": 39450892732,
+        "html_url": "https://github.com/example-org/startup-fixture/actions/runs/39450892732",
+        "head_sha": "43c4fa1ae133f221fe1924bcbfb66255a6b4c0cb",
+        "head_branch": "main",
+        "name": ".github/workflows/validate.yml",
+        "path": ".github/workflows/validate.yml",
+        "workflow_id": 390709844,
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "failure",
+        "event": "push",
+        "created_at": "2026-10-20T15:42:25Z",
+        "updated_at": "2026-10-20T15:42:25Z",
+        "repository": {
+          "full_name": "example-org/startup-fixture"
+        }
+      }
+    },
+    "[\"api\",\"repos/example-org/startup-fixture/actions/runs/39450892732/attempts/1\"]": {
+      "data": {
+        "id": 39450892732,
+        "html_url": "https://github.com/example-org/startup-fixture/actions/runs/39450892732",
+        "head_sha": "43c4fa1ae133f221fe1924bcbfb66255a6b4c0cb",
+        "head_branch": "main",
+        "name": ".github/workflows/validate.yml",
+        "path": ".github/workflows/validate.yml",
+        "workflow_id": 390709844,
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "failure",
+        "event": "push",
+        "created_at": "2026-10-20T15:42:25Z",
+        "updated_at": "2026-10-20T15:42:25Z",
+        "repository": {
+          "full_name": "example-org/startup-fixture"
+        }
+      }
+    },
+    "[\"api\",\"repos/example-org/startup-fixture/actions/runs/39450892732/attempts/1/jobs?per_page=100\"]": {
+      "data": {
+        "total_count": 0,
+        "jobs": []
+      }
+    },
+    "[\"api\",\"repos/example-org/startup-fixture/actions/runs/39450892732/jobs?per_page=100\"]": {
+      "data": {
+        "total_count": 0,
+        "jobs": []
+      }
+    },
+    "[\"run\",\"view\",\"39450892732\",\"--repo\",\"example-org/startup-fixture\",\"--json\",\"jobs\",\"--attempt\",\"1\"]": {
+      "data": {
+        "jobs": []
+      }
+    },
+    "[\"api\",\"repos/example-org/startup-fixture/actions/runs/39453555508\"]": {
+      "data": {
+        "id": 39453555508,
+        "html_url": "https://github.com/example-org/startup-fixture/actions/runs/39453555508",
+        "head_sha": "4dd14d7069350cd39b925379de99e517b0117e0b",
+        "head_branch": "main",
+        "name": "Validate",
+        "path": ".github/workflows/validate.yml",
+        "workflow_id": 390709844,
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "event": "push",
+        "created_at": "2026-10-20T16:00:16Z",
+        "updated_at": "2026-10-20T16:00:26Z",
+        "repository": {
+          "full_name": "example-org/startup-fixture"
+        }
+      }
+    },
+    "[\"api\",\"repos/example-org/startup-fixture/actions/runs/39453555508/attempts/1\"]": {
+      "data": {
+        "id": 39453555508,
+        "html_url": "https://github.com/example-org/startup-fixture/actions/runs/39453555508",
+        "head_sha": "4dd14d7069350cd39b925379de99e517b0117e0b",
+        "head_branch": "main",
+        "name": "Validate",
+        "path": ".github/workflows/validate.yml",
+        "workflow_id": 390709844,
+        "run_attempt": 1,
+        "status": "completed",
+        "conclusion": "success",
+        "event": "push",
+        "created_at": "2026-10-20T16:00:16Z",
+        "updated_at": "2026-10-20T16:00:26Z",
+        "repository": {
+          "full_name": "example-org/startup-fixture"
+        }
+      }
+    },
+    "[\"api\",\"repos/example-org/startup-fixture/actions/runs/39453555508/attempts/1/jobs?per_page=100\"]": {
+      "data": {
+        "total_count": 1,
+        "jobs": [
+          {
+            "id": 118734401210,
+            "run_id": 39453555508,
+            "run_attempt": 1,
+            "head_sha": "4dd14d7069350cd39b925379de99e517b0117e0b",
+            "head_branch": "main",
+            "workflow_name": "Validate",
+            "name": "unit",
+            "status": "completed",
+            "conclusion": "success",
+            "html_url": "https://github.com/example-org/startup-fixture/actions/runs/39453555508/job/118734401210"
+          }
+        ]
+      }
+    },
+    "[\"api\",\"repos/example-org/startup-fixture/actions/runs/39453555508/jobs?per_page=100\"]": {
+      "data": {
+        "total_count": 1,
+        "jobs": [
+          {
+            "id": 118734401210,
+            "run_id": 39453555508,
+            "run_attempt": 1,
+            "head_sha": "4dd14d7069350cd39b925379de99e517b0117e0b",
+            "head_branch": "main",
+            "workflow_name": "Validate",
+            "name": "unit",
+            "status": "completed",
+            "conclusion": "success",
+            "html_url": "https://github.com/example-org/startup-fixture/actions/runs/39453555508/job/118734401210"
+          }
+        ]
+      }
+    },
+    "[\"run\",\"view\",\"39453555508\",\"--repo\",\"example-org/startup-fixture\",\"--json\",\"jobs\",\"--attempt\",\"1\"]": {
+      "data": {
+        "jobs": [
+          {
+            "name": "unit",
+            "status": "completed",
+            "conclusion": "success",
+            "url": "https://github.com/example-org/startup-fixture/actions/runs/39453555508/job/118734401210"
+          }
+        ]
+      }
+    },
+    "[\"run\",\"list\",\"--repo\",\"example-org/startup-fixture\",\"--workflow\",\".github/workflows/validate.yml\",\"--branch\",\"main\",\"--limit\",\"20\",\"--json\",\"databaseId,url,headSha,headBranch,status,conclusion,workflowName,name,displayTitle,createdAt,updatedAt\"]": {
+      "data": [
+        {
+          "databaseId": 39453555508,
+          "url": "https://github.com/example-org/startup-fixture/actions/runs/39453555508",
+          "headSha": "4dd14d7069350cd39b925379de99e517b0117e0b",
+          "headBranch": "main",
+          "workflowName": "Validate",
+          "workflowDatabaseId": 390709844,
+          "attempt": 1,
+          "status": "completed",
+          "conclusion": "success",
+          "createdAt": "2026-10-20T16:00:16Z",
+          "updatedAt": "2026-10-20T16:00:26Z",
+          "event": "push"
+        },
+        {
+          "databaseId": 39450892732,
+          "url": "https://github.com/example-org/startup-fixture/actions/runs/39450892732",
+          "headSha": "43c4fa1ae133f221fe1924bcbfb66255a6b4c0cb",
+          "headBranch": "main",
+          "workflowName": ".github/workflows/validate.yml",
+          "workflowDatabaseId": 390709844,
+          "attempt": 1,
+          "status": "completed",
+          "conclusion": "failure",
+          "createdAt": "2026-10-20T15:42:25Z",
+          "updatedAt": "2026-10-20T15:42:25Z",
+          "event": "push"
+        }
+      ]
+    },
+    "[\"api\",\"repos/example-org/startup-fixture/compare/43c4fa1ae133f221fe1924bcbfb66255a6b4c0cb...4dd14d7069350cd39b925379de99e517b0117e0b\"]": {
+      "data": {
+        "status": "ahead"
+      }
+    },
+    "[\"api\",\"repos/example-org/startup-fixture/actions/workflows/390709844\"]": {
+      "data": {
+        "id": 390709844,
+        "name": "Validate",
+        "path": ".github/workflows/validate.yml"
+      }
+    },
+    "[\"run\",\"view\",\"999\",\"--repo\",\"example-org/startup-fixture\",\"--json\",\"jobs\"]": {
+      "data": {
+        "jobs": [
+          {
+            "name": "unit",
+            "status": "completed",
+            "conclusion": "failure",
+            "url": null
+          }
+        ]
+      }
+    },
+    "[\"run\",\"list\",\"--repo\",\"example-org/startup-fixture\",\"--workflow\",\".github/workflows/validate.yml\",\"--branch\",\"sentinel-failure\",\"--limit\",\"20\",\"--json\",\"databaseId,url,headSha,headBranch,status,conclusion,workflowName,name,displayTitle,createdAt,updatedAt\"]": {
+      "data": [
+        {
+          "databaseId": 999,
+          "url": "https://github.com/example-org/startup-fixture/actions/runs/999",
+          "headSha": "sentinel-failure",
+          "headBranch": "sentinel-failure",
+          "workflowName": "Validate",
+          "status": "completed",
+          "conclusion": "failure",
+          "createdAt": "2026-10-20T15:00:00Z"
+        }
+      ]
+    },
+    "[\"run\",\"list\",\"--repo\",\"example-org/startup-fixture\",\"--workflow\",\".github/workflows/validate.yml\",\"--branch\",\"sentinel-unavailable-a\",\"--limit\",\"20\",\"--json\",\"databaseId,url,headSha,headBranch,status,conclusion,workflowName,name,displayTitle,createdAt,updatedAt\"]": {
+      "data": []
+    },
+    "[\"run\",\"list\",\"--repo\",\"example-org/startup-fixture\",\"--workflow\",\".github/workflows/validate.yml\",\"--branch\",\"sentinel-unavailable-b\",\"--limit\",\"20\",\"--json\",\"databaseId,url,headSha,headBranch,status,conclusion,workflowName,name,displayTitle,createdAt,updatedAt\"]": {
+      "data": []
+    }
+  },
+  "sentinelContracts": {
+    "T0996": {
+      "remoteCi": {
+        "activeRequests": [
+          {
+            "requestId": "E0005-T0996-example-org-startup-fixture-base-3388d35fb68570b8",
+            "epicId": "E0005",
+            "epicPath": "/fixture/epics/E0005-pivan",
+            "taskId": "T0996",
+            "taskPath": "/fixture/epics/E0005-pivan/T0996-incident",
+            "repository": {
+              "owner": "example-org",
+              "name": "startup-fixture",
+              "label": "startup-fixture"
+            },
+            "kind": "base",
+            "workflow": {
+              "name": "Validate",
+              "path": ".github/workflows/validate.yml",
+              "id": null
+            },
+            "requiredChecks": [],
+            "targetBranch": "sentinel-failure",
+            "targetRef": "refs/heads/sentinel-failure",
+            "requiredSha": "sentinel-failure",
+            "pullRequest": {
+              "number": 1,
+              "url": "https://github.com/example-org/startup-fixture/pull/1"
+            },
+            "registeredAt": "2026-10-20T15:48:46Z",
+            "state": "failed",
+            "lastObservation": {
+              "runId": 999,
+              "runUrl": "https://github.com/example-org/startup-fixture/actions/runs/999",
+              "branch": "sentinel-failure",
+              "headSha": "sentinel-failure",
+              "status": "completed",
+              "conclusion": "failure",
+              "observedAt": "2026-10-20T20:10:18Z",
+              "error": null,
+              "checks": [
+                {
+                  "name": "unit",
+                  "status": "completed",
+                  "conclusion": "failure",
+                  "detailsUrl": null
+                }
+              ]
+            }
+          }
+        ],
+        "runHistory": [
+          {
+            "runId": 999,
+            "attempt": null,
+            "runUrl": "https://github.com/example-org/startup-fixture/actions/runs/999",
+            "repository": {
+              "owner": "example-org",
+              "name": "startup-fixture",
+              "label": "startup-fixture"
+            },
+            "workflow": {
+              "name": "Validate",
+              "path": ".github/workflows/validate.yml",
+              "id": null
+            },
+            "branch": "sentinel-failure",
+            "headSha": "sentinel-failure",
+            "status": "completed",
+            "conclusion": "failure",
+            "observedAt": "2026-10-20T20:10:18Z",
+            "requestIds": ["E0005-T0996-example-org-startup-fixture-base-3388d35fb68570b8"],
+            "epicId": "E0005",
+            "taskId": "T0996",
+            "checks": [
+              {
+                "name": "unit",
+                "status": "completed",
+                "conclusion": "failure",
+                "detailsUrl": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "T0997": {
+      "remoteCi": {
+        "activeRequests": [
+          {
+            "requestId": "E0005-T0997-example-org-startup-fixture-base-618f3e4d1aa5931f",
+            "epicId": "E0005",
+            "epicPath": "/fixture/epics/E0005-pivan",
+            "taskId": "T0997",
+            "taskPath": "/fixture/epics/E0005-pivan/T0997-incident",
+            "repository": {
+              "owner": "example-org",
+              "name": "startup-fixture",
+              "label": "startup-fixture"
+            },
+            "kind": "base",
+            "workflow": {
+              "name": "Validate",
+              "path": ".github/workflows/validate.yml",
+              "id": null
+            },
+            "requiredChecks": [],
+            "targetBranch": "sentinel-unavailable-a",
+            "targetRef": "refs/heads/sentinel-unavailable-a",
+            "requiredSha": "sentinel-unavailable-a",
+            "pullRequest": {
+              "number": 1,
+              "url": "https://github.com/example-org/startup-fixture/pull/1"
+            },
+            "registeredAt": "2026-10-20T15:48:46Z",
+            "state": "unavailable",
+            "lastObservation": {
+              "runId": null,
+              "runUrl": null,
+              "branch": "sentinel-unavailable-a",
+              "headSha": null,
+              "status": null,
+              "conclusion": null,
+              "observedAt": "2026-10-20T15:00:00Z",
+              "error": "unrelated unavailable sentinel",
+              "checks": []
+            }
+          }
+        ],
+        "runHistory": []
+      }
+    },
+    "T0998": {
+      "remoteCi": {
+        "activeRequests": [
+          {
+            "requestId": "E0005-T0998-example-org-startup-fixture-base-5b1a46b6d6727484",
+            "epicId": "E0005",
+            "epicPath": "/fixture/epics/E0005-pivan",
+            "taskId": "T0998",
+            "taskPath": "/fixture/epics/E0005-pivan/T0998-incident",
+            "repository": {
+              "owner": "example-org",
+              "name": "startup-fixture",
+              "label": "startup-fixture"
+            },
+            "kind": "base",
+            "workflow": {
+              "name": "Validate",
+              "path": ".github/workflows/validate.yml",
+              "id": null
+            },
+            "requiredChecks": [],
+            "targetBranch": "sentinel-unavailable-b",
+            "targetRef": "refs/heads/sentinel-unavailable-b",
+            "requiredSha": "sentinel-unavailable-b",
+            "pullRequest": {
+              "number": 1,
+              "url": "https://github.com/example-org/startup-fixture/pull/1"
+            },
+            "registeredAt": "2026-10-20T15:48:46Z",
+            "state": "unavailable",
+            "lastObservation": {
+              "runId": null,
+              "runUrl": null,
+              "branch": "sentinel-unavailable-b",
+              "headSha": null,
+              "status": null,
+              "conclusion": null,
+              "observedAt": "2026-10-20T15:00:00Z",
+              "error": "unrelated unavailable sentinel",
+              "checks": []
+            }
+          }
+        ],
+        "runHistory": []
+      }
+    }
+  }
+}

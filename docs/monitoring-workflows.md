@@ -437,8 +437,9 @@ complete push-parent input classification. Cancelled matrix slots still require
 actual complete successful child coverage; actual failures never borrow N/A.
 
 A cancellation before job creation is usable only with exact supported run identity
-and a complete provider jobs response proving zero jobs. Empty actual failures,
-missing/truncated inputs, unknown versions and ambiguous attempts remain refusals.
+and a complete provider jobs response proving zero jobs. Actual failures use only
+the separately bounded startup-repair exception below; missing/truncated inputs,
+unknown versions and ambiguous attempts remain refusals.
 Retained consumers share the original applicability witnesses; restart/equivalent
 registration preserve pinned-delivery chronology with exact provider creation-order
 proof rather than resurrecting an obligation from an independent later main failure.
@@ -455,6 +456,33 @@ now also settles under this explicitly authorized applicability rule.
 Source delivery is not installed adoption. Compatible release/install and live
 verification remain separately authorized; no incident metadata edits, provider
 mutations, worker starts or lifecycle/merge authority follow from this proof.
+
+## Workflow-startup repair (T1378)
+
+A completed failure before jobs exist may be replaced by a distinct later successful
+push run. `remote_ci_attempts.py` binds current single-attempt metadata to the exact
+repository/run/head/branch/path and enrolled workflow ID, when present. The canonical
+workflow endpoint must bind its ID/path/name. GitHub's path-as-name startup fallback
+is accepted only for a completed failure with that binding and complete zero jobs;
+other nonempty name mismatches still refuse. Empty legacy receipts cannot identify
+an earlier retry, so current attempts other than one are deliberately unsupported.
+
+The shared effective-check owner rebinds both runs and complete attempt-scoped job
+responses. Replacement requires actual nonempty completed-success jobs, all enrolled
+requirements, distinct provider creation order and the existing revision inclusion
+proof. No skipped/inherited exemption or generic conditional-workflow interpretation
+is added. Previously observed executable failures remain obligations even if a later
+provider detail response is empty. Missing counts, truncated/duplicate/mixed jobs,
+unknown identity, unsupported attempts and unavailable proof retain the failure with
+a bounded reason. Existing cache/query/time/CAS limits and same-run retry rules remain.
+
+Active observation, retained readers and equivalent registration share this proof.
+The original immutable ID receives real success attribution; raw adverse receipts,
+historical PR states and unrelated failure/unavailable controls are not rewritten.
+The sanitized `workflow_startup.json` capture and public/native restart replay cover
+the earliest repair, identity/coverage refusals and independent sentinels. Source
+merge does not clear a live incident or update the installed app: compatible release/
+install and ordinary live observation remain separately authorized.
 
 ## Explicit Remote CI Repair (T1250)
 

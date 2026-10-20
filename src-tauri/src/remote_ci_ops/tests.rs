@@ -318,7 +318,21 @@ fn native_successful_reruns_preserve_attempts_and_each_immutable_contract() {
     assert_native_incident_replay("successful_reruns.py", &["T1368", "T1372"], 3);
 }
 
+#[test]
+fn native_workflow_startup_repair_preserves_unrelated_failure_and_unavailable() {
+    assert_native_incident_replay_counts("workflow_startup.py", &["T1378"], 1, (3, 1, 2));
+}
+
 fn assert_native_incident_replay(fixture_name: &str, ids: &[&str], resolved: u64) {
+    assert_native_incident_replay_counts(fixture_name, ids, resolved, (0, 0, 0));
+}
+
+fn assert_native_incident_replay_counts(
+    fixture_name: &str,
+    ids: &[&str],
+    resolved: u64,
+    (active, failed, unavailable): (u64, u64, u64),
+) {
     use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
     let fixture_root =
@@ -362,8 +376,9 @@ fn assert_native_incident_replay(fixture_name: &str, ids: &[&str], resolved: u64
         interval_ms: None,
     });
     let projected = serde_json::to_value(snapshot).unwrap();
-    assert_eq!(projected["active"], 0);
-    assert_eq!(projected["failed"], 0);
+    assert_eq!(projected["active"], active);
+    assert_eq!(projected["failed"], failed);
+    assert_eq!(projected["unavailable"], unavailable);
     assert_eq!(projected["resolved"], resolved);
     let settled: Vec<Vec<u8>> = ids.iter().map(|id| read(id)).collect();
     for (original, bytes) in before.iter().zip(&settled) {
@@ -406,7 +421,9 @@ fn assert_native_incident_replay(fixture_name: &str, ids: &[&str], resolved: u64
     }
     let restarted = run_remote_ci_observer(root.path(), None).unwrap();
     let result: Value = serde_json::from_slice(&restarted.stdout).unwrap();
-    assert_eq!(result["active"], 0);
+    assert_eq!(result["active"], active);
+    assert_eq!(result["failed"], failed);
+    assert_eq!(result["unavailable"], unavailable);
     assert_eq!(result["resolved"], 0);
     assert_eq!(result["changed"], 0);
     for (id, bytes) in ids.iter().zip(settled) {
