@@ -8,7 +8,7 @@ import sys
 import pytest
 from fixtures.fixture_git_cli import once_selected_git
 
-from fixture_git import fixture_git_path, policy
+from fixture_git import fixture_git_path, policy, repository_seed_cache
 
 
 def executable(path, body):
@@ -143,3 +143,38 @@ def test_nested_invocations_and_fixture_overrides_remain_isolated(tmp_path, monk
         assert subprocess.run(["git"], env=child_env).returncode == 37
         assert env["PATH"] == outer
     assert env == original
+
+
+def test_complete_publication_seed_has_independent_objects_refs_and_origins(tmp_path):
+    from agent.test_rh_create_task_stub import init_repo_with_remote, git
+    cache = tmp_path / "seeds"
+    cache.mkdir()
+    first, second = tmp_path / "first fixture", tmp_path / "second fixture"
+    first.mkdir()
+    second.mkdir()
+    with repository_seed_cache(cache):
+        ws1, remote1 = init_repo_with_remote(first)
+        ws2, remote2 = init_repo_with_remote(second)
+        seeds = [p for p in cache.iterdir() if p.name.startswith("layout-")]
+        assert len(seeds) == 1
+        seed = seeds[0]
+        head = git(ws1, "rev-parse", "HEAD").stdout.strip()
+        assert git(ws2, "rev-parse", "HEAD").stdout.strip() == head
+        for ws, remote in ((ws1, remote1), (ws2, remote2)):
+            assert git(ws, "remote", "get-url", "origin").stdout.strip() == str(remote)
+            assert not (ws / ".git/objects/info/alternates").exists()
+        relative = Path("objects") / head[:2] / head[2:]
+        assert len({(root / relative).stat().st_ino for root in
+                    (ws1 / ".git", ws2 / ".git", seed / "ws/.git")}) == 3
+        (ws1 / "only-first.txt").write_text("independent mutation\n")
+        git(ws1, "add", ".")
+        git(ws1, "commit", "-m", "only first")
+        git(ws1, "push", "origin", "main")
+        assert git(remote1, "rev-parse", "main").stdout.strip() != head
+        assert git(remote2, "rev-parse", "main").stdout.strip() == head
+        assert git(seed / "remote.git", "rev-parse", "main").stdout.strip() == head
+        assert not (ws2 / "only-first.txt").exists()
+        # Never merge a cached layout into an existing caller-owned target.
+        with pytest.raises(FileExistsError):
+            init_repo_with_remote(second)
+        assert git(ws2, "rev-parse", "HEAD").stdout.strip() == head

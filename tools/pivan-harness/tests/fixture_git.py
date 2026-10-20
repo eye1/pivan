@@ -65,6 +65,32 @@ def copy_repository_seed(destination, *, name=None, email=None, bare=False, sync
     return True
 
 
+def copy_repository_layout(destination, *, key, build):
+    """Copy an immutable initial set of repositories inside the existing cache.
+
+    Builders own only child directories. Copies have independent files/objects;
+    callers must rebind absolute origin URLs before using a copied repository.
+    Outside the explicit pytest cache, retain ordinary native/stdlib setup.
+    """
+    if _repository_seeds is None:
+        return False
+    root, seeds = _repository_seeds
+    cache_key = ("layout", key)
+    if cache_key not in seeds:
+        seed = Path(tempfile.mkdtemp(prefix="layout-", dir=root))
+        build(seed)
+        if any(not child.is_dir() or child.is_symlink() for child in seed.iterdir()):
+            raise ValueError("repository layout seeds require ordinary child directories")
+        seeds[cache_key] = seed
+    children = list(seeds[cache_key].iterdir())
+    for child in children:
+        if os.path.lexists(Path(destination) / child.name):
+            raise FileExistsError(Path(destination) / child.name)
+    for child in children:
+        shutil.copytree(child, Path(destination) / child.name)
+    return True
+
+
 @contextmanager
 def fixture_git_path(environment):
     """Replace only an inherited Pivan Git adapter, for this test invocation.

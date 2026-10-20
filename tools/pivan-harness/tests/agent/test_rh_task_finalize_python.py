@@ -165,6 +165,10 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
         assert requests[0]["requiredSha"] == "a" * 40
 
 
+# Each refusal keeps the actual selected interpreter/child/partial-effect proof.
+# Repeating all six with a Git adapter adds no distinct failure-dispatch behavior;
+# both real Git routes remain in the successful boundary cases above.
+@pytest.mark.parametrize("dispatch_fixture", ["direct-git"], indirect=True)
 @pytest.mark.parametrize("failure,expected", [
     ("authorization", "needs-operator"), ("foreign-lock", "blocked"),
     ("checklist", "failed"), ("sync", "finalized-partial"), ("dependent-sync", "finalized-partial"),

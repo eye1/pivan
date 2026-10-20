@@ -103,3 +103,37 @@ broad families of small costly integrations were otherwise hidden. It uses actua
 pytest phase reports, excludes subtest durations already included in parent calls,
 and explicitly labels parallel sums as **not elapsed time**. It changes no exit
 status, enrollment, dependency, worker count, timing acceptance or test result.
+
+Candidate 4 passed all hosted jobs in **283s** for the Linux test step (pytest
+282.29s), still above budget. Family sums exposed repeated broad setup, so the
+next batch reuses the existing worker-local seed context for complete initial
+publication/worktree-wrapper Git layouts. Every copy has separate objects/refs;
+publication copies also have separate bare origins, with absolute URLs rebound
+before use. Actual
+publication, reconciliation, worktree creation, mutation, race and refusal work
+remains per-test. A regression mutates/pushes one copy and verifies the other and
+seed untouched, with different object inodes and no alternates. Native/stdlib
+consumers retain ordinary setup outside the explicit cache.
+
+Installer fixture Python now uses Bash for its already-fake native responses and
+file effects; actual layout/identity Python code still executes through the real
+interpreter with literal argv and status propagation. Transaction rollback,
+interruption, substitution, permissions and no-mutation assertions remain.
+
+PR-selection/registration value matrices call the actual JSON/policy functions in
+process; representative real ambiguous-provider, mismatched persisted authority,
+partial registration failure, one-create/idempotency and actual enrollment cases
+keep the shell/Git/provider boundary. All invalid values remain checked. The
+selected-interpreter refusal family drops its six duplicate Git-adapter variants:
+each distinct refusal/child identity/partial-effect assertion remains with real
+direct Git, and both real Git routes remain in successful dispatch cases. This
+accepts loss of an orthogonal cross-product, not its supported failure modes.
+
+The 17 independent uncertain-publication refusals move from one indivisible
+unittest subtest call (53.50s hosted) to ordinary parameterized pytest items in a
+sibling boundary module. All real Git effects and assertions remain, including
+no new reservation/receipt, original HEAD, ignored/untracked/staged work and
+summary preservation. This removes a large scheduling atom inside the existing
+eight-worker worksteal pool, not a new executor, CI shard or resource increase.
+The shared stdlib fixture module remains importable; standalone unittest no longer
+repeats this aggregate, while the unchanged routine pytest command runs all 17.

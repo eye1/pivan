@@ -1,7 +1,7 @@
 """Publication tests and standard-library-only fixtures shared with Rust/app smoke.
 
-Keep this module importable without site-packages. Pytest-specific handoff tests
-live in test_rh_task_publication_handoff.py instead.
+Keep this module importable without site-packages. Pytest-specific publication
+boundary cases live in sibling modules instead.
 """
 
 import importlib.util
@@ -73,9 +73,16 @@ def write_workspace_skeleton(ws: Path, epic_slug="E9999-test-epic") -> None:
     )
 
 
-def init_repo_with_remote(tmp: Path, epic_slug="E9999-test-epic") -> tuple[Path, Path]:
+def init_repo_with_remote(tmp: Path, epic_slug="E9999-test-epic", *, _seeded=True) -> tuple[Path, Path]:
     remote = tmp / "remote.git"
     fixture = sys.modules.get("fixture_git")
+    if _seeded and fixture and fixture.copy_repository_layout(
+            tmp, key=("publication", epic_slug),
+            build=lambda seed: init_repo_with_remote(seed, epic_slug, _seeded=False)):
+        ws = tmp / "ws"
+        # The copied history is immutable input, not a shared remote or result.
+        git(ws, "remote", "set-url", "origin", str(remote))
+        return ws, remote
     if not (fixture and fixture.copy_repository_seed(remote, bare=True, synchronous=True)):
         git(tmp, "init", "--bare", str(remote))
         # Never detach housekeeping beyond the disposable fixture's lifetime.
@@ -729,37 +736,6 @@ class TestCreateTaskStub(unittest.TestCase):
                     stub.notify_task_created(payload)
                 self.assertEqual(len(list((root / "channel").glob("receipt-*.json"))), 1)
                 self.assertEqual((root / "channel/sequence").read_text(), "1")
-
-    def test_uncertain_recovery_preserves_evidence_without_receipt_or_retry(self):
-        for mode in ("fetch-failed", "ancestry-failed", "deleted", "replaced", "readded", "symlink", "missing-row", "same-path",
-                     "local-edit", "local-untracked", "local-staged", "local-summary", "local-ignored",
-                     "retry-staged", "reset-failed", "merge-failed", "rejected"):
-            with self.subTest(mode=mode), tempfile.TemporaryDirectory(prefix="publication refusal ") as name:
-                root = Path(name)
-                ws, _ = init_repo_with_remote(root)
-                result = create_stub(ws, env=publication_race_environment(root, ws, mode))
-                self.assertNotEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout, "")
-                self.assertIn("helper files retained for inspection", result.stderr)
-                self.assertIn("no new reservation", result.stderr)
-                original = (root / "attempted").read_text().strip()
-                self.assertEqual(git(ws, "rev-parse", "HEAD").stdout.strip(), original)
-                task = ws / "epics/E9999-test-epic/T0001-new-task"
-                self.assertTrue((task / "checklist.md").is_file())
-                self.assertEqual(len(list(task.parent.glob("T*-new-task"))), 1)
-                self.assertEqual(list((root / "channel").glob("receipt-*.json")), [])
-                if mode in ("local-edit", "local-staged"):
-                    self.assertEqual((task / "trace.md").read_text(), "concurrent task work\n")
-                if mode == "local-untracked":
-                    self.assertEqual((task / "new-local.txt").read_text(), "concurrent task work\n")
-                if mode == "local-staged":
-                    self.assertEqual(git(ws, "show", ":epics/E9999-test-epic/T0001-new-task/trace.md").stdout, "concurrent task work\n")
-                if mode == "retry-staged":
-                    self.assertEqual(git(ws, "show", ":unrelated-staged.txt").stdout, "concurrent staged work\n")
-                if mode == "local-summary":
-                    self.assertEqual((task.parent / "INDEX.md").read_text(), "concurrent summary work\n")
-                if mode == "local-ignored":
-                    self.assertEqual((task / "note.private").read_text(), "concurrent ignored work\n")
 
     def test_unlanded_remote_advance_retries_but_exhaustion_retains_original(self):
         for attempts in (1, 2):
