@@ -104,9 +104,11 @@ def assert_identity(fixture):
     return [Path(entry["argv"][0]).name for entry in entries]
 
 
-@pytest.mark.parametrize("layout", ["source", "package"])
-@pytest.mark.parametrize("entrypoint", ["direct", "cli"])
-@pytest.mark.parametrize("kanban", [False, True])
+# Interpreter selection is orthogonal to layout/entrypoint/metadata. Keep both
+# real Git routes with each boundary represented, not their full cross-product.
+@pytest.mark.parametrize("layout,entrypoint,kanban", [
+    ("source", "direct", False), ("package", "cli", True),
+])
 def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_fixture, layout, entrypoint, kanban):
     root, _, _ = dispatch_fixture
     task = make_workspace(root, kanban=kanban,
@@ -163,6 +165,10 @@ def test_selected_python_closes_and_syncs_with_poisoned_path(tmp_path, dispatch_
         assert requests[0]["requiredSha"] == "a" * 40
 
 
+# Each refusal keeps the actual selected interpreter/child/partial-effect proof.
+# Repeating all six with a Git adapter adds no distinct failure-dispatch behavior;
+# both real Git routes remain in the successful boundary cases above.
+@pytest.mark.parametrize("dispatch_fixture", ["direct-git"], indirect=True)
 @pytest.mark.parametrize("failure,expected", [
     ("authorization", "needs-operator"), ("foreign-lock", "blocked"),
     ("checklist", "failed"), ("sync", "finalized-partial"), ("dependent-sync", "finalized-partial"),

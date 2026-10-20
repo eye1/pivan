@@ -10,47 +10,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-DRIVER = r'''
-import os, pathlib, shutil, subprocess, sys
-path, *args = sys.argv[1:]
-args = [arg for arg in args if arg not in ("-I", "-B")]
-root = pathlib.Path(os.environ["FIXTURE_ROOT"])
-with (root / "operations").open("a") as log:
-    log.write(repr((path, args)) + "\n")
-marker = pathlib.Path(path).parent.parent / "healthy"
-requirements = root / "pivan-python-requirements.txt"
-scenario = os.environ.get("FAIL_STAGE", "")
-if args[0] == "-c":
-    code = args[1]
-    if "import os," in code:
-        sys.exit(subprocess.call([sys.executable, "-I", "-B", *args]))
-    if "importlib.metadata" in code:
-        sys.exit(0 if marker.exists() and marker.read_bytes() == requirements.read_bytes() else 1)
-    sys.exit(0)
-if args == ["--version"]:
-    print("Python 3.12.14")
-elif args[:2] == ["-m", "venv"]:
-    if scenario == "venv": sys.exit(31)
-    target = pathlib.Path(args[2])
-    (target / "bin").mkdir()
-    shutil.copy2(path, target / "bin/python3")
-elif args[:2] == ["-m", "pip"]:
-    assert "--isolated" in args and "--no-deps" in args and "--only-binary=:all:" in args
-    assert "environments" in path
-    if scenario == "pip": sys.exit(32)
-    if scenario == "interrupt":
-        os.kill(os.getppid(), 15)
-        sys.exit(35)
-    marker.write_bytes(requirements.read_bytes())
-    if scenario == "substitute":
-        environments = pathlib.Path(path).parents[2]
-        environments.rename(environments.with_name("retained-environments"))
-        environments.symlink_to(root / "outside")
-elif args[:2] == ["-m", "pytest"]:
-    sys.exit(0 if marker.exists() and scenario != "pytest" else 33)
-else:
-    sys.exit(34)
-'''
+PROBE = ROOT / "tools/pivan-harness/tests/fixtures/installer_python_probe.sh"
 
 
 class TestInstallerPython(unittest.TestCase):
@@ -76,11 +36,9 @@ case "$MODE" in
   dry-run) managed_harness_python_summary || true ;;
 esac
 ''')
-        driver = self.root / "driver.py"
-        driver.write_text(DRIVER)
         self.base = self.root / "base-python"
-        self.base.write_text('#!/bin/bash\nexec ' + shlex.quote(sys.executable) + ' ' +
-                             shlex.quote(str(driver)) + ' "$0" "$@"\n')
+        self.base.write_text('#!/bin/bash\nexec /bin/bash ' + shlex.quote(str(PROBE)) + ' ' +
+                             shlex.quote(sys.executable) + ' "$0" "$@"\n')
         self.base.chmod(0o755)
         self.env = {k: v for k, v in os.environ.items()
                     if not k.startswith("PIVAN_") and k != "BASH_ENV"}
@@ -98,6 +56,28 @@ esac
         return {str(p.relative_to(self.runtime)): (p.stat().st_mode, p.read_bytes())
                 for p in self.runtime.rglob("*") if p.is_file()}
 
+    def test_fake_native_probes_do_not_reenter_python_but_real_code_keeps_status_and_args(self):
+        poison = self.root / "unexpected Python"
+        marker = self.root / "unexpected execution"
+        poison.write_text('#!/bin/sh\ntouch ' + shlex.quote(str(marker)) + '\nexit 99\n')
+        poison.chmod(0o755)
+        command = ["/bin/bash", str(PROBE), str(poison), str(self.base)]
+        version = subprocess.run([*command, "-I", "-B", "--version"], env=self.env, capture_output=True, text=True)
+        self.assertEqual((version.returncode, version.stdout), (0, "Python 3.12.14\n"))
+        missing = subprocess.run([*command, "-c", "import importlib.metadata"], env=self.env, capture_output=True)
+        self.assertEqual(missing.returncode, 1)
+        self.assertFalse(marker.exists())
+        literal = "literal ' $()\n雪"
+        code = "import os, sys; print(sys.argv[1]); sys.exit(7)"
+        result = subprocess.run(["/bin/bash", str(PROBE), sys.executable, str(self.base),
+                                 "-I", "-B", "-c", code, literal], env=self.env, capture_output=True, text=True)
+        self.assertEqual((result.returncode, result.stdout), (7, literal + "\n"))
+        operations = (self.root / "operations").read_text().split("\0")
+        self.assertIn(code, operations)
+        self.assertIn(literal, operations)
+        self.assertNotIn("-I", operations)
+        self.assertNotIn("-B", operations)
+
     def test_fresh_install_repeat_verify_and_permissions(self):
         self.run_setup()
         self.assertIn("environments/env.", self.entry.read_text())
@@ -110,9 +90,9 @@ esac
         self.run_setup("dry-run")
         self.assertFalse((self.root / "setup.log").exists())
         self.assertEqual(original, self.snapshot())
-        operations = (self.root / "operations").read_text()
-        self.assertNotIn("'venv'", operations)
-        self.assertNotIn("'pip'", operations)
+        operations = (self.root / "operations").read_text().split("\0")
+        self.assertNotIn("venv", operations)
+        self.assertNotIn("pip", operations)
         for path in (self.runtime, *self.runtime.rglob("*")):
             self.assertEqual(path.stat().st_mode & 0o022, 0, path)
 

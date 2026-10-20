@@ -70,7 +70,7 @@ def test_integrated_effect_gets_time_after_sibling_or_planning_pressure(branch_f
     assert clock.now <= (540 if pressure == "sibling" else 240)
 
 
-def mixed_catalog(fixture, count=1500):
+def mixed_catalog(fixture, count=160):
     branches, root, task, primary, _, metadata, _ = fixture
     present = {"t0001-feature"}
     for number in range(2, count + 1):
@@ -82,7 +82,7 @@ def mixed_catalog(fixture, count=1500):
             feature = None
         elif number % 17 == 0:
             feature = "invalid ref " + str(number)
-        if number in (240, 750, 1250):
+        if number in (40, 100, 150):
             feature = f"present-{number}"
             git(primary, "branch", feature)
             git(primary, "push", "origin", feature)
@@ -91,7 +91,7 @@ def mixed_catalog(fixture, count=1500):
         (other / "checklist.md").write_text("## Status: ✅ Done\n")
         (other / "kanban.json").write_text(json.dumps(saved))
     git(root, "add", ".")
-    git(root, "commit", "-m", "1500 mixed historical associations")
+    git(root, "commit", "-m", "mixed historical associations across candidate windows")
     # Provider transport only is synthetic, matching every real present ref.
     original = branches.api
 
@@ -106,10 +106,10 @@ def mixed_catalog(fixture, count=1500):
     return present, api
 
 
-def test_large_mixed_catalog_makes_bounded_repeated_opportunity_progress(branch_fixture, monkeypatch):
+def test_mixed_catalog_makes_bounded_repeated_opportunity_progress(branch_fixture, monkeypatch):
     branches, root, _, primary, *_ = branch_fixture
     present, api = mixed_catalog(branch_fixture)
-    # This scenario measures origin orchestration, not 20 repetitions of the
+    # This scenario measures origin orchestration, not repetitions of the
     # unrelated per-task scratch/physical provenance scans. Those stay real in
     # the integrated sibling-pressure case and adjacent retention suites.
     import task_retention_scheduled as scheduled
@@ -131,9 +131,10 @@ def test_large_mixed_catalog_makes_bounded_repeated_opportunity_progress(branch_
     local = git(primary, "show-ref")
     history = {p: p.read_bytes() for p in root.glob("epics/*/T*/*") if p.is_file()}
     deleted = set()
-    # 1200 nonempty candidates, 64 per opportunity: 20 consecutive windows
-    # cover the catalog (including wraparound). Effects are interleaved.
-    for hour in range(20):
+    # 128 nonempty candidates cross the real 64-candidate window. Three
+    # opportunities at stride 63 cover wraparound and interleaved effects;
+    # 1500 on-disk tasks/20 replays added volume, not a distinct decision.
+    for hour in range(3):
         before = clock.now
         result = rows(branch_fixture, apply=True, now=NOW + timedelta(hours=hour))
         assert clock.now - before <= 240

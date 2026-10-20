@@ -11,7 +11,7 @@ import pytest
 import terminal_evidence as evidence
 import terminal_gate_facts as gates
 import terminal_readiness as readiness
-from test_terminal_evidence import setup, record, snapshot, git, PACKAGE
+from test_terminal_evidence import setup, real_source, record, snapshot, git, PACKAGE
 from test_terminal_gate_facts import operational, adverse, grant, save_metadata
 import test_rh_task_finalize as lifecycle
 
@@ -38,7 +38,8 @@ def close_ready(task):
 
 def with_pr(setup, *, state="MERGED", red=False):
     workspace, task, _, source, sources, payload = setup
-    git(source, "remote", "set-url", "origin", "https://github.com/fixture/repo.git")
+    if (source / ".git").exists():
+        git(source, "remote", "set-url", "origin", "https://github.com/fixture/repo.git")
     sources["repo"]["repository"] = payload["sources"][0]["repository"] = "https://github.com/fixture/repo.git"
     saved = {"number": 12, "url": "https://github.com/fixture/repo/pull/12", "state": "merged", "ci": "explanation only", "taskLink": str(task)}
     raw = close_ready(task)
@@ -82,7 +83,7 @@ def test_narrative_invariance_across_consumers(operational, narrative):
     pr["body"] = narrative
     before = snapshot(task)
     assert verify(task, pr).outcome == "close-eligible"
-    assert readiness.assess(task).sufficient
+    assert readiness.assess(task, operational[4]).sufficient
     # Readiness/narrative cannot create the exact operator control.
     with pytest.raises(RuntimeError, match="explicit grant missing"):
         remote.validate_delegation_authority(raw, {"requiredSha": pr["headRefOid"]})
@@ -101,11 +102,11 @@ def test_explicit_adverse_facts_remain_unresolved_without_lifecycle_veto(operati
     operational[-1]["revision"] = 2
     before = (task / evidence.FILENAME).read_bytes()
     record(operational, expected=evidence.digest(before))
-    assert not readiness.assess(task).sufficient
+    assert not readiness.assess(task, operational[4]).sufficient
     assert verify(task, pr).outcome == "close-eligible"
     with pytest.raises(RuntimeError, match="explicit grant missing"):
         remote.validate_delegation_authority(raw, {"requiredSha": pr["headRefOid"]})
-    assert not readiness.assess(task).sufficient  # Still adverse, not rewritten green.
+    assert not readiness.assess(task, operational[4]).sufficient  # Still adverse, not rewritten green.
 
 
 @pytest.mark.parametrize("fault", ["missing", "malformed", "version", "task", "head", "observation", "selector", "custom", "source-missing"])
@@ -259,7 +260,7 @@ def test_scoped_omission_is_skipped_not_pass_and_cannot_clear_fact(operational):
     close_ready(task)
     grant(operational)
     select(operational)
-    assessed = readiness.assess(task)
+    assessed = readiness.assess(task, operational[4])
     assert assessed.sufficient and assessed.omissions == ["smoke"]
     assert assessed.payload["declarations"][1]["result"] == "skipped"
     assert verify(task).outcome == "close-eligible"
@@ -267,7 +268,7 @@ def test_scoped_omission_is_skipped_not_pass_and_cannot_clear_fact(operational):
     operational[-1]["revision"] = 2
     record(operational, expected=evidence.digest((task / evidence.FILENAME).read_bytes()))
     assert verify(task).outcome == "close-eligible"
-    assert not readiness.assess(task).sufficient
+    assert not readiness.assess(task, operational[4]).sufficient
 
 
 @pytest.mark.parametrize("damage", [None, "capture", "inspection", "foreign-task"])
@@ -292,7 +293,7 @@ def test_structured_visual_receipts_and_expiration(operational, damage):
         receipt["task" if damage == "foreign-task" else damage] = "epics/E9999-fixture/T0998-foreign" if damage == "foreign-task" else "failed"
         (task / evidence.FILENAME).write_text(json.dumps(saved))
         assert verify(task).outcome == "close-eligible"
-        assert not readiness.assess(task).sufficient
+        assert not readiness.assess(task, operational[4]).sufficient
 
 
 def test_compatible_disposable_app_fixture_has_no_retired_prompt_dependency(tmp_path, monkeypatch):
@@ -314,6 +315,7 @@ def test_compatible_disposable_app_fixture_has_no_retired_prompt_dependency(tmp_
     assert (root / "bin/pi").is_symlink()
 
 
+@pytest.mark.usefixtures("real_source")
 def test_real_cli_strict_soft_assessment_and_refusal_preservation(operational):
     workspace, task, scratch, source, _, payload = operational
     close_ready(task)
@@ -321,7 +323,8 @@ def test_real_cli_strict_soft_assessment_and_refusal_preservation(operational):
     for key in ("BASH_ENV", "ENV", "PIVAN_TASK_SOURCE_CONTEXT", "PIVAN_EPIC_PATH", "PIVAN_HARNESS_PYTHON"):
         env.pop(key, None)
     def cli(*args):
-        return subprocess.run([sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(workspace), *args], env=env, capture_output=True, text=True, timeout=30)
+        return subprocess.run([sys.executable, str(PACKAGE / "tests/fixtures/fixture_git_cli.py"), str(PACKAGE),
+                               "--workspace", str(workspace), *args], env=env, capture_output=True, text=True, timeout=30)
     candidate = scratch / "candidate.json"
     candidate.write_text(json.dumps(payload))
     capability = scratch / "capabilities.json"

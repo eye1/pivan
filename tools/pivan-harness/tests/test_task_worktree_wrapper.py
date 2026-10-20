@@ -10,6 +10,8 @@ import subprocess
 
 import pytest
 
+from fixture_git import copy_repository_layout
+
 
 ROOT = Path(__file__).resolve().parents[3]
 WRAPPER = ROOT / "scripts/task_worktree.sh"
@@ -22,7 +24,7 @@ def fixture(tmp_path):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     repo = workspace / "repos/pivan"
-    repo.mkdir(parents=True)
+    repo.parent.mkdir(parents=True)
     root = home / "Library/Application Support/com.pivan.app/worktrees"
     env = {
         key: value for key, value in os.environ.items()
@@ -34,12 +36,17 @@ def fixture(tmp_path):
         return subprocess.run(["git", "-C", str(repo), *map(str, args)], env=env,
                               text=True, capture_output=True, check=True)
 
-    git("init", "-b", "main")
-    git("config", "user.name", "Fixture")
-    git("config", "user.email", "fixture@example.invalid")
-    (repo / "README.md").write_text("fixture\n")
-    git("add", ".")
-    git("commit", "-qm", "fixture")
+    def initial_repository(layout):
+        primary = layout / "pivan"
+        primary.mkdir()
+        for args in (("init", "-b", "main"), ("config", "user.name", "Fixture"),
+                     ("config", "user.email", "fixture@example.invalid")):
+            subprocess.run(["git", "-C", str(primary), *args], env=env, check=True, capture_output=True)
+        (primary / "README.md").write_text("fixture\n")
+        for args in (("add", "."), ("commit", "-qm", "fixture")):
+            subprocess.run(["git", "-C", str(primary), *args], env=env, check=True, capture_output=True)
+    if not copy_repository_layout(repo.parent, key="worktree-wrapper", build=initial_repository):
+        initial_repository(repo.parent)
 
     def run(*args):
         return subprocess.run(

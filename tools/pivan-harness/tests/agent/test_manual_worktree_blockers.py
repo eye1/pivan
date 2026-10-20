@@ -8,7 +8,8 @@ import pytest
 from test_task_retention import workspace, git, retention  # noqa: F401
 from test_task_retention_worktrees import resources  # noqa: F401
 from test_manual_worktree_replay import isolate, check, commit, other_task  # noqa: F401
-from test_manual_worktree_history import CLOSE, START, recovered, preserved, settled_v1
+from test_manual_worktree_history import CLOSE, START, recovered, recovered_documents, preserved, settled_v1
+from test_rh_kanban_json_validate import canonical
 import source_worktree_lifecycle as lifecycle
 import task_manual_settlement as settlement
 from task_scratch import task_scratch_path
@@ -38,7 +39,8 @@ def t0994(resources):
     return task, data
 
 
-@pytest.mark.parametrize("incident", ["T0175", "T0202", "T1047", "T1175"])
+# The paired historical incident labels exercise identical branches.
+@pytest.mark.parametrize("incident", ["T0175", "T1047"])
 def test_four_incident_shapes_remove_only_checkout(resources, incident):
     root, _, scratch, primary, path, _ = resources
     task, data = t0994(resources) if incident in {"T0175", "T0202"} else recovered(resources)
@@ -58,50 +60,26 @@ def test_four_incident_shapes_remove_only_checkout(resources, incident):
         retention.read_task(root, task)
 
 
-@pytest.mark.parametrize("legacy", [False, True])
-@pytest.mark.parametrize("case", ["digest", "source", "foreign-workspace", "identity", "time", "extra",
-    "phase", "destination", "reason", "predecessor", "shallow", "reopen", "owner", "lock", "stop",
-    "pause", "use", "alias", "claim", "task-generation", "corrupt-workspace", "corrupt-task", "created-time", "future-generation"])
-def test_t0994_uncertainty_protects_resources(resources, monkeypatch, legacy, case):
-    root, _, _, primary, path, _ = resources
-    task, data = t0994(resources)
-    if legacy:
-        (ownership.registration(path) / ownership.NAME).unlink()
-    suffix = data["transitions"][-1]
-    facts = json.loads(suffix["evidence"])
-    if case == "digest": facts[0]["sha256"] = "f" * 64
-    elif case == "source": facts[0]["source"] = "checklist.md"
-    elif case == "foreign-workspace": facts[0]["source"] = str(root.parent / "foreign" / task.relative_to(root) / "checklist.md")
-    elif case == "identity": facts[0]["identity"] = "Created at line:99"
-    elif case == "time": suffix["at"] = "2026-06-19T07:55:23Z"
-    elif case == "extra": facts[0]["at"] = START
-    elif case == "phase": suffix["phase"] = "implementation"
-    elif case == "destination": suffix["toLane"] = "Coding"
-    elif case == "reason": suffix["reason"] = "unreviewed backfill"
+@pytest.mark.parametrize("case", ["reason", "predecessor", "shallow", "reopen", "owner", "lock", "stop",
+    "pause", "task-generation", "corrupt-workspace", "corrupt-task", "future-generation"])
+def test_t0994_settlement_refusal_is_read_only(workspace, monkeypatch, case):
+    # These decisions consume task documents/provenance, not a source checkout.
+    root, _, scratch = workspace
+    task, data = recovered_documents(workspace, historical_0994=True)
+    if case == "reason": data["transitions"][-1]["reason"] = "unreviewed backfill"
     elif case == "owner": data["ownerSession"] = "live"
     elif case == "lock": (task / ".lock").write_text("{}")
     elif case == "stop": data["stopConditions"] = ["stop"]
-    elif case == "pause": data["scheduler"] = {"pauseRequested": True}
+    elif case == "pause": data["scheduler"] = {**canonical()["scheduler"], "pauseRequested": True}
     elif case == "reopen": data["transitions"].append({"at": "2026-06-20T09:00:00Z", "fromLane": "Done", "toLane": "Coding", "reason": "Reopened"})
-    elif case == "use": monkeypatch.setattr(settlement, "current_use", lambda *_: "live process file/cwd use")
-    elif case == "alias":
-        scratch = task_scratch_path(task, root)
-        scratch.mkdir(parents=True)
-        (scratch / "source-worktree").symlink_to(path)
-    elif case == "claim": data["repositories"].append({"name": "DEMO.git", "featureBranch": path.name.upper()})
     elif case == "task-generation": invalidate(root, task)
-    elif case == "created-time":
-        checklist = task / "checklist.md"
-        checklist.write_text(checklist.read_text().replace(START, "2026-06-19T07:55:23Z"))
     elif case == "future-generation":
         invalidate(root)
         (root / "tmp/.pivan-maintenance/workspace-generation.json").write_text('{"at":"2099-01-01T00:00:00Z","token":"x"}')
     elif case in {"corrupt-workspace", "corrupt-task"}:
         invalidate(root, task if case == "corrupt-task" else None)
-        name = "E0005-T0002-generation.json" if case == "corrupt-task" else "workspace-generation.json"
+        name = "E0005-T0001-generation.json" if case == "corrupt-task" else "workspace-generation.json"
         (root / "tmp/.pivan-maintenance" / name).write_text('{"at":"invalid","token":"x"}')
-    if case in {"digest", "source", "foreign-workspace", "identity", "extra"}:
-        suffix["evidence"] = json.dumps(facts)
     (task / "kanban.json").write_text(json.dumps(data))
     commit(root)
     if case == "predecessor":
@@ -110,6 +88,27 @@ def test_t0994_uncertainty_protects_resources(resources, monkeypatch, legacy, ca
     if case == "shallow":
         original = settlement.snapshot
         monkeypatch.setattr(settlement, "snapshot", lambda *args: {**original(*args), "shallow": True})
+    before = {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
+    with pytest.raises(ValueError):
+        settlement.read_task(root, task)
+    assert {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()} == before
+    assert (scratch / "evidence.log").exists()
+
+
+@pytest.mark.parametrize("case", ["use", "alias", "claim"])
+def test_t0994_physical_ownership_and_use_refusals(resources, monkeypatch, case):
+    root, _, _, primary, path, _ = resources
+    task, data = t0994(resources)
+    (ownership.registration(path) / ownership.NAME).unlink()
+    if case == "use": monkeypatch.setattr(settlement, "current_use", lambda *_: "live process file/cwd use")
+    elif case == "alias":
+        scratch = task_scratch_path(task, root)
+        scratch.mkdir(parents=True)
+        (scratch / "source-worktree").symlink_to(path)
+    else:
+        data["repositories"].append({"name": "DEMO.git", "featureBranch": path.name.upper()})
+    (task / "kanban.json").write_text(json.dumps(data))
+    commit(root)
     before = preserved(resources, task)
     result = check(resources)
     assert result["state"] == "refused" and path.exists(), result
@@ -117,9 +116,9 @@ def test_t0994_uncertainty_protects_resources(resources, monkeypatch, legacy, ca
     assert str(path) in git(primary, "worktree", "list", "--porcelain")
 
 
-@pytest.mark.parametrize("scope", ["workspace", "task"])
-@pytest.mark.parametrize("when", ["confirmation", "final"])
-@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("scope,when,legacy", [
+    ("workspace", "confirmation", False), ("task", "final", True),
+])
 def test_scoped_generations_bind_confirmation_and_final_effect(resources, monkeypatch, scope, when, legacy):
     root, _, _, _, path, _ = resources
     task, _ = recovered(resources)

@@ -12,7 +12,7 @@ import pytest
 
 import terminal_evidence as evidence
 import terminal_readiness as readiness
-from test_terminal_evidence import setup, record, snapshot, PACKAGE
+from test_terminal_evidence import setup, real_source, record, snapshot, PACKAGE
 from test_terminal_gate_facts import operational
 
 
@@ -37,12 +37,14 @@ def test_adoption_rechecks_concurrent_controls(operational, monkeypatch, field, 
     assert json.loads((task / "kanban.json").read_text())[field] == value
 
 
+@pytest.mark.usefixtures("real_source")
 def test_public_adoption_is_explicit_idempotent_and_not_authority(operational):
     workspace, task, scratch, source, _, _ = operational
     data, _ = record(operational)
     capability = scratch / "capabilities.json"
     capability.write_text(json.dumps(evidence.CAPABILITIES))
-    command = [sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(workspace),
+    command = [sys.executable, str(PACKAGE / "tests/fixtures/fixture_git_cli.py"), str(PACKAGE),
+               "--workspace", str(workspace),
                "terminal-evidence", "adopt", str(task), "--source", "repo=" + str(source),
                "--expect", evidence.digest(data), "--capabilities", str(capability.relative_to(workspace))]
     before = (task / "kanban.json").read_bytes()

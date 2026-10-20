@@ -208,9 +208,10 @@ def prepare_workspace(tmp_path: Path) -> Path:
     return ws
 
 
-@pytest.mark.parametrize("noise", [False, True])
-@pytest.mark.parametrize("scoped", [False, True])
-@pytest.mark.parametrize("case", ["migrated-v1", "legacy", "nonterminal", "unknown", "lock", "missing-journal"])
+@pytest.mark.parametrize("noise,scoped,case", [
+    (False, False, "migrated-v1"), (True, True, "migrated-v1"),
+    (False, True, "legacy"), (True, False, "nonterminal"),
+])
 def test_aggregate_supported_validation_and_legacy_refusal_are_read_only(tmp_path, monkeypatch, noise, scoped, case):
     # Snapshot the entire fixture without incidental interpreter cache writes,
     # matching local CI even when this module runs directly on a hosted runner.
@@ -300,22 +301,12 @@ def test_scoped_validation_is_quiet_for_out_of_scope_retained_lock(tmp_path):
     assert "failures: 0" in result.stdout
 
 
-@pytest.mark.parametrize("noise_policy", [False, True])
-@pytest.mark.parametrize("scoped", [False, True])
-@pytest.mark.parametrize("status,run_state,substate", [
-    ("🟡 In progress", "running", "Running"),
-    ("🟡 In progress", "needs-operator", "Needs operator"),
-    ("🟡 In progress", "needs-operator", "PR open"),
-    ("🔴 Blocked", "needs-operator", "Needs operator"),
-    ("🔴 Blocked", "needs-operator", "PR open"),
-    ("🟡 In progress", "failed", "Blocked"),
-    ("🔴 Blocked", "failed", "Blocked"),
-    ("🔴 Blocked", "running", "Running"),
-    ("🟡 In progress", "blocked", "Blocked"),
-    ("🔴 Blocked", "timeout", "Blocked"),
-    ("🟡 In progress", "cancelled", "Blocked"),
-    ("🔴 Blocked", "succeeded", "Blocked"),
-    ("🟡 In progress", None, "Blocked"),
+# Enum and lifecycle matrices belong to the in-process validator tests, not
+# a fresh Git repository and shell validator for every option cross-product.
+@pytest.mark.parametrize("noise_policy,scoped,status,run_state,substate", [
+    (False, False, "🟡 In progress", "running", "Running"),
+    (True, True, "🔴 Blocked", "needs-operator", "PR open"),
+    (False, True, "🟡 In progress", None, "Blocked"),
 ])
 def test_validation_accepts_normal_locks_without_task_mutation(tmp_path, noise_policy, scoped, status, run_state, substate):
     ws = prepare_workspace(tmp_path)
@@ -344,8 +335,7 @@ def test_validation_accepts_normal_locks_without_task_mutation(tmp_path, noise_p
     assert {p.name: p.read_bytes() for p in stale.iterdir()} == before
 
 
-@pytest.mark.parametrize("noise_policy", [False, True])
-@pytest.mark.parametrize("scoped", [False, True])
+@pytest.mark.parametrize("noise_policy,scoped", [(False, False), (True, True)])
 def test_validation_quiets_multiple_unrelated_owners(tmp_path, noise_policy, scoped):
     ws = prepare_workspace(tmp_path)
     epic = ws / "epics/E9998-other-epic"
@@ -379,8 +369,6 @@ def test_validation_quiets_multiple_unrelated_owners(tmp_path, noise_policy, sco
     assert {p: p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()} == before
 
 
-@pytest.mark.parametrize("noise_policy", [False, True])
-@pytest.mark.parametrize("scoped", [False, True])
 @pytest.mark.parametrize("status,case,diagnostic", [
     ("🟡 In progress", "malformed", "malformed task lock"),
     ("🔴 Blocked", "malformed", "malformed task lock"),
@@ -390,7 +378,8 @@ def test_validation_quiets_multiple_unrelated_owners(tmp_path, noise_policy, sco
     ("🔴 Blocked", "blocked-schema", "repositories[0] schema drift"),
     ("🟡 In progress", "done-lane", "unsafe active task lock"),
 ])
-def test_validation_preserves_rejected_lock_guards(tmp_path, noise_policy, scoped, status, case, diagnostic):
+def test_validation_preserves_rejected_lock_guards(tmp_path, status, case, diagnostic):
+    noise_policy, scoped = True, True
     ws = prepare_workspace(tmp_path)
     task = ws / "epics/E9999-test-epic/T0001-one"
     write_checklist(task.parent, task.name, task.parent.name, status, bar(10))

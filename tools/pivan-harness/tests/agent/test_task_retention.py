@@ -2,6 +2,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -22,18 +23,10 @@ def git(root, *args):
 
 
 @pytest.fixture
-def workspace(tmp_path, monkeypatch):
+def workspace(tmp_path, monkeypatch, workspace_seed):
     root = tmp_path / "workspace"
-    root.mkdir()
-    git(root, "init", "-b", "main")
-    git(root, "config", "user.name", "Retention test")
-    git(root, "config", "user.email", "retention@example.invalid")
-    (root / ".gitignore").write_text("tmp/\n.lock\n")
+    shutil.copytree(workspace_seed, root)
     task = root / "epics/E0005-demo/T0001-example"
-    task.mkdir(parents=True)
-    (task / "checklist.md").write_text("## Status: ✅ Done\n")
-    git(root, "add", ".")
-    git(root, "commit", "-m", "terminal fixture")
     scratch = root / "tmp/E0005/T0001"
     scratch.mkdir(parents=True)
     (scratch / "evidence.log").write_text("intentional temporary evidence")

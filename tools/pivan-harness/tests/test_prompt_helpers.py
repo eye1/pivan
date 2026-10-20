@@ -1,4 +1,4 @@
-"""Public prompt commands must work from only a copied harness package."""
+"""Cheap preset decisions plus real copied-package prompt command boundaries."""
 from __future__ import annotations
 
 import fcntl
@@ -11,6 +11,7 @@ import subprocess
 import sys
 
 import pytest
+import kanban_transition as transition_owner
 
 PACKAGE = Path(__file__).resolve().parents[1]
 ROOT = PACKAGE.parents[1]
@@ -18,9 +19,7 @@ FIXTURE = runpy.run_path(str(ROOT / "scripts/tests/test_kanban_session_transitio
 
 
 @pytest.fixture
-def installed(tmp_path):
-    package = tmp_path / "package with spaces"
-    shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+def transition_workspace(tmp_path):
     workspace = tmp_path / "control workspace"
     task = workspace / "epics/E9999-fixture/T0999-fixture"
     task.mkdir(parents=True)
@@ -30,6 +29,15 @@ def installed(tmp_path):
     record = FIXTURE()
     record["scheduler"].pop("deadline")
     (task / "kanban.json").write_text(json.dumps(record))
+    return workspace, task
+
+
+@pytest.fixture
+def installed(tmp_path, transition_workspace):
+    package = tmp_path / "package with spaces"
+    shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+    assert not (package / "tests").exists(), "packaged commands must not depend on unshipped tests"
+    workspace, task = transition_workspace
     return package, workspace, task
 
 
@@ -61,7 +69,23 @@ def transition(installed, phase="qa", *args):
     ("blocked", ("Review/PR", "Blocked", "blocked")),
     ("done", ("Review/PR", "Done evidence pending", "succeeded")),
 ])
-def test_packaged_transition_presets(installed, phase, expected):
+def test_transition_preset_decisions_write_only_metadata(transition_workspace, monkeypatch, phase, expected):
+    workspace, task = transition_workspace
+    before = (task / "checklist.md").read_bytes()
+    monkeypatch.setenv("PIVAN_TASK_PATH", str(task))
+    monkeypatch.setattr(sys, "argv", ["kanban-transition", str(task), "--phase", phase,
+                                    "--next-action", "Continue.", "--evidence", "Fixture proof."])
+    assert transition_owner.main(selected_workspace=str(workspace)) == 0
+    saved = json.loads((task / "kanban.json").read_text())
+    assert (saved["currentLane"], saved["substate"], saved["scheduler"]["runState"]) == expected
+    assert (task / "checklist.md").read_bytes() == before
+
+
+@pytest.mark.parametrize("phase,expected", [
+    ("qa", ("QA", "Running", "running")),
+    ("done", ("Review/PR", "Done evidence pending", "succeeded")),
+])
+def test_packaged_transition_dispatch_does_not_complete_lifecycle(installed, phase, expected):
     before = (installed[2] / "checklist.md").read_bytes()
     result = transition(installed, phase)
     assert result.returncode == 0, result.stderr
@@ -97,8 +121,9 @@ def test_same_lane_preserves_metadata_and_upserts_pr(installed):
 
 
 @pytest.mark.parametrize("case", ["newer", "bad-json", "bad-repo", "bad-phase", "missing-field", "bad-id"])
-def test_invalid_transition_does_not_write(installed, case):
-    path = installed[2] / "kanban.json"
+def test_invalid_transition_does_not_write(transition_workspace, monkeypatch, case):
+    workspace, task = transition_workspace
+    path = task / "kanban.json"
     extra = []
     if case == "newer":
         record = json.loads(path.read_text())
@@ -111,10 +136,27 @@ def test_invalid_transition_does_not_write(installed, case):
     elif case == "bad-id":
         extra = ["--repo", "sample", "--base-branch", "pending"]
     before = path.read_bytes()
-    if case == "missing-field":
-        result = command(installed, "kanban-transition", installed[2], "--phase", "qa")
-    else:
-        result = transition(installed, "unknown" if case == "bad-phase" else "qa", *extra)
+    argv = ["kanban-transition", str(task), "--phase", "unknown" if case == "bad-phase" else "qa"]
+    if case != "missing-field":
+        argv += ["--next-action", "Continue.", "--evidence", "Fixture proof.", *extra]
+    monkeypatch.setenv("PIVAN_TASK_PATH", str(task))
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises((ValueError, SystemExit)) as error:
+        transition_owner.main(selected_workspace=str(workspace))
+    if isinstance(error.value, SystemExit):
+        assert error.value.code not in (None, 0)
+    assert path.read_bytes() == before
+    assert not (workspace / "tmp/.pivan-maintenance").exists()
+
+
+@pytest.mark.parametrize("case", ["bad-json", "missing-field"])
+def test_packaged_transition_failure_propagates_without_invalidation(installed, case):
+    path = installed[2] / "kanban.json"
+    if case == "bad-json":
+        path.write_text("{broken")
+    before = path.read_bytes()
+    result = (transition(installed) if case == "bad-json" else
+              command(installed, "kanban-transition", installed[2], "--phase", "qa"))
     assert result.returncode != 0
     assert path.read_bytes() == before
     assert not (installed[1] / "tmp/.pivan-maintenance").exists()

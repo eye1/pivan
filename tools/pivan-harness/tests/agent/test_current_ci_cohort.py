@@ -47,7 +47,7 @@ def test_current_fixture_is_valid_for_ordinary_app_startup(tmp_path):
 
 def test_current_public_observe_restart(tmp_path):
     tasks = cohort.setup(tmp_path)
-    command = [sys.executable, "-S", str(async_ci_native.__file__), "--cli",
+    command = [sys.executable, "-S", str(async_ci_native.__file__), "--provider-cli",
                "kanban-remote-ci", "observe", "--workspace", str(tmp_path)]
     def observe():
         result = subprocess.run(command, cwd=tmp_path, env=async_ci_native.environment(tmp_path),
@@ -62,7 +62,7 @@ def test_current_public_observe_restart(tmp_path):
     assert {key:(task / "kanban.json").read_bytes() for key,task in tasks.items()} == settled
     for task_id, contract in cohort.load()["contracts"].items():
         for request in contract["remoteCi"]["activeRequests"]:
-            argv = [sys.executable, "-S", str(async_ci_native.__file__), "--cli",
+            argv = [sys.executable, "-S", str(async_ci_native.__file__), "--provider-cli",
                     "kanban-remote-ci", "register", "--task", str(tasks[task_id]),
                     "--kind", request["kind"], "--repository", "eye1/pivan",
                     "--target-ref", request["targetRef"], "--target-branch", request["targetBranch"],
