@@ -65,8 +65,19 @@ Seven original scope failures in [session callback tests](../src/__tests__/PiSes
 and [surface callback tests](../src/__tests__/CatalogCallbackCapture.test.tsx) pass after
 isolation. These inspect real mounted callbacks in the Node test worker, not an
 attached app. Connected launch-lifetime, provider, progress, Sidebar, Editor and
-App-composition tests protect behavior; native qualification and matched footprint
-observations remain separate evidence obligations.
+App-composition tests protect behavior. An owned current-source native fixture
+also completed three intake/cancel/navigation cycles and exact-history Resume/close
+without a model prompt, with matching activity presentation and cleared known owners.
+Its single closed snapshot and cleanup passed; the complete saved graph validates.
+Identical source-marker queries found all three roles in both graphs: 13 original
+provider/Sidebar/Editor environments carried at least one unwanted binding; all 12
+candidate environments lacked those bindings. Missing roles fail the query rather
+than counting as removal. This qualifies the specific encoded capture paths, not
+exclusive ownership or GC strength. The fixture was explicitly retired.
+
+Capture-bracketing catalog inputs changed, and native age/geometry were not matched.
+Graph totals and the two closed footprint readings cannot quantify causal savings;
+matched live-versus-Resume and repeated-cycle acceptance remain unresolved.
 
 The preceding same-history negative control found a roughly 23-MiB median gap
 between two fresh Resume renderers without prior live work in either. Catalog churn,
