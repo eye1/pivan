@@ -113,6 +113,52 @@ describe("connected explicit directory reveal", () => {
     expect(sourceService.readSourceCatalog).not.toHaveBeenCalled();
     expect(preserved(store)).toEqual(context);
   });
+  it.each([
+    ["Artifacts", "/ws/artifacts/E0001/T0001"],
+    ["Content", "/ws/epics/E0001-test/T0001-test/content"],
+  ])(
+    "revalidates the %s ancestor chain and rejects unreadable, deleted and alias targets atomically",
+    async (_role, path) => {
+      const parts = path.split("/").filter(Boolean);
+      const ancestors = parts.map((_, index) => `/${parts.slice(0, index + 1).join("/")}`);
+      const localListings = Object.fromEntries(
+        ancestors.map((ancestor, index) => [
+          ancestor,
+          index + 1 < ancestors.length ? [file(ancestors[index + 1])] : [],
+        ]),
+      );
+      for (const failure of [null, "unreadable", "deleted", "alias", "file"] as const) {
+        const store = setup();
+        const context = preserved(store);
+        vi.mocked(workspaceService.readWorkspaceDirectory).mockImplementation(async (requested) => {
+          if (requested === path && (failure === "unreadable" || failure === "deleted"))
+            throw new Error(failure);
+          if (requested === ancestors[ancestors.length - 2] && failure === "alias") return [];
+          if (requested === ancestors[ancestors.length - 2] && failure === "file")
+            return [file(path, false)];
+          return localListings[requested];
+        });
+        const result = store
+          .dispatch(revealDirectoryInFileBrowser({ workspaceRoot: "/ws", path }))
+          .unwrap();
+        if (failure) {
+          await expect(result).rejects.toBeDefined();
+          expect(store.getState().workspace.directoryEntries).toEqual({});
+          expect(store.getState().workspace.projectSelectedPath).toBeNull();
+          expect(store.getState().uiPrefs.sidebarHidden).toBe(true);
+        } else {
+          await result;
+          expect(store.getState().workspace.projectSelectedPath).toBe(path);
+          expect(store.getState().workspace.expandedPaths).toEqual(ancestors.slice(1));
+          expect(store.getState().workspace.directoryEntries).toEqual(localListings);
+          expect(store.getState().uiPrefs.filesSubtab).toBe("workspace");
+        }
+        expect(preserved(store)).toEqual(context);
+        expect(sourceService.readSourceCatalog).not.toHaveBeenCalled();
+        expect(workspaceService.createWorkspaceDirectory).not.toHaveBeenCalled();
+      }
+    },
+  );
   it.each(["catalog", "list", "branch", "conflict", "deleted"])(
     "does not navigate after %s failure or changed admission",
     async (failure) => {
