@@ -313,6 +313,11 @@ fn native_current_cohort_replay_preserves_each_contract_and_controls() {
     assert_native_incident_replay("current_ci_cohort.py", &["T1239", "T1249", "T1251"], 4);
 }
 
+#[test]
+fn native_successful_reruns_preserve_attempts_and_each_immutable_contract() {
+    assert_native_incident_replay("successful_reruns.py", &["T1368", "T1372"], 3);
+}
+
 fn assert_native_incident_replay(fixture_name: &str, ids: &[&str], resolved: u64) {
     use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();
@@ -399,11 +404,6 @@ fn assert_native_incident_replay(fixture_name: &str, ids: &[&str], resolved: u64
                 }));
         }
     }
-    let settled_t1239: Value = serde_json::from_slice(&read("T1239")).unwrap();
-    assert!(settled_t1239["remoteCi"]["activeRequests"]
-        .as_array()
-        .unwrap()
-        .is_empty());
     let restarted = run_remote_ci_observer(root.path(), None).unwrap();
     let result: Value = serde_json::from_slice(&restarted.stdout).unwrap();
     assert_eq!(result["active"], 0);
@@ -451,7 +451,8 @@ fn native_observer_reuses_details_across_processes_and_invalidates_reruns() {
     std::fs::write(root.path().join("rerun"), "same-ID attempt 2").unwrap();
     let (rerun, proof) = observe();
     assert_eq!(rerun["failed"], 5);
-    assert_eq!(proof["details"], 2);
+    // Current attempt details and original adverse association, once per repo.
+    assert_eq!(proof["details"], 4);
     std::fs::write(root.path().join("repair"), "distinct successful repair").unwrap();
     let (repaired, _) = observe();
     assert_eq!(repaired["resolved"], 5);

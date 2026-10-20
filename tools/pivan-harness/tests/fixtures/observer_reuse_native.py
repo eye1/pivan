@@ -38,7 +38,8 @@ def main():
             fixture.mod, '_gh_json', side_effect=provider), patch.object(fixture.mod, 'now_iso', return_value=fixture.NOW), patch.object(
             fixture.mod, 'gh_command', side_effect=AssertionError('observation must never mutate provider')):
         response = app.respond(request, 'fixture')
-    proof = dict(details=sum(n for args, n in provider.calls.items() if args[:2] == ('run', 'view')),
+    proof = dict(details=sum(n for args, n in provider.calls.items() if args[:2] == ('run', 'view')
+                             or (args[0] == 'api' and '/jobs?' in args[-1])),
                  lists=sum(n for args, n in provider.calls.items() if args[:2] == ('run', 'list')),
                  accounts=provider.calls[('api', 'user')], attempt=provider.attempt)
     (root / 'tmp/provider-proof.json').write_text(json.dumps(proof))

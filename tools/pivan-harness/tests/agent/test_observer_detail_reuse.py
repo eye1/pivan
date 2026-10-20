@@ -85,7 +85,13 @@ def test_changed_identity_invalidates(tmp_path, field, value):
     changed = VersionedProvider(repaired=False)
     setattr(changed, field, value)
     assert fixture.observe(tmp_path, changed)["failed"] == 5
-    assert sum(n for args, n in changed.calls.items() if args[:2] == ("run", "view")) == 2
+    if field == "attempt":
+        # Two repositories: fresh attempt-2 jobs plus exact attempt-1 adverse
+        # association. Old cached CLI jobs must not replace either proof.
+        assert sum(n for args, n in changed.calls.items() if args[0] == "api" and "/jobs?" in args[-1]) == 4
+        assert not any(args[:2] == ("run", "view") for args in changed.calls)
+    else:
+        assert sum(n for args, n in changed.calls.items() if args[:2] == ("run", "view")) == 2
 
 
 def test_new_repair_evidence_is_not_hidden(tmp_path):

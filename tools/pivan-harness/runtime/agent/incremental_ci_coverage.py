@@ -11,6 +11,8 @@ from pathlib import Path
 import sys
 from typing import Callable
 
+import remote_ci_attempts as attempts
+
 # Git blob identities bind the mapping to reviewed source, including all commands,
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
@@ -93,10 +95,11 @@ def conditional_skip_applies(query: Callable, repository: dict, success: dict, n
     rid = success.get("runId") or success.get("databaseId")
     revision = success.get("headSha")
     prefix = f"repos/{repository['owner']}/{repository['name']}"
-    run = query(["api", f"{prefix}/actions/runs/{rid}"])
+    run = (attempts.provider_run(query, repository, success) if attempts.attempt(success) is not None
+           else query(["api", f"{prefix}/actions/runs/{rid}"]))
     if (not isinstance(run, dict) or run.get("id") != rid or run.get("head_sha") != revision
         or run.get("head_branch") != "main" or run.get("event") != "push"
-        or run.get("path") != ".github/workflows/ci.yaml" or run.get("run_attempt") != 1
+        or run.get("path") != ".github/workflows/ci.yaml" or run.get("run_attempt") != (attempts.attempt(success) or 1)
         or (run.get("repository") or {}).get("full_name") != f"{repository['owner']}/{repository['name']}"
         or run.get("status") != "completed" or run.get("conclusion") != "success"):
         return False
@@ -109,16 +112,18 @@ def conditional_skip_applies(query: Callable, repository: dict, success: dict, n
 
 
 def supported_push_witness(query: Callable, repository: dict, witness: dict) -> dict:
-    """Bind an applicability output to the exact reviewed push and single attempt."""
+    """Bind applicability to an explicit attempt, or conservative legacy attempt 1."""
     rid = witness.get("runId") or witness.get("databaseId")
     revision = witness.get("headSha")
     branch = witness.get("branch") or witness.get("headBranch")
     prefix = f"repos/{repository['owner']}/{repository['name']}"
-    run = query(["api", f"{prefix}/actions/runs/{rid}"])
+    run = (attempts.provider_run(query, repository, witness) if attempts.attempt(witness) is not None
+           else query(["api", f"{prefix}/actions/runs/{rid}"]))
     if (type(rid) is not int or rid <= 0 or not isinstance(run, dict)
         or run.get("id") != rid or run.get("head_sha") != revision
         or not branch or run.get("head_branch") != branch or run.get("event") != "push"
-        or run.get("path") != ".github/workflows/ci.yaml" or run.get("run_attempt") != 1
+        or run.get("path") != ".github/workflows/ci.yaml" or type(run.get("run_attempt")) is not int
+        or run.get("run_attempt") != (attempts.attempt(witness) or 1)
         or (run.get("repository") or {}).get("full_name") != f"{repository['owner']}/{repository['name']}"
         or run.get("status") != "completed" or run.get("name") != "CI"
         or run.get("conclusion") not in {"success", "failure", "cancelled"}
@@ -146,9 +151,14 @@ def classified_skip_applies(query: Callable, repository: dict, witness: dict, ch
         return False
     run = supported_push_witness(query, repository, witness)
     # Re-read the two provider outputs, not just a retained observation's labels.
-    raw = query(["run", "view", str(run["id"]), "--repo",
-                 f"{repository['owner']}/{repository['name']}", "--json", "jobs"])
-    jobs = raw.get("jobs") if isinstance(raw, dict) else None
+    if attempts.attempt(witness) is not None:
+        jobs = attempts.jobs(query, repository, run)
+        if not attempts.same_jobs(checks, jobs):
+            return False
+    else:
+        raw = query(["run", "view", str(run["id"]), "--repo",
+                     f"{repository['owner']}/{repository['name']}", "--json", "jobs"])
+        jobs = raw.get("jobs") if isinstance(raw, dict) else None
     if not isinstance(jobs, list) or any(not isinstance(job, dict) for job in jobs):
         return False
     for label, conclusion in (("Classify changed paths", "success"), (name, "skipped")):
@@ -191,12 +201,15 @@ def cancelled_before_jobs(query: Callable, repository: dict, witness: dict) -> b
     if run["conclusion"] != "cancelled":
         return False
     prefix = f"repos/{repository['owner']}/{repository['name']}"
+    if attempts.attempt(witness) is not None:
+        return attempts.jobs(query, repository, run) == []
     jobs = query(["api", f"{prefix}/actions/runs/{run['id']}/jobs?per_page=100"])
     return (isinstance(jobs, dict) and type(jobs.get("total_count")) is int
             and jobs["total_count"] == 0 and jobs.get("jobs") == [])
 
 
-def matrix_obligation_checks(query: Callable, request: dict, success: dict, checks: list[dict], failed_placeholder: bool) -> set[str]:
+def matrix_obligation_checks(query: Callable, request: dict, success: dict, checks: list[dict], failed_placeholder: bool,
+                             witnesses: list[dict] = ()) -> set[str]:
     """Resolve the two reviewed matrix job slots, never a skipped-as-pass label.
 
     A cancelled/failed unexpanded slot conservatively requires actual children
@@ -207,8 +220,28 @@ def matrix_obligation_checks(query: Callable, request: dict, success: dict, chec
     repository = request["repository"]
     revision = success.get("headSha") or success.get("head_sha")
     complete_tree(query, repository, revision)  # binds the reviewed two-matrix topology
+    if attempts.attempt(success) is not None:
+        provider = supported_push_witness(query, repository, success)
+        if provider.get("conclusion") != "success" or not attempts.same_jobs(checks, attempts.jobs(query, repository, provider)):
+            raise RuntimeError("incremental CI proof unavailable: matrix attempt jobs mismatch")
     groups = {domain: {name for name, owner in DOMAINS.items() if owner == domain}
               for domain in ("node_ci", "rust_ci")}
+    # A failed-jobs-only rerun can omit earlier passing children. The earlier
+    # complete executable topology establishes obligations, NOT job successes;
+    # the shared per-check owner still proves every actual/inherited replacement.
+    all_children = set().union(*groups.values())
+    current_names = {job.get("name") for job in checks}
+    if attempts.attempt(success) is not None and "matrix.name" not in current_names and not all_children <= current_names:
+        target = attempts.manifest(supported_push_witness(query, repository, success))
+        for witness in witnesses:
+            if (witness.get("runId") or witness.get("databaseId")) != target["databaseId"]:
+                continue
+            original = attempts.associate(query, repository, witness, target)
+            names = [job["name"] for job in original["checks"]]
+            if (attempts.precedes(original, target) and "matrix.name" not in names
+                and all(names.count(name) == 1 for name in all_children)):
+                return all_children
+        raise RuntimeError("incremental CI proof unavailable: missing complete original rerun matrix topology")
     executed = set()
     for domain, names in groups.items():
         jobs = [job for job in checks if job.get("name") in names]
@@ -225,12 +258,14 @@ def matrix_obligation_checks(query: Callable, request: dict, success: dict, chec
         return set().union(*groups.values())
     rid = success.get("runId") or success.get("databaseId")
     prefix = f"repos/{repository['owner']}/{repository['name']}"
-    run = query(["api", f"{prefix}/actions/runs/{rid}"])
+    run = (attempts.provider_run(query, repository, success) if attempts.attempt(success) is not None
+           else query(["api", f"{prefix}/actions/runs/{rid}"]))
     if (not isinstance(run, dict) or run.get("id") != rid or run.get("head_sha") != revision
         or run.get("head_branch") != (success.get("branch") or success.get("headBranch"))
         or run.get("event") != "push" or run.get("path") != ".github/workflows/ci.yaml"
         or (run.get("repository") or {}).get("full_name") != f"{repository['owner']}/{repository['name']}"
-        or run.get("status") != "completed" or run.get("conclusion") != "success" or run.get("run_attempt") != 1):
+        or run.get("status") != "completed" or run.get("conclusion") != "success"
+        or type(run.get("run_attempt")) is not int or run.get("run_attempt") != (attempts.attempt(success) or 1)):
         raise RuntimeError("incremental CI proof unavailable: matrix push identity/attempt mismatch")
     applicability = push_classification(query, repository, revision)
     if executed != {domain for domain in groups if getattr(applicability, domain)}:
