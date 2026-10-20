@@ -43,7 +43,8 @@ def test_public_adoption_is_explicit_idempotent_and_not_authority(operational):
     data, _ = record(operational)
     capability = scratch / "capabilities.json"
     capability.write_text(json.dumps(evidence.CAPABILITIES))
-    command = [sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(workspace),
+    command = [sys.executable, str(PACKAGE / "tests/fixtures/fixture_git_cli.py"), str(PACKAGE),
+               "--workspace", str(workspace),
                "terminal-evidence", "adopt", str(task), "--source", "repo=" + str(source),
                "--expect", evidence.digest(data), "--capabilities", str(capability.relative_to(workspace))]
     before = (task / "kanban.json").read_bytes()

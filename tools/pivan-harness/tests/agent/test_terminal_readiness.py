@@ -323,7 +323,8 @@ def test_real_cli_strict_soft_assessment_and_refusal_preservation(operational):
     for key in ("BASH_ENV", "ENV", "PIVAN_TASK_SOURCE_CONTEXT", "PIVAN_EPIC_PATH", "PIVAN_HARNESS_PYTHON"):
         env.pop(key, None)
     def cli(*args):
-        return subprocess.run([sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(workspace), *args], env=env, capture_output=True, text=True, timeout=30)
+        return subprocess.run([sys.executable, str(PACKAGE / "tests/fixtures/fixture_git_cli.py"), str(PACKAGE),
+                               "--workspace", str(workspace), *args], env=env, capture_output=True, text=True, timeout=30)
     candidate = scratch / "candidate.json"
     candidate.write_text(json.dumps(payload))
     capability = scratch / "capabilities.json"

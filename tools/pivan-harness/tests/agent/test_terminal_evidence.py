@@ -296,8 +296,8 @@ def test_real_cli_record_validate_and_refusals(setup, tmp_path, copied):
         package = tmp_path / "installed-package"
         shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
     def invoke(*args):
-        return subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(workspace),
-                               "terminal-evidence", *args], capture_output=True, text=True)
+        return subprocess.run([sys.executable, str(PACKAGE / "tests/fixtures/fixture_git_cli.py"),
+                               str(package), "--workspace", str(workspace), "terminal-evidence", *args], capture_output=True, text=True)
     capabilities = invoke("capabilities")
     assert capabilities.returncode == 0, capabilities.stderr
     assert json.loads(capabilities.stdout) == evidence.CAPABILITIES

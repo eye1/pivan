@@ -394,7 +394,8 @@ def test_public_cli_fact_matrix_smoke(operational, scenario):
         validate_exit = 2
     candidate = scratch / "matrix.json"
     candidate.write_text(json.dumps(payload))
-    cli = [sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(workspace), "terminal-evidence"]
+    cli = [sys.executable, str(PACKAGE / "tests/fixtures/fixture_git_cli.py"), str(PACKAGE),
+           "--workspace", str(workspace), "terminal-evidence"]
     before = snapshot(workspace)
     result = subprocess.run([*cli, "record", str(task), "--source", "repo=" + str(source), "--input", str(candidate.relative_to(workspace)), "--expect", "absent"], capture_output=True, text=True)
     assert result.returncode == expected, result.stdout + result.stderr
@@ -417,7 +418,8 @@ def test_public_cli_fact_matrix_smoke(operational, scenario):
 @pytest.mark.usefixtures("real_source")
 def test_public_cli_extension_smoke_and_byte_preserving_refusal(operational):
     workspace, task, scratch, source, _, payload = operational
-    cli = [sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(workspace), "terminal-evidence"]
+    cli = [sys.executable, str(PACKAGE / "tests/fixtures/fixture_git_cli.py"), str(PACKAGE),
+           "--workspace", str(workspace), "terminal-evidence"]
     candidate = scratch / "candidate.json"
     def invoke(command, *args):
         return subprocess.run([*cli, command, str(task), "--source", "repo=" + str(source), *args], capture_output=True, text=True)

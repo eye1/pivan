@@ -87,3 +87,19 @@ The slowest-phase output identified repeated CLI/domain replay work:
   assertions. Dedicated normal CLI/managed-interpreter/adapter/native tests do
   not use this fixture transport. Selection/restoration/failure contracts have
   direct regression proof. No production tool-selection caching was introduced.
+
+The third candidate passed all hosted jobs but its Linux test step still took
+**319s** (pytest 318.19s). The target remains unmet. Terminal evidence/readiness,
+adoption and publication/handoff stories now use the same once-selected real-Git
+fixture transport; their actual files, Git effects, controls, receipt identity,
+restart and refusal assertions remain. Captured-incident replays retain one
+representative original managed-adapter/version case; other domain cases retain
+actual CLI/provider queries and explicitly assert zero redundant version probes.
+This deliberately stops re-proving identical tool policy for every frozen story,
+not the underlying incident decisions or provider/restart contract.
+
+A bounded top-15 family phase-sum diagnostic complements slowest individual phases:
+broad families of small costly integrations were otherwise hidden. It uses actual
+pytest phase reports, excludes subtest durations already included in parent calls,
+and explicitly labels parallel sums as **not elapsed time**. It changes no exit
+status, enrollment, dependency, worker count, timing acceptance or test result.
