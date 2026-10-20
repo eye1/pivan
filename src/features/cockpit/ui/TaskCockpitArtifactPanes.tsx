@@ -6,6 +6,7 @@ import type { TaskSummary } from "../../../types";
 import { ChecklistStructuredPane } from "../../../shared/ui/StructuredChecklistPane";
 import { TracePreviewPane } from "../../../shared/ui/StructuredTracePane";
 import { parseFrictionDocument } from "../domain/friction-parser";
+import type { CockpitFrictionProposalAction } from "../hooks/useCockpitFrictionProposalAction";
 
 export type MarkdownLinkHandler = (tabPath: string, href: string | undefined) => void;
 
@@ -122,11 +123,13 @@ export function TaskCockpitFrictionTab({
   tab,
   content,
   onOpenMarkdownLink,
+  proposalAction,
 }: {
   task: TaskSummary | null;
   tab: OpenTab | null;
   content: string | null;
   onOpenMarkdownLink: MarkdownLinkHandler;
+  proposalAction?: CockpitFrictionProposalAction;
 }) {
   if (!task) {
     return (
@@ -161,6 +164,25 @@ export function TaskCockpitFrictionTab({
         className="task-cockpit-friction-preview task-cockpit-entry-preview"
         overviewLabel="Friction"
         entryLabel="Friction entry"
+        renderEntryAction={
+          proposalAction
+            ? (entry) => (
+                <button
+                  type="button"
+                  className="editor-action-btn cockpit-friction-proposal-action"
+                  disabled={proposalAction.disabledReason !== null}
+                  aria-label={`Propose ticket for friction entry ${entry.sourceIndex + 1}: ${entry.heading}`}
+                  title={
+                    proposalAction.disabledReason ??
+                    "Evaluate this finding and propose a ticket; approval before publication, no fix implementation."
+                  }
+                  onClick={() => proposalAction.onPropose(entry)}
+                >
+                  <span aria-hidden="true">🔧</span>
+                </button>
+              )
+            : undefined
+        }
         onOpenMarkdownLink={(href) => onOpenMarkdownLink(tab.path, href)}
       />
     );

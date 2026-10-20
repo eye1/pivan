@@ -82,6 +82,36 @@ describe("Cockpit Friction real presentation", () => {
     expect(container.querySelector(".task-cockpit-entry-preview")).not.toBeNull();
   });
 
+  it("maps per-card actions to source entries through newest-first ties and duplicate headings", () => {
+    const propose = vi.fn();
+    const duplicate = "### 2026-10-08 13:04 — Same heading";
+    const text = `${duplicate}\n- Finding: first\n\n### 2026-10-08 11:50 — Older\n- Finding: older\n\n${duplicate}\n- Finding: last\n- Routed to: E0001/T0123`;
+    const { container } = render(
+      <TaskCockpitFrictionTab
+        task={makeTaskSummary()}
+        tab={makeTaskArtifactTab({ path })}
+        content={text}
+        onOpenMarkdownLink={vi.fn()}
+        proposalAction={{ disabledReason: null, onPropose: propose }}
+      />,
+    );
+    const cards = Array.from(container.querySelectorAll<HTMLElement>(".trace-entry-card"));
+    cards.forEach((card) =>
+      fireEvent.click(
+        within(card).getByRole("button", { name: /Propose ticket for friction entry/ }),
+      ),
+    );
+    expect(propose.mock.calls.map(([entry]) => entry.sourceIndex)).toEqual([2, 0, 1]);
+    expect(propose.mock.calls.map(([entry]) => entry.body)).toEqual([
+      "- Finding: last\n- Routed to: E0001/T0123",
+      "- Finding: first",
+      "- Finding: older",
+    ]);
+    expect(within(cards[0]).getByRole("button").getAttribute("title")).toContain(
+      "approval before publication",
+    );
+  });
+
   it("renders a single finding with only one latest marker", () => {
     const { container } = render(cockpit("### 2026-10-08 11:50 — Only finding\n- Finding: only"));
     expect(container.querySelectorAll(".trace-entry-card")).toHaveLength(1);
@@ -143,6 +173,9 @@ describe("Cockpit Friction real presentation", () => {
     );
     expect(container.querySelector(".task-cockpit-entry-preview")).toBeNull();
     expect(container.querySelector(".trace-entry-card")).toBeNull();
+    expect(
+      within(container).queryByRole("button", { name: /Propose ticket for friction entry/ }),
+    ).toBeNull();
     expect(within(container).getByRole("heading", { name: "Friction — Task" })).toBeDefined();
     expect(within(container).getByText(/Retained context/)).toBeDefined();
     fireEvent.click(within(container).getByRole("button", { name: "intro link" }));
