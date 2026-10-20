@@ -252,15 +252,20 @@ class Safari:
                          ("AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXIdentifier")},
                          action=action, **arguments)
 
-    def wait(self, predicate, seconds=8):
+    def wait(self, predicate, seconds=8, *, timeout_code="native-acknowledgment-timeout"):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             self.guard()
             value = predicate()
+            # Native observation may block: a late acknowledgment must not evade
+            # cancellation, the overall capture budget or this phase's deadline.
+            self.guard()
+            if time.monotonic() >= end:
+                break
             if value:
                 return value
             self.sleep(0.15)
-        raise CaptureError("native-acknowledgment-timeout")
+        raise CaptureError(timeout_code)
 
     def windows(self):
         return self.call("windows", self.safari)["titles"]
@@ -402,13 +407,18 @@ class Safari:
         if self._completed_snapshot_row():
             raise CaptureError("preexisting-snapshot-row", "identity")
         self.button("Take snapshot")  # One public camera, no Start/Stop/tracking.
-        self.wait(self._completed_snapshot_row)
+        # Heap completion is asynchronous work, not an ordinary UI acknowledgment.
+        # Observe longer without another camera request; the capture guard still
+        # enforces its unchanged overall duration/resource/cancellation budgets.
+        self.wait(self._completed_snapshot_row, seconds=60,
+                  timeout_code="inactive-snapshot-completion-timeout")
         # This Inspector refreshes timeline Export on attachment/capturing-state
         # changes, not inactive heap-record addition. Reattach through public tabs;
         # never start a recording just to make Export available.
         self.action(control(self.tree(), "Elements", "AXRadioButton"))
         self.action(control(self.tree(), "Timelines", "AXRadioButton"))
-        self.wait(lambda: control(self.tree(), "Export").get("AXEnabled"))
+        self.wait(lambda: control(self.tree(), "Export").get("AXEnabled"),
+                  timeout_code="inactive-snapshot-export-readiness-timeout")
         self.recording(False)  # Export readiness is not evidence of inactivity.
 
     def stop(self):
