@@ -26,11 +26,12 @@ function session() {
     notify,
     warming: () => warming(),
     // Inert event only: never execute the filesystem tool.
-    evaluate: () =>
-      handler(
-        { toolName: "read", input: { path: "/Users" } },
-        { cwd: "/workspace", ui: { notify } },
-      ),
+    evaluate: (
+      event = { toolName: "read", input: { path: "/Users" } } as {
+        toolName: string;
+        input: unknown;
+      },
+    ) => handler(event, { cwd: "/workspace", ui: { notify } }),
   };
 }
 
@@ -46,6 +47,61 @@ function config() {
 }
 
 describe("registered live guard", () => {
+  it.each([
+    [
+      "scoped slash pattern",
+      `rg -n -- 'str(PACKAGE / "cli.py")' '/fixture/workspace/tests/one.py'`,
+      false,
+    ],
+    [
+      "grep slash pattern",
+      `grep -n -e 'str(PACKAGE / "cli.py")' '/fixture/workspace/tests/one.py'`,
+      false,
+    ],
+    ["actual root operand", `rg -n -- 'str(PACKAGE / "cli.py")' /`, true],
+    [
+      "adjacent root command",
+      `rg -n -- 'str(PACKAGE / "cli.py")' '/fixture/workspace/tests/one.py'; ls /`,
+      true,
+    ],
+    [
+      "static duration",
+      `pivan-harness trace append '/fixture/workspace/epics/E0005-pivan/T1379-tool-boundary-scoped-search-trace-data/trace.md' --bullet 'Focused check took ~39s; no source changes.'`,
+      false,
+    ],
+    [
+      "double quoted duration",
+      `pivan-harness trace append '/fixture/workspace/epics/E0005-pivan/T1379-tool-boundary-scoped-search-trace-data/trace.md' --bullet "Focused check took ~0.25ms."`,
+      false,
+    ],
+    [
+      "duration with privacy evidence",
+      `pivan-harness trace append '/fixture/workspace/epics/E0005-pivan/T1379-tool-boundary-scoped-search-trace-data/trace.md' --bullet '~39s /Users/fixture/Library/Messages'`,
+      true,
+    ],
+    [
+      "duration slash suffix",
+      `pivan-harness trace append '/fixture/workspace/epics/E0005-pivan/T1379-tool-boundary-scoped-search-trace-data/trace.md' --bullet '~39s/child'`,
+      true,
+    ],
+  ])("inert Bash tool-call smoke: %s", (_scenario, command, blocked) => {
+    vi.stubEnv("HOME", "/Users/fixture");
+    vi.stubEnv("PIVAN_WORKSPACE_ROOT", "/fixture/workspace");
+    config()('{"schemaVersion":1,"enabled":true}');
+    const live = session();
+    const result = live.evaluate({ toolName: "bash", input: { command } });
+    if (blocked) {
+      expect(result).toMatchObject({
+        block: true,
+        reason: expect.stringContaining("Pivan tool boundary"),
+      });
+      expect(live.notify).toHaveBeenCalledWith(expect.stringContaining("blocked bash"), "warning");
+    } else {
+      expect(result).toBeUndefined();
+      expect(live.notify).not.toHaveBeenCalled();
+    }
+  });
+
   it.each([undefined, "", "null", "{}", '{"cacheWarming":"off"}', '{"cacheWarming":true}'])(
     "prevents implicit paid cache warming with global settings %s",
     (contents) => {

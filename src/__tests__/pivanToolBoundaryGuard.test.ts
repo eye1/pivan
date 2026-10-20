@@ -152,6 +152,146 @@ describe("pivanToolBoundaryGuard", () => {
     }
   });
 
+  describe("scoped search slash data (inert reconstruction)", () => {
+    const files = Array.from(
+      { length: 6 },
+      (_, index) => `'${roots.workspaceRoot}/tests/test_${index + 1}.py'`,
+    ).join(" ");
+    const pattern = `'str(PACKAGE / "cli.py")'`;
+
+    it.each(["rg -n --", "grep -n --", "rg -n -e", "grep -n -e", "rg --regexp"])(
+      "allows proven pattern data with six scoped operands: %s",
+      (prefix) => {
+        expect(decideBashCommand(`${prefix} ${pattern} ${files}`, roots)).toEqual({
+          action: "allow",
+        });
+      },
+    );
+
+    it("preserves explicit attached and repeated pattern options", () => {
+      for (const options of ["-e/", "--regexp=/", `-e ${pattern} -e 'another / pattern'`]) {
+        expect(decideBashCommand(`rg ${options} ${files}`, roots)).toEqual({ action: "allow" });
+        expect(decideBashCommand(`rg ${options} ${files} '/'`, roots).action).toBe("block");
+      }
+    });
+
+    it.each([
+      "/",
+      "'/'",
+      '"/"',
+      "/; true",
+      "/ | head -n 1",
+      "~",
+      '"$HOME"',
+      "/Users",
+      '"$HOME/Library/Application Support"',
+      '"$HOME/Library/Application Support/com.pivan.app/repositories"',
+      '"$HOME/Library/Application Support/com.pivan.app/worktrees/pivan"',
+      '"$HOME/Library/Containers"',
+      '"$HOME/Library/Messages"',
+      '"$HOME/Library/Mobile Documents"',
+      '"$HOME/Library/Application Support/another.app"',
+    ])("preserves real search operands: %s", (operand) => {
+      expect(decideBashCommand(`rg -n -- ${pattern} ${files} ${operand}`, roots).action).toBe(
+        "block",
+      );
+    });
+
+    it.each([
+      `rg -n -- ${pattern} ${files}; ls /`,
+      `find /; grep -n -- ${pattern} ${files}`,
+      `rg -n -- ${pattern} ${files} > "$HOME/Library/Messages/out"`,
+      `rg --files /`,
+      `rg -f / ${files}`,
+      `grep --file / ${files}`,
+      `rg -f '/' ${files}`,
+      `grep --file "/" ${files}`,
+      `rg -n -- ${pattern} ${files}; ls '/'`,
+      `find "/"; grep -n -- ${pattern} ${files}`,
+      `bash -c 'rg -n "str(PACKAGE / cli.py)" /'`,
+      `echo 'rg -n "str(PACKAGE / cli.py)" /' | sh`,
+      `rg --opaque / ${pattern} ${files}`,
+      `command rg -n -- ${pattern} /`,
+      `rg -n -- 'safe / $(ls /Users)' ${files}`,
+      `rg -n -- "safe / $(ls /Users)" ${files}`,
+      `rg -n -- 'safe / Path.home()' ${files}`,
+      `rg -n -- 'safe / '${files}`,
+      `rg -n -- 'safe / ${files}`,
+    ])("does not hide actual or uncertain filesystem intent: %s", (command) => {
+      expect(decideBashCommand(command, roots).action).toBe("block");
+    });
+  });
+
+  describe("static trace duration data (inert reconstruction)", () => {
+    const trace = `${roots.workspaceRoot}/epics/E0005-pivan/T1379-tool-boundary-scoped-search-trace-data/trace.md`;
+    const prefix = `pivan-harness trace append '${trace}' --bullet`;
+
+    it.each(["~39s", "~0.25ms", "(~2m)", "~1.5h.", "took ~39s; done", "~39s, ~2m!"])(
+      "allows only duration tokens in static quoted bullets: %s",
+      (text) => {
+        for (const quote of ["'", '"']) {
+          expect(decideBashCommand(`${prefix} ${quote}${text}${quote}`, roots)).toEqual({
+            action: "allow",
+          });
+        }
+      },
+    );
+    it("checks multiple bullets independently", () => {
+      expect(decideBashCommand(`${prefix} '~39s' --bullet "~2m"`, roots)).toEqual({
+        action: "allow",
+      });
+    });
+
+    it.each([
+      "~",
+      "~/Library",
+      "$HOME",
+      "/Users",
+      "/Users/eyeone/Library/Messages",
+      "~39s/child",
+      "~39seconds",
+      "~39s.child",
+      "~39s_suffix",
+      "~.5s",
+      "~39S",
+      "~39s and $DYNAMIC",
+      "~39s and `date`",
+      "~39s and $(date)",
+    ])("does not exempt non-duration or dynamic content: %s", (text) => {
+      expect(decideBashCommand(`${prefix} '${text}'`, roots).action).toBe("block");
+    });
+
+    it.each([
+      `${prefix} '~39s /Users'`,
+      `${prefix} '~39s' --bullet '$HOME'`,
+      `${prefix} '~39s'; ls /Users`,
+      `ls /Users; ${prefix} '~39s'`,
+      `${prefix} '~39s' > /Users/eyeone/Library/Messages/out`,
+      `${prefix} '~39s' | sh`,
+      `true | ${prefix} '~39s'`,
+      `${prefix} '~39s' <(ls /Users)`,
+      `${prefix} '~39s'; find /`,
+      `${prefix} '~39s' --bullet '~'`,
+      `${prefix} '~39s and Path.home()'`,
+      `${prefix} '~39s and ~/Library/Containers'`,
+      `${prefix} '~39s' --bullet '~39s/child'`,
+      `${prefix} '~39s' --opaque safe`,
+      `${prefix} '~39s'suffix`,
+      `${prefix} '~39s`,
+      `${prefix} "~39s $DYNAMIC"`,
+      `command ${prefix} '~39s'`,
+      `my-${prefix} '~39s'`,
+      `bash -c "${prefix} '~39s'"`,
+      `pivan-harness trace append '/Users/trace.md' --bullet '~39s'`,
+      `pivan-harness trace append '${roots.workspaceRoot}/trace.md' --bullet '~39s'`,
+      `pivan-harness trace append '${trace.replace("trace.md", "traceXmd")}' --bullet '~39s'`,
+      `pivan-harness trace append '${trace.replace("km-repo-tasks", "km-repo-tasks-sibling")}' --bullet '~39s'`,
+      `pivan-harness trace append '${trace.replace("/T1379", "/../T1379")}' --bullet '~39s'`,
+    ])("retains unsupported contexts and other evidence: %s", (command) => {
+      expect(decideBashCommand(command, roots).action).toBe("block");
+    });
+  });
+
   it("allows standard Pivan repositories-root default expressions for concrete repository children", () => {
     expect(
       decideBashCommand(

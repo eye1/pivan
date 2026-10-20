@@ -126,9 +126,12 @@ export function decideBashCommand(command: string, roots: AllowedRoots): Boundar
     if (pattern.test(command)) return block(label);
   }
 
-  if (/\b(?:find|rg|grep|ls)\b[^\n;|&]*?(?:^|\s)\/(?=\s|[;|&]|$)/.test(command)) return block("/");
+  const rootCheckCommand = scrubTextSpans(command, findStaticSearchPatternSpans(command));
+  const broadSearchRoot =
+    /\b(?:find|rg|grep|ls)\b[^\n;|&]*?(?:^|\s)(?:\/|["']\/["'])(?=\s|[;|&]|$)/;
+  if (broadSearchRoot.test(rootCheckCommand)) return block("/");
 
-  for (const candidate of extractBashPathCandidates(command)) {
+  for (const candidate of extractBashPathCandidates(command, roots)) {
     const decision = decidePathCandidate(candidate, roots);
     if (decision.action === "block") return decision;
   }
@@ -244,11 +247,12 @@ function isConcreteChildOrInside(path: string, root: string, minimumSegments: nu
   return relativeSegments(path, root).filter(Boolean).length >= minimumSegments;
 }
 
-function extractBashPathCandidates(command: string): string[] {
+function extractBashPathCandidates(command: string, roots: AllowedRoots = {}): string[] {
   const withRootBinding = normalizeScopedRepositoryRootBinding(command);
   const normalizedCommand = scrubTextSpans(withRootBinding, [
     ...findPrintfDisplaySpans(withRootBinding),
     ...findAwkMatchOperatorSpans(withRootBinding),
+    ...findTraceDurationSpans(withRootBinding, roots),
   ]).replace(/\\ /g, " ");
   const candidates: string[] = [];
   const grepLikeSearchPatternSpans = findGrepLikeSearchPatternSpans(normalizedCommand);
@@ -483,6 +487,62 @@ function findAwkMatchOperatorSpans(command: string): Array<{ start: number; end:
   });
 }
 
+// Only the new root-precheck exemption needs this stronger proof. Keep the older
+// path-pattern recognizer's supported dynamic examples unchanged. Both use the
+// same option/argument span selection, but no nested program can gain root masking.
+function findStaticSearchPatternSpans(command: string): Array<{ start: number; end: number }> {
+  return findSimpleShellSegments(command).flatMap((segment) => {
+    const text = command.slice(segment.start, segment.end);
+    const words = parseWholeShellWords(text);
+    if (
+      !words ||
+      !["rg", "grep"].includes(words[0]?.raw) ||
+      words.some((word) => /[$`\\]/.test(word.text))
+    )
+      return [];
+    return findGrepLikeSearchPatternSpans(text, true).map((span) => ({
+      start: segment.start + span.start,
+      end: segment.start + span.end,
+    }));
+  });
+}
+
+function findTraceDurationSpans(command: string, roots: AllowedRoots) {
+  if (!roots.workspaceRoot?.startsWith("/")) return [];
+  const taskTrace = new RegExp(
+    `^${escapeRegExp(roots.workspaceRoot)}/epics/E[0-9]{4}-[A-Za-z0-9-]+/T[0-9]{4}-[A-Za-z0-9-]+/trace\\.md$`,
+  );
+  return findSimpleShellSegments(command).flatMap((segment) => {
+    if (segment.piped) return [];
+    const words = parseWholeShellWords(command.slice(segment.start, segment.end));
+    if (
+      !words ||
+      words[0]?.raw !== "pivan-harness" ||
+      words[1]?.raw !== "trace" ||
+      words[2]?.raw !== "append" ||
+      !taskTrace.test(words[3]?.text ?? "") ||
+      words.length % 2 !== 0 ||
+      words.some((word) => /[$`\\]/.test(word.text))
+    )
+      return [];
+    const spans: Array<{ start: number; end: number }> = [];
+    for (let index = 4; index < words.length; index += 2) {
+      const bullet = words[index + 1];
+      if (words[index].raw !== "--bullet" || !/^["']/.test(bullet.raw)) return [];
+      // Numeric duration, not home syntax, a username, or a path prefix. A final
+      // period is punctuation only at end/whitespace, never before a path suffix.
+      const duration =
+        /(?:^|[\s([{,:;!?])(~\d+(?:\.\d+)?(?:ms|s|m|h))(?=$|[\s)\]},:;!?]|\.(?=$|\s))/g;
+      for (const match of bullet.text.matchAll(duration)) {
+        const start = segment.start + bullet.start + 1 + (match.index ?? 0) + match[0].indexOf("~");
+        // Scrub only the tilde; every other byte remains available to extraction.
+        spans.push({ start, end: start + 1 });
+      }
+    }
+    return spans;
+  });
+}
+
 function hasClosingAwkRegex(program: string, start: number): boolean {
   let inClass = false;
   for (let index = start; index < program.length; index += 1) {
@@ -628,7 +688,10 @@ function isRootBindingReadCommand(words: string[], root: string): boolean {
   }
 }
 
-function findGrepLikeSearchPatternSpans(command: string): Array<{ start: number; end: number }> {
+function findGrepLikeSearchPatternSpans(
+  command: string,
+  staticRootCheck = false,
+): Array<{ start: number; end: number }> {
   const spans: Array<{ start: number; end: number }> = [];
   for (const match of command.matchAll(/(?:^|[\s;|&])(?:rg|grep)(?=\s)/g)) {
     const commandStart = (match.index ?? 0) + match[0].length;
@@ -639,7 +702,6 @@ function findGrepLikeSearchPatternSpans(command: string): Array<{ start: number;
 
     for (let index = 0; index < args.length; index += 1) {
       const arg = args[index];
-      if (!arg) continue;
 
       if (!afterDoubleDash && arg.text === "--") {
         afterDoubleDash = true;
@@ -648,7 +710,16 @@ function findGrepLikeSearchPatternSpans(command: string): Array<{ start: number;
 
       if (!afterDoubleDash) {
         const option = classifyGrepLikeOption(arg);
-        if (option.kind === "flag") continue;
+        if (option.kind === "flag") {
+          if (
+            staticRootCheck &&
+            !/^(?:-[nHhilovwqRsS]+|--(?:heading|line-number|with-filename|no-heading|hidden|fixed-strings|ignore-case|word-regexp|count|recursive))$/.test(
+              arg.text,
+            )
+          )
+            return [];
+          continue;
+        }
         if (option.kind === "value") {
           if (option.consumesNext) index += 1;
           if (option.providesPattern) hasExplicitPattern = true;
@@ -658,8 +729,7 @@ function findGrepLikeSearchPatternSpans(command: string): Array<{ start: number;
           if (option.valueSpan) spans.push(option.valueSpan);
           else if (option.consumesNext && args[index + 1]) {
             index += 1;
-            const span = patternSpanForToken(args[index], { allowUnquoted: true });
-            if (span) spans.push(span);
+            spans.push(args[index].quoteSpan ?? args[index]);
           }
           hasExplicitPattern = true;
           continue;
@@ -667,11 +737,12 @@ function findGrepLikeSearchPatternSpans(command: string): Array<{ start: number;
       }
 
       if (!hasExplicitPattern) {
-        const span = patternSpanForToken(arg, { allowUnquoted: false });
-        if (span) spans.push(span);
+        if (arg.quoteSpan) spans.push(arg.quoteSpan);
         hasExplicitPattern = true;
       }
     }
+    // Static callers proved a direct command; never scan rg-looking argument data.
+    if (staticRootCheck) break;
   }
   return spans;
 }
@@ -801,13 +872,6 @@ function classifyGrepLikeOption(arg: ShellToken): GrepLikeOption {
     return { kind: "value", consumesNext: value.length === 2 };
 
   return { kind: "flag" };
-}
-
-function patternSpanForToken(
-  arg: ShellToken,
-  options: { allowUnquoted: boolean },
-): { start: number; end: number } | undefined {
-  return arg.quoteSpan ?? (options.allowUnquoted ? { start: arg.start, end: arg.end } : undefined);
 }
 
 function collectPathLikeStrings(value: unknown, candidates: string[]) {
