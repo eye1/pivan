@@ -461,18 +461,19 @@ class TestLocalCiBytecodeIntegration(unittest.TestCase):
         for profile, paths in (("none", []), ("exempt", ["docs/guide.md"]), ("frontend", ["src/App.tsx"])):
             for path in paths:
                 self.write(path)
+            # Preserve each profile/tier/child boundary, not an identical second
+            # launch. Repeated standalone classification has its own regression.
             for tier in ("fast", "final"):
-                for attempt in range(2):
-                    with self.subTest(profile=profile, tier=tier, attempt=attempt):
-                        output = self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--" + tier)
-                        self.assertIn("Profile: " + profile, output)
-                        self.assertIn("Tier: " + tier, output)
-                        self.assertIn("Classification failed: no", output)
-                        self.assertEqual(self.bytecode(), [])
-                        if profile == "frontend":
-                            self.assertIn("━━━ TypeScript/Vite build ━━━", output)
-                            self.assertEqual("━━━ Frontend tests (uninstrumented) ━━━" in output, tier == "final")
-                            self.assertNotIn("━━━ Rust clippy ━━━", output)
+                with self.subTest(profile=profile, tier=tier):
+                    output = self.run_command("/bin/bash", "scripts/local-full-ci.sh", "--" + tier)
+                    self.assertIn("Profile: " + profile, output)
+                    self.assertIn("Tier: " + tier, output)
+                    self.assertIn("Classification failed: no", output)
+                    self.assertEqual(self.bytecode(), [])
+                    if profile == "frontend":
+                        self.assertIn("━━━ TypeScript/Vite build ━━━", output)
+                        self.assertEqual("━━━ Frontend tests (uninstrumented) ━━━" in output, tier == "final")
+                        self.assertNotIn("━━━ Rust clippy ━━━", output)
             for path in paths:
                 (self.root / path).unlink()
         commands = (self.tmp / "commands.log").read_text()

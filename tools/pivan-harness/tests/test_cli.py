@@ -384,7 +384,9 @@ def test_explicit_workspace_wins_over_environment(tmp_path: Path):
     assert json.loads(result.stdout)["workspace"] == str(explicit)
 
 
-@pytest.mark.parametrize("copied_package", [False, True])
+# The copied layout is the stricter end-to-end boundary; source dispatch and
+# source/copied checklist primitives already have separate focused coverage.
+@pytest.mark.parametrize("copied_package", [True])
 def test_dependency_index_round_trip_public_cli(tmp_path: Path, copied_package: bool):
     package = PACKAGE
     if copied_package:

@@ -785,7 +785,7 @@ class RemoteCiRegistrationTests(unittest.TestCase):
         # Model the real reviewed source tree, not a retired workflow fingerprint.
         # The adjacent input-binding tests separately verify SUPPORTED_INPUTS.
         input_blobs = {}
-        for path in ("scripts/ci_path_classifier.py", ".github/workflows/ci.yaml"):
+        for path in ("scripts/ci_path_classifier.py", ".github/workflows/ci.yaml", "scripts/harness_test_batches.py"):
             content = (ROOT / path).read_bytes()
             input_blobs[path] = hashlib.sha1(
                 b"blob " + str(len(content)).encode() + b"\0" + content

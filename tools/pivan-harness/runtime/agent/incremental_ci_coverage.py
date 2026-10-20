@@ -17,13 +17,18 @@ import remote_ci_attempts as attempts
 # conditional expressions, dependencies and the classifier's fail-closed policy.
 SUPPORTED_INPUTS = {
     "scripts/ci_path_classifier.py": "5b52032009d2ac749aab7507e78a8ecb07d179b7",
-    ".github/workflows/ci.yaml": "d28335c43431f861f1b29965229b022f1ab2f795",
+    ".github/workflows/ci.yaml": "66970ceb98d6ee8e9c1d60ab14384a58a5566c4b",
+    "scripts/harness_test_batches.py": "6773195f88336053662ccabd060d8c51d1840f03",
 }
-# Preserve the previously reviewed two-matrix version for frozen provider facts.
-# T1249 changes setup/deadlines, not child checks or domain classification. Bind
-# whole versions, never arbitrary per-path combinations or unknown fingerprints.
+# Preserve both pre-batch workflow versions for frozen provider facts. The new
+# logical harness gate requires both static batch jobs; bind its selector too.
+# Whole versions only, never arbitrary per-path mixes/unknown fingerprints.
 SUPPORTED_INPUT_VERSIONS = (
     SUPPORTED_INPUTS,
+    {
+        "scripts/ci_path_classifier.py": "5b52032009d2ac749aab7507e78a8ecb07d179b7",
+        ".github/workflows/ci.yaml": "d28335c43431f861f1b29965229b022f1ab2f795",
+    },
     {
         "scripts/ci_path_classifier.py": "5b52032009d2ac749aab7507e78a8ecb07d179b7",
         ".github/workflows/ci.yaml": "ba3cbde78e234b85a38fbbe0b48b6416fa35bb68",
@@ -40,6 +45,9 @@ _classifier = importlib.util.module_from_spec(_spec)
 sys.modules[_spec.name] = _classifier
 _spec.loader.exec_module(_classifier)
 
+HARNESS_CHECKS = ("Harness tooling (Linux)", "Harness tests (Linux 1/2)", "Harness tests (Linux 2/2)")
+CONDITIONAL_CHECKS = frozenset(("Scaffold ownership", "Release-note fragments", *HARNESS_CHECKS))
+
 DOMAINS = {
     "Lint / Format / TS Build": "node_ci",
     "Frontend Tests (Vitest 1/2)": "node_ci",
@@ -49,7 +57,7 @@ DOMAINS = {
     "Rust Build": "rust_ci",
     "Rust Tests": "rust_ci",
     "Rust Clippy": "rust_ci",
-    "Harness tooling (Linux)": "harness_ci",
+    **dict.fromkeys(HARNESS_CHECKS, "harness_ci"),
 }
 
 
@@ -90,7 +98,7 @@ def push_classification(query: Callable, repository: dict, revision: str):
 
 
 def conditional_skip_applies(query: Callable, repository: dict, success: dict, name: str) -> bool:
-    if name not in {"Scaffold ownership", "Harness tooling (Linux)", "Release-note fragments"}:
+    if name not in CONDITIONAL_CHECKS:
         return False
     rid = success.get("runId") or success.get("databaseId")
     revision = success.get("headSha")
@@ -104,7 +112,7 @@ def conditional_skip_applies(query: Callable, repository: dict, success: dict, n
         or run.get("status") != "completed" or run.get("conclusion") != "success"):
         return False
     classification = push_classification(query, repository, revision)
-    if name == "Harness tooling (Linux)":
+    if name in HARNESS_CHECKS:
         return not classification.harness_ci
     if name == "Release-note fragments":
         return not classification.release_notes_changed
@@ -141,7 +149,7 @@ def classified_skip_applies(query: Callable, repository: dict, witness: dict, ch
     its actual successful classification and skipped output to the reviewed tree.
     Main retains the additional complete push-parent input proof.
     """
-    if name not in {"Scaffold ownership", "Harness tooling (Linux)", "Release-note fragments"}:
+    if name not in CONDITIONAL_CHECKS:
         return False
     classified = [job for job in checks if job.get("name") == "Classify changed paths"]
     conditional = [job for job in checks if job.get("name") == name]
@@ -172,7 +180,7 @@ def classified_skip_applies(query: Callable, repository: dict, witness: dict, ch
 
 def push_job_not_applicable(query: Callable, repository: dict, revision: str, name: str) -> bool:
     classification = push_classification(query, repository, revision)
-    if name == "Harness tooling (Linux)":
+    if name in HARNESS_CHECKS:
         return not classification.harness_ci
     if name == "Release-note fragments":
         return not classification.release_notes_changed
@@ -182,7 +190,7 @@ def push_job_not_applicable(query: Callable, repository: dict, revision: str, na
 def cancelled_check_not_applicable(query: Callable, repository: dict, cancelled: dict,
                                    witnesses: list[dict], name: str) -> bool:
     """Original obligation N/A requires positive evidence at its own revision."""
-    if name not in {"Scaffold ownership", "Harness tooling (Linux)", "Release-note fragments"}:
+    if name not in CONDITIONAL_CHECKS:
         return False
     run = supported_push_witness(query, repository, cancelled)
     if run["conclusion"] != "cancelled":

@@ -1,9 +1,11 @@
 # Portable harness test cost decisions — T1372
 
 This is a family-level review record, not a coverage floor, performance certificate,
-or new test profile. The ordinary Linux/macOS/local enrollment remains the complete
-`python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal` suite, with the
-same dependency pins and worker budget. No production behavior changed.
+or hidden test profile. The ordinary Linux/macOS/local enrollment remains complete,
+with the same dependency pins and eight-total-worker budget. Linux now uses two
+explicit four-worker batches; local/nightly retain the unsharded eight-worker
+command. Production tool/authority behavior is unchanged; the incremental-CI
+registry explicitly recognizes the reviewed new workflow/selector.
 
 ## Measured starting point
 
@@ -148,3 +150,31 @@ Representative real copied QA/Done dispatch and parser/domain failures remain,
 as do actual independent-control, foreign-workspace, exclusive-lease and image/
 symlink boundaries. This removes irrelevant package/transport setup and improves
 installed-layout fidelity; it changes no production code or failure semantics.
+
+## Approved two-machine follow-up
+
+The operator relaxed the original hard 180s gate to roughly four-to-five minutes
+and approved two standard Linux test machines, four pytest workers each (still
+eight total). The complete current single-machine result is **331s**, not a
+claim that the earlier 283s minimum remains current or that 331s was accepted.
+
+Before splitting, a bounded lean pass removes the bytecode test's identical
+second attempt (all three profiles, both tiers and real child assertions remain),
+seeds an older lock timestamp instead of sleeping 1.1s (owner/update plus bounded
+freshness are checked), and keeps the stricter copied-package dependency-index
+story instead of repeating it in source layout. Source dispatch, parser/domain
+and source/copied checklist primitives retain their own coverage. The identical
+focused command improved **11.52s to 5.66s**, 4 tests/12 subtests to 3 tests/6
+subtests. This is selected-case evidence, not a promised whole-suite/hosted gain.
+Real deadline, cancellation and no-publication integration proofs remain.
+
+`scripts/harness_test_batches.py` assigns every collected test to exactly one of
+two file-cohesive batches, balancing historical top-family phase sums plus a
+bounded count estimate for unknown files. New files always enroll. There is no
+result cache, per-case preservation ledger, extra tier or general shard service.
+Both standard test jobs use the same pins and four workers. A small status-only
+coordinator preserves `Harness tooling (Linux)` and cannot pass for a failed,
+cancelled, skipped or missing batch; it runs no pytest workers. Inspector/native,
+syntax and CLI steps stay once, not twice. The exact workflow and selector blobs
+are bound in the incremental-CI registry; both older workflow versions remain
+supported for frozen facts. Local/nightly/standalone full entry points are intact.

@@ -61,7 +61,7 @@ def test_complete_unchanged_frontend_inputs_can_carry_forward(changed):
     assert len(calls) == 2
 
 
-@pytest.mark.parametrize("changed", ["src/App.tsx", "package-lock.json", "vite.config.ts", "unknown/input", "scripts/ci_path_classifier.py", ".github/workflows/ci.yaml"])
+@pytest.mark.parametrize("changed", ["src/App.tsx", "package-lock.json", "vite.config.ts", "unknown/input", "scripts/ci_path_classifier.py", ".github/workflows/ci.yaml", "scripts/harness_test_batches.py"])
 def test_frontend_shared_and_supported_version_changes_refuse(changed):
     old = tree({"src/App.tsx": "same"})
     new = tree({"src/App.tsx": "same", changed: "new"})
@@ -85,6 +85,38 @@ def test_incomplete_or_unsupported_tree_never_means_unchanged(fault):
     else: raw["tree"][0]["sha"] = "different"
     with pytest.raises(RuntimeError):
         coverage.unchanged_inputs(lambda args: raw, REPO, "before", "after", "Rust Build")
+
+
+@pytest.mark.parametrize("name", coverage.HARNESS_CHECKS)
+@pytest.mark.parametrize("selected", [False, True])
+def test_all_harness_checks_follow_the_same_actual_classifier_domain(monkeypatch, name, selected):
+    from types import SimpleNamespace
+    monkeypatch.setattr(coverage, "push_classification", lambda *args: SimpleNamespace(harness_ci=selected))
+    assert coverage.push_job_not_applicable(None, REPO, "revision", name) is not selected
+
+
+@pytest.mark.parametrize("name", coverage.HARNESS_CHECKS)
+def test_batch_and_logical_skips_require_supported_tree_and_actual_provider_outputs(name):
+    checks = [{"name": "Classify changed paths", "status": "completed", "conclusion": "success"},
+              *[{"name": label, "status": "completed", "conclusion": "skipped"}
+                for label in coverage.HARNESS_CHECKS]]
+    run = {"id": 77, "head_sha": "head", "head_branch": "feature/batches", "event": "push",
+           "path": ".github/workflows/ci.yaml", "run_attempt": 1, "status": "completed",
+           "name": "CI", "conclusion": "success", "repository": {"full_name": "example-org/repohub-gui"}}
+    witness = {"runId": 77, "headSha": "head", "branch": "feature/batches"}
+    def query(args):
+        if args == ["api", "repos/example-org/repohub-gui/actions/runs/77"]:
+            return run
+        if args == ["api", "repos/example-org/repohub-gui/git/trees/head?recursive=1"]:
+            return tree({})
+        if args == ["run", "view", "77", "--repo", "example-org/repohub-gui", "--json", "jobs"]:
+            return {"jobs": checks}
+        pytest.fail(f"unexpected provider query: {args}")
+    assert coverage.classified_skip_applies(query, REPO, witness, checks, name)
+    # The same retained labels are insufficient if the provider no longer agrees.
+    retained = [dict(job) for job in checks]
+    next(job for job in checks if job["name"] == name)["conclusion"] = "cancelled"
+    assert not coverage.classified_skip_applies(query, REPO, witness, retained, name)
 
 
 def test_unknown_names_and_missing_revision_refuse_without_queries():
