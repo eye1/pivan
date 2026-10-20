@@ -102,6 +102,17 @@ Cockpit tests protect browsing, pinning, streaming, tool inspection and the kept
 Session dock. This is a specific capture-path repair, not a physical-memory or
 matched live-versus-Resume acceptance result. Other graph roots remain independent.
 
+An owned production-React development fixture on `e64623d2` also matched the saved
+history without a prompt, exercised all three category round-trips and
+Previous/Next/Latest, returned to unchanged Session content, and normally closed
+with known owners cleared. Initial smoke wrongly expected the last enabled
+category to turn off; the existing reducer correctly refused. A separately recorded
+continuation admitted the unchanged idle cohort, preserved the original budget,
+and enabled a second category before testing the first. No product behavior was
+changed to satisfy that expectation. Inspection stayed disabled and exact-owned
+retirement was verified. This is native behavior evidence, not a repaired native
+heap comparison or stationary footprint calibration.
+
 ## What remains open / avoid repeating
 
 - One editor fixture showed about 27 MiB released: neither an upper bound on real impact nor an explanation of the remaining post-close footprint. Normal/lite allocator results differ. Dominant owners versus capacity remain unresolved: **no causal regression or prevention fix for that residual**.
