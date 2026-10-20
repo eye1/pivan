@@ -115,7 +115,7 @@ def test_cwd_workspace_discovery_and_dispatch_exit_code(tmp_path: Path):
 
 def test_checklist_item_operations_route_through_source_and_copied_package(tmp_path: Path):
     copied = tmp_path / "installed" / "pivan-harness"
-    shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+    shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
     for package in (PACKAGE, copied):
         ws = workspace(tmp_path / ("source-ws" if package == PACKAGE else "copied-ws"))
         task = ws / "epics" / "E0005-test" / "T0001-test"
@@ -489,7 +489,7 @@ def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path
     package = PACKAGE
     if copied_package:
         package = tmp_path / "copied package"
-        shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+        shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
         # Catalog inspection must not depend on a runnable operational helper tree.
         shutil.rmtree(package / "runtime")
     outside = tmp_path / "not a workspace"
@@ -546,7 +546,7 @@ def test_version_aliases_remain_available_outside_workspace(tmp_path: Path, alia
 
 def test_copied_package_runs_without_source_checkout(tmp_path: Path):
     copied = tmp_path / "installed" / "pivan-harness"
-    shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+    shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
     (copied / "VERSION").write_text("9.9.9\n")
     ws = workspace(tmp_path / "workspace")
     result = subprocess.run(
@@ -563,7 +563,7 @@ def test_copied_package_runs_without_source_checkout(tmp_path: Path):
 
 def test_copied_package_discovers_validation_only_kanban_command(tmp_path: Path):
     copied = tmp_path / "installed" / "pivan-harness"
-    shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+    shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
     ws = workspace(tmp_path / "workspace")
 
     validator = subprocess.run(
@@ -622,7 +622,7 @@ def test_create_epic_help_is_discoverable_from_source_dispatcher(tmp_path: Path)
 
 def test_copied_package_dispatches_trace_append_without_source_checkout(tmp_path: Path):
     copied = tmp_path / "installed" / "pivan-harness"
-    shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+    shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
     ws = workspace(tmp_path / "workspace")
     trace = ws / "epics" / "E0001-test" / "T0001-test" / "trace.md"
     trace.parent.mkdir(parents=True)

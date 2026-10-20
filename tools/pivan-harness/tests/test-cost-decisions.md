@@ -137,3 +137,14 @@ summary preservation. This removes a large scheduling atom inside the existing
 eight-worker worksteal pool, not a new executor, CI shard or resource increase.
 The shared stdlib fixture module remains importable; standalone unittest no longer
 repeats this aggregate, while the unchanged routine pytest command runs all 17.
+
+Candidate 5 passed all enrolled hosted jobs but took **318s** (pytest 316.30s),
+not the prior 283s. Incoming cases and runner image/region also changed; retain the
+regression and do not attribute it solely to the test changes or retry for luck.
+Remaining copied-package helpers now exclude the 4.8MB of unshipped tests from a
+6.2MB source package. Preset/invalid-value matrices call the actual parser/writer
+in process with real isolated metadata/admission and byte-preservation checks.
+Representative real copied QA/Done dispatch and parser/domain failures remain,
+as do actual independent-control, foreign-workspace, exclusive-lease and image/
+symlink boundaries. This removes irrelevant package/transport setup and improves
+installed-layout fidelity; it changes no production code or failure semantics.
