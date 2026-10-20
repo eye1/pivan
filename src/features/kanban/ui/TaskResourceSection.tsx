@@ -11,7 +11,12 @@ import { selectReposWithChanges, gitRepositoryRevealReason } from "../../git/sta
 import { readSourceDirectory } from "../../../services/sourceBrowser";
 import { readWorkspaceDirectory } from "../../../services/workspace";
 import { loadSourceDirectory, revealDirectoryInFileBrowser } from "../../workspace";
-import { projectTaskSources, taskScratchPath, type TaskResource } from "../model/taskResources";
+import {
+  projectTaskSources,
+  projectTaskLocalFolders,
+  taskScratchPath,
+  type TaskResource,
+} from "../model/taskResources";
 
 const SOURCES_ROOT = "pivan:sources";
 // Only in-flight reads are shared; no permanent inventory, polling or recursive enumeration.
@@ -20,9 +25,18 @@ function inspectDirectory(root: string, row: TaskResource): Promise<string | nul
   const key = JSON.stringify([root, row.source?.path, row.path]);
   const pending = pendingReads.get(key);
   if (pending) return pending;
-  const read = (
-    row.source ? readSourceDirectory(row.source.path, row.path!) : readWorkspaceDirectory(row.path!)
-  )
+  const read = (async () => {
+    // Parent membership rejects aliases/non-directories before enabling the new local shortcuts.
+    // Native reads canonicalize ancestors, so an aliased parent cannot advertise this exact path.
+    if (row.role === "Artifacts" || row.role === "Content") {
+      const entries = await readWorkspaceDirectory(row.path!.slice(0, row.path!.lastIndexOf("/")));
+      if (!entries.some((entry) => entry.path === row.path && entry.isDirectory))
+        throw new Error("Directory is missing or not a browsable Workspace directory.");
+    }
+    return row.source
+      ? readSourceDirectory(row.source.path, row.path!)
+      : readWorkspaceDirectory(row.path!);
+  })()
     .then(
       () => null,
       (error: unknown) => `Unavailable: ${String(error)}`,
@@ -48,6 +62,11 @@ export function TaskResourceSection({
   const source = useAppSelector((state) => state.sourceBrowser);
   const root = summary?.root ?? null;
   const scratch = taskScratchPath(summary, task);
+  const localFoldersKey = JSON.stringify(projectTaskLocalFolders(summary, task));
+  const localFolders = useMemo(
+    () => JSON.parse(localFoldersKey) as TaskResource[],
+    [localFoldersKey],
+  );
   const repositoryKey = JSON.stringify(repositories);
   const repositoryRecords = useMemo(
     () => JSON.parse(repositoryKey) as KanbanRepository[],
@@ -84,16 +103,9 @@ export function TaskResourceSection({
   const rows = useMemo(
     () => [
       ...projectTaskSources(repositoryRecords, source.catalog, resourceInventory, catalogReason),
-      {
-        id: "scratch",
-        role: "Scratch" as const,
-        repository: null,
-        branch: null,
-        path: scratch,
-        reason: scratch ? null : "Canonical task scratch identity unavailable.",
-      },
+      ...localFolders,
     ],
-    [repositoryRecords, source.catalog, resourceInventory, catalogReason, scratch],
+    [repositoryRecords, source.catalog, resourceInventory, catalogReason, localFolders],
   );
   // Identity includes evidence used for association, not only the selected tree target.
   const identity = JSON.stringify([root, task.path, repositoryKey, rows, refreshVersion]);
@@ -117,11 +129,17 @@ export function TaskResourceSection({
     revealController.current = controller;
     const candidates = rows.filter((row) => row.path && !row.reason);
     if (root)
-      void Promise.all(
-        candidates.map(async (row) => [row.id, await inspectDirectory(root, row)] as const),
-      ).then((results) => {
-        if (active) setObservation({ identity, reasons: Object.fromEntries(results) });
-      });
+      for (const row of candidates)
+        void inspectDirectory(root, row).then((reason) => {
+          if (active)
+            setObservation((previous) => ({
+              identity,
+              reasons: {
+                ...(previous.identity === identity ? previous.reasons : {}),
+                [row.id]: reason,
+              },
+            }));
+        });
     return () => {
       active = false;
       revealController.current?.abort();
@@ -161,7 +179,13 @@ export function TaskResourceSection({
   };
 
   const reveal = async (row: TaskResource) => {
-    if (!root || !row.path) return;
+    if (
+      !root ||
+      !row.path ||
+      store.getState().workspace.summary?.root !== root ||
+      !taskScratchPath(store.getState().workspace.summary, task)
+    )
+      return;
     revealController.current?.abort();
     const controller = new AbortController();
     revealController.current = controller;
@@ -169,7 +193,9 @@ export function TaskResourceSection({
     try {
       await dispatch(
         revealDirectoryInFileBrowser(
-          { workspaceRoot: root, path: row.path, source: row.source, branch: row.branch },
+          row.source
+            ? { workspaceRoot: root, path: row.path, source: row.source, branch: row.branch }
+            : { workspaceRoot: root, path: row.path },
           { signal: controller.signal },
         ),
       ).unwrap();
@@ -190,7 +216,7 @@ export function TaskResourceSection({
         type="button"
         className="secondary-button compact-button"
         onClick={() => setRefreshVersion((version) => version + 1)}
-        disabled={!root || Boolean(source.requests[SOURCES_ROOT])}
+        disabled={!root}
       >
         Refresh resources
       </button>
@@ -224,7 +250,7 @@ export function TaskResourceSection({
                   <button
                     type="button"
                     className="secondary-button compact-button"
-                    aria-label={`Reveal ${label} in ${row.role === "Scratch" ? "Workspace" : "Sources"}${row.path ? `: ${row.path}` : ""}`}
+                    aria-label={`Reveal ${label} in ${row.role === "Primary clone" || row.role === "Worktree" ? "Sources" : "Workspace"}${row.path ? `: ${row.path}` : ""}`}
                     aria-describedby={`${descriptionPrefix}-${encodeURIComponent(row.id)}`}
                     disabled={Boolean(reason) || Boolean(result && !result.error)}
                     onClick={() => void reveal(row)}

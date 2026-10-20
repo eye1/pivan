@@ -53,7 +53,16 @@ const entry = (path: string, directory = true): FileTreeEntry => ({
   isFile: !directory,
 });
 const listings: Record<string, FileTreeEntry[]> = {
-  "/ws": [entry("/ws/tmp")],
+  "/ws": [entry("/ws/tmp"), entry("/ws/artifacts"), entry("/ws/epics")],
+  "/ws/artifacts": [entry("/ws/artifacts/E0001")],
+  "/ws/artifacts/E0001": [entry("/ws/artifacts/E0001/T0001")],
+  "/ws/artifacts/E0001/T0001": [],
+  "/ws/epics": [entry("/ws/epics/E0001-test")],
+  "/ws/epics/E0001-test": [entry("/ws/epics/E0001-test/T0001-test")],
+  "/ws/epics/E0001-test/T0001-test": [entry("/ws/epics/E0001-test/T0001-test/content")],
+  "/ws/epics/E0001-test/T0001-test/content": [
+    entry("/ws/epics/E0001-test/T0001-test/content/input.md", false),
+  ],
   "/ws/tmp": [entry("/ws/tmp/E0001")],
   "/ws/tmp/E0001": [entry(scratch)],
   [scratch]: [entry(`${scratch}/smoke.log`, false)],
@@ -371,6 +380,202 @@ describe.each(["kanban", "cockpit"] as const)(
       fireEvent.click(screen.getByRole("button", { name: "Checklist" }));
       expect(view.onOpenArtifact).toHaveBeenCalledWith(task, "checklist.md");
     });
+    it("reveals empty Artifacts and populated Content in Workspace without changing populated context", async () => {
+      const view = setup(mode);
+      await waitFor(() => expect(view.store.getState().git.inventory.phase).toBe("ready"));
+      act(() => {
+        view.store.dispatch(gitDiffPathSelected(`${other.path}/change.txt`));
+        view.store.dispatch(gitDiffTabOpened({ path: `${other.path}/change.txt` }));
+        view.store.dispatch(cockpitRailPanelSet("details"));
+      });
+      const before = view.store.getState();
+      for (const [role, path] of [
+        ["Artifacts", "/ws/artifacts/E0001/T0001"],
+        ["Content", `${task.path}/content`],
+      ]) {
+        const button = view
+          .resources()
+          .getByRole("button", { name: `Reveal ${role} in Workspace: ${path}` });
+        await waitFor(() => expect(button).toBeEnabled());
+        expect(
+          view.resources().queryByRole("button", { name: new RegExp(`Open ${role}.*Git view`) }),
+        ).not.toBeInTheDocument();
+        fireEvent.click(button);
+        await waitFor(() => expect(view.store.getState().workspace.projectSelectedPath).toBe(path));
+        expect(view.store.getState().workspace.expandedPaths).toContain(path);
+        expect(view.store.getState().uiPrefs).toMatchObject({
+          sidebarHidden: false,
+          sidebarView: "project",
+          filesSubtab: "workspace",
+          activeCockpitRailPanel: "details",
+        });
+        expect(screen.queryByPlaceholderText("Search files…")).not.toBeInTheDocument();
+      }
+      expect(
+        within(screen.getByRole("tabpanel", { name: "Workspace" })).getByText("input.md"),
+      ).toBeVisible();
+      const after = view.store.getState();
+      for (const key of ["tabs", "selection", "sessions", "harness", "git"] as const)
+        expect(after[key]).toEqual(before[key]);
+      expect(view.onOpenArtifact).not.toHaveBeenCalled();
+      expect(workspaceService.createWorkspaceDirectory).not.toHaveBeenCalled();
+      expect(workspaceService.createWorkspaceFile).not.toHaveBeenCalled();
+    });
+    it("keeps local availability independent of absent repository records and an unsettled catalog", async () => {
+      let finish!: (catalog: sourceService.SourceCheckout[]) => void;
+      vi.mocked(sourceService.readSourceCatalog).mockReturnValue(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const view = setup(mode, { ...task, kanban: null });
+      expect(
+        view.resources().getByRole("button", { name: "Reveal Worktree in Sources" }),
+      ).toBeDisabled();
+      for (const role of ["Scratch", "Artifacts", "Content"])
+        await waitFor(() =>
+          expect(
+            view
+              .resources()
+              .getByRole("button", { name: new RegExp(`^Reveal ${role} in Workspace`) }),
+          ).toBeEnabled(),
+        );
+      expect(view.store.getState().uiPrefs.sidebarHidden).toBe(true);
+      expect(view.resources().getByRole("button", { name: "Refresh resources" })).toBeEnabled();
+      await act(async () => finish([]));
+    });
+    it("does not hold local rows behind a pending source checkout read", async () => {
+      let finish!: (entries: FileTreeEntry[]) => void;
+      vi.mocked(sourceService.readSourceDirectory).mockReturnValue(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const view = setup(mode);
+      await waitFor(() =>
+        expect(
+          view.resources().getByRole("button", { name: /^Reveal Artifacts in Workspace/ }),
+        ).toBeEnabled(),
+      );
+      expect(
+        view.resources().getByRole("button", { name: /^Reveal app · Primary clone/ }),
+      ).toBeDisabled();
+      await act(async () => finish([]));
+    });
+    it.each(["Artifacts", "Content"])(
+      "disables an aliased or non-directory %s before reveal",
+      async (role) => {
+        const path = role === "Artifacts" ? "/ws/artifacts/E0001/T0001" : `${task.path}/content`;
+        const parent = path.slice(0, path.lastIndexOf("/"));
+        vi.mocked(workspaceService.readWorkspaceDirectory).mockImplementation(async (requested) => {
+          if (requested === parent) return [entry(path, false)];
+          return listings[requested] ?? [];
+        });
+        const view = setup(mode);
+        const button = () =>
+          view
+            .resources()
+            .getByRole("button", { name: new RegExp(`^Reveal ${role} in Workspace`) });
+        await waitFor(() =>
+          expect(button()).toHaveAccessibleDescription(/missing or not a browsable/),
+        );
+        expect(button()).toBeDisabled();
+        expect(view.store.getState().workspace.projectSelectedPath).toBeNull();
+        expect(workspaceService.createWorkspaceDirectory).not.toHaveBeenCalled();
+      },
+    );
+    it.each(["Artifacts", "Content"])(
+      "refreshes %s independently after missing/unsafe/file/unreadable errors and creation/removal",
+      async (role) => {
+        const path = role === "Artifacts" ? "/ws/artifacts/E0001/T0001" : `${task.path}/content`;
+        let failure: string | null = "Directory missing";
+        vi.mocked(workspaceService.readWorkspaceDirectory).mockImplementation(async (requested) => {
+          if (requested === path && failure) throw new Error(failure);
+          return listings[requested] ?? [];
+        });
+        const view = setup(mode);
+        const button = () =>
+          view
+            .resources()
+            .getByRole("button", { name: new RegExp(`^Reveal ${role} in Workspace`) });
+        const refresh = async () => {
+          await waitFor(() =>
+            expect(
+              view.resources().getByRole("button", { name: "Refresh resources" }),
+            ).toBeEnabled(),
+          );
+          fireEvent.click(view.resources().getByRole("button", { name: "Refresh resources" }));
+        };
+        for (const reason of [
+          "Directory missing",
+          "Path is outside workspace root",
+          "Not a directory",
+          "Permission denied",
+        ]) {
+          failure = reason;
+          await refresh();
+          await waitFor(() => expect(button()).toHaveAccessibleDescription(new RegExp(reason)));
+          expect(button()).toBeDisabled();
+          const adjacent = role === "Artifacts" ? "Content" : "Artifacts";
+          await waitFor(() =>
+            expect(
+              view
+                .resources()
+                .getByRole("button", { name: new RegExp(`^Reveal ${adjacent} in Workspace`) }),
+            ).toBeEnabled(),
+          );
+        }
+        failure = null;
+        await refresh();
+        await waitFor(() => expect(button()).toBeEnabled());
+        failure = "Deleted after availability";
+        fireEvent.click(button());
+        await waitFor(() =>
+          expect(button()).toHaveAccessibleDescription(/Reveal failed.*Deleted after availability/),
+        );
+        expect(view.store.getState().workspace.projectSelectedPath).toBeNull();
+        expect(view.store.getState().uiPrefs.sidebarHidden).toBe(true);
+        failure = null;
+        await refresh();
+        await waitFor(() => expect(button()).toBeEnabled());
+        expect(workspaceService.createWorkspaceDirectory).not.toHaveBeenCalled();
+      },
+    );
+    it.each(["task", "workspace", "intent"])(
+      "rejects pending local reveal after %s changes",
+      async (change) => {
+        const view = setup(mode);
+        const button = () =>
+          view.resources().getByRole("button", { name: /^Reveal Content in Workspace/ });
+        await waitFor(() => expect(button()).toBeEnabled());
+        let finish!: (entries: FileTreeEntry[]) => void;
+        vi.mocked(workspaceService.readWorkspaceDirectory).mockReturnValueOnce(
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+        );
+        fireEvent.click(button());
+        await waitFor(() => expect(view.resources().getByText("Revealing…")).toBeVisible());
+        if (change === "task")
+          view.rerender(
+            view.content(
+              makeTaskSummary({
+                id: "T0002",
+                path: "/ws/epics/E0001-test/T0002-next",
+                kanban: null,
+              }),
+            ),
+          );
+        if (change === "workspace")
+          act(() =>
+            view.store.dispatch(workspaceLoaded({ ...summary, root: "/other", epics: [] })),
+          );
+        if (change === "intent") act(() => view.store.dispatch(sidebarViewChanged("tasks")));
+        await act(async () => finish(listings["/ws"]));
+        expect(view.store.getState().workspace.projectSelectedPath).toBeNull();
+        expect(view.store.getState().uiPrefs.sidebarHidden).toBe(true);
+      },
+    );
     it("keeps directory IO bounded across unrelated dirty Git facts", async () => {
       const view = setup(mode);
       await waitFor(() =>
@@ -443,7 +648,11 @@ describe.each(["kanban", "cockpit"] as const)(
         new Error("Scratch expired"),
       );
       const view = setup(mode);
-      await waitFor(() => expect(view.resources().getByText(/Scratch expired/)).toBeVisible());
+      await waitFor(() =>
+        expect(
+          view.resources().getByRole("button", { name: /^Reveal Scratch/ }),
+        ).toHaveAccessibleDescription(/Scratch expired/),
+      );
       expect(view.resources().getByRole("button", { name: /^Reveal Scratch/ })).toBeDisabled();
       expect(
         view.resources().getByRole("button", { name: /^Reveal app · Worktree/ }),

@@ -6,7 +6,7 @@ import { isCanonicalTaskId, isCanonicalTaskDirectory } from "../../../lib/taskId
 
 export type TaskResource = {
   id: string;
-  role: "Primary clone" | "Worktree" | "Scratch";
+  role: "Primary clone" | "Worktree" | "Scratch" | "Artifacts" | "Content";
   repository: string | null;
   branch: string | null;
   path: string | null;
@@ -15,16 +15,18 @@ export type TaskResource = {
 };
 
 /** Require the displayed task's exact canonical identity in the selected workspace. */
-export function taskScratchPath(
-  summary: WorkspaceSummary | null,
-  task: TaskSummary,
-): string | null {
+function canonicalTaskLocation(summary: WorkspaceSummary | null, task: TaskSummary) {
   if (!summary || !isCanonicalTaskId(task.id)) return null;
   const epic = summary.epics.find((epic) =>
     epic.tasks.some((candidate) => candidate.path === task.path && candidate.id === task.id),
   );
   const root = summary.root.replace(/\/$/, "");
   if (
+    !root.startsWith("/") ||
+    root
+      .slice(1)
+      .split("/")
+      .some((part) => !part || part === "." || part === "..") ||
     !epic ||
     !/^E(?!0000)\d{4}$/.test(epic.id) ||
     !epic.path.startsWith(`${root}/epics/${epic.id}-`) ||
@@ -36,7 +38,35 @@ export function taskScratchPath(
     !isCanonicalTaskDirectory(task.path.slice(epic.path.length + 1))
   )
     return null;
-  return `${root}/tmp/${epic.id}/${task.id}`;
+  return { root, epicId: epic.id, taskId: task.id, taskPath: task.path };
+}
+
+export function taskScratchPath(
+  summary: WorkspaceSummary | null,
+  task: TaskSummary,
+): string | null {
+  const location = canonicalTaskLocation(summary, task);
+  return location ? `${location.root}/tmp/${location.epicId}/${location.taskId}` : null;
+}
+
+/** Local resources never depend on source catalog or repository association. */
+export function projectTaskLocalFolders(
+  summary: WorkspaceSummary | null,
+  task: TaskSummary,
+): TaskResource[] {
+  const location = canonicalTaskLocation(summary, task);
+  return (["Scratch", "Artifacts", "Content"] as const).map((role) => ({
+    id: role.toLowerCase(),
+    role,
+    repository: null,
+    branch: null,
+    path: !location
+      ? null
+      : role === "Content"
+        ? `${location.taskPath}/content`
+        : `${location.root}/${role === "Scratch" ? "tmp" : "artifacts"}/${location.epicId}/${location.taskId}`,
+    reason: location ? null : `Canonical task ${role.toLowerCase()} identity unavailable.`,
+  }));
 }
 
 /** Exact identities only: owner qualifiers, branch strings and physical paths are never guessed. */

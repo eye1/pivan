@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { projectTaskSources, taskScratchPath } from "../features/kanban/model/taskResources";
+import {
+  projectTaskSources,
+  projectTaskLocalFolders,
+  taskScratchPath,
+} from "../features/kanban/model/taskResources";
 import type { KanbanRepository } from "../shared/kanban";
 import type { GitRepoStatus } from "../shared/git";
 import type { SourceCheckout } from "../services/sourceBrowser";
@@ -24,6 +28,61 @@ describe("conservative task resources", () => {
     expect(taskScratchPath(summary, { ...task, path: `${task.path}/../foreign` })).toBeNull();
     expect(taskScratchPath({ ...summary, root: "/other" }, task)).toBeNull();
     expect(taskScratchPath(summary, { ...task, path: "/foreign/T0001-test" })).toBeNull();
+  });
+  it("projects distinct canonical local folders without repository metadata", () => {
+    const task = makeTaskSummary({ kanban: null });
+    const summary = makePivanWorkspaceWithTasks([task], { epicId: "E0001", epicSlug: "test" });
+    expect(projectTaskLocalFolders(summary, task)).toEqual(
+      [
+        ["Scratch", "/ws/tmp/E0001/T0001"],
+        ["Artifacts", "/ws/artifacts/E0001/T0001"],
+        ["Content", `${task.path}/content`],
+      ].map(([role, path]) => ({
+        id: role.toLowerCase(),
+        role,
+        path,
+        repository: null,
+        branch: null,
+        reason: null,
+      })),
+    );
+    expect(projectTaskLocalFolders({ ...summary, root: "/ws/" }, task)).toEqual(
+      projectTaskLocalFolders(summary, task),
+    );
+  });
+  it("keeps all local rows visible but rejects absent, foreign and malformed identities", () => {
+    const task = makeTaskSummary();
+    const summary = makePivanWorkspaceWithTasks([task], { epicId: "E0001", epicSlug: "test" });
+    const invalid = [
+      { summary: null, task },
+      { summary: { ...summary, epics: [] }, task },
+      { summary: { ...summary, root: "/foreign" }, task },
+      { summary, task: { ...task, id: "T0000" } },
+      ...[
+        "/ws/epics/E0001-test/T0001-test/../other",
+        "/foreign/T0001-test",
+        `${task.path}/`,
+        `${task.path}/content`,
+      ].map((path) => ({ summary, task: { ...task, path } })),
+      ...["relative", "/ws/../ws", "/ws//nested"].map((root) => ({
+        summary: { ...summary, root },
+        task,
+      })),
+      ...["E0000", "E001", "E0001/../E0002"].map((id) => ({
+        summary: { ...summary, epics: [{ ...summary.epics[0], id }] },
+        task,
+      })),
+    ];
+    for (const candidate of invalid) {
+      const rows = projectTaskLocalFolders(candidate.summary, candidate.task);
+      expect(rows).toHaveLength(3);
+      expect(
+        rows.every((row) => row.path === null && row.reason?.includes("identity unavailable")),
+      ).toBe(true);
+    }
+    const traversal = { ...task, path: "/ws/epics/E0001-test/T0001-test/../other" };
+    const forged = makePivanWorkspaceWithTasks([traversal], { epicId: "E0001", epicSlug: "test" });
+    expect(projectTaskLocalFolders(forged, traversal).every((row) => row.path === null)).toBe(true);
   });
   it("supports multiple exact repositories and all clean/dirty matching roots, deduplicated and stable", () => {
     const a = resourceCheckout();
