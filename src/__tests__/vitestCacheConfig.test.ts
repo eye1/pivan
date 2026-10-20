@@ -12,8 +12,17 @@ test("Vitest timing cache belongs to the checkout, outside npm ci's deletion roo
 
 test("cache relocation retains isolated ordinary frontend test enrollment", () => {
   expect(config.test?.isolate).not.toBe(false);
-  expect(config.test?.include).toEqual([
-    "src/__tests__/**/*.test.ts",
-    "src/__tests__/**/*.test.tsx",
-  ]);
+  // Root globs would concatenate into the node project's explicit include list.
+  expect(config.test?.include).toBeUndefined();
+  expect(config.test?.projects).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        extends: true,
+        test: expect.objectContaining({
+          name: "dom",
+          include: ["src/__tests__/**/*.test.ts", "src/__tests__/**/*.test.tsx"],
+        }),
+      }),
+    ]),
+  );
 });

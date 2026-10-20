@@ -18,6 +18,13 @@ call site, return fresh state, and preserve deliberately partial fixtures (for
 example the four-reducer navigation store in `tabsThunks.test.ts`). A common
 fixture is not evidence that two integration scenarios are interchangeable.
 
+Browser-free suites may use the explicit Node project list in
+`tooling/vitest-node-tests.ts` after inspecting their dependency closures. Unlisted
+and new files default to jsdom; keep browser storage, hooks, DOM and lifetime
+integration there. Do not narrow the shared store or mock a browser dependency
+merely to qualify a test for Node. Both projects retain selector-warning failures;
+DOM suites retain matchers, canvas support and per-test cleanup.
+
 ## Catalog
 
 ### Primitive builders vs named scenarios

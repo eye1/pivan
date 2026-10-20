@@ -1,4 +1,6 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
+import { nodeTestFiles } from "./tooling/vitest-node-tests";
+import FrontendSequencer from "./tooling/vitest-sequencer";
 
 export default defineConfig({
   // Keep Vitest's timing/order metadata through npm ci, within this checkout.
@@ -7,7 +9,21 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     setupFiles: ["./src/__tests__/setup.ts"],
-    include: ["src/__tests__/**/*.test.ts", "src/__tests__/**/*.test.tsx"],
+    sequence: { sequencer: FrontendSequencer },
+    projects: [
+      {
+        extends: true,
+        test: { name: "node", environment: "node", include: nodeTestFiles },
+      },
+      {
+        extends: true,
+        test: {
+          name: "dom",
+          include: ["src/__tests__/**/*.test.ts", "src/__tests__/**/*.test.tsx"],
+          exclude: [...configDefaults.exclude, ...nodeTestFiles],
+        },
+      },
+    ],
     coverage: {
       provider: "v8",
       reporter: ["text", "json-summary"],
