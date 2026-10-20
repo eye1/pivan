@@ -31,7 +31,10 @@ def test_supported_cli_recovered_publication_handoff(tmp_path, mode, refusal):
     git(ws, "commit", "-m", "fixture workspace marker")
     git(ws, "push", "origin", "main")
     env = publication_race_environment(tmp_path, ws, mode, source_cli=True)
-    cli = [sys.executable, str(HARNESS_ROOT / "cli.py"), "--workspace", str(ws)]
+    # Handoff/receipt identity is the subject; compatible Git stays real but
+    # its orthogonal managed-tool policy need not restart for every command.
+    cli = [sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"),
+           str(HARNESS_ROOT), "--workspace", str(ws)]
     published = run([*cli, "create-task-stub", "epics/E9999-test-epic", "new-task",
                      "--title", "New Task", "--json", "--max-retries", "1"], cwd=ws, env=env)
     assert published.returncode == 0, published.stderr

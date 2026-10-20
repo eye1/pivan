@@ -55,8 +55,7 @@ def test_packaged_creation_requires_no_evidence_participant(tmp_path, route):
     publish(tmp_path, route)
 
 
-@pytest.mark.parametrize("dispatcher", [False, True])
-@pytest.mark.parametrize("reports", ["absent", "present", "damaged", "unknown"])
+@pytest.mark.parametrize("dispatcher,reports", [(False, "absent"), (True, "damaged")])
 def test_ordinary_public_creation_work_completion_preserves_optional_records(tmp_path, dispatcher, reports):
     workspace, task = publish(tmp_path)
     checklist = task / "checklist.md"

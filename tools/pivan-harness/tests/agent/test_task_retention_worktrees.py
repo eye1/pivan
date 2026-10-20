@@ -2,6 +2,7 @@
 import json
 from datetime import timedelta
 from pathlib import Path
+import shutil
 import subprocess
 
 import pytest
@@ -13,29 +14,21 @@ import task_worktree_owner as ownership
 
 
 @pytest.fixture
-def resources(workspace, tmp_path, monkeypatch):
+def resources(workspace, tmp_path, monkeypatch, repository_seed):
     root, task, scratch = workspace
     repositories = tmp_path / "repositories"
     repositories.mkdir()
     primary = repositories / "demo"
     remote = tmp_path / "remote.git"
-    git(tmp_path, "init", "--bare", str(remote))
-    git(tmp_path, "clone", str(remote), str(primary))
-    git(primary, "config", "user.name", "Retention test")
-    git(primary, "config", "user.email", "retention@example.invalid")
-    git(primary, "switch", "-c", "main")
-    (primary / "source.txt").write_text("base\n")
-    git(primary, "add", ".")
-    git(primary, "commit", "-m", "base")
-    git(primary, "push", "origin", "main")
+    seed_primary, seed_remote = repository_seed
+    shutil.copytree(seed_remote, remote)
+    shutil.copytree(seed_primary, primary)
+    git(primary, "remote", "set-url", "origin", str(remote))
     worktree_root = tmp_path / "worktrees"
     path = worktree_root / "demo/t0001-feature"
     path.parent.mkdir(parents=True)
-    git(primary, "worktree", "add", "-b", "t0001-feature", str(path), "main")
-    (path / "source.txt").write_text("delivered feature\n")
-    git(path, "commit", "-am", "feature")
-    git(primary, "merge", "--no-ff", "t0001-feature", "-m", "merged")
-    git(primary, "push", "origin", "main", "t0001-feature")
+    # Registration embeds absolute paths and must be created fresh, not copied.
+    git(primary, "worktree", "add", str(path), "t0001-feature")
     monkeypatch.setenv("PIVAN_REPOSITORIES_ROOT", str(repositories))
     monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(worktree_root))
     ownership.claim_new(path, task, created=True)

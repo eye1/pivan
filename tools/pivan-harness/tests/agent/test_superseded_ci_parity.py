@@ -67,7 +67,7 @@ def story(root):
 
 
 def public(root, *args):
-    return subprocess.run([sys.executable, str(FIXTURE), "--cli", *map(str, args)], cwd=root,
+    return subprocess.run([sys.executable, str(FIXTURE), "--provider-cli", *map(str, args)], cwd=root,
                           env=native.environment(root), text=True, capture_output=True, timeout=60)
 
 

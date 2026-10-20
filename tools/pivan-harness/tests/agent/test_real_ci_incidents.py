@@ -73,15 +73,17 @@ def test_captured_workspace_settles_all_five_without_resurrection(tmp_path):
     ('T1223', 16), ('T1239', 15), ('T1242', 8), ('T1244', 8), ('T1245', 16),
 ])
 def test_public_captured_replay_restart(tmp_path, task_id, query_budget):
-    # Every original incident still crosses the real CLI/adapter/version boundary
-    # twice. Independently bounded cases let normal xdist scheduling distribute
-    # work instead of serializing 63 queries + 63 probes in one 15-second child.
+    # Every original incident crosses the actual CLI/provider/restart boundary.
+    # One representative retains managed adapter/version probes; other cases
+    # exercise provider decisions without repeating that orthogonal policy.
     dataset = incidents.process_replay_dataset()
     dataset['contracts'] = {task_id: dataset['contracts'][task_id]}
     tasks = incidents.setup(tmp_path, dataset=dataset)
     assert set(tasks) == {task_id}
     before = {key: json.loads((task / 'kanban.json').read_text()) for key, task in tasks.items()}
-    command = [sys.executable, '-S', str(async_ci_native.__file__), '--cli',
+    adapter_case = task_id == 'T1223'
+    command = [sys.executable, '-S', str(async_ci_native.__file__),
+               '--cli' if adapter_case else '--provider-cli',
                'kanban-remote-ci', 'observe', '--workspace', str(tmp_path)]
     def observe():
         result = captured_process.run(command, cwd=tmp_path, env=async_ci_native.environment(tmp_path))
@@ -93,10 +95,10 @@ def test_public_captured_replay_restart(tmp_path, task_id, query_budget):
     query_log = (tmp_path / 'queries.jsonl').read_bytes()
     queries = [json.loads(line) for line in query_log.splitlines()]
     provider_queries = [args for args in queries if args != ['--version']]
-    # Deterministic work bounds catch amplification even on an otherwise fast
-    # machine; every actual query must still receive its real adapter probe.
+    # Keep query amplification and the selected boundary explicit. Domain-only
+    # cases must not accidentally reacquire per-query managed version probes.
     assert 0 < len(provider_queries) <= query_budget
-    assert queries.count(['--version']) == len(provider_queries)
+    assert queries.count(['--version']) == (len(provider_queries) if adapter_case else 0)
     second = observe()
     assert (second['active'], second['resolved'], second['changed']) == (0, 0, 0)
     assert {key: (task / 'kanban.json').read_bytes() for key, task in tasks.items()} == settled

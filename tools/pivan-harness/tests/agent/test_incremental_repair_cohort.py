@@ -41,7 +41,7 @@ def test_four_base_contracts_keep_precise_refusals_history_and_controls(tmp_path
 
 def test_public_replay_restart_retains_four_failures_and_independent_unavailable_request(tmp_path):
     tasks = cohort.setup(tmp_path)
-    argv = [sys.executable, "-S", str(async_ci_native.__file__), "--cli", "kanban-remote-ci", "observe", "--workspace", str(tmp_path)]
+    argv = [sys.executable, "-S", str(async_ci_native.__file__), "--provider-cli", "kanban-remote-ci", "observe", "--workspace", str(tmp_path)]
     def observe():
         result = subprocess.run(argv, cwd=tmp_path, env=async_ci_native.environment(tmp_path), capture_output=True, text=True, timeout=60)
         assert result.returncode == 0, result.stdout + result.stderr
@@ -55,7 +55,7 @@ def test_public_replay_restart_retains_four_failures_and_independent_unavailable
     assert [path.read_bytes() for path in paths] == settled
     for task_id, contract in cohort.load()["contracts"].items():
         request = contract["remoteCi"]["activeRequests"][0]
-        register = [sys.executable, "-S", str(async_ci_native.__file__), "--cli", "kanban-remote-ci", "register",
+        register = [sys.executable, "-S", str(async_ci_native.__file__), "--provider-cli", "kanban-remote-ci", "register",
                     "--task", str(tasks[task_id]), "--kind", "base", "--repository", "eye1/pivan",
                     "--repo-label", "pivan", "--target-ref", request["targetRef"], "--target-branch", request["targetBranch"],
                     "--required-sha", request["requiredSha"], "--registered-at", request["registeredAt"],

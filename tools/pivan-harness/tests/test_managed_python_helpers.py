@@ -145,9 +145,17 @@ def test_version_probe_ignores_import_hooks_but_child_keeps_them(tmp_path):
 @pytest.mark.parametrize("workflow", ["ci.yaml", "nightly-macos-validation.yaml"])
 def test_hosted_harness_uses_managed_python_and_test_dependency_pins(workflow):
     content = (ROOT / ".github/workflows" / workflow).read_text()
-    assert 'uses: actions/setup-python@v6\n        with:\n          python-version: "3.12"' in content
-    assert "install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt" in content
-    assert "python3 -m pytest tools/pivan-harness/tests -q -n 8" in content
+    jobs = [content]
+    if workflow == "ci.yaml":
+        jobs = [content.split(f"  harness-batch-{batch}:", 1)[1].split("\n  #", 1)[0].split("\n  harness-", 1)[0]
+                for batch in (1, 2)]
+    for job in jobs:
+        assert 'uses: actions/setup-python@v6\n        with:\n          python-version: "3.12"' in job
+        assert "install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt" in job
+        if workflow == "ci.yaml":
+            assert "-p scripts.harness_test_batches tools/pivan-harness/tests -q -n 4" in job
+        else:
+            assert "python3 -m pytest tools/pivan-harness/tests -q -n 8" in job
     assert "pytest-xdist==3.8.0" in (ROOT / "scripts/pivan-python-requirements.txt").read_text()
     assert "execnet==2.1.2" in (ROOT / "scripts/pivan-python-requirements.txt").read_text()
     assert "pip install pytest" not in content

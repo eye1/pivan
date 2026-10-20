@@ -1,4 +1,5 @@
 """Actual foreground entrypoint contracts with disposable Git and fake provider."""
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -10,65 +11,72 @@ import pytest
 
 PACKAGE = Path(__file__).resolve().parents[2]
 SCRIPT = PACKAGE / "runtime/agent/rh-task-pr-merge.py"
+SPEC = importlib.util.spec_from_file_location("foreground_merge_policy", SCRIPT)
+POLICY = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(POLICY)
 
-FAKE_GH = r'''#!/usr/bin/env python3
-import json, os, sys
-from pathlib import Path
-args = sys.argv[1:]
-root = Path(os.environ['FIXTURE'])
-with (root / 'gh.log').open('a') as stream:
-    stream.write(json.dumps({'args': args, 'GH_REPO': os.environ.get('GH_REPO'), 'GH_HOST': os.environ.get('GH_HOST')}) + '\n')
-mode = os.environ.get('MODE', '')
-merged = (root / 'merged').exists() or mode == 'already'
-if args[:2] == ['pr', 'merge']:
-    if mode in ('rejected', 'queued'):
-        sys.exit('required status check pending' if mode == 'queued' else 'protection refused')
-    (root / 'merged').touch()
-    if mode == 'change-origin':
-        import subprocess
-        subprocess.run([os.environ['REAL_GIT'], '-C', str(root / 'primary with spaces'), 'remote', 'set-url', 'origin', 'https://github.com/other/repo.git'], check=True)
-    if mode == 'transport':
-        sys.exit('transport failed after merge')
-    sys.exit(0)
-if args[:2] == ['pr', 'view']:
-    if mode == 'query-failed' or (mode == 'post-query-failed' and merged):
-        sys.exit('provider query unavailable')
-    count_path = root / 'views'
-    count = int(count_path.read_text()) + 1 if count_path.exists() else 1
-    count_path.write_text(str(count))
-    pr = dict(number=42, url='https://github.com/example/fixture/pull/42',
-              state='MERGED' if merged else 'OPEN', headRefOid=os.environ['HEAD_SHA'],
-              baseRefName='main', isDraft=False, mergeStateStatus='CLEAN', reviewDecision='',
-              statusCheckRollup=[], mergeCommit={'oid': os.environ['MERGE_SHA']} if merged else None,
-              mergedAt='2026-10-14T10:00:00Z' if merged else None)
-    overrides = json.loads(os.environ.get('PR_OVERRIDES', '{}'))
-    if mode != 'move-on-recheck' or count > 1:
-        pr.update(overrides)
-    print(json.dumps(pr))
-    sys.exit(0)
-sys.exit('unexpected gh call')
+FAKE_GH = r'''#!/bin/bash
+# Provider responses are prepared by the test, not decoded in a new Python
+# interpreter for every view. Keep real subprocesses and all provider outcomes.
+printf '%s\0' "$#" "${GH_REPO:-}" "${GH_HOST:-}" "$@" >> "$FIXTURE/gh.log"
+mode=${MODE:-}
+merged=false
+if [[ -f $FIXTURE/merged || $mode == already ]]; then merged=true; fi
+if [[ $1 == pr && $2 == merge ]]; then
+    case $mode in
+        rejected) echo 'protection refused' >&2; exit 1 ;;
+        queued) echo 'required status check pending' >&2; exit 1 ;;
+    esac
+    touch "$FIXTURE/merged"
+    if [[ $mode == change-origin ]]; then
+        "$REAL_GIT" -C "$FIXTURE/primary with spaces" remote set-url origin https://github.com/other/repo.git || exit $?
+    fi
+    if [[ $mode == transport ]]; then echo 'transport failed after merge' >&2; exit 1; fi
+    exit 0
+fi
+if [[ $1 == pr && $2 == view ]]; then
+    if [[ $mode == query-failed ]] || { [[ $mode == post-query-failed ]] && $merged; }; then
+        echo 'provider query unavailable' >&2; exit 1
+    fi
+    count=0
+    if [[ -f $FIXTURE/views ]]; then read -r count < "$FIXTURE/views"; fi
+    count=$((count + 1))
+    printf '%s\n' "$count" > "$FIXTURE/views"
+    response=open
+    if $merged; then response=merged; fi
+    if [[ $mode == move-on-recheck && $count -eq 1 ]]; then response=initial; fi
+    exec /bin/cat "$FIXTURE/pr-$response.json"
+fi
+echo 'unexpected gh call' >&2
+exit 1
 '''
 
-FAKE_GIT = r'''#!/usr/bin/env python3
-import json, os, subprocess, sys
-from pathlib import Path
-args = sys.argv[1:]
-root = Path(os.environ['FIXTURE'])
-with (root / 'git.log').open('a') as stream:
-    stream.write(json.dumps(args) + '\n')
-if 'fetch' in args:
-    if os.environ.get('FETCH_FAIL'):
-        sys.exit('fetch failed')
-    args[args.index('origin')] = str(root / 'remote.git')
-    if os.environ.get('DIRTY_DURING_FETCH'):
-        (root / 'primary with spaces' / 'concurrent').write_text('preserve\n')
-if 'merge' in args and os.environ.get('UPDATE_FAIL'):
-    sys.exit('update failed')
-if 'fetch' in args and os.environ.get('OVERWRITE_FETCH_HEAD'):
-    p = subprocess.run([os.environ['REAL_GIT'], *args])
-    (root / 'primary with spaces/.git/FETCH_HEAD').write_text('f' * 40 + '\n')
-    sys.exit(p.returncode)
-sys.exit(subprocess.run([os.environ['REAL_GIT'], *args]).returncode)
+FAKE_GIT = r'''#!/bin/bash
+# Count + NUL-delimited arguments preserve empty arguments and spaces/newlines
+# without a Python startup for every command. Only fetch's remote is redirected.
+printf '%s\0' "$#" "$@" >> "$FIXTURE/git.log"
+args=("$@")
+fetch=false
+for ((i=0; i<${#args[@]}; i++)); do
+    if [[ ${args[i]} == fetch ]]; then fetch=true; fi
+    if $fetch && [[ ${args[i]} == origin ]]; then args[i]="$FIXTURE/remote.git"; fi
+done
+if $fetch; then
+    if [[ -n ${FETCH_FAIL:-} ]]; then echo 'fetch failed' >&2; exit 1; fi
+    if [[ -n ${DIRTY_DURING_FETCH:-} ]]; then
+        printf 'preserve\n' > "$FIXTURE/primary with spaces/concurrent"
+    fi
+fi
+for arg in "$@"; do
+    if [[ $arg == merge && -n ${UPDATE_FAIL:-} ]]; then echo 'update failed' >&2; exit 1; fi
+done
+if $fetch && [[ -n ${OVERWRITE_FETCH_HEAD:-} ]]; then
+    "$REAL_GIT" "${args[@]}"
+    status=$?
+    printf '%s\n' ffffffffffffffffffffffffffffffffffffffff > "$FIXTURE/primary with spaces/.git/FETCH_HEAD"
+    exit "$status"
+fi
+exec "$REAL_GIT" "${args[@]}"
 '''
 
 
@@ -111,15 +119,35 @@ class Fixture:
                               text=True, check=True).stdout.strip()
 
     def invoke(self, *args, **env):
+        environment = {**self.env, **env}
+        initial = dict(number=42, url='https://github.com/example/fixture/pull/42',
+                       state='OPEN', headRefOid=environment['HEAD_SHA'], baseRefName='main',
+                       isDraft=False, mergeStateStatus='CLEAN', reviewDecision='',
+                       statusCheckRollup=[], mergeCommit=None, mergedAt=None)
+        merged = {**initial, 'state': 'MERGED',
+                  'mergeCommit': {'oid': environment['MERGE_SHA']}, 'mergedAt': '2026-10-14T10:00:00Z'}
+        overrides = json.loads(environment.get('PR_OVERRIDES', '{}'))
+        for name, response in [('initial', initial), ('open', {**initial, **overrides}),
+                               ('merged', {**merged, **overrides})]:
+            (self.root / f'pr-{name}.json').write_text(json.dumps(response))
         result = subprocess.run([sys.executable, str(self.script), "--repo", str(self.feature),
                                  "--pr", "42", "--head", self.head, "--squash", *args],
-                                env={**self.env, **env}, capture_output=True, text=True)
+                                env=environment, capture_output=True, text=True)
         assert result.stdout, result.stderr
         return result.returncode, json.loads(result.stdout)
 
     def calls(self, name):
         path = self.root / f"{name}.log"
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        if not path.exists():
+            return []
+        fields = iter(path.read_bytes().split(b'\0')[:-1])
+        records = []
+        for count in fields:
+            prefix = [next(fields).decode() for _ in range(2)] if name == 'gh' else []
+            arguments = [next(fields).decode() for _ in range(int(count))]
+            records.append(dict(args=arguments, GH_REPO=prefix[0] or None, GH_HOST=prefix[1] or None)
+                           if name == 'gh' else arguments)
+        return records
 
     def merges(self):
         return [call['args'] for call in self.calls('gh') if call['args'][:2] == ['pr', 'merge']]
@@ -128,6 +156,14 @@ class Fixture:
 @pytest.fixture
 def fixture(tmp_path):
     return Fixture(tmp_path)
+
+
+def test_git_proxy_preserves_empty_and_multiline_arguments_and_failure(fixture):
+    arguments = ['-C', str(fixture.primary), 'rev-parse', '--verify', 'missing\nrevision', '']
+    result = subprocess.run([str(fixture.root / 'bin/git'), *arguments], env=fixture.env,
+                            capture_output=True, text=True)
+    assert result.returncode != 0
+    assert fixture.calls('git') == [arguments]
 
 
 def test_default_update_dirty_feature_is_preserved_and_repeat_is_noop(fixture):
@@ -217,13 +253,34 @@ def test_partial_failure_keeps_confirmed_merge(fixture, env):
     assert len(fixture.merges()) == 1
 
 
-@pytest.mark.parametrize('overrides', [
+PROVIDER_REFUSALS = [
     {'headRefOid': 'f' * 40}, {'baseRefName': 'other'}, {'url': 'https://github.com/other/repo/pull/42'},
     {'number': 43}, {'isDraft': True}, {'reviewDecision': 'CHANGES_REQUESTED'}, {'reviewDecision': 'REVIEW_REQUIRED'},
     {'mergeStateStatus': 'DIRTY'}, {'mergeStateStatus': 'BLOCKED'}, {'mergeStateStatus': 'UNKNOWN'},
     {'state': 'CLOSED'}, {'state': 'UNKNOWN'}, {'statusCheckRollup': None},
     {'statusCheckRollup': [{'conclusion': 'FAILURE'}]}, {'statusCheckRollup': [{'state': 'ERROR'}]},
-])
+]
+
+
+@pytest.mark.parametrize('overrides', PROVIDER_REFUSALS)
+def test_provider_decisions_use_plain_metadata(monkeypatch, overrides):
+    metadata = dict(number=42, url='https://github.com/example/fixture/pull/42', state='OPEN',
+                    headRefOid='a' * 40, baseRefName='main', isDraft=False, reviewDecision='',
+                    mergeStateStatus='CLEAN', statusCheckRollup=[])
+    metadata.update(overrides)
+    calls = []
+    def provider(args, cwd):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, json.dumps(metadata), '')
+    monkeypatch.setattr(POLICY, 'run', provider)
+    with pytest.raises(POLICY.Refusal):
+        actual = POLICY.view(None, 'example/fixture', 42, 'a' * 40, 'main')
+        POLICY.merge_gates(actual)
+    assert len(calls) == 1
+    assert calls[0][:5] == ['gh', 'pr', 'view', '42', '--repo']
+
+
+@pytest.mark.parametrize('overrides', [PROVIDER_REFUSALS[i] for i in (0, 4, 13)])
 def test_provider_gates_no_mutation(fixture, overrides):
     code, report = fixture.invoke(PR_OVERRIDES=json.dumps(overrides))
     assert code == 1, report

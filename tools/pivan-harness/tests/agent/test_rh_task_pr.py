@@ -1,4 +1,5 @@
 """Disposable Git/gh/registrar boundary tests for the actual task-pr entrypoint."""
+import importlib.util
 import json
 import os
 import shutil
@@ -13,6 +14,10 @@ SCRIPT = HARNESS_ROOT / "runtime" / "agent" / "rh-task-pr.sh"
 FIELDS = "number,url,state,mergeStateStatus,headRefName,baseRefName,headRefOid,isDraft,statusCheckRollup"
 REPO_URL = "https://github.com/eye1/pivan"
 REASON = "workflow identity unavailable and repository is not enrolled"
+
+_spec = importlib.util.spec_from_file_location("task_pr_outcomes_test", SCRIPT.with_name("rh-task-pr-outcomes.py"))
+outcomes = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(outcomes)
 
 FAKE_GH = r'''#!/usr/bin/env python3
 import json, os, sys
@@ -230,11 +235,14 @@ class TaskPrTest(unittest.TestCase):
                            ("headRefName", "wrong"), ("baseRefName", "wrong"),
                            ("url", "https://github.com/other/repo/pull/42"), ("number", 44)]:
             invalid.append(json.dumps([{**base, key: value}]))
+        # Metadata values belong to the actual parser/policy, not repeated Git,
+        # provider and shell startup. Keep a real ambiguous-result refusal too.
         for raw in invalid:
-            with self.subTest(raw=raw[:100]):
-                result = self.run_helper("--repo", str(self.repo), "--title", "helper",
-                                         env={**self.env, "GH_LIST_RAW": raw})
-                self.assertNotEqual(result.returncode, 0)
+            with self.subTest(raw=raw[:100]), self.assertRaises(ValueError):
+                outcomes.select_open(json.loads(raw), REPO_URL, "task/quoted-path", "main")
+        result = self.run_helper("--repo", str(self.repo), "--title", "helper",
+                                 env={**self.env, "GH_LIST_RAW": json.dumps([base, base])})
+        self.assertNotEqual(result.returncode, 0)
         for key in ["GH_QUERY_ERROR", "GH_REPO_ERROR"]:
             result = self.run_helper("--repo", str(self.repo), "--title", "helper", env={**self.env, key: "1"})
             self.assertNotEqual(result.returncode, 0)
@@ -284,7 +292,12 @@ class TaskPrTest(unittest.TestCase):
                json.dumps(dict(changed=True, kanban=str(task / "kanban.json"), requestId="missing"))]
         failures = [(json.dumps(skip), 7),
                     ("missing existing kanban.json under fixture; remote CI enrollment is Kanban-only", 7)]
-        for output, status in [(raw, 0) for raw in bad] + failures:
+        for raw in bad:
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                outcomes.registration_result(json.loads(raw), self.pr(), task, self.repo)
+        # One malformed successful response and both nonzero transport forms
+        # retain actual partial-effect/one-create/diagnostic propagation.
+        for output, status in [(bad[0], 0)] + failures:
             with self.subTest(output=output, status=status):
                 self.fake_registrar(output, status)
                 result = self.run_helper("--repo", str(self.repo), "--task", str(task), "--title", "helper")
@@ -340,9 +353,13 @@ class TaskPrTest(unittest.TestCase):
                              ("repository", {"owner": "other", "name": "repo"}), ("workflow", {})]:
             requests[0] = {**original, field: wrong}
             (task / "kanban.json").write_text(json.dumps(metadata))
-            result = self.run_helper("--repo", str(self.repo), "--task", str(task), env=env)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("does not match the authoritative PR", result.stderr)
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "does not match the authoritative PR"):
+                outcomes.registration_result([success], {**self.pr(), "number": 43,
+                    "url": f"{REPO_URL}/pull/43", "headRefOid": "a" * 40}, task, self.repo)
+            if field == "requiredSha":
+                result = self.run_helper("--repo", str(self.repo), "--task", str(task), env=env)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("does not match the authoritative PR", result.stderr)
         requests[0] = original
         (task / "kanban.json").write_text(json.dumps(metadata))
         skip = dict(changed=False, kanban=str(task / "kanban.json"), repository="eye1/pivan", skipped=True, reason=REASON)

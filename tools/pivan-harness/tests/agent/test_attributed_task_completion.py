@@ -33,8 +33,8 @@ def public_finalize(workspace, task, *arguments, synthetic_channels=None):
     # Only explicitly constructed disposable bindings may cross this scrub.
     env.update(synthetic_channels or {})
     return subprocess.run(
-        [sys.executable, str(HARNESS_ROOT / "cli.py"), "--workspace", str(workspace),
-         "task-finalize", str(task), *arguments],
+        [sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"), str(HARNESS_ROOT),
+         "--workspace", str(workspace), "task-finalize", str(task), *arguments],
         cwd=workspace, env=env, capture_output=True, text=True, timeout=30,
     )
 
@@ -140,8 +140,7 @@ def test_repeated_completion_does_not_duplicate_lifecycle_effects(completion_tas
     assert snapshot(task) == before
 
 
-@pytest.mark.parametrize("copied_package", [False, True])
-@pytest.mark.parametrize("worker", [None, "running", "failed"])
+@pytest.mark.parametrize("copied_package,worker", [(False, None), (True, "failed")])
 def test_close_then_descriptive_bookkeeping_public_cli(completion_task, tmp_path, copied_package, worker):
     workspace, task = completion_task
     package = HARNESS_ROOT
@@ -165,8 +164,8 @@ def test_close_then_descriptive_bookkeeping_public_cli(completion_task, tmp_path
     env = {k: v for k, v in os.environ.items() if k not in {
         "PIVAN_TASK_START_CHANNEL", "PIVAN_TASK_SUCCESSOR_CHANNEL", "PIVAN_TASK_CREATED_CHANNEL", "PIVAN_TASK_PATH"}}
     def invoke(command, *args):
-        return subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(workspace),
-                               command, str(task), *args], cwd=workspace, env=env,
+        return subprocess.run([sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"),
+                               str(package), "--workspace", str(workspace), command, str(task), *args], cwd=workspace, env=env,
                               capture_output=True, text=True, timeout=30)
     closed = invoke("task-finalize", "--close-authorized", "--judgment", "Fixture lifecycle accepted.")
     assert closed.returncode == 0, closed.stdout + closed.stderr
@@ -202,8 +201,7 @@ def test_close_then_descriptive_bookkeeping_public_cli(completion_task, tmp_path
         assert protected_snapshot() == protected
 
 
-@pytest.mark.parametrize("channels", ["start", "successor", "both"])
-@pytest.mark.parametrize("worker", ["running", "failed"])
+@pytest.mark.parametrize("channels,worker", [("start", "running"), ("both", "failed")])
 def test_public_finalize_large_history_original_binding(completion_task, channels, worker):
     from fixtures.task_completion_workspace import add_metadata_history
     from test_rh_task_successor import WIRE

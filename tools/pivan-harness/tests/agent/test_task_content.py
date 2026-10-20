@@ -387,7 +387,8 @@ def test_public_cli_commit_status_and_canonical_close(tmp_path, layout):
         shutil.copytree(HARNESS_ROOT, package, ignore=shutil.ignore_patterns("tests", "__pycache__"))
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PIVAN_", "GIT_")) and k != "BASH_ENV"}
     def run(*args):
-        return subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(root), *args],
+        return subprocess.run([sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"),
+                               str(package), "--workspace", str(root), *args],
                               env=env, text=True, capture_output=True, timeout=60)
     put(task / "content/deep/:literal.md")
     result = run("task-finalize", str(task), "--close-authorized", "--dry-run")

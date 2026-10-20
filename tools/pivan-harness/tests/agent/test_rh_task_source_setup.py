@@ -93,7 +93,8 @@ def write_kanban(task: Path, **overrides):
 
 def run_setup(ws: Path, task: Path, env: dict[str, str], *args: str):
     return subprocess.run(
-        [sys.executable, str(CLI), "--workspace", str(ws), "task-source-setup", str(task), *args],
+        [sys.executable, str(CLI.parent / "tests/fixtures/fixture_git_cli.py"), str(CLI.parent),
+         "--workspace", str(ws), "task-source-setup", str(task), *args],
         cwd=ws,
         env=env,
         text=True,

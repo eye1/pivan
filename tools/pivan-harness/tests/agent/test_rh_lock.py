@@ -5,6 +5,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -50,16 +51,22 @@ class TestCreateLock(unittest.TestCase):
         with open(self.lock_path) as f:
             first = json.load(f)
 
-        # Small sleep to guarantee timestamp changes
-        import time; time.sleep(1.1)
-
+        # Seed an older timestamp instead of waiting for a wall-clock tick.
+        # The bounded freshness check also rejects a hardcoded replacement.
+        first["started"] = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        Path(self.lock_path).write_text(json.dumps(first))
+        before = datetime.now(timezone.utc).replace(microsecond=0)
         result = _run(self.lock_path)
+        after = datetime.now(timezone.utc)
         self.assertEqual(result.returncode, 0)
         with open(self.lock_path) as f:
             second = json.load(f)
 
         self.assertEqual(first["owner"], second["owner"])
         self.assertNotEqual(first["started"], second["started"])
+        refreshed = datetime.strptime(second["started"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        self.assertLessEqual(before, refreshed)
+        self.assertLessEqual(refreshed, after)
         self.assertIn("updated", result.stdout.lower())
 
 
