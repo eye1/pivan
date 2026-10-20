@@ -211,16 +211,18 @@ export function TaskResourceSection({
   };
   return (
     <section className="kanban-detail-section kanban-task-resources" aria-label="Task resources">
-      <h3>Task resources</h3>
-      <button
-        type="button"
-        className="secondary-button compact-button"
-        onClick={() => setRefreshVersion((version) => version + 1)}
-        disabled={!root}
-      >
-        Refresh resources
-      </button>
-      <ul className="kanban-detail-list task-resource-list">
+      <div className="task-resource-header">
+        <h3>Task resources</h3>
+        <button
+          type="button"
+          className="secondary-button compact-button"
+          onClick={() => setRefreshVersion((version) => version + 1)}
+          disabled={!root}
+        >
+          Refresh resources
+        </button>
+      </div>
+      <ul className="kanban-detail-list task-resource-list" role="list">
         {rows.map((row) => {
           const result =
             revealResult?.identity === identity && revealResult.id === row.id ? revealResult : null;
@@ -243,9 +245,9 @@ export function TaskResourceSection({
             .filter(Boolean)
             .join(" · ");
           return (
-            <li key={row.id}>
+            <li key={row.id} className="kanban-detail-field">
               <div className="task-resource-heading">
-                <strong>{label}</strong>
+                <strong className="task-resource-label">{label}</strong>
                 <div className="task-resource-actions">
                   <button
                     type="button"
