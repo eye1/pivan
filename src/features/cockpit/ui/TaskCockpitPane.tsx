@@ -77,6 +77,17 @@ import { resolveActiveCockpitTab, type CockpitTabId } from "../domain/taskCockpi
 import { buildTaskGitStateView } from "../../git/domain/taskGitState";
 import { selectVisibleTabs } from "../../editor/state/tabsSelectors";
 
+// This stable gesture needs dispatch, not the Pane's catalog/activity render scope.
+function useAiActivityCategoryChange() {
+  const dispatch = useAppDispatch();
+  return useCallback(
+    (category: AiActivityCategory, enabled: boolean) => {
+      dispatch(cockpitAiActivityCategoryEnabledSet({ category, enabled }));
+    },
+    [dispatch],
+  );
+}
+
 // TaskCockpitPane — main live cockpit surface.
 // T129: the cockpit is a selected-task tabbed workspace. Checklist, trace,
 // friction, plan, tech spec, diff, and general session context live inside cockpit tabs.
@@ -226,12 +237,7 @@ export function TaskCockpitPane() {
     () => deriveAiSessionContext(piRpcActivityLog),
     [piRpcActivityLog],
   );
-  const handleAiActivityCategoryEnabledChange = useCallback(
-    (category: AiActivityCategory, enabled: boolean) => {
-      dispatch(cockpitAiActivityCategoryEnabledSet({ category, enabled }));
-    },
-    [dispatch],
-  );
+  const handleAiActivityCategoryEnabledChange = useAiActivityCategoryChange();
 
   const {
     aiActivityBrowser,
