@@ -1119,9 +1119,12 @@
 
 .task-resource-list {
   display: grid;
-  gap: 12px;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
 }
 
+.task-resource-header,
 .task-resource-heading {
   display: flex;
   align-items: center;
@@ -1130,18 +1133,34 @@
   gap: 8px;
 }
 
+.task-resource-label {
+  min-width: 0;
+  color: var(--text-dim, var(--text-soft));
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.065em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
 .task-resource-actions {
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
+.task-resource-header button,
 .task-resource-heading button {
-  flex-shrink: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .task-resource-list p {
-  margin: 4px 0 0;
+  margin: 0;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 

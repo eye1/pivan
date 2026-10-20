@@ -136,6 +136,36 @@ beforeEach(() => {
 describe.each(["kanban", "cockpit"] as const)(
   "%s shared resources with connected browser",
   (mode) => {
+    it("groups every resource in a Details card with an intact description and section-header refresh", async () => {
+      const view = setup(mode);
+      const resources = screen.getByRole("region", { name: "Task resources" });
+      const heading = view.resources().getByRole("heading", { name: "Task resources" });
+      const refresh = view.resources().getByRole("button", { name: "Refresh resources" });
+      expect(heading.parentElement).toBe(refresh.parentElement);
+      expect(refresh.parentElement).toHaveClass("task-resource-header");
+      const list = view.resources().getByRole("list");
+      const rows = within(list).getAllByRole("listitem");
+      expect(rows).toHaveLength(7);
+      for (const row of rows) {
+        expect(row).toHaveClass("kanban-detail-field");
+        expect(row.querySelector(".task-resource-label")).toHaveTextContent(/\S/);
+        const reveal = within(row).getByRole("button", { name: /^Reveal / });
+        const description = document.getElementById(reveal.getAttribute("aria-describedby")!);
+        expect(row).toContainElement(description);
+        expect(description).not.toHaveTextContent(/^$/);
+      }
+      await waitFor(() =>
+        expect(
+          view.resources().getByRole("button", { name: /^Reveal app · Primary clone/ }),
+        ).toBeEnabled(),
+      );
+      const reads = vi.mocked(sourceService.readSourceCatalog).mock.calls.length;
+      fireEvent.click(refresh);
+      await waitFor(() => expect(sourceService.readSourceCatalog).toHaveBeenCalledTimes(reads + 1));
+      expect(resources).toContainElement(list);
+      expect(view.onOpenArtifact).not.toHaveBeenCalled();
+    });
+
     it("reveals only the exact dirty worktree, repeats after collapse, and preserves populated context", async () => {
       vi.mocked(gitService.listAllGitChanges).mockResolvedValue([dirty(), dirty(other)]);
       const view = setup(mode);
