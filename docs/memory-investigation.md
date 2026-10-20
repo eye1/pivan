@@ -86,6 +86,22 @@ envelope. Neither that gap nor the scope repair proves live-versus-Resume memory
 control or quantifies recoverable bytes. Private transcripts and heap exports are
 not published with the source.
 
+### Cockpit category gesture follow-up
+
+The saved candidate graph also traced the stable AI category-toggle input callback
+back through the browser hook to a catalog-bearing `TaskCockpitPane` environment.
+The callback only needs Redux dispatch, but creating it in the Pane render shares
+bindings with unrelated catalog/activity callbacks. It now has a local dispatch-only
+hook scope; Redux category state, callback identity and user intent are unchanged.
+
+[Cockpit callback tests](../src/__tests__/CockpitCallbackCapture.test.tsx) mount the
+real Pane and browser hook, observe the actual category callback across four catalog
+replacements, and inspect its lexical bindings after unmount. The scope assertion
+failed before isolation; category behavior passed on both versions. Connected
+Cockpit tests protect browsing, pinning, streaming, tool inspection and the kept-mounted
+Session dock. This is a specific capture-path repair, not a physical-memory or
+matched live-versus-Resume acceptance result. Other graph roots remain independent.
+
 ## What remains open / avoid repeating
 
 - One editor fixture showed about 27 MiB released: neither an upper bound on real impact nor an explanation of the remaining post-close footprint. Normal/lite allocator results differ. Dominant owners versus capacity remain unresolved: **no causal regression or prevention fix for that residual**.
