@@ -6,6 +6,8 @@ import { useCockpitAiMessageBrowser } from "../features/cockpit/hooks/useCockpit
 import { summaryRefreshed } from "../features/workspace/state/workspaceSlice";
 import { createTestStore, makeEpicSummary, makeWorkspaceSummary } from "./factories";
 import { capturedBindings } from "./callbackCapture";
+import { PiSessionShellContext } from "../features/session-launch/hooks/usePiSessionShell";
+import { createPiSessionShellMock } from "./factories/piSessionShellMocks";
 
 // Observe the real hook input without replacing its policy, callbacks or Redux reads.
 vi.mock("../features/cockpit/hooks/useCockpitAiMessageBrowser", async (original) => {
@@ -34,7 +36,11 @@ function fixture() {
   store.dispatch(summaryRefreshed(workspace(0)));
   const view = render(
     <Provider store={store}>
-      <TaskCockpitPane />
+      <PiSessionShellContext.Provider
+        value={createPiSessionShellMock({ canOpenPiSession: false }).value}
+      >
+        <TaskCockpitPane />
+      </PiSessionShellContext.Provider>
     </Provider>,
   );
   return {
