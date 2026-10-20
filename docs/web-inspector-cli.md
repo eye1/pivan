@@ -104,13 +104,30 @@ checkpoints; they do not reproduce a leak or reconstruct activity before attachm
 `capture --mode snapshot` uses the same explicit PID, fresh output directory,
 opt-in, cohort, permissions, exclusion, focus, resources and default cleanup. It
 selects Memory and JavaScript Allocations, acknowledges inactive recording,
-presses the public camera **once**, waits for a completed public snapshot row,
-reattaches the Timelines view via public tabs to refresh its Export button, waits
-for Export readiness and rechecks inactivity. It never starts/resumes recording or requests allocation tracking.
+presses the public camera **once**, observes for up to **60 seconds** for a completed
+public snapshot row, then reattaches the Timelines view via public tabs to refresh
+its Export button, waits up to the ordinary **8 seconds** for Export readiness and
+rechecks inactivity. Both waits remain within the unchanged overall capture
+budget (default 120 seconds); cancellation/resource checks still run, including
+after native observation returns. A late acknowledgment cannot override those
+limits. Timeout codes distinguish `inactive-snapshot-completion-timeout` from
+`inactive-snapshot-export-readiness-timeout`; neither means the native work did
+not run, and neither permits another camera request. Ordinary UI acknowledgments
+keep their eight-second limit. It never starts/resumes recording or requests allocation tracking.
 Cleanup still acknowledges inactivity, restores configuration, revokes and
 acknowledges detach. Native snapshots may collect/allocate; dispatched native
 work cannot be cancelled by a CLI cancellation request or Inspector revocation.
 An empty isolated success does not qualify an already-large production heap.
+The longer completion observation and specific timeout diagnostics have portable
+regression coverage. T1368 also qualified development and release archive/cleanup
+on the supported Safari/macOS pair: one camera and one archived snapshot each,
+with stop/configuration restore/native revocation/detach acknowledged. Development
+and release exports were 59,239,903 and 4,798,513 bytes respectively; separate bounded
+offline analysis validated their graph structures. Neither native case required
+more than eight seconds before export, so they do not retrospectively identify
+the earlier generic timeout's failed predicate. Slow-completion behavior is proved
+by deterministic delayed-acknowledgment tests, not a claimed native reproduction.
+These are capture mechanics, not production-heap safety or a memory-growth repair.
 
 The private `snapshot/native-timeline.json` is an **archive for a separate bounded
 offline reference-query consumer**, not a fully validated heap. `analysis.json`

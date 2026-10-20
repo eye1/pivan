@@ -178,6 +178,8 @@ class SnapshotSafari(FakeSafari):
         self.count += 1
         if self.fail == "snapshot":
             raise CaptureError("native-operation-unacknowledged")
+        if self.fail in ("inactive-snapshot-completion-timeout", "inactive-snapshot-export-readiness-timeout"):
+            raise CaptureError(self.fail)
         if self.fail == "cancel":
             self.capture.cancel_requested = True
 
@@ -222,14 +224,21 @@ class SnapshotLifecycle(unittest.TestCase):
 
     def test_failure_cancel_identity_and_cleanup_never_replay_camera(self):
         for failure, outcome in (("snapshot", "partial"), ("cancel", "cancelled"),
+                                 ("inactive-snapshot-completion-timeout", "partial"),
+                                 ("inactive-snapshot-export-readiness-timeout", "partial"),
                                  ("identity", "identity"), ("cleanup", "cleanup-incomplete")):
             with self.subTest(failure=failure):
                 backend, _, result = self.run_capture(failure)
                 self.assertEqual(outcome, result["outcome"])
                 self.assertEqual(1, backend.calls.count("snapshot-inactive"))
                 self.assertEqual(1, backend.calls.count("cleanup"))
-                if failure in ("snapshot", "cancel"):
+                if failure in ("snapshot", "cancel", "inactive-snapshot-completion-timeout",
+                               "inactive-snapshot-export-readiness-timeout"):
                     self.assertNotIn("export", backend.calls)
+                    self.assertTrue(result["cleanup"]["revoked"])
+                if failure.startswith("inactive-snapshot-"):
+                    self.assertEqual(failure, result["error"])
+                    self.assertFalse(result["validatedSnapshotExportMetadata"])
 
     def test_preflight_pressure_and_permission_no_camera(self):
         for failure in ("permission", "pressure"):
@@ -251,11 +260,98 @@ class SnapshotLifecycle(unittest.TestCase):
 
 
 class SnapshotAdapter(unittest.TestCase):
+    def clocked_backend(self):
+        backend = self.backend()
+        clock = [0.0]
+        backend.wait = lambda callback, **kwargs: Safari.wait(backend, callback, **kwargs)
+        backend.sleep = lambda seconds: clock.__setitem__(0, clock[0] + seconds)
+        return backend, clock
+
+    def test_slow_inactive_completion_does_not_repeat_camera(self):
+        backend, clock = self.clocked_backend()
+        backend._completed_snapshot_row.side_effect = lambda: clock[0] >= 12
+        with mock.patch("web_inspector.safari.time.monotonic", side_effect=lambda: clock[0]):
+            backend.snapshot_inactive()
+        backend.button.assert_called_once_with("Take snapshot")
+        self.assertGreaterEqual(clock[0], 12)
+        self.assertEqual([mock.call(False), mock.call(False)], backend.recording.call_args_list)
+
+    def test_missing_completion_has_bounded_specific_failure(self):
+        backend, clock = self.clocked_backend()
+        backend._completed_snapshot_row.side_effect = lambda: False
+        with mock.patch("web_inspector.safari.time.monotonic", side_effect=lambda: clock[0]):
+            with self.assertRaisesRegex(CaptureError, "inactive-snapshot-completion-timeout"):
+                backend.snapshot_inactive()
+        self.assertGreaterEqual(clock[0], 60)
+        self.assertLess(clock[0], 61)
+        backend.button.assert_called_once_with("Take snapshot")
+        backend.action.assert_not_called()
+
+    def test_completion_wait_preserves_cancel_resource_and_duration_guards(self):
+        for code, outcome in (("capture-cancelled", "cancelled"),
+                              ("duration-budget-exceeded", "resource"),
+                              ("memory-pressure-admission-failed", "resource")):
+            with self.subTest(code=code):
+                backend, clock = self.clocked_backend()
+                backend._completed_snapshot_row.side_effect = lambda: False
+                def guard():
+                    if clock[0] >= 10:
+                        raise CaptureError(code, outcome)
+                backend.guard = guard
+                with mock.patch("web_inspector.safari.time.monotonic", side_effect=lambda: clock[0]):
+                    with self.assertRaisesRegex(CaptureError, code) as caught:
+                        backend.snapshot_inactive()
+                self.assertEqual(outcome, caught.exception.outcome)
+                self.assertLess(clock[0], 11)
+                backend.button.assert_called_once_with("Take snapshot")
+                backend.action.assert_not_called()
+
+    def test_ordinary_acknowledgments_keep_eight_second_limit(self):
+        backend, clock = self.clocked_backend()
+        with mock.patch("web_inspector.safari.time.monotonic", side_effect=lambda: clock[0]):
+            with self.assertRaisesRegex(CaptureError, "native-acknowledgment-timeout"):
+                backend.wait(lambda: clock[0] >= 12)
+        self.assertGreaterEqual(clock[0], 8)
+        self.assertLess(clock[0], 9)
+        backend.button.assert_not_called()
+
+    def test_late_success_cannot_bypass_phase_deadline(self):
+        backend, clock = self.clocked_backend()
+        def delayed_observation():
+            clock[0] = 61
+            return True
+        with mock.patch("web_inspector.safari.time.monotonic", side_effect=lambda: clock[0]):
+            with self.assertRaisesRegex(CaptureError, "inactive-snapshot-completion-timeout"):
+                backend.wait(delayed_observation, seconds=60,
+                             timeout_code="inactive-snapshot-completion-timeout")
+        backend.action.assert_not_called()
+
+    def test_late_success_cannot_bypass_overall_guard(self):
+        backend, clock = self.clocked_backend()
+        calls = 0
+        def completed():
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return False
+            clock[0] = 121
+            return True
+        backend._completed_snapshot_row.side_effect = completed
+        def guard():
+            if clock[0] > 120:
+                raise CaptureError("duration-budget-exceeded", "resource")
+        backend.guard = guard
+        with mock.patch("web_inspector.safari.time.monotonic", side_effect=lambda: clock[0]):
+            with self.assertRaisesRegex(CaptureError, "duration-budget-exceeded"):
+                backend.snapshot_inactive()
+        backend.button.assert_called_once_with("Take snapshot")
+        backend.action.assert_not_called()
+
     def backend(self):
         backend = Safari(123, 17654, Path("/unused"))
         backend.recording = mock.Mock()
         backend.button = mock.Mock()
-        backend.wait = mock.Mock(side_effect=lambda callback: callback())
+        backend.wait = mock.Mock(side_effect=lambda callback, **kwargs: callback())
         backend.action = mock.Mock()
         backend._completed_snapshot_row = mock.Mock(side_effect=[False, True])
         backend.tree = mock.Mock(return_value={"children": [
@@ -273,13 +369,13 @@ class SnapshotAdapter(unittest.TestCase):
         self.assertEqual(["Elements", "Timelines"], [call.args[0]["AXTitle"] for call in backend.action.call_args_list])
 
     def test_disabled_export_times_out_and_post_camera_active_readback_refuses(self):
-        backend = self.backend()
-        backend.wait = lambda callback: Safari.wait(backend, callback)
+        backend, clock = self.clocked_backend()
         backend.tree.return_value["children"][0]["AXEnabled"] = False
-        backend.sleep = mock.Mock()
-        with mock.patch("web_inspector.safari.time.monotonic", side_effect=range(20)):
-            with self.assertRaisesRegex(CaptureError, "native-acknowledgment-timeout"):
+        with mock.patch("web_inspector.safari.time.monotonic", side_effect=lambda: clock[0]):
+            with self.assertRaisesRegex(CaptureError, "inactive-snapshot-export-readiness-timeout"):
                 backend.snapshot_inactive()
+        self.assertGreaterEqual(clock[0], 8)
+        self.assertLess(clock[0], 9)
         backend.button.assert_called_once_with("Take snapshot")
         backend = self.backend()
         backend.recording.side_effect = [None, CaptureError("recording-state-unacknowledged")]
