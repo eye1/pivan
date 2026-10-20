@@ -1,6 +1,6 @@
 # Memory investigation: start here
 
-Practical findings from T1239 through 2026-10-16. **Several retention paths are fixed; the dominant production growth and overnight termination prevention remain unproven.** Merged code is not proof of the installed/running build. This guide grants no profiling, installation or process-control authority.
+Practical findings from T1239 and T1368 through 2026-10-20. **Several retention paths are fixed; the dominant production growth and overnight termination prevention remain unproven.** Merged code is not proof of the installed/running build. This guide grants no profiling, installation or process-control authority.
 
 ## Shortest useful investigation
 
@@ -45,6 +45,46 @@ Use current runbooks/`--help`, not old task launch scripts. Requalify changed to
 | DEV React User Timing retained render-detail/prop data.                                                                      | Demonstrated in a scratch control; production React lacked those records. No product repair shipped.                                             | **No committed regression** — scratch-only qualification; do not extrapolate to production.                                                                    |
 
 **Related diagnostic defect, not a leak:** null/no-op refresh fulfillment was omitted from action logs after serializer failure. [#599](https://github.com/codexa-bh/pivan/pull/599) made it null-safe; **yes**, regressions in [actionLogPayload.test.ts](../src/__tests__/actionLogPayload.test.ts) and [actionLog.test.ts](../src/__tests__/actionLog.test.ts). Pending-minus-fulfilled counts were not leaked-request counts.
+
+## Catalog-bearing presentation scopes (T1368)
+
+A saved closed-state WebKit graph connected session select/close/readiness callbacks,
+Sidebar file actions and the Editor's installed keyboard handler to catalog-bearing
+lexical environments. Several catalogs had multiple incoming paths: removing one
+witness alone would not establish release. Encoded dominance is not GC-strength or
+physical-memory accounting.
+
+The bounded repair isolates the provider's catalog-to-progress projection, context
+value construction and bridge subscription, plus Sidebar grouping. Editor callbacks
+use the needed direct launch/request ports instead of capturing the whole launch
+object; requesting backup help still closes Settings. The existing render-sampled
+launch workspace, memo dependencies, drafts, normal close and late native-listener
+disposal remain unchanged. No new cache, persistence, forced GC or restart is added.
+
+Seven original scope failures in [session callback tests](../src/__tests__/PiSessionCallbackCapture.test.tsx)
+and [surface callback tests](../src/__tests__/CatalogCallbackCapture.test.tsx) pass after
+isolation. These inspect real mounted callbacks in the Node test worker, not an
+attached app. Connected launch-lifetime, provider, progress, Sidebar, Editor and
+App-composition tests protect behavior. An owned current-source native fixture
+also completed three intake/cancel/navigation cycles and exact-history Resume/close
+without a model prompt, with matching activity presentation and cleared known owners.
+Its single closed snapshot and cleanup passed; the complete saved graph validates.
+Identical source-marker queries found all three roles in both graphs: 13 original
+provider/Sidebar/Editor environments carried at least one unwanted binding; all 12
+candidate environments lacked those bindings. Missing roles fail the query rather
+than counting as removal. This qualifies the specific encoded capture paths, not
+exclusive ownership or GC strength. The fixture was explicitly retired.
+
+Capture-bracketing catalog inputs changed, and native age/geometry were not matched.
+Graph totals and the two closed footprint readings cannot quantify causal savings;
+matched live-versus-Resume and repeated-cycle acceptance remain unresolved.
+
+The preceding same-history negative control found a roughly 23-MiB median gap
+between two fresh Resume renderers without prior live work in either. Catalog churn,
+age/presentation differences and footprint variation prevented a stationary noise
+envelope. Neither that gap nor the scope repair proves live-versus-Resume memory
+control or quantifies recoverable bytes. Private transcripts and heap exports are
+not published with the source.
 
 ## What remains open / avoid repeating
 

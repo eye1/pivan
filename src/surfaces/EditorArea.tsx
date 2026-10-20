@@ -171,6 +171,7 @@ export function EditorArea() {
   });
 
   const handleNewPiSession = piSessionLaunchActions.newSessionDialog.request;
+  const requestBackupHelp = piSessionLaunchActions.backupHelpDialog.request;
   const handleHarnessSyncRepairSession = piSessionLaunchActions.harnessSyncRepairDialog.request;
   const handleLocalHarnessCheckRepairSession =
     piSessionLaunchActions.localCheckRepairDialog.request;
@@ -500,9 +501,7 @@ export function EditorArea() {
         {showKanbanBoard ? (
           <EditorKanbanBoard
             hideBoard={hideKanbanBoard}
-            onRemoteCiRepair={(task, request) => {
-              void piSessionLaunchActions.startRemoteCiRepair(task, request);
-            }}
+            onRemoteCiRepair={piSessionLaunchActions.startRemoteCiRepair}
             onFilterToolbarStateChange={kanban.onFilterToolbarStateChange}
             onReviewProposal={piSessionLaunchActions.reviewTaskProposal}
             openProposalReviewTaskPaths={piSessionLaunchActions.openProposalReviewTaskPaths}
@@ -594,7 +593,7 @@ export function EditorArea() {
         <AppSettingsModal
           initialSection={appSettingsSection ?? "general"}
           onRequestBackupHelp={() => {
-            piSessionLaunchActions.backupHelpDialog.request();
+            requestBackupHelp();
             dispatch(appSettingsClosed());
           }}
           onClose={() => dispatch(appSettingsClosed())}

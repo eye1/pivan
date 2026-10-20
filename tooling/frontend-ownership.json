@@ -98,6 +98,7 @@
         "src/features/session-launch/hooks/useGuidedTaskImages.ts",
         "src/features/session-launch/hooks/usePiSessionShell.ts",
         "src/features/session-launch/hooks/usePiSessionShellActions.ts",
+        "src/features/session-launch/hooks/usePiSessionShellBridge.ts",
         "src/features/session-launch/hooks/useSessionShellLifetime.ts",
         "src/features/session-launch/index.ts",
         "src/features/session-launch/prompts/artifactBackupSetupPrompt.ts",
