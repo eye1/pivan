@@ -36,14 +36,12 @@ def setup(tmp_path):
     (scratch / "check.log").write_text("Actual command result retained for session interpretation.\n")
     source = tmp_path / "source"
     source.mkdir()
-    git(source, "init", "-q")
-    git(source, "config", "user.name", "Fixture")
-    git(source, "config", "user.email", "fixture@example.invalid")
-    git(source, "remote", "add", "origin", "https://example.invalid/repo.git")
     (source / "fragment.md").write_text("- Added fixture behavior.\n")
-    git(source, "add", "fragment.md")
-    git(source, "commit", "-qm", "fixture")
-    snapshots = evidence.source_snapshots(["repo=" + str(source)])
+    # Payload/receipt decisions accept a snapshot input. Git discovery is an
+    # adapter boundary, exercised explicitly by real_source/CLI tests below.
+    snapshots = {"repo": {"name": "repo", "root": str(source),
+                          "repository": "https://example.invalid/repo.git",
+                          "revision": "b" * 40, "dirty": False}}
     now = datetime.now(timezone.utc).isoformat()
     task_relative = str(task.relative_to(workspace))
     receipts = []
@@ -63,6 +61,23 @@ def setup(tmp_path):
                "declarationId": "task-evidence", "revision": 1, "sources": [{**snapshots["repo"], "qualification": None}],
                "declarations": declarations, "receipts": receipts}
     return workspace, task, scratch, source, snapshots, payload
+
+
+@pytest.fixture
+def real_source(setup):
+    """Upgrade only source-discovery/CLI tests to an independent real checkout."""
+    _, _, _, source, snapshots, payload = setup
+    git(source, "init", "-q")
+    git(source, "config", "user.name", "Fixture")
+    git(source, "config", "user.email", "fixture@example.invalid")
+    git(source, "remote", "add", "origin", snapshots["repo"]["repository"])
+    git(source, "add", "fragment.md")
+    git(source, "commit", "-qm", "fixture")
+    snapshots.update(evidence.source_snapshots(["repo=" + str(source)]))
+    payload["sources"] = [{**snapshots["repo"], "qualification": None}]
+    for receipt in payload["receipts"]:
+        receipt["revision"] = snapshots["repo"]["revision"]
+    return setup
 
 
 def snapshot(root):
@@ -239,6 +254,7 @@ def test_symlinks_never_read_or_overwritten(setup, tmp_path, target):
     assert foreign.read_text() == "foreign bytes"
 
 
+@pytest.mark.usefixtures("real_source")
 def test_dirty_qualification_and_actual_head_binding(setup):
     workspace, task, _, source, _, payload = setup
     (source / "dirty.txt").write_text("Changed input")
@@ -271,6 +287,7 @@ def test_explanatory_prose_never_classifies_outcomes(setup):
     assert not evidence.validate_payload(evidence.parse(data), workspace, task, sources, stored=True)
 
 
+@pytest.mark.usefixtures("real_source")
 @pytest.mark.parametrize("copied", [False, True])
 def test_real_cli_record_validate_and_refusals(setup, tmp_path, copied):
     workspace, task, scratch, source, _, payload = setup

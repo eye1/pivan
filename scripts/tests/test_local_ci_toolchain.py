@@ -21,15 +21,12 @@ DRIVER = r'''
 import json, os, pathlib, subprocess, sys
 name, *args = sys.argv[1:]
 root = pathlib.Path(os.environ["PROBE_ROOT"])
-with (root / "commands.jsonl").open("a") as log:
-    log.write(json.dumps({"name": name, "args": args, "python": sys.executable,
-        "routing": {k: v for k, v in os.environ.items() if k.startswith("PIVAN_") and k != "PIVAN_BUILD_SENTINEL"},
-        "sentinel": os.environ.get("PIVAN_BUILD_SENTINEL"), "env": {
-        key: os.environ.get(key) for key in (
-            "RUSTC", "RUSTDOC", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER",
-            "RUSTUP_TOOLCHAIN", "PIVAN_WORKSPACE_ROOT", "PIVAN_REPOSITORIES_ROOT",
-            "PIVAN_WORKTREE_ROOT", "BASH_ENV", "PYTHONDONTWRITEBYTECODE",
-        )}}) + "\n")
+with (root / "commands.jsonl").open("ab") as log:
+    fields = [name, str(len(args)), *args, sys.executable]
+    fields += [k + "=" + v for k, v in os.environ.items()
+               if k.startswith("PIVAN_") or k in {"RUSTC", "RUSTDOC", "RUSTC_WRAPPER",
+               "RUSTC_WORKSPACE_WRAPPER", "RUSTUP_TOOLCHAIN", "BASH_ENV", "PYTHONDONTWRITEBYTECODE"}]
+    log.write(b"\0".join(field.encode() for field in fields) + b"\0\0")
 scenario = os.environ.get("SCENARIO", "")
 failures = {
     "rust-format": ("npm", ["run", "-s", "format:rust"], 41),
@@ -136,10 +133,15 @@ class TestLocalCiToolchain(unittest.TestCase):
                         PIVAN_REPOSITORIES_ROOT="sentinel")
         for command in ("dirname", "mktemp", "rm", "env", "tail", "cut", "grep", "head", "chmod", "sed", "find", "xargs"):
             (self.bin / command).symlink_to(shutil.which(command))
+        probe = self.root / "probe.sh"
+        shutil.copy2(source / "tools/pivan-harness/tests/fixtures/local_ci_probe.sh", probe)
+        self.env["PROBE_DRIVER"] = str(probe)
         for folder, names in ((self.bin, ("python3", "cargo", "rustup", "npm", "npx")),
                               (self.selected, ("cargo", "rustc", "rustdoc"))):
             for name in names:
-                self.executable(folder / name, '#!/bin/bash\nexec "$PROBE_PYTHON" "$0.py" "${0##*/}" "$@"\n')
+                self.executable(folder / name, '#!/bin/bash\nexec /bin/bash "$PROBE_DRIVER" "$0" "$@"\n')
+                # Retain Python driver for tests extending actual Python/managed
+                # adapter behavior; ordinary native-shaped stubs use Bash.
                 (folder / (name + ".py")).write_text(DRIVER)
 
     def executable(self, path, content):
@@ -161,7 +163,50 @@ class TestLocalCiToolchain(unittest.TestCase):
         return result.stdout + result.stderr
 
     def commands(self):
-        return [json.loads(line) for line in (self.root / "commands.jsonl").read_text().splitlines()]
+        fields = iter((self.root / "commands.jsonl").read_bytes().split(b"\0")[:-1])
+        result = []
+        for name in fields:
+            args = [next(fields).decode() for _ in range(int(next(fields)))]
+            python = next(fields).decode()
+            env = {}
+            for field in fields:
+                if not field:
+                    break
+                key, value = field.decode().split("=", 1)
+                env[key] = value
+            keys = ("RUSTC", "RUSTDOC", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "RUSTUP_TOOLCHAIN",
+                    "PIVAN_WORKSPACE_ROOT", "PIVAN_REPOSITORIES_ROOT", "PIVAN_WORKTREE_ROOT",
+                    "BASH_ENV", "PYTHONDONTWRITEBYTECODE")
+            result.append({"name": name.decode(), "args": args, "python": python,
+                           "routing": {k: v for k, v in env.items() if k.startswith("PIVAN_") and k != "PIVAN_BUILD_SENTINEL"},
+                           "sentinel": env.get("PIVAN_BUILD_SENTINEL"), "env": {k: env.get(k) for k in keys}})
+        return result
+
+    def test_native_shape_probe_matches_extensible_python_driver(self):
+        cases = [
+            ("npm", ["literal space", "", "line\nbreak"], ""),
+            ("python3", ["scripts/local_full_ci_applicability.py", "--tier", "final"], ""),
+            ("python3", ["-m", "pytest", "--version"], "missing-pytest"),
+            ("python3", ["-m", "pytest", "--help"], ""),
+            ("rustup", ["which", "--toolchain", "nightly-custom", "rustdoc"], "missing-rustdoc"),
+            ("cargo", ["udeps", "--version"], "missing-udeps"),
+        ]
+        for name, args, scenario in cases:
+            with self.subTest(name=name, args=args, scenario=scenario):
+                env = {**self.env, "SCENARIO": scenario, "RUSTUP_AUTO_INSTALL": "0",
+                       "PIVAN_BUILD_SENTINEL": "space and\nnewline"}
+                python = subprocess.run([sys.executable, str(self.bin / (name + ".py")), name, *args],
+                                        env=env, capture_output=True, text=True)
+                native = subprocess.run([str(self.bin / name), *args], env=env, capture_output=True, text=True)
+                self.assertEqual(python.returncode, native.returncode)
+                self.assertEqual(python.stderr, native.stderr)
+                if args[:1] == ["scripts/local_full_ci_applicability.py"]:
+                    self.assertEqual(json.loads(python.stdout), json.loads(native.stdout))
+                else:
+                    self.assertEqual(python.stdout, native.stdout)
+                records = self.commands()
+                self.assertEqual(records[-2], records[-1])
+                (self.root / "commands.jsonl").unlink()
 
     def assert_no_heavy_work(self):
         for command in self.commands():

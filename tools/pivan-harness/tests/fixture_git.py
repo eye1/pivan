@@ -9,6 +9,7 @@ import importlib.util
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 
 
@@ -17,6 +18,51 @@ _spec = importlib.util.spec_from_file_location(
 )
 policy = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(policy)
+
+
+_repository_seeds = None
+
+
+@contextmanager
+def repository_seed_cache(root):
+    """Amortize empty Git/config setup, never results or writable test repos."""
+    global _repository_seeds
+    previous = _repository_seeds
+    _repository_seeds = (root, {})
+    try:
+        yield
+    finally:
+        _repository_seeds = previous
+
+
+def copy_repository_seed(destination, *, name=None, email=None, bare=False, synchronous=False):
+    """Return False outside pytest's explicit seed context (native/stdlb path).
+
+    Byte-copy a configured empty repository; real per-test add/commit/push and
+    worktree operations still execute. No hardlinks or object alternates.
+    """
+    if _repository_seeds is None:
+        return False
+    root, seeds = _repository_seeds
+    key = (name, email, bare, synchronous)
+    if key not in seeds:
+        seed = root / str(len(seeds))
+        seed.mkdir()
+        def git(*args):
+            subprocess.run(["git", "-C", str(seed), *args], check=True, capture_output=True)
+        git("init", "--bare" if bare else "--initial-branch=main")
+        if name is not None:
+            git("config", "user.name", name)
+            git("config", "user.email", email)
+            git("config", "commit.gpgsign", "false")
+        if synchronous:
+            for config in (("receive.autogc",) if bare else ("gc.autoDetach", "maintenance.autoDetach")):
+                git("config", config, "false")
+        seeds[key] = seed
+    source = seeds[key]
+    shutil.copytree(source if bare else source / ".git",
+                    destination if bare else destination / ".git")
+    return True
 
 
 @contextmanager

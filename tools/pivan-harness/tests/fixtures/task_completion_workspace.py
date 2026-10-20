@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 
@@ -66,13 +67,21 @@ def make_workspace(root, *, kanban=True, status="ðŸŸ¡ In progress", progress="â–
     # Existing lifecycle/provider assertions remain unchanged; no remote needed.
     def git(*args):
         return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+    seeded = False
     if not (root / ".git").exists():
-        git("init", "-q", "--initial-branch=main")
+        # Pytest explicitly enables test-only seeds. Native/stdlib consumers
+        # import no pytest/support module and retain ordinary Git initialization.
+        fixture = sys.modules.get("fixture_git")
+        seeded = bool(fixture and fixture.copy_repository_seed(
+            root, name="tester", email="tester@example.invalid"))
+        if not seeded:
+            git("init", "-q", "--initial-branch=main")
     if subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "HEAD"], capture_output=True).returncode:
-        git("symbolic-ref", "HEAD", "refs/heads/main")
-        git("config", "user.name", "tester")
-        git("config", "user.email", "tester@example.invalid")
-        git("config", "commit.gpgsign", "false")
+        if not seeded:
+            git("symbolic-ref", "HEAD", "refs/heads/main")
+            git("config", "user.name", "tester")
+            git("config", "user.email", "tester@example.invalid")
+            git("config", "commit.gpgsign", "false")
         git("add", "--", ".")
         git("commit", "-qm", "Initialize disposable completion workspace")
     return task

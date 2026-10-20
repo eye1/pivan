@@ -135,6 +135,9 @@ class TestPortableDiagnostics(unittest.TestCase):
     def test_slow_pass_and_failure_keep_real_pytest_status_and_caller_options(self):
         # Run the production final-stage argv against a disposable real pytest fixture.
         # Exit 37 after a passing suite avoids unrelated platform-specific later stages.
+        # This scenario exercises real Python/pytest, unlike ordinary native-
+        # tool-shaped probes; explicitly select the extensible Python driver.
+        self.executable(self.bin / "python3", '#!/bin/bash\nexec "$PROBE_PYTHON" "$0.py" python3 "$@"\n')
         driver = self.bin / "python3.py"
         driver.write_text(fixtures.DRIVER + '''
 if name == "python3" and args[:3] == ["-m", "pytest", "tools/pivan-harness/tests"]:

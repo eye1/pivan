@@ -75,20 +75,22 @@ def write_workspace_skeleton(ws: Path, epic_slug="E9999-test-epic") -> None:
 
 def init_repo_with_remote(tmp: Path, epic_slug="E9999-test-epic") -> tuple[Path, Path]:
     remote = tmp / "remote.git"
-    git(tmp, "init", "--bare", str(remote))
-    # Keep receive-pack housekeeping inside the disposable fixture's lifetime:
-    # detached maintenance can recreate objects/pack during strict temp cleanup.
-    git(remote, "config", "receive.autogc", "false")
+    fixture = sys.modules.get("fixture_git")
+    if not (fixture and fixture.copy_repository_seed(remote, bare=True, synchronous=True)):
+        git(tmp, "init", "--bare", str(remote))
+        # Never detach housekeeping beyond the disposable fixture's lifetime.
+        git(remote, "config", "receive.autogc", "false")
     ws = tmp / "ws"
     ws.mkdir()
     write_workspace_skeleton(ws, epic_slug)
-    git(ws, "init", "-b", "main")
-    # Commit/fetch housekeeping must finish before trace/temp fixtures are removed.
-    # Keep real maintenance enabled, but never detach it beyond fixture ownership.
-    git(ws, "config", "gc.autoDetach", "false")
-    git(ws, "config", "maintenance.autoDetach", "false")
-    git(ws, "config", "user.email", "test@example.com")
-    git(ws, "config", "user.name", "Test User")
+    if not (fixture and fixture.copy_repository_seed(
+            ws, name="Test User", email="test@example.com", synchronous=True)):
+        git(ws, "init", "-b", "main")
+        # Commit/fetch housekeeping must finish before fixtures are removed.
+        git(ws, "config", "gc.autoDetach", "false")
+        git(ws, "config", "maintenance.autoDetach", "false")
+        git(ws, "config", "user.email", "test@example.com")
+        git(ws, "config", "user.name", "Test User")
     git(ws, "add", ".")
     git(ws, "commit", "-m", "initial")
     git(ws, "remote", "add", "origin", str(remote))

@@ -33,3 +33,31 @@ removed, assertion weakened, new skip introduced, test moved to nightly, or resu
 cached. Restore a reviewed family through an ordinary PR if a material protection
 gap is found. Actual source-bound local/hosted results and residual obligations
 belong in the task/PR evidence; a lower test count is not speed evidence.
+
+## Heavy setup follow-up
+
+The first candidate's hosted Linux step passed but took **456s** (pytest 455.50s),
+so the three-minute target was **not** met despite the faster local measurements.
+The next batch changes fixture boundaries, rather than relying on that pruning:
+
+- Report/schema decisions use supplied snapshot values and actual isolated receipt
+  files; only source discovery, revision/dirty binding and CLI tests construct Git.
+- Manual settlement document/provenance cases use a real task repository, without
+  building an unrelated source origin and linked checkout. Actual physical
+  ownership/live-use/race/removal tests keep those real resources.
+- Retention's initial task/base/feature/merge history is built once per worker.
+  Every test byte-copies independent Git stores and origins, then creates its own
+  real worktree registration and owner receipt. No hardlinks/alternates, shared
+  writable repositories, or cached test outcomes. Isolation regressions mutate
+  and push one copy while verifying another copy and the seed remain unchanged.
+- Completion/publication fixtures similarly copy empty configured Git metadata
+  inside pytest; each test still commits its actual inputs and performs real
+  remote/worktree effects. Standard-library/native consumers retain ordinary Git
+  setup and acquire no pytest dependency or ambient installation requirement.
+- Local-CI dispatcher fixtures use Bash native-tool-shaped recording stubs instead
+  of launching Python for every fake npm/Cargo/tool probe. Real Python/managed
+  adapter and real-pytest diagnostic cases explicitly retain Python. Both drivers
+  retain exact argv/environment and failure behavior, checked with parity cases.
+- Routine pytest output now includes the slowest thirty phases unless the caller
+  selected a duration option explicitly. This is diagnostic output only; normal
+  enrollment, pins, eight-worker budget and failure propagation are unchanged.

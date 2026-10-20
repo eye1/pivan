@@ -10,7 +10,7 @@ import pytest
 
 import terminal_evidence as evidence
 import terminal_gate_facts as gates
-from test_terminal_evidence import setup, record, snapshot, git, PACKAGE
+from test_terminal_evidence import setup, real_source, record, snapshot, git, PACKAGE
 from test_rh_kanban_remote_ci import canonical
 
 
@@ -190,6 +190,7 @@ def test_canonical_controls_cannot_be_cleared_by_positive_declarations(operation
     assert any(item["field"].startswith("kanban.") for item in findings)
 
 
+@pytest.mark.usefixtures("real_source")
 def test_original_proof_retained_across_source_revision(operational):
     workspace, task, scratch, source, sources, payload = operational
     fact = adverse(operational)
@@ -210,7 +211,8 @@ def test_original_proof_retained_across_source_revision(operational):
 def enrolled(setup):
     _, task, _, source, snapshots, payload = setup
     origin = "https://github.com/example-org/repo.git"
-    git(source, "remote", "set-url", "origin", origin)
+    if (source / ".git").exists():
+        git(source, "remote", "set-url", "origin", origin)
     snapshots["repo"]["repository"] = origin
     payload["sources"][0]["repository"] = origin
     pr = {"number": 12, "url": "https://github.com/example-org/repo/pull/12", "state": "open", "ci": "pending", "taskLink": payload["task"]}
@@ -355,6 +357,7 @@ def test_real_extension_and_damage_do_not_activate_legacy_verifier(operational):
     assert legacy.verify(task / "kanban.json", task / "checklist.md") == before
 
 
+@pytest.mark.usefixtures("real_source")
 @pytest.mark.parametrize("scenario", ["valid", "runtime", "incident", "unknown-gate", "resolved", "grant", "foreign-grant", "stale-grant", "conditional-grant", "hosted-unavailable", "pr-hosted", "foreign-enrollment", "no-pr-contradiction", "saved-human-gate"])
 def test_public_cli_fact_matrix_smoke(operational, scenario):
     workspace, task, scratch, source, _, payload = operational
@@ -411,6 +414,7 @@ def test_public_cli_fact_matrix_smoke(operational, scenario):
         assert snapshot(workspace) == before_validate
 
 
+@pytest.mark.usefixtures("real_source")
 def test_public_cli_extension_smoke_and_byte_preserving_refusal(operational):
     workspace, task, scratch, source, _, payload = operational
     cli = [sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(workspace), "terminal-evidence"]

@@ -13,6 +13,7 @@ from test_rh_kanban_json_validate import canonical
 from test_historical_kanban_records import override_record
 import source_worktree_lifecycle as lifecycle
 from task_resource_fence import invalidate
+import task_manual_settlement as settlement
 
 CLOSE = {"at": "2026-06-19T09:37:00Z", "fromLane": "Coding", "toLane": "Done", "reason": "Closed"}
 START = "2026-06-19T06:55:23Z"
@@ -59,6 +60,37 @@ def settled_v1(resources):
     return task, data
 
 
+def recovered_documents(workspace, *, historical_0994=False):
+    """Real committed provenance, without unrelated origin/checkout construction."""
+    root, task, _ = workspace
+    text = f"# Task\n\n## Status: ✅ Done\n**Created at:** {START}\n"
+    (task / "checklist.md").write_text(text)
+    data = canonical(currentLane="Done", substate="Complete", scheduler=None,
+                     repositories=[], transitions=[copy.deepcopy(CLOSE)])
+    (task / "kanban.json").write_text(json.dumps(data))
+    commit(root)
+    fact = {"identity": "Created at line:4", "sha256": hashlib.sha256(text.encode()).hexdigest(),
+            "source": str(task / "checklist.md") if historical_0994 else "checklist.md"}
+    suffix = {"at": START, "fromLane": None, "toLane": None if historical_0994 else "Coding",
+              "reason": settlement.RECOVERY_0994 if historical_0994 else settlement.RECOVERY_REASON,
+              "nextAction": None}
+    if not historical_0994:
+        fact["at"] = START
+        suffix["phase"] = "implementation"
+    suffix["evidence"] = json.dumps([fact])
+    data["transitions"].append(suffix)
+    data["implementationStartedAt"] = START
+    (task / "kanban.json").write_text(json.dumps(data))
+    commit(root)
+    return task, data
+
+
+@pytest.mark.parametrize("historical_0994", [False, True])
+def test_committed_document_settlement_accepts_supported_recovery(workspace, historical_0994):
+    task, data = recovered_documents(workspace, historical_0994=historical_0994)
+    assert settlement.read_task(workspace[0], task)[1] == data
+
+
 def preserved(resources, task):
     root, _, scratch, primary, path, _ = resources
     return ((task / "checklist.md").read_bytes(), (task / "kanban.json").read_bytes(),
@@ -84,10 +116,10 @@ def test_supported_history_manual_remove_preserves_bytes_refs(resources, shape):
 
 
 @pytest.mark.parametrize("case", ["reason-only", "bad-hash", "bad-identity", "bad-time", "missing-proof",
-    "reopen", "contradiction", "uncommitted", "admission", "owner", "lock", "ci", "stop", "pause", "use", "shallow"])
-def test_recovery_uncertainty_never_removes(resources, monkeypatch, case):
-    root = resources[0]
-    task, data = recovered(resources)
+    "reopen", "contradiction", "uncommitted", "admission", "owner", "lock", "ci", "stop", "pause", "shallow"])
+def test_recovery_uncertainty_refuses_settlement_without_writing(workspace, monkeypatch, case):
+    root, _, scratch = workspace
+    task, data = recovered_documents(workspace)
     suffix = data["transitions"][-1]
     evidence = json.loads(suffix["evidence"])
     if case == "reason-only": suffix["evidence"] = None
@@ -101,23 +133,20 @@ def test_recovery_uncertainty_never_removes(resources, monkeypatch, case):
     elif case == "lock": (task / ".lock").write_text("{}")
     elif case == "ci": data["remoteCi"] = {"activeRequests": [{}]}
     elif case == "stop": data["stopConditions"] = ["stop"]
-    elif case == "pause": data["scheduler"] = {"pauseRequested": True}
+    elif case == "pause": data["scheduler"] = {**canonical()["scheduler"], "pauseRequested": True}
     elif case == "admission": invalidate(root, task)
     elif case == "uncommitted": data["handoffEvidence"] = "pending change"
-    elif case == "use":
-        import task_manual_settlement as settlement
-        monkeypatch.setattr(settlement, "current_use", lambda *_: "live process file/cwd use")
     if case in {"bad-hash", "bad-identity"}: suffix["evidence"] = json.dumps(evidence)
     (task / "kanban.json").write_text(json.dumps(data))
     if case != "uncommitted": commit(root)
     if case == "shallow":
-        import task_manual_settlement as settlement
         original = settlement.snapshot
         monkeypatch.setattr(settlement, "snapshot", lambda *args: {**original(*args), "shallow": True})
-    before = preserved(resources, task)
-    result = check(resources)
-    assert result["state"] == "refused" and resources[4].exists(), result
-    assert preserved(resources, task) == before
+    before = {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()}
+    with pytest.raises(ValueError):
+        settlement.read_task(root, task)
+    assert {p.name: p.read_bytes() for p in task.iterdir() if p.is_file()} == before
+    assert (scratch / "evidence.log").read_text() == "intentional temporary evidence"
 
 
 @pytest.mark.parametrize("version", [2, 3])
