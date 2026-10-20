@@ -76,8 +76,45 @@ class VersionedProvider(Provider):
         if args == ["api", "user"]:
             self.calls[tuple(args)] += 1
             return {"id": self.account}
+        if args[:1] == ["api"] and "/actions/runs/" in args[-1]:
+            # Exact attempt protocol is now required for rerun-safe cache misses.
+            # Keep both adverse attempts real and distinct; never answer green.
+            self.calls[tuple(args)] += 1
+            repo = "example-org/distinct" if "distinct" in args[-1] else "example-org/repohub-gui"
+            rid = int(args[-1].split("/actions/runs/")[1].split("/")[0])
+            number = int(args[-1].split("/attempts/")[1].split("/")[0])
+            branch = "other" if "distinct" in repo else "main"
+            name = "Other" if "distinct" in repo else "CI"
+            sha = ("distinct-before" if rid == 100 else "distinct-after") if "distinct" in repo else ("abc123" if rid == 100 else "def456")
+            if "/jobs?" in args[-1]:
+                jobs = self.attempt_jobs(repo, rid, number)
+                return {"total_count": len(jobs), "jobs": jobs}
+            return dict(id=rid, run_attempt=number, repository={"full_name": repo}, workflow_id=9,
+                        name=name, path=".github/workflows/other.yaml" if name == "Other" else ".github/workflows/ci.yaml",
+                        head_sha=sha, head_branch=branch, event="push", status="completed",
+                        conclusion="failure" if rid == 100 or not self.repaired else "success",
+                        html_url=f"https://github.com/{repo}/actions/runs/{rid}",
+                        created_at="2026-07-22T12:00:00Z" if rid == 100 else "2026-07-22T12:05:00Z",
+                        updated_at=self.updated)
         result = super().__call__(args)
         if args[:2] == ["run", "list"]:
             for run in result:
                 run.update(attempt=self.attempt, updatedAt=self.updated, workflowDatabaseId=9, event="push")
+        if args[:2] == ["run", "view"]:
+            repo = args[args.index("--repo") + 1]
+            result["jobs"] = self.attempt_jobs(repo, int(args[2]), self.attempt)
         return result
+
+    def attempt_jobs(self, repo, rid, number):
+        original = rid == 100
+        checks = [job("Rust Build", "failure" if original or not self.repaired else "success")]
+        if original:
+            checks.append(job("Frontend Tests (Vitest 1/2)"))
+        distinct = "distinct" in repo
+        for index, check in enumerate(checks):
+            jid = rid * 1000 + number * 10 + index
+            url = f"https://github.com/{repo}/actions/runs/{rid}/job/{jid}"
+            check.update(id=jid, run_id=rid, run_attempt=number, url=url, html_url=url,
+                         head_sha=("distinct-before" if original else "distinct-after") if distinct else ("abc123" if original else "def456"),
+                         head_branch="other" if distinct else "main", workflow_name="Other" if distinct else "CI")
+        return checks
