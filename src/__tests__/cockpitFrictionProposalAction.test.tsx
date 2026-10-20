@@ -52,7 +52,7 @@ function setup(canOpenPiSession = true) {
     () => useCockpitFrictionProposalAction({ canOpenPiSession, openPiSession }),
     { store },
   );
-  return { store, load, openPiSession, ...hook };
+  return { load, openPiSession, ...hook };
 }
 
 describe("friction proposal source lifetime", () => {

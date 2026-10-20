@@ -2,7 +2,6 @@ import { useCallback } from "react";
 import { useAppDispatch, useAppSelector, useAppStore } from "../../../store/hooks";
 import { workspaceErrorSet } from "../../../store/slices/uiPrefsSlice";
 import { selectLivePiRpcSessionId } from "../../../store/selectors/harnessSelectors";
-import { buildTaskPiRpcShellContext } from "../../../lib/piRpcShellContext";
 import { isCanonicalTaskDirectory } from "../../../lib/taskIdentity";
 import type { ParsedTraceEntry } from "../../../shared/taskArtifacts";
 import type { PiSessionShellContextValue } from "../../session-launch/hooks/usePiSessionShell";
@@ -104,7 +103,8 @@ export function useCockpitFrictionProposalAction({
           label: "Friction ticket proposal",
           sessionName: "Friction ticket proposal",
           initialPrompt,
-          shellContext: buildTaskPiRpcShellContext(task),
+          // Source identity is evidence, not a claim to its active task worker.
+          shellContext: null,
         });
         if (!sessionId)
           dispatch(workspaceErrorSet("Unable to start a friction ticket-proposal AI session."));

@@ -109,12 +109,18 @@ describe("Cockpit Friction counter integration", () => {
     expect(buttons[0].getAttribute("aria-label")).toContain("entry 2");
     buttons[0].focus();
     expect(document.activeElement).toBe(buttons[0]);
+    // Native buttons synthesize click for Enter/Space; do not add double-dispatch key handlers.
+    for (const key of ["Enter", " "]) {
+      fireEvent.keyDown(buttons[0], { key });
+      fireEvent.keyUp(buttons[0], { key });
+      expect(shell.value.openPiSession).not.toHaveBeenCalled();
+    }
     fireEvent.click(buttons[0]);
     const options = shell.value.openPiSession.mock.calls[0]?.[0];
     expect(options).toMatchObject({
       showCockpit: true,
       sessionName: "Friction ticket proposal",
-      shellContext: { taskPath },
+      shellContext: null,
     });
     expect(options?.initialPrompt).toContain("LAST_SELECTED");
     expect(options?.initialPrompt).toContain(sourceFile);
