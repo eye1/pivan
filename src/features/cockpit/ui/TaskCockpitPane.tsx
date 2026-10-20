@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
+import { useCockpitFrictionProposalAction } from "../hooks/useCockpitFrictionProposalAction";
+import { usePiSessionShell } from "../../session-launch/hooks/usePiSessionShell";
 import { useCockpitAiMessageBrowser } from "../hooks/useCockpitAiMessageBrowser";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { useCockpitCommands } from "../hooks/useCockpitCommands";
@@ -92,6 +94,11 @@ function useAiActivityCategoryChange() {
 
 export function TaskCockpitPane() {
   const dispatch = useAppDispatch();
+  const { canOpenPiSession, openPiSession } = usePiSessionShell();
+  const frictionProposalAction = useCockpitFrictionProposalAction({
+    canOpenPiSession,
+    openPiSession,
+  });
   const cockpitTaskPath = useAppSelector(selectCockpitTaskPath);
   const cockpitIsPlanning = useAppSelector(selectCockpitIsPlanning);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
@@ -412,6 +419,7 @@ export function TaskCockpitPane() {
             task={task}
             tab={frictionTab}
             content={frictionContent}
+            proposalAction={frictionProposalAction}
             onOpenMarkdownLink={handleMarkdownLinkClick}
           />
         );

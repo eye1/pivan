@@ -13,6 +13,8 @@ import { selectCockpitSessionFiles } from "../features/cockpit/state/cockpitSele
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import { renderWithProviders } from "./test-utils";
+import { PiSessionShellContext } from "../features/session-launch/hooks/usePiSessionShell";
+import { createPiSessionShellMock } from "./factories/piSessionShellMocks";
 
 const io = vi.hoisted(() => ({ history: vi.fn() }));
 vi.mock("../services/piRpc", async (importOriginal) => ({
@@ -182,7 +184,14 @@ describe("selected saved-session Cockpit Diff integration", () => {
       selectCockpitSessionFiles(store.getState()).find((file) => file.path.endsWith("example.ts"))
         ?.edits[0],
     ).toMatchObject({ before: "exact old", after: "exact new" });
-    renderWithProviders(<TaskCockpitPane />, { store });
+    renderWithProviders(
+      <PiSessionShellContext.Provider
+        value={createPiSessionShellMock({ canOpenPiSession: false }).value}
+      >
+        <TaskCockpitPane />
+      </PiSessionShellContext.Provider>,
+      { store },
+    );
     fireEvent.click(screen.getByRole("button", { name: /^Diff/ }));
     const list = screen.getByLabelText("Session diff files");
     expect(list).toHaveTextContent("example.ts");
