@@ -1,6 +1,8 @@
 """Invoke the generated fake provider, including legacy list-shaped PR catalogs."""
 import json
+import os
 import subprocess
+import sys
 
 import pytest
 from fixtures import async_ci_native
@@ -44,6 +46,31 @@ def test_explicit_collection_refuses_missing_or_ambiguous_identity(tmp_path, sha
     assert result.returncode != 0
     assert "expected exactly one matching PR" in result.stderr
     assert not result.stdout.strip()  # Existing pr.json cannot hide bad collection proof.
+
+
+@pytest.mark.parametrize("condition", ["missing", "symlink", "nonexecutable"])
+def test_provider_domain_entry_never_falls_back_to_ambient_gh(tmp_path, condition):
+    ambient = tmp_path / "ambient"
+    ambient.mkdir()
+    gh = ambient / "gh"
+    gh.write_text('#!/bin/sh\n: > "$AMBIENT_GH_MARKER"\necho "gh version 2.98.0"\n')
+    gh.chmod(0o755)
+    provider = tmp_path / ".test-bin/gh"
+    provider.parent.mkdir()
+    if condition == "symlink":
+        provider.symlink_to(gh)
+    elif condition == "nonexecutable":
+        provider.write_text(gh.read_text())
+        provider.chmod(0o644)
+    marker = tmp_path / "ambient-was-used"
+    env = async_ci_native.environment(tmp_path)
+    env.update(PATH=str(ambient) + os.pathsep + env["PATH"], AMBIENT_GH_MARKER=str(marker))
+    result = subprocess.run([sys.executable, "-I", "-S", str(async_ci_native.__file__),
+                             "--provider-cli", "--help"], cwd=tmp_path, env=env,
+                            capture_output=True, text=True, timeout=20)
+    assert result.returncode != 0
+    assert "missing owned fixture provider" in result.stderr
+    assert not marker.exists()
 
 
 def test_single_pr_file_fallback_remains_compatible(tmp_path):

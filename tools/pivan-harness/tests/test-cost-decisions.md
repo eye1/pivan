@@ -61,3 +61,29 @@ The next batch changes fixture boundaries, rather than relying on that pruning:
 - Routine pytest output now includes the slowest thirty phases unless the caller
   selected a duration option explicitly. This is diagnostic output only; normal
   enrollment, pins, eight-worker budget and failure propagation are unchanged.
+
+## Follow-up from actual hosted phase costs
+
+Candidate `cee02635` passed all hosted jobs after billing recovery, but the Linux
+pytest step still took **392s** (391.46s pytest), versus 456s for the first candidate.
+The slowest-phase output identified repeated CLI/domain replay work:
+
+- Bookkeeping metadata/control/argument matrices now invoke the actual source or
+  copied parser/writer in process. Representative real named dispatch, argument
+  refusal, cross-process writer lease and help remain subprocess checks; no
+  metadata, byte/inode, history or control assertion was dropped.
+- Merge policy matrices use plain provider metadata through the actual `view` and
+  `merge_gates` functions. Real Git/CLI head, draft and failed-check refusals plus
+  sync/race/partial-effect/lock cases retain the physical adapter boundary.
+- Frozen-provider decision/restart stories use actual CLI/app/observer and exact
+  owned fake-provider argv/receipts without repeating managed-tool policy per
+  provider query. Normal/native `--cli` consumers and dedicated tool-selection,
+  version/unknown-query tests retain production adapters. Missing, redirected or
+  non-executable fixture providers refuse; ambient gh is never a fallback.
+- Persistence/ownership/publication fixtures may invoke the actual source/copied
+  CLI with compatible Git selected once per invocation. Real trust/minimum
+  rejection, all CLI/runtime/Git operations and the original gh policy remain;
+  this removes repeated Python selection/version startup unrelated to their
+  assertions. Dedicated normal CLI/managed-interpreter/adapter/native tests do
+  not use this fixture transport. Selection/restoration/failure contracts have
+  direct regression proof. No production tool-selection caching was introduced.

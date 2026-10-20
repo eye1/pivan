@@ -33,8 +33,8 @@ def public_finalize(workspace, task, *arguments, synthetic_channels=None):
     # Only explicitly constructed disposable bindings may cross this scrub.
     env.update(synthetic_channels or {})
     return subprocess.run(
-        [sys.executable, str(HARNESS_ROOT / "cli.py"), "--workspace", str(workspace),
-         "task-finalize", str(task), *arguments],
+        [sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"), str(HARNESS_ROOT),
+         "--workspace", str(workspace), "task-finalize", str(task), *arguments],
         cwd=workspace, env=env, capture_output=True, text=True, timeout=30,
     )
 
@@ -164,8 +164,8 @@ def test_close_then_descriptive_bookkeeping_public_cli(completion_task, tmp_path
     env = {k: v for k, v in os.environ.items() if k not in {
         "PIVAN_TASK_START_CHANNEL", "PIVAN_TASK_SUCCESSOR_CHANNEL", "PIVAN_TASK_CREATED_CHANNEL", "PIVAN_TASK_PATH"}}
     def invoke(command, *args):
-        return subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(workspace),
-                               command, str(task), *args], cwd=workspace, env=env,
+        return subprocess.run([sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"),
+                               str(package), "--workspace", str(workspace), command, str(task), *args], cwd=workspace, env=env,
                               capture_output=True, text=True, timeout=30)
     closed = invoke("task-finalize", "--close-authorized", "--judgment", "Fixture lifecycle accepted.")
     assert closed.returncode == 0, closed.stdout + closed.stderr

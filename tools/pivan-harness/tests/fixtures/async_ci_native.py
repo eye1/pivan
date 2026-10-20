@@ -130,18 +130,33 @@ def main():
     if mode == "setup":
         setup(Path(args[0]).resolve(strict=True))
         return 0
-    if mode == "--cli":
-        # Substitute the external tool-selection root only. Production CLI, app
-        # protocol, adapter creation and version checks remain real; never select
-        # the operator's managed GitHub record for a synthetic provider fixture.
+    if mode in {"--cli", "--provider-cli"}:
+        # Both paths exercise the actual CLI/app protocol with an owned fake gh,
+        # never the operator's managed GitHub record. Normal --cli preserves tool
+        # selection/version adapters; provider-domain stories opt into direct
+        # fixture tools because repeated tool-policy probes are not their subject.
         sys.path.insert(0, str(HARNESS))
         import cli
         import managed_tools
         original = managed_tools.write_adapters
         os.environ['PIVAN_FIXTURE_GH'] = str(Path.cwd() / '.test-bin/gh')
-        managed_tools.write_adapters = lambda directory, module, python: original(
-            directory, Path(__file__).with_name('fixture_managed_tools.py'), python,
-            root=Path.cwd() / ".fixture-managed-tools")
+        if mode == "--provider-cli":
+            # Frozen-provider decision/restart stories do not test managed tool
+            # selection for every query. Keep actual CLI/protocol/provider argv,
+            # but select real Git once and bind only this fixture's fake gh.
+            # Normal --cli/app/native consumers retain the real adapters below.
+            selected_git = managed_tools.select("git")["path"]
+            provider = Path.cwd() / ".test-bin/gh"
+            if provider.is_symlink() or not provider.is_file() or not os.access(provider, os.X_OK):
+                raise ValueError("missing owned fixture provider; no ambient gh fallback")
+            def direct_adapters(directory, module, python):
+                (directory / "git").symlink_to(selected_git)
+                (directory / "gh").symlink_to(provider)
+            managed_tools.write_adapters = direct_adapters
+        else:
+            managed_tools.write_adapters = lambda directory, module, python: original(
+                directory, Path(__file__).with_name('fixture_managed_tools.py'), python,
+                root=Path.cwd() / ".fixture-managed-tools")
         return cli.main(args)
     if mode == "app":
         request = sys.stdin.read()

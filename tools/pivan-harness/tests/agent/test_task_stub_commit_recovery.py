@@ -264,7 +264,9 @@ def cli_commit_fixture(root: Path, mode: str):
     """Supported source CLI with test-only subprocess-boundary fault injection.
 
     sitecustomize touches only this isolated workspace's first commit. The real
-    CLI, managed Git selection, runtime, hooks, publication and receipt run intact.
+    CLI, runtime, hooks, publication and receipts run intact with real compatible
+    Git selected once for this fixture invocation. Normal CLI/adapter suites
+    retain per-command managed-tool policy coverage.
     No production retry/test flag or managed-tool configuration is changed.
     """
     ws, remote = init_repo_with_remote(root)
@@ -326,7 +328,8 @@ def cli_commit_fixture(root: Path, mode: str):
     env = {**os.environ, "PYTHONPATH": str(injection), "PYTHONDONTWRITEBYTECODE": "1",
            "COMMIT_FIXTURE_ROOT": str(root), "COMMIT_FIXTURE_MODE": mode,
            "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
-    command = [sys.executable, str(HARNESS_ROOT / "cli.py"), "--workspace", str(ws),
+    command = [sys.executable, str(HARNESS_ROOT / "tests/fixtures/fixture_git_cli.py"), str(HARNESS_ROOT),
+               "--workspace", str(ws),
                "create-task-stub", "epics/E9999-test-epic", "new-task", "--title", "New Task", "--json"]
     result = subprocess.run(command, cwd=ws, env=env, text=True, capture_output=True)
     (root / "stdout.log").write_text(result.stdout)

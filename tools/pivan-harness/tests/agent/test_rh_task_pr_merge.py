@@ -1,4 +1,5 @@
 """Actual foreground entrypoint contracts with disposable Git and fake provider."""
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,9 @@ import pytest
 
 PACKAGE = Path(__file__).resolve().parents[2]
 SCRIPT = PACKAGE / "runtime/agent/rh-task-pr-merge.py"
+SPEC = importlib.util.spec_from_file_location("foreground_merge_policy", SCRIPT)
+POLICY = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(POLICY)
 
 FAKE_GH = r'''#!/bin/bash
 # Provider responses are prepared by the test, not decoded in a new Python
@@ -249,13 +253,34 @@ def test_partial_failure_keeps_confirmed_merge(fixture, env):
     assert len(fixture.merges()) == 1
 
 
-@pytest.mark.parametrize('overrides', [
+PROVIDER_REFUSALS = [
     {'headRefOid': 'f' * 40}, {'baseRefName': 'other'}, {'url': 'https://github.com/other/repo/pull/42'},
     {'number': 43}, {'isDraft': True}, {'reviewDecision': 'CHANGES_REQUESTED'}, {'reviewDecision': 'REVIEW_REQUIRED'},
     {'mergeStateStatus': 'DIRTY'}, {'mergeStateStatus': 'BLOCKED'}, {'mergeStateStatus': 'UNKNOWN'},
     {'state': 'CLOSED'}, {'state': 'UNKNOWN'}, {'statusCheckRollup': None},
     {'statusCheckRollup': [{'conclusion': 'FAILURE'}]}, {'statusCheckRollup': [{'state': 'ERROR'}]},
-])
+]
+
+
+@pytest.mark.parametrize('overrides', PROVIDER_REFUSALS)
+def test_provider_decisions_use_plain_metadata(monkeypatch, overrides):
+    metadata = dict(number=42, url='https://github.com/example/fixture/pull/42', state='OPEN',
+                    headRefOid='a' * 40, baseRefName='main', isDraft=False, reviewDecision='',
+                    mergeStateStatus='CLEAN', statusCheckRollup=[])
+    metadata.update(overrides)
+    calls = []
+    def provider(args, cwd):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, json.dumps(metadata), '')
+    monkeypatch.setattr(POLICY, 'run', provider)
+    with pytest.raises(POLICY.Refusal):
+        actual = POLICY.view(None, 'example/fixture', 42, 'a' * 40, 'main')
+        POLICY.merge_gates(actual)
+    assert len(calls) == 1
+    assert calls[0][:5] == ['gh', 'pr', 'view', '42', '--repo']
+
+
+@pytest.mark.parametrize('overrides', [PROVIDER_REFUSALS[i] for i in (0, 4, 13)])
 def test_provider_gates_no_mutation(fixture, overrides):
     code, report = fixture.invoke(PR_OVERRIDES=json.dumps(overrides))
     assert code == 1, report

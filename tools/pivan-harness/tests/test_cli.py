@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import ast
+from contextlib import redirect_stderr, redirect_stdout
+import importlib.util
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import traceback
 from pathlib import Path
 
 import pytest
@@ -143,7 +147,7 @@ def test_checklist_item_operations_route_through_source_and_copied_package(tmp_p
 
 
 @pytest.mark.parametrize("copied_package", [False, True])
-def test_bookkeeping_and_prewrite_refusal_public_cli(tmp_path: Path, copied_package: bool):
+def test_bookkeeping_policy_and_representative_public_dispatch(tmp_path: Path, copied_package: bool, monkeypatch):
     package = PACKAGE
     if copied_package:
         package = tmp_path / "copied package"
@@ -186,11 +190,35 @@ def test_bookkeeping_and_prewrite_refusal_public_cli(tmp_path: Path, copied_pack
                              "evidence": "Original failure", "reason": "Needs diagnosis", "command": "fixture smoke"}]
     record["pushback"] = {key: "Retained" for key in ("failedCheck", "observed", "expected", "repro", "evidence", "returnCriteria")}
 
-    def invoke(*args, selected=ws):
-        return subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(selected),
-                               "kanban-transition", str(task), "--next-action", "Packet ready.",
-                               "--evidence", "Packet inspected.", "--timestamp", "2026-10-06T10:05:00+02:00", *args],
-                              capture_output=True, text=True)
+    # The matrix tests the actual policy/parser/writer in process. Only the
+    # representative dispatch and cross-process lease cases need CLI children.
+    spec = importlib.util.spec_from_file_location(
+        "bookkeeping_policy_" + str(copied_package), package / "runtime/agent/kanban_transition.py")
+    policy = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, policy)
+    spec.loader.exec_module(policy)
+
+    def invoke(*args, selected=ws, public=False):
+        argv = ["kanban-transition", str(task), "--next-action", "Packet ready.",
+                "--evidence", "Packet inspected.", "--timestamp", "2026-10-06T10:05:00+02:00", *args]
+        if public:
+            return subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(selected), *argv],
+                                  capture_output=True, text=True)
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with monkeypatch.context() as patch, redirect_stdout(stdout), redirect_stderr(stderr):
+            patch.setattr(sys, "argv", argv)
+            try:
+                code = policy.main(str(selected))
+            except SystemExit as error:
+                code = error.code if isinstance(error.code, int) else 1
+                if isinstance(error.code, str):
+                    print(error.code, file=sys.stderr)
+            except Exception:
+                # Preserve the same observable uncaught-error result as Python's
+                # process boundary, including diagnostics, rather than hiding it.
+                traceback.print_exc()
+                code = 1
+        return subprocess.CompletedProcess(argv, code or 0, stdout.getvalue(), stderr.getvalue())
 
     def snapshot():
         return {str(p.relative_to(ws)): (p.read_bytes(), p.stat().st_ino, p.stat().st_mtime_ns)
@@ -210,7 +238,7 @@ def test_bookkeeping_and_prewrite_refusal_public_cli(tmp_path: Path, copied_pack
                     "state": "open", "ci": "pending", "taskLink": "checklist.md"}]}]
         path.write_text(json.dumps(record))
         before = snapshot()
-        result = invoke("--bookkeeping", "--lane", "Intake", "--substate", "Ready")
+        result = invoke("--bookkeeping", "--lane", "Intake", "--substate", "Ready", public=not populated)
         assert result.returncode == 0, result.stderr
         saved = json.loads(path.read_text())
         assert {key for key in saved if saved[key] != record[key]} == {
@@ -250,7 +278,7 @@ def test_bookkeeping_and_prewrite_refusal_public_cli(tmp_path: Path, copied_pack
                 {"number": True, "url": None, "state": "open", "ci": "pending", "taskLink": None}]})),
     ):
         before = snapshot()
-        result = invoke(*flags)
+        result = invoke(*flags, public=flags == ("--bookkeeping", "--phase", "qa"))
         assert result.returncode != 0, flags
         assert snapshot() == before, (flags, result.stderr)
 
@@ -318,7 +346,7 @@ def test_bookkeeping_and_prewrite_refusal_public_cli(tmp_path: Path, copied_pack
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         before = snapshot()
-        busy = invoke("--bookkeeping")
+        busy = invoke("--bookkeeping", public=True)
         assert busy.returncode != 0 and "writer is busy" in busy.stderr
         assert snapshot() == before
     finally:

@@ -3,8 +3,10 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
+from fixtures.fixture_git_cli import once_selected_git
 
 from fixture_git import fixture_git_path, policy
 
@@ -85,6 +87,40 @@ def test_non_adapter_or_missing_git_is_unchanged(tmp_path, monkeypatch, present)
     with fixture_git_path(env) as selected:
         assert selected is None
         assert env == {"PATH": str(tmp_path)}
+
+
+def test_cli_fixture_selects_real_git_once_and_keeps_gh_policy(tmp_path, monkeypatch):
+    _, backing = adapter_environment(tmp_path, monkeypatch)
+    directory = tmp_path / "private adapters"
+    directory.mkdir()
+    original = policy.write_adapters
+    select = policy.select
+    calls = []
+    def selection(*args, **kwargs):
+        calls.append(args)
+        return select(*args, **kwargs)
+    monkeypatch.setattr(policy, "select", selection)
+    with once_selected_git(policy):
+        policy.write_adapters(directory, Path(policy.__file__), sys.executable, root=tmp_path / "absent")
+        assert (directory / "git").resolve() == backing
+        assert policy.MARKER.decode() in (directory / "gh").read_text()
+        for _ in range(2):
+            result = subprocess.run([str(directory / "git"), "literal space", "$(literal)"],
+                                    capture_output=True, text=True, check=True)
+            assert result.stdout.splitlines() == ["literal space", "$(literal)"]
+        assert calls == [("git",)]
+    assert policy.write_adapters is original
+
+
+def test_cli_fixture_rejects_old_git_before_publishing_adapters(tmp_path, monkeypatch):
+    adapter_environment(tmp_path, monkeypatch, version="2.54.0")
+    directory = tmp_path / "private adapters"
+    directory.mkdir()
+    original = policy.write_adapters
+    with pytest.raises(policy.ToolUnavailable), once_selected_git(policy):
+        policy.write_adapters(directory, Path(policy.__file__), sys.executable, root=tmp_path / "absent")
+    assert list(directory.iterdir()) == []
+    assert policy.write_adapters is original
 
 
 def test_nested_invocations_and_fixture_overrides_remain_isolated(tmp_path, monkeypatch):
