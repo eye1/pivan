@@ -11,6 +11,8 @@ import { cockpitAiMessageInspected, cockpitRailPanelSet } from "../store/slices/
 import { sessionConnecting, textReceived } from "../features/session-interaction/state/piRpcSlice";
 import { createTestStore, makeWorkspaceSummary } from "./factories/index";
 import { renderWithProviders } from "./test-utils";
+import { PiSessionShellContext } from "../features/session-launch/hooks/usePiSessionShell";
+import { createPiSessionShellMock } from "./factories/piSessionShellMocks";
 
 const services = vi.hoisted(() => ({
   scan: vi.fn(),
@@ -94,7 +96,14 @@ describe("connected Cockpit assignment, artifacts and inspection", () => {
       .unwrap();
     expect(store.getState().uiPrefs).toEqual(initialUi);
     expect(store.getState().selection).toEqual(initialSelection);
-    const view = renderWithProviders(<TaskCockpitPane />, { store });
+    const view = renderWithProviders(
+      <PiSessionShellContext.Provider
+        value={createPiSessionShellMock({ canOpenPiSession: false }).value}
+      >
+        <TaskCockpitPane />
+      </PiSessionShellContext.Provider>,
+      { store },
+    );
     const dock = screen.getByTestId("session-dock");
     dock.setAttribute("open", "");
     selectTab("Checklist");

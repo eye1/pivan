@@ -9,6 +9,8 @@ import {
 import { userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { createTestStore } from "./factories/index";
 import { renderWithProviders } from "./test-utils";
+import { PiSessionShellContext } from "../features/session-launch/hooks/usePiSessionShell";
+import { createPiSessionShellMock } from "./factories/piSessionShellMocks";
 
 vi.mock("../features/cockpit/hooks/useCockpitAutoSelect", () => ({
   useCockpitAutoSelect: () => null,
@@ -42,7 +44,17 @@ function renderCockpitWithAiActivity(activityLog: PiRpcActivityEntry[]) {
       },
     },
   });
-  return { ...renderWithProviders(<TaskCockpitPane />, { store }), store };
+  return {
+    ...renderWithProviders(
+      <PiSessionShellContext.Provider
+        value={createPiSessionShellMock({ canOpenPiSession: false }).value}
+      >
+        <TaskCockpitPane />
+      </PiSessionShellContext.Provider>,
+      { store },
+    ),
+    store,
+  };
 }
 
 describe("General exact tool inspection", () => {

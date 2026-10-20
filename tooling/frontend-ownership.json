@@ -199,6 +199,8 @@
         "src/features/cockpit/hooks/useSmokeScreenshotList.ts",
         "src/features/cockpit/hooks/useCockpitCommands.ts",
         "src/features/cockpit/hooks/useCockpitOptimizationToolbarAction.ts",
+        "src/features/cockpit/hooks/useCockpitFrictionProposalAction.ts",
+        "src/features/cockpit/model/cockpitFrictionProposalPrompt.ts",
         "src/features/cockpit/model/cockpitOptimizationSessionPrompt.ts",
         "src/features/cockpit/state/cockpitSelectors.ts",
         "src/features/cockpit/state/readModelLifetime.ts",
