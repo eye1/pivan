@@ -127,8 +127,9 @@ inspector. Completion performs no provider query and does not suppress cancelled
 or rewrite a stale cancellation-only PR rollup.
 Unavailable/evicted order evidence, unrelated identities, non-cancellation failures,
 or missing check attribution cannot establish successful replacement. Default
-registered async ownership below is distinct from green effective coverage. Same-run retries are conservative:
-v1 cannot establish the previous attempt. Explicit hosted-CI requirements still
+registered async ownership below is distinct from green effective coverage. Pending
+same-run retries remain conservative; successful reruns use the bounded attempt
+proof below, never the same-run ID or an expected retry alone. Explicit hosted-CI requirements still
 wait for real provider completion at the relevant action. Attributed task completion
 leaves pending hygiene with the native monitor and does not clear Stop/Pause or
 rewrite scheduler outcomes. No polling or notification-driven task recovery/resume.
@@ -154,8 +155,9 @@ CI provenance as lifecycle admission.
 Base registration retains failed feature enrollment. Observed successful coverage
 may relate the matching merged feature contract using existing requestIds, preserving
 both raw failure and success receipts in append order. Replacement of an actual
-failure requires distinct provider runs with creation order, matching repository/
-workflow/branch, exact or compare-confirmed inclusion and passed required jobs.
+failure requires distinct provider runs with creation order, or the exact ordered
+attempt proof below, matching repository/workflow/branch, exact or compare-confirmed
+inclusion and passed required jobs.
 Missing/evicted order, same-run attempt ambiguity, pending/cancelled/unavailable or
 mismatched evidence never becomes success. A later failure cannot borrow an earlier
 success receipt. Base success must cover the matching PR's required check contract,
@@ -271,6 +273,43 @@ open PRs, protection/review/HITL, Stop/Pause and finalizer authority remain inde
 Source delivery requires a separately authorized compatible release/install before
 installed monitoring adopts this behavior. It neither rewrites live incident tasks
 nor launches repair/recovery sessions.
+
+### Successful same-run reruns (T1373)
+
+A completed successful rerun can settle the earlier failure of the same provider
+run only with exact repository/workflow/run/head/branch identity and strictly
+increasing positive provider attempts. `remote_ci_attempts.py` owns bounded
+attempt metadata and complete attempt-scoped job reads; the shared per-check
+owner still requires actual successful replacement of every failed/timed-out
+executable job, even with sparse initial enrollment. Provider creation timestamps
+remain the distinct-run rule; equal IDs or a green summary never prove retry order.
+
+Nullable legacy history stays unchanged. Complete job URL/status/conclusion facts
+must identify exactly one of the last four provider attempts; missing, ambiguous
+or older evicted proof retains the failure with a diagnostic. Pagination is capped
+at ten 100-job pages within existing query/time budgets. Duplicate IDs, mismatched
+attempt/head/branch/workflow jobs and incomplete counts refuse. Rerun details use
+a separate cache-key namespace so old CLI-only details cannot serve as complete
+attempt proof. Metadata is rebound on each fresh observation.
+
+Failed-jobs-only reruns may inherit actual earlier passes with existing unchanged
+input/order safeguards. A complete earlier executable matrix topology establishes
+obligations, not synthetic passing jobs; every job still needs its own effective
+proof. Conditional skips remain raw skips, tied to the selected attempt and the
+reviewed workflow/classifier inputs. Unsupported versions or missing actual failed
+job replacements remain unresolved. New history uses the existing nullable v1
+`attempt` field with real positive values, and dedupe distinguishes attempts.
+Retained readers and equivalent registration rebind same-run receipts to provider
+evidence; later adverse attempts cannot borrow older success. Public/native/widget
+projection and restart no-ops preserve original IDs, raw history and controls.
+
+The sanitized `successful_reruns.json.gz` replay covers the exact three T1368/T1372
+contracts, real provider attempts/jobs/input trees and older-head inclusion. Its
+optional smoke includes the unrelated frozen pending request and a separately
+labeled synthetic failure sentinel; settling targets does not mean global active=0.
+Source delivery does not clear live incidents or install the fix. Compatible
+release/install and subsequent ordinary live observation remain separate authority;
+no provider rerun, task launch, lifecycle, merge or cleanup consent is added.
 
 ### Complementary incremental repair witnesses (T1297)
 

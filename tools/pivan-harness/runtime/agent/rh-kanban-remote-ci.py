@@ -33,6 +33,7 @@ _OBSERVATION_BUDGET = None
 _PROVIDER_ACCOUNT = None
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from remote_ci_details import Budget, DetailStore, ObservationBudgetExceeded, identity as detail_identity
+import remote_ci_attempts as attempts
 
 
 def workspace_observation(function):
@@ -562,14 +563,15 @@ def history_success_covers_failure(failed: dict[str, Any], success: dict[str, An
     """Consume ordered, provider-verified writer receipts; never infer provider order.
 
     Callers establish an earlier attributed failure and a later success receipt.
-    The writer must have proved revision inclusion and distinct provider creation
-    order before sharing the original requestId with its replacement.
+    The writer proves revision inclusion and provider creation/attempt order
+    before sharing the original requestId; same-run readers rebind exact attempts.
     """
     checks = sorted(set(checks) | {str(job.get("name") or "") for job in failed.get("checks") or []
                                  if job.get("conclusion") in FAILURE_CONCLUSIONS})
     return bool(success.get("status") == "completed" and success.get("conclusion") == "success"
                 and success.get("runId") is not None and failed.get("runId") is not None
-                and success.get("runId") != failed.get("runId") and success.get("headSha")
+                and (success.get("runId") != failed.get("runId") or same_run_history_order(failed, success))
+                and success.get("headSha")
                 and success.get("epicId") == failed.get("epicId") and success.get("taskId") == failed.get("taskId")
                 and repository_equal(success.get("repository"), failed.get("repository"))
                 and workflow_equal(success.get("workflow"), failed.get("workflow"))
@@ -581,6 +583,21 @@ def history_success_covers_failure(failed: dict[str, Any], success: dict[str, An
                                             success.get("checks") or [], witnesses if witnesses is not None else [failed],
                                             successes=successes)[0]
                 and not required_check_failed(success.get("checks") or []))
+
+
+def same_run_history_order(failed: dict[str, Any], success: dict[str, Any]) -> bool:
+    """Retained attempts are labels, not authority: rebind both to provider jobs."""
+    if attempts.attempt(success) is None:
+        return False
+    try:
+        raw = attempts.provider_run(gh_json, success["repository"], success)
+        current = attempts.manifest(raw)
+        if not attempts.same_jobs(success.get("checks") or [], attempts.jobs(gh_json, success["repository"], raw)):
+            return False
+        original = attempts.associate(gh_json, success["repository"], failed, current)
+        return attempts.precedes(original, current)
+    except (RuntimeError, KeyError, TypeError, ValueError):
+        return False
 
 
 def scoped_retained_failures(request: dict[str, Any], success: dict[str, Any],
@@ -632,9 +649,9 @@ def retained_contract_passed(metadata: dict[str, Any], request: dict[str, Any]) 
         if entry.get("branch") != request_target_branch(request) or not same_revision:
             if request.get("kind") == "feature" and success_history_supersedes_feature(metadata, request, history):
                 return True
-            # Later base inclusion needs the existing explicit coverage witness.
+            # Included later revisions need the existing explicit writer witness.
             coverage = entry.get("coverage") or {}
-            if (request.get("kind") != "base" or entry.get("branch") != request_target_branch(request)
+            if (entry.get("branch") != request_target_branch(request)
                     or coverage.get("requiredSha") != request.get("requiredSha")):
                 continue
         scoped = scoped_retained_failures(request, entry, failures)
@@ -893,7 +910,15 @@ def relevant_checks(repository: dict[str, Any], run: dict[str, Any], required_ch
     rid = run_id(run)
     if rid is None:
         return []
+    # Reruns use exact metadata and complete attempt jobs, never a mutable latest
+    # summary paired with another attempt's jobs. No wire field is introduced.
+    attempt_raw = None
+    if (attempts.attempt(run) or 1) > 1:
+        attempt_raw = attempts.provider_run(gh_json, repository, run)
+        run.update(attempts.manifest(attempt_raw))
     key = detail_identity(repository, run, required_checks) if _DETAIL_STORE else None
+    if key is not None and attempt_raw is not None:
+        key = ["attempt-jobs-v1", *key]  # Old CLI-only cache entries are not complete attempt proof.
     if key is not None:
         global _PROVIDER_ACCOUNT
         if _PROVIDER_ACCOUNT is None:
@@ -918,6 +943,13 @@ def relevant_checks(repository: dict[str, Any], run: dict[str, Any], required_ch
     # manifest and detail cannot store new-attempt jobs under the old identity.
     if detail_identity(repository, run, required_checks) is not None:
         args.extend(["--attempt", str(run["attempt"])])
+    if attempt_raw is not None:
+        normalized = attempts.jobs(gh_json, repository, attempt_raw)
+        if run_terminal_success(run) and not normalized:
+            raise RuntimeError("rerun CI proof unavailable: missing provider attempt jobs")
+        if key is not None and _DETAIL_STORE.fd is not None:
+            _DETAIL_STORE.put(key, normalized)
+        return normalized
     data = gh_json(args)
     jobs = data.get("jobs") if isinstance(data, dict) else None
     if not isinstance(jobs, list) or (run_terminal_success(run) and not jobs):
@@ -1010,6 +1042,8 @@ def inherited_check_applies(request: dict[str, Any], witness: dict[str, Any], su
                 for key, field in (("name", "name"), ("path", "path")))
             or (workflow.get("id") and str(raw.get("workflow_id")) != str(workflow["id"]))):
             raise RuntimeError("incremental CI proof unavailable: witness workflow identity mismatch")
+        if attempts.attempt(entry) is not None:
+            return attempts.manifest(raw)
         return {"databaseId": raw["id"], "createdAt": raw["created_at"], "headSha": raw["head_sha"]}
 
     source, target = provider(witness), provider(success)
@@ -1022,8 +1056,13 @@ def inherited_check_applies(request: dict[str, Any], witness: dict[str, Any], su
     if not all(provider_creation_precedes(provider(failed), source) for failed in relevant_failures):
         return False
     prefix = f"repos/{request['repository']['owner']}/{request['repository']['name']}"
-    raw = gh_json(["api", f"{prefix}/actions/runs/{source['databaseId']}/jobs?per_page=100"])
-    jobs = raw.get("jobs") if isinstance(raw, dict) else None
+    if attempts.attempt(witness) is not None:
+        raw_run = attempts.provider_run(gh_json, request["repository"], witness)
+        jobs = attempts.jobs(gh_json, request["repository"], raw_run)
+        raw = {"total_count": len(jobs)}
+    else:
+        raw = gh_json(["api", f"{prefix}/actions/runs/{source['databaseId']}/jobs?per_page=100"])
+        jobs = raw.get("jobs") if isinstance(raw, dict) else None
     if (not isinstance(jobs, list) or type(raw.get("total_count")) is not int
         or raw["total_count"] != len(jobs) or any(not isinstance(job, dict) for job in jobs)):
         raise RuntimeError("incremental CI proof unavailable: incomplete witness provider jobs")
@@ -1097,7 +1136,8 @@ def effective_checks_passed(request: dict[str, Any], success: dict[str, Any], ch
         try:
             import incremental_ci_coverage
             matrix_checks = incremental_ci_coverage.matrix_obligation_checks(
-                gh_json, request, success, checks, "matrix.name" in failed_names | cancelled_names)
+                gh_json, request, success, checks, "matrix.name" in failed_names | cancelled_names,
+                witnesses=[*failures, *successes])
             required = (required - {"matrix.name"}) | matrix_checks
             if "matrix.name" in failed_names | cancelled_names:
                 failed_names = (failed_names - {"matrix.name"}) | matrix_checks
@@ -1229,7 +1269,7 @@ def history_from_observation(request: dict[str, Any], observation: dict[str, Any
         **({"mergeDelegation": copy.deepcopy(request["mergeDelegation"])} if request.get("mergeDelegation") else {}),
         **({"mergeError": observation["error"]} if is_delegated_request(request) and observation.get("error") else {}),
         "runId": observation["runId"],
-        "attempt": None,
+        "attempt": attempts.attempt(run or {}),
         "runUrl": observation["runUrl"],
         "repository": request["repository"],
         "workflow": request["workflow"],
@@ -1283,11 +1323,11 @@ def retain_remote_ci_extensions(original: dict[str, Any], updated: dict[str, Any
 
 
 def dedupe_history(history: list[dict[str, Any]], entry: dict[str, Any], cap: int = 20) -> list[dict[str, Any]]:
-    key = (entry.get("runId"), tuple(entry.get("requestIds") or []), entry.get("conclusion"), entry.get("status"),
+    key = (entry.get("runId"), entry.get("attempt"), tuple(entry.get("requestIds") or []), entry.get("conclusion"), entry.get("status"),
            (entry.get("mergeDelegation") or {}).get("generation"), entry.get("mergeError"))
     retained = []
     for item in history:
-        item_key = (item.get("runId"), tuple(item.get("requestIds") or []), item.get("conclusion"), item.get("status"),
+        item_key = (item.get("runId"), item.get("attempt"), tuple(item.get("requestIds") or []), item.get("conclusion"), item.get("status"),
                     (item.get("mergeDelegation") or {}).get("generation"), item.get("mergeError"))
         if item_key == key:
             entry = retain_remote_ci_extensions(item, entry, "history")
@@ -1336,6 +1376,15 @@ def candidate_runs(request: dict[str, Any]) -> list[dict[str, Any]]:
 def retained_provider_run(request: dict[str, Any], receipt: dict[str, Any], runs: list[dict[str, Any]]) -> dict[str, Any] | None:
     """Bounded exact lookup, not archival search or trust in a retained ID alone."""
     matches = [run for run in runs if run_id(run) == receipt.get("runId")]
+    # Explicit retained attempts (or a legacy receipt contradicted by a rerun)
+    # need bounded exact association, not the latest manifest's conclusion.
+    if attempts.attempt(receipt) is not None or (len(matches) == 1 and (attempts.attempt(matches[0]) or 1) > 1):
+        try:
+            current = matches[0] if len(matches) == 1 else attempts.manifest(
+                attempts.provider_run(gh_json, request["repository"], receipt))
+            return attempts.associate(gh_json, request["repository"], {**receipt, "workflow": request["workflow"]}, current)
+        except (RuntimeError, KeyError, TypeError, ValueError):
+            return None
     if not matches:
         rid = receipt.get("runId")
         if not isinstance(rid, int):
@@ -1427,7 +1476,7 @@ def proven_empty_cancellation(request: dict[str, Any], run: dict[str, Any], chec
 
 
 def successful_replaces_failure(request: dict[str, Any], failed: dict[str, Any], success: dict[str, Any]) -> bool:
-    """Provider-created order plus already-checked inclusion; v1 cannot prove same-run attempts."""
+    """Provider creation order, or exact strictly ordered attempts of one run."""
     return bool(all(replacement_run_matches_request(request, run) for run in (failed, success))
                 and provider_success_is_newer(failed, success))
 
@@ -1441,8 +1490,10 @@ def provider_success_is_newer(failed: dict[str, Any], success: dict[str, Any]) -
 def provider_creation_precedes(older_run: dict[str, Any], newer_run: dict[str, Any]) -> bool:
     from datetime import datetime
 
-    if run_id(older_run) is None or run_id(newer_run) is None or run_id(older_run) == run_id(newer_run):
+    if run_id(older_run) is None or run_id(newer_run) is None:
         return False
+    if run_id(older_run) == run_id(newer_run):
+        return attempts.precedes(older_run, newer_run)
     try:
         older = datetime.fromisoformat(str(older_run.get("createdAt") or "").replace("Z", "+00:00"))
         newer = datetime.fromisoformat(str(newer_run.get("createdAt") or "").replace("Z", "+00:00"))
@@ -1661,8 +1712,26 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
             pending_runs.append((run, checks))
     previous = request.get("lastObservation") or {}
     previous_failed = str(previous.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS or required_check_failed(previous.get("checks") or [])
+    adverse = [entry for entry in history if request["requestId"] in (entry.get("requestIds") or [])
+               and entry.get("conclusion") in FAILURE_CONCLUSIONS]
+    if previous_failed:
+        adverse.append(previous)
+    unbound_adverse = False
+    for receipt in adverse:
+        matching = [run for run in runs if run_id(run) == receipt.get("runId")]
+        if len(matching) != 1 or (attempts.attempt(matching[0]) or 1) <= 1:
+            continue  # Preserve the existing distinct-run/evicted proof path.
+        try:
+            original = attempts.associate(gh_json, request["repository"],
+                                         {**receipt, "workflow": request["workflow"]}, matching[0])
+            if not any(run_id(run) == run_id(original) and attempts.attempt(run) == attempts.attempt(original)
+                       for run, _ in failed_runs):
+                failed_runs.append((original, original["checks"]))
+        except (RuntimeError, KeyError, TypeError, ValueError) as exc:
+            coverage_errors.append(str(exc))
+            unbound_adverse = True
     for success, checks in sorted(successful_runs, key=lambda pair: run_sort_key(pair[0]), reverse=request.get("kind") != "base"):
-        if checks_unavailable:
+        if checks_unavailable or unbound_adverse:
             continue
         if previous_failed and not any(run_id(failed) == previous.get("runId") for failed, _ in failed_runs):
             continue  # Evicted failure or same-ID attempt lacks older provider provenance.
@@ -1681,7 +1750,10 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
         if not covered:
             coverage_errors.append(reason)
             continue
-        entries = [history_from_observation(request, observation_from_run(request, failed, jobs), run=failed) for failed, jobs in scoped_failures]
+        entries = [history_from_observation(request, observation_from_run(request, failed, jobs), run=failed)
+                   for failed, jobs in scoped_failures
+                   if not any(receipt.get("runId") == run_id(failed) and attempts.same_jobs(receipt.get("checks") or [], jobs)
+                              for receipt in adverse if receipt is not previous)]
         entries.extend(history_from_observation(request, observation_from_run(request, witness, witness["checks"]), run=witness)
                        for witness in used if witness in witnesses)
         entries.append(history_from_observation(request, observation_from_run(request, success, checks), run=success))
@@ -1690,8 +1762,10 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
         str(previous.get("conclusion") or "").lower() in FAILURE_CONCLUSIONS
         or required_check_failed(previous.get("checks") or [])
     ) and not any(run_id(failed) == previous.get("runId") for failed, _ in failed_runs):
-        # A history-only/evicted run, including a same-ID retry, has no positive
-        # older-attempt/order proof. Do not replace its failure with a badge.
+        # Keep the adverse receipt intact; report why bounded association failed.
+        if coverage_errors:
+            updated = {**request, "lastObservation": {**previous, "error": coverage_errors[-1]}}
+            return ("unchanged" if updated == request else "retained"), updated, None
         return "unchanged", request, None
     # Keep every applicable non-cancellation failure authoritative. A pending
     # candidate must replace every applicable cancellation, not just the first.
@@ -1703,13 +1777,13 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
         superseded_history = [history_from_observation(request, observation_from_run(request, failed, jobs), run=failed) for failed, jobs in failed_runs]
         break
     if failed_runs and pending_observation is None:
-        failed, checks = failed_runs[0]
+        failed, checks = max(failed_runs, key=lambda pair: (*run_sort_key(pair[0]), attempts.attempt(pair[0]) or 0))
         failure_observation = observation_from_run(request, failed, checks, coverage_errors[-1] if coverage_errors else None)
     updated = dict(request)
     if failure_observation is not None:
         updated["state"] = "failed"
         updated["lastObservation"] = failure_observation
-        return "retained", updated, history_from_observation(request, failure_observation)
+        return "retained", updated, history_from_observation(request, failure_observation, run=failed)
     if pending_observation is not None:
         updated["state"] = "pending"
         updated["lastObservation"] = pending_observation
