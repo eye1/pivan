@@ -10,6 +10,7 @@
     "src/__tests__/factories/**",
     "src/__tests__/callbackCapture.ts",
     "src/__tests__/setup.ts",
+    "src/__tests__/setup-dom.ts",
     "src/__tests__/test-utils.tsx",
     "src/piExtensions/pivanToolBoundaryGuard.ts",
     "src/piExtensions/pivanLogOrigin.mjs",
@@ -22,7 +23,9 @@
     "scripts/perf-trace-graph.mjs",
     "scripts/ui-blocking-profiler.mjs",
     "tooling/eslint/architecture.mjs",
-    "tooling/frontend-boundaries.mjs"
+    "tooling/frontend-boundaries.mjs",
+    "tooling/vitest-node-tests.ts",
+    "tooling/vitest-sequencer.ts"
   ],
   "ignoreDependencies": ["@tauri-apps/plugin-fs"]
 }
