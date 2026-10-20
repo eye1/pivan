@@ -25,8 +25,7 @@ import {
   sessionDisconnected,
   sessionRemoved,
 } from "../features/session-interaction/state/piRpcSlice";
-import { onDevBridgeCommand, reportDevBridgeResult } from "../services/devBridgeEvents";
-import { formatError } from "../lib/format";
+import { usePiSessionShellBridge } from "../features/session-launch/hooks/usePiSessionShellBridge";
 import { isGuidedCreateTaskSessionReference } from "../lib/piSessionTaskAssociation";
 import { renameOperatorSession } from "../features/session-launch/adapters/sessionNaming";
 import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
@@ -50,11 +49,10 @@ import {
   type QuestionnaireDraftsByInstance,
 } from "../features/session-interaction/domain/questionnaire";
 
-export function PiSessionShellProvider({ children }: { children: ReactNode }) {
-  const dispatch = useAppDispatch();
-  const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
-  const workspaceRoot = workspaceSummary?.root ?? null;
-  const taskProgressByPath = useMemo(
+// Keep catalog consumers out of the provider's shared presentation-callback
+// scope. Even callbacks that never read a catalog can retain that environment.
+function useTaskProgressByPath(workspaceSummary: RootState["workspace"]["summary"]) {
+  return useMemo(
     () =>
       new Map(
         workspaceSummary?.epics.flatMap((epic) =>
@@ -63,6 +61,59 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       ),
     [workspaceSummary],
   );
+}
+
+function useShellContextValue({
+  tabs,
+  activePiSessionId,
+  effectiveActivePiSessionId,
+  activeTab,
+  piFocusCounter,
+  workspaceRoot,
+  openPiSession,
+  selectPiSession,
+  renamePiSession,
+  closePiSession,
+  registerHarnessHost,
+}: Omit<PiSessionShellContextValue, "focusCounter" | "canOpenPiSession"> & {
+  piFocusCounter: number;
+  workspaceRoot: string | null;
+}) {
+  return useMemo<PiSessionShellContextValue>(
+    () => ({
+      tabs,
+      activePiSessionId,
+      effectiveActivePiSessionId,
+      activeTab,
+      focusCounter: piFocusCounter,
+      canOpenPiSession: Boolean(workspaceRoot),
+      openPiSession,
+      selectPiSession,
+      renamePiSession,
+      closePiSession,
+      registerHarnessHost,
+    }),
+    [
+      tabs,
+      activePiSessionId,
+      effectiveActivePiSessionId,
+      activeTab,
+      piFocusCounter,
+      workspaceRoot,
+      openPiSession,
+      selectPiSession,
+      renamePiSession,
+      closePiSession,
+      registerHarnessHost,
+    ],
+  );
+}
+
+export function PiSessionShellProvider({ children }: { children: ReactNode }) {
+  const dispatch = useAppDispatch();
+  const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
+  const workspaceRoot = workspaceSummary?.root ?? null;
+  const taskProgressByPath = useTaskProgressByPath(workspaceSummary);
   const cockpitSessionsById = useAppSelector((s: RootState) => s.sessions.byId);
   const defaultPiModel = useAppSelector((s: RootState) => s.uiPrefs.defaultPiModel ?? null);
   const defaultPiThinkingLevel = useAppSelector(
@@ -351,99 +402,25 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    let unlisten: (() => void) | null = null;
-
-    void onDevBridgeCommand((command) => {
-      if (cancelled) return;
-      if (command.type === "open-pi-session") {
-        const sessionId = openPiSession({ showCockpit: true });
-        void reportDevBridgeResult(command.requestId, { ok: true, sessionId });
-        return;
-      }
-      if (command.type === "close-pi-session") {
-        const targetSessionId = command.sessionId ?? effectiveActivePiSessionId;
-        if (!targetSessionId) {
-          const error = "close-pi-session requires an active AI session or sessionId";
-          console.warn(`[dev-bridge] ${error}`);
-          void reportDevBridgeResult(command.requestId, { ok: false, error });
-          return;
-        }
-        void closePiSession(targetSessionId)
-          .then(() => {
-            void reportDevBridgeResult(command.requestId, { ok: true, sessionId: targetSessionId });
-          })
-          .catch((error: unknown) => {
-            void reportDevBridgeResult(command.requestId, {
-              ok: false,
-              error: formatError(error, "close AI session"),
-            });
-          });
-        return;
-      }
-      if (command.type === "send-pi-input") {
-        const targetSessionId = command.sessionId ?? effectiveActivePiSessionId;
-        if (!targetSessionId || !command.text?.trim()) {
-          const error = "send-pi-input requires an active AI session and text";
-          console.warn(`[dev-bridge] ${error}`);
-          void reportDevBridgeResult(command.requestId, { ok: false, error });
-          return;
-        }
-        window.dispatchEvent(
-          new CustomEvent("pivan-dev-bridge-send-pi-input", {
-            detail: { sessionId: targetSessionId, text: command.text },
-          }),
-        );
-        void reportDevBridgeResult(command.requestId, {
-          ok: true,
-          sessionId: targetSessionId,
-          textLength: command.text.length,
-        });
-      }
-    }).then((fn) => {
-      if (cancelled) fn();
-      else unlisten = fn;
-    });
-
-    return () => {
-      cancelled = true;
-      unlisten?.();
-    };
-  }, [closePiSession, effectiveActivePiSessionId, openPiSession]);
+  usePiSessionShellBridge({ closePiSession, effectiveActivePiSessionId, openPiSession });
 
   const registerHarnessHost = useCallback((node: HTMLDivElement | null) => {
     setHarnessHost(node);
   }, []);
 
-  const contextValue = useMemo<PiSessionShellContextValue>(
-    () => ({
-      tabs,
-      activePiSessionId,
-      effectiveActivePiSessionId,
-      activeTab,
-      focusCounter: piFocusCounter,
-      canOpenPiSession: Boolean(workspaceRoot),
-      openPiSession,
-      selectPiSession,
-      renamePiSession,
-      closePiSession,
-      registerHarnessHost,
-    }),
-    [
-      tabs,
-      activePiSessionId,
-      effectiveActivePiSessionId,
-      activeTab,
-      piFocusCounter,
-      workspaceRoot,
-      openPiSession,
-      selectPiSession,
-      renamePiSession,
-      closePiSession,
-      registerHarnessHost,
-    ],
-  );
+  const contextValue = useShellContextValue({
+    tabs,
+    activePiSessionId,
+    effectiveActivePiSessionId,
+    activeTab,
+    piFocusCounter,
+    workspaceRoot,
+    openPiSession,
+    selectPiSession,
+    renamePiSession,
+    closePiSession,
+    registerHarnessHost,
+  });
 
   const portalHost = harnessHost ?? fallbackHarnessHost;
 
