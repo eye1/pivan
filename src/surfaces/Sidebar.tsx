@@ -53,6 +53,15 @@ import { PiSessionsSidebarPane } from "./PiSessionPanel";
 // Only file-search state (local) and refs remain as props.
 // Create/delete modal state is dispatched to modalSlice directly.
 
+// Keep stable file actions outside the catalog projection's lexical scope.
+function useGroupedSidebarEpics(hideDone: boolean) {
+  const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
+  return useMemo(
+    () => groupSidebarEpics(workspaceSummary?.epics ?? [], hideDone),
+    [workspaceSummary, hideDone],
+  );
+}
+
 export function Sidebar({
   isFileSearchVisible,
   setIsFileSearchVisible,
@@ -85,7 +94,6 @@ export function Sidebar({
     previousRevealRevision.current = browserRevealRevision;
   }, [browserRevealRevision, setIsFileSearchVisible]);
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
-  const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const selectedEpicId = useAppSelector(selectSelectedEpicId);
   const hideDone = useAppSelector((s: RootState) => s.uiPrefs.hideDone);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
@@ -124,10 +132,7 @@ export function Sidebar({
   const loadingDirectories = useAppSelector((s: RootState) => s.workspace.loadingDirectories);
   const projectSelectedPath = useAppSelector((s: RootState) => s.workspace.projectSelectedPath);
 
-  const groupedEpics = useMemo(
-    () => groupSidebarEpics(workspaceSummary?.epics ?? [], hideDone),
-    [workspaceSummary, hideDone],
-  );
+  const groupedEpics = useGroupedSidebarEpics(hideDone);
 
   const rootEntries = useMemo(
     () => (workspaceRoot ? (directoryEntries[workspaceRoot] ?? []) : []),
