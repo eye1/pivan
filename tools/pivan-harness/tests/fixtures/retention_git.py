@@ -15,10 +15,18 @@ def git(root, *args):
                    env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1"})
 
 
+def synchronous_maintenance(root):
+    # A returned seed must be immutable before copytree enumerates its objects.
+    # Keep real automatic maintenance, but never let it outlive a seed command.
+    for option in ("gc.autoDetach", "maintenance.autoDetach"):
+        git(root, "config", option, "false")
+
+
 @pytest.fixture(scope="session")
 def workspace_seed(tmp_path_factory):
     root = tmp_path_factory.mktemp("retention-workspace-seed")
     git(root, "init", "-b", "main")
+    synchronous_maintenance(root)
     git(root, "config", "user.name", "Retention test")
     git(root, "config", "user.email", "retention@example.invalid")
     (root / ".gitignore").write_text("tmp/\n.lock\n")
@@ -36,7 +44,9 @@ def repository_seed(tmp_path_factory):
     remote = root / "remote.git"
     primary = root / "demo"
     git(root, "init", "--bare", str(remote))
+    synchronous_maintenance(remote)
     git(root, "clone", str(remote), str(primary))
+    synchronous_maintenance(primary)
     git(primary, "config", "user.name", "Retention test")
     git(primary, "config", "user.email", "retention@example.invalid")
     git(primary, "switch", "-c", "main")
