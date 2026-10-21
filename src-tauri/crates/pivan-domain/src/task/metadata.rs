@@ -898,6 +898,30 @@ pub fn is_successful_done_status(status_text: Option<&str>) -> bool {
         .is_some_and(|value| value.starts_with('✅'))
 }
 
+pub fn is_terminal_task_status(status_text: Option<&str>) -> bool {
+    status_text.is_some_and(|value| {
+        let status = value.trim_start().to_lowercase();
+        status.starts_with('✅') || status.starts_with('❌') || status.contains("cancelled")
+    })
+}
+
+pub fn latest_kanban_terminal_transition_at(kanban: Option<&KanbanMetadata>) -> Option<String> {
+    let latest = kanban?
+        .transitions
+        .iter()
+        .filter(|transition| {
+            matches!(
+                transition.to_lane.as_deref().map(str::trim),
+                Some("Done" | "Cancelled")
+            )
+        })
+        .filter_map(|transition| {
+            DateTime::parse_from_rfc3339(transition.at.as_deref()?.trim()).ok()
+        })
+        .max()?;
+    Some(latest.to_rfc3339())
+}
+
 pub fn latest_kanban_done_transition_at(kanban: Option<&KanbanMetadata>) -> Option<String> {
     latest_done_transition_at(
         kanban?

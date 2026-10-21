@@ -55,6 +55,7 @@ pub struct TaskSummary {
     pub created_by: Option<String>,
     pub created_date: Option<String>,
     pub completed_at: Option<String>,
+    pub terminal_at: Option<String>,
     pub goal_text: Option<String>,
     pub whats_left_text: Option<String>,
     pub notes_text: Option<String>,

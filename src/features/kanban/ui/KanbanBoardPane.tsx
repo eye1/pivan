@@ -295,8 +295,8 @@ export function KanbanBoardPane({
   const ageFilterHidesAllCards = ageFilterActive && preAgeFilteredCards.length > 0;
   const emptyBoardMessage = ageFilterHidesAllCards
     ? myTasksActive
-      ? `No Kanban cards match My tasks, the current Epic/Lane filters, and ${selectedAgeFilterOption.label} task age. Choose Show all to include older or undated tasks.`
-      : `No Kanban cards match the current filters. Task age is limited to ${selectedAgeFilterOption.label}; choose Show all to include older or undated tasks.`
+      ? `No completed/cancelled cards match My tasks, the current Epic/Lane filters, and ${selectedAgeFilterOption.label}. Choose Show all to include older or undated completed/cancelled tasks.`
+      : `No completed/cancelled cards match the current filters. Terminal age is limited to ${selectedAgeFilterOption.label}; choose Show all to include older or undated completed/cancelled tasks.`
     : myTasksActive
       ? "No Kanban cards match My tasks and the current Epic/Lane filters."
       : "No Kanban cards match the current filters. Clear filters to bring cards back.";

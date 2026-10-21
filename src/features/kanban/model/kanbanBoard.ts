@@ -407,25 +407,34 @@ function parseTaskCreatedTime(value: string | null | undefined) {
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 
+function parseTerminalAgeTime(value: string | null | undefined): number | null {
+  const explicit = parseImplementationTimestamp(value);
+  if (explicit !== null) return explicit;
+  // Historical canonical trace headings are local wall time, not UTC instants.
+  if (!value || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00$/.test(value)) return null;
+  if (parseImplementationTimestamp(`${value}Z`) === null) return null;
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? at : null;
+}
+
 export function isKanbanCardVisibleForTaskAge(
   card: Pick<KanbanCard, "task">,
   taskAgeFilter: KanbanTaskAgeFilterValue,
   nowMs = Date.now(),
 ) {
-  if (taskAgeFilter === "all") return true;
+  if (taskAgeFilter === "all" || !isDoneTask(card.task)) return true;
   const cutoff = nowMs - KANBAN_TASK_AGE_FILTER_DAYS[taskAgeFilter] * MS_PER_DAY;
-  const meetsCutoff = (timestamp: number | null) => timestamp !== null && timestamp >= cutoff;
-  const { createdDate, kanban } = card.task;
-  return (
-    meetsCutoff(parseTaskCreatedTime(createdDate)) ||
-    meetsCutoff(parseImplementationTimestamp(kanban?.implementationStartedAt)) ||
-    // completedAt can be fallback-derived; only explicit Done events count here.
-    (kanban?.transitions.some(
-      (transition) =>
-        transition.toLane === "Done" && meetsCutoff(parseImplementationTimestamp(transition.at)),
-    ) ??
-      false)
-  );
+  // Also support legacy summaries without the additive native projection.
+  const explicit = (card.task.kanban?.transitions ?? []).reduce<number | null>((latest, entry) => {
+    if (entry.toLane?.trim() !== "Done" && entry.toLane?.trim() !== "Cancelled") return latest;
+    const at = parseImplementationTimestamp(entry.at);
+    return at !== null && (latest === null || at > latest) ? at : latest;
+  }, null);
+  const terminalAt =
+    explicit ??
+    parseTerminalAgeTime(card.task.terminalAt) ??
+    (card.task.statusText?.startsWith("✅") ? parseTerminalAgeTime(card.task.completedAt) : null);
+  return terminalAt !== null && terminalAt >= cutoff;
 }
 
 function sortKanbanCardsByCreatedAt(cards: KanbanCard[]) {

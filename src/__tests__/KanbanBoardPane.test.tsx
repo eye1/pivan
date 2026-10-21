@@ -627,6 +627,7 @@ describe("KanbanBoardPane", () => {
   ] as const)(
     "omits the Next row but preserves data and lane for %s in %s",
     (statusText, currentLane, expectedLane) => {
+      localStorage.setItem("pivan.kanban-filters", JSON.stringify({ taskAgeFilter: "all" }));
       const nextAction = "Inspect the compact layout evidence before lifecycle close.";
       const task = makeTaskSummary({
         slug: "enforce-feature-oriented-backend-layering",
@@ -693,6 +694,7 @@ describe("KanbanBoardPane", () => {
   it.each([undefined, { kind: "accepted-unmerged" as const, reason: "Keep for review" }])(
     "keeps one accessible Done/open PR signal even when acknowledged %j",
     (deliveryDisposition) => {
+      localStorage.setItem("pivan.kanban-filters", JSON.stringify({ taskAgeFilter: "all" }));
       const pr = {
         number: 42,
         url: "https://github.com/eye1/pivan/pull/42",
@@ -1001,6 +1003,7 @@ describe("KanbanBoardPane", () => {
         selectedEpicIds: [],
         selectedLaneIds: ["done"],
         selectedStatuses: ["todo", "active"],
+        taskAgeFilter: "all",
         filtersCollapsed: false,
         epicFilterTouched: false,
       }),
@@ -1060,11 +1063,34 @@ describe("KanbanBoardPane", () => {
     ]);
   });
 
-  it("defaults the task age filter to recent tasks and lets Show all reveal older or undated cards", async () => {
+  it("defaults to seven days for terminal tasks only and Show all restores old or undated terminals", async () => {
     const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({ id: "T0001", slug: "recent-task", createdDate: "2099-01-01" }),
-      makeTaskSummary({ id: "T0002", slug: "old-task", createdDate: "2000-01-01" }),
-      makeTaskSummary({ id: "T0003", slug: "undated-task", createdDate: null }),
+      makeTaskSummary({
+        id: "T0001",
+        slug: "recent-task",
+        statusText: "✅ Done",
+        terminalAt: "2099-01-01T00:00:00Z",
+      }),
+      makeTaskSummary({
+        id: "T0002",
+        slug: "old-task",
+        statusText: "✅ Done",
+        terminalAt: "2000-01-01T00:00:00Z",
+      }),
+      makeTaskSummary({
+        id: "T0003",
+        slug: "undated-task",
+        statusText: "❌ Cancelled",
+        createdDate: null,
+      }),
+      makeTaskSummary({ id: "T0004", slug: "old-active", createdDate: "2000-01-01" }),
+      makeTaskSummary({ id: "T0005", slug: "undated-active", createdDate: null }),
+      makeTaskSummary({
+        id: "T0006",
+        slug: "trace-cancelled",
+        statusText: "❌ Cancelled",
+        terminalAt: "2099-01-01T10:20:00",
+      }),
     ]);
 
     renderBoardWithEditorToolbar({
@@ -1075,6 +1101,9 @@ describe("KanbanBoardPane", () => {
     });
 
     expect(screen.getByText("recent-task")).toBeDefined();
+    expect(screen.getByText("old-active")).toBeDefined();
+    expect(screen.getByText("undated-active")).toBeDefined();
+    expect(screen.getByText("trace-cancelled")).toBeDefined();
     expect(screen.queryByText("old-task")).toBeNull();
     expect(screen.queryByText("undated-task")).toBeNull();
 
@@ -1116,6 +1145,7 @@ describe("KanbanBoardPane", () => {
         makeTaskSummary({
           id: "T0002",
           slug: "recent-done",
+          statusText: "✅ Done",
           createdDate: null,
           createdBy: "Other Agent",
           kanban: kanbanMetadata({
@@ -1126,6 +1156,8 @@ describe("KanbanBoardPane", () => {
         makeTaskSummary({
           id: "T0003",
           slug: "all-old",
+          statusText: "❌ Cancelled",
+          terminalAt: "2000-01-01T00:00:00Z",
           createdDate: "2000-01-01",
           createdBy: "Kanban Agent",
         }),
@@ -1143,7 +1175,7 @@ describe("KanbanBoardPane", () => {
       fireEvent.change(screen.getByLabelText("Task age"), { target: { value: `${days}d` } });
       expect(
         screen.getByText(
-          `Show tasks created, started, or completed in the last ${days} ${days === 1 ? "day" : "days"}.`,
+          `Limit completed/cancelled tasks to the last ${days} ${days === 1 ? "day" : "days"}; use trace date as fallback. Unfinished tasks are unaffected.`,
         ),
       ).toBeDefined();
       expect(screen.getByText("recent-start")).toBeDefined();
@@ -1200,7 +1232,12 @@ describe("KanbanBoardPane", () => {
 
   it("explains when the age filter hides every matching card", () => {
     const workspace = makePivanWorkspaceWithTasks([
-      makeTaskSummary({ id: "T0001", slug: "old-task", createdDate: "2000-01-01" }),
+      makeTaskSummary({
+        id: "T0001",
+        slug: "old-task",
+        statusText: "✅ Done",
+        terminalAt: "2000-01-01T00:00:00Z",
+      }),
     ]);
 
     renderBoardWithEditorToolbar({
@@ -1211,7 +1248,7 @@ describe("KanbanBoardPane", () => {
     });
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Task age is limited to Last 7 days; choose Show all to include older or undated tasks.",
+      "Terminal age is limited to Last 7 days; choose Show all to include older or undated completed/cancelled tasks.",
     );
   });
 
@@ -1437,6 +1474,7 @@ describe("KanbanBoardPane", () => {
     ["✅ Done", null, ""],
     ["✅ Done", "invalid", ""],
   ])("shows completed execution time in Kanban: %s / %s", (statusText, start, expected) => {
+    localStorage.setItem("pivan.kanban-filters", JSON.stringify({ taskAgeFilter: "all" }));
     const task = makeTaskSummary({
       slug: "execution-time-fixture",
       statusText,
@@ -1456,6 +1494,7 @@ describe("KanbanBoardPane", () => {
   });
 
   it("surfaces completed multi-repo PR and CI evidence in a dedicated Details section", async () => {
+    localStorage.setItem("pivan.kanban-filters", JSON.stringify({ taskAgeFilter: "all" }));
     const task = makeTaskSummary({
       id: "T0643",
       slug: "scaffold-first-workspace-sync-flow",
@@ -2307,6 +2346,7 @@ describe("KanbanBoardPane", () => {
     "lookup error",
     "missing linkage",
   ])("does not expose card Resume for %s", async (scenario) => {
+    localStorage.setItem("pivan.kanban-filters", JSON.stringify({ taskAgeFilter: "all" }));
     const store = createTestStore();
     if (scenario === "live")
       store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "recorded-rpc" }));
