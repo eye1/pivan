@@ -5,6 +5,7 @@ retention orchestration, Git leases/deletion and lifecycle remain real. Never
 accept an arbitrary origin outside this newly prepared fixture.
 """
 from datetime import datetime, timedelta, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -93,7 +94,7 @@ def prepare(root):
         metadata["currentLane"], metadata["substate"] = "Done", "Closed"
         metadata["ownerSession"] = "pi"
         metadata["repositories"] = [{"name": "demo", "featureBranch": None,
-            "baseBranch": "t0007-conflict" if number == 100 else "origin/main",
+            "baseBranch": "origin/main",
             "deployTarget": None, "pullRequests": []}]
         metadata["historicalExecutionEvidence"] = [{"field": "featureBranch", "value": "ambiguous; retained",
             "reason": "repository association was not uniquely derivable"}]
@@ -146,6 +147,41 @@ def prepare(root):
     print(json.dumps(before))
 
 
+def write_bookkeeping(root, action):
+    """Separate cooperating writer, controlled to run inside slow proof windows."""
+    from task_completion import task_writer
+    root = root.resolve()
+    before = json.loads((root / "before.json").read_text())
+    if before["root"] != str(root) or not (root / "origin.git").is_dir():
+        raise ValueError("bookkeeping requires the prepared disposable fixture")
+    relative = "epics/E0001-history/T0100-historical-null" if action == "claim" else "epics/E0001-history/T0101-historical-null"
+    workspace = root / "workspace"
+    task = workspace / relative
+    path = task / "kanban.json"
+    events_path = root / "writer-events.json"
+    events = json.loads(events_path.read_text()) if events_path.exists() else []
+    with task_writer(task, workspace):
+        previous = path.read_text()
+        value = json.loads(previous)
+        if action == "claim":
+            value["repositories"][0]["baseBranch"] = "t0007-conflict"
+        else:
+            value["repositories"][0]["pullRequests"] = [{"number": 101,
+                "url": "https://github.com/fixture/demo/pull/101", "state": "merged",
+                "ci": f"bookkeeping observation {len(events)}", "taskLink": "T0101"}]
+            # Alternate unrelated nonclaiming additions/removals as well as CI.
+            value["repositories"] = value["repositories"][:1]
+            if len(events) % 2 == 0:
+                value["repositories"].append({"name": "demo", "baseBranch": "main",
+                    "featureBranch": None, "deployTarget": "unrelated", "pullRequests": []})
+        updated = json.dumps(value)
+        path.write_text(updated)
+        events.append({"task": relative, "action": action, "before": previous, "after": updated,
+                       "beforeSha256": hashlib.sha256(previous.encode()).hexdigest(),
+                       "afterSha256": hashlib.sha256(updated.encode()).hexdigest(), "writerPid": os.getpid()})
+        events_path.write_text(json.dumps(events, indent=2))
+
+
 def app(root, args):
     import task_retention_branches as branches
     import cli
@@ -156,6 +192,15 @@ def app(root, args):
         if url != expected:
             raise ValueError("fixture rejects a non-disposable origin")
         return "fixture/demo"
+    probes = {}
+    def write(action):
+        subprocess.run([sys.executable, str(Path(__file__).resolve()), "--write", str(root), action],
+                       check=True, capture_output=True, text=True, timeout=10)
+    original_apply = branches.apply
+    def apply(*arguments):
+        write("churn")  # planning -> fresh effect
+        return original_apply(*arguments)
+    branches.apply = apply
     def api(_budget, primary, endpoint):
         from urllib.parse import parse_qs, unquote, urlparse
         if Path(primary) != root / "repositories/demo":
@@ -166,6 +211,10 @@ def app(root, args):
             return []
         if endpoint.startswith("repos/fixture/demo/branches/"):
             branch = unquote(endpoint.split("/branches/", 1)[1])
+            probes[branch] = probes.get(branch, 0) + 1
+            write("churn")  # another task writes while provider proof is in flight
+            if branch == "t0007-conflict" and probes[branch] == 3:
+                write("claim")  # genuine new exact base claim at final admission
             head = git(primary, "ls-remote", "origin", "refs/heads/" + branch).split()[0]
             return {"name": branch, "protected": facts[branch]["protected"], "commit": {"sha": head}}
         if endpoint.startswith("repos/fixture/demo/pulls?"):
@@ -184,4 +233,7 @@ def app(root, args):
 if __name__ == "__main__":
     if sys.argv[1] == "--app":
         raise SystemExit(app(Path(sys.argv[2]), sys.argv[3:]))
-    prepare(Path(sys.argv[1]))
+    elif sys.argv[1] == "--write":
+        write_bookkeeping(Path(sys.argv[2]), sys.argv[3])
+    else:
+        prepare(Path(sys.argv[1]))
