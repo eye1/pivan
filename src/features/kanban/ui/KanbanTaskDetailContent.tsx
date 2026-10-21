@@ -412,7 +412,7 @@ export function KanbanTaskDetailContent({
 
       <section className="kanban-detail-section">
         <h3>Operator next step</h3>
-        <p className="kanban-next-action-callout">{nextActionText}</p>
+        <p className="kanban-detail-field kanban-detail-value">{nextActionText}</p>
         <dl className="kanban-detail-grid kanban-detail-metadata-grid">
           <DetailField label="Execution model" className="kanban-detail-field-medium">
             {metadataText(scheduler?.executionModel)}
