@@ -1168,3 +1168,43 @@
   font-family: var(--font-mono);
   font-size: 0.9em;
 }
+
+.task-resource-hint {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 4px;
+}
+
+.task-resource-hint:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.task-resource-hint button:disabled {
+  pointer-events: none;
+}
+
+/* Portalled outside both Details scroll containers, bounded to the viewport. */
+.task-resource-tooltip {
+  position: fixed;
+  z-index: 10000;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 16px));
+  max-height: 45vh;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.task-resource-failure {
+  color: var(--text-soft);
+}
