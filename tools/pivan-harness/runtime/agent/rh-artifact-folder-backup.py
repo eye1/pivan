@@ -66,6 +66,25 @@ class FolderRclone(legacy.Rclone):
         return output.decode("utf-8")
 
 
+class FolderInventory(legacy.Rclone):
+    """One comparison generation or independent post-effect verification pass."""
+    def __init__(self, client):
+        self.client = client
+        self.directories = {}
+        self.bytes = 0
+
+    def listing(self, remote):
+        if remote not in self.directories:
+            # Reuse the raw-row validation (including duplicate/case collisions)
+            # before retaining any map; immutable lookup itself stays unchanged.
+            rows = self.client.listing(remote)
+            self.bytes += len(remote.encode("utf-8")) + len(json.dumps(rows, ensure_ascii=True).encode("utf-8"))
+            if self.bytes > 16 * 1024 * 1024:
+                raise BackupError("Folder inventory exceeds 16 MiB capacity")
+            self.directories[remote] = rows
+        return self.directories[remote]
+
+
 @legacy.contextmanager
 def client_for(workspace):
     config = legacy.private_config(workspace, str(workspace / ".pivan/artifact-backup/rclone.conf"))
@@ -198,8 +217,11 @@ def transfer_selected(workspace, destination, client, counts):
         raise BackupError("Selected alias is not a dedicated config-file Drive backend")
     deadline = time.monotonic() + 900
     before = tree_identity(workspace, deadline)
-    # One private snapshot at a time, not an unbounded duplicate tree. Each file
-    # reopens through pinned no-follow ancestors before and after the effect.
+    comparison = FolderInventory(client)
+    pending = []
+    pending_bytes = 0
+    # One private snapshot at a time, not an unbounded duplicate tree. Retain only
+    # bounded identities for the independent final verification generation.
     with tempfile.TemporaryDirectory(prefix="pivan-artifact-folder-") as temporary:
         snapshot = Path(temporary) / "content"
         for relative in selected_files(workspace, deadline, counts):
@@ -209,8 +231,12 @@ def transfer_selected(workspace, destination, client, counts):
                 size, sha, md5 = legacy.identity(source, output)
             entry = {"artifactPath": relative, "sizeBytes": size, "sha256": sha}
             parts = (*folder, *relative.split("/")[1:])
-            row = client.lookup(alias, parts)
+            row = comparison.lookup(alias, parts)
             identical = row is not None and remote_identity(row) == (size, md5)
+            record = (entry, md5, parts, identical)
+            pending_bytes += len(json.dumps(record, ensure_ascii=True).encode("utf-8"))
+            if pending_bytes > 4 * 1024 * 1024:
+                raise BackupError("Folder verification records exceed 4 MiB capacity; effects retained")
             legacy.check_local(workspace, entry)
             if not identical:
                 # --checksum may fall back to size when a provider omits MD5.
@@ -218,13 +244,26 @@ def transfer_selected(workspace, destination, client, counts):
                 # independent listing below is the success authority.
                 client.run("copyto", str(snapshot), alias + ":" + "/".join(parts), "--checksum", "--ignore-times", "--no-traverse")
                 counts["replaced" if row else "uploaded"] += 1
-            verified = client.lookup(alias, parts)
-            if verified is None:
-                raise BackupError("Transferred file absent from independent verification; effects retained")
-            legacy.same_remote(verified, entry, md5)
-            legacy.check_local(workspace, entry)
-            counts["verified"] += 1
-            counts["identical"] += int(identical)
+                # Stop before admitting another copy if this effect observed local
+                # mutation; final verification rechecks content independently.
+                legacy.check_local(workspace, entry)
+            pending.append(record)
+    # Discard all pre-effect rows. A fresh pass verifies shared directories once,
+    # including files copied earlier in the run, never from comparison evidence.
+    del comparison
+    if tree_identity(workspace, deadline) != before:
+        raise BackupError("Artifact tree changed during reconciliation; effects retained, not current verified success")
+    verification = FolderInventory(client)
+    for entry, md5, parts, identical in pending:
+        if time.monotonic() >= deadline:
+            raise BackupError("Artifact reconciliation deadline exceeded; partial effects retained")
+        verified = verification.lookup(alias, parts)
+        if verified is None:
+            raise BackupError("Transferred file absent from independent verification; effects retained")
+        legacy.same_remote(verified, entry, md5)
+        legacy.check_local(workspace, entry)
+        counts["verified"] += 1
+        counts["identical"] += int(identical)
     if tree_identity(workspace, deadline) != before:
         raise BackupError("Artifact tree changed during reconciliation; effects retained, not current verified success")
     return counts
