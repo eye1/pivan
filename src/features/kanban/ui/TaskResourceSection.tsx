@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -48,7 +49,7 @@ function ResourceHint({
     above: boolean;
     maxHeight: number;
   } | null>(null);
-  const show = () => {
+  const show = useCallback(() => {
     const rect = trigger.current?.getBoundingClientRect();
     if (!rect) return;
     const width = Math.min(360, window.innerWidth - 16);
@@ -59,9 +60,10 @@ function ResourceHint({
       above,
       maxHeight: Math.max(0, above ? rect.top - 14 : window.innerHeight - rect.bottom - 14),
     });
-  };
+  }, []);
+  const open = position !== null;
   useEffect(() => {
-    if (!position) return;
+    if (!open) return;
     const dismiss = () => setPosition(null);
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -70,14 +72,16 @@ function ResourceHint({
       }
     };
     document.addEventListener("keydown", escape, true);
-    window.addEventListener("resize", dismiss);
-    window.addEventListener("scroll", dismiss, true);
+    // Focus may scroll a disabled-action explanation into view. Follow its
+    // anchor rather than immediately dismissing the keyboard-opened hint.
+    window.addEventListener("resize", show);
+    window.addEventListener("scroll", show, true);
     return () => {
       document.removeEventListener("keydown", escape, true);
-      window.removeEventListener("resize", dismiss);
-      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("resize", show);
+      window.removeEventListener("scroll", show, true);
     };
-  }, [position]);
+  }, [open, show]);
   return (
     <span
       ref={trigger}
@@ -127,7 +131,7 @@ function ResourceHint({
 /** Keep useful bounded diagnostics without presenting exception wrappers or dumps. */
 function calmDiagnostic(error: unknown): string {
   const detail = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  if (/^\s*[\[{]/.test(detail)) return "";
+  if (detail.trimStart().startsWith("{") || detail.trimStart().startsWith("[")) return "";
   return detail
     .replace(/^(?:Error:\s*)+/i, "")
     .split(/[\r\n]/)[0]

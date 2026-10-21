@@ -210,6 +210,9 @@ describe.each(["kanban", "cockpit"] as const)(
       fireEvent.mouseLeave(trigger);
       act(() => trigger.focus());
       expect(screen.getByRole("tooltip")).toBeVisible();
+      fireEvent.scroll(window);
+      fireEvent.resize(window);
+      expect(screen.getByRole("tooltip")).toBeVisible();
       fireEvent.keyDown(trigger, { key: "Enter" });
       fireEvent.click(trigger);
       fireEvent.click(button);
