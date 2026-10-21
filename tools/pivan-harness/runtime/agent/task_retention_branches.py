@@ -326,33 +326,43 @@ def proof(root, task, repo, now, retention, budget, associations=None):
             "proofIdentity": proof_identity, "state": "eligible", "reason": "seven-day origin tip with fresh delivery/exclusion proofs"}
 
 
+def candidate_claims(records, branch):
+    """Semantic exact claims, independent of PR/CI bytes and catalog order.
+
+    Discovery still validates every current and dirty/deleted committed record.
+    Duplicate observations of one claim (e.g. dirty CI bookkeeping) add no owner.
+    Foreign-origin claims remain inputs: their clone can later rebind to ours.
+    """
+    claims = {(str(owner), record.get("name"), record.get("baseBranch"), record.get("featureBranch"))
+              for owner, record in records
+              if branch in (record.get("featureBranch"), record.get("baseBranch"))}
+    return sorted(claims, key=lambda claim: json.dumps(claim))
+
+
 def exclusive_association(root, task, repo, primary, provider, retention, budget, records=None):
     records = catalog(root, retention) if records is None else records
-    matches, clones = [], []
-    for other, record in records:
-        feature, base = record.get("featureBranch"), record.get("baseBranch")
-        if feature != repo["featureBranch"] and base != repo["featureBranch"]:
-            continue  # No exact claim. Empty feature identity is not a wildcard.
-        name = record.get("name")
+    claims = candidate_claims(records, repo["featureBranch"])
+    matches, observed_clones = [], {}
+    for other, name, base, feature in claims:
         if not isinstance(name, str) or not name:
             raise ValueError("uncertain repository association")
         same_clone = repository_path(name) == primary
         if same_clone:
             same_origin = True
         else:
-            observed = repository(budget, name)
-            clones.append((name, observed))
-            same_origin = observed[2].lower() == provider.lower()
+            if name not in observed_clones:
+                observed_clones[name] = repository(budget, name)
+            same_origin = observed_clones[name][2].lower() == provider.lower()
         if not same_origin:
             continue
         if base == repo["featureBranch"]:
             raise ValueError("origin branch is another task's shared base")
         if feature == repo["featureBranch"]:
-            matches.append((other, record))
-    if matches != [(task, repo)]:
+            matches.append((other, name, base, feature))
+    if matches != [(str(task), repo["name"], repo["baseBranch"], repo["featureBranch"])]:
         raise ValueError("shared/nonexclusive origin branch association")
-    observations = [[(str(owner), record) for owner, record in records],
-                    [[name, str(value[0]), *value[1:]] for name, value in clones]]
+    clones = sorted(observed_clones.items())
+    observations = [claims, [[name, str(value[0]), *value[1:]] for name, value in clones]]
     association = hashlib.sha256(json.dumps(observations, sort_keys=True).encode()).hexdigest()
     return association, clones
 
@@ -385,8 +395,12 @@ def final_fence(root, task, repo, proven, retention, budget):
     if (remote_head(budget, primary, proven["ref"]) != proven["head"]
             or remote_head(budget, primary, "refs/heads/" + repo["baseBranch"]) != proven["baseHead"]):
         raise ValueError("origin feature/base changed before deletion")
-    if catalog(root, retention) != records:
-        raise ValueError("branch catalog changed during final provider proof")
+    # No slow clone/provider probes after this fresh semantic snapshot. New,
+    # removed or rebound exact claims still refuse; unrelated bookkeeping does
+    # not invalidate the independently proven candidate. Candidate full bytes
+    # remain protected by read_task plus the caller's unchanged/task-writer fence.
+    if candidate_claims(catalog(root, retention), repo["featureBranch"]) != candidate_claims(records, repo["featureBranch"]):
+        raise ValueError("candidate branch claims changed during final provider proof")
     checklist, metadata, revision = retention.read_task(root, task, scheduled=True, full_repositories=True)
     if terminal_generation(checklist, metadata, revision) is None or revision != proven["revision"]:
         raise ValueError("task terminal identity changed during final provider proof")

@@ -506,13 +506,52 @@ mod tests {
             "t0004-open",
             "t0005-local-ahead",
             "t0006-protected",
+            "t0007-conflict",
         ] {
             assert!(
                 remote.contains(&format!("refs/heads/{branch}\n")),
                 "{remote}"
             );
         }
-        for (task, bytes) in before["tasks"].as_object().unwrap() {
+        // Retention must preserve bytes, accounting explicitly for the separate
+        // fixture writer rather than claiming that concurrent writers did nothing.
+        let events: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(root.join("writer-events.json")).unwrap())
+                .unwrap();
+        let events = events.as_array().unwrap();
+        let mut expected_tasks = before["tasks"].clone();
+        assert!(
+            events
+                .iter()
+                .filter(|event| event["action"] == "churn")
+                .count()
+                >= 6
+        );
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| event["action"] == "claim")
+                .count(),
+            1
+        );
+        for event in events {
+            let task = event["task"].as_str().unwrap();
+            assert!(matches!(
+                task,
+                "epics/E0001-history/T0100-historical-null"
+                    | "epics/E0001-history/T0101-historical-null"
+            ));
+            assert_eq!(expected_tasks[task]["kanban"], event["before"]);
+            expected_tasks[task]["kanban"] = event["after"].clone();
+        }
+        assert!(reports[0]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["ref"] == "refs/heads/t0007-conflict"
+                && row["state"] == "skipped"
+                && row["reason"].as_str().unwrap().contains("shared base")));
+        for (task, bytes) in expected_tasks.as_object().unwrap() {
             assert_eq!(
                 std::fs::read_to_string(workspace.join(task).join("checklist.md")).unwrap(),
                 bytes["checklist"].as_str().unwrap()
@@ -533,13 +572,14 @@ mod tests {
         std::fs::write(
             root.join("after.json"),
             serde_json::to_vec_pretty(&serde_json::json!({
-                "originRefs": remote, "localRefsUnchanged": true, "taskHistoryUnchanged": true,
+                "originRefs": remote, "localRefsUnchanged": true, "retentionPreservedTaskHistory": true,
+                "intentionalWriterEvents": events, "expectedTasks": expected_tasks,
                 "reports": reports, "nativePid": std::process::id(), "stoppedAfterTwoSweeps": true
             }))
             .unwrap(),
         )
         .unwrap();
-        println!("Native origin retention smoke: {}; two hourly sweeps; 1500 associations; exact origin deletions=2+1; local refs/task history/primary/unrelated refs preserved; stop prevents next sweep", root.display());
+        println!("Native origin retention smoke: {}; two hourly sweeps; 1500 associations; exact origin deletions=2+1 despite concurrent bookkeeping; late exact claim preserved; local refs/retention-unmodified task history/primary/unrelated refs preserved; stop prevents next sweep", root.display());
     }
 
     #[test]
