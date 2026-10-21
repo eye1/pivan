@@ -138,9 +138,21 @@ root/case-colliding names refuse. No catalog is read or rewritten. Files map to
 retention or a version archive. Identical size/MD5 content is skipped; remote-only
 files survive local deletion. Remote duplicate/case-colliding paths and missing
 MD5 evidence refuse instead of guessing. rclone performs checksum copy; independent
-size/MD5 listing verifies actual uploaded content. Inputs use private per-file
-snapshots and no-follow opens; observed source/tree changes fail reconciliation
-without undoing earlier effects. There is no writer-finished/atomicity promise.
+size/MD5 listing verifies actual uploaded content. Within each run, validated
+non-recursive directory inventories are reused once per directory in a comparison
+pass and discarded before a separate fresh final verification pass. Shared
+ancestors are not listed per file, and pre-copy rows never certify uploads.
+Unchanged reruns copy no file content; changed files are still whole-file uploads,
+not block-level deltas. There is no persistent cross-run cache.
+
+Inputs retain private per-file snapshots and no-follow opens. Full local content
+checks bracket effects and final verification; unchanged files still require three
+content reads and one snapshot, and copied files get an additional immediate
+post-copy local check. Observed source/tree changes fail reconciliation without
+undoing earlier effects. Final remote verification is batched after copying, so a
+failure may retain multiple already-admitted uploads/replacements; result counts
+distinguish these effects from files actually verified. There is no
+writer-finished/atomicity promise or lock against concurrent third-party edits.
 
 Artifact events coalesce one pending reconciliation; hourly fallback works with
 Settings and Scheduler closed. **All starts are at least two minutes apart**,
@@ -161,7 +173,10 @@ and previous verified success. Missing/empty artifacts is a no-files result, not
 verified backup success or deletion. Scheduler adds the twelfth native job row.
 
 Processes have finite time/output limits; a directory inventory is bounded to
-4 MiB and traversal depth to 128. Capacity, authentication and timeout failures
+4 MiB and traversal depth to 128. Each pass additionally bounds retained inventory
+JSON payloads to 16 MiB; pending verification identity records are limited to 4 MiB
+(not a fixed file-count limit). Exceeding either bound fails closed and retains
+known earlier effects. Capacity, authentication and timeout failures
 remain visible; there is no universal file-count allowlist. A subsequent ordinary
 event/hourly opportunity or explicit retry re-enumerates current state.
 

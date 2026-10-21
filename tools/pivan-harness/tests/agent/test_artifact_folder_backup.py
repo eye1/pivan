@@ -15,7 +15,7 @@ def row(name, content):
     return {"Name": name, "Path": name, "IsDir": False, "Size": len(content), "Hashes": {"md5": hashlib.md5(content).hexdigest()}}
 
 
-class Drive:
+class Drive(backup.legacy.Rclone):
     def __init__(self):
         self.files = {}
         self.calls = []
@@ -25,15 +25,22 @@ class Drive:
         self.calls.append(args)
         if args[0] == "listremotes":
             return '[{"name":"drive","type":"drive","source":"file"}]'
+        if args[0] == "lsjson":
+            import json
+            prefix = args[1] + ("" if args[1].endswith(":") else "/")
+            rows = {}
+            for path, value in self.files.items():
+                if path.startswith(prefix):
+                    relative = path[len(prefix):]
+                    name = relative.split("/")[0]
+                    rows[name] = {"Name": name, "Path": name, "IsDir": True} if "/" in relative else value
+            return json.dumps(list(rows.values()))
         assert args[0] == "copyto"
         assert args[3:] == ("--checksum", "--ignore-times", "--no-traverse")
         assert "--immutable" not in args
         self.files[args[2]] = row(args[2].split("/")[-1], Path(args[1]).read_bytes())
         self.after_copy()
         return ""
-
-    def lookup(self, alias, parts):
-        return self.files.get(alias + ":" + "/".join(parts))
 
 
 def test_recursive_replace_skip_and_remote_only_survives(tmp_path):
@@ -201,3 +208,151 @@ def test_safe_alias_inventory_only():
     drive = Drive()
     drive.run = lambda *args: '[{"name":"safe","type":"drive","source":"file"},{"name":"other","type":"s3","source":"file"},{"name":"env","type":"drive","source":"environment"}]'
     assert backup.aliases(drive) == ["safe"]
+
+
+def process_run(root, private):
+    """Exercise the real subprocess seam and retain only this run's commands."""
+    import json
+    log = private / "fake-calls.jsonl"
+    log.write_text("")
+    with backup.client_for(root) as client:
+        result = backup.transfer(root, "fixture-drive:folder", client)
+    return result, [json.loads(line) for line in log.read_text().splitlines()]
+
+
+@pytest.mark.parametrize("nested,count,directories", [(True, 27, 15), (False, 96, 3)])
+def test_process_inventory_scales_by_directory_pass_not_file(process_case, nested, count, directories):
+    import collections
+    import json
+    root, private = process_case
+    (root / "artifacts/build/tmp/file.anything").unlink()
+    names = [f"E0005/T{t:04}/dir{d}/file{f}.bin" for t in range(1, 4) for d in range(3) for f in range(3)] if nested else [f"same/file{i:03}.bin" for i in range(count)]
+    for name in names:
+        path = root / "artifacts" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"old")
+
+    def run(copies, identical, uploaded=0, replaced=0, selected=count):
+        result, calls = process_run(root, private)
+        listings = collections.Counter(c[1] for c in calls if c[0] == "lsjson")
+        assert sum(listings.values()) <= 2 * directories
+        assert max(listings.values()) <= 2
+        assert len([c for c in calls if c[0] == "copyto"]) == copies
+        assert result == dict(verified=selected, identical=identical, uploaded=uploaded, replaced=replaced, excluded=0)
+        return sum(listings.values())
+
+    # Missing components are cached during comparison, but must be re-read after
+    # all copies. First upload therefore needs fewer comparison directories.
+    assert run(count, 0, uploaded=count) == directories + 2
+    for _ in range(2):
+        assert run(0, count) == 2 * directories
+    (root / "artifacts" / names[0]).write_bytes(b"new")  # same size, new MD5
+    assert run(1, count - 1, replaced=1) == 2 * directories
+    new = (root / "artifacts" / names[0]).with_name("new.λ!.bin")
+    new.write_bytes(b"new")
+    assert run(1, count, uploaded=1, selected=count + 1) == 2 * directories
+    new.unlink()
+    assert run(0, count) == 2 * directories
+    files = json.loads((private / "fake-remote.json").read_text())["files"]
+    assert files["folder/remote-only"] == b"keep".hex()
+    assert "folder/" + str(new.relative_to(root / "artifacts")) in files
+
+
+@pytest.mark.parametrize("problem", ["duplicate", "caseCollision", "missingHash", "multipleHash", "wrongHash"])
+def test_process_final_inventory_is_fresh_after_effects(process_case, capsys, problem):
+    import json
+    _, private = process_case
+    state = private / "fake-remote.json"
+    data = json.loads(state.read_text())
+    data["afterCopy"] = [problem]
+    state.write_text(json.dumps(data))
+    assert backup.main(["--destination", "fixture-drive:folder"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["ok"] is False
+    assert result["result"]["uploaded"] == 1
+    assert result["result"]["verified"] == 0
+    assert "folder/build/tmp/file.anything" in json.loads(state.read_text())["files"]
+
+
+def test_process_partial_copy_failure_retains_known_effects(process_case, capsys):
+    import json
+    root, private = process_case
+    (root / "artifacts/z").write_bytes(b"second")
+    state = private / "fake-remote.json"
+    data = json.loads(state.read_text())
+    data["failCopy"] = 2
+    state.write_text(json.dumps(data))
+    assert backup.main(["--destination", "fixture-drive:folder"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["result"] == dict(verified=0, identical=0, uploaded=1, replaced=0, excluded=0)
+    files = json.loads(state.read_text())["files"]
+    assert "folder/build/tmp/file.anything" in files
+    assert "folder/z" not in files
+
+
+def test_inventory_rejects_nondirectory_ancestor_before_copy(tmp_path):
+    (tmp_path / "artifacts/sub").mkdir(parents=True)
+    (tmp_path / "artifacts/sub/file").write_bytes(b"new")
+    drive = Drive()
+    drive.files["drive:folder/sub"] = row("sub", b"not a directory")
+    with pytest.raises(backup.PartialTransferError) as failure:
+        backup.transfer(tmp_path, "drive:folder", drive)
+    assert "ancestor" in str(failure.value.__cause__)
+    assert not any(c[0] == "copyto" for c in drive.calls)
+
+
+def test_inventory_capacity_is_finite_and_cached_rows_do_not_relist():
+    drive = Drive()
+    inventory = backup.FolderInventory(drive)
+    assert inventory.listing("drive:") == {}
+    assert inventory.listing("drive:") == {}
+    assert len(drive.calls) == 1
+    inventory.bytes = 16 * 1024 * 1024
+    with pytest.raises(backup.BackupError, match="capacity"):
+        inventory.listing("drive:folder")
+
+
+def test_process_listing_output_capacity_refuses_without_copy(process_case, capsys):
+    import json
+    _, private = process_case
+    state = private / "fake-remote.json"
+    data = json.loads(state.read_text())
+    data["oversized"] = True
+    state.write_text(json.dumps(data))
+    assert backup.main(["--destination", "fixture-drive:folder"]) == 1
+    output = capsys.readouterr()
+    assert len(output.out) < 1000
+    assert json.loads(output.out)["result"]["uploaded"] == 0
+    assert not any(json.loads(line)[0] == "copyto" for line in (private / "fake-calls.jsonl").read_text().splitlines())
+
+
+def test_folder_process_timeout_is_bounded_and_redacted(monkeypatch):
+    import io
+    class Process:
+        stdout = io.BytesIO()
+        stderr = io.BytesIO(b"SECRET-provider-error")
+        killed = False
+        def wait(self, timeout=None):
+            if timeout is not None:
+                assert timeout == 300
+                raise backup.legacy.subprocess.TimeoutExpired("rclone", timeout)
+            return 1
+        def kill(self):
+            self.killed = True
+    process = Process()
+    monkeypatch.setattr(backup.legacy.subprocess, "Popen", lambda *a, **kw: process)
+    client = object.__new__(backup.FolderRclone)
+    client.executable, client.config, client.environment = "rclone", Path("fixture.conf"), {}
+    with pytest.raises(backup.BackupError, match="timed out") as failure:
+        client.run("lsjson", "drive:")
+    assert process.killed
+    assert "SECRET" not in str(failure.value)
+
+
+def test_traversal_depth_and_deadline_refuse(tmp_path):
+    (tmp_path / "artifacts").mkdir()
+    (tmp_path / "artifacts/file").write_bytes(b"new")
+    with pytest.raises(backup.BackupError, match="deadline"):
+        list(backup.selected_files(tmp_path, time.monotonic() - 1, {"excluded": 0}))
+    with pytest.raises(backup.BackupError, match="depth"):
+        list(backup.walk(-1, ("deep",) * 129, time.monotonic() + 10, {"excluded": 0}))
