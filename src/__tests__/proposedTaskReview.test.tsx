@@ -114,6 +114,10 @@ describe("proposal review boundary", () => {
       }),
     );
     const prompt = buildProposedTaskReviewPrompt("/ws", task);
+    expect(prompt).toContain("legacy Proposed-task review-only session");
+    expect(prompt).toContain("New Proposed publication is retired");
+    expect(prompt).toContain("saved requirement for joint approval");
+    expect(prompt).not.toContain("--status proposed");
     expect(prompt).toContain("Target layer and Cost estimate");
     expect(prompt).toContain("separate normal Start");
     expect(prompt).toContain("Do not implement");

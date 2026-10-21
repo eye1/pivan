@@ -661,52 +661,6 @@ Remote-published stub for `{slug}`. Expand this section with the real task goal 
 Created by `pivan-harness create-task-stub`; `**Created by:**` is canonical task creator metadata from workspace `git config user.name`, `**Created at:**` is the canonical RFC3339 UTC creation timestamp, and task creation state is `creating` until full ticket expansion sets it to `finalized`.
 """
 
-    if status == "proposed":
-        plan = f"""← [checklist](checklist.md)
-
-# Plan — {safe_title}
-
-## Stub notice
-
-This is a remote-published Proposed stub reserving `{task_id}`. Publication does not approve or start implementation.
-
-## Goal
-
-Expand this proposal for operator review before any execution starts.
-
-## Required expansion
-
-1. Describe the Source / Problem, proposed outcome, scope/non-goals and acceptance criteria.
-2. Add the existing Target layer table and script-backed Cost estimate; include the applicable technical packet before implementation.
-3. Preserve helper-authored `**Created by:** {safe_creator}` and `**Created at:** {safe_created_at}`, Epic metadata and root navigation.
-4. Keep `🔵 Proposed`, creation state `creating`, and no implementation phases while awaiting joint operator approval of layer + cost. Follow the existing proposal approval/activation path, not normal stub finalization.
-5. Run `pivan-harness checklist verify {rel(task_state_dir / 'checklist.md')}`, plan/checklist lint and navigation checks as applicable.
-6. Run `pivan-harness sync-progress {epic_slug} {task_id}` after expansion.
-
-## Risk notes
-
-- Do not lock or execute this proposal before joint layer + cost approval.
-- A publication receipt is a published-task fact, never Start or approval consent.
-"""
-        checklist = f"""# Task {task_id} — {safe_title}
-← [{epic_slug}]({epic_index_link})
-→ [plan](plan.md) · [trace](trace.md)
-
-## Status: 🔵 Proposed
-**Epic:** {epic_slug}
-**Created by:** {safe_creator}
-**Created at:** {safe_created_at}
-**Task creation state:** creating
-
-## Goal
-
-Remote-published proposal stub for `{slug}`. Expand the problem and proposed outcome for operator review.
-
-## Notes
-
-Awaiting operator approval (layer + cost) — see [plan](plan.md). Created by `pivan-harness create-task-stub`; preserve generated creator/timestamp and navigation. Keep creation state `creating` and no implementation phases until the existing approval/activation path; publication does not approve or start work.
-"""
-
     trace = f"""← [checklist](checklist.md)
 
 # Trace — {safe_title}
@@ -922,10 +876,8 @@ class PushFailed(StubError):
 
 def create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
                        *, status: str = "not-started") -> dict[str, Any]:
-    if status not in ("not-started", "proposed"):
-        raise StubError("--status must be not-started or proposed")
-    if status == "proposed" and epic_dir.name.split("-", 1)[0] != "E0001":
-        raise StubError("--status proposed is restricted to E0001")
+    if status != "not-started":
+        raise StubError("--status must be not-started; new Proposed publication is retired")
     # Serialize this origin's publications, not merely notification arrival order.
     lock = None
     channel = os.environ.get("PIVAN_TASK_CREATED_CHANNEL")
@@ -1060,8 +1012,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("epic_path", help="Path to an E000N-* epic directory under epics/")
     parser.add_argument("slug", help="Task slug to append after the reserved TNNNN")
     parser.add_argument("--title", required=True, help="Human-readable task title")
-    parser.add_argument("--status", choices=("not-started", "proposed"), default="not-started",
-                        help="Initial stub status (default: not-started; proposed is restricted to E0001)")
+    parser.add_argument("--status", choices=("not-started",), default="not-started",
+                        help="Initial stub status (default: not-started; new Proposed publication is retired)")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")
     parser.add_argument("--max-retries", type=int, default=3, help="Maximum publish attempts after remote movement")
     return parser.parse_args(argv)

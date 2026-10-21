@@ -134,6 +134,22 @@ admitted native work, process-leak proof or a native cleanup redesign. Ordinary 
 transport failure propagation, resumed-name initialization and unrelated behavior are
 not silently repaired by this extraction.
 
+## Improvement intake and historical review (T1381)
+
+Compiled guided-create Markdown, its TypeScript fallback/category guidance and both
+existing Cockpit wrench prompt owners use ordinary finalized Not started intake,
+including E0001 friction scans. Evidence qualification, bounded duplicates/grouping,
+no-ticket outcomes, destination resolution and normal clarification remain intact.
+The selected-entry wrench still requires conversational approval before publication
+and never implements the remedy or adopts the source task. Broad intake retains its
+normal complete-contract creation behavior; no new persisted Proposed stage or
+layer/cost ceremony is introduced. Qualitative guidance points to bundled
+`rh-task/task-lifecycle.md`, not duplicated tables in each consumer.
+
+Existing Proposed review launch/identity/cancellation code remains solely for legacy
+inspection/recovery under saved gates; retirement never approves/finalizes/starts
+those records. UI and native Start/Resume/dispatcher denial remain independent.
+
 ## Optional backup help (T1358)
 
 Settings forwards an explicit help gesture through EditorArea to

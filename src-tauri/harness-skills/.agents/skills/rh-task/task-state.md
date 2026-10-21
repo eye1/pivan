@@ -13,7 +13,7 @@ Capture only evidenced avoidable harness/process drag with a plausible reusable 
 1. Treat operator input, tool failures/retries, scanner counts/snippets and historical friction labels as **candidate signals**, not findings. Inspect bounded context for what happened and why it was avoidable.
 2. Identify the reusable mechanism that could prevent/reduce the drag. Ordinary implementation uncertainty or a signal without supporting context does not qualify.
 3. If unqualified, do not create/append a friction entry. Keep consequential decisions, actual validation failures, blockers and recovery evidence in normal trace/checklist state; do not erase adverse facts or log every message.
-4. If qualified, capture the generalized issue and plausible remedy in Finding, with incident references in Evidence; then apply routing below. Capture neither requires a new ticket nor grants implementation approval.
+4. If qualified, capture the generalized issue and plausible remedy in Finding, with incident references in Evidence. Capture is record-only; it neither creates work nor grants implementation approval.
 
 **Types describe the drag, not its scope, severity or destination.** Choose the dominant type in Finding; use the compatible Category vocabulary for the observed symptom (mappings below are examples, not new stored values). Types can overlap; do not duplicate an incident merely to assign labels.
 
@@ -41,7 +41,7 @@ Append only qualified findings to task-local `friction.md`, not trace. With none
 - Category: correction | retry | tool-failure | ambiguity | learning | other
 - Finding: <type; generalized avoidable drag and plausible reusable remedy>
 - Evidence: <bounded incident/context and tool/command/operator prompt/task reference, no secrets>
-- Routed to: inline | epic task | E0001 proposal | none
+- Routed to: none | <existing owner reference, if known>
 ```
 
 ### Non-examples
@@ -50,13 +50,11 @@ Do not capture new requests, preferences, questionnaire answers, deliberate scop
 
 Ordinary code/test/format failures, unfamiliar-code exploration, bounded validation, immediately corrected one-off typos, task-local scope gaps and downstream bugs are not friction unless context establishes a reusable harness/workflow defect. Transient external/network/registry failure without a Pivan remedy is not friction; preserve its actual blocker/recovery evidence normally. Repeated failure alone is not proof.
 
-### Routing and E0001 proposal decision tree
+### Record-only boundary
 
-1. Qualify before capture using the rule above; unqualified signals stay out of friction records. Routing is a separate decision for qualified findings.
-2. Classify: task fixes go inline; epic gaps use a normal epic task (`🟡 Not started`) or `epic.md` update if no task is warranted; shared rules/skills/scripts/state/Kanban issues are harness scope.
-3. Assess proposal severity separately: one evidenced high-severity reusable event can suffice (unsafe/wrong state, blocked lifecycle or serious prescribed-path failure). Medium friction requires recurrence here or in context-checked recent scanner evidence; low one-offs normally stay local. Recurrence is not a universal capture requirement.
-4. Propose only if the fix is reusable, T1/T2, not already covered and not transient/task-local/downstream noise. Otherwise record `none` or the existing task reference.
-5. For eligible harness findings, read `e0001-proposals.md`, create an E0001 `🔵 Proposed` stub with target layer and cost-script evidence, and stop. **Never implement before operator approval.**
+A sweep records qualified task, epic and harness findings only in this task's `friction.md`, regardless of severity or recurrence. It must not publish a ticket, reserve an ID, modify epic policy, invoke proposal/cost helpers, or interrupt the authorized task for improvement approval. If an existing owner is known, record its reference without creating or modifying that owner; otherwise use `none`. Historical routing values remain readable and unchanged.
+
+Explicit operator-invoked wrench or friction-scan intake separately evaluates evidence, ownership and duplicates and may create ordinary finalized `🟡 Not started` tasks through `task-lifecycle.md`. Capture does not invoke that intake. Continue authorized task work and bounded necessary repairs under the existing scope/safety rules; capture grants no unrelated improvement authority.
 
 If no findings exist, skip silently.
 
