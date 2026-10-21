@@ -475,28 +475,27 @@ Failure semantics are fail-closed: the helper requires the primary workspace che
 
 ## Initial task stub status
 
-`create-task-stub <epic-path> <slug> --title "<title>" [--status not-started|proposed] [--json]`
-uses the same guarded publisher for both modes. Omitting `--status` is equivalent
-to `--status not-started` and retains the normal expansion template. Use
-`--status proposed` only for E0001 auto friction-scan proposals:
+`create-task-stub <epic-path> <slug> --title "<title>" [--status not-started] [--json]`
+publishes an ordinary task stub for complete expansion and finalized Not started
+intake, including E0001 improvement/friction-scan tasks. Omitting `--status` and
+explicit `--status not-started` are equivalent. New Proposed publication is retired:
+`--status proposed` and other unsupported values reject before publication locking,
+reservation, fetch, filesystem/Git writes or receipt effects, even in E0001.
 
-```bash
-pivan-harness create-task-stub epics/E0001-harness-improvements example-fix --title "Example fix" --status proposed --json
-```
-
-Unsupported values and Proposed outside the validated E0001 epic are rejected
-before publication locking, reservation, fetch, writes or commit/push. Proposed
-stubs preserve helper-owned creator, canonical UTC Created at and root navigation,
-remain in creation state `creating`, and have no implementation phases. Expand the
-proposal's problem/outcome, target layer, script-backed cost and acceptance, then
-follow the existing joint layer + cost approval/activation path; normal stub
-finalization does not apply automatically. Do not lock or execute before approval.
-
-Both modes retain existing JSON result keys, publication receipts, retry budgets,
+Ordinary publication retains helper-owned creator/UTC timestamp/navigation,
+creating-to-finalized expansion, existing JSON result keys, receipts, retry budgets,
 identity/recovery and unrelated-state protections. A receipt is publication, not
-approval or Start consent; this command never starts a worker. Older installed
-helpers without this option require a coordinated upgrade, not an allocator/manual
-writer fallback or installed patch. Source delivery alone is not installed adoption.
+approval or Start consent; this command never starts a worker. Task-state sweeps
+record friction only; explicit intake uses canonical creation without mandatory
+layer/cost tables, calculator or joint approval. Qualitative layer guidance lives
+in bundled `rh-task/task-lifecycle.md`.
+
+Existing Proposed records remain visible/inspectable and non-startable, with saved
+approval requirements preserved by the legacy-only `e0001-proposals.md` helper.
+There is no automatic conversion or historical rewrite. Older installed helpers
+may still offer the retired production mode; report that compatibility limit,
+never patch installed bytes or use a manual-writer fallback. Source delivery alone
+is not installed adoption.
 
 ## Task creation index-lock recovery
 

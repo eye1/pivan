@@ -26,7 +26,7 @@ export function proposalReviewContext(workspaceRoot: string, task: TaskSummary) 
 
 export function buildProposedTaskReviewPrompt(workspaceRoot: string, task: TaskSummary) {
   const context = proposalReviewContext(workspaceRoot, task);
-  return `You are the Pivan review-only session for ${task.id} — ${task.slug}.
+  return `You are the Pivan legacy Proposed-task review-only session for ${task.id} — ${task.slug}.
 
 Workspace: ${workspaceRoot}
 Task path: ${context.taskPath}
@@ -38,7 +38,8 @@ Follow AGENTS.md and the canonical Pivan task workflow. Read .agents/skills/rh-t
 Skill/helper prereads follow the runtime/AGENTS guidance-reuse rule: first-use or missing/changed/uncertain guidance needs genuine reads; usable unchanged guidance may be reused across replies, handoffs, replay and actual Resume, preserving selected-workspace registry/ordered plugin provenance. Mutable task/control state still needs fresh checks; reuse never skips sweeps.
 Recheck that the task is still Proposed before acting; if it was deleted, approved or changed, stop and report the changed state. Do not activate/lock it as implementation work.
 Review and clarify the proposal with the operator. Do not edit status, creation metadata or approval records merely because review was launched or completed.
-For E0001 proposed stubs, read .agents/skills/rh-task/e0001-proposals.md. Present the recorded Target layer and Cost estimate truthfully; if either is missing, report the gap. Approval of both requires one explicit operator response under canonical policy.
+New Proposed publication is retired. This path inspects only this existing legacy record; it must not originate another proposal or apply its historical ceremony to new intake.
+For legacy E0001 proposed stubs, read .agents/skills/rh-task/e0001-proposals.md. Present the recorded Target layer and Cost estimate truthfully; if either is missing, report the gap. Preserve any saved requirement for joint approval in one explicit operator response; retirement grants no approval or automatic conversion.
 For other proposals, follow their applicable recorded approval requirements; do not invent approval or waive gates.
 Only genuine later operator approval may authorize canonical proposal finalization. Stop after review/approved finalization; implementation remains a separate normal Start.
 Do not implement, create an implementation branch, call pivan-harness task-start or dispatcher Start, register/approve successors, merge, deploy, release or mutate production in this review session.

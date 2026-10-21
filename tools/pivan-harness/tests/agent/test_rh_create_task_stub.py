@@ -449,11 +449,22 @@ def publication_race_environment(root: Path, ws: Path, mode: str = "tip", *, sou
 
 
 class TestCreateTaskStub(unittest.TestCase):
+    def test_retired_status_rejected_before_any_subprocess_or_channel_access(self):
+        stub = load_stub_module()
+        for status in ("proposed", "Proposed", "done", ""):
+            with self.subTest(status=status), mock.patch.object(stub, "run") as command, \
+                    mock.patch.object(stub.Path, "open") as channel:
+                with self.assertRaises(stub.StubError):
+                    stub.create_and_publish(Path("epics/E0001-harness-improvements"),
+                                            "new-task", "New Task", 3, status=status)
+                command.assert_not_called()
+                channel.assert_not_called()
+
     def test_status_modes_publish_shared_metadata_and_receipts_without_start(self):
-        for status in (None, "not-started", "proposed"):
+        for status in (None, "not-started"):
             with self.subTest(status=status), tempfile.TemporaryDirectory() as name:
                 root = Path(name)
-                epic = "E0001-harness-improvements" if status == "proposed" else "E9999-test-epic"
+                epic = "E0001-harness-improvements"
                 ws, _ = init_repo_with_remote(root, epic)
                 env = publication_race_environment(root, ws, "ordinary")
                 env["PATH"] = os.environ["PATH"]
@@ -463,13 +474,13 @@ class TestCreateTaskStub(unittest.TestCase):
                 task = ws / payload["task_dir"]
                 task_relative = task.resolve().relative_to(ws.resolve()).as_posix()
                 checklist = (task / "checklist.md").read_text()
-                expected = "🔵 Proposed" if status == "proposed" else "🟡 Not started"
+                expected = "🟡 Not started"
                 self.assertIn(f"## Status: {expected}", checklist)
                 self.assertIn("**Created by:** Test User", checklist)
                 self.assertRegex(checklist, r"\*\*Created at:\*\* \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
                 self.assertIn("**Task creation state:** creating", checklist)
                 self.assertIn(f"← [{epic}](../INDEX.md)", checklist)
-                self.assertEqual("## Phases" in checklist, status != "proposed")
+                self.assertIn("## Phases", checklist)
                 self.assertIn(expected, (task.parent / "INDEX.md").read_text())
                 self.assertEqual(git(ws, "show", f"origin/main:{task_relative}/checklist.md").stdout, checklist)
                 verified = run([sys.executable, "scripts/agent/rh-checklist.py", "verify",
@@ -485,13 +496,12 @@ class TestCreateTaskStub(unittest.TestCase):
                 self.assertEqual({p.name for p in task.iterdir()}, {"checklist.md", "plan.md", "trace.md"})
                 self.assertFalse((ws / ".pivan").exists())
                 self.assertFalse(list((root / "channel").glob("ready-*.json")))
-                if status == "proposed":
-                    self.assertIn("Awaiting operator approval (layer + cost)", checklist)
-                    self.assertNotIn("finalized", (task / "plan.md").read_text())
 
     def test_status_rejections_have_no_publication_effects(self):
         for epic, status in (("E9999-test-epic", "proposed"),
                              ("E00010-lookalike", "proposed"),
+                             ("E0001-harness-improvements", "proposed"),
+                             ("E0001-harness-improvements", "Proposed"),
                              ("E0001-harness-improvements", "done")):
             with self.subTest(epic=epic, status=status), tempfile.TemporaryDirectory() as name:
                 root = Path(name)
@@ -505,7 +515,7 @@ class TestCreateTaskStub(unittest.TestCase):
                 result = create_stub(ws, env=env, epic=epic, status=status)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, "")
-                self.assertIn("E0001" if status == "proposed" else "invalid choice", result.stderr)
+                self.assertIn("invalid choice", result.stderr)
                 after = {str(p.relative_to(ws)): p.read_bytes() for p in ws.rglob("*")
                          if p.is_file() and ".git" not in p.relative_to(ws).parts}
                 self.assertEqual(after, before)
@@ -514,21 +524,20 @@ class TestCreateTaskStub(unittest.TestCase):
                 self.assertEqual({p.name: p.read_bytes() for p in (root / "channel").iterdir()}, channel)
                 self.assertFalse((root / "attempted").exists())
 
-    def test_proposed_recovery_retry_and_refusal_preserve_identity(self):
+    def test_ordinary_e0001_recovery_preserves_identity(self):
         epic = "E0001-harness-improvements"
-        # Recovery mechanics are status-independent and covered below. One
-        # recovered proposed publication proves its metadata survives that seam.
+        # E0001 uses the same ordinary recovery/receipt identity contract.
         for mode in ("tip",):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as name:
                 root = Path(name)
                 ws, _ = init_repo_with_remote(root, epic)
-                result = create_stub(ws, epic=epic, status="proposed",
+                result = create_stub(ws, epic=epic, status="not-started",
                                      env=publication_race_environment(root, ws, mode))
                 task = ws / f"epics/{epic}/T0001-new-task"
                 original = (root / "attempted").read_text().strip()
                 original_text = git(ws, "show", f"{original}:epics/{epic}/T0001-new-task/checklist.md").stdout
                 self.assertEqual((task / "checklist.md").read_text(), original_text)
-                self.assertIn("## Status: 🔵 Proposed", original_text)
+                self.assertIn("## Status: 🟡 Not started", original_text)
                 receipts = [json.loads(p.read_text()) for p in (root / "channel").glob("receipt-*.json")]
                 if mode in ("rejected", "fetch-failed"):
                     self.assertNotEqual(result.returncode, 0)
@@ -542,7 +551,7 @@ class TestCreateTaskStub(unittest.TestCase):
                     if mode != "unlanded":
                         self.assertEqual(payload["commit"], original)
 
-    def test_proposed_collision_retry_preserves_mode_and_creation_metadata(self):
+    def test_ordinary_e0001_collision_retry_preserves_creation_metadata(self):
         epic = "E0001-harness-improvements"
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
@@ -550,13 +559,13 @@ class TestCreateTaskStub(unittest.TestCase):
             hook = ws / ".git/hooks/pre-push"
             hook.write_text(create_remote_task_one_script(remote, root / "marker").replace("E9999-test-epic", epic))
             hook.chmod(0o755)
-            process = create_stub(ws, epic=epic, status="proposed",
+            process = create_stub(ws, epic=epic, status="not-started",
                                   env={**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws)})
             self.assertEqual(process.returncode, 0, process.stderr)
             result = json.loads(process.stdout)
             self.assertEqual(result["task_id"], "T0002")
             text = (ws / result["task_dir"] / "checklist.md").read_text()
-            self.assertIn("## Status: 🔵 Proposed", text)
+            self.assertIn("## Status: 🟡 Not started", text)
             self.assertIn("**Created by:** Test User", text)
             self.assertEqual(len(result["attempts"]), 2)
             original = git(ws, "show", f"{result['attempts'][0]['commit']}:epics/{epic}/T0001-new-task/checklist.md").stdout
@@ -564,14 +573,14 @@ class TestCreateTaskStub(unittest.TestCase):
                 self.assertEqual([line for line in text.splitlines() if line.startswith(field)],
                                  [line for line in original.splitlines() if line.startswith(field)])
 
-    def test_proposed_notification_failure_does_not_republish(self):
+    def test_ordinary_e0001_notification_failure_does_not_republish(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
             epic = "E0001-harness-improvements"
             ws, _ = init_repo_with_remote(root, epic)
             env = publication_race_environment(root, ws, "tip")
             (root / "channel/context.json").write_text("invalid")
-            result = create_stub(ws, epic=epic, status="proposed", env=env)
+            result = create_stub(ws, epic=epic, status="not-started", env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("notification failed after successful push", result.stderr)
             self.assertEqual(json.loads(result.stdout)["commit"], (root / "attempted").read_text())

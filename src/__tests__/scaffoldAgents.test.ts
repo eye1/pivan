@@ -61,6 +61,29 @@ describe("app-owned harness skill packaging", () => {
     expect(paths).toContain(".agents/skills/rh-gh-git-fleet/repo-mechanics.md");
   });
 
+  it("separates record-only sweeps from explicit ordinary intake without retiring legacy denial", () => {
+    const skill = (name: string) =>
+      readFileSync(resolve(bundleRoot, `.agents/skills/rh-task/${name}`), "utf8");
+    const sweep = skill("task-state.md");
+    const capture = sweep.slice(sweep.indexOf("## 0."), sweep.indexOf("## 1."));
+    expect(capture).toContain("regardless of severity or recurrence");
+    expect(capture).toContain("must not publish a ticket, reserve an ID, modify epic policy");
+    expect(capture).toContain("With none, leave any existing file unchanged; do not create one");
+    expect(capture).toContain("without creating or modifying that owner");
+    expect(capture).not.toContain("create an E0001");
+    expect(capture).not.toContain("e0001-proposals.md");
+    const lifecycle = skill("task-lifecycle.md");
+    expect(lifecycle).toContain("Qualitative improvement layer choice");
+    expect(lifecycle).not.toContain("--status proposed");
+    expect(skill("SKILL.md")).toContain("Existing `🔵 Proposed` tasks remain non-startable");
+    const legacy = skill("e0001-proposals.md");
+    expect(legacy).toContain("existing** `🔵 Proposed` records only");
+    expect(legacy).not.toContain("create-task-stub");
+    expect(readFileSync(resolve(scaffoldRoot, "AGENTS.md"), "utf8")).toContain(
+      "no automatic ticket, epic mutation or improvement-approval stop",
+    );
+  });
+
   it("keeps installed harness references out of embedded workspace docs", () => {
     expect(ownership.files.some((file) => file.path.startsWith("docs/"))).toBe(false);
   });

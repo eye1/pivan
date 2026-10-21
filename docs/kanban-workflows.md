@@ -99,6 +99,11 @@ matching participants are required, and installing/restarting remains separately
 
 ## Proposed ticket review (T1148)
 
+This is **legacy-only inspection/recovery** for existing Proposed records. T1381
+retired new Proposed publication and intake ceremony; improvement sessions now
+publish ordinary finalized Not started tasks. No review action originates a new
+proposal or automatically converts/approves a historical one.
+
 Durable Proposed tickets appear in Intake even with a creating marker or apparent
 100% progress; ordinary transient creating stubs remain hidden. Card and detail
 **Review proposal** actions open an ordinary, explicitly user-requested review-only
@@ -116,8 +121,9 @@ remounts do not reset that editor-owned association. Cancellation and launch fai
 retain ordinary shell semantics without changing proposal state.
 
 Review is not approval, finalization, successor consent or Start. Applicable proposal
-approval requirements (including E0001 Target layer and Cost estimate) remain in
-canonical workspace policy. Genuine later operator approval may authorize proposal
+approval requirements (including any saved E0001 Target layer and Cost estimate
+gate) remain binding in the historical packet and legacy-only bundled helper.
+They are not new-task requirements. Genuine later operator approval may authorize proposal
 finalization; implementation still requires a separate normal Start. Both pure
 Start/dispatcher eligibility and Resume traceability independently refuse Proposed.
 Unknown/newer-schema warning records do not gain a Review or execution action.

@@ -127,6 +127,21 @@ packages before granting trust. Use a distinct name: bundled names are reserved.
 A plugin additionally needs its existing ordered registry entry and applicable
 operator approval; independent skills need no registry entry.
 
+## Friction capture and explicit intake (T1381)
+
+Bundled `rh-task/task-state.md` owns qualification and record-only task-local
+friction capture, regardless of severity/recurrence. Sweeps neither publish work
+nor interrupt implementation for improvement approval. Explicit wrench/friction-scan
+intake evaluates evidence/ownership/duplicates and uses ordinary complete Not started
+creation. `task-lifecycle.md` owns concise qualitative responsibility/read-frequency/
+cost guidance; no mandatory tables/calculator/joint approval applies to new tasks.
+The retained `e0001-proposals.md` asset is legacy-only inspection/recovery, preserving
+saved gates and non-startability without originating or converting proposals.
+
+New assets require a rebuilt/updated app; running immutable generations, historical
+packets, legacy workspace copies and custom resources are not rewritten. Selected
+workspace active-policy alignment needs its separately authorized source-first PR.
+
 ## Resource regression fixture
 
 After `npm run bundled-pi:prepare`, run:

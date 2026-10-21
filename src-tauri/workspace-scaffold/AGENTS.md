@@ -12,7 +12,7 @@ At the beginning of each new Pivan LLM working session, including guided creatio
 
 ### Baseline skill reads for traceability
 
-On first use, explicitly read advertised `rh-task/SKILL.md` and its `task-state.md` with the read tool. Discovery alone is not a read. Load other helpers only for invoked subflows (creation/close, epic selection, conflicts, E0001 proposals).
+On first use, explicitly read advertised `rh-task/SKILL.md` and its `task-state.md` with the read tool. Discovery alone is not a read. Load other helpers only for invoked subflows (creation/close, epic selection, conflicts, legacy Proposed inspection).
 
 A genuine prior skill/helper read satisfies an applicable preread while its content remains usable and unchanged in current context. Ordinary replies, handoffs, replay and actual Resume do not themselves require rereading. Compaction/restoration proves neither retention nor loss: read required missing, truncated, summary-only, changed or freshness-uncertain guidance before the action that needs it, not every skill. Changed bundled generation or applicable mutable guidance requires renewed reads; no per-turn hash/stat/read preflight or reuse ledger is required. Preserve first-use and conditional safety prerequisites and actual read tracking; never synthesize read events for reuse. This rule covers guidance, not mutable task truth: refresh applicable task/spec/trace and current controls, gates, Stop/Pause and ownership; execute required sweeps.
 
@@ -84,7 +84,7 @@ Untracked bounded mechanical/read-only work needs no new task only when it adds 
 
 ### Harness feedback loop
 
-Task-state Step 0 records corrections/retries/wrong approaches/scope learning and routes task/epic/harness findings; no inline markers. **Never implement unapproved harness improvements**, even trivial ones: create E0001 proposed stub and stop for approval. No inline skills/AGENTS/infrastructure edits; advertised skill owns proposal/approval.
+Task-state Step 0 qualifies evidenced avoidable process drag and records it only in task-local `friction.md`; no automatic ticket, epic mutation or improvement-approval stop, regardless of severity/recurrence. Existing owner references may be recorded without changing that owner. Continue authorized task work/repairs; capture grants no unrelated improvement authority. Operator-invoked wrench/friction-scan intake separately uses normal complete Not started creation, ownership and safety gates. Advertised task-lifecycle owns qualitative layer/cost guidance; historical Proposed records retain their saved gates. Never implement unapproved harness improvements inline.
 
 ### Task workflow
 
