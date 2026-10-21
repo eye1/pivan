@@ -124,6 +124,12 @@ Application `workspace::metadata` owns reads and their lazy precedence:
   only when no repository already has a PR. Legacy deadline is inert/omitted.
 - Completion requires successful Done status; latest valid Done transition wins
   without reading trace, otherwise latest canonical trace heading is used.
+- Read-only `terminalAt` age evidence applies only to lifecycle Done/Cancelled:
+  latest valid Done/Cancelled transition by instant wins, otherwise latest canonical
+  trace heading (also for metadata-free tasks). It never uses creation/start dates,
+  worker state or mtimes and never changes successful-only `completedAt` metrics.
+  Done trace fallback is reused without duplicate trace IO. Nonterminal tasks bypass
+  Kanban age filtering; undated terminal tasks remain available through Show all.
 - Missing epic/repository directories are empty; catalog/enumeration and invalid
   task/association errors propagate, not partial success. Git user failure stays
   a summary value. Optional file failures retain their original defaults.

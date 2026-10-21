@@ -17,6 +17,7 @@ export function makeTaskSummary(overrides: Partial<TaskSummary> = {}): TaskSumma
     createdBy: null,
     createdDate: "2099-01-01",
     completedAt: null,
+    terminalAt: null,
     goalText: null,
     whatsLeftText: null,
     notesText: null,

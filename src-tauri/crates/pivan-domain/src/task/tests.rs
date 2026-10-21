@@ -264,3 +264,43 @@ fn kanban_serialization_fallback_and_completion_remain_tolerant() {
     );
     assert!(!is_successful_done_status(Some("❌ Cancelled")));
 }
+
+#[test]
+fn terminal_age_selects_latest_valid_event_without_changing_successful_completion() {
+    let kanban = KanbanMetadata {
+        transitions: vec![
+            ("Done", "2026-09-22T10:00:00Z"),
+            ("Cancelled", "2026-09-22T13:00:00+02:00"),
+            ("Done", "bad"),
+            ("Cancelled", "2026-02-30T00:00:00Z"),
+            ("Coding", "2026-10-01T00:00:00Z"),
+            ("Done", "2026-09-01T00:00:00Z"),
+        ]
+        .into_iter()
+        .map(|(lane, at)| KanbanTransition {
+            to_lane: Some(lane.into()),
+            at: Some(at.into()),
+            ..Default::default()
+        })
+        .collect(),
+        ..Default::default()
+    };
+    assert_eq!(
+        latest_kanban_terminal_transition_at(Some(&kanban)).as_deref(),
+        Some("2026-09-22T13:00:00+02:00")
+    );
+    assert_eq!(
+        latest_kanban_done_transition_at(Some(&kanban)).as_deref(),
+        Some("2026-09-22T10:00:00+00:00")
+    );
+    assert!(latest_kanban_terminal_transition_at(None).is_none());
+    for status in ["✅ Done", "❌ Cancelled", "Cancelled"] {
+        assert!(is_terminal_task_status(Some(status)));
+    }
+    for status in [None, Some("🟡 In progress"), Some("🔴 Blocked")] {
+        assert!(!is_terminal_task_status(status));
+    }
+    assert_eq!(latest_trace_heading_completed_at(
+        "### 2026-09-22 10:30 — latest\n### 2026-09-01 10:20 — older\n### 2026-99-99 10:20 — invalid\n2027-01-01 00:00 body\n### 2027-01-01 00:00 — "
+    ).as_deref(), Some("2026-09-22T10:30:00"));
+}

@@ -58,6 +58,8 @@ export type TaskSummary = {
   createdBy?: string | null;
   createdDate?: string | null;
   completedAt?: string | null;
+  /** Read-only Done/Cancelled age evidence; not a successful-completion metric. */
+  terminalAt?: string | null;
   goalText?: string | null;
   whatsLeftText?: string | null;
   notesText?: string | null;

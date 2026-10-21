@@ -57,34 +57,44 @@ export const KANBAN_TASK_AGE_FILTER_OPTIONS: Array<{
   {
     value: "1d",
     label: "Last 1 day",
-    description: "Show tasks created, started, or completed in the last 1 day",
+    description:
+      "Limit completed/cancelled tasks to the last 1 day; use trace date as fallback. Unfinished tasks are unaffected",
   },
   {
     value: "2d",
     label: "Last 2 days",
-    description: "Show tasks created, started, or completed in the last 2 days",
+    description:
+      "Limit completed/cancelled tasks to the last 2 days; use trace date as fallback. Unfinished tasks are unaffected",
   },
   {
     value: "3d",
     label: "Last 3 days",
-    description: "Show tasks created, started, or completed in the last 3 days",
+    description:
+      "Limit completed/cancelled tasks to the last 3 days; use trace date as fallback. Unfinished tasks are unaffected",
   },
   {
     value: "7d",
     label: "Last 7 days",
-    description: "Show tasks created, started, or completed in the last 7 days",
+    description:
+      "Limit completed/cancelled tasks to the last 7 days; use trace date as fallback. Unfinished tasks are unaffected",
   },
   {
     value: "14d",
     label: "Last 14 days",
-    description: "Show tasks created, started, or completed in the last 14 days",
+    description:
+      "Limit completed/cancelled tasks to the last 14 days; use trace date as fallback. Unfinished tasks are unaffected",
   },
   {
     value: "30d",
     label: "Last 30 days",
-    description: "Show tasks created, started, or completed in the last 30 days",
+    description:
+      "Limit completed/cancelled tasks to the last 30 days; use trace date as fallback. Unfinished tasks are unaffected",
   },
-  { value: "all", label: "Show all", description: "Include older and undated tasks" },
+  {
+    value: "all",
+    label: "Show all",
+    description: "Include older and undated completed/cancelled tasks too",
+  },
 ];
 
 export function allEpicIds(workspace: WorkspaceSummary | null) {

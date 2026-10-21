@@ -95,7 +95,7 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
     let expected: serde_json::Value = serde_json::from_str(r#"{
         "id":"T0001","slug":"example","path":"/ws/epics/E0001-example/T0001-example",
         "hasChecklist":true,"hasTechSpec":false,"statusText":"🟡 Not started","progressText":"0%","progressPercent":0,
-        "taskCreationState":"creating","createdBy":null,"createdDate":null,"completedAt":null,
+        "taskCreationState":"creating","createdBy":null,"createdDate":null,"completedAt":null,"terminalAt":null,
         "goalText":"Keep bytes","whatsLeftText":null,"notesText":null,"planGoalText":null,"planSummaryText":null,"lock":null,"kanban":null
     }"#).unwrap();
     assert_eq!(json["epics"][0]["tasks"][0], expected);
@@ -189,6 +189,7 @@ fn scan_ordinary_v1_timing_without_recovery_or_writes() {
         let summary = scan_workspace(&catalog, PathBuf::from("/ws"), Path::new("/repos")).unwrap();
         let task = serde_json::to_value(&summary.epics[0].tasks[0]).unwrap();
         assert_eq!(task["completedAt"], expected);
+        assert_eq!(task["terminalAt"], expected);
         assert_eq!(
             task["kanban"]["implementationStartedAt"],
             serde_json::json!(start)
@@ -198,6 +199,134 @@ fn scan_ordinary_v1_timing_without_recovery_or_writes() {
         assert!(task.get("historicalExecutionTiming").is_none());
         assert_eq!(catalog.files, before);
     }
+}
+
+#[test]
+fn terminal_age_scan_projects_trace_fallback_for_both_statuses_read_only() {
+    for status in ["✅ Done", "❌ Cancelled", "🟡 In progress"] {
+        for trace in [
+            None,
+            Some("unusable"),
+            Some("### 2026-09-22 10:20 — latest\n### 2026-09-01 10:20 — older"),
+        ] {
+            for explicit in [false, true] {
+                let mut catalog = Catalog::default();
+                for path in [
+                    "/ws",
+                    "/ws/epics",
+                    "/ws/epics/E0001-example",
+                    "/ws/epics/E0001-example/T0001-example",
+                ] {
+                    catalog.directory(path);
+                }
+                let task_path = "/ws/epics/E0001-example/T0001-example";
+                catalog.file(
+                    &format!("{task_path}/checklist.md"),
+                    &format!("## Status: {status}"),
+                );
+                if let Some(trace) = trace {
+                    catalog.file(&format!("{task_path}/trace.md"), trace);
+                }
+                if explicit {
+                    let record = KanbanMetadata {
+                        schema_version: 1,
+                        current_lane: Some("Done".into()),
+                        substate: Some("Complete".into()),
+                        transitions: vec![KanbanTransition {
+                            to_lane: Some("Cancelled".into()),
+                            at: Some("2000-01-01T00:00:00Z".into()),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    };
+                    catalog.file(
+                        &format!("{task_path}/kanban.json"),
+                        &serde_json::to_string(&record).unwrap(),
+                    );
+                }
+                let before = catalog.files.clone();
+                let summary =
+                    scan_workspace(&catalog, PathBuf::from("/ws"), Path::new("/repos")).unwrap();
+                let task = &summary.epics[0].tasks[0];
+                let fallback = trace
+                    .filter(|t| t.starts_with("### "))
+                    .map(|_| "2026-09-22T10:20:00");
+                let expected = if status == "🟡 In progress" {
+                    None
+                } else if explicit {
+                    Some("2000-01-01T00:00:00+00:00")
+                } else {
+                    fallback
+                };
+                assert_eq!(task.terminal_at.as_deref(), expected);
+                assert_eq!(
+                    task.completed_at.as_deref(),
+                    if status == "✅ Done" { fallback } else { None }
+                );
+                assert_eq!(catalog.files, before);
+            }
+        }
+    }
+}
+
+#[test]
+fn terminal_age_reads_are_lazy_and_done_trace_is_reused() {
+    use std::cell::Cell;
+    struct TraceOnly {
+        reads: Cell<u32>,
+    }
+    impl TaskRead for TraceOnly {
+        fn read_text(&self, path: &Path) -> Option<String> {
+            assert_eq!(path, Path::new("/task/trace.md"));
+            self.reads.set(self.reads.get() + 1);
+            Some("### 2026-09-22 10:20 — latest".into())
+        }
+    }
+    let reader = TraceOnly {
+        reads: Cell::new(0),
+    };
+    let path = Path::new("/task");
+    let explicit = KanbanMetadata {
+        transitions: vec![KanbanTransition {
+            to_lane: Some("Cancelled".into()),
+            at: Some("2000-01-01T00:00:00Z".into()),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert!(
+        derive_task_terminal_at(&reader, path, Some("🟡 In progress"), Some(&explicit), None)
+            .is_none()
+    );
+    assert!(
+        derive_task_terminal_at(&reader, path, Some("❌ Cancelled"), Some(&explicit), None)
+            .is_some()
+    );
+    assert_eq!(reader.reads.get(), 0);
+    let completed = derive_task_completed_at(&reader, path, Some("✅ Done"), None);
+    assert_eq!(
+        derive_task_terminal_at(&reader, path, Some("✅ Done"), None, completed.as_deref()),
+        completed
+    );
+    assert_eq!(reader.reads.get(), 1);
+    let invalid = KanbanMetadata {
+        transitions: vec![KanbanTransition {
+            to_lane: Some("Done".into()),
+            at: Some("bad".into()),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        derive_task_terminal_at(&reader, path, Some("❌ Cancelled"), Some(&invalid), None)
+            .as_deref(),
+        Some("2026-09-22T10:20:00")
+    );
+    assert_eq!(reader.reads.get(), 2);
+    assert!(
+        derive_task_terminal_at(&Catalog::default(), path, Some("❌ Cancelled"), None, None)
+            .is_none()
+    );
 }
 
 #[test]

@@ -31,6 +31,27 @@ import { updateKanbanPlanningSessionCostContent } from "../features/kanban/model
 
 const HOUR_MS = 60 * 60 * 1000;
 
+describe("terminal age evidence stays independent of completion metrics", () => {
+  it("does not count cancellations or change Done velocity and execution durations", () => {
+    const done = makeTaskSummary({
+      statusText: "✅ Done",
+      completedAt: "2026-10-08T12:00:00Z",
+      kanban: makeMetadata({ implementationStartedAt: "2026-10-08T11:00:00Z" }),
+    });
+    const tasks = [done, makeTaskSummary({ statusText: "❌ Cancelled", completedAt: null })];
+    const workspace = makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks })] });
+    const now = new Date("2026-10-08T18:00:00Z");
+    const before = deriveKanbanVelocity(workspace, "daily", now);
+    for (const task of tasks) task.terminalAt = "2026-10-08T17:00:00Z";
+    expect(deriveKanbanVelocity(workspace, "daily", now)).toEqual(before);
+    expect(before.grandTotal).toBe(1);
+    expect(before.executionTime).toMatchObject({ includedCount: 1, medianMs: HOUR_MS });
+    expect(deriveTaskExecutionTimeDurationMs(done, now)).toBe(HOUR_MS);
+    done.completedAt = null;
+    expect(deriveKanbanVelocity(workspace, "daily", now).grandTotal).toBe(0);
+  });
+});
+
 describe("decoded coverage preserves Velocity eligibility and accounting", () => {
   it.each(["daily", "weekly"] as const)(
     "keeps paired %s projections identical through updates",

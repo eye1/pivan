@@ -10,9 +10,9 @@ pub mod metadata;
 #[cfg(test)]
 mod tests;
 use metadata::{
-    derive_task_completed_at, read_epic_status, read_first_optional_section, read_optional_section,
-    read_task_created_by, read_task_created_date, read_task_creation_state, read_task_lock,
-    read_task_status, TaskRead,
+    derive_task_completed_at, derive_task_terminal_at, read_epic_status,
+    read_first_optional_section, read_optional_section, read_task_created_by,
+    read_task_created_date, read_task_creation_state, read_task_lock, read_task_status, TaskRead,
 };
 use pivan_domain::task::{identity, metadata::split_prefixed_name};
 use pivan_domain::workspace::{
@@ -158,6 +158,14 @@ fn scan_tasks(
         let completed_at =
             derive_task_completed_at(catalog, &task_path, status_text.as_deref(), kanban.as_ref());
 
+        let terminal_at = derive_task_terminal_at(
+            catalog,
+            &task_path,
+            status_text.as_deref(),
+            kanban.as_ref(),
+            completed_at.as_deref(),
+        );
+
         tasks.push(TaskSummary {
             id,
             slug,
@@ -171,6 +179,7 @@ fn scan_tasks(
             created_by,
             created_date,
             completed_at,
+            terminal_at,
             goal_text,
             whats_left_text,
             notes_text,
