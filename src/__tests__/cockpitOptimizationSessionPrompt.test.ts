@@ -55,6 +55,31 @@ function frictionModel(content: string | null, path: string | null = null, turns
 const findingHeading = "### 2026-09-07 12:00 — Recorded overhead";
 
 describe("buildCockpitOptimizationSessionPrompt", () => {
+  it("keeps file evidence bounded to five even when the widget can show every file", () => {
+    const activityLog: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
+      type: "tool-result",
+      toolUseId: `read-${index}`,
+      toolName: "read",
+      filePath: `/ws/src/file-${index}.ts`,
+      content: "",
+      isError: false,
+      exactResultBytes: 2048 + index,
+      ts: index,
+    }));
+    const result = buildCockpitOptimizationSessionPrompt({
+      activityLog,
+      aiSessionContext: emptyContext(),
+      statusSnapshot,
+      workspaceRoot: "/ws",
+      taskPath: null,
+      rawSessionPath: null,
+    });
+    expect(result.evidenceCounts.largestFileReads).toBe(12);
+    expect(result.prompt).toContain("12 exact non-context file reads; 5 shown;");
+    expect(result.prompt).toContain("src/file-11.ts");
+    expect(result.prompt).toContain("src/file-7.ts");
+    expect(result.prompt).not.toContain("src/file-6.ts");
+  });
   it("enables friction-only evidence and retains exact known references and provenance limits", () => {
     const path = `/exact/Pi tasks/[source];'literal'/${"long-path/".repeat(40)}friction.md`;
     const { prompt, hasUsefulEvidence } = frictionModel(

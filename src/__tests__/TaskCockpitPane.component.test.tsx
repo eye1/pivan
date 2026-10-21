@@ -1852,7 +1852,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-general-quadrant-markdown")).toBeTruthy();
     expect(screen.getByText("Largest files read")).toBeTruthy();
     const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
-    expect(largestFilesWidget?.textContent).toContain("Session-wide top 10 files 2 KB or larger");
+    expect(largestFilesWidget?.textContent).toContain("All session files 2 KB or larger");
     expect(largestFilesWidget?.textContent).toContain("App.tsx");
     expect(largestFilesWidget?.textContent).toContain("2.0 KB");
     expect(screen.queryByText("Markdown files read")).toBeNull();
@@ -2726,7 +2726,7 @@ describe("TaskCockpitPane — with data", () => {
     ).toBe("1 read · 2.9 KB");
   });
 
-  it("shows the Largest files read top-10 cap, totals, and unavailable fallback", () => {
+  it("shows every qualifying file, totals, and unavailable fallback", () => {
     const readActivity: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
       type: "tool-result" as const,
       toolUseId: `read-${index}`,
@@ -2752,13 +2752,13 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(screen.getByRole("button", { name: "Indicators" }));
 
     const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
-    expect(largestFilesTotals).toContain("10 of 12 exact shown");
+    expect(largestFilesTotals).toContain("12 exact shown");
     expect(largestFilesTotals).toContain("Total 24 KB");
     expect(largestFilesTotals).toContain("1 read size unavailable");
     const largestFileRows = document.querySelectorAll(
       ".task-cockpit-largest-files-widget .cockpit-read-file-row",
     );
-    expect(largestFileRows).toHaveLength(10);
+    expect(largestFileRows).toHaveLength(12);
     expect(largestFileRows[0].textContent).toContain("file-11.ts");
     expect(document.querySelector(".task-cockpit-largest-files-widget")?.textContent).not.toContain(
       "unknown.ts",
