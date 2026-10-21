@@ -644,9 +644,10 @@ function addAggregatedFileReadRow(
   });
 }
 
+/** Pass null to return every threshold-qualified file; numeric limits keep evidence bounded. */
 export function deriveLargestExactFileReads(
   activityLog: PiRpcActivityEntry[],
-  limit = 10,
+  limit: number | null = 10,
 ): LargestFileReadsModel {
   const rowsByPath = new Map<string, LargestFileReadRow>();
   let completedReadCount = 0;
@@ -691,7 +692,7 @@ export function deriveLargestExactFileReads(
   const exactReadCount = rows.length;
   const totalExactBytes = rows.reduce((total, row) => total + row.bytes, 0);
   return {
-    rows: thresholdQualifying.slice(0, limit),
+    rows: limit === null ? thresholdQualifying : thresholdQualifying.slice(0, limit),
     completedReadCount,
     exactReadCount,
     unavailableReadCount,

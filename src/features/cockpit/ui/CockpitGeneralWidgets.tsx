@@ -51,7 +51,7 @@ export function CockpitGeneralWidgets({
   onInspectTool: (toolId: string) => void;
 }) {
   const longestToolCalls = deriveLongestLastingToolCalls(piRpcActivityLog, 10);
-  const largestFileReads = deriveLargestExactFileReads(piRpcActivityLog, 10);
+  const largestFileReads = deriveLargestExactFileReads(piRpcActivityLog, null);
   const largestToolResults = deriveLargestExactToolResults(piRpcActivityLog, 10);
   const failedToolCalls = aiSessionContext.failedToolCalls;
   const sessionElapsed = deriveSessionElapsed(piRpcActivityLog);
@@ -299,7 +299,7 @@ export function CockpitGeneralWidgets({
                 <p>
                   {largestFileReads.completedReadCount === 0
                     ? "Completed read-equivalent file results appear here once exact sizes are available."
-                    : "Session-wide top 10 files 2 KB or larger, ranked by aggregate exact bytes returned from successful read-equivalent results."}
+                    : "All session files 2 KB or larger, ranked by aggregate exact bytes returned from successful read-equivalent results."}
                 </p>
               </div>
               {largestFileReads.completedReadCount > 0 ? (
