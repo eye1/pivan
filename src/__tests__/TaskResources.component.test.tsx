@@ -136,7 +136,7 @@ beforeEach(() => {
 describe.each(["kanban", "cockpit"] as const)(
   "%s shared resources with connected browser",
   (mode) => {
-    it("groups every resource in a Details card with an intact description and section-header refresh", async () => {
+    it("keeps Reveal last after optional Git in every Details card with intact descriptions and header refresh", async () => {
       const view = setup(mode);
       const resources = screen.getByRole("region", { name: "Task resources" });
       const heading = view.resources().getByRole("heading", { name: "Task resources" });
@@ -150,6 +150,16 @@ describe.each(["kanban", "cockpit"] as const)(
         expect(row).toHaveClass("kanban-detail-field");
         expect(row.querySelector(".task-resource-label")).toHaveTextContent(/\S/);
         const reveal = within(row).getByRole("button", { name: /^Reveal / });
+        const git = within(row).queryByRole("button", { name: /^Open .*in Git view/ });
+        const actions = within(row).getAllByRole("button");
+        if (row.querySelector(".task-resource-label")!.textContent!.includes("Worktree")) {
+          expect(git).toBeInTheDocument();
+          expect(actions).toEqual([git, reveal]);
+          expect(git).toHaveAccessibleDescription(/\S/);
+        } else {
+          expect(git).not.toBeInTheDocument();
+          expect(actions).toEqual([reveal]);
+        }
         const description = document.getElementById(reveal.getAttribute("aria-describedby")!);
         expect(row).toContainElement(description);
         expect(description).not.toHaveTextContent(/^$/);
@@ -291,6 +301,10 @@ describe.each(["kanban", "cockpit"] as const)(
       const button = () =>
         view.resources().getByRole("button", { name: /^Open app · Worktree.*in Git view/ });
       await waitFor(() => expect(button()).toBeEnabled());
+      expect(within(button().closest("li")!).getAllByRole("button")).toEqual([
+        button(),
+        view.resources().getByRole("button", { name: /^Reveal app · Worktree/ }),
+      ]);
       expect(view.resources().getAllByRole("button", { name: /^Open .*in Git view/ })).toHaveLength(
         2,
       );
@@ -464,6 +478,9 @@ describe.each(["kanban", "cockpit"] as const)(
       );
       fireEvent.click(view.resources().getByRole("button", { name: /^Reveal app · Worktree/ }));
       await waitFor(() => expect(view.resources().getByText("Revealing…")).toBeVisible());
+      const reveal = view.resources().getByRole("button", { name: /^Reveal app · Worktree/ });
+      expect(reveal).toBeDisabled();
+      expect(within(button().closest("li")!).getAllByRole("button")).toEqual([button(), reveal]);
       expect(button()).toBeEnabled();
       fireEvent.click(button());
       await act(async () => finish([]));

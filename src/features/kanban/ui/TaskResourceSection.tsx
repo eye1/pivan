@@ -42,9 +42,12 @@ function ResourceHint({
 }) {
   const trigger = useRef<HTMLSpanElement>(null);
   const hovered = useRef(false);
-  const [position, setPosition] = useState<{ left: number; top: number; above: boolean } | null>(
-    null,
-  );
+  const [position, setPosition] = useState<{
+    left: number;
+    top: number;
+    above: boolean;
+    maxHeight: number;
+  } | null>(null);
   const show = () => {
     const rect = trigger.current?.getBoundingClientRect();
     if (!rect) return;
@@ -54,6 +57,7 @@ function ResourceHint({
       left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
       top: above ? rect.top - 6 : rect.bottom + 6,
       above,
+      maxHeight: Math.max(0, above ? rect.top - 14 : window.innerHeight - rect.bottom - 14),
     });
   };
   useEffect(() => {
@@ -109,6 +113,7 @@ function ResourceHint({
               left: position.left,
               top: position.top,
               transform: position.above ? "translateY(-100%)" : undefined,
+              maxHeight: `min(45vh, ${position.maxHeight}px)`,
             }}
           >
             {text}
@@ -122,6 +127,7 @@ function ResourceHint({
 /** Keep useful bounded diagnostics without presenting exception wrappers or dumps. */
 function calmDiagnostic(error: unknown): string {
   const detail = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  if (/^\s*[\[{]/.test(detail)) return "";
   return detail
     .replace(/^(?:Error:\s*)+/i, "")
     .split(/[\r\n]/)[0]
@@ -363,8 +369,8 @@ export function TaskResourceSection({
             ),
           ].join(" · ");
           const identityHint = [
-            `Repository: ${row.repository ?? "not recorded"}`,
-            `Branch: ${row.branch ?? "not recorded or uncertain"}`,
+            `Repository: ${row.repository || "not recorded"}`,
+            `Branch: ${row.branch || "not recorded or uncertain"}`,
             row.source?.name && row.source.name !== row.branch
               ? `Checkout: ${row.source.name}`
               : null,
@@ -392,31 +398,16 @@ export function TaskResourceSection({
                   <strong className="task-resource-label">{label}</strong>
                 )}
                 <div className="task-resource-actions">
-                  <ResourceHint
-                    key={`${identity}-reveal`}
-                    id={descriptionId}
-                    text={
-                      reason ??
-                      (result ? "Revealing this folder…" : "Reveal this folder in the file tree.")
-                    }
-                    focusLabel={revealDisabled ? `${revealName} — unavailable` : undefined}
-                  >
-                    <button
-                      type="button"
-                      className="secondary-button compact-button"
-                      aria-label={revealName}
-                      aria-describedby={descriptionId}
-                      disabled={revealDisabled}
-                      onClick={() => void reveal(row)}
-                    >
-                      {result && !result.error ? "Revealing…" : "Reveal in tree"}
-                    </button>
-                  </ResourceHint>
                   {row.role === "Worktree" ? (
                     <ResourceHint
                       key={`${identity}-git`}
                       id={`${descriptionId}-git`}
-                      text={gitReason ?? "Show and expand this checkout in the sidebar Git view."}
+                      text={
+                        gitReason
+                          ? calmDiagnostic(gitReason) ||
+                            "Git view is unavailable. Refresh resources to check again."
+                          : "Show and expand this checkout in the sidebar Git view."
+                      }
                       focusLabel={gitReason ? `${gitName} — unavailable` : undefined}
                     >
                       <button
@@ -431,6 +422,30 @@ export function TaskResourceSection({
                       </button>
                     </ResourceHint>
                   ) : null}
+                  <ResourceHint
+                    key={`${identity}-reveal`}
+                    id={descriptionId}
+                    text={
+                      reason
+                        ? calmDiagnostic(reason) ||
+                          "This action is unavailable. Refresh resources to check again."
+                        : result
+                          ? "Revealing this folder…"
+                          : "Reveal this folder in the file tree."
+                    }
+                    focusLabel={revealDisabled ? `${revealName} — unavailable` : undefined}
+                  >
+                    <button
+                      type="button"
+                      className="secondary-button compact-button"
+                      aria-label={revealName}
+                      aria-describedby={descriptionId}
+                      disabled={revealDisabled}
+                      onClick={() => void reveal(row)}
+                    >
+                      {result && !result.error ? "Revealing…" : "Reveal in tree"}
+                    </button>
+                  </ResourceHint>
                 </div>
               </div>
               {row.path ? (
