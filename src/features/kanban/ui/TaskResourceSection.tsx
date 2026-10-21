@@ -249,16 +249,6 @@ export function TaskResourceSection({
               <div className="task-resource-heading">
                 <strong className="task-resource-label">{label}</strong>
                 <div className="task-resource-actions">
-                  <button
-                    type="button"
-                    className="secondary-button compact-button"
-                    aria-label={`Reveal ${label} in ${row.role === "Primary clone" || row.role === "Worktree" ? "Sources" : "Workspace"}${row.path ? `: ${row.path}` : ""}`}
-                    aria-describedby={`${descriptionPrefix}-${encodeURIComponent(row.id)}`}
-                    disabled={Boolean(reason) || Boolean(result && !result.error)}
-                    onClick={() => void reveal(row)}
-                  >
-                    {result && !result.error ? "Revealing…" : "Reveal in tree"}
-                  </button>
                   {row.role === "Worktree" ? (
                     <>
                       <button
@@ -277,6 +267,16 @@ export function TaskResourceSection({
                       </span>
                     </>
                   ) : null}
+                  <button
+                    type="button"
+                    className="secondary-button compact-button"
+                    aria-label={`Reveal ${label} in ${row.role === "Primary clone" || row.role === "Worktree" ? "Sources" : "Workspace"}${row.path ? `: ${row.path}` : ""}`}
+                    aria-describedby={`${descriptionPrefix}-${encodeURIComponent(row.id)}`}
+                    disabled={Boolean(reason) || Boolean(result && !result.error)}
+                    onClick={() => void reveal(row)}
+                  >
+                    {result && !result.error ? "Revealing…" : "Reveal in tree"}
+                  </button>
                 </div>
               </div>
               <p
