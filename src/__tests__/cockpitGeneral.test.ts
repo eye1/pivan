@@ -791,6 +791,48 @@ describe("deriveLargestExactToolResults", () => {
 });
 
 describe("deriveLargestExactFileReads", () => {
+  it.each([0, 1, 10, 12, 40])(
+    "returns all %i qualifying files in uncapped mode without mutating input",
+    (count) => {
+      const log: PiRpcActivityEntry[] = Array.from({ length: count }, (_, index) => ({
+        type: "tool-result",
+        toolUseId: `read-${index}`,
+        toolName: "read",
+        filePath: `/ws/src/file-${index}.ts`,
+        content: "",
+        isError: false,
+        exactResultBytes: 2048,
+        ts: index,
+      }));
+      const original = structuredClone(log);
+      expect(deriveLargestExactFileReads(log, null).rows).toHaveLength(count);
+      expect(log).toEqual(original);
+    },
+  );
+
+  it("keeps the inclusive aggregate threshold and pre-threshold totals in uncapped mode", () => {
+    const sizes = [2048, 2047, 1024, 1024];
+    const log: PiRpcActivityEntry[] = sizes.map((bytes, index) => ({
+      type: "tool-result",
+      toolUseId: `read-${index}`,
+      toolName: "read",
+      filePath: index < 2 ? `/ws/file-${index}.ts` : "/ws/repeated.ts",
+      content: "",
+      isError: false,
+      exactResultBytes: bytes,
+      ts: index,
+    }));
+    const result = deriveLargestExactFileReads(log, null);
+    expect(
+      result.rows.map(({ fileName, bytes, readCount }) => ({ fileName, bytes, readCount })),
+    ).toEqual([
+      { fileName: "repeated.ts", bytes: 2048, readCount: 2 },
+      { fileName: "file-0.ts", bytes: 2048, readCount: 1 },
+    ]);
+    expect(result.exactReadCount).toBe(3);
+    expect(result.belowThresholdExactReadCount).toBe(1);
+    expect(result.totalExactBytes).toBe(6143);
+  });
   it("excludes context reads and ranks ordinary successful read-equivalent files largest first", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "tool-use", id: "md", name: "read", input: { path: "/ws/task/plan.md" }, ts: 1 },
@@ -1024,7 +1066,7 @@ describe("deriveLargestExactFileReads", () => {
     expect(result.rows[0].sizeLabel).toBe("2.1 KB");
   });
 
-  it("caps displayed exact aggregate file rows at ten while totals include every exact read", () => {
+  it("returns complete qualifying rows on request while preserving default and explicit bounds", () => {
     const log: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
       type: "tool-result" as const,
       toolUseId: `read-${index}`,
@@ -1045,6 +1087,18 @@ describe("deriveLargestExactFileReads", () => {
       expect.objectContaining({ fileName: "file-11.txt", bytes: 2059 }),
     );
     expect(result.rows[result.rows.length - 1]).toEqual(expect.objectContaining({ bytes: 2050 }));
+
+    const complete = deriveLargestExactFileReads(log, null);
+    expect(complete.rows).toHaveLength(12);
+    expect(complete.rows[complete.rows.length - 1]).toEqual(
+      expect.objectContaining({ fileName: "file-0.txt", bytes: 2048 }),
+    );
+    expect(complete.totalExactBytes).toBe(result.totalExactBytes);
+    expect(deriveLargestExactFileReads(log, 5)).toEqual({
+      ...complete,
+      rows: complete.rows.slice(0, 5),
+    });
+    expect(deriveLargestExactFileReads(log, 0).rows).toEqual([]);
   });
 
   it("counts completed eligible reads without exact bytes as unavailable without estimating", () => {
