@@ -37,6 +37,27 @@ coalesced by the native scheduler. Native omitted intervals default to three min
 and shorter requests are clamped to that floor. Remote CI polling, network recovery,
 and local failure-visibility timing are independent and unchanged.
 
+## Local Remote CI validator reuse (T1390)
+
+The Python observer retains one successfully loaded validator implementation per
+process, keyed by canonical selected runtime root and validator path. Repeated
+calls reuse code only: every existing validation still runs against fresh parsed
+records, including idle/history-only tasks and lock/write/control boundaries.
+Changing runtime identity replaces the slot (including dependent module state);
+failed imports remain retryable. Packaged code is immutable during an operation;
+same-path source hot reload is not supported. Fresh native subprocesses start cold.
+No persistent index, validation-result cache, provider or scheduler change is added.
+
+A disposable 401-record fixture (five active, mostly idle/history-only, malformed
+and schema-invalid neighbors) reduced module executions from 405 per sweep to one
+cold/zero warm, preserving 410 validations, 12 mocked provider reads, complete
+results and persisted bytes. Python 3.12.14 on macOS measured a median 160 ms before
+versus 83 ms after across two fresh processes with two restored-input sweeps each.
+These are local sample timings, not an installed-app or full-run latency promise;
+filesystem scanning/parsing/validation and real provider latency remain. Source
+regressions: `test_remote_ci_validator_reuse.py` and `test_workspace_provider_cache.py`.
+Compatible release/install is separate from source delivery.
+
 ## Preserved lifecycle and error semantics
 
 - Missing workspace does nothing. Remote idle stops without subscribing. Active

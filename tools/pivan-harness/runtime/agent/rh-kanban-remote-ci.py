@@ -31,6 +31,7 @@ _PROVIDER_CACHE = None
 _DETAIL_STORE = None
 _OBSERVATION_BUDGET = None
 _PROVIDER_ACCOUNT = None
+_VALIDATOR_CACHE = None
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from remote_ci_details import Budget, DetailStore, ObservationBudgetExceeded, identity as detail_identity
 import remote_ci_attempts as attempts
@@ -70,14 +71,30 @@ def provider_cached(function):
 
 
 def load_validator():
-    runtime_root = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1]))
-    module_path = runtime_root / "agent" / "rh-kanban-json-validate.py"
+    # Packaged implementations are immutable within a process. Keep one selected
+    # runtime only; record reads and every validate() call remain fresh.
+    global _VALIDATOR_CACHE
+    runtime_root = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1])).resolve()
+    module_path = (runtime_root / "agent" / "rh-kanban-json-validate.py").resolve()
+    identity = runtime_root, module_path
+    if _VALIDATOR_CACHE is not None and _VALIDATOR_CACHE[0] == identity:
+        return _VALIDATOR_CACHE[1]
+    _VALIDATOR_CACHE = None
     spec = importlib.util.spec_from_file_location("rh_kanban_json_validate_for_remote_ci", module_path)
     if spec is None or spec.loader is None:
         raise SystemExit(f"could not load validator at {module_path}")
     module = importlib.util.module_from_spec(spec)
+    previous = sys.modules.get(spec.name)
     sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if previous is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = previous
+        raise
+    _VALIDATOR_CACHE = identity, module
     return module
 
 
