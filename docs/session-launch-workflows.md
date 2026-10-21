@@ -177,8 +177,9 @@ with typed/domain/native enrollment and no workspace override. See the
 ## Screenshot intake
 
 Create task accepts clipboard PNG, JPEG, GIF and WebP images (up to eight,
-nonempty and at most 50 MiB each), with or without written text. Text and mixed
-paste retain native text insertion. Unsupported images and preparation failures
+nonempty and at most 50 MiB each), with or without written text. Supported-image
+paste suppresses all accompanying clipboard text (paths and prose), without replacing
+already typed draft text. Text-only paste remains native. Unsupported images and preparation failures
 block Proceed until removed; clipboard names are display data, not destinations.
 The dialog owns previews and temporary originals, clearing them on cancellation,
 mode/workspace change or unmount. Pending completions cannot enter a new workspace.

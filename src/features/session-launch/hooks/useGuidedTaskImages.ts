@@ -134,8 +134,11 @@ export function useGuidedTaskImages(workspaceRoot: string | undefined) {
     paste: (event: ClipboardEvent<HTMLTextAreaElement>) => {
       if (!owner.workspaceRoot) return;
       const files = imageFilesFromClipboardPaste(event);
-      // Preserve native text paste (including mixed text/images); do not preventDefault.
-      if (files.length) owner.add(files);
+      if (files.length) {
+        // Suppress clipboard prose/paths before asynchronous preparation; keep the draft.
+        event.preventDefault();
+        owner.add(files);
+      }
       const types = [
         ...Array.from(event.clipboardData.items ?? []).map((item) => item.type),
         ...Array.from(event.clipboardData.files ?? []).map((file) => file.type),

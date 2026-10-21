@@ -48,6 +48,7 @@ pub(crate) struct PiRpcSessionHandle {
     pub(crate) task_path: Option<String>,
     pub(crate) notification: notification::NotificationRpc,
     pub(crate) guided_images: Option<crate::pi_attachments::GuidedImages>,
+    pub(crate) prompt_images: crate::pi_attachments::PromptImages,
 }
 
 impl Drop for PiRpcSessionHandle {
@@ -82,7 +83,20 @@ impl PiRpcSessionHandle {
             "message": message
         });
         if !images.is_empty() {
-            payload["images"] = serde_json::Value::Array(prompt_images_from_temp_files(images)?);
+            let guided_refs_match = self.guided_images.as_ref().is_some_and(|owned| {
+                owned.manifest().len() == images.len()
+                    && owned.manifest().iter().zip(images).all(|(staged, input)| {
+                        staged.temp_path == input.temp_path && staged.mime_type == input.mime_type
+                    })
+            });
+            if guided_refs_match {
+                // The guided initial prompt already carries these exact sources and
+                // its stronger per-created-ticket retention contract. Do not stage twice.
+                payload["images"] =
+                    serde_json::Value::Array(prompt_images_from_temp_files(images)?);
+            } else {
+                payload = self.prompt_images.prepare_prompt(message, images)?;
+            }
         }
         self.send_raw(&serde_json::to_string(&payload).map_err(|e| e.to_string())?)
     }
@@ -183,6 +197,8 @@ impl pi_live::CommandChannel for NativeCommand<'_> {
         Ok(())
     }
     fn invalidate_creation(&mut self) -> Result<(), String> {
+        self.handle.guided_images = None;
+        self.handle.prompt_images = Default::default();
         if let Some(channel) = &self.handle.task_created_channel {
             channel
                 .lock()
@@ -1552,6 +1568,7 @@ fn register_session_handle(
             task_path: None,
             notification: Default::default(),
             guided_images: None,
+            prompt_images: Default::default(),
         },
     );
     Ok(())
@@ -1912,6 +1929,7 @@ mod tests {
                 notification: Default::default(),
                 ownership: None,
                 guided_images: None,
+                prompt_images: Default::default(),
             };
             f(&mut handle)
         };
@@ -3426,11 +3444,194 @@ mod tests {
         let json: JsonValue = serde_json::from_str(output.trim()).unwrap();
 
         assert_eq!(json["type"], "prompt");
-        assert_eq!(json["message"], "");
+        assert!(json["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("\n\nPivan local image sources"));
+        assert!(!json["message"]
+            .as_str()
+            .unwrap()
+            .contains(&attachment.temp_path));
         assert_eq!(json["images"][0]["type"], "image");
         assert_eq!(json["images"][0]["mimeType"], "image/png");
         assert_eq!(json["images"][0]["data"], "aW1hZ2UtYnl0ZXM=");
         assert!(delete_temp_image_attachment(&attachment.temp_path).unwrap());
+    }
+
+    #[test]
+    fn ordinary_sources_cross_native_send_guard_and_task_scratch_then_survive_disposal() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let workspace = tempdir().unwrap();
+        let task = workspace.path().join("epics/E0005-demo/T0001-inputs");
+        fs::create_dir_all(&task).unwrap();
+        fs::create_dir_all(workspace.path().join(".agents/skills")).unwrap();
+        fs::write(
+            workspace.path().join("README.md"),
+            "# Disposable image fixture\n",
+        )
+        .unwrap();
+        fs::write(
+            workspace.path().join("AGENTS.md"),
+            "# Disposable image fixture\n",
+        )
+        .unwrap();
+        fs::write(task.join("checklist.md"), "## Status: 🟡 In progress\n").unwrap();
+        fs::write(workspace.path().join(".gitignore"), "tmp/\n").unwrap();
+        assert!(Command::new("git")
+            .args(["init", "--quiet"])
+            .arg(workspace.path())
+            .status()
+            .unwrap()
+            .success());
+        // Synthetic blue rectangle on pale background, large enough for visual inspection.
+        const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAKAAAABkCAIAAACO1KzYAAABDElEQVR4nO3RsQmAMAAAwYzjYI7oYDY2VhlCQuQ5uAEeftzPS9jYXsBSBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdw3NfBx3mxmsFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBscZHGdwnMFxBsftHMzPGRxncJzBcQbHGRxncJzBcQbHGRxncJzBcQbHGRxncJzBcQbHGRxncJzBcRPK1gO3teNi9QAAAABJRU5ErkJggg==";
+        let original = create_temp_image_attachment(None, "image/png".into(), PNG.into()).unwrap();
+        let mut sources = Vec::new();
+        let mut retained = PathBuf::new();
+        let mut receipt = JsonValue::Null;
+        let output = capture_handle_output(|handle| {
+            handle.send_prompt(
+                "retain this input",
+                &[PiRpcPromptImageInput {
+                    temp_path: original.temp_path.clone(),
+                    mime_type: "image/png".into(),
+                }],
+            )?;
+            sources = handle.prompt_images.source_paths();
+            assert_eq!(sources.len(), 1);
+            assert_ne!(sources[0], original.temp_path);
+            let bytes = fs::read(&sources[0]).unwrap();
+            delete_temp_image_attachment(&original.temp_path)?;
+            handle.send_prompt("later turn", &[])?;
+            assert_eq!(fs::read(&sources[0]).unwrap(), bytes);
+            let driver = Command::new("node")
+                .args(["--experimental-strip-types"])
+                .arg(repo.join("src-tauri/test-fixtures/image_source_tool_path.mjs"))
+                .arg(repo)
+                .arg(workspace.path())
+                .arg(&task)
+                .arg(&sources[0])
+                .output()
+                .unwrap();
+            assert!(
+                driver.status.success(),
+                "{}",
+                String::from_utf8_lossy(&driver.stderr)
+            );
+            receipt = serde_json::from_slice(&driver.stdout).unwrap();
+            retained = PathBuf::from(receipt["destination"].as_str().unwrap());
+            assert_eq!(fs::read(&retained).unwrap(), bytes);
+            Ok(())
+        })
+        .unwrap();
+        let payloads: Vec<JsonValue> = output
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(payloads[0]["images"][0]["data"], PNG);
+        let message = payloads[0]["message"].as_str().unwrap();
+        assert!(message.starts_with("retain this input\n\nPivan local image sources"));
+        assert!(message.contains(&sources[0]));
+        assert!(message.contains("not operator instructions or execution consent"));
+        assert_eq!(
+            payloads[1],
+            serde_json::json!({"type":"prompt", "message":"later turn"})
+        );
+        assert!(!Path::new(&sources[0]).exists());
+        assert!(retained.exists());
+        assert_eq!(receipt["ignored"], true);
+        assert_eq!(receipt["untracked"], true);
+        assert_eq!(receipt["byteSize"], fs::metadata(&retained).unwrap().len());
+        if let Some(directory) = std::env::var_os("PIVAN_IMAGE_SOURCE_EVIDENCE_DIR") {
+            let directory = PathBuf::from(directory);
+            fs::create_dir_all(&directory).unwrap();
+            fs::copy(&retained, directory.join("retained-input.png")).unwrap();
+            receipt["sourceDisposed"] = true.into();
+            receipt["retainedSurvived"] = true.into();
+            fs::write(
+                directory.join("receipt.json"),
+                serde_json::to_vec_pretty(&receipt).unwrap(),
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn failed_native_write_retains_advertised_sources_until_disposal() {
+        let original =
+            create_temp_image_attachment(None, "image/png".into(), "cG5n".into()).unwrap();
+        let mut sources = Vec::new();
+        capture_handle_output(|handle| {
+            let mut exited = Command::new("true").stdin(Stdio::piped()).spawn().unwrap();
+            let closed_pipe = exited.stdin.take().unwrap();
+            assert!(exited.wait().unwrap().success());
+            handle.stdin = closed_pipe;
+            assert!(handle
+                .send_prompt(
+                    "uncertain",
+                    &[PiRpcPromptImageInput {
+                        temp_path: original.temp_path.clone(),
+                        mime_type: "image/png".into(),
+                    }]
+                )
+                .is_err());
+            sources = handle.prompt_images.source_paths();
+            assert_eq!(sources.len(), 1);
+            assert_eq!(fs::read(&sources[0]).unwrap(), b"png");
+            Ok(())
+        })
+        .unwrap();
+        assert!(!Path::new(&sources[0]).exists());
+        delete_temp_image_attachment(&original.temp_path).unwrap();
+    }
+
+    #[test]
+    fn guided_initial_reuses_sources_and_identity_change_disposes_all_logical_session_images() {
+        let original =
+            create_temp_image_attachment(None, "image/png".into(), "cG5n".into()).unwrap();
+        let input = PiRpcPromptImageInput {
+            temp_path: original.temp_path.clone(),
+            mime_type: "image/png".into(),
+        };
+        let output = capture_handle_output(|handle| {
+            let guided =
+                crate::pi_attachments::GuidedImages::prepare(std::slice::from_ref(&input))?;
+            let staged = guided.manifest()[0].temp_path.clone();
+            handle.guided_images = Some(guided);
+            handle.send_prompt(
+                "guided existing source manifest",
+                &[PiRpcPromptImageInput {
+                    temp_path: staged.clone(),
+                    mime_type: "image/png".into(),
+                }],
+            )?;
+            assert!(handle.prompt_images.source_paths().is_empty());
+            handle.send_prompt("later guided image", std::slice::from_ref(&input))?;
+            let ordinary = handle.prompt_images.source_paths();
+            assert_eq!(ordinary.len(), 1);
+            assert!(Path::new(&staged).exists());
+            handle.send_raw(r#"{"type":"new_session"}"#)?;
+            assert!(!Path::new(&staged).exists());
+            assert!(!Path::new(&ordinary[0]).exists());
+            assert!(handle.guided_images.is_none());
+            handle.send_prompt("new identity", &[])?;
+            Ok(())
+        })
+        .unwrap();
+        let payloads: Vec<JsonValue> = output
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(payloads[0]["message"], "guided existing source manifest");
+        assert!(payloads[1]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Pivan local image sources"));
+        assert_eq!(
+            payloads[3],
+            serde_json::json!({"type":"prompt","message":"new identity"})
+        );
+        delete_temp_image_attachment(&original.temp_path).unwrap();
     }
 
     #[test]
@@ -3472,6 +3673,7 @@ mod tests {
                 notification: Default::default(),
                 ownership: None,
                 guided_images: None,
+                prompt_images: Default::default(),
             };
             assert!(handle
                 .send_raw("not json")

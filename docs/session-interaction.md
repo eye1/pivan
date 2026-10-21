@@ -84,6 +84,33 @@ remains the single per-session draft owner; component keys and lifetime are unch
 A released compact entry rejects late hydration through existing reducer guards; no
 new request-generation policy or native cancellation semantics are introduced.
 
+## Screenshot paste and readable sources (T1383)
+
+Shared Sidebar/Cockpit chat suppresses accompanying clipboard paths and prose when
+supported images are pasted; existing draft text and text-only paste remain unchanged.
+Partial/late preparation cannot leak attachments into another session. Previews and
+composer files stay disposable after send, including failed sends.
+
+Native sending creates independent validated source copies before adding structured
+model-only context alongside unchanged inline images. Batches remain readable across
+later turns of the same live logical session; close/EOF or identity-changing commands
+dispose only generated sources. A failed/uncertain write retains sources until that
+boundary, not automatic replay. Text-only payloads, human activity/history and original
+operator-consent recording remain independent of generated metadata. Read-only history
+projection hides only complete generated suffixes; raw Pi transcripts are not rewritten.
+Guided initial sends reuse staged sources/the existing stronger retention contract;
+later guided image messages use ordinary session batches.
+
+Ordinary chat does not automatically write task inputs. On request, resolve the exact
+canonical task and its own `task-scratch path ... --create`, then retain relevant images
+under the returned `input-images/` with exclusive writes, no symlinks/escapes, byte/size/
+SHA-256 readback, actual retained-image inspection, valid task-relative links and
+ignored/untracked checks. Sources are temporary, local-only, not restart-durable;
+missing sources require reattachment, never private-folder scanning/history recovery.
+Verified task copies survive session disposal but expire with existing scratch cleanup.
+Never commit/upload images; keep essential interpretation in durable task text and keep
+submitted images separate from smoke `screenshots/`.
+
 ## Thinking and global Pi configuration (T1261)
 
 The Session status-bar thinking indicator opens a dedicated model-aware picker for

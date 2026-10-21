@@ -34,6 +34,7 @@ export type DevBridgeCommand = RequestFields &
         name?: string;
         mimeType?: string;
         dataBase64?: string;
+        clipboardText?: string;
       }
     | {
         type: "scroll-selector";

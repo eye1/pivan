@@ -142,6 +142,84 @@ fn rejects_missing_empty_oversized_foreign_unsupported_and_symlink_sources_witho
 }
 
 #[test]
+fn ordinary_chat_preserves_its_existing_image_count_semantics_without_relaxing_guided_limit() {
+    let image = original();
+    let inputs = vec![reference(&image); 9];
+    assert!(GuidedImages::prepare(&inputs).is_err());
+    let mut ordinary = PromptImages::default();
+    let payload = ordinary.prepare_prompt("", &inputs).unwrap();
+    assert_eq!(payload["images"].as_array().unwrap().len(), 9);
+    assert_eq!(ordinary.source_paths().len(), 9);
+    assert_eq!(
+        pivan_domain::pi_history::attachments::image_prompt_display_text(
+            payload["message"].as_str().unwrap()
+        )
+        .as_deref(),
+        Some("9 images attached")
+    );
+    drop(ordinary);
+    delete_temp_image_attachment(&image.temp_path).unwrap();
+}
+
+#[test]
+fn ordinary_batches_are_isolated_and_failed_preparation_preserves_older_sources() {
+    let original = original();
+    let mut first = PromptImages::default();
+    let mut second = PromptImages::default();
+    let first_payload = first
+        .prepare_prompt("first", &[reference(&original)])
+        .unwrap();
+    let second_payload = second
+        .prepare_prompt("second", &[reference(&original)])
+        .unwrap();
+    let first_sources = first.source_paths();
+    let second_sources = second.source_paths();
+    assert_ne!(first_sources, second_sources);
+    assert!(!first_payload["message"]
+        .as_str()
+        .unwrap()
+        .contains(&second_sources[0]));
+    assert!(!second_payload["message"]
+        .as_str()
+        .unwrap()
+        .contains(&first_sources[0]));
+    let missing = PiRpcPromptImageInput {
+        temp_path: format!("{}.missing", original.temp_path),
+        mime_type: "image/png".into(),
+    };
+    assert!(first
+        .prepare_prompt("partial", &[reference(&original), missing])
+        .is_err());
+    assert_eq!(first.source_paths(), first_sources);
+    let traversal = PiRpcPromptImageInput {
+        temp_path: format!(
+            "{}/../{}/{}",
+            Path::new(&original.temp_path).parent().unwrap().display(),
+            Path::new(&original.temp_path)
+                .parent()
+                .unwrap()
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            Path::new(&original.temp_path)
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+        ),
+        mime_type: "image/png".into(),
+    };
+    assert!(first.prepare_prompt("traversal", &[traversal]).is_err());
+    drop(first);
+    assert!(!Path::new(&first_sources[0]).exists());
+    assert!(Path::new(&second_sources[0]).exists());
+    drop(second);
+    assert!(!Path::new(&second_sources[0]).exists());
+    delete_temp_image_attachment(&original.temp_path).unwrap();
+}
+
+#[test]
 fn session_cleanup_unlinks_replaced_source_symlink_without_following_it() {
     let image = original();
     let owned = GuidedImages::prepare(&[reference(&image)]).unwrap();

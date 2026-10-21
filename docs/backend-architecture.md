@@ -689,7 +689,11 @@ module. Shared serde values retain their original fields, nulls and omissions.
   creation. Names are trimmed and MIME spelling retained. Deletion revalidates
   the canonical temp root; missing paths return false, foreign existing paths
   fail without deletion. Send-time reread/50 MiB bounds remain native and shared
-  with live prompt sending. Partial file-write errors retain their old effects.
+  with live prompt sending. Temp writes now create exclusively and remove partial writes.
+  T1383 ordinary prompt batches reuse the validated guided image-copy primitive;
+  native lifetime owns sources while domain formatting supplies bounded JSON source
+  context. Exact complete-context projection keeps UI history/catalog human-only
+  without rewriting raw transcripts or changing original operator-input recording.
 - `pi_rpc_diff` decodes raw Pi argument aliases and numbered diff lines only.
   Domain `pi_history::diff` projects normalized replacements/hunk lines, preserving
   Unicode byte caps, null ranges, line order and truthful provenance. Tool-result
@@ -786,7 +790,11 @@ filesystem, thread or lock type enters the application contracts.
   The adapter has no navigation, launch or channel-settlement capability.
 - **Resources:** idle still retains admission. Explicit close removes the handle,
   invalidates channels/signals the child and removes numeric cockpit registration;
-  Drop removes shell context and managed-Python shim. Historical process-group
+  Drop removes shell context, managed-Python shim and session-owned image copies.
+  Ordinary prompt batches survive composer cleanup, later turns and uncertain writes;
+  identity-change invalidation drops ordinary and guided sources before transport.
+  Exact guided initial staged references reuse their existing manifest without another
+  staging pass. No cleanup follows retained task destinations. Historical process-group
   receipts remain for retention safety. `session_id_ops.rs` stays outer-only:
   atomic allocation/map locking has no independent policy to extract.
   `tool_boundary_guard.rs` remains the app-owned atomic preference-file adapter;

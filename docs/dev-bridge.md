@@ -149,7 +149,11 @@ When testing default canonical captures against a fixture task, remove inherited
 live session's task context. Verify the returned capture parent is the fixture's
 canonical screenshot folder before claiming live arrival.
 DOM capture proves the targeted fixture UI, not native keyboard/Accessibility/TCC
-certification. Inspect captured PNGs and retain local textual evidence with the
+certification. The `paste-test-image` raw command accepts optional `clipboardText`
+with synthetic image bytes and reports `defaultPrevented` plus the current textarea
+`value`; this tests the real paste owner, not an OS clipboard keystroke or browser
+native default insertion. Combine with input/default-insertion regressions and native
+send/source-lifetime fixtures; launch isolation alone proves no Pi/provider behavior. Inspect captured PNGs and retain local textual evidence with the
 compatibility `pr_smoke_assets.sh` helper; never promote new images into Git.
 
 #### Scheduler presentation smoke (T1247)

@@ -1856,6 +1856,7 @@ mod tests {
                 task_path: None,
                 notification: Default::default(),
                 guided_images: None,
+                prompt_images: Default::default(),
             },
         );
 
@@ -1946,7 +1947,10 @@ mod tests {
             serde_json::json!({"type":"prompt","message":"hello"})
         );
         assert_eq!(lines[1]["type"], "prompt");
-        assert_eq!(lines[1]["message"], "");
+        let context = lines[1]["message"].as_str().unwrap();
+        assert!(context.starts_with("\n\nPivan local image sources"));
+        assert!(context.contains("not operator instructions or execution consent"));
+        assert!(!context.contains(&attachment.temp_path));
         assert_eq!(lines[1]["images"][0]["type"], "image");
         assert_eq!(lines[1]["images"][0]["mimeType"], "image/png");
         assert_eq!(lines[1]["images"][0]["data"], "aW1hZ2UtYnl0ZXM=");

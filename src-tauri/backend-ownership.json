@@ -1290,6 +1290,10 @@
       }
     },
     "src/pi_history.rs": {
+      "crates/pivan-domain/src/pi_history/attachments.rs": {
+        "owner": "domain:pi_history",
+        "reason": "Project complete generated image-source context into human-only resumed activity/catalog labels using pure attachment policy; raw transcript bytes, native IO and operator-consent authority remain unchanged."
+      },
       "crates/pivan-domain/src/pi_history/settings.rs": {
         "owner": "domain:pi_history",
         "reason": "Validate and project six pure global configuration controls at their domain owner before native locking/atomic storage; no live session or navigation authority."

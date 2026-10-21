@@ -46,6 +46,7 @@ afterEach(() => {
   cleanup();
   document.body.innerHTML = "";
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("full bridge keyboard commands", () => {
@@ -132,6 +133,39 @@ describe("full bridge keyboard commands", () => {
       { ok: false },
     );
     expect(changed).toHaveBeenCalledOnce();
+  });
+  it("reports mixed synthetic image paste cancellation and actual draft value", async () => {
+    // JSDOM lacks ClipboardEvent; the bridge defines clipboardData on this event.
+    vi.stubGlobal("ClipboardEvent", Event);
+    const input = document.createElement("textarea");
+    input.id = "paste";
+    input.value = "existing draft";
+    document.body.append(input);
+    const pasted = vi.fn((event: ClipboardEvent) => {
+      expect(event.clipboardData?.getData("text/plain")).toBe("clipboard prose");
+      expect(event.clipboardData?.files[0].type).toBe("image/png");
+      event.preventDefault();
+    });
+    input.addEventListener("paste", pasted);
+    expect(
+      await command({
+        type: "paste-test-image",
+        selector: "#paste",
+        clipboardText: "clipboard prose",
+      }),
+    ).toMatchObject({
+      ok: true,
+      defaultPrevented: true,
+      value: "existing draft",
+    });
+    expect(pasted).toHaveBeenCalledOnce();
+    expect(input.value).toBe("existing draft");
+    input.removeEventListener("paste", pasted);
+    expect(await command({ type: "paste-test-image", selector: "#paste" })).toMatchObject({
+      ok: true,
+      defaultPrevented: false,
+      value: "existing draft",
+    });
   });
   it("observes real focus, defaults index to zero, and accepts already-focused targets", async () => {
     const payload = { type: "focus-selector", selector: ".target" };
