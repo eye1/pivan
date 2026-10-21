@@ -114,10 +114,40 @@ describe("Create task screenshot draft", () => {
       images: [attachment()],
     });
   });
-  it("keeps text paste native, removes one image and submits image-only metadata", async () => {
+  it.each(["/private/clipboard/shot.png", "clipboard prose"])(
+    "suppresses mixed image paste %s and preserves the selected draft",
+    async (text) => {
+      setup();
+      const input = screen.getByLabelText<HTMLTextAreaElement>(/^Rough idea/);
+      fireEvent.change(input, { target: { value: "existing draft" } });
+      input.setSelectionRange(2, 8);
+      const file = new File(["png"], "clip.png", { type: "image/png" });
+      const accepted = fireEvent.paste(input, {
+        clipboardData: {
+          files: [file],
+          items: [],
+          getData: () => text,
+        },
+      });
+      // JSDOM has no browser paste default: emulate it only if the event is accepted.
+      if (accepted) fireEvent.change(input, { target: { value: text } });
+      expect(accepted).toBe(false);
+      expect(input.value).toBe("existing draft");
+      expect(input.selectionStart).toBe(2);
+      await screen.findByAltText("Screenshot: clip.png");
+      expect(
+        fireEvent.paste(input, {
+          clipboardData: { files: [], items: [], getData: () => "plain text" },
+        }),
+      ).toBe(true);
+      fireEvent.change(input, { target: { value: "existing draftplain text" } });
+      expect(input.value).toBe("existing draftplain text");
+    },
+  );
+  it("suppresses clipboard text, removes one image and submits image-only metadata", async () => {
     const { onStart, unmount } = setup();
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
-    expect(paste("first.png")).toBe(true);
+    expect(paste("first.png")).toBe(false);
     paste("second.png");
     await screen.findByAltText("Screenshot: second.png");
     expect(screen.getAllByRole("img")).toHaveLength(2);

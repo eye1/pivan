@@ -77,6 +77,7 @@ export function usePiHarnessInputController({
     PendingPiImageAttachment[]
   >([]);
   const pendingImageAttachmentsRef = useRef<PendingPiImageAttachment[]>([]);
+  const pasteGenerationRef = useRef(0);
   const cleanupImageAttachmentRef = useRef<(attachment: PendingPiImageAttachment) => void>(
     () => {},
   );
@@ -161,15 +162,26 @@ export function usePiHarnessInputController({
     (event: ClipboardEvent<HTMLTextAreaElement>) => {
       const files = imageFilesFromClipboardPaste(event.nativeEvent);
       if (files.length === 0) return;
-      void Promise.all(files.map((file) => createPendingPiImageAttachment(file)))
-        .then((attachments) => {
+      event.preventDefault();
+      const generation = pasteGenerationRef.current;
+      void Promise.allSettled(files.map((file) => createPendingPiImageAttachment(file))).then(
+        (results) => {
+          const attachments = results.flatMap((result) =>
+            result.status === "fulfilled" ? [result.value] : [],
+          );
+          const failure = results.find((result) => result.status === "rejected");
+          if (generation !== pasteGenerationRef.current || failure) {
+            cleanupImageAttachments(attachments);
+            if (generation === pasteGenerationRef.current && failure?.status === "rejected") {
+              surfaceAttachmentError(failure.reason, "attach pasted image");
+            }
+            return;
+          }
           setPendingImageAttachments((current) => [...current, ...attachments]);
-        })
-        .catch((error: unknown) => {
-          surfaceAttachmentError(error, "attach pasted image");
-        });
+        },
+      );
     },
-    [surfaceAttachmentError],
+    [cleanupImageAttachments, surfaceAttachmentError],
   );
 
   useEffect(() => {
@@ -183,6 +195,7 @@ export function usePiHarnessInputController({
     });
     return () => {
       cancelled = true;
+      pasteGenerationRef.current += 1;
       pendingImageAttachmentsRef.current.forEach((attachment) => {
         cleanupImageAttachmentRef.current(attachment);
       });

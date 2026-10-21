@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { usePiHarnessInputController } from "../features/session-interaction/hooks/usePiHarnessInputController";
@@ -337,6 +337,125 @@ describe("usePiHarnessInputController", () => {
     expect(result.current.inputText).toBe("repeat this message");
   });
 
+  it.each(["/private/clipboard/shot.png", "clipboard prose"])(
+    "suppresses mixed image paste %s without replacing selected draft text",
+    async (clipboardText) => {
+      mockCreateTempImageAttachment.mockResolvedValueOnce({
+        id: "image",
+        name: "clip.png",
+        mimeType: "image/png",
+        byteSize: 3,
+        tempPath: "/tmp/pivan/clip.png",
+      });
+      function Composer() {
+        const [inputText, setInputText] = useState("existing draft");
+        const inputRef = useRef<HTMLTextAreaElement | null>(null);
+        const pendingCockpitPromptRef = useRef<string | null>(null);
+        const controller = usePiHarnessInputController({
+          sessionId: "s1",
+          inputText,
+          setInputText,
+          inputRef,
+          pendingCockpitPromptRef,
+          isRunning: false,
+          isCompacting: false,
+          setIsCompacting: vi.fn(),
+          setCompactionLabel: vi.fn(),
+          dispatch: vi.fn(),
+          autocomplete: {
+            handleAutocompleteKeyDown: vi.fn(() => false),
+          } as unknown as ControllerArgs["autocomplete"],
+          promptHistoryEntries: [],
+          onRequestSettings: vi.fn(),
+        });
+        return (
+          <textarea
+            aria-label="composer"
+            ref={inputRef}
+            value={inputText}
+            onChange={(event) => setInputText(event.target.value)}
+            onPaste={controller.handlePaste}
+          />
+        );
+      }
+      const view = render(<Composer />);
+      const input = screen.getByLabelText<HTMLTextAreaElement>("composer");
+      input.setSelectionRange(2, 8);
+      const file = new File(["png"], "clip.png", { type: "image/png" });
+      const accepted = fireEvent.paste(input, {
+        clipboardData: {
+          items: [{ kind: "file", type: file.type, getAsFile: () => file }],
+          files: [file],
+          getData: () => clipboardText,
+        },
+      });
+      // JSDOM does not perform default paste. Emulate insertion only if not cancelled.
+      if (accepted) fireEvent.change(input, { target: { value: clipboardText } });
+      expect(accepted).toBe(false);
+      expect(input.value).toBe("existing draft");
+      expect(input.selectionStart).toBe(2);
+      await waitFor(() => expect(mockCreateTempImageAttachment).toHaveBeenCalledOnce());
+      expect(
+        fireEvent.paste(input, { clipboardData: { items: [], files: [], getData: () => "text" } }),
+      ).toBe(true);
+      fireEvent.change(input, { target: { value: "existing drafttext" } });
+      expect(input.value).toBe("existing drafttext");
+      view.unmount();
+    },
+  );
+
+  it("disposes partial and late paste preparations without crossing sessions", async () => {
+    let complete!: (value: unknown) => void;
+    mockCreateTempImageAttachment.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          complete = resolve;
+        }),
+    );
+    const { result, rerender } = renderController();
+    const file = new File(["png"], "clip.png", { type: "image/png" });
+    const event = {
+      preventDefault: vi.fn(),
+      nativeEvent: {
+        clipboardData: {
+          items: [{ kind: "file", type: file.type, getAsFile: () => file }],
+          files: [],
+        },
+      },
+    };
+    act(() => result.current.handlePaste(event as never));
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    await waitFor(() => expect(mockCreateTempImageAttachment).toHaveBeenCalledOnce());
+    rerender({ sessionId: "s2", promptHistoryEntries: [] });
+    await act(async () =>
+      complete({ id: "late", tempPath: "/tmp/late.png", mimeType: "image/png", byteSize: 3 }),
+    );
+    expect(result.current.pendingImageAttachments).toEqual([]);
+    expect(mockDeleteTempImageAttachment).toHaveBeenCalledWith("/tmp/late.png");
+
+    mockCreateTempImageAttachment.mockResolvedValueOnce({
+      id: "partial",
+      tempPath: "/tmp/partial.png",
+      mimeType: "image/png",
+      byteSize: 3,
+    });
+    mockCreateTempImageAttachment.mockRejectedValueOnce(new Error("preparation failed"));
+    act(() =>
+      result.current.handlePaste({
+        preventDefault: vi.fn(),
+        nativeEvent: {
+          clipboardData: {
+            files: [file, new File(["other"], "second.png", { type: "image/png" })],
+          },
+        },
+      } as never),
+    );
+    await waitFor(() =>
+      expect(mockDeleteTempImageAttachment).toHaveBeenCalledWith("/tmp/partial.png"),
+    );
+    expect(result.current.pendingImageAttachments).toEqual([]);
+  });
+
   it("attaches pasted images and sends an image-only prompt", async () => {
     mockCreateTempImageAttachment.mockResolvedValueOnce({
       id: "img-1",
@@ -350,6 +469,7 @@ describe("usePiHarnessInputController", () => {
 
     act(() => {
       result.current.handlePaste({
+        preventDefault: vi.fn(),
         nativeEvent: {
           clipboardData: {
             items: [{ kind: "file", type: "image/png", getAsFile: () => file }],
@@ -391,6 +511,7 @@ describe("usePiHarnessInputController", () => {
 
     act(() => {
       result.current.handlePaste({
+        preventDefault: vi.fn(),
         nativeEvent: {
           clipboardData: {
             items: [{ kind: "file", type: "image/png", getAsFile: () => file }],

@@ -87,8 +87,9 @@ function dispatchTestImagePaste(
   name = "pivan-smoke.png",
   mimeType = "image/png",
   dataBase64 = "iVBORw0KGgo=",
-): boolean {
-  if (!(target instanceof HTMLTextAreaElement)) return false;
+  clipboardText = "",
+): { defaultPrevented: boolean; value: string } | null {
+  if (!(target instanceof HTMLTextAreaElement)) return null;
   const file = new File([bytesFromBase64(dataBase64)], name, { type: mimeType });
   const item = {
     kind: "file",
@@ -98,10 +99,10 @@ function dispatchTestImagePaste(
   const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
   Object.defineProperty(event, "clipboardData", {
     configurable: true,
-    value: { items: [item], files: [file] },
+    value: { items: [item], files: [file], getData: () => clipboardText },
   });
   target.dispatchEvent(event);
-  return true;
+  return { defaultPrevented: event.defaultPrevented, value: target.value };
 }
 
 async function waitUntil(
@@ -497,7 +498,14 @@ export function useDevBridge() {
           if (!target) {
             return fail("paste-test-image target not found", { selector: command.selector, index });
           }
-          if (!dispatchTestImagePaste(target, command.name, command.mimeType, command.dataBase64)) {
+          const paste = dispatchTestImagePaste(
+            target,
+            command.name,
+            command.mimeType,
+            command.dataBase64,
+            command.clipboardText,
+          );
+          if (!paste) {
             return fail("paste-test-image target is not a textarea", {
               selector: command.selector,
               index,
@@ -510,6 +518,7 @@ export function useDevBridge() {
             index,
             name: command.name ?? "pivan-smoke.png",
             mimeType: command.mimeType ?? "image/png",
+            ...paste,
           };
         }
         case "scroll-selector": {

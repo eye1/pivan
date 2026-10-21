@@ -83,8 +83,18 @@ fn persist_image(
         .unwrap_or(0);
     let id = format!("pi-image-{}-{timestamp}-{sequence}", std::process::id());
     let temp_path = root.join(format!("{}.{}", id, prompt_image_extension(&mime_type)));
-    fs::write(&temp_path, bytes)
-        .map_err(|error| format!("Failed to write Pi image attachment temp file: {error}"))?;
+    use std::io::Write;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp_path)
+        .map_err(|error| format!("Failed to create Pi image attachment temp file: {error}"))?;
+    if let Err(error) = file.write_all(bytes) {
+        let _ = fs::remove_file(&temp_path);
+        return Err(format!(
+            "Failed to write Pi image attachment temp file: {error}"
+        ));
+    }
 
     Ok(PiRpcTempImageAttachment {
         id,
@@ -95,8 +105,8 @@ fn persist_image(
     })
 }
 
-/// Copies owned by one live creator, independent of the composer originals.
-/// Drop never follows creator destinations: only generated temp paths are removed.
+/// Validated copies owned by one live session, independent of composer originals.
+/// Shared by guided intake and ordinary prompt batches. Drop only unlinks generated entries.
 #[derive(Default)]
 pub(crate) struct GuidedImages(Vec<PiRpcTempImageAttachment>);
 
@@ -105,12 +115,22 @@ impl GuidedImages {
         if images.is_empty() || images.len() > 8 {
             return Err("Create task accepts between 1 and 8 screenshots".into());
         }
+        Self::copy_sources(images)
+    }
+
+    fn copy_sources(images: &[PiRpcPromptImageInput]) -> Result<Self, String> {
         let mut owned = Self::default();
         for image in images {
             if !supported_prompt_image_mime_type(&image.mime_type) {
                 return Err("Unsupported Create task image type".into());
             }
             let source = Path::new(&image.temp_path);
+            if source
+                .components()
+                .any(|part| matches!(part, std::path::Component::ParentDir))
+            {
+                return Err("Refusing traversing image source".into());
+            }
             if fs::symlink_metadata(source)
                 .map_err(|_| "Image source unavailable")?
                 .file_type()
@@ -160,9 +180,52 @@ impl Drop for GuidedImages {
         for image in &self.0 {
             // Unlink only our generated entry; never follow a replacement symlink.
             if let Err(error) = fs::remove_file(&image.temp_path) {
-                eprintln!("Create task image cleanup failed: {error}");
+                eprintln!("Session image cleanup failed: {error}");
             }
         }
+    }
+}
+
+/// Ordinary image batches belong to the current logical session, not a single turn.
+#[derive(Default)]
+pub(crate) struct PromptImages(Vec<GuidedImages>);
+
+impl PromptImages {
+    #[cfg(test)]
+    pub(crate) fn source_paths(&self) -> Vec<String> {
+        self.0
+            .iter()
+            .flat_map(|batch| batch.manifest().iter().map(|image| image.temp_path.clone()))
+            .collect()
+    }
+
+    pub(crate) fn prepare_prompt(
+        &mut self,
+        message: &str,
+        images: &[PiRpcPromptImageInput],
+    ) -> Result<serde_json::Value, String> {
+        // Ordinary chat never had guided intake's eight-image count limit.
+        // Share validation/ownership without introducing a new send rejection.
+        let owned = GuidedImages::copy_sources(images)?;
+        let references: Vec<_> = owned
+            .manifest()
+            .iter()
+            .map(|image| PiRpcPromptImageInput {
+                temp_path: image.temp_path.clone(),
+                mime_type: image.mime_type.clone(),
+            })
+            .collect();
+        let payload_images = prompt_images_from_temp_files(&references)?;
+        let model_message = pivan_domain::pi_history::attachments::prompt_with_image_sources(
+            message,
+            owned.manifest(),
+        )?;
+        let payload =
+            serde_json::json!({"type":"prompt", "message":model_message, "images":payload_images});
+        // A write/flush error can be uncertain acceptance. Keep readable sources until
+        // disposal rather than deleting files already advertised to a running model.
+        self.0.push(owned);
+        Ok(payload)
     }
 }
 

@@ -245,6 +245,8 @@ fn apply_session_message_meta(meta: &mut SessionMeta, entry: &JsonValue) {
         return;
     };
     let text = message_content_label_text(content);
+    let text =
+        pivan_domain::pi_history::attachments::image_prompt_display_text(&text).unwrap_or(text);
     if !text.is_empty() {
         meta.label = truncate_session_label(&text);
     }
@@ -672,6 +674,8 @@ fn append_session_activity_entries(
 
 fn append_user_activity(entries: &mut Vec<JsonValue>, message: &JsonValue, ts: u64) {
     let text = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
+    let text =
+        pivan_domain::pi_history::attachments::image_prompt_display_text(&text).unwrap_or(text);
     if !text.is_empty() {
         entries.push(serde_json::json!({
             "type": "user-input",

@@ -3,6 +3,40 @@ use crate::test_support::{env_guard, HomeGuard};
 use tempfile::tempdir;
 
 #[test]
+fn image_source_context_is_model_only_in_history_and_catalog_without_rewriting_transcript() {
+    let directory = tempdir().unwrap();
+    let path = directory.path().join("image-history.jsonl");
+    let source = pivan_domain::pi_history::attachments::PiRpcTempImageAttachment {
+        id: "native-owned".into(),
+        name: None,
+        mime_type: "image/png".into(),
+        byte_size: 68,
+        temp_path: "/exact/temporary/source.png".into(),
+    };
+    for human in ["original operator prompt", ""] {
+        let model = pivan_domain::pi_history::attachments::prompt_with_image_sources(
+            human,
+            std::slice::from_ref(&source),
+        )
+        .unwrap();
+        let entry = serde_json::json!({"type":"message", "message": {"role":"user", "content":[{"type":"text", "text":model}, {"type":"image", "data":"opaque", "mimeType":"image/png"}]}});
+        let raw = format!("{entry}\n");
+        fs::write(&path, &raw).unwrap();
+        let expected = if human.is_empty() {
+            "1 image attached"
+        } else {
+            human
+        };
+        let loaded = load_session_activity(&path, 20, None).unwrap();
+        assert_eq!(loaded["entries"][0]["text"], expected);
+        let mut meta = SessionMeta::new(&path);
+        apply_session_message_meta(&mut meta, &entry);
+        assert_eq!(meta.label, expected);
+        assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+    }
+}
+
+#[test]
 fn global_control_storage_handles_missing_corrupt_busy_and_failed_replace_safely() {
     let _env = env_guard();
     let home = tempdir().unwrap();
