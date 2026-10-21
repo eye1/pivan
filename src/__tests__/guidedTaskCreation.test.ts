@@ -799,17 +799,17 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Do not ask for a separate final approval");
     expect(prompt).toContain("After creation, provide a post-creation summary");
     expectPostCreationArtifactLinks(prompt);
-    expect(prompt).toContain("harness/process findings must follow the E0001 proposal guidance");
+    expect(prompt).toContain("harness/process improvements use E0001");
     expect(prompt).toContain(
       ".agents/skills/rh-task/task-state.md` Step 0 / `What counts as friction`",
     );
     expect(prompt).toContain("`epics/*/T*/friction.md`");
     expect(prompt).toContain("do not substitute a local prompt taxonomy");
-    expect(prompt).toContain(".agents/skills/rh-task/e0001-proposals.md");
-    expect(prompt).toContain("E0001 (harness-improvements) target epic distinction");
-    expect(prompt).toContain("complete creation contract is the approval");
-    expect(prompt).toContain("no separate 🔵 Proposed gate");
-    expect(prompt).toContain("friction-scan-surfaced harness findings route to 🔵 Proposed");
+    expect(prompt).not.toContain(".agents/skills/rh-task/e0001-proposals.md");
+    expect(prompt).toContain("ordinary finalized 🟡 Not started creation");
+    expect(prompt).toContain("Implementation sweeps only record evidence");
+    expect(prompt).toContain("saved approval/non-startability gates");
+    expect(prompt).not.toContain("findings route to 🔵 Proposed");
     expect(prompt).not.toContain("E0006 proposed-stub rules");
     expect(prompt).toContain(
       "summarize the actual scan as a concise ranked findings/recommendations list",
@@ -939,9 +939,9 @@ describe("guided task creation prompt", () => {
       "only when the scan evidence shows the scanner/tooling gap is the primary blocker",
     );
     expect(prompt).toContain("Retain every substantive finding");
-    expect(prompt).toContain("harness/process findings must follow the E0001 proposal guidance");
+    expect(prompt).toContain("harness/process improvements use E0001");
     expect(prompt).toContain(".agents/skills/rh-task/task-state.md");
-    expect(prompt).toContain(".agents/skills/rh-task/e0001-proposals.md");
+    expect(prompt).not.toContain(".agents/skills/rh-task/e0001-proposals.md");
     expect(prompt).not.toContain("E0006 proposed-stub rules");
     expect(prompt).not.toContain(".agents/commands/rh-task-state.md");
     expect(prompt).toContain(
@@ -977,16 +977,10 @@ describe("guided task creation prompt", () => {
         content: guidedCreatePromptSeed,
       });
       const prompts = [
-        {
-          prompt: buildGuidedCreateTaskPrompt(input),
-          proposalGate: "friction-scan-surfaced harness findings route to 🔵 Proposed",
-        },
-        {
-          prompt: await buildWorkspaceGuidedCreateTaskPrompt(input),
-          proposalGate: "Only friction-scan findings use 🔵 Proposed and the layer+cost HITL gate",
-        },
+        buildGuidedCreateTaskPrompt(input),
+        await buildWorkspaceGuidedCreateTaskPrompt(input),
       ];
-      for (const { prompt, proposalGate } of prompts) {
+      for (const prompt of prompts) {
         const requiredInstructions = [
           `Inspect at most ${frictionLookbackSessions} recent Pi sessions`,
           "Prefer 1–2 coherent follow-up tasks",
@@ -1002,7 +996,7 @@ describe("guided task creation prompt", () => {
           "Each task must satisfy the complete ready-to-create contract",
           "bounded duplicate/overlap lookup, applicable technical-spec requirements",
           "canonical creation/verification/sync workflow through a separate helper invocation",
-          "never bypasses clarification or E0001 routing/proposal approval gates",
+          "never bypasses ordinary clarification, ownership or safety gates",
           "do not request extra approval for already complete normal existing-epic contracts",
           "link findings already covered to their existing owning task instead of creating duplicates",
           "Retain every substantive finding in one canonical disposition table in a created task's plan.md",
@@ -1035,7 +1029,7 @@ describe("guided task creation prompt", () => {
           expect(prompt).not.toContain(obsolete);
         }
         for (const qualification of [
-          "canonical friction definition and routing source",
+          "canonical friction definition and record-only capture source",
           "scanner counts/snippets and historical friction entries as candidate evidence, not proven friction",
           "do not rewrite scanner output or historical records",
           "Before ranking or grouping, qualify each candidate against canonical Step 0",
@@ -1047,8 +1041,8 @@ describe("guided task creation prompt", () => {
           "actual failures/recovery evidence in normal task state",
           "No qualifying findings is a valid result with no new friction file or quota-driven ticket",
           "leave existing friction files unchanged",
-          "Capture and proposal eligibility are separate",
-          "preserve canonical ownership, severity/recurrence, duplicate and approval gates",
+          "Implementation sweeps only capture evidence",
+          "normal ownership, duplicate, clarification and safety rules",
         ]) {
           expect(prompt).toContain(qualification);
         }
@@ -1058,7 +1052,14 @@ describe("guided task creation prompt", () => {
         expect(prompt).toContain("concise ranked findings/recommendations list");
         expect(prompt).toContain("Do not default to scanner/tooling improvements");
         expect(prompt).toContain("Pivan questionnaire protocol block");
-        expect(prompt).toContain(proposalGate);
+        expect(prompt).toContain("ordinary finalized 🟡 Not started creation");
+        expect(prompt).toContain("verifying that destination exists and is unambiguous");
+        expect(prompt).toContain(
+          "no persisted Proposed stage, mandatory layer/cost tables, calculator or joint approval ceremony",
+        );
+        expect(prompt).toContain("saved approval/non-startability gates");
+        expect(prompt).not.toContain("--status proposed");
+        expect(prompt).not.toContain(".agents/skills/rh-task/e0001-proposals.md");
         expectTechnicalSpecGuidance(prompt);
         expectPostCreationArtifactLinks(prompt);
       }
@@ -1097,6 +1098,10 @@ describe("guided task creation prompt", () => {
       expect(prompt).not.toContain("Only qualified findings enter the ranked list");
       expect(prompt).not.toContain("scanner counts/snippets and historical friction entries");
       expect(prompt).toContain("Do not ask for a separate final approval");
+      expect(prompt).toContain("ordinary finalized 🟡 Not started creation");
+      expect(prompt).toContain("saved approval/non-startability gates");
+      expect(prompt).not.toContain(".agents/skills/rh-task/e0001-proposals.md");
+      expect(prompt).not.toContain("--status proposed");
       expectPostCreationArtifactLinks(prompt);
     }
   });
@@ -1143,9 +1148,9 @@ describe("guided task creation prompt", () => {
       expect(prompt).toContain("use compact pointers and links instead");
       expect(prompt).toContain("keep trace.md as the running execution log");
       expectTechnicalSpecGuidance(prompt);
-      expect(prompt).toContain("E0001 (harness-improvements) target epic distinction");
-      expect(prompt).toContain("complete creation contract is the approval");
-      expect(prompt).toContain("no separate 🔵 Proposed gate");
+      expect(prompt).toContain("ordinary finalized 🟡 Not started creation");
+      expect(prompt).toContain("qualitative responsibility/read-frequency/cost guidance");
+      expect(prompt).not.toContain("findings route to 🔵 Proposed");
       expect(prompt).not.toContain("Operator confirmation to create the final ticket");
       expect(prompt).not.toContain("Final ticket confirmation protocol");
       expect(prompt).not.toContain("final_confirmation");

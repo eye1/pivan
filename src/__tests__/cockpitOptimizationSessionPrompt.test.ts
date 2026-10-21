@@ -335,12 +335,12 @@ describe("buildCockpitOptimizationSessionPrompt", () => {
       "If evidence is insufficient, ask a clarifying question or stop; do not invent a task",
     );
     expect(prompt).toContain("Do not implement optimizations inline in this analysis session");
-    expect(prompt).toContain(
-      "operator-created E0001 tasks require target layer and preliminary cost",
-    );
-    expect(prompt).toContain(
-      "automatic E0001 proposals require operator approval before activation or implementation",
-    );
+    expect(prompt).toContain("ordinary finalized Not started creation");
+    expect(prompt).toContain("Implementation sweeps only record evidence");
+    expect(prompt).toContain("Preserve legacy Proposed records and saved gates");
+    expect(prompt).toContain(".agents/skills/rh-task/task-lifecycle.md");
+    expect(prompt).not.toContain("E0001 proposals require operator approval");
+    expect(prompt).not.toContain("--status proposed");
     expect(prompt).toContain(
       "These metrics and the raw reference describe the source session at launch",
     );

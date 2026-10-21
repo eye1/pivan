@@ -31,7 +31,12 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("Do not implement the remedy");
     expect(prompt).toContain("publication only, not implementation");
     expect(prompt).toContain("Default destination: E0001");
-    expect(prompt).toContain("target layer and cost");
+    expect(prompt).toContain("ordinary finalized Not started creation");
+    expect(prompt).toContain("After conversational publication approval");
+    expect(prompt).toContain(".agents/skills/rh-task/task-lifecycle.md");
+    expect(prompt).toContain("Preserve saved gates on legacy Proposed records");
+    expect(prompt).not.toContain("--status proposed");
+    expect(prompt).not.toContain("cost/proposal requirements");
     expect(prompt).toContain("Do not automatically task-start, chain, merge, deploy or release");
     expect(prompt).not.toMatch(
       /Session metrics|all relevant failed tool calls|canonical table|Prefer 1–2 tasks/,

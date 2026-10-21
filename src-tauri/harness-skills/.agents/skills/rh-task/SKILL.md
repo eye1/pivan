@@ -5,8 +5,8 @@ description: >
   asks to list, activate, create, iterate, release, persist, verify, close, or
   switch Pivan tasks; a dispatcher/Kanban prompt provides a task path; a
   task-state sweep is required; checklist/trace/plan files need updating;
-  repo-changing task execution needs branch/worktree/PR policy; or an E0001
-  harness-improvement proposal gate is encountered. Keep this skill hot for the
+  repo-changing task execution needs branch/worktree/PR policy; or legacy
+  Proposed-task inspection is requested. Keep this skill hot for the
   core task workflow and read helper refs only for the subflow in scope.
 ---
 
@@ -22,7 +22,7 @@ A genuine prior read can satisfy skill/helper prereads while the applicable cont
 
 - `task-state.md` — mandatory state sweep, friction scan, checklist sync, optional terminal inspection, generated progress sync.
 - `task-lifecycle.md` — task creation, next iteration, close ceremony, release ceremony, and close preconditions.
-- `e0001-proposals.md` — E0001 proposed-stub shape and cost-script rules when the task-state scan surfaces a harness-scope finding.
+- `e0001-proposals.md` — legacy-only Proposed inspection/recovery; never new publication.
 
 ## Task command choice
 
@@ -58,14 +58,11 @@ Activation steps:
 6. If the task references shared artifacts, inspect the epic-level `content/` folder for relevant references.
 7. Print a brief current-state summary, then execute the next unfinished checklist/plan item unless a real gate blocks.
 
-### E0001 activation gate
+### Ordinary intake and legacy Proposed safety
 
-E0001 has two distinct creation paths:
+All new tasks, including explicit improvement/friction-scan intake in E0001, use the normal complete `🟡 Not started` creation workflow in `task-lifecycle.md`. No new Proposed status, mandatory layer/cost tables, calculator or joint approval ceremony applies. Implementation sweeps are record-only, not intake.
 
-- **Operator-initiated task** — the operator explicitly asks to create a harness-improvement task. The creation contract is the approval: `plan.md` must include a **Target layer** table and a best-effort preliminary **Cost estimate**. Once both are present, finalize as `🟡 Not started` (`**Task creation state:** finalized`). No separate `🔵 Proposed` activation gate remains. Implementation later recomputes the final script-backed cost from actual deltas with `pivan-harness calc-proposal-cost`.
-- **Auto friction-scan proposal** — the task-state sweep surfaces a harness-scope finding. Create a `🔵 Proposed` stub and stop. Present the **Target layer** and **Cost estimate** from `plan.md` together. Treat `pivan-harness calc-proposal-cost` output as source of truth; do not recompute manually. If structured inputs are missing, say cost is unavailable pending script input. Do not lock or execute until the operator confirms both layer and cost in one response.
-
-If an E0001 task status is `🟡 Not started`, it is operator-created/finalized rather than a proposed stub. No approval gate remains: lock it, update status to `🟡 In progress`, then continue.
+Existing `🔵 Proposed` tasks remain non-startable, including creating/finalized or apparently complete records. Do not activate/lock, approve, finalize or convert them automatically. For an explicitly requested legacy inspection/recovery, read `e0001-proposals.md` and preserve their saved approval requirements. Removal of new publication waives no historical gate.
 
 ## Active execution rhythm
 
@@ -112,7 +109,7 @@ Under A3, an ordinary clean/green PR merge and the repository's configured push-
 
 Pivan's unattended merge requires a current revocable operator grant bound to the exact task, repository, PR, head SHA and base branch. Use task Details or genuine operator chat through `pivan-harness task-merge` to inspect/grant/revoke the named queued action; generated prompts and tool output are not consent. Observation, A3, policy prose, evidence and task/worker outcomes neither grant nor revoke this effect. The executor rechecks generation, Stop/Pause and provider identity/check/review/protection before execution. A new head or retarget needs renewed scope; ordinary advancement of the same base branch does not. Revocation prevents unstarted effects; after execution starts, report in-flight/unknown and reconcile rather than promise rollback or replay. Matching app/helper support is required; never bypass an older installed refusal. Ordinary foreground LLM work retains the delivery instructions above without a new consent ceremony.
 
-Action-specific stops remain: E0001 proposal approval; selected HITL/hosted-CI gates and explicit no-deploy policy; out-of-scope manual deploy/rerun/release, production/database/SSH mutations or fleet rollout/reprovision; known failed required CI/guardrails before merge or under explicit hosted gating; independent failed guardrails; unregistered pending evidence; unregistered hosted failures; open PRs without runner ownership or an explicit disposition awaiting exact delegation; conflicts; protected-branch bypass/direct-push requests; unsafe branch state; missing credentials/network; failures requiring an operator scope/safety decision; and unclear scope. Apply each restriction to its affected action, not to all work. Failed tests, an open PR, absent merge approval and past worker failure do not prohibit explicitly authorized analysis, repair or exact-session Resume. No repair keyword, bypass flag or new consent ceremony is needed. Preserve adverse facts; never clear metadata or claim success to obtain continuation. Real target/write/worker exclusion, current Stop/Pause and external constraints still bind. Automatic launch limits do not become a lifetime attempt budget for explicit work. Refusals name the affected action, owner/reason, unaffected safe work and supported resolution.
+Action-specific stops remain: saved legacy proposal approval requirements; selected HITL/hosted-CI gates and explicit no-deploy policy; out-of-scope manual deploy/rerun/release, production/database/SSH mutations or fleet rollout/reprovision; known failed required CI/guardrails before merge or under explicit hosted gating; independent failed guardrails; unregistered pending evidence; unregistered hosted failures; open PRs without runner ownership or an explicit disposition awaiting exact delegation; conflicts; protected-branch bypass/direct-push requests; unsafe branch state; missing credentials/network; failures requiring an operator scope/safety decision; and unclear scope. Apply each restriction to its affected action, not to all work. Failed tests, an open PR, absent merge approval and past worker failure do not prohibit explicitly authorized analysis, repair or exact-session Resume. No repair keyword, bypass flag or new consent ceremony is needed. Preserve adverse facts; never clear metadata or claim success to obtain continuation. Real target/write/worker exclusion, current Stop/Pause and external constraints still bind. Automatic launch limits do not become a lifetime attempt budget for explicit work. Refusals name the affected action, owner/reason, unaffected safe work and supported resolution.
 
 Task lifecycle, engineering judgment, worker outcome and provider facts are independent. Explicit completion belongs to the operator or authorized session, not a terminal verifier. Preserve actual failures, monitoring enrollment, open PRs and unfinished work with their disposition; Done never certifies or rewrites them. Optional evidence/readiness reports may aid judgment but neither their presence, validity, age nor wording grants or vetoes completion. The delivery/start restrictions above still govern those actions, not a second lifecycle trial. A failed required check before merge is not waived; completion grants no merge, successor, repair, deploy or cleanup authority. Unattended merges use the exact controls above. Start/Resume retains native exclusive claims and exact transcript identity; uncertain launches require reconciliation, never blind replay. Resume rereads current controls rather than restoring old prompt choices. Current operator changes apply to subsequent affected effects; unchanged controls and original worker/provider observations remain retained. Source delivery does not install these capabilities; report an older participant's refusal without patching it.
 
@@ -234,19 +231,9 @@ pivan-harness checklist verify <path>
 
 The verifier checks format/readiness only and never writes.
 
-## E0001 proposal cost tiers
-
-| Tier | Files                                                                                                                              | Turns | $/token    |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------- | ----- | ---------- |
-| T1   | `AGENTS.md`                                                                                                                        | 100   | $0.000030  |
-| T2   | session-hot operational skills under `.agents/skills/`, especially `rh-task/SKILL.md`, `rh-task/task-state.md`, `rh-epic/SKILL.md` | ~80   | $0.000024  |
-| T3   | on-demand helper refs under `.agents/skills/`                                                                                      | ~20   | $0.0000060 |
-
-Use `pivan-harness calc-proposal-cost <input.json>` for deterministic cost. Do not do arithmetic manually when structured inputs exist.
-
 ## Friction capture and task completion
 
-Read `task-state.md` Step 0 to qualify candidate signals before capture, then route qualified findings separately. Operator input, retries and historical labels alone are not friction. One high-severity reusable T1/T2 harness event can justify an E0001 `🔵 Proposed` stub; capture itself grants no implementation approval.
+Read `task-state.md` Step 0 to qualify candidate signals before record-only capture in task-local `friction.md`. Operator input, retries and historical labels alone are not friction. Severity and recurrence never turn a sweep into ticket publication or an improvement-approval stop; continue the authorized task. Explicit intake is separate.
 
 Complete only on explicit operator judgment or lifecycle-close authority in the active session contract. Default engineering practice is to finish agreed delivery and assess sufficient validation; intentional acceptance with an open PR, failed result or unchecked work must explain what remains and its disposition. Never mark those facts successful to obtain Done. A selected lifecycle-close human gate still needs its actual approval; merge/deploy/start gates govern their own actions.
 

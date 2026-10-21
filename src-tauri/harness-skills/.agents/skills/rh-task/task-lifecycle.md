@@ -8,7 +8,7 @@ Read only the active epic's `INDEX.md`. Print its table as-is. No checklist read
 
 ## Create a new task
 
-Operator-driven task creation uses the remote-visible stub helper. E0001 auto-generated proposed stubs are a different path; use `e0001-proposals.md` instead.
+Explicit task intake, including E0001 improvement and operator-invoked friction scans, uses the ordinary remote-visible stub helper. Implementation-session friction sweeps only record evidence; they never invoke creation. No new Proposed-ticket lifecycle exists.
 
 1. Ask the user to describe the task. Do not create files until there is enough context for a title and slug.
 2. Publish a remote-visible minimal stub:
@@ -27,8 +27,7 @@ Operator-driven task creation uses the remote-visible stub helper. E0001 auto-ge
 6. Decide status before rewriting `checklist.md`:
    - `🟡 Not started` — default for ordinary newly-created tasks.
    - `🟡 In progress` — only when the operator explicitly asks to start immediately and all gates pass.
-   - `🔵 Proposed` — reserved for E0001 harness-improvement proposal stubs only.
-   - E0001 user-initiated harness tasks: when the operator explicitly creates an E0001 task (not an auto friction-scan proposal), require a **Target layer** table and a best-effort preliminary **Cost estimate** in `plan.md`, then finalize as `🟡 Not started`. The complete creation contract is the approval; do not impose a `🔵 Proposed` gate. Auto friction-scan proposals still use `🔵 Proposed` via `e0001-proposals.md`.
+   - Never produce a new `🔵 Proposed` task. E0001 uses the same complete ordinary contract as other epics, without mandatory layer/cost tables, calculator or joint approval. Historical Proposed records retain their saved gates; explicit legacy inspection uses `e0001-proposals.md`.
 7. Rewrite `checklist.md` with canonical H1/nav/status/progress/goal/phase sections. Preserve the stub's `**Created by:**` metadata line in the status metadata block. The checklist owns current execution state and granular actionable checkbox items; it should not duplicate the plan's acceptance criteria, analyzed context, risk narrative, assumption-resolution narrative, or technical specification. Include `**Task creation state:** finalized` after full expansion and link `tech-spec.md` when applicable or record the exemption reason.
 8. Run `pivan-harness checklist verify <path>`. The verifier rejects `creating` task checklists without non-empty `**Created by:**`; do not remove the helper-written creator metadata before verification.
 9. For finalized new tasks, run `pivan-harness plan-checklist-lint <task-dir>` to catch duplicated checklist-style action steps in `plan.md` while allowing shared phase names/high-level sequencing.
@@ -36,6 +35,10 @@ Operator-driven task creation uses the remote-visible stub helper. E0001 auto-ge
 11. Verify `plan.md`, `checklist.md`, `trace.md`, and any applicable `tech-spec.md` have nav links.
 12. Update `epic.md` only if the new task introduces workstreams or motivations not already described.
 13. Run `pivan-harness sync-progress <epic-slug> <task-id>`.
+
+### Qualitative improvement layer choice
+
+Choose the least expensive appropriate responsibility layer, not the most visible file. Universal workspace policy belongs in `AGENTS.md`; genuinely frequent reusable execution guidance belongs in the relevant skill; detailed/rare procedures belong in on-demand helpers; deterministic behavior belongs in code/tests. Keep consumers to short pointers rather than duplicating hot instructions. Consider read frequency, context cost, clarity and maintenance qualitatively. This is design guidance, not a mandatory table, numeric estimate, calculator invocation or extra approval gate. An existing cost utility may serve optional read-only historical/manual diagnostics, never a new-task prerequisite.
 
 ### Requested executable chains
 
@@ -97,7 +100,7 @@ Review and report task-scoped source/worktree/CI facts and independent process k
 
 ## Close ceremony
 
-1. Run the final task-state sweep, including Step 0 learning/friction routing. Record the completion judgment, actual validation/provider/worker facts and disposition of remaining work without manufacturing success. Leave status for the finalizer; pending checkbox facts need not be changed or cancelled to obtain Done.
+1. Run the final task-state sweep, including Step 0 record-only learning/friction capture. Record the completion judgment, actual validation/provider/worker facts and disposition of remaining work without manufacturing success. Leave status for the finalizer; pending checkbox facts need not be changed or cancelled to obtain Done.
 2. Use the exact task and a compatible attributed-completion runtime:
 
    ```bash
