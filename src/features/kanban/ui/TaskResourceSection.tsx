@@ -1,4 +1,14 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
 import type { TaskSummary } from "../../../types";
 import type { KanbanRepository } from "../../../shared/kanban";
 import type { GitRepoStatus } from "../../../shared/git";
@@ -18,6 +28,117 @@ import {
   type TaskResource,
 } from "../model/taskResources";
 
+// Local presentation only: disabled controls keep their native semantics. A focusable
+// explanation wrapper is used only when the control itself cannot receive focus.
+function ResourceHint({
+  id,
+  text,
+  focusLabel,
+  children,
+}: {
+  id: string;
+  text: string;
+  focusLabel?: string;
+  children: ReactNode;
+}) {
+  const trigger = useRef<HTMLSpanElement>(null);
+  const hovered = useRef(false);
+  const [position, setPosition] = useState<{
+    left: number;
+    top: number;
+    above: boolean;
+    maxHeight: number;
+  } | null>(null);
+  const show = useCallback(() => {
+    const rect = trigger.current?.getBoundingClientRect();
+    if (!rect) return;
+    const width = Math.min(360, window.innerWidth - 16);
+    const above = rect.bottom + 180 > window.innerHeight && rect.top > window.innerHeight / 2;
+    setPosition({
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+      top: above ? rect.top - 6 : rect.bottom + 6,
+      above,
+      maxHeight: Math.max(0, above ? rect.top - 14 : window.innerHeight - rect.bottom - 14),
+    });
+  }, []);
+  const open = position !== null;
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = () => setPosition(null);
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        dismiss();
+      }
+    };
+    document.addEventListener("keydown", escape, true);
+    // Focus may scroll a disabled-action explanation into view. Follow its
+    // anchor rather than immediately dismissing the keyboard-opened hint.
+    window.addEventListener("resize", show);
+    window.addEventListener("scroll", show, true);
+    return () => {
+      document.removeEventListener("keydown", escape, true);
+      window.removeEventListener("resize", show);
+      window.removeEventListener("scroll", show, true);
+    };
+  }, [open, show]);
+  return (
+    <span
+      ref={trigger}
+      className="task-resource-hint"
+      tabIndex={focusLabel ? 0 : undefined}
+      role={focusLabel ? "group" : undefined}
+      aria-label={focusLabel}
+      aria-describedby={focusLabel ? id : undefined}
+      onMouseEnter={() => {
+        hovered.current = true;
+        show();
+      }}
+      onMouseLeave={() => {
+        hovered.current = false;
+        if (!trigger.current?.contains(document.activeElement)) setPosition(null);
+      }}
+      onFocus={show}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget) && !hovered.current)
+          setPosition(null);
+      }}
+    >
+      {children}
+      <span id={id} hidden>
+        {text}
+      </span>
+      {position &&
+        createPortal(
+          <span
+            role="tooltip"
+            className="task-resource-tooltip"
+            style={{
+              left: position.left,
+              top: position.top,
+              transform: position.above ? "translateY(-100%)" : undefined,
+              maxHeight: `min(45vh, ${position.maxHeight}px)`,
+            }}
+          >
+            {text}
+          </span>,
+          document.body,
+        )}
+    </span>
+  );
+}
+
+/** Keep useful bounded diagnostics without presenting exception wrappers or dumps. */
+function calmDiagnostic(error: unknown): string {
+  const detail = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  if (detail.trimStart().startsWith("{") || detail.trimStart().startsWith("[")) return "";
+  return detail
+    .replace(/^(?:Error:\s*)+/i, "")
+    .split(/[\r\n]/)[0]
+    .slice(0, 240)
+    .trim();
+}
+
 const SOURCES_ROOT = "pivan:sources";
 // Only in-flight reads are shared; no permanent inventory, polling or recursive enumeration.
 const pendingReads = new Map<string, Promise<string | null>>();
@@ -31,7 +152,7 @@ function inspectDirectory(root: string, row: TaskResource): Promise<string | nul
     if (row.role === "Artifacts" || row.role === "Content") {
       const entries = await readWorkspaceDirectory(row.path!.slice(0, row.path!.lastIndexOf("/")));
       if (!entries.some((entry) => entry.path === row.path && entry.isDirectory))
-        throw new Error("Directory is missing or not a browsable Workspace directory.");
+        throw new Error("This folder is missing or cannot be browsed in Workspace.");
     }
     return row.source
       ? readSourceDirectory(row.source.path, row.path!)
@@ -39,7 +160,12 @@ function inspectDirectory(root: string, row: TaskResource): Promise<string | nul
   })()
     .then(
       () => null,
-      (error: unknown) => `Unavailable: ${String(error)}`,
+      (error: unknown) => {
+        const detail = calmDiagnostic(error);
+        return detail === "This folder is missing or cannot be browsed in Workspace."
+          ? detail
+          : `This folder cannot be browsed right now.${detail ? ` ${detail}` : " Refresh resources to check again."}`;
+      },
     )
     .finally(() => pendingReads.delete(key));
   pendingReads.set(key, read);
@@ -96,7 +222,7 @@ export function TaskResourceSection({
     : source.requests[SOURCES_ROOT]
       ? "Loading admitted source catalog…"
       : source.errors[SOURCES_ROOT]
-        ? `Source catalog unavailable: ${source.errors[SOURCES_ROOT]}`
+        ? `The source catalog could not be checked. ${calmDiagnostic(source.errors[SOURCES_ROOT])}`
         : !source.catalogLoaded
           ? "Loading admitted source catalog…"
           : null;
@@ -237,60 +363,105 @@ export function TaskResourceSection({
             availabilityReason ??
             gitRepositoryRevealReason(changedRepos, row.path);
           const label = [
-            row.repository,
-            row.role,
-            row.role === "Worktree" ? row.branch : null,
-            row.source?.kind === "worktree" ? row.source.name : null,
+            ...new Set(
+              [
+                row.repository,
+                row.role,
+                row.role === "Worktree" ? row.branch : null,
+                row.source?.kind === "worktree" ? row.source.name : null,
+              ].filter(Boolean),
+            ),
+          ].join(" · ");
+          const identityHint = [
+            `Repository: ${row.repository || "not recorded"}`,
+            `Branch: ${row.branch || "not recorded or uncertain"}`,
+            row.source?.name && row.source.name !== row.branch
+              ? `Checkout: ${row.source.name}`
+              : null,
+            row.path,
           ]
             .filter(Boolean)
-            .join(" · ");
+            .join("\n");
+          const descriptionId = `${descriptionPrefix}-${encodeURIComponent(row.id)}`;
+          const revealName = `Reveal ${label} in ${row.role === "Primary clone" || row.role === "Worktree" ? "Sources" : "Workspace"}${row.path ? `: ${row.path}` : ""}`;
+          const gitName = `Open ${label} in Git view${row.path ? `: ${row.path}` : ""}`;
+          const revealDisabled = Boolean(reason) || Boolean(result && !result.error);
           return (
             <li key={row.id} className="kanban-detail-field">
               <div className="task-resource-heading">
-                <strong className="task-resource-label">{label}</strong>
+                {row.role === "Worktree" ? (
+                  <ResourceHint
+                    key={`${identity}-identity`}
+                    id={`${descriptionId}-identity`}
+                    text={identityHint}
+                    focusLabel={`Worktree details: ${label}${row.path ? `: ${row.path}` : ""}`}
+                  >
+                    <strong className="task-resource-label">Worktree</strong>
+                  </ResourceHint>
+                ) : (
+                  <strong className="task-resource-label">{label}</strong>
+                )}
                 <div className="task-resource-actions">
                   {row.role === "Worktree" ? (
-                    <>
+                    <ResourceHint
+                      key={`${identity}-git`}
+                      id={`${descriptionId}-git`}
+                      text={
+                        gitReason
+                          ? calmDiagnostic(gitReason) ||
+                            "Git view is unavailable. Refresh resources to check again."
+                          : "Show and expand this checkout in the sidebar Git view."
+                      }
+                      focusLabel={gitReason ? `${gitName} — unavailable` : undefined}
+                    >
                       <button
                         type="button"
                         className="secondary-button compact-button"
-                        aria-label={`Open ${label} in Git view${row.path ? `: ${row.path}` : ""}`}
-                        aria-describedby={`${descriptionPrefix}-${encodeURIComponent(row.id)}-git`}
-                        title={gitReason ?? "Show and expand this checkout in the sidebar Git view"}
+                        aria-label={gitName}
+                        aria-describedby={`${descriptionId}-git`}
                         disabled={Boolean(gitReason)}
                         onClick={() => openGitView(row)}
                       >
                         Open in Git view
                       </button>
-                      <span id={`${descriptionPrefix}-${encodeURIComponent(row.id)}-git`} hidden>
-                        {gitReason ?? "Show and expand this checkout in the sidebar Git view."}
-                      </span>
-                    </>
+                    </ResourceHint>
                   ) : null}
-                  <button
-                    type="button"
-                    className="secondary-button compact-button"
-                    aria-label={`Reveal ${label} in ${row.role === "Primary clone" || row.role === "Worktree" ? "Sources" : "Workspace"}${row.path ? `: ${row.path}` : ""}`}
-                    aria-describedby={`${descriptionPrefix}-${encodeURIComponent(row.id)}`}
-                    disabled={Boolean(reason) || Boolean(result && !result.error)}
-                    onClick={() => void reveal(row)}
+                  <ResourceHint
+                    key={`${identity}-reveal`}
+                    id={descriptionId}
+                    text={
+                      reason
+                        ? calmDiagnostic(reason) ||
+                          "This action is unavailable. Refresh resources to check again."
+                        : result
+                          ? "Revealing this folder…"
+                          : "Reveal this folder in the file tree."
+                    }
+                    focusLabel={revealDisabled ? `${revealName} — unavailable` : undefined}
                   >
-                    {result && !result.error ? "Revealing…" : "Reveal in tree"}
-                  </button>
+                    <button
+                      type="button"
+                      className="secondary-button compact-button"
+                      aria-label={revealName}
+                      aria-describedby={descriptionId}
+                      disabled={revealDisabled}
+                      onClick={() => void reveal(row)}
+                    >
+                      {result && !result.error ? "Revealing…" : "Reveal in tree"}
+                    </button>
+                  </ResourceHint>
                 </div>
               </div>
-              <p
-                id={`${descriptionPrefix}-${encodeURIComponent(row.id)}`}
-                className="kanban-branch-muted"
-              >
-                {row.path ? <span className="task-resource-path">{row.path}</span> : null}
-                {reason ? (
-                  <span>
-                    {row.path ? " — " : ""}
-                    {reason}
-                  </span>
-                ) : null}
-              </p>
+              {row.path ? (
+                <p className="kanban-branch-muted">
+                  <span className="task-resource-path">{row.path}</span>
+                </p>
+              ) : null}
+              {result?.error ? (
+                <p className="task-resource-failure" role="status">
+                  {result.error} Refresh resources to check again.
+                </p>
+              ) : null}
             </li>
           );
         })}

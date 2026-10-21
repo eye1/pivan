@@ -176,6 +176,128 @@ describe.each(["kanban", "cockpit"] as const)(
       expect(view.onOpenArtifact).not.toHaveBeenCalled();
     });
 
+    it("keeps passive reasons out of paths and explains disabled actions on hover and keyboard focus", async () => {
+      vi.mocked(workspaceService.readWorkspaceDirectory).mockImplementation(async (path) => {
+        if (path === task.path) return [];
+        return listings[path] ?? [];
+      });
+      const view = setup(mode);
+      const contentButton = () => view.resources().getByRole("button", { name: /^Reveal Content/ });
+      await waitFor(() =>
+        expect(contentButton()).toHaveAccessibleDescription(
+          "This folder is missing or cannot be browsed in Workspace.",
+        ),
+      );
+      const button = contentButton();
+      const row = button.closest("li")!;
+      expect(within(row).getByText(`${task.path}/content`)).toBeVisible();
+      expect(
+        within(row).getByText("This folder is missing or cannot be browsed in Workspace."),
+      ).not.toBeVisible();
+      expect(row.querySelector("p")).toHaveTextContent(`${task.path}/content`);
+      expect(row.querySelector("p")).not.toHaveTextContent(/missing|Unavailable|Error:/);
+      const trigger = button.parentElement!;
+      expect(trigger).toHaveAttribute("tabindex", "0");
+      expect(trigger).toHaveAccessibleDescription(
+        "This folder is missing or cannot be browsed in Workspace.",
+      );
+      fireEvent.mouseEnter(trigger);
+      expect(screen.getByRole("tooltip")).toHaveTextContent(
+        "This folder is missing or cannot be browsed in Workspace.",
+      );
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+      fireEvent.mouseLeave(trigger);
+      act(() => trigger.focus());
+      expect(screen.getByRole("tooltip")).toBeVisible();
+      fireEvent.scroll(window);
+      fireEvent.resize(window);
+      expect(screen.getByRole("tooltip")).toBeVisible();
+      fireEvent.keyDown(trigger, { key: "Enter" });
+      fireEvent.click(trigger);
+      fireEvent.click(button);
+      expect(button).toBeDisabled();
+      expect(view.store.getState().workspace.projectSelectedPath).toBeNull();
+      expect(view.store.getState().uiPrefs.sidebarHidden).toBe(true);
+      fireEvent.keyDown(trigger, { key: "Escape" });
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+      expect(button).toHaveAccessibleDescription(/missing or cannot be browsed/);
+    });
+
+    it("uses exact compact headings with full distinct identity and calm Git explanations", async () => {
+      const view = setup(mode);
+      const headings = () => view.resources().getAllByText("Worktree", { selector: "strong" });
+      await waitFor(() => expect(headings()).toHaveLength(2));
+      for (const heading of headings()) {
+        expect(heading.textContent).toBe("Worktree");
+        const trigger = heading.parentElement!;
+        expect(trigger).toHaveAccessibleName(/^Worktree details:/);
+        act(() => trigger.focus());
+        expect(screen.getByRole("tooltip")).toHaveTextContent(/Repository: (app|other)/);
+        expect(screen.getByRole("tooltip")).toHaveTextContent("Branch: task");
+        expect(screen.getByRole("tooltip")).toHaveTextContent(/Checkout:/);
+        fireEvent.keyDown(trigger, { key: "Escape" });
+        act(() => trigger.blur());
+      }
+      const buttons = view.resources().getAllByRole("button", { name: /^Open .*in Git view/ });
+      expect(new Set(buttons.map((button) => button.getAttribute("aria-label"))).size).toBe(2);
+      for (const button of buttons) {
+        await waitFor(() =>
+          expect(button).toHaveAccessibleDescription("No changes for this checkout in Git view."),
+        );
+        expect(button).toBeDisabled();
+        act(() => button.parentElement!.focus());
+        expect(screen.getByRole("tooltip")).toHaveTextContent(
+          "No changes for this checkout in Git view.",
+        );
+        fireEvent.click(button.parentElement!);
+        expect(view.store.getState().uiPrefs.sidebarHidden).toBe(true);
+        act(() => button.parentElement!.blur());
+      }
+    });
+
+    it("does not retain a tooltip or its identity after the displayed task changes", async () => {
+      const view = setup(mode);
+      const button = () => view.resources().getByRole("button", { name: /^Reveal Content/ });
+      await waitFor(() => expect(button()).toBeEnabled());
+      act(() => button().focus());
+      expect(screen.getByRole("tooltip")).toBeVisible();
+      view.rerender(
+        view.content(
+          makeTaskSummary({ id: "T0002", path: "/ws/epics/E0001-test/T0002-next", kanban: null }),
+        ),
+      );
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+      const heading = view.resources().getByText("Worktree", { selector: "strong" });
+      act(() => heading.parentElement!.focus());
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Repository: not recorded");
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Branch: not recorded or uncertain");
+      expect(screen.getByRole("tooltip")).not.toHaveTextContent(checkout.path);
+    });
+
+    it("shows loading only in linked hints and dismisses pointer tooltips on Escape", async () => {
+      let finish!: (catalog: sourceService.SourceCheckout[]) => void;
+      vi.mocked(sourceService.readSourceCatalog).mockReturnValue(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const view = setup(mode);
+      const button = view.resources().getByRole("button", { name: /^Reveal app · Worktree/ });
+      expect(button).toHaveAccessibleDescription("Loading admitted source catalog…");
+      expect(
+        view
+          .resources()
+          .getAllByText("Loading admitted source catalog…")
+          .every((node) => node.hidden),
+      ).toBe(true);
+      fireEvent.mouseEnter(button.parentElement!);
+      expect(screen.getByRole("tooltip")).toHaveTextContent("Loading admitted source catalog…");
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+      await act(async () => finish([checkout, primary, other]));
+    });
+
     it("reveals only the exact dirty worktree, repeats after collapse, and preserves populated context", async () => {
       vi.mocked(gitService.listAllGitChanges).mockResolvedValue([dirty(), dirty(other)]);
       const view = setup(mode);
@@ -524,7 +646,7 @@ describe.each(["kanban", "cockpit"] as const)(
             .resources()
             .getByRole("button", { name: new RegExp(`^Reveal ${role} in Workspace`) });
         await waitFor(() =>
-          expect(button()).toHaveAccessibleDescription(/missing or not a browsable/),
+          expect(button()).toHaveAccessibleDescription(/missing or cannot be browsed/),
         );
         expect(button()).toBeDisabled();
         expect(view.store.getState().workspace.projectSelectedPath).toBeNull();
@@ -659,7 +781,8 @@ describe.each(["kanban", "cockpit"] as const)(
       const view = setup(mode);
       await waitFor(() =>
         expect(
-          view.resources().getAllByText(/Source catalog unavailable.*Catalog denied/).length,
+          view.resources().getAllByText(/source catalog could not be checked.*Catalog denied/)
+            .length,
         ).toBeGreaterThan(0),
       );
       expect(
@@ -685,8 +808,11 @@ describe.each(["kanban", "cockpit"] as const)(
       await act(async () => finish([]));
       expect(view.resources().getByRole("button", { name: /^Reveal Scratch/ })).toBeDisabled();
       expect(
+        view.resources().getByRole("button", { name: /^Reveal Scratch/ }),
+      ).toHaveAccessibleDescription("Canonical task scratch identity unavailable.");
+      expect(
         view.resources().getByText("Canonical task scratch identity unavailable."),
-      ).toBeVisible();
+      ).not.toBeVisible();
       expect(view.store.getState().workspace.projectSelectedPath).toBeNull();
     });
     it("shows shallow read failures and missing scratch disabled without creation/fallback", async () => {
@@ -720,7 +846,9 @@ describe.each(["kanban", "cockpit"] as const)(
       vi.mocked(sourceService.readSourceDirectory).mockRejectedValueOnce(new Error("Path deleted"));
       fireEvent.click(button());
       await waitFor(() =>
-        expect(view.resources().getByText(/Reveal failed.*Path deleted/)).toBeVisible(),
+        expect(view.resources().getByRole("status")).toHaveTextContent(
+          /Reveal failed.*Path deleted/,
+        ),
       );
       expect(button()).toBeDisabled();
       expect(view.store.getState().sourceBrowser.selected).toBeNull();
@@ -749,7 +877,15 @@ describe.each(["kanban", "cockpit"] as const)(
       view.rerender(view.content(next));
       await act(async () => finish([]));
       expect(view.store.getState().sourceBrowser.selected).toBeNull();
-      expect(view.resources().getByText("No task repository metadata recorded.")).toBeVisible();
+      expect(
+        view.resources().getByRole("button", { name: "Reveal Worktree in Sources" }),
+      ).toHaveAccessibleDescription("No task repository metadata recorded.");
+      expect(
+        view
+          .resources()
+          .getAllByText("No task repository metadata recorded.")
+          .every((node) => node.hidden),
+      ).toBe(true);
     });
     it("a newer explicit sidebar gesture cancels pending reveal rather than switching back", async () => {
       const view = setup(mode);
@@ -769,7 +905,7 @@ describe.each(["kanban", "cockpit"] as const)(
       act(() => view.store.dispatch(sidebarViewChanged("tasks")));
       await act(async () => finish([]));
       await waitFor(() =>
-        expect(view.resources().getByText(/Browsing intent changed/)).toBeVisible(),
+        expect(view.resources().getByRole("status")).toHaveTextContent(/Browsing intent changed/),
       );
       expect(view.store.getState().uiPrefs.sidebarView).toBe("tasks");
       expect(view.store.getState().sourceBrowser.selected).toBeNull();
