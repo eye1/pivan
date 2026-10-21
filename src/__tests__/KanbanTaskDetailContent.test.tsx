@@ -127,7 +127,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       }
       expect(within(nextStep).getByText("Execution model", { selector: "dt" })).toBeInTheDocument();
       if (runState !== null) {
-        expect(nextStep.querySelector(".kanban-next-action-callout")).toHaveTextContent(
+        expect(nextStep.querySelector(".kanban-detail-value")).toHaveTextContent(
           "Inspect the task evidence.",
         );
       }
@@ -136,12 +136,48 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     },
   );
 
+  it.each([
+    ["explicit metadata", "Inspect the task evidence."],
+    ["explicit empty string", ""],
+    ["null handoff", null],
+    ["absent metadata", undefined],
+  ] as const)(
+    "uses neutral metadata treatment with unchanged value semantics: %s",
+    (_name, value) => {
+      const task = makeTaskSummary({
+        kanban: value === undefined ? null : makeKanbanMetadata({ handoffNextAction: value }),
+      });
+      const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
+      const fallback = card.nextAction;
+      if (value !== null && value !== undefined) card.nextAction = "Lower-priority card action.";
+      renderWithProviders(
+        <KanbanTaskDetailContent
+          card={card}
+          mode={mode}
+          onOpenArtifact={vi.fn()}
+          dispatcherError="Fixture dispatcher error."
+        />,
+      );
+      const section = screen
+        .getByRole("heading", { name: "Operator next step" })
+        .closest("section")!;
+      const nextAction = section.querySelector("p")!;
+      expect(nextAction).toHaveClass("kanban-detail-field", "kanban-detail-value");
+      expect(nextAction).not.toHaveClass("kanban-next-action-callout");
+      expect(nextAction.textContent).toBe(value ?? fallback);
+      expect(nextAction.nextElementSibling).toHaveClass("kanban-detail-metadata-grid");
+      expect(within(section).getByText("Fixture dispatcher error.")).toHaveClass(
+        "kanban-error-text",
+      );
+      expect(screen.getByRole("button", { name: "Checklist" })).toBeEnabled();
+    },
+  );
+
   it.each(["🟡 In progress", "✅ Done"])(
     "preserves the full long Operator next step for %s",
     (statusText) => {
-      const nextAction = "Inspect the long next step without board-card truncation. "
-        .repeat(20)
-        .trim();
+      const nextAction =
+        "Inspect the long next step without board-card truncation. ".repeat(20) + "x".repeat(300);
       const card = detailCard(makeKanbanMetadata({ handoffNextAction: nextAction }), statusText);
       renderWithProviders(
         <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
@@ -149,7 +185,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       const nextStep = screen
         .getByRole("heading", { name: "Operator next step" })
         .closest("section")!;
-      expect(nextStep.querySelector(".kanban-next-action-callout")?.textContent).toBe(nextAction);
+      expect(nextStep.querySelector(".kanban-detail-value")?.textContent).toBe(nextAction);
       expect(card.nextAction).toBe(nextAction);
       expect(card.tooltip.split("\n").find((line) => line.startsWith("Next: "))).toBe(
         `Next: ${nextAction.slice(0, 190).trimEnd()}…`,
@@ -406,6 +442,21 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
     },
   );
 
+  it("keeps actionable gates distinct from ordinary next-action metadata", () => {
+    const card = detailCard(makeKanbanMetadata({ autonomyLevel: "A0" }));
+    renderWithProviders(
+      <KanbanTaskDetailContent card={card} mode={mode} onOpenArtifact={vi.fn()} />,
+    );
+    expect(screen.getByLabelText("Current blockers and gates")).toHaveClass("warning");
+    expect(
+      within(screen.getByLabelText("Current blockers and gates")).getByText(
+        "Autonomy level must be A1 or higher.",
+      ),
+    ).toBeVisible();
+    const section = screen.getByRole("heading", { name: "Operator next step" }).closest("section")!;
+    expect(section.querySelector(".kanban-detail-value")).not.toHaveClass("warning");
+  });
+
   it("retains progress signals and next-action data for Done cards", () => {
     const task = makeTaskSummary({
       progressPercent: 75,
@@ -477,6 +528,8 @@ describe.each(["kanban", "cockpit"] as const)("%s shared Details", (mode) => {
       <KanbanTaskDetailContent {...props} dispatcherError="Resume failed: session unavailable." />,
     );
     expect(screen.getByRole("button", { name: "Resume task run" })).toBeEnabled();
-    expect(screen.getByText("Resume failed: session unavailable.")).toBeDefined();
+    expect(screen.getByText("Resume failed: session unavailable.")).toHaveClass(
+      "kanban-error-text",
+    );
   });
 });
