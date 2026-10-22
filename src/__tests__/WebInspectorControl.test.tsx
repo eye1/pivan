@@ -49,7 +49,14 @@ describe("WebInspectorControl", () => {
   it("keeps all caution facts visible without a disclosure", async () => {
     render(<WebInspectorControl />);
     await screen.findByRole("button", { name: "Enable Web Inspector" });
+    const group = screen.getByRole("group", { name: "Web Inspector" });
+    expect(group).toHaveClass("about-inspector");
+    expect(group).toContainElement(
+      screen.getByRole("heading", { level: 4, name: "Web Inspector memory capture" }),
+    );
     const caution = screen.getByText(/Off by default/);
+    expect(group).toContainElement(caution);
+    expect(group).toContainElement(screen.getByRole("button", { name: "Enable Web Inspector" }));
     for (const fact of [
       /trusted local diagnostics only/i,
       /session text\/secrets/,
@@ -80,14 +87,31 @@ describe("WebInspectorControl", () => {
     expect(await screen.findByRole("button", { name: "Disable Web Inspector" })).toBeEnabled();
   });
 
-  it("reports unavailable capability without an enable control", async () => {
+  it("keeps the named group and caution visible while the initial native read is pending", async () => {
+    const pending = deferred();
+    vi.mocked(getWebInspectorStatus).mockReturnValue(pending.promise);
+    render(<WebInspectorControl />);
+    const group = screen.getByRole("group", { name: "Web Inspector" });
+    expect(group).toHaveTextContent("Reading native inspection state…");
+    expect(group).toHaveTextContent("Off by default.");
+    expect(screen.queryByRole("button")).toBeNull();
+    await act(async () => pending.resolve(disabled));
+    expect(await screen.findByRole("button", { name: "Enable Web Inspector" })).toBeEnabled();
+    expect(setWebInspectorEnabled).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "Requires macOS 13.3",
+    "Web Inspector unavailable: " + "long-native-capability-detail/".repeat(20),
+  ])("retains an unavailable reason without an enable control (%s)", async (reason) => {
     vi.mocked(getWebInspectorStatus).mockResolvedValue({
       available: false,
       enabled: false,
-      reason: "Requires macOS 13.3",
+      reason,
     });
     render(<WebInspectorControl />);
-    await screen.findByText("Requires macOS 13.3");
+    expect(await screen.findByText(reason)).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByRole("group", { name: "Web Inspector" })).toHaveTextContent(reason);
     expect(screen.queryByRole("button")).toBeNull();
   });
 
