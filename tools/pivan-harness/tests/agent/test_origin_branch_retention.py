@@ -82,6 +82,36 @@ def test_exact_seven_days_without_worktree_or_scratch_preserves_local_heads(bran
     assert git(primary, "ls-remote", "origin", "refs/heads/main")
 
 
+def test_remote_tracked_base_alias_keeps_full_proofs_and_saved_bytes(branch_fixture):
+    _, root, task, primary, _, metadata, _ = branch_fixture
+    metadata["repositories"][0]["baseBranch"] = "origin/main"
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    git(root, "add", ".")
+    git(root, "commit", "-m", "source-setup remote-tracked base")
+    saved = (task / "kanban.json").read_bytes()
+    local = git(primary, "show-ref")
+    result = rows(branch_fixture, apply=True)
+    assert result[0]["state"] == "deleted", result
+    assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
+    assert git(primary, "show-ref") == local
+    assert (task / "kanban.json").read_bytes() == saved
+
+
+def test_remote_tracked_competing_base_still_protects_exact_feature(branch_fixture):
+    _, root, task, primary, _, metadata, _ = branch_fixture
+    other = task.parent / "T0002-base-claim"
+    other.mkdir()
+    other_metadata = json.loads(json.dumps(metadata))
+    other_metadata["repositories"][0].update(baseBranch="origin/t0001-feature", featureBranch=None)
+    (other / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    (other / "kanban.json").write_text(json.dumps(other_metadata))
+    git(root, "add", ".")
+    git(root, "commit", "-m", "remote-tracked exact competing base")
+    result = rows(branch_fixture, apply=True)
+    assert result[0]["state"] == "skipped" and "shared base" in result[0]["reason"], result
+    assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
+
+
 @pytest.mark.parametrize("case", ["open", "protected", "rules", "default", "shared", "reopened", "disagree",
                                    "local-ahead", "checked-out", "young", "future", "unknown-provider"])
 def test_unsafe_or_unknown_preserves_origin(branch_fixture, monkeypatch, tmp_path, case):

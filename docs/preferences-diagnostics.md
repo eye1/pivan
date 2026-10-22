@@ -83,10 +83,12 @@ These groups describe presentation, not changed eligibility, cadence or executio
 
 The **Workspace state validation** row (`local-check`) validates local harness/task state
 and repairs generated summaries. It does not delete task worktrees or run hosted GitHub CI.
-The separate **Task worktree and scratch cleanup** row (`retention`) automatically removes
-eligible terminal-task source worktrees and expired task scratch under the existing
+The separate **Task worktree, scratch and origin cleanup** row (`retention`) automatically
+removes eligible terminal-task source worktrees after six hours from latest closure,
+expired seven-day task scratch, and independently eligible origin-only feature branches
+aged seven full days from their current commit tip, under the existing
 [safety and independent eligibility rules](task-scratch.md#automatic-terminal-task-retention).
-It does not remove whole workspace folders or branch refs. A successful cleanup execution
+Local branch refs and whole workspace folders are preserved. A successful cleanup execution
 may have nothing eligible to remove; **Success is not proof of a particular deletion**.
 These labels describe existing owners, not new controls or changed retention policy.
 

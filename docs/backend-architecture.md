@@ -1072,7 +1072,14 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   compare-deletes only the proven origin SHA, preserves all local refs/history and
   journals uncertain effects for authoritative reconciliation before another attempt.
   Python/native inventories explicitly include `origin-branch-deletion`; policy and
-  transport budgets stay in the helper, not the native scheduler.
+  transport budgets stay in the helper, not the native scheduler. T1397 adds exact
+  absent-directory registration discovery and a journaled no-follow registration-only
+  transaction with an atomic non-directory target reservation. Registration removal
+  and physical disposal have distinct outcomes; partial registration uncertainty
+  preserves the corresponding origin ref. An optional narrowing-only Pivan smoke
+  manifest travels through the same app transport in source-native tests; it excludes
+  scratch/foreign/nonallowlisted effects without narrowing competing-owner scans or
+  changing production cadence/eligibility. No installed update is implied.
   Clock rollback waits a full interval, completion
   resets the cadence and missed opportunities never stack.
   Wait remains capped at 60 seconds; scheduling uses the existing thread and atomic token. Selected-workspace/run identity admission and old-stop

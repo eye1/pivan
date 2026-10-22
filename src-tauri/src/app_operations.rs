@@ -24,6 +24,11 @@ pub(crate) enum Operation<'a> {
     },
     CleanupSafe,
     RetentionSweep,
+    #[cfg(test)]
+    RetentionSmoke {
+        manifest: &'a str,
+        apply: bool,
+    },
     InspectSourceWorktree(&'a str),
     InspectDestructiveWorktree(&'a str),
     RemoveDestructiveWorktree {
@@ -79,6 +84,18 @@ impl Operation<'_> {
                 json!({"parentPid": std::process::id().to_string()}),
                 1800,
             ),
+            #[cfg(test)]
+            Self::RetentionSmoke { manifest, apply } => {
+                if *apply {
+                    (
+                        "retention.sweep",
+                        json!({"parentPid": std::process::id().to_string(), "smokeScope": manifest}),
+                        1800,
+                    )
+                } else {
+                    ("retention.inspect", json!({"smokeScope": manifest}), 1800)
+                }
+            }
         };
         (name, payload, Duration::from_secs(seconds))
     }
@@ -539,6 +556,32 @@ pub(crate) fn require_validation_success(result: &Value) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retention_smoke_contract_is_narrow_and_portable() {
+        // Keep this wire contract exercised on Linux too: destructive connected
+        // fixtures are macOS-only, but all-target guardrails compile test DTOs.
+        let manifest = "/ws/tmp/E0005/T0001/retention-smoke/allowlist.json";
+        for apply in [false, true] {
+            let (name, payload, deadline) =
+                Operation::RetentionSmoke { manifest, apply }.contract();
+            assert_eq!(
+                name,
+                if apply {
+                    "retention.sweep"
+                } else {
+                    "retention.inspect"
+                }
+            );
+            assert_eq!(deadline, Duration::from_secs(1800));
+            let expected = if apply {
+                json!({"parentPid": std::process::id().to_string(), "smokeScope": manifest})
+            } else {
+                json!({"smokeScope": manifest})
+            };
+            assert_eq!(payload, expected);
+        }
+    }
+
     #[test]
     fn worktree_contract_never_confuses_inspection_removal_or_effects() {
         let (name, payload, _) = Operation::RemoveSourceWorktree {

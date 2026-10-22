@@ -187,7 +187,7 @@ it("distinguishes workspace-state validation from safe cleanup without claiming 
     validation.getByText(/does not delete task worktrees or run hosted GitHub CI/i),
   ).toBeInTheDocument();
   const cleanup = within(
-    screen.getByRole("article", { name: "Task worktree and scratch cleanup" }),
+    screen.getByRole("article", { name: "Task worktree, scratch and origin cleanup" }),
   );
   expect(
     cleanup.getByText(
@@ -198,7 +198,12 @@ it("distinguishes workspace-state validation from safe cleanup without claiming 
   expect(
     cleanup.getByText(/Immediate at open\/resume; hourly after completion/i),
   ).toBeInTheDocument();
-  expect(cleanup.getByText(/not whole workspace folders or branch refs/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/origin-only feature branches/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/seven full days of current commit-tip age/i)).toBeInTheDocument();
+  expect(cleanup.getByText(/fresh delivery and protection checks/i)).toBeInTheDocument();
+  expect(
+    cleanup.getByText(/local branch refs and whole workspace folders are preserved/i),
+  ).toBeInTheDocument();
   expect(cleanup.getByText(/success may mean nothing was eligible to remove/i)).toBeInTheDocument();
   expect(await cleanup.findByText("success")).toBeInTheDocument();
   expect(cleanup.queryByText("Deleted")).not.toBeInTheDocument();
@@ -294,7 +299,7 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     "Workspace state validation",
     "Automatic workspace Git",
     "Artifact Drive backup",
-    "Task worktree and scratch cleanup",
+    "Task worktree, scratch and origin cleanup",
     "Stale dev-process cleanup",
     "Native lifecycle heartbeat",
     "Memory snapshot sampling",

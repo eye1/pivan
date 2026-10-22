@@ -452,6 +452,9 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False,
         raise ValueError("scheduled disposal cannot borrow manual exceptions")
     path, primary = resource["path"], resource["primary"]
     tasks = tuple(tasks)
+    if scheduled and resource.get("registrationOnly"):
+        import task_retention_orphans as orphans
+        return orphans.inspect(root, task, resource, tasks)
     if scheduled and resource.get("residualProof") is not None:
         return residual_proof(root, task, resource, resource["residualProof"], tasks)
     no_symlink_components(path, canonical_root())

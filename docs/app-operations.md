@@ -68,6 +68,18 @@ never consent. See [task chains and session starts](task-successors.md).
 
 `retention.sweep` requires `parentPid`, a string generated from the native process ID, which must match a bounded live ancestor chain (Python launchers may intervene). Native retention uses `app --parent-stream`: one newline-terminated JSON request, with stdin kept open as a parent-lifetime capability. EOF requests cancellation and parent loss stops subsequent destructive operations; no guessed launcher/Python PID is signalled. Older runtimes reject the unsupported transport rather than receiving a fallback mutation. `retention.inspect` has an empty payload and neither persists grace nor deletes resources. Both return schema-v1 bounded counts/items distinguishing scratch, physical worktrees and `origin-branch`; eligibility is not advance deletion permission. `nextSweepSeconds` is fixed at 3600, never an arbitrary target or clock override. Physical disposal uses six-hour latest-terminal eligibility and guarded force Git removal, preserving refs, task/scratch and CI history; scratch policy remains unchanged. Independently eligible origin feature refs use seven-day UTC committer-tip age, fresh exclusive task/provider/protection/open-PR/delivery/local-head proofs and exact-SHA conditional deletion. Only authoritative absence is reported deleted; unknown effects retain a durable reconciliation identity. Branch calls/scans are bounded and cancellation-aware; one branch refusal cannot veto sibling or local-resource processing. Local heads/tracking refs, task/CI history and primary clones remain untouched. Matching native/helper effect inventories are required; old participants reject skew rather than fall back to a different deletion path.
 
+Source-native retention diagnostics may add only the string `smokeScope` to a
+`retention.inspect` or `retention.sweep` payload. It identifies a bounded, nonredirected
+manifest under selected-workspace `tmp/<epic-id>/<task-id>/retention-smoke/`.
+Schema-v1 scope names exact workspace/repository/task identities, Pivan-only canonical
+targets and origin refs; it can only exclude candidates and always excludes scratch
+and participant retirement. Normal lifecycle/age/ownership/provider proofs and all
+competitor discovery remain mandatory. Changed/unknown/malformed scope refuses before
+effects; old runtimes reject this optional field without fallback. The native
+source-test-only `RetentionSmoke` adapter exercises this same operation; no production
+UI, new cleanup settings or general arbitrary-path API is added. A manifest is not
+live-effect authority. See [registration reconciliation and scope](task-scratch.md#automatic-terminal-task-retention).
+
 `remote-ci.execute-delegation` takes `taskPath`, `requestId`, `expectedHead` and
 `expectedGeneration` (decimal string). This is a reference, not permission: the
 executor rereads the exact request's explicit `mergeDelegation`, generation,

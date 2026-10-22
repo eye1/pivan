@@ -582,6 +582,200 @@ mod tests {
         println!("Native origin retention smoke: {}; two hourly sweeps; 1500 associations; exact origin deletions=2+1 despite concurrent bookkeeping; late exact claim preserved; local refs/retention-unmodified task history/primary/unrelated refs preserved; stop prevents next sweep", root.display());
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn source_native_orphan_registration_scope_preserves_exclusions() {
+        use crate::test_support::{env_guard, EnvVarGuard};
+        use std::process::Command;
+        let _guard = env_guard();
+        let temporary = tempfile::tempdir().unwrap();
+        let root = std::env::var_os("PIVAN_ORPHAN_RETENTION_SMOKE_ROOT")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| temporary.path().to_path_buf());
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let prepared = Command::new("python3")
+            .arg(source.join("tools/pivan-harness/tests/fixtures/orphan_retention.py"))
+            .arg(&root)
+            .output()
+            .unwrap();
+        assert!(
+            prepared.status.success(),
+            "{}",
+            String::from_utf8_lossy(&prepared.stderr)
+        );
+        let before: serde_json::Value = serde_json::from_slice(&prepared.stdout).unwrap();
+        let workspace = root.join("workspace");
+        let _repositories = EnvVarGuard::set("PIVAN_REPOSITORIES_ROOT", root.join("repositories"));
+        let _worktrees = EnvVarGuard::set("PIVAN_WORKTREE_ROOT", root.join("worktrees"));
+        let manifest = before["manifest"].as_str().unwrap();
+        let inspected = crate::app_operations::call(
+            &workspace,
+            crate::app_operations::Operation::RetentionSmoke {
+                manifest,
+                apply: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(inspected["applied"], false);
+        assert!(Path::new(before["admins"]["orphan"].as_str().unwrap()).exists());
+        let (send, receive) = sync_channel(1);
+        let cancelled = AtomicBool::new(false);
+        let mut reports = Vec::new();
+        let start = SystemTime::now();
+        let mut clocks = [start, start, start + HOUR, start + HOUR, start + HOUR].into_iter();
+        run_loop(
+            receive,
+            &cancelled,
+            HOUR,
+            || clocks.next().unwrap_or(start + HOUR),
+            || {
+                reports.push(
+                    crate::app_operations::call_cancellable(
+                        &workspace,
+                        crate::app_operations::Operation::RetentionSmoke {
+                            manifest,
+                            apply: true,
+                        },
+                        Some(&cancelled),
+                    )
+                    .unwrap(),
+                );
+                if reports.len() == 2 {
+                    send.send(Signal::Stop).unwrap();
+                }
+            },
+        );
+        assert_eq!(reports.len(), 2);
+        for label in ["orphan", "physical", "protected", "young"] {
+            assert!(
+                !Path::new(before["admins"][label].as_str().unwrap()).exists(),
+                "{reports:?}"
+            );
+            assert!(!Path::new(before["paths"][label].as_str().unwrap()).exists());
+        }
+        for label in ["legacy", "reopened", "unlisted"] {
+            assert!(Path::new(before["admins"][label].as_str().unwrap()).exists());
+        }
+        assert!(Path::new(before["paths"]["foreign"].as_str().unwrap()).exists());
+        assert!(reports[0]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["resource"] == "worktree-registration"
+                && row["state"] == "deleted"
+                && row["removedRegistrationCount"] == 1));
+        assert_eq!(reports[0]["counts"]["failed"], 0, "{reports:?}");
+        assert_eq!(reports[1]["counts"]["deleted"], 0, "{reports:?}");
+        let primary = root.join("repositories/pivan");
+        let refs = |path: &Path, args: &[&str]| {
+            let result = Command::new("git")
+                .arg("-C")
+                .arg(path)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(result.status.success());
+            String::from_utf8(result.stdout).unwrap().trim().to_owned()
+        };
+        assert_eq!(
+            refs(&primary, &["show-ref"]),
+            before["refs"].as_str().unwrap()
+        );
+        assert_eq!(
+            refs(&root.join("repositories/foreign"), &["show-ref"]),
+            before["foreignRefs"].as_str().unwrap()
+        );
+        let remote = refs(&primary, &["ls-remote", "--refs", "origin"]);
+        for branch in ["t0001-orphan", "t0002-physical"] {
+            assert!(
+                !remote.contains(&format!("refs/heads/{branch}")),
+                "{remote}"
+            );
+        }
+        for branch in [
+            "main",
+            "t0003-legacy",
+            "t0004-reopened",
+            "t0005-protected",
+            "t0006-unlisted",
+            "t0007-young",
+            "t0008-foreign",
+        ] {
+            assert!(remote.contains(&format!("refs/heads/{branch}")), "{remote}");
+        }
+        for number in 1..=7 {
+            assert!(workspace
+                .join(format!("tmp/E0005/T{number:04}/evidence.txt"))
+                .exists());
+        }
+        for (task, bytes) in before["tasks"].as_object().unwrap() {
+            for name in ["checklist", "kanban"] {
+                let extension = if name == "checklist" { "md" } else { "json" };
+                assert_eq!(
+                    std::fs::read_to_string(
+                        workspace.join(task).join(format!("{name}.{extension}"))
+                    )
+                    .unwrap(),
+                    bytes[name].as_str().unwrap()
+                );
+            }
+        }
+        std::fs::write(root.join("native-reports.json"), serde_json::to_vec_pretty(&serde_json::json!({
+            "inspect": inspected, "reports": reports, "originAfter": remote, "nativePid": std::process::id(),
+            "preserved": ["local refs", "task bytes", "scratch", "foreign repo", "nonallowlisted", "legacy", "reopened", "protected origin", "young origin"],
+            "stoppedAfterTwoOpportunities": true
+        })).unwrap()).unwrap();
+        println!(
+            "Combined native orphan/scope fixture passed: {}",
+            root.display()
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "Explicit operator-scoped source-native Pivan smoke only; no default live target"]
+    fn source_native_allowlisted_live_retention_smoke() {
+        use crate::test_support::env_guard;
+        let _guard = env_guard();
+        let manifest =
+            std::env::var("PIVAN_RETENTION_LIVE_MANIFEST").expect("explicit manifest required");
+        let workspace = PathBuf::from(
+            std::env::var("PIVAN_RETENTION_LIVE_WORKSPACE").expect("explicit workspace required"),
+        );
+        assert!(workspace.is_absolute() && Path::new(&manifest).is_absolute());
+        let apply = std::env::var("PIVAN_RETENTION_LIVE_APPLY").ok().as_deref() == Some("1");
+        let (send, receive) = sync_channel(1);
+        let cancelled = AtomicBool::new(false);
+        let mut reports = Vec::new();
+        run_loop(receive, &cancelled, HOUR, SystemTime::now, || {
+            reports.push(
+                crate::app_operations::call_cancellable(
+                    &workspace,
+                    crate::app_operations::Operation::RetentionSmoke {
+                        manifest: &manifest,
+                        apply,
+                    },
+                    Some(&cancelled),
+                )
+                .unwrap(),
+            );
+            send.send(Signal::Stop).unwrap();
+        });
+        assert_eq!(reports.len(), 1);
+        let output = Path::new(&manifest).parent().unwrap().join(if apply {
+            "native-apply-report.json"
+        } else {
+            "native-inspect-report.json"
+        });
+        std::fs::write(&output, serde_json::to_vec_pretty(&reports[0]).unwrap()).unwrap();
+        println!(
+            "Source-native scoped retention: apply={apply}; nativePid={}; report={}",
+            std::process::id(),
+            output.display()
+        );
+        println!("Actual counts: {}", reports[0]["counts"]);
+    }
+
     #[test]
     fn stale_cleanup_does_not_cancel_new_workspace() {
         let state = Mutex::new(Scheduler {

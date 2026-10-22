@@ -21,6 +21,8 @@ import task_retention_worktrees as worktrees
 def physical_identity(resource, proof):
     # Bind terminal grace to the exact resource; never borrow a legacy age clock.
     value = [str(resource["path"]), proof["identity"], proof["registration"], proof["owner"]]
+    if resource.get("registrationOnly"):
+        value.extend([proof["mode"], proof["ancestors"], proof["entries"].get(worktrees.NAME)])
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
@@ -34,7 +36,7 @@ def invalidate_task(records, ledger, key, now):
                 **({"removalProof": previous["removalProof"]} if previous.get("removalProof") else {})}
 
 
-def associated(root, task, metadata, ledger):
+def associated(root, task, metadata, ledger, *, discovery_inventory=None):
     """Independent repository candidates; a broken target cannot poison siblings."""
     resources, failures = [], []
     repositories = (metadata or {}).get("repositories", [])
@@ -53,7 +55,15 @@ def associated(root, task, metadata, ledger):
                              if item.get("task") == str(task.relative_to(root))
                              and item.get("target") == str(target)
                              and item.get("removalProof")), None)
-            if previous:
+            if previous and previous["removalProof"].get("mode") == "orphan-registration-v1":
+                from repository_paths import repository_path
+                proof = previous["removalProof"]
+                primary = root if proof["common"][0] == worktrees.git_path(root, "rev-parse", "--path-format=absolute", "--git-common-dir") else repository_path(repo["name"])
+                resource = {"path": target, "primary": primary, "branch": repo["featureBranch"],
+                            "base": repo["baseBranch"], "metadata": repo, "admin": Path(proof["admin"]),
+                            "registrationOnly": True, "workspace": root, "residualProof": proof}
+                resources.append(resource)
+            elif previous:
                 proof = previous["removalProof"]
                 workspace_common = worktrees.git_path(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
                 primary = root if proof["common"][0] == workspace_common else repository_path(repo["name"])
@@ -71,8 +81,12 @@ def associated(root, task, metadata, ledger):
                 worktrees.inspect(root, task, resource, scheduled=True)
                 resources.append(resource)
             else:
-                resources.extend(worktrees.associated(root, task, {"repositories": [repo]},
-                                 task_scratch_path(task, root), scheduled=True))
+                present = worktrees.associated(root, task, {"repositories": [repo]},
+                                              task_scratch_path(task, root), scheduled=True)
+                resources.extend(present)
+                if not present:
+                    import task_retention_orphans as orphans
+                    resources.extend(orphans.discover(root, task, repo, discovery_inventory))
         except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             failures.append({"task": str(task.relative_to(root)), "resource": "worktree",
                              **({"target": str(target)} if target is not None else {}),
@@ -84,6 +98,7 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None):
     rows, records = [], {}
     tasks = list(retention.canonical_tasks(root))
     provenance = retention.snapshot(root, tasks)
+    discovery_inventory = {}  # Planning hint only; every effect rediscovers freshly.
     for task in tasks:
         if retention.cancelled(app_pid, parent_stream):
             break
@@ -97,7 +112,7 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None):
                 invalidate_task(records, ledger, key, now)
                 continue
             checklist, metadata, revision = retention.read_task(root, task, now, provenance, scheduled=True)
-            resources, failures = associated(root, task, metadata, ledger)
+            resources, failures = associated(root, task, metadata, ledger, discovery_inventory=discovery_inventory)
             rows.extend(failures)
             for failure in failures:
                 for identity, previous in ledger.get("worktreeTerminals", {}).items():
@@ -125,7 +140,7 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None):
                     if previous and previous.get("removalProof"):
                         record["removalProof"] = previous["removalProof"]
                     records[identity] = record
-                    row = {"task": key, "resource": "worktree", "target": str(resource["path"]),
+                    row = {"task": key, "resource": "worktree-registration" if resource.get("registrationOnly") else "worktree", "target": str(resource["path"]),
                            "physicalIdentity": identity, **decision}
                     rows.append(row)
                 except (ValueError, KeyError, TypeError) as exc:
@@ -172,6 +187,11 @@ def apply(root, root_fd, fd, ledger, row, now, retention, app_pid, parent_stream
         row["reason"] = decision["reason"]
 
         def before_remove():
+            scope = getattr(retention, "smoke_scope", None)
+            if scope is not None:
+                scope.revalidate()
+                if not scope.admits_row(row) or not scope.admits_repo(task, resource["metadata"]):
+                    raise ValueError("worktree effect excluded by narrowing-only smoke scope")
             if retention.cancelled(app_pid, parent_stream):
                 raise ValueError("workspace sweep cancelled before worktree disposal")
             if retention.read_task(root, task, now, scheduled=True) != (checklist, metadata, revision):
@@ -185,10 +205,20 @@ def apply(root, root_fd, fd, ledger, row, now, retention, app_pid, parent_stream
         ledger["reports"] = (ledger["reports"] + [{"at": iso(now), **row, "state": "started"}])[-retention.REPORT_LIMIT:]
         retention.persist(fd, ledger)
         started = True
-        worktrees.remove(root, task, resource, proof, retention.canonical_tasks(root),
-                         scheduled=True, before_remove=before_remove)
+        if resource.get("registrationOnly"):
+            import task_retention_orphans as orphans
+            admin_present = os.path.lexists(resource["admin"])
+            orphans.remove(root, task, resource, proof, tuple(retention.canonical_tasks(root)), fd,
+                           lambda: retention.persist(fd, ledger), before_remove)
+            if admin_present:
+                row.update(state="deleted", removedRegistrationCount=1, removedRegistrations=[proof["admin"]])
+            else:
+                row.update(state="retained", reason="previous registration effect reconciled; already absent")
+        else:
+            worktrees.remove(root, task, resource, proof, retention.canonical_tasks(root),
+                             scheduled=True, before_remove=before_remove)
+            row.update(state="deleted", removedWorktreeCount=1, removedWorktrees=[row["target"]])
         ledger["worktreeTerminals"][identity].pop("removalProof", None)
-        row.update(state="deleted", removedWorktreeCount=1, removedWorktrees=[row["target"]])
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         row.update(state="failed" if started else "skipped", reason=str(exc)[:500])
     finally:
@@ -205,6 +235,10 @@ def validate_terminal_records(records):
             raise ValueError("invalid terminal worktree identity")
         if not isinstance(record.get("task"), str) or not isinstance(record.get("target"), str):
             raise ValueError("invalid terminal worktree association")
+        proof = record.get("removalProof")
+        if isinstance(proof, dict) and proof.get("mode") is not None:
+            import task_retention_orphans as orphans
+            orphans.validate_proof(proof)
 
 
 def validate_records(records):
