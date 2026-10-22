@@ -39,7 +39,11 @@ def fixture(tmp_path):
     def initial_repository(layout):
         primary = layout / "pivan"
         primary.mkdir()
-        for args in (("init", "-b", "main"), ("config", "user.name", "Fixture"),
+        # This builder scrubs inherited GIT_* command config. Establish its
+        # own synchronous policy before commits can spawn automatic writers.
+        for args in (("init", "-b", "main"), ("config", "gc.autoDetach", "false"),
+                     ("config", "maintenance.autoDetach", "false"),
+                     ("config", "user.name", "Fixture"),
                      ("config", "user.email", "fixture@example.invalid")):
             subprocess.run(["git", "-C", str(primary), *args], env=env, check=True, capture_output=True)
         (primary / "README.md").write_text("fixture\n")
@@ -57,6 +61,12 @@ def fixture(tmp_path):
         )
 
     return repo, root, git, run, env
+
+
+def test_scrubbed_seed_builder_finishes_maintenance_synchronously(fixture):
+    _, _, git, _, _ = fixture
+    for option in ("gc.autoDetach", "maintenance.autoDetach"):
+        assert git("config", "--type=bool", "--get", option).stdout.strip() == "false"
 
 
 def test_dry_run_absolute_spaced_path_and_default_branch_prefix(fixture):
