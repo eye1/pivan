@@ -101,6 +101,7 @@ interface PiHarnessPanelProps {
   onRename?: (name: string) => void;
   onCommandRename?: (name: string) => Promise<void>;
   defaultSessionName?: string;
+  initializeName?: boolean;
   generateDefaultSessionName?: () => string;
   draftText?: string;
   onDraftTextChange?: (value: string) => void;
@@ -133,6 +134,7 @@ export function PiHarnessPanel({
   onClearQuestionnaireDraft,
   onResponseListenerReady,
   isActive = true,
+  initializeName = true,
 }: PiHarnessPanelProps) {
   const dispatch = useAppDispatch();
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
@@ -181,6 +183,7 @@ export function PiHarnessPanel({
   const pendingCockpitPromptRef = useRef<string | null>(null);
   const wasRunningOrCompactingRef = useRef(false);
   const nameInitializationInFlightRef = useRef(false);
+  const allowNameInitializationRef = useRef(initializeName);
   const sessionNameFallbackRef = useRef(defaultSessionName?.trim() ?? "");
 
   // ── Session-scoped data state (written by Pi RPC events only) ──
@@ -437,6 +440,7 @@ export function PiHarnessPanel({
   }, [defaultSessionName]);
 
   const prepareSessionNameChange = useCallback(() => {
+    allowNameInitializationRef.current = true;
     nameInitializationInFlightRef.current = false;
     sessionNameFallbackRef.current =
       generateDefaultSessionNameRef.current?.().trim() || sessionNameFallbackRef.current;
@@ -451,7 +455,13 @@ export function PiHarnessPanel({
       }
       const fallback = sessionNameFallbackRef.current;
       const commandRename = onCommandRenameRef.current;
-      if (!fallback || !commandRename || nameInitializationInFlightRef.current) return;
+      if (
+        !allowNameInitializationRef.current ||
+        !fallback ||
+        !commandRename ||
+        nameInitializationInFlightRef.current
+      )
+        return;
       nameInitializationInFlightRef.current = true;
       void commandRename(fallback).catch((error: unknown) => {
         nameInitializationInFlightRef.current = false;

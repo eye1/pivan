@@ -629,6 +629,7 @@ fn duplicate_registration_stops_owned_child_and_preserves_original_handle() {
     let pid = child.id();
     assert_eq!(
         pi_live::install(NativeInstallation {
+            recovery: Default::default(),
             child,
             app_handle: app.handle().clone(),
             state: state.clone(),

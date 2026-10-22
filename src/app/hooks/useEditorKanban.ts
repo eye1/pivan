@@ -1,4 +1,6 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { reportRecoverySurface, noteRecoverySurfaceIntent } from "../frontendRecovery";
+import { LIVE_COCKPIT_TAB_ID } from "../../shared/editorTabs";
 import { useAppSelector } from "../../store/hooks";
 import {
   selectActiveTabId,
@@ -24,11 +26,19 @@ export function useEditorKanban() {
   const visible =
     anchor?.tabId === currentAnchor && anchor.activationRequestId === activationRequestId;
 
+  useEffect(() => {
+    reportRecoverySurface(
+      visible ? "kanban" : activeTabId === LIVE_COCKPIT_TAB_ID ? "cockpit" : "editor",
+    );
+  }, [visible, activeTabId]);
+
   const open = useCallback(() => {
+    noteRecoverySurfaceIntent();
     setVelocityOpen(false);
     setAnchor({ tabId: currentAnchor, activationRequestId });
   }, [currentAnchor, activationRequestId]);
   const hide = useCallback(() => {
+    noteRecoverySurfaceIntent();
     setVelocityOpen(false);
     setAnchor(null);
   }, []);

@@ -7,11 +7,15 @@ import { scanCurrentWorkspace } from "../../../services/workspace";
 import type { RootState } from "../../../store/store";
 
 /** Native retained claims are authoritative; this consumer never projects UI navigation intent. */
-export const reconcileTaskReady = createAsyncThunk<void, { rpcSessionId: string }>(
+export const reconcileTaskReady = createAsyncThunk<
+  void,
+  { rpcSessionId: string; excluded?: string[] }
+>(
   "guidedTaskCreation/reconcileReady",
-  async ({ rpcSessionId }, { dispatch, getState }) => {
+  async ({ rpcSessionId, excluded }, { dispatch, getState }) => {
     const requests = await pendingTaskReady(rpcSessionId);
     for (const request of requests) {
+      if (excluded?.includes(request.eventId)) continue;
       if ((getState() as RootState).workspace.summary?.root !== request.workspaceRoot) continue;
       const claim = await taskReadyOperation(rpcSessionId, request.eventId, "claim");
       if (claim.status === "already-consumed") continue;

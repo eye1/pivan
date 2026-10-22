@@ -433,10 +433,14 @@ fn session_activity_ts(message: &JsonValue, fallback: usize) -> u64 {
         .unwrap_or(fallback as u64)
 }
 
-struct NativeHistory;
+#[derive(Default)]
+struct NativeHistory {
+    snapshot: Option<std::sync::Arc<[u8]>>,
+}
 struct NativeHistoryCursor {
     path: PathBuf,
-    lines: std::iter::Enumerate<std::io::Lines<BufReader<fs::File>>>,
+    lines: std::iter::Enumerate<std::io::Lines<Box<dyn BufRead>>>,
+    snapshot: bool,
     current: JsonValue,
     line_number: usize,
     tool_calls: HashMap<String, (String, JsonValue)>,
@@ -446,11 +450,17 @@ struct NativeHistoryCursor {
 impl pivan_application::pi_history::HistoryRead for NativeHistory {
     type Cursor = NativeHistoryCursor;
     fn open(&self, path: &Path) -> Result<Self::Cursor, String> {
-        let file = fs::File::open(path)
-            .map_err(|e| format!("Failed to open session history {}: {e}", path.display()))?;
+        let reader: Box<dyn BufRead> = if let Some(snapshot) = &self.snapshot {
+            Box::new(std::io::Cursor::new(snapshot.clone()))
+        } else {
+            Box::new(BufReader::new(fs::File::open(path).map_err(|error| {
+                format!("Failed to open session history {}: {error}", path.display())
+            })?))
+        };
         Ok(NativeHistoryCursor {
             path: path.to_path_buf(),
-            lines: BufReader::new(file).lines().enumerate(),
+            lines: reader.lines().enumerate(),
+            snapshot: self.snapshot.is_some(),
             current: JsonValue::Null,
             line_number: 0,
             tool_calls: HashMap::new(),
@@ -539,6 +549,18 @@ impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
             &self.path,
             self.line_number,
         );
+        if self.snapshot {
+            // SessionManager IDs are authoritative; array offsets are not physical
+            // JSONL line numbers (unflushed and imported histories included).
+            for entry in &mut entries {
+                if let Some(reference) = entry
+                    .get_mut("hydrateRef")
+                    .and_then(JsonValue::as_object_mut)
+                {
+                    reference.remove("lineNumber");
+                }
+            }
+        }
         entries
     }
     fn index_tool_calls(&mut self) {
@@ -572,13 +594,34 @@ impl pivan_application::pi_history::HistoryCursor for NativeHistoryCursor {
         None
     }
 }
+/// Project the transient original-entry snapshot with the ordinary history owner.
+/// No session file write, retained transcript cache, model-context substitution or live effects.
+pub(crate) fn load_recovery_activity(
+    path: &Path,
+    original: Vec<JsonValue>,
+) -> Result<JsonValue, String> {
+    let mut bytes = Vec::new();
+    for entry in original {
+        serde_json::to_writer(&mut bytes, &entry).map_err(|error| error.to_string())?;
+        bytes.push(b'\n');
+    }
+    pivan_application::pi_history::load_session_activity(
+        &NativeHistory {
+            snapshot: Some(bytes.into()),
+        },
+        path,
+        400,
+        None,
+    )
+}
+
 pub(crate) fn load_session_activity(
     path: &Path,
     max_entries: usize,
     stop_message_id: Option<&str>,
 ) -> Result<JsonValue, String> {
     pivan_application::pi_history::load_session_activity(
-        &NativeHistory,
+        &NativeHistory::default(),
         path,
         max_entries,
         stop_message_id,
@@ -589,7 +632,7 @@ pub(crate) fn hydrate_session_activity_entry(
     original_type: &str,
 ) -> Result<JsonValue, String> {
     pivan_application::pi_history::hydrate_session_activity_entry(
-        &NativeHistory,
+        &NativeHistory::default(),
         hydrate_ref,
         original_type,
     )

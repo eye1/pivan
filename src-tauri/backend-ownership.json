@@ -2,6 +2,18 @@
   "schemaVersion": 1,
   "owners": [
     {
+      "capability": "frontend-recovery",
+      "layer": "outer",
+      "role": "Native-lifetime UI checkpoint and document/workspace lease adapter; no durable storage or execution authority.",
+      "paths": ["src/frontend_recovery.rs"]
+    },
+    {
+      "capability": "frontend_recovery",
+      "layer": "domain",
+      "role": "Bounded prior-intent validation and stale-write policy; no runtime or session effects.",
+      "paths": ["crates/pivan-domain/src/frontend_recovery.rs"]
+    },
+    {
       "capability": "artifact-backup",
       "layer": "outer",
       "role": "Selected-workspace default-off artifact preference IO, native single-flight admission and bounded rclone folder adapter; no Git/task/credential-discovery authority.",
@@ -237,6 +249,7 @@
       "paths": [
         "src/pi_live/commands.rs",
         "src/pi_live/notification.rs",
+        "src/pi_live/recovery.rs",
         "src/pi_live/ownership.rs",
         "src/pi_live/events.rs",
         "src/pi_live/measurement.rs",
@@ -661,6 +674,28 @@
     }
   },
   "capabilityEdges": {
+    "src/lifecycle_diagnostics.rs": {
+      "src/frontend_recovery.rs": {
+        "owner": "outer:frontend-recovery",
+        "reason": "The existing main-document load callback invalidates old recovery write leases; diagnostic records remain observations only."
+      }
+    },
+    "src/frontend_recovery.rs": {
+      "crates/pivan-domain/src/frontend_recovery.rs": {
+        "owner": "domain:frontend_recovery",
+        "reason": "Keep checkpoint validation and document/workspace stale-write policy in the pure owner."
+      }
+    },
+    "src/pi_live/recovery.rs": {
+      "crates/pivan-domain/src/pi_live/mod.rs": {
+        "owner": "domain:pi_live",
+        "reason": "Retain the same normalized current-question contract as ordinary live delivery, without replaying events."
+      },
+      "src/pi_history.rs": {
+        "owner": "outer:pi-history",
+        "reason": "Project a transient original-entry snapshot at the live boundary through the existing history owner, without replaying effects or retaining a transcript cache."
+      }
+    },
     "src/artifact_backup.rs": {
       "src/scheduler_observations.rs": {
         "owner": "outer:native-platform",
@@ -1772,6 +1807,18 @@
       }
     },
     "src/transport.rs": {
+      "src/frontend_recovery.rs": {
+        "owner": "outer:frontend-recovery",
+        "reason": "Delegate typed native-lifetime checkpoint operations and scope revalidation."
+      },
+      "crates/pivan-domain/src/frontend_recovery.rs": {
+        "owner": "domain:frontend_recovery",
+        "reason": "Use the strict checkpoint and lease wire contracts at the command boundary."
+      },
+      "src/pi_live/recovery.rs": {
+        "owner": "outer:pi-live",
+        "reason": "Compose read-only current-workspace inventory and attach operations; no start, admission, prompt or configuration capability."
+      },
       "src/artifact_backup.rs": {
         "owner": "outer:artifact-backup",
         "reason": "Typed read/save/manual/recovery transport delegates to the single native job owner and safe local alias inventory."
@@ -1986,6 +2033,10 @@
       }
     },
     "src/workspace_ops.rs": {
+      "src/frontend_recovery.rs": {
+        "owner": "outer:frontend-recovery",
+        "reason": "Invalidate native-lifetime checkpoint scope at the authoritative workspace change, including A-B-A."
+      },
       "src/bundled_skills.rs": {
         "owner": "outer:bundled-skills",
         "reason": "Existing bounded read preview admits only known regular bundled Markdown assets; workspace mutation and system-open permissions stay unchanged."

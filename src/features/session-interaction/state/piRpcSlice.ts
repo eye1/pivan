@@ -3,6 +3,7 @@ import type { PiResponseObservation } from "../../../shared/piResponseMeasuremen
 import type { PiSessionTiming } from "../../../shared/piSessionTiming";
 import {
   startSessionConnection,
+  recoverLiveFacts,
   replaceSessionPath,
   receiveSessionUsage,
   receiveSessionCompactionCount,
@@ -150,6 +151,8 @@ export const piRpcSlice = createSlice({
 
     sessionRestorationStarted: startSessionRestoration,
     sessionRestorationCompleted: completeSessionRestoration,
+
+    recoveryLiveFactsApplied: recoverLiveFacts,
 
     sessionConnected(state, action: PayloadAction<string>) {
       const sid = action.payload;

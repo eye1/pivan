@@ -91,12 +91,16 @@ export function createSessionEffects(
     persistGuidedCreatePlanningSessionCost: (payload) => {
       void dispatch(persistGuidedCreatePlanningSessionCost(payload));
     },
-    reconcileReceipts: (cockpitSessionId, sessionId) =>
+    reconcileReceipts: (cockpitSessionId, sessionId, excluded) =>
       dispatch(
-        reconcileTaskCreatedReceipts({ sessionId: cockpitSessionId, rpcSessionId: sessionId }),
+        reconcileTaskCreatedReceipts({
+          sessionId: cockpitSessionId,
+          rpcSessionId: sessionId,
+          excluded,
+        }),
       ).unwrap(),
-    reconcileReady: (sessionId) =>
-      dispatch(reconcileTaskReady({ rpcSessionId: sessionId })).unwrap(),
+    reconcileReady: (sessionId, excluded) =>
+      dispatch(reconcileTaskReady({ rpcSessionId: sessionId, excluded })).unwrap(),
     receiptUnavailable: (cockpitSessionId) => {
       dispatch(
         notificationPush({

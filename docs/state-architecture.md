@@ -351,6 +351,17 @@ Cockpit task assignment is also session fact, not UI intent. `sessionsSlice.byId
 
 Pi's persisted display name (`get_state.sessionName`) is the naming source of truth for a connected Pi session. The local Pi-tab label and `harness.piRpcSessionLabelByCockpitId` are projections updated through the confirmed-name callback: new sessions persist their human-friendly initial label first, successful app-owned renames refresh Pi state, and session-changing commands refresh state before an existing name is displayed. Task association and Kanban scheduler metadata may propose a brand-new session's initial name but must not rename resumed sessions. A legacy unnamed session receives a persisted generated `Pi N` name.
 
+## Same-native frontend reset
+
+[T1393 frontend recovery](frontend-reset-recovery.md) is a narrow native-lifetime
+exception, not general persistence: existing live identities, up to 20 recents/
+positions and validated prior navigation can recover after a document replacement.
+The app coordinator applies explicit prior intent through existing owners; ordinary
+Pi/watcher events still cannot navigate. New user intent and current workspace
+leases win. No drafts or physical file tabs reopen, no replacement worker is
+started, and full native restart remains blank. Recovery also suppresses automatic
+naming and pre-reset publication/start effects; native authority stays unchanged.
+
 ## localStorage persistence
 
 Persisted Redux state is intentionally limited to preference-like `uiPrefs` values such as sidebar width, hidden sidebar, hide-done, default Pi model, and default thinking level. New AI Session also keeps one validated `{ workspaceRoot, epicId }` intake default: authoritative workspace load/refresh clears a mismatched root, and the selector requires current epic membership. It is not active navigation or permission to launch. Active task/epic/session selection and cockpit visibility are not persisted; startup should not resurrect phantom context.

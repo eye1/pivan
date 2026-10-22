@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { AppDispatch } from "../store/store";
 import { mergeCommands } from "../shared/pi";
+import { sessionRecovery } from "../app/frontendRecovery";
+import { recoveredEffectsFence } from "../app/recoveryIdentity";
 import {
   createSessionEventContext,
   createSessionEventMemory,
@@ -91,6 +93,8 @@ export function usePiRpcEvents(
       memory.current,
       () => onResponseListenerReadyRef.current?.(),
       (error) => console.warn("Failed to register Pi RPC listeners", error),
+      sessionRecovery(sessionId),
+      recoveredEffectsFence(sessionId),
     );
     return workflow.dispose;
   }, [sessionId, cockpitSessionId, pendingPromptPreviewRef, dispatch, setters, workspaceRoot]);

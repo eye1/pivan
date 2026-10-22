@@ -27,7 +27,7 @@ import type {
   PiRpcWorkspaceCommandsPayload,
 } from "../types/piRpc";
 
-type PiRpcSessionPayload = { sessionId: string };
+type PiRpcSessionPayload = { sessionId: string; recoverySequence?: number };
 type PiRpcHandler<T extends PiRpcSessionPayload> = (payload: T) => void;
 
 interface PiRpcHandlerRegistration<T extends PiRpcSessionPayload> {
@@ -43,6 +43,96 @@ interface SharedPiRpcListener<T extends PiRpcSessionPayload> {
 }
 
 const sharedListeners = new Map<string, SharedPiRpcListener<PiRpcSessionPayload>>();
+
+const recoveryBuffers = new Map<
+  string,
+  {
+    events: Array<{ name: string; payload: PiRpcSessionPayload }>;
+    bytes: number;
+    error: Error | null;
+  }
+>();
+
+/** Subscribe before inventory registration mounts session panels; discard only facts at the cut. */
+export async function bufferPiRecovery(sessionId: string) {
+  if (recoveryBuffers.has(sessionId)) throw new Error("Session recovery already pending");
+  const buffer = {
+    events: [] as Array<{ name: string; payload: PiRpcSessionPayload }>,
+    bytes: 0,
+    error: null as Error | null,
+  };
+  recoveryBuffers.set(sessionId, buffer);
+  const disposers: UnlistenFn[] = [];
+  const names = [
+    "status",
+    "text",
+    "thinking",
+    "thinking-end",
+    "message-end",
+    "tool-use",
+    "tool-result",
+    "file-editing",
+    "file-edited",
+    "toolcall-update",
+    "question",
+    "done",
+    "agent-start",
+    "agent-end",
+    "tool-output-update",
+    "queue-update",
+    "progress",
+    "compaction-start",
+    "compaction-end",
+    "error",
+    "response",
+    "workspace-commands",
+  ];
+  const dispose = () => {
+    if (recoveryBuffers.get(sessionId) === buffer) recoveryBuffers.delete(sessionId);
+    disposers.splice(0).forEach((unlisten) => unlisten());
+    buffer.events.length = 0;
+  };
+  try {
+    for (const name of names) {
+      disposers.push(await subscribePiRpcEvent(`pi-rpc:${name}`, () => undefined, sessionId));
+    }
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+  return {
+    dispose,
+    release(sequence: number) {
+      if (recoveryBuffers.get(sessionId) !== buffer) throw new Error("Obsolete recovery buffer");
+      if (!Number.isSafeInteger(sequence) || sequence < 0)
+        buffer.error = new Error("Invalid recovery snapshot fence");
+      if (
+        buffer.events.some(
+          ({ payload }) =>
+            !Number.isSafeInteger(payload.recoverySequence) || (payload.recoverySequence ?? -1) < 0,
+        )
+      ) {
+        buffer.error = new Error("Live recovery event has no valid sequence fence");
+      }
+      if (buffer.error) {
+        const error = buffer.error;
+        dispose();
+        throw error;
+      }
+      recoveryBuffers.delete(sessionId);
+      const events = buffer.events.splice(0);
+      for (const event of events) {
+        if ((event.payload.recoverySequence ?? 0) <= sequence) continue;
+        const listener = sharedListeners.get(event.name);
+        for (const registration of Array.from(listener?.registrations ?? [])) {
+          if (!registration.sessionId || registration.sessionId === sessionId)
+            registration.handler(event.payload);
+        }
+      }
+      dispose();
+    },
+  };
+}
 
 /** JS-owned registry counts only; no handler, session or SDK/native metadata escapes. */
 export function getPiRpcListenerCounts() {
@@ -73,6 +163,19 @@ function startSharedListener<T extends PiRpcSessionPayload>(listener: SharedPiRp
   if (listener.unlistenPromise) return listener.unlistenPromise;
   listener.unlistenPromise = listen<T>(listener.eventName, (event) => {
     const payload = event.payload;
+    const buffer = recoveryBuffers.get(payload.sessionId);
+    if (buffer) {
+      if (buffer.error) return;
+      const bytes = new TextEncoder().encode(JSON.stringify(payload)).byteLength;
+      if (buffer.events.length >= 2048 || buffer.bytes + bytes > 2_097_152) {
+        buffer.error = new Error("Live recovery event window overflowed; no work was replayed");
+        buffer.events.length = 0;
+      } else {
+        buffer.bytes += bytes;
+        buffer.events.push({ name: listener.eventName, payload });
+      }
+      return;
+    }
     for (const registration of Array.from(listener.registrations)) {
       if (registration.sessionId && registration.sessionId !== payload.sessionId) continue;
       registration.handler(payload);
@@ -84,7 +187,8 @@ function startSharedListener<T extends PiRpcSessionPayload>(listener: SharedPiRp
         unlisten();
         listener.unlisten = null;
         listener.unlistenPromise = null;
-        sharedListeners.delete(listener.eventName);
+        if (sharedListeners.get(listener.eventName) === listener)
+          sharedListeners.delete(listener.eventName);
       }
       return unlisten;
     })
@@ -116,7 +220,7 @@ function subscribePiRpcEvent<T extends PiRpcSessionPayload>(
     listener.unlisten?.();
     listener.unlisten = null;
     listener.unlistenPromise = null;
-    sharedListeners.delete(eventName);
+    if (sharedListeners.get(eventName) === listener) sharedListeners.delete(eventName);
   });
 }
 

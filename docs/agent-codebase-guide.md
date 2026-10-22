@@ -199,7 +199,7 @@ For task assignment semantics, keep this section as source routing and link to [
 
 ## State ownership and restart philosophy
 
-Pi RPC and file-watcher facts own live cockpit data. The GUI intentionally does not persist an active task across restarts: startup begins with blank task selection and the editor lands on the Kanban projection until user or live-session activity says otherwise.
+Pi RPC and file-watcher facts own live cockpit data. Full native-app restart begins with blank task selection and the editor on Kanban. The narrow [frontend-only recovery path](frontend-reset-recovery.md) can reattach surviving native sessions and recover validated prior navigation/recents after a document replacement. It starts no replacement workers, restores no drafts or physical file tabs, and grants ordinary live events no navigation authority.
 
 Persisted UI preferences are limited to preference-like values such as hidden done tasks, sidebar visibility/width, and default Pi model/thinking preferences. Do not add localStorage keys for active task, epic, session, or tab selection; that recreates stale phantom state after restart.
 

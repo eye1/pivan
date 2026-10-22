@@ -340,10 +340,10 @@ const processTaskCreatedReceipt = createAsyncThunk<
 
 export const reconcileTaskCreatedReceipts = createAsyncThunk<
   boolean,
-  { sessionId: number; rpcSessionId: string }
+  { sessionId: number; rpcSessionId: string; excluded?: string[] }
 >(
   "harness/reconcileTaskCreatedReceipts",
-  async ({ sessionId, rpcSessionId }, { dispatch, getState }) => {
+  async ({ sessionId, rpcSessionId, excluded }, { dispatch, getState }) => {
     const known = (getState() as RootState).sessions.taskCreationByRpcId?.[rpcSessionId];
     const snapshot = await taskCreatedSnapshot(rpcSessionId, known);
     const state = getState() as RootState;
@@ -383,6 +383,7 @@ export const reconcileTaskCreatedReceipts = createAsyncThunk<
     }
     // A reconnect projects the latest publication, not every historical intermediate task.
     for (const receipt of snapshot.receipts.slice(-1)) {
+      if (excluded?.includes(receipt.eventId)) continue;
       await dispatch(
         processTaskCreatedReceipt({
           sessionId,
@@ -504,7 +505,7 @@ function artifactReadCapabilities(
   };
 }
 
-const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
+export const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
   "harness/loadCockpitContent",
   async ({ sessionId }, { dispatch, getState }) =>
     cockpitReads.load(

@@ -72,6 +72,18 @@ reading disk, granting editability or touching content/mode/view snapshots. The
 active selector suppresses Cockpit fallback only for that explicit empty marker;
 normal file, Cockpit and Kanban gestures leave it. Closed tabs are never reopened.
 
+## Recent positions after frontend reset (T1393)
+
+The bounded recents owner now receives actual cursor/scroll metadata from the active
+editor: Monaco events coalesce for 250 ms without reading draft text; the existing
+preview/release snapshot event supplies the same small position projection.
+Reopening moves the recent entry without erasing its position. A keyed explicit
+file mount consumes that position once when no current tab view exists; it does
+not follow subsequent recents updates or override a current view snapshot. Paths
+still require ordinary file admission. No physical tabs, drafts, selections or
+full Monaco snapshots enter the native-lifetime checkpoint. Full app restart
+remains blank. See [frontend recovery](frontend-reset-recovery.md).
+
 ## Compatibility and concurrency
 
 Cockpit Indicators' Largest files read and Context files read preserve project

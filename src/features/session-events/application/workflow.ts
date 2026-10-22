@@ -1,4 +1,5 @@
 import { createPiRpcEventRouter } from "./router";
+import type { RecoveryEffectsFence } from "../../../shared/piRecovery";
 import { guardJobObserver } from "../../../shared/schedulerObservations";
 import {
   createSessionRoutingState,
@@ -26,6 +27,15 @@ export function createSessionEventWorkflow(
   memory: SessionEventMemory,
   onResponseListenerReady: () => void,
   onListenerError: (error: unknown) => void,
+  recover?: (isCurrent: () => boolean) => Promise<{
+    running: boolean;
+    compacting: boolean;
+    questionPending: boolean;
+    executingTools: string[];
+    receiptFence: RecoveryEffectsFence;
+    release: () => void;
+  }>,
+  receiptFence?: RecoveryEffectsFence,
 ) {
   const { sessionId: sid, cockpitSessionId: cockpitSid, clock, effects, facts } = context;
   const state = createSessionRoutingState(memory);
@@ -40,9 +50,12 @@ export function createSessionEventWorkflow(
   let receiptInFlight = false;
   let receiptFailures = 0;
   let receiptUnsupported = false;
+  let attached = !recover;
   const reconcileReceipts = async () => {
     if (
       cancelled ||
+      !attached ||
+      receiptFence?.unavailable ||
       cockpitSid === null ||
       receiptInFlight ||
       receiptUnsupported ||
@@ -52,8 +65,12 @@ export function createSessionEventWorkflow(
     receiptInFlight = true;
     const attempt = receiptObserver?.start() ?? null;
     try {
-      receiptUnsupported = !(await effects.reconcileReceipts(cockpitSid, sid));
-      if (!cancelled && !receiptUnsupported) await effects.reconcileReady(sid);
+      receiptUnsupported = !(await effects.reconcileReceipts(
+        cockpitSid,
+        sid,
+        receiptFence?.publications,
+      ));
+      if (!cancelled && !receiptUnsupported) await effects.reconcileReady(sid, receiptFence?.ready);
       receiptObserver?.finish(attempt, cancelled || receiptUnsupported ? "cancelled" : "success");
       if (receiptUnsupported) receiptObserver?.active(false);
       receiptFailures = 0;
@@ -422,6 +439,17 @@ export function createSessionEventWorkflow(
     if (cancelled) {
       cleanupListeners();
       return;
+    }
+    if (recover) {
+      const recovered = await recover(() => !cancelled);
+      if (cancelled) return;
+      receiptFence = recovered.receiptFence;
+      state.turnActive = recovered.running;
+      state.compactionActive = recovered.compacting;
+      questionPending = recovered.questionPending;
+      recovered.executingTools.forEach((id) => executingTools.add(id));
+      recovered.release();
+      attached = true;
     }
     effects.refreshSnapshot(sid);
     effects.refreshCommands(sid);

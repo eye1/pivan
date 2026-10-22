@@ -14,6 +14,7 @@ import { useAppSelector } from "../store/hooks";
 import { resolveTabMarkdownMode } from "../features/editor/domain/tabView";
 import type { OpenTab, TabEditorViewState } from "../shared/editorTabs";
 import { focusedNativeEditMenuTarget } from "../services/nativeEditMenu";
+import { recentsSlice } from "../features/editor/state/recentsSlice";
 
 const editorMock = vi.hoisted(() => ({
   current: null as null | {
@@ -35,6 +36,7 @@ const editorMock = vi.hoisted(() => ({
     layout: ReturnType<typeof vi.fn>;
     focus: ReturnType<typeof vi.fn>;
     onDidScrollChange: ReturnType<typeof vi.fn>;
+    onDidChangeCursorPosition: ReturnType<typeof vi.fn>;
     getScrollHeight: ReturnType<typeof vi.fn>;
     getLayoutInfo: ReturnType<typeof vi.fn>;
     trigger: ReturnType<typeof vi.fn>;
@@ -97,7 +99,8 @@ function makeEditor(overrides: Partial<NonNullable<typeof editorMock.current>> =
     restoreViewState: vi.fn(),
     layout: vi.fn(),
     focus: vi.fn(),
-    onDidScrollChange: vi.fn(() => ({ dispose: vi.fn() })),
+    onDidScrollChange: vi.fn((_listener: () => void) => ({ dispose: vi.fn() })),
+    onDidChangeCursorPosition: vi.fn((_listener: () => void) => ({ dispose: vi.fn() })),
     getScrollHeight: vi.fn(() => 1000),
     getLayoutInfo: vi.fn(() => ({ height: 500 })),
     trigger: vi.fn(),
@@ -150,6 +153,103 @@ describe("TabEditorPane singleton lifecycle", () => {
   afterEach(() => {
     vi.useRealTimers();
     editorMock.current = null;
+  });
+
+  it("restores recent cursor/scroll only initially and captures current metadata without reading draft text", () => {
+    const tab = makeTab({ isReadOnly: true });
+    const store = createTestStore();
+    store.dispatch(
+      recentsSlice.actions.recoveryIntentApplied([
+        {
+          path: tab.path,
+          source: "project",
+          position: { scrollTop: 1200, cursorLine: 43, cursorColumn: 3 },
+        },
+      ]),
+    );
+    store.dispatch(recentsSlice.actions.fileOpened({ path: tab.path, source: "project" }));
+    store.dispatch(tabOpened(tab));
+    const editor = makeEditor();
+    editorMock.current = editor;
+    const { unmount } = renderWithProviders(<TabEditorPane tab={tab} markdownMode="source" />, {
+      store,
+    });
+    act(() => vi.advanceTimersByTime(400));
+    expect(editor.setScrollTop).toHaveBeenCalledWith(1200);
+    expect(editor.setPosition).toHaveBeenCalledWith({ lineNumber: 43, column: 3 });
+    editor.setPosition.mockClear();
+    editor.setScrollTop.mockClear();
+    editor.getValue.mockClear();
+    const scroll = editor.onDidScrollChange.mock.calls[0][0];
+    const cursor = editor.onDidChangeCursorPosition.mock.calls[0][0];
+    act(() => {
+      scroll();
+      cursor();
+      scroll();
+      vi.advanceTimersByTime(249);
+    });
+    expect(store.getState().recents.entries[0].position?.scrollTop).toBe(1200);
+    act(() => vi.advanceTimersByTime(1));
+    expect(store.getState().recents.entries[0].position).toEqual({
+      scrollTop: 240,
+      cursorLine: 5,
+      cursorColumn: 7,
+    });
+    expect(editor.getValue).not.toHaveBeenCalled();
+    expect(editor.setPosition).not.toHaveBeenCalled();
+    expect(editor.setScrollTop).not.toHaveBeenCalled();
+    unmount();
+    const saved = store.getState().recents;
+    act(() => {
+      scroll();
+      cursor();
+      vi.advanceTimersByTime(500);
+    });
+    expect(store.getState().recents).toBe(saved);
+    expect(editor.onDidScrollChange.mock.results[0].value.dispose).toHaveBeenCalledOnce();
+    expect(editor.onDidChangeCursorPosition.mock.results[0].value.dispose).toHaveBeenCalledOnce();
+    expect(writeWorkspaceFileMock).not.toHaveBeenCalled();
+  });
+
+  it("restores preview position on explicit mount and records subsequent real scroll without reopening or saving", () => {
+    const tab = makeTab({
+      id: "project:/ws/readme.md",
+      path: "/ws/readme.md",
+      isMarkdown: true,
+      language: "markdown",
+      content: "# Preview",
+      savedContent: "# Preview",
+    });
+    const store = createTestStore();
+    store.dispatch(
+      recentsSlice.actions.recoveryIntentApplied([
+        {
+          path: tab.path,
+          source: "project",
+          position: { scrollTop: 1200, cursorLine: 43, cursorColumn: 3 },
+        },
+      ]),
+    );
+    store.dispatch(recentsSlice.actions.fileOpened({ path: tab.path, source: "project" }));
+    store.dispatch(tabOpened(tab));
+    const { container } = renderWithProviders(<TabEditorPane tab={tab} markdownMode="preview" />, {
+      store,
+    });
+    act(() => vi.advanceTimersByTime(1001));
+    const preview = container.querySelector<HTMLDivElement>(".markdown-preview-wrapper")!;
+    expect(preview.scrollTop).toBe(1200);
+    act(() => {
+      preview.scrollTop = 1800;
+      fireEvent.scroll(preview);
+      vi.advanceTimersByTime(20);
+    });
+    expect(store.getState().recents.entries[0].position).toEqual({
+      scrollTop: 1800,
+      cursorLine: 43,
+      cursorColumn: 3,
+    });
+    expect(writeWorkspaceFileMock).not.toHaveBeenCalled();
+    expect(store.getState().tabs.order).toEqual([tab.id]);
   });
 
   it("delegates Select All to the focused live model, including readonly, and unregisters", () => {
