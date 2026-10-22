@@ -63,7 +63,7 @@ describe("buildCockpitOptimizationSessionPrompt", () => {
       filePath: `/ws/src/file-${index}.ts`,
       content: "",
       isError: false,
-      exactResultBytes: 2048 + index,
+      exactResultBytes: 5120 + index,
       ts: index,
     }));
     const result = buildCockpitOptimizationSessionPrompt({
@@ -164,7 +164,7 @@ describe("buildCockpitOptimizationSessionPrompt", () => {
         filePath: "/ws/src/App.tsx",
         content: "",
         isError: false,
-        readSize: { lines: 80, chars: 3072, bytes: 3072, label: "80 lines · 3072 chars · 3 KB" },
+        readSize: { lines: 80, chars: 5120, bytes: 5120, label: "80 lines · 5120 chars · 5 KB" },
         ts: 12_000,
       },
     ];
