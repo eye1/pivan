@@ -5,7 +5,6 @@ import {
   type AboutInfo,
   type RuntimeToolDiagnostic,
 } from "../../../services/about";
-import { openWorkspacePathInDefaultApp } from "../../../services/workspace";
 import { getLatestStartupDiagnostics } from "../../onboarding/diagnostics";
 import { formatWorkspaceSelectionDiagnostics } from "../../onboarding/domain/workspaceSelectionDiagnostics";
 import {
@@ -101,13 +100,6 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
       ),
     );
   }
-
-  function openLocalPath(path: string | null | undefined) {
-    if (!path) return;
-    void openWorkspacePathInDefaultApp(path);
-  }
-
-  const releaseNotesPath = repoPath ? `${repoPath}/RELEASE_NOTES.md` : null;
 
   useModalEscapeClose(onClose);
 
@@ -253,21 +245,6 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
                 : "Loading runtime CLI tools…"}
             </p>
           )}
-        </section>
-
-        <section className="about-section" aria-labelledby="about-links-title">
-          <h3 id="about-links-title" className="app-settings-section-title">
-            Links
-          </h3>
-          <div className="about-link-row">
-            <button
-              className="secondary-button compact-button"
-              disabled={!releaseNotesPath}
-              onClick={() => openLocalPath(releaseNotesPath)}
-            >
-              Release notes
-            </button>
-          </div>
         </section>
 
         <section className="about-section" aria-labelledby="about-diagnostics-title">

@@ -10,19 +10,13 @@ import { captureStartupDiagnostics } from "../features/onboarding/diagnostics";
 import { checkWorkspaceTemplateDrift } from "../services/workspace";
 import type { WorkspaceTemplateDriftReport } from "../shared/onboarding";
 
-const {
-  mockGetAboutInfo,
-  mockGetRuntimeCliTools,
-  mockGetMemorySnapshot,
-  mockOpenWorkspacePath,
-  mockRestartApp,
-} = vi.hoisted(() => ({
-  mockGetAboutInfo: vi.fn(),
-  mockGetRuntimeCliTools: vi.fn(),
-  mockGetMemorySnapshot: vi.fn(),
-  mockOpenWorkspacePath: vi.fn(),
-  mockRestartApp: vi.fn(),
-}));
+const { mockGetAboutInfo, mockGetRuntimeCliTools, mockGetMemorySnapshot, mockRestartApp } =
+  vi.hoisted(() => ({
+    mockGetAboutInfo: vi.fn(),
+    mockGetRuntimeCliTools: vi.fn(),
+    mockGetMemorySnapshot: vi.fn(),
+    mockRestartApp: vi.fn(),
+  }));
 
 vi.mock("../services/about", () => ({
   getAboutInfo: mockGetAboutInfo,
@@ -43,7 +37,6 @@ vi.mock("../services/workspace", () => ({
     changedRequiredFiles: [],
   })),
   getMemorySnapshot: mockGetMemorySnapshot,
-  openWorkspacePathInDefaultApp: mockOpenWorkspacePath,
   resetWorkspaceAndRestart: mockRestartApp,
   getPivanWorktreeRootInfo: vi.fn(async () => ({ root: "/fixture/worktrees" })),
 }));
@@ -483,21 +476,27 @@ describe("AboutDialog", () => {
     expect(warnings).toHaveTextContent("second actionable explanation");
   });
 
-  it("opens Release notes from the Links section", async () => {
-    renderAboutDialog();
-    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
+  it.each(["loaded Pivan repository", "no selected Pivan repository"])(
+    "removes the About links section with a %s",
+    async (scenario) => {
+      renderAboutDialog((store) => {
+        if (scenario === "no selected Pivan repository") {
+          store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
+        }
+      });
+      await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
-    expect(screen.queryByRole("button", { name: "GitHub repo" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Latest release" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Overview doc" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Workspace folder" })).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Release notes" }));
-
-    expect(mockOpenWorkspacePath).toHaveBeenCalledWith(
-      "/application support/repositories/pivan/RELEASE_NOTES.md",
-    );
-  });
+      expect(screen.queryByRole("button", { name: "GitHub repo" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Latest release" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Overview doc" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Workspace folder" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Links" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Release notes" })).not.toBeInTheDocument();
+      expect(document.querySelector('[aria-labelledby="about-links-title"]')).toBeNull();
+      expect(screen.getByRole("heading", { name: "Runtime CLI tools" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Diagnostics" })).toBeInTheDocument();
+    },
+  );
 
   it.each(["Close", "Escape", "backdrop"])(
     "keeps removed actions absent through %s dismissal and remount without collecting memory or mutating state",
