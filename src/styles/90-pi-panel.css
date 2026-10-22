@@ -1755,12 +1755,6 @@
   line-height: 1.25;
 }
 
-.about-link-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .about-diagnostics-meta {
   flex-shrink: 0;
   color: var(--text-dim);
