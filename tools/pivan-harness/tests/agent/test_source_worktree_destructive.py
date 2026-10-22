@@ -107,6 +107,13 @@ def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_pat
         assert refused['result']['state'] == 'refused', refused
     marker = common / 'pivan-primary-sync.lock'
     identity = marker.stat()
+    migration = common / 'pivan-task-id-migration.lock'
+    with migration.open('a') as owner:
+        destructive.fcntl.flock(owner.fileno(), destructive.fcntl.LOCK_EX | destructive.fcntl.LOCK_NB)
+        refused = call('source-worktree.inspect-destructive')
+        assert refused['result']['state'] == 'refused', refused
+        assert 'pivan-task-id-migration.lock' in refused['result']['reason']
+    migration_identity = migration.stat()
     inspected = call('source-worktree.inspect-destructive')
     assert inspected['result']['state'] == 'eligible', inspected
     with SYNC_OWNER['sync_lock'](common):
@@ -120,6 +127,24 @@ def test_fresh_packaged_cli_process_inspects_and_removes_without_test_import_pat
     assert removed['effects'] == ['destructive-worktree-only-removal']
     assert not path.exists()
     assert marker.stat().st_ino == identity.st_ino
+    assert migration.stat().st_ino == migration_identity.st_ino
+
+
+def test_persistent_migration_and_primary_markers_preserved(resources):
+    common = resources[3] / '.git'
+    # The removed rh-migrate-task-ids.py producer used open('a') + flock;
+    # closing deliberately left this persistent marker, just like primary sync.
+    migration = common / 'pivan-task-id-migration.lock'
+    with migration.open('a') as owner:
+        destructive.fcntl.flock(owner.fileno(), destructive.fcntl.LOCK_EX | destructive.fcntl.LOCK_NB)
+    with SYNC_OWNER['sync_lock'](common):
+        pass
+    markers = [migration, common / 'pivan-primary-sync.lock']
+    before = [(p.stat().st_ino, p.read_bytes()) for p in markers]
+    result = inspect(resources)
+    assert result['state'] == 'eligible', result
+    assert remove(resources, result['token'])['state'] == 'removed'
+    assert [(p.stat().st_ino, p.read_bytes()) for p in markers] == before
 
 
 def test_legacy_caller_stays_conservative(resources, monkeypatch):
@@ -284,10 +309,11 @@ def test_active_primary_sync_refuses_inspection_and_confirmed_removal(resources,
     assert inspect(resources)['state'] == 'eligible'
 
 
+@pytest.mark.parametrize('name', ['pivan-primary-sync.lock', 'pivan-task-id-migration.lock'])
 @pytest.mark.parametrize('kind', ['symlink', 'dangling', 'hardlink', 'directory', 'fifo'])
-def test_unsafe_primary_sync_marker_refuses_without_repair(resources, kind):
+def test_unsafe_coordination_marker_refuses_without_repair(resources, kind, name):
     common = resources[3] / '.git'
-    marker = common / 'pivan-primary-sync.lock'
+    marker = common / name
     target = common / 'keep-marker-target'
     if kind == 'directory':
         marker.mkdir()
@@ -312,21 +338,25 @@ def test_unsafe_primary_sync_marker_refuses_without_repair(resources, kind):
 @pytest.mark.parametrize('where,name', [
     ('common', 'index.lock'), ('common', 'HEAD.lock'),
     ('common', 'pivan-primary-sync-other.lock'), ('admin', 'index.lock'),
-    ('admin', 'pivan-primary-sync.lock'),
+    ('admin', 'pivan-primary-sync.lock'), ('admin', 'pivan-task-id-migration.lock'),
+    ('common', 'pivan-task-id-migration-other.lock'),
 ])
 def test_only_exact_common_coordination_marker_is_special(resources, where, name):
     parent = resources[3] / '.git' if where == 'common' else registration(resources[4])
     marker = parent / name
     marker.write_text('real Git or unknown operation lock')
-    assert inspect(resources)['state'] == 'refused'
+    result = inspect(resources)
+    assert result['state'] == 'refused', result
+    assert name in result['reason'] and not result['token']
     assert resources[4].exists()
     assert marker.read_text() == 'real Git or unknown operation lock'
 
 
+@pytest.mark.parametrize('name', ['pivan-primary-sync.lock', 'pivan-task-id-migration.lock'])
 @pytest.mark.parametrize('change', ['replace', 'hardlink', 'symlink'])
-def test_sync_marker_change_during_final_probe_refuses(resources, monkeypatch, change):
+def test_coordination_marker_change_during_final_probe_refuses(resources, monkeypatch, change, name):
     token = inspect(resources)['token']
-    marker = resources[3] / '.git/pivan-primary-sync.lock'
+    marker = resources[3] / '.git' / name
     real = destructive.topology
     calls = 0
     def replace_after_final_probe(*args):
@@ -349,6 +379,67 @@ def test_sync_marker_change_during_final_probe_refuses(resources, monkeypatch, c
     assert result['state'] == 'refused', result
     assert resources[4].exists()
     assert marker.with_name('preserved-coordination-file').exists()
+
+
+@pytest.mark.parametrize('after_inspection', [False, True])
+def test_active_migration_refuses_and_recheck_recovers(resources, after_inspection):
+    token = inspect(resources)['token'] if after_inspection else None
+    marker = resources[3] / '.git/pivan-task-id-migration.lock'
+    # Exact historical producer protocol; presence/age/lsof are not used.
+    with marker.open('a') as owner:
+        destructive.fcntl.flock(owner.fileno(), destructive.fcntl.LOCK_EX | destructive.fcntl.LOCK_NB)
+        result = remove(resources, token) if after_inspection else inspect(resources)
+        assert result['state'] == 'refused' and not result['token'], result
+        assert 'Task ID migration is active' in result['reason']
+        assert resources[4].exists()
+        # Acquisition failure must also release the earlier primary-sync lock.
+        with SYNC_OWNER['sync_lock'](resources[3] / '.git'):
+            pass
+    assert inspect(resources)['state'] == 'eligible'
+
+
+@pytest.mark.parametrize('name', ['index.lock', 'pivan-unknown.lock', 'locked'])
+def test_new_git_blocker_before_final_probe_refuses(resources, monkeypatch, name):
+    token = inspect(resources)['token']
+    marker = registration(resources[4]) / name
+    real = destructive.topology
+    calls = 0
+    def block_before_probe(*args):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            marker.write_text('new actual blocker')
+        return real(*args)
+    monkeypatch.setattr(destructive, 'topology', block_before_probe)
+    result = remove(resources, token)
+    assert result['state'] == 'refused' and name in result['reason'], result
+    assert resources[4].exists() and marker.read_text() == 'new actual blocker'
+
+
+def test_migration_cannot_enter_during_inspection_or_git_effect(resources, monkeypatch):
+    marker = resources[3] / '.git/pivan-task-id-migration.lock'
+    probes = []
+    def probe():
+        with marker.open('a') as owner:
+            with pytest.raises(BlockingIOError):
+                destructive.fcntl.flock(owner.fileno(), destructive.fcntl.LOCK_EX | destructive.fcntl.LOCK_NB)
+        probes.append(True)
+    real_fingerprint = destructive.fingerprint
+    def fingerprint(proof):
+        probe()
+        return real_fingerprint(proof)
+    monkeypatch.setattr(destructive, 'fingerprint', fingerprint)
+    token = inspect(resources)['token']
+    real_run = subprocess.run
+    def run(args, **kwargs):
+        if args[:5] == ['git', '-C', str(resources[3]), 'worktree', 'remove']:
+            probe()
+        return real_run(args, **kwargs)
+    monkeypatch.setattr(destructive.subprocess, 'run', run)
+    assert remove(resources, token)['state'] == 'removed'
+    assert probes == [True, True, True]
+    with marker.open('a') as owner:
+        destructive.fcntl.flock(owner.fileno(), destructive.fcntl.LOCK_EX | destructive.fcntl.LOCK_NB)
 
 
 def test_primary_sync_cannot_enter_during_git_removal(resources, monkeypatch):
@@ -388,10 +479,11 @@ def test_inspection_holds_coordination_until_token_is_built(resources, monkeypat
     assert inspect(resources)['state'] == 'eligible'
 
 
+@pytest.mark.parametrize('name', ['pivan-primary-sync.lock', 'pivan-task-id-migration.lock'])
 @pytest.mark.parametrize('operation', ['open', 'flock'])
-def test_coordination_io_errors_refuse_without_removal(resources, monkeypatch, operation):
+def test_coordination_io_errors_refuse_without_removal(resources, monkeypatch, operation, name):
     token = inspect(resources)['token']
-    marker = resources[3] / '.git/pivan-primary-sync.lock'
+    marker = resources[3] / '.git' / name
     identity = marker.stat()
     if operation == 'open':
         real = os.open

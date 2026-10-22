@@ -22,35 +22,44 @@ from task_worktree_owner import git, git_path, registration
 from worktree_paths import canonical_root, normalize_segment
 
 CONFIRMATION = "discard-worktree"
-PRIMARY_SYNC_LOCK = 'pivan-primary-sync.lock'
+COORDINATION_LOCKS = {
+    'pivan-primary-sync.lock': 'Primary sync',
+    'pivan-task-id-migration.lock': 'Task ID migration',
+}
 
 
-def verify_primary_sync_lock(common, fd):
+def verify_coordination_lock(common, name, fd):
     metadata = os.fstat(fd)
-    current = (common / PRIMARY_SYNC_LOCK).lstat()
+    current = (common / name).lstat()
     if (not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1
             or not stat.S_ISREG(current.st_mode) or current.st_nlink != 1
             or (metadata.st_dev, metadata.st_ino) != (current.st_dev, current.st_ino)):
-        raise ValueError('Unsafe or changed primary sync lock; no locks were removed')
+        raise ValueError(f'Unsafe or changed coordination lock {name}; no locks were removed')
 
 
 @contextmanager
-def primary_sync_lock(common):
-    # rh-task-pr-merge.py deliberately persists this advisory coordination file.
-    # Hold the same lock through inspection/removal, including when initially absent.
-    # This does not serialize external Git clients that ignore the advisory lock.
-    fd = os.open(common / PRIMARY_SYNC_LOCK,
-                 os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+def coordination_lock(common, name):
+    # rh-task-pr-merge.py and the historical rh-migrate-task-ids.py persist
+    # these exact advisory files after flock closes. Coordinate with both,
+    # including initially absent files, through inspection/removal. This does
+    # not serialize external Git clients that ignore the advisory protocol.
+    fd = None
     try:
-        verify_primary_sync_lock(common, fd)
+        fd = os.open(common / name,
+                     os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        verify_coordination_lock(common, name, fd)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise ValueError('Primary sync is active; no removal started') from exc
-        verify_primary_sync_lock(common, fd)
+            raise ValueError(f'{COORDINATION_LOCKS[name]} is active ({name}); '
+                             'no removal started. Recheck after it finishes.') from exc
+        verify_coordination_lock(common, name, fd)
         yield fd
+    except OSError as exc:
+        raise ValueError(f'Cannot safely coordinate {name}: {exc}; no locks were removed') from exc
     finally:
-        os.close(fd)
+        if fd is not None:
+            os.close(fd)
 
 
 def topology(root, requested):
@@ -80,9 +89,13 @@ def topology(root, requested):
     for pointer in (path / '.git', admin / 'gitdir', admin / 'commondir'):
         if pointer.is_symlink() or not pointer.is_file():
             raise ValueError('Aliased or missing Git registration pointer')
-    if (os.path.lexists(admin / 'locked') or list(admin.glob('*.lock'))
-            or any(item.name != PRIMARY_SYNC_LOCK for item in common.glob('*.lock'))):
-        raise ValueError('Git operation/worktree lock present; no locks were removed')
+    blockers = ([admin / 'locked'] if os.path.lexists(admin / 'locked') else [])
+    blockers += sorted(admin.glob('*.lock'))
+    blockers += sorted(item for item in common.glob('*.lock') if item.name not in COORDINATION_LOCKS)
+    if blockers:
+        names = ', '.join(repr(str(item.relative_to(common)))[:180] for item in blockers[:3])
+        raise ValueError(f'Git operation/worktree lock present: {names}; no locks were removed. '
+                         'Recheck after the owning operation finishes.')
     proof = {
         'intent': CONFIRMATION, 'workspace': str(root), 'checkout': requested,
         'primary': str(primary), 'common': str(common), 'admin': str(admin),
@@ -113,7 +126,8 @@ def execute(root, requested, *, expected=None, confirmation=None, app_pid=None, 
         with admission(root) as root_fd, ExitStack() as locks:
             proof, branch = topology(root, requested)
             common = Path(proof['common'])
-            sync_fd = locks.enter_context(primary_sync_lock(common))
+            coordination = [(name, locks.enter_context(coordination_lock(common, name)))
+                            for name in COORDINATION_LOCKS]
             token = fingerprint(proof)
             result.update(repository=Path(proof['primary']).name, branch=branch)
             if retention.cancelled(app_pid, parent_stream):
@@ -133,7 +147,8 @@ def execute(root, requested, *, expected=None, confirmation=None, app_pid=None, 
                 verify_admission(root, root_fd)
                 verify_admission(proof['admin'], admin_fd)
                 verify_maintenance(root, directory)
-                verify_primary_sync_lock(common, sync_fd)
+                for name, fd in coordination:
+                    verify_coordination_lock(common, name, fd)
                 if retention.cancelled(app_pid, parent_stream):
                     raise ValueError('Workspace operation cancelled immediately before removal')
                 started = True
