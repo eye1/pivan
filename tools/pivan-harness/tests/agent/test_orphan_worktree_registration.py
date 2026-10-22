@@ -13,9 +13,10 @@ import task_worktree_owner as ownership
 import task_retention_orphans as orphans
 import task_retention_worktrees as worktrees
 from worktree_paths import worktree_path
+from task_scratch import path_identity
 
 
-def orphan(fixture):
+def orphan(fixture, *, retain_original_inode=False):
     _, root, task, primary, _, metadata, _ = fixture
     path = worktree_path("demo", "t0001-feature")
     path.parent.mkdir(parents=True)
@@ -24,7 +25,13 @@ def orphan(fixture):
     admin = ownership.registration(path)
     # Simulate external removal without letting Git clean its registration.
     import shutil
-    shutil.rmtree(path)
+    if retain_original_inode:
+        # Linux may immediately recycle an unlinked directory inode and has no
+        # st_birthtime in path_identity. Keep the original allocated so a test
+        # requiring a different physical identity actually creates one.
+        path.rename(path.with_name(path.name + "-original-inode"))
+    else:
+        shutil.rmtree(path)
     return root, task, primary, path, admin, metadata
 
 
@@ -174,12 +181,13 @@ def test_partial_effect_is_journaled_and_later_reconciled_without_ref_changes(br
 
 
 def test_live_checkout_not_an_orphan(branch_fixture):
-    root, task, primary, path, admin, metadata = orphan(branch_fixture)
+    root, task, primary, path, admin, metadata = orphan(branch_fixture, retain_original_inode=True)
     # Recreate a clean, different inode with the old link. No orphan proof may
     # remove that replacement, even though ordinary forced Git removal would.
     path.mkdir()
     (path / ".git").write_text(f"gitdir: {admin}\n")
     (path / "source.txt").write_text("delivered\n")
+    assert path_identity(path) != json.loads((admin / ownership.NAME).read_text())["identity"]
     resources, failures = scheduled.associated(root, task, metadata, {})
     assert resources and not resources[0].get("registrationOnly")
     with pytest.raises(ValueError, match="identity changed"):
