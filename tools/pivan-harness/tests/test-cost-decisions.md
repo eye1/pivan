@@ -115,7 +115,12 @@ before use. Actual
 publication, reconciliation, worktree creation, mutation, race and refusal work
 remains per-test. A regression mutates/pushes one copy and verifies the other and
 seed untouched, with different object inodes and no alternates. Native/stdlib
-consumers retain ordinary setup outside the explicit cache.
+consumers retain ordinary setup outside the explicit cache. Layout construction
+scopes Git command config to synchronous automatic maintenance before publishing
+or copying a seed; builders that scrub the environment must establish the same
+policy locally. Copy errors remain fatal, and failed builds are never reused.
+Empty init/config seeds preserve the caller's explicit synchronous option for
+later per-test mutations.
 
 Installer fixture Python now uses Bash for its already-fake native responses and
 file effects; actual layout/identity Python code still executes through the real

@@ -35,6 +35,31 @@ def repository_seed_cache(root):
         _repository_seeds = previous
 
 
+@contextmanager
+def _synchronous_seed_maintenance():
+    """Keep Git's automatic writers inside layout construction, not copytree.
+
+    Command config is inherited by Git children without persisting in copies.
+    Append to existing config; explicit command-line -c overrides still win.
+    Builders with a scrubbed explicit env must set synchronous config themselves.
+    """
+    count = int(os.environ.get("GIT_CONFIG_COUNT", "0"))
+    updates = {"GIT_CONFIG_COUNT": str(count + 2)}
+    for index, key in enumerate(("gc.autoDetach", "maintenance.autoDetach"), count):
+        updates[f"GIT_CONFIG_KEY_{index}"] = key
+        updates[f"GIT_CONFIG_VALUE_{index}"] = "false"
+    previous = {key: os.environ.get(key) for key in updates}
+    try:
+        os.environ.update(updates)
+        yield
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
 def copy_repository_seed(destination, *, name=None, email=None, bare=False, synchronous=False):
     """Return False outside pytest's explicit seed context (native/stdlb path).
 
@@ -46,8 +71,10 @@ def copy_repository_seed(destination, *, name=None, email=None, bare=False, sync
     root, seeds = _repository_seeds
     key = (name, email, bare, synchronous)
     if key not in seeds:
-        seed = root / str(len(seeds))
-        seed.mkdir()
+        # init/config have no automatic maintenance; preserve the caller's
+        # synchronous choice for later mutations of the copied repository.
+        # A failed build must not collide with the next attempt's directory.
+        seed = Path(tempfile.mkdtemp(prefix="empty-", dir=root))
         def git(*args):
             subprocess.run(["git", "-C", str(seed), *args], check=True, capture_output=True)
         git("init", "--bare" if bare else "--initial-branch=main")
@@ -68,7 +95,9 @@ def copy_repository_seed(destination, *, name=None, email=None, bare=False, sync
 def copy_repository_layout(destination, *, key, build):
     """Copy an immutable initial set of repositories inside the existing cache.
 
-    Builders own only child directories. Copies have independent files/objects;
+    Builders own only child directories and must inherit construction config
+    (or explicitly finish maintenance when supplying their own environment).
+    Only successfully completed builds are published. Copies have independent files/objects;
     callers must rebind absolute origin URLs before using a copied repository.
     Outside the explicit pytest cache, retain ordinary native/stdlib setup.
     """
@@ -78,7 +107,8 @@ def copy_repository_layout(destination, *, key, build):
     cache_key = ("layout", key)
     if cache_key not in seeds:
         seed = Path(tempfile.mkdtemp(prefix="layout-", dir=root))
-        build(seed)
+        with _synchronous_seed_maintenance():
+            build(seed)
         if any(not child.is_dir() or child.is_symlink() for child in seed.iterdir()):
             raise ValueError("repository layout seeds require ordinary child directories")
         seeds[cache_key] = seed

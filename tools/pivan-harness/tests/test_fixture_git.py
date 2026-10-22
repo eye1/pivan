@@ -8,7 +8,10 @@ import sys
 import pytest
 from fixtures.fixture_git_cli import once_selected_git
 
-from fixture_git import fixture_git_path, policy, repository_seed_cache
+from fixture_git import (
+    copy_repository_layout, copy_repository_seed, fixture_git_path, policy,
+    repository_seed_cache,
+)
 
 
 def executable(path, body):
@@ -143,6 +146,201 @@ def test_nested_invocations_and_fixture_overrides_remain_isolated(tmp_path, monk
         assert subprocess.run(["git"], env=child_env).returncode == 37
         assert env["PATH"] == outer
     assert env == original
+
+
+def test_layout_waits_for_maintenance_writer_before_copy_and_reuses_seed(tmp_path, monkeypatch):
+    """Controlled child lifetime + real Git policy; no timing/stress assumption."""
+    cache = tmp_path / "seed cache"
+    cache.mkdir()
+    children = []
+    builds = []
+    copytree = shutil.copytree
+    writer = """
+from pathlib import Path
+import sys
+lock = Path(sys.argv[1])
+lock.write_text('maintenance in progress')
+print('ready', flush=True)
+sys.stdin.readline()
+lock.unlink()
+"""
+
+    def finish(child):
+        child.communicate("finish\n", timeout=10)
+        assert child.returncode == 0
+
+    def build(seed):
+        builds.append(seed)
+        repo = seed / "repo with spaces"
+        repo.mkdir()
+        subprocess.run(["git", "init", "-b", "main", str(repo)],
+                       check=True, capture_output=True)
+        # Model the maintenance child's lifetime from the effective real-Git
+        # configuration, rather than relying on a machine's auto-GC threshold.
+        synchronous = subprocess.run(
+            ["git", "-C", str(repo), "config", "--type=bool", "--get",
+             "maintenance.autoDetach"], check=True, capture_output=True, text=True,
+        ).stdout.strip() == "false"
+        child = subprocess.Popen(
+            [sys.executable, "-c", writer, str(repo / ".git/objects/maintenance.lock")],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        children.append(child)
+        assert child.stdout.readline().strip() == "ready"
+        if synchronous:
+            finish(child)
+
+    def copy_file(src, dst):
+        if Path(src).name == "maintenance.lock":
+            # Deterministically remove an enumerated lock via its owner.
+            # Real copy2/copytree must propagate the missing-file error.
+            finish(children[-1])
+        return shutil.copy2(src, dst)
+
+    def copy_after_enumeration(source, destination, *args, **kwargs):
+        if not args:  # Recursive copytree calls already carry copy_file.
+            kwargs["copy_function"] = copy_file
+        return copytree(source, destination, *args, **kwargs)
+
+    # Force the unsafe ambient policy so the unfixed helper fails consistently.
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "maintenance.autoDetach")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "true")
+    monkeypatch.setattr("fixture_git.shutil.copytree", copy_after_enumeration)
+    try:
+        with repository_seed_cache(cache):
+            for name in ("first copy", "reused copy"):
+                target = tmp_path / name
+                target.mkdir()
+                assert copy_repository_layout(target, key="delayed writer", build=build)
+                assert not (target / "repo with spaces/.git/objects/maintenance.lock").exists()
+                assert all(child.poll() == 0 for child in children)
+        assert len(builds) == len(children) == 1
+    finally:
+        for child in children:
+            if child.poll() is None:
+                finish(child)
+
+
+def test_layout_construction_config_restores_nested_failure_and_explicit_overrides(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "user.name")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "Inherited identity")
+    # Even dormant entries that construction temporarily uses must be restored.
+    monkeypatch.setenv("GIT_CONFIG_KEY_1", "unused.key")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_1", "dormant")
+    original = dict(os.environ)
+    outer, inner = tmp_path / "outer", tmp_path / "inner"
+    outer.mkdir()
+    inner.mkdir()
+
+    def config(*args):
+        return subprocess.run(["git", "config", *args], check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def fail(seed):
+        assert config("--get", "user.name") == "Inherited identity"
+        for option in ("gc.autoDetach", "maintenance.autoDetach"):
+            assert config("--type=bool", "--get", option) == "false"
+            # Tests deliberately overriding automatic behavior remain meaningful.
+            assert subprocess.run(
+                ["git", "-c", f"{option}=true", "config", "--get", option],
+                check=True, capture_output=True, text=True,
+            ).stdout.strip() == "true"
+        (seed / "partial").mkdir()
+        raise RuntimeError("build failed")
+
+    def build(seed):
+        inherited = dict(os.environ)
+        with repository_seed_cache(inner), pytest.raises(RuntimeError, match="build failed"):
+            copy_repository_layout(tmp_path / "unused", key="failure", build=fail)
+        assert dict(os.environ) == inherited
+        fail(seed)
+
+    with repository_seed_cache(outer), pytest.raises(RuntimeError, match="build failed"):
+        copy_repository_layout(tmp_path / "unused", key="failure", build=build)
+    assert dict(os.environ) == original
+
+
+@pytest.mark.parametrize("invalid", [False, True])
+def test_failed_layout_build_is_not_cached_and_copy_errors_propagate(tmp_path, invalid):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    target = tmp_path / "copy"
+    target.mkdir()
+    builds = []
+
+    def build(seed):
+        builds.append(seed)
+        if len(builds) == 1:
+            if invalid:
+                (seed / "not a directory").write_text("invalid layout")
+                return
+            (seed / "partial").mkdir()
+            raise RuntimeError("original build failure")
+        (seed / "repo").mkdir()
+        (seed / "repo/complete").write_text("complete")
+
+    with repository_seed_cache(cache):
+        with pytest.raises(ValueError if invalid else RuntimeError):
+            copy_repository_layout(target, key="recover", build=build)
+        assert list(target.iterdir()) == []
+        assert copy_repository_layout(target, key="recover", build=build)
+        assert (target / "repo/complete").read_text() == "complete"
+        assert not (target / "partial").exists()
+        # A real dangling source is still an error, not silently ignored.
+        (builds[-1] / "repo/missing").symlink_to("absent")
+        with pytest.raises(shutil.Error):
+            copy_repository_layout(tmp_path / "broken copy", key="recover", build=build)
+        assert len(builds) == 2
+
+
+@pytest.mark.parametrize("bare", [False, True])
+@pytest.mark.parametrize("synchronous", [False, True])
+def test_empty_seed_failure_recovers_without_changing_caller_config(tmp_path, monkeypatch, bare, synchronous):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    target = tmp_path / "empty copy"
+    target.mkdir()
+    run = subprocess.run
+    calls = []
+
+    def fail_once(*args, **kwargs):
+        calls.append(args[0])
+        if len(calls) == 1:
+            raise subprocess.CalledProcessError(23, args[0])
+        return run(*args, **kwargs)
+
+    monkeypatch.setattr("fixture_git.subprocess.run", fail_once)
+    with repository_seed_cache(cache):
+        with pytest.raises(subprocess.CalledProcessError) as failure:
+            copy_repository_seed(target, bare=bare, synchronous=synchronous)
+        assert failure.value.returncode == 23
+        assert copy_repository_seed(target / "bare.git" if bare else target,
+                                    bare=bare, synchronous=synchronous)
+        repo = target / "bare.git" if bare else target
+        option = "receive.autogc" if bare else "maintenance.autoDetach"
+        configured = run(["git", "-C", str(repo), "config", "--local", "--get", option],
+                         capture_output=True, text=True)
+        assert (configured.returncode, configured.stdout.strip()) == (
+            (0, "false") if synchronous else (1, ""))
+        with pytest.raises(FileExistsError):
+            copy_repository_seed(repo, bare=bare, synchronous=synchronous)
+
+
+def test_no_cache_helpers_leave_native_setup_and_environment_untouched(tmp_path):
+    original = dict(os.environ)
+    import fixture_git
+    saved = fixture_git._repository_seeds
+    fixture_git._repository_seeds = None
+    try:
+        assert not copy_repository_seed(tmp_path / "native")
+        assert not copy_repository_layout(tmp_path / "native", key="native",
+                                          build=lambda _: pytest.fail("native fallback"))
+        assert not (tmp_path / "native").exists()
+        assert dict(os.environ) == original
+    finally:
+        fixture_git._repository_seeds = saved
 
 
 def test_complete_publication_seed_has_independent_objects_refs_and_origins(tmp_path):
