@@ -38,7 +38,7 @@ function read(path: string, ts: number): PiRpcActivityEntry {
     filePath: path,
     content: "",
     isError: false,
-    readSize: { lines: 10, chars: 2048, bytes: 2048, label: "2 KB" },
+    readSize: { lines: 10, chars: 5120, bytes: 5120, label: "5 KB" },
     ts,
   };
 }

@@ -1609,7 +1609,7 @@ describe("TaskCockpitPane — with data", () => {
     // Largest files read: below-threshold hint
     const filesReadWidget = document.querySelector(".task-cockpit-largest-files-widget");
     expect(filesReadWidget?.textContent).toContain(
-      "File reads exist, but none are 2 KB or larger with exact size data.",
+      "File reads exist, but none are 5 KB or larger with exact size data.",
     );
 
     expect(screen.getByLabelText("Longest lasting tool call totals").textContent).toContain(
@@ -1676,7 +1676,7 @@ describe("TaskCockpitPane — with data", () => {
         filePath: "/ws/large.txt",
         content: "",
         isError: false,
-        readSize: { lines: 1, chars: 3000, bytes: 3000, label: "1 line" },
+        readSize: { lines: 1, chars: 5120, bytes: 5120, label: "1 line" },
         ts: 500,
       },
     ]);
@@ -1698,7 +1698,7 @@ describe("TaskCockpitPane — with data", () => {
 
     const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
     expect(largestFilesTotals).toContain("1 of 2 exact shown");
-    expect(largestFilesTotals).toContain("Total 4.4 KB");
+    expect(largestFilesTotals).toContain("Total 6.5 KB");
     const fileRows = document.querySelectorAll(
       ".task-cockpit-largest-files-widget .cockpit-read-file-row",
     );
@@ -1751,10 +1751,10 @@ describe("TaskCockpitPane — with data", () => {
                 readSize: {
                   lines: 10,
                   chars: 100,
-                  bytes: 2048,
-                  label: "10 lines · 100 chars · 2 KB",
+                  bytes: 5120,
+                  label: "10 lines · 100 chars · 5 KB",
                 },
-                resultMeta: "10 lines · 100 chars · 2 KB",
+                resultMeta: "10 lines · 100 chars · 5 KB",
                 durationMs: 6_000,
                 ts: 7_000,
               },
@@ -1852,9 +1852,9 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-general-quadrant-markdown")).toBeTruthy();
     expect(screen.getByText("Largest files read")).toBeTruthy();
     const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
-    expect(largestFilesWidget?.textContent).toContain("All session files 2 KB or larger");
+    expect(largestFilesWidget?.textContent).toContain("All session files 5 KB or larger");
     expect(largestFilesWidget?.textContent).toContain("App.tsx");
-    expect(largestFilesWidget?.textContent).toContain("2.0 KB");
+    expect(largestFilesWidget?.textContent).toContain("5.0 KB");
     expect(screen.queryByText("Markdown files read")).toBeNull();
     expect(screen.queryByRole("heading", { name: /^AI Trace$/ })).toBeNull();
     expect(document.querySelector(".task-cockpit-general-quadrant-context")).toBeTruthy();
@@ -2097,8 +2097,8 @@ describe("TaskCockpitPane — with data", () => {
           readSize: {
             lines: 10,
             chars: 100,
-            bytes: 2048,
-            label: "10 lines · 100 chars · 2 KB",
+            bytes: 5120,
+            label: "10 lines · 100 chars · 5 KB",
           },
           ts: 1001,
         },
@@ -2112,7 +2112,7 @@ describe("TaskCockpitPane — with data", () => {
     const largestFileRow = largestFilesWidget!.querySelector(
       ".cockpit-read-file-row",
     ) as HTMLElement;
-    expect(within(largestFileRow).queryByRole("button", { name: /2 KB/ })).toBeNull();
+    expect(within(largestFileRow).queryByRole("button", { name: /5 KB/ })).toBeNull();
     fireEvent.click(largestFileRow.querySelector(".cockpit-read-file-meta")!);
     expect(readWorkspaceFileMock).not.toHaveBeenCalled();
 
@@ -2393,9 +2393,9 @@ describe("TaskCockpitPane — with data", () => {
                 isError: false,
                 readSize: {
                   lines: 3,
-                  chars: 4096,
-                  bytes: 4096,
-                  label: "3 lines · 4096 chars · 4.0 KB",
+                  chars: 6144,
+                  bytes: 6144,
+                  label: "3 lines · 6144 chars · 6.0 KB",
                 },
                 resultMeta: "3 lines · 33 chars",
                 ts: 1006,
@@ -2449,7 +2449,7 @@ describe("TaskCockpitPane — with data", () => {
       "1 exact shown",
     );
     expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
-      "Total 4.0 KB",
+      "Total 6.0 KB",
     );
     expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
       "1 read size unavailable",
@@ -2457,7 +2457,7 @@ describe("TaskCockpitPane — with data", () => {
     const largestFilesWidgetText = document.querySelector(
       ".task-cockpit-largest-files-widget",
     )?.textContent;
-    expect(largestFilesWidgetText).toContain("4.0 KB");
+    expect(largestFilesWidgetText).toContain("6.0 KB");
     expect(largestFilesWidgetText).toContain("size unavailable");
     expect(largestFilesWidgetText).not.toContain("trace.md");
     expect(largestFilesWidgetText).not.toContain("AGENTS.md");
@@ -2670,7 +2670,7 @@ describe("TaskCockpitPane — with data", () => {
                 filePath: "/ws/src/Other.tsx",
                 content: "",
                 isError: false,
-                readSize: { lines: 5, chars: 3000, bytes: 3000, label: "5 lines" },
+                readSize: { lines: 5, chars: 5120, bytes: 5120, label: "5 lines" },
                 ts: 1001,
               },
               {
@@ -2703,7 +2703,7 @@ describe("TaskCockpitPane — with data", () => {
 
     const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
     expect(largestFilesTotals).toContain("2 exact shown");
-    expect(largestFilesTotals).toContain("Total 12 KB");
+    expect(largestFilesTotals).toContain("Total 14 KB");
     const largestFileRows = document.querySelectorAll(
       ".task-cockpit-largest-files-widget .cockpit-read-file-row",
     );
@@ -2723,7 +2723,7 @@ describe("TaskCockpitPane — with data", () => {
       largestFileRows[1]
         .querySelector(".cockpit-read-file-meta")
         ?.textContent?.replace(/\s+/g, " "),
-    ).toBe("1 read · 2.9 KB");
+    ).toBe("1 read · 5.0 KB");
   });
 
   it("shows every qualifying file, totals, and unavailable fallback", () => {
@@ -2734,7 +2734,7 @@ describe("TaskCockpitPane — with data", () => {
       filePath: `/ws/src/file-${index}.ts`,
       content: "",
       isError: false,
-      readSize: { lines: 1, chars: 2048 + index, bytes: 2048 + index, label: "1 line" },
+      readSize: { lines: 1, chars: 5120 + index, bytes: 5120 + index, label: "1 line" },
       ts: 1000 + index,
     }));
     readActivity.push({
@@ -2753,7 +2753,7 @@ describe("TaskCockpitPane — with data", () => {
 
     const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
     expect(largestFilesTotals).toContain("12 exact shown");
-    expect(largestFilesTotals).toContain("Total 24 KB");
+    expect(largestFilesTotals).toContain("Total 60 KB");
     expect(largestFilesTotals).toContain("1 read size unavailable");
     const largestFileRows = document.querySelectorAll(
       ".task-cockpit-largest-files-widget .cockpit-read-file-row",
