@@ -170,7 +170,7 @@ export const SCHEDULER_JOBS = [
     id: "artifact-backup",
     label: "Artifact Drive backup",
     owner: "native",
-    schedule: "Artifacts events + hourly fallback; all starts at least 2 min apart",
+    schedule: "Artifacts events + hourly fallback; all starts at least 5 min apart",
     description:
       "Opt-in selected-workspace folder copy with verified replacement, no remote deletion. Configure in Settings; dialog reads never request a backup.",
   },

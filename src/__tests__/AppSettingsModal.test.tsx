@@ -187,6 +187,9 @@ describe("AppSettingsModal", () => {
         "AI sessions",
         "Pi configuration",
       ]);
+      expect(within(modal).getByText(/including manual retries/)).toHaveTextContent(
+        "at least five minutes apart",
+      );
       const toggle = within(workspaceGit[0].closest("section")!).getByRole("checkbox", {
         name: "Automatic workspace Git sync",
       });

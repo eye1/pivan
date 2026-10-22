@@ -132,7 +132,7 @@ export function ArtifactBackupSection({ onRequestHelp }: { onRequestHelp?: () =>
       <p className="app-setting-description">
         Back up non-hidden regular files in this workspace’s artifacts folder, including nested
         files of any type. Changes request a backup; hourly fallback while Pivan runs. All starts,
-        including manual retries, are at least two minutes apart. No extra writing-settle delay.
+        including manual retries, are at least five minutes apart. No extra writing-settle delay.
       </p>
       <p className="app-setting-description">
         Different remote content is automatically replaced after safe identity checks; identical

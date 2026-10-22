@@ -56,6 +56,11 @@ it("renders all definitions and actual facts collected with the modal closed; re
     ).getByText("failure"),
   ).toBeInTheDocument();
   expect(screen.getAllByRole("article")).toHaveLength(12);
+  expect(
+    within(screen.getByRole("article", { name: "Artifact Drive backup" })).getByText(
+      "Artifacts events + hourly fallback; all starts at least 5 min apart",
+    ),
+  ).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
   fireEvent.keyDown(screen.getByRole("button", { name: "Close" }), { key: "Tab" });
   expect(screen.getByLabelText("Recurring background jobs")).toHaveFocus();
@@ -366,6 +371,14 @@ it("does read-only completion-delayed refresh while open and stops it on unmount
     await Promise.resolve();
   });
   expect(invoke).toHaveBeenCalledTimes(2);
+  expect(
+    within(screen.getByRole("article", { name: "Artifact Drive backup" })).getByText(
+      /all starts at least 5 min apart/,
+    ),
+  ).toBeInTheDocument();
+  expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
+    true,
+  );
   view.unmount();
   await act(async () => {
     vi.advanceTimersByTime(20_000);
