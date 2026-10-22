@@ -24,8 +24,12 @@ admission, task creation, Git operations or UI navigation authority.
   Pending prompt previews are consumed through a capability; Redux is still the sole
   owner of rendered session/activity state.
 
-Subscription readiness follows response-listener registration, before other listeners
-and initial refresh. Text/thinking and cumulative tool arguments retain frame batching
+Ordinary launch response readiness follows response-listener registration, before
+other listeners and initial refresh. [Frontend-reset attachment](frontend-reset-recovery.md)
+uses a separate full-listener barrier and native original-history cut: history is
+hydrated without live effects, current routing safety facts are seeded, and only
+newer buffered events are released. Receipt reconciliation waits for attachment
+and retains pre-reset publication/ready exclusions across panel remounts. Text/thinking and cumulative tool arguments retain frame batching
 (with a 16ms fallback); boundary events flush accepted streams first. Agent-end remains
 nonterminal. Done/idle settlement stays deduplicated; quiet reconciliation retains its
 20-second silence threshold and 15-second check interval. Each quiet `get_state`

@@ -5,6 +5,9 @@ import { store } from "./store/store";
 import App from "./App";
 import "./lib/promptTemplateCompatibility";
 import { applyToolBoundaryGuard } from "./store/thunks/toolBoundaryGuardThunks";
+import { startFrontendRecovery } from "./app/frontendRecovery";
+
+startFrontendRecovery(store);
 
 // Hydrate before any React startup/session effects. Failed hydration remains
 // visible/retryable, and the native spawn boundary refuses uninitialized state.

@@ -231,7 +231,10 @@ pub(crate) fn configure<R: tauri::Runtime>(
     let builder = builder.on_page_load(|webview, payload| {
         if webview.label() == "main" {
             record(match payload.event() {
-                tauri::webview::PageLoadEvent::Started => Event::DocumentLoadStarted,
+                tauri::webview::PageLoadEvent::Started => {
+                    crate::frontend_recovery::document_started();
+                    Event::DocumentLoadStarted
+                }
                 tauri::webview::PageLoadEvent::Finished => Event::DocumentLoadFinished,
             });
         }

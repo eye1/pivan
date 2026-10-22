@@ -20,8 +20,10 @@ export function PiSessionHarnessStack({
   setQuestionnaireDraftForSession,
   clearQuestionnaireDraftForSession,
   onResponseListenerReady,
+  isRecoveredSession = () => false,
 }: {
   tabs: PiSessionTabView[];
+  isRecoveredSession?: (sessionId: string) => boolean;
   effectiveActivePiSessionId: string | null;
   focusCounter: number;
   renamePiSession: (sessionId: string, name: string) => void;
@@ -53,6 +55,7 @@ export function PiSessionHarnessStack({
               onRename={(name) => renamePiSession(tab.sessionId, name)}
               onCommandRename={(name) => commandRenamePiSession(tab.sessionId, name)}
               defaultSessionName={tab.label}
+              initializeName={!isRecoveredSession(tab.sessionId)}
               generateDefaultSessionName={generateDefaultSessionName}
               draftText={inputDraftsBySessionId[tab.sessionId] ?? ""}
               onDraftTextChange={(value) => setInputDraftForSession(tab.sessionId, value)}

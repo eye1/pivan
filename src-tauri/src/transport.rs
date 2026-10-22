@@ -1490,6 +1490,61 @@ pub(crate) fn pi_rpc_send_raw(
     pi_rpc_send_raw_inner(session_id, json, app, state)
 }
 
+#[tauri::command]
+pub(crate) fn frontend_recovery_begin() -> Result<crate::frontend_recovery::Bootstrap, String> {
+    crate::frontend_recovery::begin(
+        workspace_ops::current_workspace_root()?
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
+
+#[tauri::command]
+pub(crate) fn frontend_recovery_save(
+    lease: pivan_domain::frontend_recovery::Lease,
+    revision: u64,
+    checkpoint: pivan_domain::frontend_recovery::Checkpoint,
+) -> Result<(), String> {
+    crate::frontend_recovery::save(lease, revision, checkpoint)
+}
+
+#[tauri::command]
+pub(crate) fn frontend_recovery_inventory(
+    lease: pivan_domain::frontend_recovery::Lease,
+    state: tauri::State<'_, pi_rpc_ops::RpcGlobalState>,
+) -> Result<Vec<pi_rpc_ops::recovery::InventoryItem>, String> {
+    crate::frontend_recovery::verify(&lease)?;
+    let root = workspace_ops::current_workspace_root()?
+        .to_string_lossy()
+        .into_owned();
+    let result = pi_rpc_ops::recovery::inventory(&state, &root)?;
+    crate::frontend_recovery::verify(&lease)?;
+    Ok(result)
+}
+
+#[tauri::command]
+pub(crate) async fn frontend_recovery_attach(
+    lease: pivan_domain::frontend_recovery::Lease,
+    session_id: String,
+    state: tauri::State<'_, pi_rpc_ops::RpcGlobalState>,
+) -> Result<pi_rpc_ops::recovery::Attachment, String> {
+    crate::frontend_recovery::verify(&lease)?;
+    let root = workspace_ops::current_workspace_root()?
+        .to_string_lossy()
+        .into_owned();
+    let state = pi_rpc_ops::RpcGlobalState(state.0.clone());
+    let current_lease = lease.clone();
+    let attachment = tauri::async_runtime::spawn_blocking(move || {
+        pi_rpc_ops::recovery::attach(&state, &session_id, &root, || {
+            crate::frontend_recovery::verify(&current_lease)
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    crate::frontend_recovery::verify(&lease)?;
+    Ok(attachment)
+}
+
 const PI_RPC_SESSION_ACTIVITY_LOAD_LIMIT: usize = 400;
 
 #[tauri::command]
@@ -1845,6 +1900,7 @@ mod tests {
         app.state::<RpcGlobalState>().0.lock().unwrap().insert(
             session_id.to_string(),
             PiRpcSessionHandle {
+                recovery: Default::default(),
                 stdin,
                 child_pid: child.id(),
                 ownership: None,

@@ -59,6 +59,7 @@ def rpc():
     state = {"name": "Pi error fixture", "active": False}
     lock = threading.Lock()
     cancelled = threading.Event()
+    answered = threading.Event()
     model = {"id": "smoke", "provider": "fixture", "name": "Protocol fixture (no provider)", "contextWindow": 200000, "maxTokens": 4096, "reasoning": True, "input": ["text"], "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}
 
     def persist(entry):
@@ -74,6 +75,8 @@ def rpc():
         if entry.get("type") == "session_info":
             state["name"] = entry["name"]
     (root / "last-session-path").write_text(str(session))
+    with (root / "processes.jsonl").open("a") as capture:
+        capture.write(json.dumps({"pid": os.getpid(), "sessionPath": str(session)}) + "\n")
 
     def emit(event):
         with lock:
@@ -90,9 +93,19 @@ def rpc():
 
     def run(message):
         state["active"] = True
-        persist({"type": "message", "message": {"role": "user", "content": message, "timestamp": time.time_ns() // 1000000}})
+        user = {"role": "user", "content": message, "timestamp": time.time_ns() // 1000000}
+        if "recovery-running" in message or "recovery-question" in message:
+            emit({"type": "message_end", "message": user})
+        persist({"type": "message", "message": user})
         emit({"type": "agent_start"})
         emit({"type": "turn_start"})
+        if "recovery-running" in message or "recovery-question" in message:
+            sys.dont_write_bytecode = True
+            from pi_recovery_rpc_fixture import run_recovery
+            run_recovery(message, root, emit, persist, cancelled, answered, assistant)
+            state["active"] = False
+            emit({"type": "agent_settled"})
+            return
         if message in {"measurement", "measurement-missing"}:
             # Imported fixture helpers must not create __pycache__ under Tauri's watch root.
             sys.dont_write_bytecode = True
@@ -160,7 +173,7 @@ def rpc():
         request = json.loads(line)
         kind = request.get("type")
         with (root / "requests.jsonl").open("a") as capture:
-            capture.write(json.dumps(request) + "\n")
+            capture.write(json.dumps({**request, "fixturePid": os.getpid(), "fixtureSession": str(session)}) + "\n")
         if kind == "prompt" and (root / "notification-disconnect").exists():
             os._exit(0)
         if kind == "prompt" and (state["active"] or (root / "notification-reject").exists()):
@@ -168,6 +181,8 @@ def rpc():
             continue
         if kind == "abort":
             cancelled.set()
+        if kind == "extension_ui_response" and request.get("id") == "recovery-question":
+            answered.set()
         data = {}
         if kind == "set_session_name":
             state["name"] = request["name"]
@@ -198,6 +213,9 @@ def rpc():
             data = {"models": [model]}
         elif kind == "get_available_thinking_levels":
             data = {"levels": ["off", "medium", "high"]}
+        elif kind == "get_entries":
+            entries = [entry for entry in map(json.loads, session.read_text().splitlines()) if entry.get("type") != "session"]
+            data = {"entries": entries, "leafId": entries[-1]["id"] if entries else None}
         elif kind == "get_messages":
             data = {"messages": [entry["message"] for entry in map(json.loads, session.read_text().splitlines()) if entry.get("type") == "message"]}
         elif kind == "get_commands":
@@ -209,6 +227,7 @@ def rpc():
         emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": data})
         if kind == "prompt":
             cancelled.clear()
+            answered.clear()
             state["active"] = True
             threading.Thread(target=run, args=(request.get("message", ""),), daemon=True).start()
 

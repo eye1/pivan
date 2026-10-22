@@ -36,6 +36,10 @@ export const recentsSlice = createSlice({
   name: "recents",
   initialState,
   reducers: {
+    /** Native-validated bounded metadata only; does not open or authorize a file. */
+    recoveryIntentApplied(state, action: PayloadAction<RecentsEntry[]>) {
+      state.entries = action.payload.slice(0, MAX_ENTRIES);
+    },
     /** Record a file as opened — moves to front, deduplicates, trims to MAX_ENTRIES. */
     fileOpened(
       state,

@@ -24,6 +24,15 @@ export const selectionSlice = createSlice({
   name: "selection",
   initialState,
   reducers: {
+    /** Validated prior user intent, once per frontend bootstrap; never a fake toggle. */
+    recoveryIntentApplied(
+      state,
+      action: PayloadAction<{ epicId: string | null; taskPath: string | null }>,
+    ) {
+      state.epicId = action.payload.epicId;
+      state.taskPath = action.payload.taskPath;
+      state.browsedPath = action.payload.taskPath;
+    },
     /** Select or toggle an epic. Pass the same epic twice to collapse (set null).
      *  Pass null to deselect. Previously named epicToggled (T071 Phase 2). */
     epicSelected(state, action: PayloadAction<string | null>) {

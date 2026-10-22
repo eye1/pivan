@@ -1,6 +1,10 @@
 {
   "complete_dev_bridge_command": ["request_id", "result"],
   "get_memory_snapshot": [],
+  "frontend_recovery_begin": [],
+  "frontend_recovery_save": ["lease", "revision", "checkpoint"],
+  "frontend_recovery_inventory": ["lease", "state"],
+  "frontend_recovery_attach": ["lease", "session_id", "state"],
   "write_self_screenshot": ["output_path", "png_data_url"],
   "get_about_info": ["app"],
   "get_web_inspector_status": ["window"],

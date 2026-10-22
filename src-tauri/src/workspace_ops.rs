@@ -485,12 +485,14 @@ fn runtime_workspace_root() -> Option<PathBuf> {
 }
 
 fn set_runtime_workspace_root(path: PathBuf) {
+    crate::frontend_recovery::workspace_changed(Some(path.to_string_lossy().into_owned()));
     *runtime_workspace_slot()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(path);
 }
 
 fn clear_runtime_workspace_root() {
+    crate::frontend_recovery::workspace_changed(None);
     *runtime_workspace_slot()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;

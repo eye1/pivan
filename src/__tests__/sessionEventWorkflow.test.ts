@@ -211,6 +211,86 @@ function reply(f: ReturnType<typeof fixture>, responseId: unknown, data: unknown
 }
 
 describe("session event application workflow", () => {
+  it("waits for every listener and attachment before receipt effects, with retained baseline exclusions", async () => {
+    const f = fixture({ reconcileReceipts: vi.fn(async () => true) }, 24);
+    const seed = {
+      running: true,
+      compacting: false,
+      questionPending: true,
+      executingTools: [],
+      receiptFence: { publications: ["old-publication"], ready: ["old-handoff"] },
+      release: vi.fn(),
+    };
+    const hydration = deferred<typeof seed>();
+    const recover = vi.fn(() => hydration.promise);
+    const workflow = createSessionEventWorkflow(
+      f.context,
+      f.source,
+      createSessionEventMemory(),
+      f.ready,
+      f.errors,
+      recover,
+    );
+    for (let index = 0; index < eventKeys.length + 2; index += 1) await settle();
+    expect(Object.keys(f.handlers)).toHaveLength(eventKeys.length);
+    expect(recover).toHaveBeenCalledOnce();
+    await f.clock.advance(1_000);
+    expect(f.effects.reconcileReceipts).not.toHaveBeenCalled();
+    hydration.resolve(seed);
+    await workflow.ready;
+    expect(seed.release).toHaveBeenCalledOnce();
+    expect(f.effects.startGitSync).not.toHaveBeenCalled();
+    expect(f.effects.flushGitSync).not.toHaveBeenCalled();
+    await f.clock.advance(1_000);
+    expect(f.effects.reconcileReceipts).toHaveBeenCalledWith(24, "s1", ["old-publication"]);
+    expect(f.effects.reconcileReady).toHaveBeenCalledWith("s1", ["old-handoff"]);
+    workflow.dispose();
+  });
+
+  it("keeps receipt effects closed on failed recovery inspection even after a panel remount", async () => {
+    const f = fixture({ reconcileReceipts: vi.fn(async () => true) }, 24);
+    const workflow = createSessionEventWorkflow(
+      f.context,
+      f.source,
+      createSessionEventMemory(),
+      f.ready,
+      f.errors,
+      undefined,
+      { publications: [], ready: [], unavailable: true },
+    );
+    await workflow.ready;
+    await f.clock.advance(2_000);
+    expect(f.effects.reconcileReceipts).not.toHaveBeenCalled();
+    expect(f.effects.reconcileReady).not.toHaveBeenCalled();
+    workflow.dispose();
+  });
+
+  it("does not attach or run receipt effects after partial listener setup fails", async () => {
+    const f = fixture({ reconcileReceipts: vi.fn(async () => true) }, 24);
+    const recover = vi.fn();
+    const source = {
+      ...f.source,
+      handleQuestion: async () => {
+        throw new Error("listener unavailable");
+      },
+    };
+    const workflow = createSessionEventWorkflow(
+      f.context,
+      source,
+      createSessionEventMemory(),
+      f.ready,
+      f.errors,
+      recover,
+    );
+    await workflow.ready;
+    expect(recover).not.toHaveBeenCalled();
+    expect(f.errors).toHaveBeenCalledOnce();
+    expect(Object.keys(f.handlers)).toHaveLength(0);
+    await f.clock.advance(2_000);
+    expect(f.effects.reconcileReceipts).not.toHaveBeenCalled();
+    workflow.dispose();
+  });
+
   it("publishes matching saved usage, replaces malformed totals and rejects stale/disposed identities", async () => {
     const f = fixture();
     const workflow = f.start();

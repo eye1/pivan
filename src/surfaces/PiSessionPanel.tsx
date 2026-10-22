@@ -1,3 +1,4 @@
+import { isRecoveredSession } from "../app/recoveryIdentity";
 import { closeSession, type LaunchLifetime } from "../features/session-launch/application/index";
 import {
   generateDefaultSessionName,
@@ -286,7 +287,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!liveRegisteredPiTab) return;
+    if (!liveRegisteredPiTab || isRecoveredSession(liveRegisteredPiTab.sessionId)) return;
     if (
       !shouldAutoFocusRegisteredPiSession(
         liveRegisteredPiTab.sessionId,
@@ -437,6 +438,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       {portalHost
         ? createPortal(
             <PiSessionHarnessStack
+              isRecoveredSession={isRecoveredSession}
               tabs={tabs}
               effectiveActivePiSessionId={effectiveActivePiSessionId}
               focusCounter={piFocusCounter}

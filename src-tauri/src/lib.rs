@@ -13,6 +13,7 @@ mod diagnostic_probe;
 mod epic_task_template_ops;
 mod exec_env;
 mod file_watcher;
+mod frontend_recovery;
 mod git_background;
 mod git_image;
 mod git_ops;
@@ -239,6 +240,10 @@ pub fn run() {
             transport::pi_rpc_find_session_path_by_name,
             transport::pi_rpc_resolve_session_path,
             transport::pi_rpc_send_raw,
+            transport::frontend_recovery_begin,
+            transport::frontend_recovery_save,
+            transport::frontend_recovery_inventory,
+            transport::frontend_recovery_attach,
             transport::pi_rpc_load_session_activity,
             transport::pi_rpc_hydrate_activity_entry,
             transport::pi_rpc_close_session,

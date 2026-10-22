@@ -37,6 +37,7 @@ type SharedStartChannel = Arc<Mutex<crate::task_start::Channel>>;
 /// A handle to a running pi RPC session. Stores stdin for command writing.
 /// The stdout reader runs in a background event loop thread.
 pub(crate) struct PiRpcSessionHandle {
+    pub(crate) recovery: recovery::Shared,
     pub(crate) stdin: ChildStdin,
     pub(crate) child_pid: u32,
     pub(crate) ownership: Option<Arc<ownership::Ownership>>,
@@ -152,6 +153,9 @@ impl PiRpcSessionHandle {
         self.stdin
             .flush()
             .map_err(|e| format!("Failed to flush pi stdin: {e}"))?;
+        if let Ok(mut recovery) = self.recovery.lock() {
+            recovery.command(&payload);
+        }
         Ok(())
     }
 
@@ -209,7 +213,11 @@ impl pi_live::CommandChannel for NativeCommand<'_> {
     }
     fn write(&mut self) -> Result<(), String> {
         self.handle
-            .write_stdin(&commands::encode(self.json, &self.value)?)
+            .write_stdin(&commands::encode(self.json, &self.value)?)?;
+        if let Ok(mut recovery) = self.handle.recovery.lock() {
+            recovery.command(&self.value);
+        }
+        Ok(())
     }
 }
 
@@ -256,6 +264,8 @@ mod measurement_storage;
 pub(crate) mod notification;
 #[path = "pi_live/ownership.rs"]
 mod ownership;
+#[path = "pi_live/recovery.rs"]
+pub(crate) mod recovery;
 #[path = "pi_live/wire.rs"]
 mod wire;
 use events::{EventLoopEmitter, PendingFileEditMap, ToolCallAccumulator};
@@ -652,7 +662,13 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
     }
 
     fn install(&mut self, child: Self::Process, prepared: &Self::Prepared) -> Result<(), String> {
+        let recovery = Arc::new(Mutex::new(recovery::LiveRecovery::new(
+            self.workspace_root.to_string_lossy().into_owned(),
+            self.numeric_id,
+            self.shell_context.clone(),
+        )));
         pi_live::install(NativeInstallation {
+            recovery,
             child,
             app_handle: self.app_handle.clone(),
             state: self.state.clone(),
@@ -881,6 +897,9 @@ pub(crate) fn update_pi_rpc_shell_context(
             None
         };
         handle.task_path = new_task;
+        if let Ok(mut recovery) = handle.recovery.lock() {
+            recovery.context = context;
+        }
         invalidate
     };
     if let Some(channel) = invalidate {
@@ -1440,6 +1459,7 @@ pub(crate) fn get_available_models_snapshot(
 }
 
 struct NativeInstallation<R: Runtime> {
+    recovery: recovery::Shared,
     child: std::process::Child,
     ownership: Option<Arc<ownership::Ownership>>,
     app_handle: AppHandle<R>,
@@ -1496,6 +1516,7 @@ impl<R: Runtime> pi_live::ProcessInstallation for NativeInstallation<R> {
             .get_mut(&self.session_id)
         {
             handle.ownership = self.ownership.clone();
+            handle.recovery = self.recovery.clone();
         }
         Ok(())
     }
@@ -1514,13 +1535,15 @@ impl<R: Runtime> pi_live::ProcessInstallation for NativeInstallation<R> {
             session_prompt,
             pipes,
             ownership,
+            recovery,
             ..
         } = self;
         // capture/register have succeeded before ownership can reach workers.
         let Some((_, stdout, stderr)) = pipes else {
             return;
         };
-        let emitter = EventLoopEmitter::new(app_handle, session_id.clone(), numeric_id);
+        let mut emitter = EventLoopEmitter::new(app_handle, session_id.clone(), numeric_id);
+        emitter.recovery = recovery;
         let state_clone = state.clone();
         let stderr_emitter = emitter.clone();
         let initial_prompt_emitter = emitter.clone();
@@ -1557,6 +1580,7 @@ fn register_session_handle(
     sessions.insert(
         session_id.to_string(),
         PiRpcSessionHandle {
+            recovery: Default::default(),
             stdin,
             child_pid,
             ownership: None,
@@ -1677,6 +1701,11 @@ impl<R: Runtime, B: BufRead> LiveStream for NativeLiveStream<'_, R, B> {
                                 }
                             }
                             handle.notification.observe(&value);
+                            if let Ok(mut recovery) = handle.recovery.lock() {
+                                if recovery.observe(value, self.line.len()) {
+                                    return Ok(StreamItem::Skip);
+                                }
+                            }
                         }
                     }
                 }
@@ -1918,6 +1947,7 @@ mod tests {
         let result = {
             let stdin = child.stdin.take().unwrap();
             let mut handle = PiRpcSessionHandle {
+                recovery: Default::default(),
                 stdin,
                 child_pid: child.id(),
                 shell_context_path: None,
@@ -3662,6 +3692,7 @@ mod tests {
         {
             let stdin = child.stdin.take().unwrap();
             let mut handle = PiRpcSessionHandle {
+                recovery: Default::default(),
                 stdin,
                 child_pid: child.id(),
                 shell_context_path: None,

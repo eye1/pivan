@@ -40,6 +40,43 @@ export function startSessionConnection(state: PiRpcState, action: PayloadAction<
   session.responseMeasurement = undefined;
 }
 
+/** Current native facts, not replayed historical start/settlement events. */
+export function recoverLiveFacts(
+  state: PiRpcState,
+  action: PayloadAction<{
+    sessionId: string;
+    running: boolean;
+    compacting: boolean;
+    tools: string[];
+    question: {
+      id: string;
+      method: string;
+      title?: string;
+      options?: string[];
+      message?: string;
+    } | null;
+  }>,
+) {
+  const { sessionId, running, compacting, tools, question } = action.payload;
+  const session = state.sessions[sessionId];
+  if (!session) return;
+  session.isConnected = true;
+  session.isRunning = running;
+  session.status = running ? "running" : "idle";
+  session.liveResponse = {
+    phase: "unknown",
+    compacting,
+    tools: Object.fromEntries(tools.map((id) => [id, "executing" as const])),
+  };
+  session.activeQuestion = question
+    ? {
+        id: question.id,
+        method: question.method,
+        params: { title: question.title, options: question.options, message: question.message },
+      }
+    : null;
+}
+
 /** History representation may change without changing the live RPC identity. */
 export function replaceSessionPath(session: PiRpcSessionState, sessionPath: string | null) {
   if (session.activeSessionPath !== sessionPath) {

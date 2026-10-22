@@ -68,8 +68,12 @@ export interface SessionEffects {
     rpcSessionId: string;
     cost: number;
   }): void;
-  reconcileReceipts(cockpitSessionId: number, sessionId: string): Promise<boolean>;
-  reconcileReady(sessionId: string): Promise<void>;
+  reconcileReceipts(
+    cockpitSessionId: number,
+    sessionId: string,
+    excluded?: string[],
+  ): Promise<boolean>;
+  reconcileReady(sessionId: string, excluded?: string[]): Promise<void>;
   receiptUnavailable(cockpitSessionId: number): void;
   gitEnabled(): boolean;
   startGitSync(): Promise<string>;

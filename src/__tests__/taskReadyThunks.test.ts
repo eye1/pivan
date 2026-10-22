@@ -36,6 +36,22 @@ beforeEach(() => {
 });
 
 describe("verified background handoff", () => {
+  it("does not claim or launch pre-reset requests, but preserves the normal path for new requests", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    await store
+      .dispatch(reconcileTaskReady({ rpcSessionId: "creator", excluded: ["T0001", "T0002"] }))
+      .unwrap();
+    expect(taskReadyOperation).not.toHaveBeenCalled();
+    expect(startKanbanSchedulerDispatcher).not.toHaveBeenCalled();
+    await store
+      .dispatch(reconcileTaskReady({ rpcSessionId: "creator", excluded: ["T0001"] }))
+      .unwrap();
+    expect(taskReadyOperation).not.toHaveBeenCalledWith("creator", "T0001", "claim");
+    expect(startKanbanSchedulerDispatcher).toHaveBeenCalledOnce();
+    expect(taskReadyOperation).toHaveBeenCalledWith("creator", "T0002", "finish", "started");
+  });
+
   it("handles every ticket independently with saved gates, no overrides and no focus changes", async () => {
     const store = createTestStore({
       uiPrefs: {

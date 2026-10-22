@@ -14,6 +14,8 @@ use tauri::{AppHandle, Emitter, Runtime};
 pub(crate) struct PiRpcEventPayload {
     pub(crate) session_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) recovery_sequence: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) measurement: Option<pivan_domain::pi_live::measurement::Snapshot>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) cockpit_session_id: Option<u32>,
@@ -86,17 +88,6 @@ pub(crate) struct PiRpcEventPayload {
 }
 
 // ── Event emission helper ──
-
-pub(super) fn emit_status<R: Runtime>(app: &AppHandle<R>, session_id: &str, status: &str) {
-    let _ = app.emit(
-        "pi-rpc:status",
-        PiRpcEventPayload {
-            session_id: session_id.to_string(),
-            status: Some(status.to_string()),
-            ..Default::default()
-        },
-    );
-}
 
 pub(super) fn emit_event<R: Runtime>(app: &AppHandle<R>, event: &str, payload: PiRpcEventPayload) {
     let _ = app.emit(event, payload);
@@ -180,6 +171,7 @@ pub(super) type ToolCallAccumulator = HashMap<usize, ToolCallAccumulatorEntry>;
 pub(super) type PendingFileEditMap = HashMap<String, PendingFileEdit>;
 
 pub(super) struct EventLoopEmitter<R: Runtime> {
+    pub(super) recovery: super::recovery::Shared,
     pub(super) app: AppHandle<R>,
     pub(super) sid: String,
     pub(super) numeric_id: u32,
@@ -190,6 +182,7 @@ pub(super) struct EventLoopEmitter<R: Runtime> {
 impl<R: Runtime> Clone for EventLoopEmitter<R> {
     fn clone(&self) -> Self {
         Self {
+            recovery: self.recovery.clone(),
             app: self.app.clone(),
             sid: self.sid.clone(),
             numeric_id: self.numeric_id,
@@ -201,6 +194,7 @@ impl<R: Runtime> Clone for EventLoopEmitter<R> {
 impl<R: Runtime> EventLoopEmitter<R> {
     pub(super) fn new(app: AppHandle<R>, sid: String, numeric_id: u32) -> Self {
         Self {
+            recovery: Default::default(),
             app,
             sid,
             numeric_id,
@@ -216,11 +210,25 @@ impl<R: Runtime> EventLoopEmitter<R> {
     }
 
     pub(super) fn emit_status(&self, status: &str) {
-        emit_status(&self.app, &self.sid, status);
+        self.emit(
+            "pi-rpc:status",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                status: Some(status.into()),
+                ..Default::default()
+            },
+        );
     }
 
-    pub(super) fn emit(&self, event: &str, payload: PiRpcEventPayload) {
-        emit_event(&self.app, event, payload);
+    pub(super) fn emit(&self, event: &str, mut payload: PiRpcEventPayload) {
+        if let Ok(mut recovery) = self.recovery.lock() {
+            recovery.sequence = recovery.sequence.saturating_add(1);
+            payload.recovery_sequence = Some(recovery.sequence);
+            emit_event(&self.app, event, payload);
+        } else {
+            // Optional recovery must never suppress ordinary live delivery.
+            emit_event(&self.app, event, payload);
+        }
     }
 
     pub(super) fn handle_event(

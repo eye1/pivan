@@ -1,0 +1,415 @@
+import type { AppDispatch, RootState } from "../store/store";
+import {
+  beginFrontendRecovery,
+  listFrontendRecovery,
+  attachFrontendRecovery,
+  saveFrontendRecovery,
+  captureRecoveryEffectsFence,
+  type RecoveryEffectsFence,
+  type RecoveryCheckpoint,
+  type RecoverySession,
+} from "../services/frontendRecovery";
+import { bufferPiRecovery } from "../services/piRpcEvents";
+import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
+import { harnessSlice } from "../store/slices/harnessSlice";
+import { sessionsSlice } from "../store/slices/sessionsSlice";
+import { selectionSlice } from "../features/workspace/state/selectionSlice";
+import { recentsSlice } from "../features/editor/state/recentsSlice";
+import { tabsSlice } from "../features/editor/state/tabsSlice";
+import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
+import { publishResumedSessionHistory } from "../store/thunks/piResumeSessionThunks";
+import { loadCockpitContent } from "../store/thunks/harnessThunks";
+import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
+
+type RecoverySeed = {
+  running: boolean;
+  compacting: boolean;
+  questionPending: boolean;
+  executingTools: string[];
+  receiptFence: RecoveryEffectsFence;
+  release: () => void;
+};
+type Store = {
+  getState: () => RootState;
+  dispatch: AppDispatch;
+  subscribe: (listener: () => void) => () => void;
+};
+const pending = new Map<string, (isCurrent: () => boolean) => Promise<RecoverySeed>>();
+import {
+  markRecoveredSession,
+  forgetRecoveredSession,
+  clearRecoveredSessions,
+  recoveredSessionIds,
+  retainRecoveryEffectsFence,
+} from "./recoveryIdentity";
+let surface: RecoveryCheckpoint["surface"] = "kanban";
+let surfaceChanged: (() => void) | undefined;
+let surfaceIntent = 0;
+export function noteRecoverySurfaceIntent() {
+  surfaceIntent += 1;
+}
+
+export function reportRecoverySurface(value: RecoveryCheckpoint["surface"]) {
+  if (surface === value) return;
+  surface = value;
+  surfaceChanged?.();
+}
+export const sessionRecovery = (id: string) => pending.get(id);
+
+/** App lifetime only. Feature owners consume explicit prior intent or native facts. */
+export function startFrontendRecovery(store: Store) {
+  let generation = 0;
+  let root: string | null = null;
+  let ready = false;
+  let revision = 0;
+  let lease: Awaited<ReturnType<typeof beginFrontendRecovery>>["lease"] | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let disposed = false;
+  let savedInputs: unknown[] = [];
+  const releases = new Set<() => void>();
+  const warn = (message: string) =>
+    store.dispatch(
+      uiPrefsSlice.actions.notificationPush({
+        id: `frontend-recovery-${generation}`,
+        type: "warning",
+        message,
+      }),
+    );
+  const snapshot = (): RecoveryCheckpoint => {
+    const state = store.getState();
+    const id = state.harness.liveCockpitSessionId;
+    return {
+      schemaVersion: 1,
+      epicId: state.selection.epicId,
+      taskPath: state.selection.taskPath,
+      sessionId: id === null ? null : (state.harness.piRpcSessionIdByCockpitId[id] ?? null),
+      surface,
+      recents: state.recents.entries,
+    };
+  };
+  const schedule = () => {
+    if (!ready || !lease || timer || disposed) return;
+    const scope = generation;
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (!ready || !lease || scope !== generation || disposed) return;
+      // Bounded leading-window coalescing: continuous changes still capture every 250 ms.
+      void saveFrontendRecovery(lease, ++revision, snapshot()).catch(() => {
+        if (scope !== generation || disposed) return;
+        ready = false;
+        warn("Frontend recovery checkpoint could not be saved. Native sessions are unchanged.");
+      });
+    }, 250);
+  };
+
+  const begin = async (workspaceRoot: string, scope: number) => {
+    const current = () =>
+      !disposed &&
+      scope === generation &&
+      store.getState().workspace.summary?.root === workspaceRoot;
+    const {
+      selection: initialSelection,
+      tabs: { activationRequestId: initialActivation },
+      harness: { liveCockpitSessionId: initialLive },
+      recents: { entries: initialRecents },
+    } = store.getState();
+    const initialSurface = surface;
+    const initialSurfaceIntent = surfaceIntent;
+    try {
+      const bootstrap = await beginFrontendRecovery();
+      if (!current() || bootstrap.workspaceRoot !== workspaceRoot) return;
+      lease = bootstrap.lease;
+      const inventory = await listFrontendRecovery(bootstrap.lease);
+      if (!current()) return;
+      const results = await Promise.allSettled(
+        inventory.map(async (session: RecoverySession) => {
+          const { sessionId, cockpitSessionId, context } = session;
+          if (store.getState().harness.piRpcSessionIdByCockpitId[cockpitSessionId] === sessionId)
+            return;
+          const buffer = await bufferPiRecovery(sessionId);
+          releases.add(buffer.dispose);
+          if (!current()) {
+            buffer.dispose();
+            return;
+          }
+          markRecoveredSession(sessionId);
+          // Remounts remain fail-closed even when the first attachment fails.
+          retainRecoveryEffectsFence(sessionId, { publications: [], ready: [], unavailable: true });
+          let resolve!: () => void;
+          let reject!: (error: unknown) => void;
+          const done = new Promise<void>((yes, no) => {
+            resolve = yes;
+            reject = no;
+          });
+          let expired = false;
+          const cancel = () => {
+            expired = true;
+            buffer.dispose();
+            pending.delete(sessionId);
+            clearTimeout(deadline);
+            releases.delete(cancel);
+            reject(new Error("Session listeners did not finish recovery"));
+          };
+          const deadline = setTimeout(cancel, 15_000);
+          releases.add(cancel);
+          let request: ReturnType<typeof attachFrontendRecovery> | undefined;
+          pending.set(sessionId, async (mounted) => {
+            try {
+              request ??= attachFrontendRecovery(bootstrap.lease, sessionId);
+              const attachment = await request;
+              if (expired || !current() || !mounted())
+                throw new Error("Obsolete frontend attachment");
+              const receiptFence = await captureRecoveryEffectsFence(sessionId).catch(
+                () => ({ publications: [], ready: [], unavailable: true }) as RecoveryEffectsFence,
+              );
+              if (
+                expired ||
+                !current() ||
+                !mounted() ||
+                store.getState().harness.piRpcSessionIdByCockpitId[cockpitSessionId] !== sessionId
+              ) {
+                throw new Error("Obsolete frontend attachment");
+              }
+              retainRecoveryEffectsFence(sessionId, receiptFence);
+              if (
+                receiptFence.unavailable ||
+                receiptFence.ready.length > 0 ||
+                receiptFence.publications.length > 0
+              )
+                store.dispatch(
+                  piRpcSlice.actions.sessionDiagnostic({
+                    sessionId,
+                    message:
+                      "Pre-reset publication and implementation handoffs were not replayed. Inspect the existing task before any explicit start.",
+                  }),
+                );
+              const runtime = attachment.runtime;
+              publishResumedSessionHistory({
+                dispatch: store.dispatch,
+                rpcSessionId: sessionId,
+                cockpitSessionId,
+                history: attachment.history,
+                workspaceRoot,
+              });
+              // Native current facts are sampled at the original-entry fence. The
+              // preceding runtime metadata read may predate a completed settlement.
+              const compacting = attachment.compacting;
+              const running =
+                attachment.running ||
+                compacting ||
+                attachment.tools.length > 0 ||
+                attachment.question !== null;
+              store.dispatch(
+                piRpcSlice.actions.recoveryLiveFactsApplied({
+                  sessionId,
+                  running,
+                  compacting,
+                  tools: attachment.tools.map((tool) => tool.toolCallId),
+                  question: attachment.question,
+                }),
+              );
+              store.dispatch(
+                piRpcSlice.actions.sessionStatusSnapshotUpdated({
+                  sessionId,
+                  currentModel: runtime.model
+                    ? `${runtime.model.provider}/${runtime.model.id}`
+                    : null,
+                  contextWindow: runtime.model?.contextWindow ?? null,
+                  currentThinkingLevel: runtime.thinkingLevel ?? null,
+                }),
+              );
+              if (runtime.sessionName)
+                store.dispatch(
+                  harnessSlice.actions.piRpcSessionLabelChanged({
+                    cockpitSessionId,
+                    label: runtime.sessionName,
+                  }),
+                );
+              for (const block of attachment.partial?.content ?? []) {
+                if (block.type === "text" && block.text)
+                  store.dispatch(piRpcSlice.actions.textReceived({ sessionId, delta: block.text }));
+                if (block.type === "thinking" && block.thinking)
+                  store.dispatch(
+                    piRpcSlice.actions.thinkingReceived({ sessionId, delta: block.thinking }),
+                  );
+              }
+              return {
+                running,
+                compacting,
+                questionPending: attachment.question !== null,
+                executingTools: attachment.tools.map((tool) => tool.toolCallId),
+                receiptFence,
+                release: () => {
+                  if (expired || !current() || !mounted())
+                    throw new Error("Obsolete frontend attachment");
+                  buffer.release(attachment.sequence);
+                  releases.delete(buffer.dispose);
+                  pending.delete(sessionId);
+                  store.dispatch(piRpcSlice.actions.sessionRestorationCompleted(sessionId));
+                  clearTimeout(deadline);
+                  releases.delete(cancel);
+                  resolve();
+                },
+              };
+            } catch (error) {
+              if (current() && mounted()) {
+                buffer.dispose();
+                pending.delete(sessionId);
+                clearTimeout(deadline);
+                releases.delete(cancel);
+                store.dispatch(
+                  piRpcSlice.actions.sessionDiagnostic({
+                    sessionId,
+                    message:
+                      "Live session recovery is incomplete; no worker was restarted or prompted.",
+                  }),
+                );
+                reject(error);
+              }
+              throw error;
+            }
+          });
+          const workspace = store.getState().workspace.summary;
+          const epic = workspace?.epics.find((epic) =>
+            epic.tasks.some((task) => task.path === context?.taskPath),
+          );
+          const task = epic?.tasks.find((task) => task.path === context?.taskPath);
+          store.dispatch(piRpcSlice.actions.sessionConnecting(sessionId));
+          store.dispatch(piRpcSlice.actions.sessionRestorationStarted(sessionId));
+          store.dispatch(sessionsSlice.actions.sessionCreated(cockpitSessionId));
+          store.dispatch(
+            harnessSlice.actions.piRpcSessionRegistered({
+              cockpitSessionId,
+              rpcSessionId: sessionId,
+              context:
+                task && epic
+                  ? {
+                      taskPath: task.path,
+                      taskId: task.id,
+                      taskSlug: task.slug,
+                      epicId: epic.id,
+                      runId: null,
+                    }
+                  : null,
+            }),
+          );
+          if (task) {
+            store.dispatch(
+              sessionsSlice.actions.taskRemembered({
+                sessionId: cockpitSessionId,
+                taskPath: task.path,
+              }),
+            );
+            void store.dispatch(loadCockpitContent({ sessionId: cockpitSessionId }));
+          }
+          await done;
+        }),
+      );
+      if (!current()) return;
+      if (results.some((result) => result.status === "rejected"))
+        warn(
+          "Some live sessions could not be fully recovered. No session was restarted; inspect its recovery diagnostic.",
+        );
+      const checkpoint = bootstrap.checkpoint;
+      const state = store.getState();
+      const untouched =
+        state.selection === initialSelection &&
+        state.tabs.activationRequestId === initialActivation &&
+        state.harness.liveCockpitSessionId === initialLive &&
+        surface === initialSurface &&
+        surfaceIntent === initialSurfaceIntent;
+      if (checkpoint && untouched) {
+        const epic = state.workspace.summary?.epics.find((epic) => epic.id === checkpoint.epicId);
+        const task = epic?.tasks.find((task) => task.path === checkpoint.taskPath);
+        store.dispatch(
+          selectionSlice.actions.recoveryIntentApplied({
+            epicId: epic?.id ?? null,
+            taskPath: task?.path ?? null,
+          }),
+        );
+        const selected = inventory.find(
+          (item) =>
+            item.sessionId === checkpoint.sessionId &&
+            store.getState().piRpc.sessions[item.sessionId]?.isConnected,
+        );
+        store.dispatch(harnessSlice.actions.liveSessionChanged(selected?.cockpitSessionId ?? null));
+        surface = checkpoint.surface === "cockpit" && !selected ? "kanban" : checkpoint.surface;
+        if (surface === "editor") store.dispatch(tabsSlice.actions.editorOpened());
+        if (surface === "cockpit" && selected) {
+          store.dispatch(uiPrefsSlice.actions.cockpitShown());
+          store.dispatch(tabsSlice.actions.tabActivated(LIVE_COCKPIT_TAB_ID));
+        }
+      }
+      if (checkpoint && store.getState().recents.entries === initialRecents)
+        store.dispatch(recentsSlice.actions.recoveryIntentApplied(checkpoint.recents));
+      ready = true;
+      schedule();
+    } catch {
+      if (current())
+        warn(
+          "Frontend recovery is unavailable. Existing native work was left untouched; no replacement sessions were started.",
+        );
+    }
+  };
+
+  const changed = () => {
+    const state = store.getState();
+    const nextRoot = state.workspace.summary?.root ?? null;
+    if (nextRoot !== root) {
+      const previousRoot = root;
+      root = nextRoot;
+      generation += 1;
+      ready = false;
+      lease = null;
+      revision = 0;
+      if (timer) clearTimeout(timer);
+      timer = undefined;
+      releases.forEach((release) => release());
+      releases.clear();
+      pending.clear();
+      if (previousRoot) {
+        for (const id of Array.from(recoveredSessionIds())) {
+          const registration = Object.entries(state.harness.piRpcSessionIdByCockpitId).find(
+            ([, rpcId]) => rpcId === id,
+          );
+          forgetRecoveredSession(id);
+          if (registration) {
+            store.dispatch(harnessSlice.actions.piRpcSessionUnregistered(Number(registration[0])));
+            store.dispatch(sessionsSlice.actions.sessionRemoved(Number(registration[0])));
+            store.dispatch(piRpcSlice.actions.sessionRemoved(id));
+          }
+        }
+        store.dispatch(recentsSlice.actions.recoveryIntentApplied([]));
+      }
+      if (root) void begin(root, generation);
+    }
+    const inputs = [
+      state.selection,
+      state.recents.entries,
+      state.harness.liveCockpitSessionId,
+      state.tabs.activeTabId,
+    ];
+    if (inputs.some((value, index) => value !== savedInputs[index])) {
+      savedInputs = inputs;
+      schedule();
+    }
+    for (const id of recoveredSessionIds()) {
+      if (!Object.values(state.harness.piRpcSessionIdByCockpitId).includes(id) && !pending.has(id))
+        forgetRecoveredSession(id);
+    }
+  };
+  surfaceChanged = schedule;
+  const unsubscribe = store.subscribe(changed);
+  changed();
+  return () => {
+    disposed = true;
+    generation += 1;
+    unsubscribe();
+    if (timer) clearTimeout(timer);
+    releases.forEach((release) => release());
+    releases.clear();
+    pending.clear();
+    clearRecoveredSessions();
+    surfaceChanged = undefined;
+  };
+}
