@@ -220,8 +220,39 @@ def process_run(root, private):
     return result, [json.loads(line) for line in log.read_text().splitlines()]
 
 
-@pytest.mark.parametrize("nested,count,directories", [(True, 27, 15), (False, 96, 3)])
-def test_process_inventory_scales_by_directory_pass_not_file(process_case, nested, count, directories):
+@pytest.fixture
+def content_io(monkeypatch):
+    """Count real identity reads/writes, excluding the separate private config pin."""
+    counts = {"reads": 0, "read_bytes": 0, "snapshot_bytes": 0}
+    identity = backup.legacy.identity
+
+    class Reader:
+        def __init__(self, source):
+            self.source = source
+        def fileno(self):
+            return self.source.fileno()
+        def read(self, length):
+            block = self.source.read(length)
+            counts["read_bytes"] += len(block)
+            return block
+
+    class Writer:
+        def __init__(self, destination):
+            self.destination = destination
+        def write(self, block):
+            counts["snapshot_bytes"] += len(block)
+            return self.destination.write(block)
+
+    def measured(source, destination=None):
+        counts["reads"] += 1
+        return identity(Reader(source), Writer(destination) if destination is not None else None)
+
+    monkeypatch.setattr(backup.legacy, "identity", measured)
+    return counts
+
+
+@pytest.mark.parametrize("nested,count,directories,content", [(True, 27, 15, b"old"), (False, 96, 3, b"old"), (False, 1, 3, b"x" * (8 * 1024 * 1024))], ids=["nested27", "same96", "large8MiB"])
+def test_process_inventory_scales_by_directory_pass_not_file(process_case, content_io, nested, count, directories, content):
     import collections
     import json
     root, private = process_case
@@ -230,10 +261,13 @@ def test_process_inventory_scales_by_directory_pass_not_file(process_case, neste
     for name in names:
         path = root / "artifacts" / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"old")
+        path.write_bytes(content)
 
     def run(copies, identical, uploaded=0, replaced=0, selected=count):
+        for key in content_io:
+            content_io[key] = 0
         result, calls = process_run(root, private)
+        assert content_io == dict(reads=3 * selected + copies, read_bytes=(3 * selected + copies) * len(content), snapshot_bytes=copies * len(content))
         listings = collections.Counter(c[1] for c in calls if c[0] == "lsjson")
         assert sum(listings.values()) <= 2 * directories
         assert max(listings.values()) <= 2
@@ -246,10 +280,10 @@ def test_process_inventory_scales_by_directory_pass_not_file(process_case, neste
     assert run(count, 0, uploaded=count) == directories + 2
     for _ in range(2):
         assert run(0, count) == 2 * directories
-    (root / "artifacts" / names[0]).write_bytes(b"new")  # same size, new MD5
+    (root / "artifacts" / names[0]).write_bytes(b"y" * len(content))  # same size, new MD5
     assert run(1, count - 1, replaced=1) == 2 * directories
     new = (root / "artifacts" / names[0]).with_name("new.λ!.bin")
-    new.write_bytes(b"new")
+    new.write_bytes(content)
     assert run(1, count, uploaded=1, selected=count + 1) == 2 * directories
     new.unlink()
     assert run(0, count) == 2 * directories
@@ -288,6 +322,48 @@ def test_process_partial_copy_failure_retains_known_effects(process_case, capsys
     files = json.loads(state.read_text())["files"]
     assert "folder/build/tmp/file.anything" in files
     assert "folder/z" not in files
+
+
+@pytest.mark.parametrize("existing", [None, b"old", b"before"])
+def test_mutation_between_hash_and_pre_effect_check_refuses_copy(tmp_path, existing):
+    (tmp_path / "artifacts").mkdir()
+    source = tmp_path / "artifacts/file"
+    source.write_bytes(b"before")
+    drive = Drive()
+    if existing is not None:
+        drive.files["drive:folder/file"] = row("file", existing)
+    listing = drive.listing
+    def mutate(remote):
+        source.write_bytes(b"mutate")
+        return listing(remote)
+    drive.listing = mutate
+    with pytest.raises(backup.PartialTransferError) as failure:
+        backup.transfer(tmp_path, "drive:folder", drive)
+    assert "changed" in str(failure.value.__cause__)
+    assert failure.value.counts == dict(verified=0, identical=0, uploaded=0, replaced=0, excluded=0)
+    assert not any(c[0] == "copyto" for c in drive.calls)
+
+
+def test_mutation_during_lazy_snapshot_refuses_before_effect(tmp_path, monkeypatch):
+    (tmp_path / "artifacts").mkdir()
+    source = tmp_path / "artifacts/file"
+    source.write_bytes(b"before")
+    identity = backup.legacy.identity
+    class MutatingDestination:
+        def __init__(self, destination):
+            self.destination = destination
+        def write(self, block):
+            self.destination.write(block)
+            source.write_bytes(b"different-length")
+    def mutate(stream, destination=None):
+        return identity(stream, MutatingDestination(destination) if destination is not None else None)
+    monkeypatch.setattr(backup.legacy, "identity", mutate)
+    drive = Drive()
+    with pytest.raises(backup.PartialTransferError) as failure:
+        backup.transfer(tmp_path, "drive:folder", drive)
+    assert "changed while reading" in str(failure.value.__cause__)
+    assert failure.value.counts["uploaded"] == 0
+    assert not any(c[0] == "copyto" for c in drive.calls)
 
 
 def test_inventory_rejects_nondirectory_ancestor_before_copy(tmp_path):

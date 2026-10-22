@@ -49,7 +49,7 @@ beforeEach(() => {
   mocks.requestArtifactBackup.mockResolvedValue({
     ...snapshot(),
     queued: "manual",
-    earliestStartAt: 120000,
+    earliestStartAt: 300000,
     sequence: 2,
   });
   mocks.listArtifactBackupRemotes.mockResolvedValue(["drive"]);
@@ -112,6 +112,11 @@ describe("artifact native projection", () => {
     expect(screen.getByText(/Last verified successful backup:/)).toHaveTextContent(
       "Never verified",
     );
+    expect(screen.getByText(/including manual retries/)).toHaveTextContent(
+      "at least five minutes apart",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reload backup status" }));
+    await waitFor(() => expect(mocks.getArtifactBackup).toHaveBeenCalledTimes(2));
     expect(mocks.saveArtifactBackup).not.toHaveBeenCalled();
     expect(mocks.requestArtifactBackup).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Back up now" }));

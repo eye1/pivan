@@ -11,7 +11,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter};
 const HOUR: u64 = 3_600_000;
-const COOLDOWN: u64 = 120_000;
+const COOLDOWN: u64 = 300_000;
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -168,7 +168,7 @@ impl Runtime {
                 .as_ref()
                 .is_some_and(|p| p.configuration.enabled)
                 || state.snapshot.queued.is_some(),
-            format!("Artifacts events + hourly fallback; all starts at least 2 min apart{queued}"),
+            format!("Artifacts events + hourly fallback; all starts at least 5 min apart{queued}"),
         );
         state.snapshot.clone()
     }
@@ -322,7 +322,7 @@ impl Runtime {
                 "artifact-backup",
                 Some(&request.workspace_root),
                 true,
-                "Artifacts events + hourly fallback; all starts at least 2 min apart",
+                "Artifacts events + hourly fallback; all starts at least 5 min apart",
             );
             let attempt = observer.start();
             let snapshot = self.project(&mut state);
@@ -511,9 +511,13 @@ mod tests {
         }
         s.hint(Reason::Manual);
         s.hint(Reason::Event);
-        assert_eq!(s.due(119999, false), None);
-        assert_eq!(s.due(120000, true), None);
-        assert_eq!(s.due(120000, false), Some(Reason::Manual));
+        assert_eq!(s.earliest(1), 300_000);
+        assert_eq!(s.due(299_999, false), None);
+        assert_eq!(s.due(300_000, true), None);
+        // Even a run longer than the interval remains globally single flight.
+        assert_eq!(s.due(600_000, true), None);
+        assert_eq!(s.due(600_000, false), Some(Reason::Manual));
+        assert_eq!(s.due(600_000, false), None);
     }
     #[test]
     fn off_root_target_changes_cancel_pending_but_not_cooldown_and_wake_skips_ticks() {
@@ -525,13 +529,28 @@ mod tests {
         assert_eq!(s.pending, None);
         assert_eq!(s.hourly, None);
         s.hint(Reason::Manual);
-        assert_eq!(s.due(120009, false), None);
-        assert_eq!(s.due(120010, false), Some(Reason::Manual));
+        assert_eq!(s.due(300_009, false), None);
+        assert_eq!(s.due(300_010, false), Some(Reason::Manual));
         s.configure(30, true);
         s.wake(HOUR * 5);
         assert_eq!(s.due(HOUR * 5, false), None);
         assert_eq!(s.due(HOUR * 6, false), Some(Reason::Hourly));
         assert_eq!(s.due(HOUR * 6, false), None);
+    }
+    #[test]
+    fn every_admitted_reason_including_failed_attempts_uses_start_not_completion() {
+        for reason in [Reason::Event, Reason::Hourly, Reason::Manual] {
+            let mut s = Schedule::default();
+            s.configure(0, reason != Reason::Manual); // Manual works Off.
+            s.hint(reason);
+            assert_eq!(s.due(10, false), Some(reason));
+            // Runtime records this at admission, regardless of transfer outcome.
+            s.last_start = Some(10);
+            s.hint(reason);
+            assert_eq!(s.due(300_009, false), None);
+            assert_eq!(s.due(300_010, false), Some(reason));
+            assert_eq!(s.due(300_010, false), None);
+        }
     }
     #[test]
     fn disable_preserves_explicit_manual_only_and_target_changes_invalidate_late_results() {
