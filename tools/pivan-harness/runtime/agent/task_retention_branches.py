@@ -420,8 +420,10 @@ def iter_inspect(root, now, ledger, retention, budget):
     try:
         budget.timeout()
         associations = catalog(root, retention)
+        scope = getattr(budget, "smoke_scope", None)
         candidates = [(task, repo) for task, repo in associations
-                      if isinstance(repo.get("featureBranch"), str) and repo["featureBranch"]]
+                      if isinstance(repo.get("featureBranch"), str) and repo["featureBranch"]
+                      and (scope is None or scope.admits_repo(task, repo))]
     except ERRORS as exc:
         yield {"task": None, "resource": "origin-branch", "state": "skipped", "reason": str(exc)[:500]}
         return
@@ -526,6 +528,11 @@ def apply(root, root_fd, fd, ledger, row, now, retention, budget):
             final_fence(root, task, records[0], proven, retention, budget)
             unchanged(task, before, identity=task_identity)
             budget.timeout()
+            scope = getattr(budget, "smoke_scope", None)
+            if scope is not None:
+                scope.revalidate()
+                if not scope.admits_repo(task, records[0]):
+                    raise ValueError("origin effect excluded by narrowing-only smoke scope")
             started = True
             # Address the freshly proven origin URL, not its configured name:
             # Git then leaves local remote-tracking refs as well as heads intact.

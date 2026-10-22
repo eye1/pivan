@@ -24,6 +24,11 @@ pub(crate) enum Operation<'a> {
     },
     CleanupSafe,
     RetentionSweep,
+    #[cfg(test)]
+    RetentionSmoke {
+        manifest: &'a str,
+        apply: bool,
+    },
     InspectSourceWorktree(&'a str),
     InspectDestructiveWorktree(&'a str),
     RemoveDestructiveWorktree {
@@ -79,6 +84,18 @@ impl Operation<'_> {
                 json!({"parentPid": std::process::id().to_string()}),
                 1800,
             ),
+            #[cfg(test)]
+            Self::RetentionSmoke { manifest, apply } => {
+                if *apply {
+                    (
+                        "retention.sweep",
+                        json!({"parentPid": std::process::id().to_string(), "smokeScope": manifest}),
+                        1800,
+                    )
+                } else {
+                    ("retention.inspect", json!({"smokeScope": manifest}), 1800)
+                }
+            }
         };
         (name, payload, Duration::from_secs(seconds))
     }

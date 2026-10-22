@@ -374,26 +374,30 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
     persist(fd, ledger)
 
 
-def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
+def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smoke_scope=None):
     root = Path(root).absolute()
     now = now or datetime.now(timezone.utc)
     import task_retention_branches as branches
     retention = SimpleNamespace(**globals())
     budget = branches.Budget(retention, app_pid, parent_stream)
+    budget.smoke_scope = smoke_scope
+    if smoke_scope is not None:
+        smoke_scope.revalidate()
     try:
         if not apply:
             with admission(root):
                 ledger = read_ledger(root)
-                rows, _ = inspect(root, now, ledger)
+                rows, _ = ([], {}) if smoke_scope else inspect(root, now, ledger)
                 import task_retention_scheduled as scheduled
                 physical, _ = scheduled.inspect(root, now, ledger, SimpleNamespace(**globals()))
                 remote = branches.inspect(root, now, ledger, retention, budget)
-                return report(root, physical + rows + remote, now, False)
+                selected = physical + rows + remote
+                return report(root, [row for row in selected if smoke_scope is None or smoke_scope.admits_row(row)], now, False)
         with maintenance(root) as fd:
             # Scratch alone requires global participant quiescence. Failure to
             # probe it is a scratch refusal, not a physical-worktree veto.
             try:
-                conflict = participant_conflict(app_pid, root)
+                conflict = "scoped smoke excludes scratch and participant retirement" if smoke_scope else participant_conflict(app_pid, root)
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                 conflict = str(exc)[:500]
             # Single-flight remains held, but planning does not exclude Pi/writers.
@@ -402,6 +406,11 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                 rows, records = ([], {}) if conflict else inspect(root, now, ledger, app_pid, parent_stream)
                 import task_retention_scheduled as scheduled
                 physical, clocks = scheduled.inspect(root, now, ledger, SimpleNamespace(**globals()), app_pid, parent_stream)
+                if smoke_scope:
+                    physical = [row for row in physical if smoke_scope.admits_row(row)]
+                    clocks = {key: record for key, record in clocks.items() if any(
+                        record.get("task") == entry["task"] and record.get("target") == entry["target"]
+                        for entry in smoke_scope.data["resources"])}
                 if conflict:
                     rows = [{"task": None, "state": "skipped", "reason": conflict}]
                 rows = physical + rows
@@ -446,6 +455,17 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                 with admission(root):
                     for row in branches.iter_inspect(root, now, ledger, retention, budget):
                         remote_seen = True
+                        # A partial registration transaction cannot silently
+                        # unblock origin deletion merely by losing its HEAD file.
+                        if row.get("repository") and row.get("ref"):
+                            from worktree_paths import worktree_path
+                            target = str(worktree_path(row["repository"], row["ref"].removeprefix("refs/heads/")))
+                            pending = any(record.get("target") == target and record.get("removalProof", {}).get("mode") == "orphan-registration-v1"
+                                          for record in ledger.get("worktreeTerminals", {}).values())
+                            uncertain = any(item.get("target") == target and item.get("resource") in ("worktree", "worktree-registration")
+                                            and item["state"] in ("failed", "skipped") for item in rows)
+                            if pending or uncertain:
+                                row.update(state="skipped", reason="associated worktree/registration uncertainty; preserve origin")
                         rows.append(row)
                         yield row
 
@@ -457,12 +477,17 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None):
                 if row["state"] != "eligible" and not branches.needs_reconciliation(ledger, row):
                     continue
                 try:
-                    with admission(root, exclusive=row.get("resource") not in ("worktree", "origin-branch")) as root_fd:
+                    with admission(root, exclusive=row.get("resource") not in ("worktree", "worktree-registration", "origin-branch")) as root_fd:
                         verify_maintenance(root, fd)
+                        if smoke_scope is not None:
+                            smoke_scope.revalidate()
+                            if not smoke_scope.admits_row(row):
+                                row.update(state="skipped", reason="excluded by narrowing-only smoke scope")
+                                continue
                         if row.get("resource") == "origin-branch":
                             branches.apply(root, root_fd, fd, ledger, row, now, retention, budget)
-                        elif row.get("resource") == "worktree":
-                            scheduled.apply(root, root_fd, fd, ledger, row, now, SimpleNamespace(**globals()), app_pid, parent_stream)
+                        elif row.get("resource") in ("worktree", "worktree-registration"):
+                            scheduled.apply(root, root_fd, fd, ledger, row, now, SimpleNamespace(**globals(), smoke_scope=smoke_scope), app_pid, parent_stream)
                         else:
                             apply_candidate(root, root_fd, fd, ledger, row, records.get(row["task"]),
                                             now, app_pid, parent_stream)

@@ -98,7 +98,9 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
     if not isinstance(operation, str) or operation not in {*OPERATIONS, "capabilities"}:
         raise ContractError("invalid-request", "Unsupported app operation; arbitrary commands are not accepted")
     payload = request["payload"]
-    if not isinstance(payload, dict) or set(payload) != PAYLOAD_KEYS.get(operation, set()):
+    expected = PAYLOAD_KEYS.get(operation, set())
+    scoped = operation in ("retention.sweep", "retention.inspect") and isinstance(payload, dict) and set(payload) == expected | {"smokeScope"}
+    if not isinstance(payload, dict) or (set(payload) != expected and not scoped):
         raise ContractError("invalid-request", "Unexpected or missing operation payload fields")
     if any(not isinstance(value, str) or not value or len(value) > 4096 for value in payload.values()):
         raise ContractError("invalid-request", "Operation identity fields must be bounded nonempty strings")
@@ -160,9 +162,13 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
         domain = load_domain("agent/task_retention.py")
         previous = signal.signal(signal.SIGTERM, domain.cancel)
         try:
+            scope = None
+            if "smokeScope" in payload:
+                from task_retention_smoke_scope import Scope
+                scope = Scope(workspace, payload["smokeScope"])
             return domain.sweep(workspace, apply=operation == "retention.sweep",
                                 app_pid=int(payload["parentPid"]) if operation == "retention.sweep" else None,
-                                parent_stream=parent_stream)
+                                parent_stream=parent_stream, smoke_scope=scope)
         finally:
             signal.signal(signal.SIGTERM, previous)
     if operation == "task.ready-inspect":
