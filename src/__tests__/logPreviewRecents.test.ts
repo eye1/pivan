@@ -45,11 +45,11 @@ describe("explicit log visits in Recent files", () => {
     const result = store();
     await result.dispatch(openFile({ path: "/ws/alias.LOG", source: "project" }));
     const log = selectActiveTab(result.getState())!;
-    expect(log).toMatchObject({ kind: "log-preview", path, autoRefresh: false, isReadOnly: true });
+    expect(log).toMatchObject({ kind: "log-preview", path, autoRefresh: true, isReadOnly: true });
     expect(result.getState().recents.entries).toEqual([
       { path, source: "project", position: null },
     ]);
-    result.dispatch(logAutoRefreshChanged({ tabId: log.id, enabled: true }));
+    result.dispatch(logAutoRefreshChanged({ tabId: log.id, enabled: false }));
     const retainedLog = result.getState().tabs.byId[log.id];
     const doc = makeProjectFileTab({ id: "doc", path: "/ws/readme.md" });
     result.dispatch(tabOpened(doc));
@@ -66,7 +66,7 @@ describe("explicit log visits in Recent files", () => {
     await result.dispatch(openFile({ path, source: "project" }));
     expect(selectActiveTab(result.getState())).toMatchObject({
       kind: "log-preview",
-      autoRefresh: false,
+      autoRefresh: true,
     });
     expect(invoke).toHaveBeenCalledTimes(2);
   });

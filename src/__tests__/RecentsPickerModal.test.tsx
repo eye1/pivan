@@ -131,10 +131,10 @@ describe("RecentsPickerModal", () => {
       expect(selectActiveTab(store.getState())).toMatchObject({
         kind: "log-preview",
         isReadOnly: true,
-        autoRefresh: false,
+        autoRefresh: true,
         snapshot,
       });
-      store.dispatch(logAutoRefreshChanged({ tabId: logId, enabled: true }));
+      store.dispatch(logAutoRefreshChanged({ tabId: logId, enabled: false }));
       const retained = store.getState().tabs.byId[logId];
       await store.dispatch(openFile({ path: "/workspace/doc.ts", source: "project" }));
       store.dispatch(userRecentsPickerShown());

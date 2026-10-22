@@ -16,6 +16,7 @@ import {
   userTabClosed,
   gitDiffTabOpened,
   logPreviewOpened,
+  logAutoRefreshChanged,
 } from "../features/editor/state/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import {
@@ -26,7 +27,8 @@ import {
 import { usePiSessionShell } from "../features/session-launch/hooks/usePiSessionShell";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { gitSlice } from "../features/git/state/gitSlice";
-import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
+import { workspaceSlice, workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { makeWorkspaceSummary } from "./factories/workspace";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { recentsSlice } from "../features/editor/state/recentsSlice";
 import { ciMonitorSlice } from "../features/monitoring/state/ciMonitorSlice";
@@ -108,6 +110,7 @@ function createTestStore(initialState: Record<string, unknown> = {}) {
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: mockTauriInvoke,
 }));
+vi.mock("../services/window", () => ({ isWindowDisplayed: async () => true }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: mockCiIndicatorOpenUrl,
@@ -622,6 +625,61 @@ describe("EditorArea component", () => {
     },
   );
 
+  it("disposes real log refresh behind Kanban, Cockpit, diff and document surfaces without changing tab intent", async () => {
+    vi.useFakeTimers();
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" })));
+    const snapshot = {
+      state: "ready",
+      path: "/ws/tool.log",
+      text: "live",
+      size: 4,
+      start: 0,
+      version: "1",
+      omittedPrefix: false,
+      message: null,
+    };
+    const previousInvoke = mockTauriInvoke.getMockImplementation();
+    mockTauriInvoke.mockImplementation((command, args) =>
+      command === "read_log_tail" ? Promise.resolve(snapshot) : previousInvoke(command, args),
+    );
+    store.dispatch(logPreviewOpened({ workspace: "/ws", lifetime: "composition", snapshot }));
+    const id = store.getState().tabs.activeTabId!;
+    const rendered = renderEditorArea(store);
+    const flush = async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    };
+    const reads = () =>
+      mockTauriInvoke.mock.calls.filter(([name]) => name === "read_log_tail").length;
+    await act(flush);
+    expect(reads()).toBe(1);
+    for (const hide of [
+      () => fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" })),
+      () => fireEvent.click(screen.getByRole("button", { name: "Open live cockpit" })),
+      () => store.dispatch(gitDiffTabOpened({ path: "/ws/change.ts" })),
+      () =>
+        store.dispatch(tabOpened(makeProjectFileTab({ id: "neighbor", path: "/ws/readme.md" }))),
+    ]) {
+      act(hide);
+      expect(screen.queryByRole("region", { name: "Log text" })).toBeNull();
+      const before = reads();
+      await act(async () => vi.advanceTimersByTimeAsync(5000));
+      expect(reads()).toBe(before);
+      act(() => store.dispatch(userTabActivated(id)));
+      await act(flush);
+      expect(reads()).toBe(before + 1);
+      expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).toBeChecked();
+    }
+    act(() => store.dispatch(logAutoRefreshChanged({ tabId: id, enabled: false })));
+    const before = reads();
+    fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" }));
+    act(() => store.dispatch(userTabActivated(id)));
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(reads()).toBe(before);
+    expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).not.toBeChecked();
+    rendered.unmount();
+  });
+
   it("returns from a log preview to an image and then a readonly artifact without replacing tabs", () => {
     const store = createTestStore();
     const artifact = {
@@ -666,7 +724,7 @@ describe("EditorArea component", () => {
     for (const name of ["Open live cockpit", "Open Kanban board"])
       expect(screen.getByRole("button", { name })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("button", { name: "Refresh" })).toHaveAttribute("title", "Refresh log");
-    expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).toBeChecked();
     expect(screen.queryByTitle("Refresh content")).toBeNull();
     const logId = store.getState().tabs.activeTabId!;
     fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" }));

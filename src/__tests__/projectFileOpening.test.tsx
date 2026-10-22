@@ -142,17 +142,17 @@ describe("shared project opening via real trees and tool links", () => {
       expect(preview).toMatchObject({
         path,
         workspace: "/ws",
-        autoRefresh: false,
+        autoRefresh: true,
         isReadOnly: true,
         content: "",
       });
       expect(invoke).toHaveBeenCalledWith("read_log_tail", { request: { workspace: "/ws", path } });
-      act(() => store.dispatch(logAutoRefreshChanged({ tabId: preview.id, enabled: true })));
+      act(() => store.dispatch(logAutoRefreshChanged({ tabId: preview.id, enabled: false })));
       fireEvent.click(screen.getByRole("button", { name: path }));
       await waitFor(() =>
         expect(selectActiveTab(store.getState())).toMatchObject({
           id: preview.id,
-          autoRefresh: true,
+          autoRefresh: false,
         }),
       );
       expect(invoke.mock.calls.filter(([name]) => name === "read_log_tail")).toHaveLength(1);
@@ -173,7 +173,7 @@ describe("shared project opening via real trees and tool links", () => {
       await waitFor(() =>
         expect(selectActiveTab(store.getState())).toMatchObject({
           kind: "log-preview",
-          autoRefresh: false,
+          autoRefresh: true,
         }),
       );
       const reopened = selectActiveTab(store.getState())!;

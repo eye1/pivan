@@ -18,7 +18,7 @@ function serializedLogRead(key: string, read: () => Promise<LogTailSnapshot | nu
 export function startLogRefresh(options: {
   key: string;
   automatic: boolean;
-  read: () => Promise<LogTailSnapshot>;
+  read: () => Promise<LogTailSnapshot | null>;
   publish: (snapshot: LogTailSnapshot) => void;
   schedule: (callback: () => void, delay: number) => ReturnType<typeof setTimeout>;
   cancel: (timer: ReturnType<typeof setTimeout>) => void;
@@ -29,8 +29,10 @@ export function startLogRefresh(options: {
     const snapshot = await serializedLogRead(options.key, () =>
       disposed ? Promise.resolve(null) : options.read(),
     );
-    if (disposed || !snapshot) return;
-    options.publish(snapshot);
+    if (disposed) return;
+    if (snapshot) options.publish(snapshot);
+    // An ineligible native readback can precede/coalesce WebKit's visibility
+    // event. Recheck eligibility at normal cadence, without admitting log IO.
     if (options.automatic)
       timer = options.schedule(() => {
         void tick();
