@@ -145,17 +145,19 @@ ancestors are not listed per file, and pre-copy rows never certify uploads.
 Unchanged reruns copy no file content; changed files are still whole-file uploads,
 not block-level deltas. There is no persistent cross-run cache.
 
-Inputs retain private per-file snapshots and no-follow opens. Full local content
-checks bracket effects and final verification; unchanged files still require three
-content reads and one snapshot, and copied files get an additional immediate
-post-copy local check. Observed source/tree changes fail reconciliation without
+Inputs retain no-follow opens and private per-file snapshots only when a copy is
+needed. Full local content checks bracket effects and final verification; unchanged
+files still require three content reads but no artifact snapshot writes. A needed
+copy snapshots during the pre-effect integrity read, refusing any size/SHA-256
+change before rclone consumes the closed snapshot. Copied files get an additional
+immediate post-copy local check. Observed source/tree changes fail reconciliation without
 undoing earlier effects. Final remote verification is batched after copying, so a
 failure may retain multiple already-admitted uploads/replacements; result counts
 distinguish these effects from files actually verified. There is no
 writer-finished/atomicity promise or lock against concurrent third-party edits.
 
 Artifact events coalesce one pending reconciliation; hourly fallback works with
-Settings and Scheduler closed. **All starts are at least two minutes apart**,
+Settings and Scheduler closed. **All starts are at least five minutes apart**,
 including Back up now, Retry backup now and failed attempts, with one global run
 in flight. There is no extra quiet period or early automatic retry loop. Reopen,
 workspace selection, enable and wake establish a future hourly opportunity rather

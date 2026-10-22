@@ -227,8 +227,8 @@ def transfer_selected(workspace, destination, client, counts):
         for relative in selected_files(workspace, deadline, counts):
             if time.monotonic() >= deadline:
                 raise BackupError("Artifact reconciliation deadline exceeded; partial effects retained")
-            with snapshot.open("wb") as output, legacy.open_artifact(workspace, relative) as source:
-                size, sha, md5 = legacy.identity(source, output)
+            with legacy.open_artifact(workspace, relative) as source:
+                size, sha, md5 = legacy.identity(source)
             entry = {"artifactPath": relative, "sizeBytes": size, "sha256": sha}
             parts = (*folder, *relative.split("/")[1:])
             row = comparison.lookup(alias, parts)
@@ -237,8 +237,13 @@ def transfer_selected(workspace, destination, client, counts):
             pending_bytes += len(json.dumps(record, ensure_ascii=True).encode("utf-8"))
             if pending_bytes > 4 * 1024 * 1024:
                 raise BackupError("Folder verification records exceed 4 MiB capacity; effects retained")
-            legacy.check_local(workspace, entry)
-            if not identical:
+            if identical:
+                legacy.check_local(workspace, entry)
+            else:
+                # Snapshot only a required copy, on the existing pre-effect read.
+                # Refuse changed content before rclone can consume the closed snapshot.
+                with snapshot.open("wb") as output:
+                    legacy.check_local(workspace, entry, output)
                 # --checksum may fall back to size when a provider omits MD5.
                 # We reject missing MD5 above and force known-different content;
                 # independent listing below is the success authority.
