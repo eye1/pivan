@@ -67,8 +67,8 @@ export function WebInspectorControl() {
   }, []);
 
   return (
-    <div className="about-section about-inspector" aria-label="Web Inspector">
-      <strong>Web Inspector memory capture</strong>
+    <div className="about-inspector" role="group" aria-label="Web Inspector">
+      <h4 className="about-inspector-title">Web Inspector memory capture</h4>
       <p>
         Off by default. Trusted local diagnostics only: can expose session text/secrets, run code
         and increase memory use. Stays on until disabled or Pivan exits—not when About closes.

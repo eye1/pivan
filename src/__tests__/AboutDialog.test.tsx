@@ -391,7 +391,11 @@ describe("AboutDialog", () => {
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
     expect(screen.getByText(/Build mode: development/)).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Diagnostics" })).toBeInTheDocument();
+    const diagnostics = screen.getByRole("heading", { name: "Diagnostics" }).closest("section");
+    expect(diagnostics).toContainElement(screen.getByRole("group", { name: "Web Inspector" }));
+    expect(diagnostics).toContainElement(
+      screen.getByRole("heading", { level: 4, name: "Web Inspector memory capture" }),
+    );
     expect(screen.queryByText("No startup warnings")).toBeNull();
     expect(screen.queryByLabelText("Startup diagnostics")).toBeNull();
     expect(screen.queryByText(/Warning-only readiness findings/)).toBeNull();
