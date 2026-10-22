@@ -29,8 +29,14 @@ other listeners and initial refresh. [Frontend-reset attachment](frontend-reset-
 uses a separate full-listener barrier and native original-history cut: history is
 hydrated without live effects, current routing safety facts are seeded, and only
 newer buffered events are released. Receipt reconciliation waits for attachment
-and retains pre-reset publication/ready exclusions across panel remounts. Text/thinking and cumulative tool arguments retain frame batching
-(with a 16ms fallback); boundary events flush accepted streams first. Agent-end remains
+and retains pre-reset publication/ready exclusions across panel remounts.
+
+Text/thinking and cumulative tool arguments retain frame batching (with a 16ms
+fallback); boundary events flush accepted streams first. Streaming measurements
+remain latest-only with original receipt calibration. The session timing owner
+observes accepted phases at reducer application time, consistently with stream/tool
+actions, rather than replaying buffered receipt timestamps as backwards-clock
+evidence. The actual wall-clock reversal guard remains intact. Agent-end remains
 nonterminal. Done/idle settlement stays deduplicated; quiet reconciliation retains its
 20-second silence threshold and 15-second check interval. Each quiet `get_state`
 probe uses an opaque request ID and a 15-second response deadline. Send rejection,

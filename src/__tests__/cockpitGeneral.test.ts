@@ -801,7 +801,7 @@ describe("deriveLargestExactFileReads", () => {
         filePath: `/ws/src/file-${index}.ts`,
         content: "",
         isError: false,
-        exactResultBytes: 2048,
+        exactResultBytes: 5120,
         ts: index,
       }));
       const original = structuredClone(log);
@@ -811,12 +811,12 @@ describe("deriveLargestExactFileReads", () => {
   );
 
   it("keeps the inclusive aggregate threshold and pre-threshold totals in uncapped mode", () => {
-    const sizes = [2048, 2047, 1024, 1024];
+    const sizes = [5120, 5119, 2560, 2560, 5121, 5000];
     const log: PiRpcActivityEntry[] = sizes.map((bytes, index) => ({
       type: "tool-result",
       toolUseId: `read-${index}`,
       toolName: "read",
-      filePath: index < 2 ? `/ws/file-${index}.ts` : "/ws/repeated.ts",
+      filePath: index === 2 || index === 3 ? "/ws/repeated.ts" : `/ws/file-${index}.ts`,
       content: "",
       isError: false,
       exactResultBytes: bytes,
@@ -826,12 +826,14 @@ describe("deriveLargestExactFileReads", () => {
     expect(
       result.rows.map(({ fileName, bytes, readCount }) => ({ fileName, bytes, readCount })),
     ).toEqual([
-      { fileName: "repeated.ts", bytes: 2048, readCount: 2 },
-      { fileName: "file-0.ts", bytes: 2048, readCount: 1 },
+      { fileName: "file-4.ts", bytes: 5121, readCount: 1 },
+      { fileName: "repeated.ts", bytes: 5120, readCount: 2 },
+      { fileName: "file-0.ts", bytes: 5120, readCount: 1 },
     ]);
-    expect(result.exactReadCount).toBe(3);
-    expect(result.belowThresholdExactReadCount).toBe(1);
-    expect(result.totalExactBytes).toBe(6143);
+    expect(result.completedReadCount).toBe(6);
+    expect(result.exactReadCount).toBe(5);
+    expect(result.belowThresholdExactReadCount).toBe(2);
+    expect(result.totalExactBytes).toBe(25480);
   });
   it("excludes context reads and ranks ordinary successful read-equivalent files largest first", () => {
     const log: PiRpcActivityEntry[] = [
@@ -843,7 +845,7 @@ describe("deriveLargestExactFileReads", () => {
         filePath: "/ws/task/plan.md",
         content: "",
         isError: false,
-        readSize: { lines: 2, chars: 20, bytes: 4096, label: "2 lines · 20 chars · 4 KB" },
+        readSize: { lines: 2, chars: 20, bytes: 6144, label: "2 lines · 20 chars · 6 KB" },
         ts: 2,
       },
       {
@@ -871,7 +873,7 @@ describe("deriveLargestExactFileReads", () => {
         filePath: "/ws/src/App.tsx",
         content: "",
         isError: false,
-        readSize: { lines: 1, chars: 10, bytes: 5000, label: "1 line · 10 chars · 5 KB" },
+        readSize: { lines: 1, chars: 10, bytes: 8192, label: "1 line · 10 chars · 8 KB" },
         ts: 4,
       },
       {
@@ -933,8 +935,8 @@ describe("deriveLargestExactFileReads", () => {
     expect(result.exactReadCount).toBe(2);
     expect(result.belowThresholdExactReadCount).toBe(0);
     expect(result.unavailableReadCount).toBe(0);
-    expect(result.totalExactBytes).toBe(9096);
-    expect(result.totalExactSizeLabel).toBe("8.9 KB");
+    expect(result.totalExactBytes).toBe(14336);
+    expect(result.totalExactSizeLabel).toBe("14 KB");
     expect(result.rows.map((row) => row.filePath)).toEqual(["/ws/src/App.tsx", "/ws/task/plan.md"]);
     expect(result.rows.map((row) => row.readCount)).toEqual([1, 1]);
   });
@@ -1016,7 +1018,7 @@ describe("deriveLargestExactFileReads", () => {
         filePath: "/ws/src/App.tsx",
         content: "",
         isError: false,
-        readSize: { lines: 20, chars: 1000, bytes: 1000, label: "20 lines · 1000 chars" },
+        readSize: { lines: 20, chars: 3000, bytes: 3000, label: "20 lines · 3000 chars" },
         ts: 1,
       },
       {
@@ -1036,7 +1038,7 @@ describe("deriveLargestExactFileReads", () => {
         filePath: "/ws/src/App.tsx",
         content: "",
         isError: false,
-        readSize: { lines: 3, chars: 900, bytes: 900, label: "3 lines · 900 chars" },
+        readSize: { lines: 3, chars: 2000, bytes: 2000, label: "3 lines · 2000 chars" },
         ts: 3,
       },
       {
@@ -1054,16 +1056,16 @@ describe("deriveLargestExactFileReads", () => {
     const result = deriveLargestExactFileReads(log);
 
     expect(result.completedReadCount).toBe(4);
-    // App.tsx aggregates to 2200 >= 2048; Other.tsx at 1200 < 2048 excluded from rows only
+    // App.tsx aggregates to 5300 >= 5120; Other.tsx at 1200 < 5120 excluded from rows only
     expect(result.exactReadCount).toBe(2);
     expect(result.belowThresholdExactReadCount).toBe(1);
-    expect(result.totalExactBytes).toBe(3400);
-    expect(result.totalExactSizeLabel).toBe("3.3 KB");
+    expect(result.totalExactBytes).toBe(6500);
+    expect(result.totalExactSizeLabel).toBe("6.3 KB");
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]).toEqual(
-      expect.objectContaining({ filePath: "/ws/src/App.tsx", bytes: 2200, readCount: 3 }),
+      expect.objectContaining({ filePath: "/ws/src/App.tsx", bytes: 5300, readCount: 3 }),
     );
-    expect(result.rows[0].sizeLabel).toBe("2.1 KB");
+    expect(result.rows[0].sizeLabel).toBe("5.2 KB");
   });
 
   it("returns complete qualifying rows on request while preserving default and explicit bounds", () => {
@@ -1074,7 +1076,7 @@ describe("deriveLargestExactFileReads", () => {
       filePath: `/ws/file-${index}.txt`,
       content: "",
       isError: false,
-      readSize: { lines: 1, chars: 2048 + index, bytes: 2048 + index, label: "1 line" },
+      readSize: { lines: 1, chars: 5120 + index, bytes: 5120 + index, label: "1 line" },
       ts: index,
     }));
 
@@ -1084,14 +1086,14 @@ describe("deriveLargestExactFileReads", () => {
     expect(result.exactReadCount).toBe(12);
     expect(result.belowThresholdExactReadCount).toBe(0);
     expect(result.rows[0]).toEqual(
-      expect.objectContaining({ fileName: "file-11.txt", bytes: 2059 }),
+      expect.objectContaining({ fileName: "file-11.txt", bytes: 5131 }),
     );
-    expect(result.rows[result.rows.length - 1]).toEqual(expect.objectContaining({ bytes: 2050 }));
+    expect(result.rows[result.rows.length - 1]).toEqual(expect.objectContaining({ bytes: 5122 }));
 
     const complete = deriveLargestExactFileReads(log, null);
     expect(complete.rows).toHaveLength(12);
     expect(complete.rows[complete.rows.length - 1]).toEqual(
-      expect.objectContaining({ fileName: "file-0.txt", bytes: 2048 }),
+      expect.objectContaining({ fileName: "file-0.txt", bytes: 5120 }),
     );
     expect(complete.totalExactBytes).toBe(result.totalExactBytes);
     expect(deriveLargestExactFileReads(log, 5)).toEqual({
@@ -1128,7 +1130,7 @@ describe("deriveLargestExactFileReads", () => {
     const result = deriveLargestExactFileReads(log);
 
     expect(result.completedReadCount).toBe(2);
-    // known.txt has 100 bytes — below 2048 threshold and still counted in exact totals
+    // known.txt has 100 bytes — below 5120 threshold and still counted in exact totals
     expect(result.exactReadCount).toBe(1);
     expect(result.belowThresholdExactReadCount).toBe(1);
     expect(result.unavailableReadCount).toBe(1);
@@ -1177,7 +1179,7 @@ describe("deriveLargestExactFileReads", () => {
     expect(result.rows).toEqual([]);
   });
 
-  it("filters aggregated file rows below 2 KiB threshold but preserves aggregate-before-filter", () => {
+  it("filters aggregated file rows below 5 KiB threshold but preserves aggregate-before-filter", () => {
     const log: PiRpcActivityEntry[] = [
       {
         type: "tool-result",
@@ -1186,7 +1188,7 @@ describe("deriveLargestExactFileReads", () => {
         filePath: "/ws/large.ts",
         content: "",
         isError: false,
-        readSize: { lines: 5, chars: 5000, bytes: 5000, label: "5 lines" },
+        readSize: { lines: 5, chars: 8192, bytes: 8192, label: "5 lines" },
         ts: 1,
       },
       // Two small reads of the same file that aggregate above threshold
@@ -1197,7 +1199,7 @@ describe("deriveLargestExactFileReads", () => {
         filePath: "/ws/aggregated.ts",
         content: "",
         isError: false,
-        readSize: { lines: 3, chars: 1500, bytes: 1500, label: "3 lines" },
+        readSize: { lines: 3, chars: 2560, bytes: 2560, label: "3 lines" },
         ts: 2,
       },
       {
@@ -1207,7 +1209,7 @@ describe("deriveLargestExactFileReads", () => {
         filePath: "/ws/aggregated.ts",
         content: "",
         isError: false,
-        readSize: { lines: 2, chars: 600, bytes: 600, label: "2 lines" },
+        readSize: { lines: 2, chars: 2560, bytes: 2560, label: "2 lines" },
         ts: 3,
       },
       // Below threshold after aggregation
@@ -1230,11 +1232,11 @@ describe("deriveLargestExactFileReads", () => {
     expect(result.belowThresholdExactReadCount).toBe(1);
     expect(result.unavailableReadCount).toBe(0);
     expect(result.rows.map((row) => row.fileName)).toEqual(["large.ts", "aggregated.ts"]);
-    expect(result.rows.find((r) => r.filePath === "/ws/aggregated.ts")!.bytes).toBe(2100);
+    expect(result.rows.find((r) => r.filePath === "/ws/aggregated.ts")!.bytes).toBe(5120);
     expect(result.rows.find((r) => r.filePath === "/ws/aggregated.ts")!.readCount).toBe(2);
     expect(result.rows.some((r) => r.filePath === "/ws/tiny.ts")).toBe(false);
-    expect(result.totalExactBytes).toBe(7110);
-    expect(result.totalExactSizeLabel).toBe("6.9 KB");
+    expect(result.totalExactBytes).toBe(13322);
+    expect(result.totalExactSizeLabel).toBe("13 KB");
   });
 
   it("uses compacted read metadata when exact bytes survived compaction", () => {
@@ -1250,7 +1252,7 @@ describe("deriveLargestExactFileReads", () => {
         toolName: "read",
         filePath: "/ws/old.md",
         isError: false,
-        readSize: { lines: 10, chars: 10, bytes: 4096, label: "10 lines · 10 chars" },
+        readSize: { lines: 10, chars: 10, bytes: 6144, label: "10 lines · 10 chars" },
         ts: 1,
       },
       {
@@ -1316,7 +1318,7 @@ describe("deriveLargestExactFileReads", () => {
     expect(result.unavailableReadCount).toBe(1);
     expect(result.rows.map((row) => row.fileName)).toEqual(["large.json", "old.md"]);
     expect(result.rows.map((row) => row.readCount)).toEqual([1, 1]);
-    expect(result.totalExactBytes).toBe(12288);
-    expect(result.totalExactSizeLabel).toBe("12 KB");
+    expect(result.totalExactBytes).toBe(14336);
+    expect(result.totalExactSizeLabel).toBe("14 KB");
   });
 });

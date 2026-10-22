@@ -299,7 +299,7 @@ export function CockpitGeneralWidgets({
                 <p>
                   {largestFileReads.completedReadCount === 0
                     ? "Completed read-equivalent file results appear here once exact sizes are available."
-                    : "All session files 2 KB or larger, ranked by aggregate exact bytes returned from successful read-equivalent results."}
+                    : "All session files 5 KB or larger, ranked by aggregate exact bytes returned from successful read-equivalent results."}
                 </p>
               </div>
               {largestFileReads.completedReadCount > 0 ? (
@@ -332,7 +332,7 @@ export function CockpitGeneralWidgets({
               </div>
             ) : largestFileReads.rows.length === 0 ? (
               <div className="cockpit-read-files-empty">
-                File reads exist, but none are 2 KB or larger with exact size data.
+                File reads exist, but none are 5 KB or larger with exact size data.
               </div>
             ) : (
               <div className="task-cockpit-skill-list" aria-label="Largest files read">

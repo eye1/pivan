@@ -214,10 +214,15 @@ refresh this observation; it is not a continuously live counter.
 
 Idle, Model wait, Model stream and Tool execute are transient session Redux facts,
 shared through a sibling selector and a pure supplied-clock transition/projection.
-They use frontend-observed wall-clock receipt boundaries (the same Date.now basis
-as confirmed tool receipts), not native relative offsets or provider/CPU compute.
-Validated response measurement receipts can establish wait/first output, but do not
-change native statistics, run liveness or Session status. No transcript scans or IO
+They use frontend-observed wall-clock application boundaries (the same reducer
+Date.now basis as stream updates and confirmed tool receipts), not native relative
+offsets or provider/CPU compute. Accepted response measurements can establish
+wait/first output at application time, but do not change native statistics, run
+liveness or Session status. Buffered measurements keep their original receivedAt
+for rate/Wait/First calibration only; replaying that earlier receipt into phase
+accounting would falsely signal a backwards clock after stream publication.
+Batching latency is not provider timing precision, and consecutive batches never
+backdate phase transitions across already-applied facts. No transcript scans or IO
 are added. Streaming snapshots/chunks do not accumulate again within the same phase.
 
 - Idle counts completed connected operator waits only (T1305). Initial connection

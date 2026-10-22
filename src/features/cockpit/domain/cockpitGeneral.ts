@@ -21,7 +21,7 @@ export function sortContextLoadsByReadSize(
 
 const MIN_LONGEST_TOOL_CALL_DURATION_MS = 5_000;
 const MIN_LARGEST_RESULT_BYTES = 2 * 1024;
-const MIN_LARGEST_FILE_READ_BYTES = 2 * 1024;
+const MIN_LARGEST_FILE_READ_BYTES = 5 * 1024;
 
 interface ToolResultPresentation {
   toolId: string;
