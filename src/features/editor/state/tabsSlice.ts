@@ -5,6 +5,7 @@ import type {
   OpenTab,
   AgentDiffTab,
   TabEditorViewState,
+  RecentFilePosition,
 } from "../../../shared/editorTabs";
 import type { EditRecord } from "../../../shared/cockpitFacts";
 import type { WorkspaceSummary } from "../../../types";
@@ -272,6 +273,7 @@ export const tabsSlice = createSlice({
         tabId: string;
         content: string;
         viewState: TabEditorViewState | null;
+        recentPosition?: { path: string; position: RecentFilePosition };
       }>,
     ) {
       const tab = state.byId[action.payload.tabId];

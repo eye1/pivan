@@ -82,6 +82,13 @@ type TabEditorSelection = {
   positionColumn: number;
 };
 
+/** Bounded recent-file metadata, never a Monaco snapshot or draft. */
+export interface RecentFilePosition {
+  scrollTop: number;
+  cursorLine: number;
+  cursorColumn: number;
+}
+
 export type TabEditorViewState = {
   position: TabEditorPosition | null;
   selection: TabEditorSelection | null;

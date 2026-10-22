@@ -35,7 +35,12 @@ back safely. Editor uses its empty marker, not a reopened file.
 
 Relevant changes are coalesced in a 250 ms leading window, so continuous activity
 does not defer capture forever. Bootstrap reads before allowing new saves. A reset
-inside that window can lose the last metadata change. No unload handler is needed;
+inside that window can lose the last metadata change. Monaco cursor/scroll changes
+are separately coalesced for 250 ms before checkpoint capture (up to 500 ms total
+under normal timer delivery), without reading or serializing draft text. Preview
+scroll/release uses the existing editor snapshot event with a three-number recent
+projection. Explicit reopening preserves that position as an initial fallback;
+current tab views and later user movements win. No unload handler is needed;
 streamed activity is not a checkpoint input. New post-mount user selection/tab/
 surface intent wins over delayed restore. Workspace changes discard the old
 checkpoint and recovered UI projections, never terminate the native processes.

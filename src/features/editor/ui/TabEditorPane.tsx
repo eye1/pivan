@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react";
-import { useAppDispatch } from "../../../store/hooks";
+import { useAppDispatch, useAppSelector } from "../../../store/hooks";
+import { recentsSlice } from "../state/recentsSlice";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import type { MarkdownMode, OpenTab, TabEditorViewState } from "../../../shared/editorTabs";
@@ -71,13 +72,32 @@ function restorePreviewScroll(preview: HTMLDivElement, viewState: TabEditorViewS
 export function TabEditorPane({
   tab,
   markdownMode,
-  viewState,
+  viewState: currentViewState,
 }: {
   tab: OpenTab;
   markdownMode: MarkdownMode;
   viewState?: TabEditorViewState | null;
 }) {
   const dispatch = useAppDispatch();
+  const path = tab.path;
+  const recentPosition = useAppSelector(
+    (state) => state.recents.entries.find((entry) => entry.path === path)?.position ?? null,
+  );
+  // The document host keys this pane by tab identity. Consume a recent only on
+  // that explicit mount; subsequent position capture must never drive restore.
+  const [initialRecentView] = useState(() => ({
+    path,
+    view: recentPosition
+      ? {
+          ...emptyEditorViewState(),
+          position: { lineNumber: recentPosition.cursorLine, column: recentPosition.cursorColumn },
+          scrollTop: recentPosition.scrollTop,
+          markdownPreviewScrollTop: recentPosition.scrollTop,
+        }
+      : null,
+  }));
+  const viewState =
+    currentViewState ?? (initialRecentView.path === path ? initialRecentView.view : null);
 
   // Local content — managed by Monaco in uncontrolled mode.
   // The autosave reads from mountedEditor.getValue() directly.
@@ -86,6 +106,7 @@ export function TabEditorPane({
   const [mountedEditor, setMountedEditor] = useState<MonacoEditor | null>(null);
   const mountedEditorRef = useRef<MonacoEditor | null>(null);
   const latestTabRef = useRef(tab);
+  const latestMarkdownModeRef = useRef(markdownMode);
   const latestViewStateRef = useRef<TabEditorViewState | null>(viewState ?? null);
   // Markdown preview scroll ref for sync-scrolling and preview-only restore.
   const markdownPreviewRef = useRef<HTMLDivElement | null>(null);
@@ -93,7 +114,8 @@ export function TabEditorPane({
   const cancelPendingPreviewRestoreRef = useRef<() => void>(() => {});
   useEffect(() => {
     latestTabRef.current = tab;
-  }, [tab]);
+    latestMarkdownModeRef.current = markdownMode;
+  }, [tab, markdownMode]);
   useEffect(() => {
     latestViewStateRef.current = viewState ?? null;
   }, [viewState]);
@@ -221,6 +243,39 @@ export function TabEditorPane({
     setMountedEditor(editor);
   }, []);
 
+  useEffect(() => {
+    if (!mountedEditor) return;
+    const editor = mountedEditor;
+    let live = true;
+    let timer: number | undefined;
+    const schedulePosition = () => {
+      if (!live || timer !== undefined) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        if (!live || mountedEditorRef.current !== editor) return;
+        const position = editor.getPosition();
+        dispatch(
+          recentsSlice.actions.positionSaved({
+            path,
+            position: {
+              scrollTop: Math.max(0, editor.getScrollTop()),
+              cursorLine: position?.lineNumber ?? 1,
+              cursorColumn: position?.column ?? 1,
+            },
+          }),
+        );
+      }, 250);
+    };
+    const scroll = editor.onDidScrollChange?.(schedulePosition);
+    const cursor = editor.onDidChangeCursorPosition?.(schedulePosition);
+    return () => {
+      live = false;
+      if (timer !== undefined) clearTimeout(timer);
+      scroll?.dispose();
+      cursor?.dispose();
+    };
+  }, [dispatch, mountedEditor, path]);
+
   const captureEditorSnapshot = useCallback(() => {
     const editor = mountedEditorRef.current;
     const preview = markdownPreviewRef.current;
@@ -256,6 +311,22 @@ export function TabEditorPane({
         tabId: currentTab.id,
         content,
         viewState: capturedViewState,
+        recentPosition:
+          currentTab.kind === "project-file" || currentTab.kind === "task-artifact"
+            ? {
+                path: currentTab.path,
+                position: {
+                  scrollTop: Math.max(
+                    0,
+                    currentTab.isMarkdown && latestMarkdownModeRef.current === "preview"
+                      ? capturedViewState.markdownPreviewScrollTop
+                      : capturedViewState.scrollTop,
+                  ),
+                  cursorLine: capturedViewState.position?.lineNumber ?? 1,
+                  cursorColumn: capturedViewState.position?.column ?? 1,
+                },
+              }
+            : undefined,
       }),
     );
     latestViewStateRef.current = capturedViewState;
