@@ -26,7 +26,12 @@ admission, task creation, Git operations or UI navigation authority.
 
 Subscription readiness follows response-listener registration, before other listeners
 and initial refresh. Text/thinking and cumulative tool arguments retain frame batching
-(with a 16ms fallback); boundary events flush accepted streams first. Agent-end remains
+(with a 16ms fallback); boundary events flush accepted streams first. Streaming
+measurements remain latest-only with original receipt calibration. The session
+timing owner observes accepted phases at reducer application time, consistently
+with stream/tool actions, rather than replaying buffered receipt timestamps as
+backwards-clock evidence. The actual wall-clock reversal guard remains intact.
+Agent-end remains
 nonterminal. Done/idle settlement stays deduplicated; quiet reconciliation retains its
 20-second silence threshold and 15-second check interval. Each quiet `get_state`
 probe uses an opaque request ID and a 15-second response deadline. Send rejection,

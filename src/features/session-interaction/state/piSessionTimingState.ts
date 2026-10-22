@@ -94,12 +94,15 @@ export function receiveTimingMeasurement(
   receiveResponseMeasurement(state, action);
   if (!session || session.responseMeasurement === previous) return;
   const measurement = session.responseMeasurement?.measurement;
+  // Phase accounting follows reducer application order, like stream/tool facts.
+  // Buffered measurements retain an earlier receivedAt only for rate calibration;
+  // replaying that receipt here falsely looks like a backwards wall clock.
   if (measurement?.phase === "streaming" && measurement.firstMs !== null)
-    observeTiming(session, "stream", action.payload.receivedAt);
+    observeTiming(session, "stream");
   else if (
     measurement?.phase === "waiting" ||
     measurement?.phase === "retrying" ||
     measurement?.phase === "compacting"
   )
-    observeTiming(session, "wait", action.payload.receivedAt);
+    observeTiming(session, "wait");
 }

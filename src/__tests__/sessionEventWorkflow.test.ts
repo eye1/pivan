@@ -1,4 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { configureStore } from "@reduxjs/toolkit";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createSessionFacts } from "../features/session-events/events/factsAdapter";
+import { piRpcSlice, sessionConnecting } from "../features/session-interaction/state/piRpcSlice";
+import { projectSessionTiming } from "../shared/piSessionTiming";
+import { responseMeasurementLabels } from "../shared/piResponseMeasurement";
+import type { AppDispatch } from "../store/store";
+import { measurementFixture } from "./factories/piResponseMeasurement";
 import { createObservationRegistry } from "../shared/schedulerObservations";
 import {
   createSessionEventMemory,
@@ -13,8 +20,9 @@ import {
 
 type SessionEventRouter = { [K in keyof SessionEventSource]: Parameters<SessionEventSource[K]>[0] };
 
-// No React, Redux, native services, browser timers or mocked internal modules.
-// These doubles implement only the published output/transport/clock capabilities.
+// No React, native services, browser timers or mocked internal modules.
+// Output-recording unit stories and real-facts/Redux timing stories share these
+// doubles of only the published transport/clock/foreign-effect capabilities.
 class Clock implements SessionClock {
   time = 100;
   nextId = 0;
@@ -199,6 +207,43 @@ function fixture(overrides: Partial<SessionEffects> = {}, cockpitSessionId: numb
   };
 }
 
+afterEach(() => vi.restoreAllMocks());
+
+async function timingFixture(frame: boolean) {
+  const f = fixture();
+  f.clock.time = 0;
+  vi.spyOn(Date, "now").mockImplementation(f.clock.now);
+  if (frame) f.context.clock.frame = (callback) => f.clock.add(callback, 16);
+  const store = configureStore({ reducer: { piRpc: piRpcSlice.reducer } });
+  store.dispatch(sessionConnecting("s1"));
+  f.context.facts = createSessionFacts(store.dispatch as AppDispatch);
+  const workflow = f.start();
+  await workflow.ready;
+  f.handlers.handleStatus!({ sessionId: "s1", status: "connected" });
+  f.handlers.handleAgentStart!({ sessionId: "s1", eventType: "turn_start" });
+  return {
+    ...f,
+    store,
+    workflow,
+    session: () => store.getState().piRpc.sessions.s1,
+    totals: () =>
+      projectSessionTiming(store.getState().piRpc.sessions.s1.sessionTiming, f.clock.now()),
+    measurement: (sequence: number) =>
+      f.handlers.handleProgress!({
+        sessionId: "s1",
+        eventType: "response_measurement",
+        measurement: measurementFixture({ sequence }),
+      }),
+  };
+}
+
+function streamChunk(f: Awaited<ReturnType<typeof timingFixture>>, kind: string) {
+  if (kind === "text") f.handlers.handleText!({ sessionId: "s1", delta: "text" });
+  else if (kind === "thinking") f.handlers.handleThinking!({ sessionId: "s1", delta: "thinking" });
+  else
+    f.handlers.handleToolCallUpdate!({ sessionId: "s1", id: "args", name: "read", input: "args" });
+}
+
 const inactiveState = { isStreaming: false, isCompacting: false, pendingMessageCount: 0 };
 function reply(f: ReturnType<typeof fixture>, responseId: unknown, data: unknown = inactiveState) {
   f.handlers.handleResponse!({
@@ -211,6 +256,203 @@ function reply(f: ReturnType<typeof fixture>, responseId: unknown, data: unknown
 }
 
 describe("session event application workflow", () => {
+  it.each([
+    ["text", false],
+    ["thinking", false],
+    ["tool-arguments", false],
+    ["text", true],
+    ["thinking", true],
+    ["tool-arguments", true],
+  ] as const)(
+    "retains three covered stream seconds across %s batches (frame=%s)",
+    async (kind, frame) => {
+      const f = await timingFixture(frame);
+      await f.clock.advance(984);
+      f.measurement(1); // Measurement before chunk; both publish at 1000.
+      streamChunk(f, kind);
+      await f.clock.advance(16);
+      expect(f.session().responseMeasurement).toEqual({
+        measurement: measurementFixture(),
+        receivedAt: 984,
+      }); // Prove full production validation accepted the original receipt.
+      expect(responseMeasurementLabels(f.session().responseMeasurement!, 1000)).toEqual(
+        responseMeasurementLabels({ measurement: measurementFixture(), receivedAt: 984 }, 1000),
+      );
+      await f.clock.advance(984);
+      streamChunk(f, kind); // Reverse arrival order; retain only the latest measurement.
+      f.measurement(2);
+      f.measurement(3);
+      await f.clock.advance(16);
+      expect(f.session().responseMeasurement?.measurement.sequence).toBe(3);
+      expect(f.session().responseMeasurement?.receivedAt).toBe(1984);
+      await f.clock.advance(984);
+      streamChunk(f, kind); // An unmeasured batch must not merely restart lost coverage.
+      await f.clock.advance(16);
+      await f.clock.advance(1000); // Silence is still known stream coverage.
+      f.handlers.handleMessageEnd!({ sessionId: "s1", data: { role: "assistant", content: [] } });
+      expect(f.session().sessionTiming).toMatchObject({
+        phase: "wait",
+        boundaryAt: 4000,
+        totals: { idle: 0, wait: 1000, stream: 3000, tool: 0 },
+      }); // Old code accepts both measurements but retains only 1000 of these 3000 stream ms.
+
+      f.handlers.handleAgentStart!({ sessionId: "s1", eventType: "turn_start" });
+      await f.clock.advance(984);
+      f.measurement(4);
+      streamChunk(f, kind);
+      await f.clock.advance(16);
+      await f.clock.advance(2000);
+      expect(f.totals()?.stream).toBe(5000);
+      f.handlers.handleToolUse!({ sessionId: "s1", id: "one", name: "read", input: {} });
+      await f.clock.advance(500);
+      f.handlers.handleToolUse!({ sessionId: "s1", id: "two", name: "read", input: {} });
+      f.handlers.handleToolUse!({ sessionId: "s1", id: "one", name: "read", input: {} });
+      await f.clock.advance(500);
+      f.handlers.handleToolResult!({
+        sessionId: "s1",
+        toolUseId: "one",
+        content: "ok",
+        isError: false,
+      });
+      expect(f.session().sessionTiming?.phase).toBe("tool");
+      await f.clock.advance(500);
+      f.handlers.handleToolResult!({
+        sessionId: "s1",
+        toolUseId: "two",
+        content: "ok",
+        isError: false,
+      });
+      f.handlers.handleToolUse!({ sessionId: "s1", id: "one", name: "read", input: {} });
+      expect(f.session().sessionTiming?.phase).toBe("wait");
+      await f.clock.advance(484);
+      streamChunk(f, kind);
+      f.measurement(5);
+      await f.clock.advance(16);
+      await f.clock.advance(1000);
+      f.handlers.handleDone!({ sessionId: "s1" });
+      expect(f.totals()).toEqual({ idle: 0, wait: 2500, stream: 6000, tool: 1500 });
+      expect(f.session().isRunning).toBe(false);
+      f.workflow.dispose();
+    },
+  );
+  it.each(["message-end", "tool-start", "tool-result", "done", "dispose"])(
+    "drains accepted timing once before immediate %s and rejects late callbacks",
+    async (boundary) => {
+      const f = await timingFixture(true);
+      await f.clock.advance(984);
+      streamChunk(f, "text");
+      await f.clock.advance(16);
+      await f.clock.advance(984);
+      f.measurement(1);
+      streamChunk(f, "thinking");
+      streamChunk(f, "tool-arguments");
+      const callbacks = [...f.clock.jobs.values()].map((job) => job.callback);
+      await f.clock.advance(6);
+      if (boundary === "message-end") f.handlers.handleMessageEnd!({ sessionId: "s1" });
+      if (boundary === "tool-start")
+        f.handlers.handleToolUse!({ sessionId: "s1", id: "t", name: "read", input: {} });
+      if (boundary === "tool-result")
+        f.handlers.handleToolResult!({
+          sessionId: "s1",
+          toolUseId: "t",
+          content: "ok",
+          isError: false,
+        });
+      if (boundary === "done") f.handlers.handleDone!({ sessionId: "s1" });
+      if (boundary === "dispose") f.workflow.dispose();
+      expect(f.session().responseMeasurement?.measurement.sequence).toBe(1);
+      expect(f.session().responseMeasurement?.receivedAt).toBe(1984);
+      expect(f.totals()?.stream).toBe(990);
+      expect(f.session().sessionTiming?.phase).toBe(
+        boundary === "tool-start"
+          ? "tool"
+          : boundary === "done"
+            ? "idle"
+            : boundary === "message-end"
+              ? "wait"
+              : "stream",
+      );
+      f.workflow.dispose();
+      const saved = f.session();
+      callbacks.forEach((callback) => callback());
+      f.retained.handleText!({ sessionId: "s1", delta: "late" });
+      f.retained.handleProgress!({
+        sessionId: "s1",
+        eventType: "response_measurement",
+        measurement: measurementFixture({ sequence: 2 }),
+      });
+      expect(f.session()).toBe(saved);
+    },
+  );
+
+  it("distinguishes delayed receipts from real application-clock reversal and invalid clocks", async () => {
+    const f = await timingFixture(false);
+    await f.clock.advance(984);
+    streamChunk(f, "text");
+    f.measurement(1);
+    await f.clock.advance(16);
+    expect(f.session().sessionTiming?.phase).toBe("stream");
+    // A measurement-only batch sees the actual clock go behind the known boundary.
+    f.clock.time = 500;
+    f.measurement(2);
+    await f.clock.advance(16);
+    expect(f.session().responseMeasurement?.measurement.sequence).toBe(2);
+    expect(f.session().sessionTiming).toMatchObject({ phase: null, boundaryAt: 516 });
+    expect(f.totals()).toEqual({ idle: 0, wait: 1000, stream: 0, tool: 0 });
+    const timing = f.session().sessionTiming;
+    // Finite receipt can still be accepted while the application clock is invalid.
+    let sequence = 2;
+    for (const invalid of [NaN, Infinity, -1, Number.MAX_SAFE_INTEGER + 1]) {
+      f.clock.time = 600;
+      f.measurement(++sequence);
+      f.clock.time = invalid;
+      f.handlers.handleThinkingEnd!({ sessionId: "s1" }); // Immediate buffered drain.
+      expect(f.session().sessionTiming).toEqual(timing);
+      expect(f.session().responseMeasurement?.measurement.sequence).toBe(sequence);
+    }
+    expect(f.session().responseMeasurement?.receivedAt).toBe(600);
+    f.workflow.dispose();
+  });
+
+  it("preserves acceptance, identity and non-liveness controls at the real timing seam", async () => {
+    const f = await timingFixture(false);
+    await f.clock.advance(984);
+    f.measurement(10);
+    streamChunk(f, "text");
+    await f.clock.advance(16);
+    const saved = f.session();
+    for (const measurement of [
+      measurementFixture({ sequence: 9 }),
+      measurementFixture({ sequence: 11, elapsedMs: 1 }),
+    ]) {
+      f.handlers.handleProgress!({
+        sessionId: "s1",
+        eventType: "response_measurement",
+        measurement,
+      });
+      await f.clock.advance(16);
+      expect(f.session()).toBe(saved);
+    }
+    f.handlers.handleProgress!({
+      sessionId: "foreign",
+      eventType: "response_measurement",
+      measurement: measurementFixture({ sequence: 99 }),
+    });
+    expect(f.session()).toBe(saved);
+    f.handlers.handleStatus!({ sessionId: "s1", status: "disconnected" });
+    f.measurement(20);
+    await f.clock.advance(16);
+    expect(f.session().responseMeasurement).toBeUndefined();
+    expect(f.session().isRunning).toBe(false);
+    f.handlers.handleStatus!({ sessionId: "s1", status: "connected" });
+    f.measurement(1);
+    await f.clock.advance(16);
+    expect(f.session().responseMeasurement?.measurement.sequence).toBe(1);
+    expect(f.session().isRunning).toBe(false); // Measurement cannot start a run.
+    expect(f.session().sessionTiming?.phase).toBe("idle");
+    f.workflow.dispose();
+  });
+
   it("publishes matching saved usage, replaces malformed totals and rejects stale/disposed identities", async () => {
     const f = fixture();
     const workflow = f.start();
