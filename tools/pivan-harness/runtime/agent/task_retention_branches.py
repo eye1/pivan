@@ -265,9 +265,15 @@ def provider_proof(budget, primary, provider, branch, head, base):
     return prs, repo["id"]
 
 
+def base_branch(value):
+    # task-source-setup records its remote-tracked base (normally origin/main).
+    # Normalize only base aliases; feature refs remain exact literal identities.
+    return value.removeprefix("origin/") if isinstance(value, str) else value
+
+
 def proof(root, task, repo, now, retention, budget, associations=None):
     primary, origin, provider, identity = repository(budget, repo["name"])
-    branch, base = repo["featureBranch"], repo["baseBranch"]
+    branch, base = repo["featureBranch"], base_branch(repo["baseBranch"])
     ref = valid_ref(budget, primary, branch)
     tip = remote_head(budget, primary, ref)
     binding = hashlib.sha256(json.dumps([str(primary), origin, ref], sort_keys=True).encode()).hexdigest()
@@ -333,9 +339,9 @@ def candidate_claims(records, branch):
     Duplicate observations of one claim (e.g. dirty CI bookkeeping) add no owner.
     Foreign-origin claims remain inputs: their clone can later rebind to ours.
     """
-    claims = {(str(owner), record.get("name"), record.get("baseBranch"), record.get("featureBranch"))
+    claims = {(str(owner), record.get("name"), base_branch(record.get("baseBranch")), record.get("featureBranch"))
               for owner, record in records
-              if branch in (record.get("featureBranch"), record.get("baseBranch"))}
+              if branch in (record.get("featureBranch"), base_branch(record.get("baseBranch")))}
     return sorted(claims, key=lambda claim: json.dumps(claim))
 
 
@@ -359,7 +365,7 @@ def exclusive_association(root, task, repo, primary, provider, retention, budget
             raise ValueError("origin branch is another task's shared base")
         if feature == repo["featureBranch"]:
             matches.append((other, name, base, feature))
-    if matches != [(str(task), repo["name"], repo["baseBranch"], repo["featureBranch"])]:
+    if matches != [(str(task), repo["name"], base_branch(repo["baseBranch"]), repo["featureBranch"])]:
         raise ValueError("shared/nonexclusive origin branch association")
     clones = sorted(observed_clones.items())
     observations = [claims, [[name, str(value[0]), *value[1:]] for name, value in clones]]
@@ -371,7 +377,7 @@ def final_fence(root, task, repo, proven, retention, budget):
     primary, origin, provider, identity = repository(budget, repo["name"])
     if (primary, origin, identity) != (proven["primary"], proven["origin"], proven["identity"]):
         raise ValueError("origin/primary identity changed before deletion")
-    _, provider_id = provider_proof(budget, primary, provider, repo["featureBranch"], proven["head"], repo["baseBranch"])
+    _, provider_id = provider_proof(budget, primary, provider, repo["featureBranch"], proven["head"], base_branch(repo["baseBranch"]))
     if provider_id != proven["providerId"]:
         raise ValueError("provider repository identity changed before deletion")
     # Slow provider calls may create/reopen/rebind a claimant. Never reuse the
@@ -393,7 +399,7 @@ def final_fence(root, task, repo, proven, retention, budget):
     if git(budget, primary, "rev-parse", "--verify", "--quiet", proven["ref"], allowed=(0, 1)) != proven["localHead"]:
         raise ValueError("retained local head changed before deletion")
     if (remote_head(budget, primary, proven["ref"]) != proven["head"]
-            or remote_head(budget, primary, "refs/heads/" + repo["baseBranch"]) != proven["baseHead"]):
+            or remote_head(budget, primary, "refs/heads/" + base_branch(repo["baseBranch"])) != proven["baseHead"]):
         raise ValueError("origin feature/base changed before deletion")
     # No slow clone/provider probes after this fresh semantic snapshot. New,
     # removed or rebound exact claims still refuse; unrelated bookkeeping does

@@ -61,7 +61,7 @@ def prepare(root):
         path.parent.mkdir(parents=True, exist_ok=True)
         (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
         metadata = canonical()
-        metadata["repositories"] = [{"name": "pivan", "baseBranch": "main", "featureBranch": branch,
+        metadata["repositories"] = [{"name": "pivan", "baseBranch": "origin/main" if label == "orphan" else "main", "featureBranch": branch,
                                      "deployTarget": None, "pullRequests": []}]
         (task / "kanban.json").write_text(json.dumps(metadata))
         git(workspace, "add", ".")
