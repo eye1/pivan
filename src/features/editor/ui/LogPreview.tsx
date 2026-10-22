@@ -2,14 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LogPreviewTab } from "../../../shared/editorTabs";
 import type { LogPreviewView } from "../../../shared/logTail";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
-import {
-  logAutoRefreshChanged,
-  logRefreshRequested,
-  logRefreshCancelled,
-  logViewCaptured,
-} from "../state/tabsSlice";
-import { logSnapshot, publishLogSnapshot } from "../state/logPreviewThunks";
-import { startLogRefresh } from "../application/logRefresh";
+import { logAutoRefreshChanged, logRefreshRequested, logViewCaptured } from "../state/tabsSlice";
+import { useLogPreviewRefresh } from "../hooks/useLogPreviewRefresh";
 
 const MAX_LOG_DISPLAY_LINES = 1000;
 const LOG_LINE_HEIGHT = 20;
@@ -59,47 +53,8 @@ export function LogPreviewToolbar({ tab }: { tab: LogPreviewTab }) {
 export function LogPreview({ tab }: { tab: LogPreviewTab }) {
   const dispatch = useAppDispatch();
   const selectedWorkspace = useAppSelector((state) => state.workspace.summary);
-  const { workspace, path, lifetime, id, autoRefresh, refreshRequest } = tab;
-  const shouldRead = autoRefresh || refreshRequest !== tab.refreshSettled;
-  useEffect(() => {
-    if (!shouldRead || selectedWorkspace?.root !== workspace) return;
-    const dispose = startLogRefresh({
-      key: lifetime,
-      automatic: autoRefresh,
-      read: () => logSnapshot(workspace, path),
-      publish: (snapshot) => {
-        void dispatch(
-          publishLogSnapshot(
-            {
-              tabId: id,
-              lifetime,
-              workspace,
-              request: refreshRequest,
-              automatic: autoRefresh,
-              snapshot,
-            },
-            selectedWorkspace,
-          ),
-        );
-      },
-      schedule: (callback, delay) => setTimeout(callback, delay),
-      cancel: (timer) => clearTimeout(timer),
-    });
-    return () => {
-      dispose();
-      dispatch(logRefreshCancelled({ tabId: id, lifetime, request: refreshRequest }));
-    };
-  }, [
-    dispatch,
-    id,
-    lifetime,
-    path,
-    workspace,
-    selectedWorkspace,
-    shouldRead,
-    autoRefresh,
-    refreshRequest,
-  ]);
+  const { workspace, path, lifetime, id, autoRefresh } = tab;
+  useLogPreviewRefresh(tab);
   const display = useMemo(() => displayTail(tab), [tab]);
   const viewport = useRef<HTMLDivElement>(null);
   const reading = useRef<LogPreviewView>(

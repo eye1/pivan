@@ -261,6 +261,7 @@
       "files": [
         "src/features/editor/adapters/documentIO.ts",
         "src/features/editor/application/logRefresh.ts",
+        "src/features/editor/hooks/useLogPreviewRefresh.ts",
         "src/features/editor/state/logPreviewThunks.ts",
         "src/features/editor/ui/LogPreview.tsx",
         "src/styles/72-log-preview.css",

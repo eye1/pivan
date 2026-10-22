@@ -119,7 +119,7 @@ export const tabsSlice = createSlice({
           workspace,
           lifetime,
           snapshot,
-          autoRefresh: false,
+          autoRefresh: true,
           refreshRequest: 0,
           refreshSettled: 0,
         };

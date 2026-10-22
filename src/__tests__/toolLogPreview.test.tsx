@@ -27,7 +27,9 @@ import type { PiRpcEventSetters } from "../features/session-events/index";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import { trimAndCompactActivity } from "../shared/piRpcActivityLog";
 const invoke = vi.hoisted(() => vi.fn());
+const windowDisplayed = vi.hoisted(() => vi.fn<() => Promise<boolean>>());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("../services/window", () => ({ isWindowDisplayed: windowDisplayed }));
 const origin: ToolLogOrigin = {
   workspaceRoot: "/ws",
   cwd: "/repos/project",
@@ -97,10 +99,11 @@ function router(result: ReturnType<typeof store>) {
   });
 }
 const flush = async () => {
-  for (let i = 0; i < 8; i++) await Promise.resolve();
+  for (let i = 0; i < 20; i++) await Promise.resolve();
 };
 beforeEach(() => {
   invoke.mockReset();
+  windowDisplayed.mockReset().mockResolvedValue(true);
   invoke.mockImplementation(async (command: string) => {
     if (command === "pi_rpc_send_raw") return undefined;
     if (command === "read_workspace_file") return "normal text";
@@ -167,7 +170,7 @@ describe("production tool event → shared rendering → editor command", () => 
       });
       expect(selectActiveTab(result.getState())).toMatchObject({
         kind: "log-preview",
-        autoRefresh: false,
+        autoRefresh: true,
         isReadOnly: true,
       });
       events.handleToolResult({
@@ -251,7 +254,7 @@ describe("production tool event → shared rendering → editor command", () => 
       });
       expect(selectActiveTab(result.getState())).toMatchObject({
         kind: "log-preview",
-        autoRefresh: false,
+        autoRefresh: true,
         isReadOnly: true,
         isDirty: false,
         content: "",
@@ -390,7 +393,7 @@ describe("production tool event → shared rendering → editor command", () => 
           kind: "log-preview",
           path: paths[i],
           isReadOnly: true,
-          autoRefresh: false,
+          autoRefresh: true,
         });
       }
       expect(result.getState().tabs.order).toHaveLength(new Set(paths).size);
@@ -530,7 +533,7 @@ describe("production tool event → shared rendering → editor command", () => 
       });
       expect(selectActiveTab(result.getState())).toMatchObject({
         kind: "log-preview",
-        autoRefresh: false,
+        autoRefresh: true,
         isReadOnly: true,
       });
     },
@@ -736,18 +739,18 @@ describe("log preview toolbar", () => {
     expect(selectActiveTab(result.getState())).toMatchObject({ refreshRequest: 1 });
 
     const checkbox = screen.getByRole("checkbox", { name: "Auto-refresh" });
-    expect(checkbox).not.toBeChecked();
-    fireEvent.click(screen.getByText("Auto-refresh"));
     expect(checkbox).toBeChecked();
+    fireEvent.click(screen.getByText("Auto-refresh"));
+    expect(checkbox).not.toBeChecked();
     expect(dispatch).toHaveBeenCalledTimes(2);
     expect(dispatch).toHaveBeenLastCalledWith(
-      logAutoRefreshChanged({ tabId: result.getState().tabs.activeTabId!, enabled: true }),
+      logAutoRefreshChanged({ tabId: result.getState().tabs.activeTabId!, enabled: false }),
     );
     fireEvent.click(checkbox);
-    expect(checkbox).not.toBeChecked();
+    expect(checkbox).toBeChecked();
     expect(dispatch).toHaveBeenCalledTimes(3);
     expect(dispatch).toHaveBeenLastCalledWith(
-      logAutoRefreshChanged({ tabId: result.getState().tabs.activeTabId!, enabled: false }),
+      logAutoRefreshChanged({ tabId: result.getState().tabs.activeTabId!, enabled: true }),
     );
     act(() =>
       result.dispatch(
@@ -761,6 +764,218 @@ describe("log preview toolbar", () => {
 });
 
 describe("read-only preview lifecycle", () => {
+  it("does not admit log IO until native visibility resolves and drops disposed readbacks", async () => {
+    const result = store();
+    await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    const pending: ((visible: boolean) => void)[] = [];
+    windowDisplayed.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+    const rendered = renderWithProviders(<PreviewHost />, { store: result });
+    await act(flush);
+    expect(pending).toHaveLength(1);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    const id = result.getState().tabs.activeTabId!;
+    act(() => result.dispatch(userTabActivated(null)));
+    act(() => result.dispatch(userTabActivated(id)));
+    await act(async () => {
+      pending[0](true);
+      await flush();
+    });
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(pending).toHaveLength(2);
+    await act(async () => {
+      pending[1](false);
+      await flush();
+    });
+    expect(invoke).toHaveBeenCalledTimes(1);
+    rendered.unmount();
+  });
+  it("recovers from a native-only rapid hide/show even when WebKit coalesces the event", async () => {
+    vi.useFakeTimers();
+    const result = store();
+    await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    windowDisplayed.mockResolvedValue(false);
+    renderWithProviders(<PreviewHost />, { store: result });
+    await act(flush);
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(invoke).toHaveBeenCalledTimes(1);
+    windowDisplayed.mockResolvedValue(true);
+    invoke.mockResolvedValue(snapshot("native-only restore"));
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe(
+      "native-only restore",
+    );
+    expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).toBeChecked();
+  });
+  it("ignores a late visibility callback after unsubscribe", async () => {
+    const result = store();
+    await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    const subscribe = vi.spyOn(document, "addEventListener");
+    const rendered = renderWithProviders(<PreviewHost />, { store: result });
+    await act(flush);
+    const listener = subscribe.mock.calls.find(
+      ([name]) => name === "visibilitychange",
+    )?.[1] as EventListener;
+    expect(listener).toBeTypeOf("function");
+    rendered.unmount();
+    const calls = windowDisplayed.mock.calls.length;
+    listener(new Event("visibilitychange"));
+    await act(flush);
+    expect(windowDisplayed).toHaveBeenCalledTimes(calls);
+    expect(invoke).toHaveBeenCalledTimes(2);
+    subscribe.mockRestore();
+  });
+  it("drops automatic reads across workspace away/back and new lifetimes", async () => {
+    const result = store();
+    await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    const pending: ((value: LogTailSnapshot) => void)[] = [];
+    invoke.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+    renderWithProviders(<PreviewHost />, { store: result });
+    await act(flush);
+    act(() => result.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/other" }))));
+    act(() => result.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" }))));
+    await act(async () => {
+      pending[0](snapshot("old owner"));
+      await flush();
+    });
+    expect(pending).toHaveLength(2);
+    expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("first\nlast");
+    const id = result.getState().tabs.activeTabId!;
+    act(() => {
+      result.dispatch(userTabClosed(id));
+      result.dispatch(
+        logPreviewOpened({
+          workspace: "/ws",
+          lifetime: "reopened",
+          snapshot: snapshot("new lifetime"),
+        }),
+      );
+    });
+    await act(flush);
+    expect(pending).toHaveLength(3);
+    await act(async () => {
+      pending[1](snapshot("old lifetime"));
+      pending[2](snapshot("current"));
+      await flush();
+    });
+    expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("current");
+    expect(selectActiveTab(result.getState())).toMatchObject({
+      lifetime: "reopened",
+      autoRefresh: true,
+    });
+  });
+  it("fails closed when native visibility cannot be read", async () => {
+    const result = store();
+    await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    windowDisplayed.mockRejectedValue(new Error("visibility unavailable"));
+    try {
+      renderWithProviders(<PreviewHost />, { store: result });
+      await act(flush);
+      expect(invoke).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        "Unable to determine log viewer window visibility",
+        expect.any(Error),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+  it("blocks native-hidden admission before WebKit catches up and suppresses hidden publication", async () => {
+    vi.useFakeTimers();
+    const result = store();
+    await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    windowDisplayed.mockResolvedValue(false);
+    const rendered = renderWithProviders(<PreviewHost />, { store: result });
+    await act(flush);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    rendered.unmount();
+    windowDisplayed.mockResolvedValueOnce(true).mockResolvedValue(false);
+    invoke.mockResolvedValue(snapshot("must not publish"));
+    renderWithProviders(<PreviewHost />, { store: result });
+    await act(flush);
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("first\nlast");
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+  it("serializes rapid hide/show around delayed reads without stale publication or queued hidden IO", async () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const result = store();
+    await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    const pending: ((value: LogTailSnapshot) => void)[] = [];
+    invoke.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+    const rendered = renderWithProviders(<PreviewHost />, { store: result });
+    const change = (state: DocumentVisibilityState) => {
+      visibility.mockReturnValue(state);
+      fireEvent(document, new Event("visibilitychange"));
+    };
+    try {
+      await act(flush);
+      expect(pending).toHaveLength(1);
+      change("hidden");
+      change("visible");
+      change("hidden");
+      await act(async () => {
+        pending[0](snapshot("stale"));
+        await flush();
+      });
+      expect(pending).toHaveLength(1);
+      expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("first\nlast");
+      change("visible");
+      await act(flush);
+      expect(pending).toHaveLength(2);
+      await act(async () => {
+        pending[1](snapshot("resumed"));
+        await flush();
+      });
+      expect(screen.getByRole("region", { name: "Log text" }).textContent).toBe("resumed");
+      change("hidden");
+      await act(async () => vi.advanceTimersByTimeAsync(5000));
+      expect(pending).toHaveLength(2);
+      fireEvent.click(screen.getByRole("checkbox", { name: "Auto-refresh" }));
+      fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+      await act(flush);
+      change("visible");
+      await act(flush);
+      expect(pending).toHaveLength(2);
+      expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).not.toBeChecked();
+    } finally {
+      rendered.unmount();
+      visibility.mockRestore();
+    }
+  });
+  it("suspends on document hide, resumes once and ignores focus-only changes", async () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const result = store();
+    await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    const rendered = renderWithProviders(<PreviewHost />, { store: result });
+    try {
+      await act(flush);
+      expect(invoke).toHaveBeenCalledTimes(2);
+      fireEvent.blur(window);
+      await act(async () => vi.advanceTimersByTimeAsync(1000));
+      expect(invoke).toHaveBeenCalledTimes(3);
+      visibility.mockReturnValue("hidden");
+      fireEvent(document, new Event("visibilitychange"));
+      await act(async () => vi.advanceTimersByTimeAsync(5000));
+      expect(invoke).toHaveBeenCalledTimes(3);
+      expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).toBeChecked();
+      visibility.mockReturnValue("visible");
+      fireEvent(document, new Event("visibilitychange"));
+      await act(flush);
+      expect(invoke).toHaveBeenCalledTimes(4);
+      fireEvent(document, new Event("visibilitychange"));
+      fireEvent.focus(window);
+      await act(flush);
+      expect(invoke).toHaveBeenCalledTimes(4);
+    } finally {
+      rendered.unmount();
+      visibility.mockRestore();
+    }
+  });
   it("keeps owner/path identity unambiguous when paths contain separator punctuation", () => {
     const result = store();
     result.dispatch(
@@ -791,8 +1006,6 @@ describe("read-only preview lifecycle", () => {
       await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
       const rendered = renderWithProviders(<PreviewHost />, { store: result });
       const checkbox = screen.getByRole("checkbox", { name: "Auto-refresh" });
-      expect(checkbox).not.toBeChecked();
-      fireEvent.click(checkbox);
       expect(checkbox).toBeChecked();
       await act(flush);
       fireEvent.click(checkbox);
@@ -814,12 +1027,14 @@ describe("read-only preview lifecycle", () => {
       cancel.mockRestore();
     }
   });
-  it("opens Off, does no background IO, explicitly refreshes once, serializes On and cancels Off/hidden/closed reads", async () => {
+  it("opens On, preserves explicit Off, refreshes once, serializes On and cancels Off/hidden/closed reads", async () => {
     vi.useFakeTimers();
     const result = store();
     await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
     renderWithProviders(<PreviewHost />, { store: result });
     const checkbox = screen.getByRole("checkbox", { name: "Auto-refresh" });
+    expect(checkbox).toBeChecked();
+    fireEvent.click(checkbox);
     expect(checkbox).not.toBeChecked();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);
@@ -876,7 +1091,7 @@ describe("read-only preview lifecycle", () => {
     await act(async () => {
       await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
     });
-    expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Auto-refresh" })).toBeChecked();
   });
   it("rejects old lifetimes, hidden tabs, older explicit generations and owner-switch responses", async () => {
     const result = store();
@@ -898,7 +1113,7 @@ describe("read-only preview lifecycle", () => {
     );
     expect(selectActiveTab(result.getState())).toMatchObject({
       snapshot: { text: "new" },
-      autoRefresh: false,
+      autoRefresh: true,
     });
     let finish!: (value: LogTailSnapshot) => void;
     invoke.mockImplementation(
@@ -918,6 +1133,9 @@ describe("read-only preview lifecycle", () => {
   it("serializes explicit generations and never publishes the superseded result", async () => {
     const result = store();
     await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+    result.dispatch(
+      logAutoRefreshChanged({ tabId: result.getState().tabs.activeTabId!, enabled: false }),
+    );
     renderWithProviders(<PreviewHost />, { store: result });
     const pending: ((value: LogTailSnapshot) => void)[] = [];
     invoke.mockImplementation(
@@ -945,6 +1163,9 @@ describe("read-only preview lifecycle", () => {
     async (change) => {
       const result = store();
       await result.dispatch(userOpenLogPreview({ workspace: "/ws", path: snapshot().path }));
+      result.dispatch(
+        logAutoRefreshChanged({ tabId: result.getState().tabs.activeTabId!, enabled: false }),
+      );
       renderWithProviders(<PreviewHost />, { store: result });
       const id = result.getState().tabs.activeTabId!;
       let finish!: (value: LogTailSnapshot) => void;

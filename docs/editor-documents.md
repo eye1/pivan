@@ -136,8 +136,8 @@ intact rather than being migrated or replaced.
 
 Explicit readable log opens/revisits also record their admitted canonical path in
 ⌘E Recent files, using the existing path-deduplicated, 20-entry MRU. Click and keyboard
-selection reopen through the same read-only log route; closed previews start Off,
-while retained previews keep their snapshot and Auto-refresh choice. Rejected,
+selection reopen through the same read-only log route; closed previews start On,
+while retained previews keep their snapshot and Auto-refresh choice (including Off). Rejected,
 unavailable, canceled and stale opens do not enroll/reorder recents; passive snapshot
 refresh never records visits. Existing recent entries remain when a path later fails.
 Logs highlight Editor but remain excluded from document-only Editor/⌘7 recall.
@@ -170,13 +170,22 @@ this is bounded sampling, not certification of every unobserved byte. Missing,
 nontext, rejected and unavailable outcomes stay in the preview. The UI displays
 at most 1000 lines and discloses omitted history rather than counting the file.
 
-New/reopened tabs start with the **Auto-refresh** checkbox unchecked (Off). The
-icon-only Refresh button has an accessible name and tooltip and reads once;
-checking Auto-refresh reads immediately while visible, then one second after each
-completion. The controller serializes reads across effect disposal/remount. Hidden tabs suspend;
-On resumes on revisit, while Off keeps its snapshot. Canceled explicit requests
-are consumed rather than silently replayed on return. Lifetime, request and owner
-identity guards reject late results, and changed canonical targets are not shown.
+New/reopened tabs start with the **Auto-refresh** checkbox checked (On). The
+icon-only Refresh button has an accessible name and tooltip and reads once, including
+when Auto-refresh is Off. Automatic refresh reads immediately while displayed, then
+one second after each completion. The controller serializes reads across effect
+disposal/remount. Other tabs/surfaces, minimized windows and native Hide suspend
+refresh without changing the checkbox. Losing foreground focus alone does not pause
+a still-visible viewer. On resumes on return/restore, while Off keeps its snapshot.
+
+The feature-local refresh hook disposes on document visibility changes/unmount and
+checks native window visibility/minimization before log IO and publication: WebKit's
+visibility event can lag native minimization. Unknown/failed native visibility is
+ineligible, never permission for speculative log reads. Already-admitted native IO
+cannot be aborted, but disposed/hidden results cannot publish or restart timers.
+Canceled explicit requests are consumed rather than silently replayed on return.
+Lifetime, request and owner identity guards reject late results, and changed canonical
+targets are not shown. No global preference, background watcher or focus policy is added.
 
 The view retains horizontal position and a byte/line reading anchor. Appends
 follow only when already at the bottom. Observed shrink/inode replacement or
