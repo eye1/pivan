@@ -74,7 +74,9 @@ explain bases. There are no per-tick live-region announcements.
 ## Live tool execution timer (T1268)
 
 Session's left-hand status region also shows one `Executing Ns` timer, even when model
-measurement facts are absent. Session Redux retains the first frontend receipt of
+measurement facts are absent. When both are present, execution precedes the response
+measurement labels in DOM and visual reading order; measurement labels retain their
+existing relative order. Session Redux retains the first frontend receipt of
 confirmed `tool_execution_start` per tool ID independently of transcript timestamps.
 The selector chooses the earliest still-executing receipt (tool-ID order breaks ties).
 Argument preparation and output-only receipts never start a clock; output and

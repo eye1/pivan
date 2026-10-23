@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { PiHarnessStatusBar } from "../features/session-interaction/ui/PiHarnessStatusBar";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
 import type { PiToolExecution } from "../shared/piActivity";
@@ -14,6 +14,12 @@ const metrics = {
   sessionCost: 0.21,
 };
 const elapsed = { label: "5s", ms: 5000 };
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(100_000);
+});
+afterEach(() => vi.useRealTimers());
 
 function surface(
   kind: "Session" | "Indicators",
@@ -42,6 +48,42 @@ function surface(
 }
 
 describe.each(["Session"] as const)("%s measurement placement", (kind) => {
+  it("keeps execution first through Last/Live transitions, tool switches and individual/absent inputs", () => {
+    const execution = { toolId: "one", name: "bash", startedAt: 85_000 };
+    const observation = {
+      measurement: measurementFixture({ phase: "tools" }),
+      receivedAt: Date.now(),
+    };
+    const { rerender } = render(surface(kind, observation, execution));
+    const labels = () =>
+      Array.from(screen.getByLabelText("Response delivery measurements").children).map(
+        (node) => node.textContent,
+      );
+    expect(labels()).toEqual(["Executing 15s", "Last 20 tok/s"]);
+    rerender(
+      surface(
+        kind,
+        {
+          ...observation,
+          measurement: measurementFixture(),
+        },
+        execution,
+      ),
+    );
+    expect(labels()).toEqual(["Executing 15s", "Live ~20 tok/s", "First 2.0s"]);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(labels()).toEqual(["Executing 16s", "Live ~18 tok/s", "First 2.0s"]);
+    rerender(surface(kind, observation, { toolId: "two", name: "read", startedAt: 98_000 }));
+    expect(labels()).toEqual(["Executing 3s", "Last 20 tok/s"]);
+    rerender(surface(kind, observation, null));
+    expect(labels()).toEqual(["Last 20 tok/s"]);
+    rerender(surface(kind, null, execution));
+    expect(screen.getByLabelText("Tool execution timing").textContent).toBe("Executing 16s");
+    rerender(surface(kind, null, null));
+    expect(screen.queryByLabelText("Tool execution timing")).toBeNull();
+    expect(screen.queryByLabelText("Response delivery measurements")).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
   it("shows one execution timer beside left signals without measurements, switches and hides without altering right metrics", () => {
     const { container, rerender } = render(
       surface(kind, null, { toolId: "old", name: "bash", startedAt: Date.now() - 627_000 }),

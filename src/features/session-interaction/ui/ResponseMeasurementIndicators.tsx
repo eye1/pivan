@@ -56,14 +56,6 @@ export function ResponseMeasurementIndicators({
       className="pi-response-measurements"
       aria-label={observation ? "Response delivery measurements" : "Tool execution timing"}
     >
-      {observation &&
-        responseMeasurementLabels(observation, Math.max(now, observation.receivedAt)).map(
-          ({ text, title }, index) => (
-            <span className="cockpit-general-session-status-value" key={index} title={title}>
-              {text}
-            </span>
-          ),
-        )}
       {execution && executionStart !== null ? (
         <span
           className="cockpit-general-session-status-value"
@@ -72,6 +64,14 @@ export function ResponseMeasurementIndicators({
           Executing {Math.max(0, Math.floor((now - executionStart) / 1000))}s
         </span>
       ) : null}
+      {observation &&
+        responseMeasurementLabels(observation, Math.max(now, observation.receivedAt)).map(
+          ({ text, title }, index) => (
+            <span className="cockpit-general-session-status-value" key={index} title={title}>
+              {text}
+            </span>
+          ),
+        )}
     </span>
   );
 }

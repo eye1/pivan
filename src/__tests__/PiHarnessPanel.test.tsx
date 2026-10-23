@@ -303,7 +303,7 @@ describe("connected response measurements", () => {
     );
     expect(bar.textContent).not.toContain("Tools running");
     expect(bar.querySelector(".pi-response-measurements")?.textContent).toBe(
-      "Last 20 tok/sExecuting 0s",
+      "Executing 0sLast 20 tok/s",
     );
     act(() =>
       store.dispatch(
