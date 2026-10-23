@@ -19,7 +19,37 @@ export type GitRepoStatus = {
   files: GitChangedFile[];
 };
 export type MultiRepoGitStatus = GitRepoStatus[];
+export interface GitOperationReference {
+  store: string;
+  operationId: string;
+}
+/** Instant read-only observation, not Git success, ownership or cleanup authority. */
+export interface GitIndexLockObservation {
+  observationId: string;
+  startedAt: number;
+  observedAt: number;
+  checkout: string | null;
+  indexPath: string | null;
+  lockPath: string | null;
+  presence: "present" | "absent" | "unknown";
+  physical: {
+    device: number;
+    inode: number;
+    mode: number;
+    changedNs: number;
+    modifiedNs: number;
+  } | null;
+  confidence: "candidate" | "unknown";
+  holderReason: string;
+  reason: string | null;
+  operations: (GitOperationReference & { relation: "candidate" | "historical-failure" })[];
+  lookupReason: string | null;
+}
 export interface GitSyncDiagnostic {
+  kind?: "index-lock";
+  /** Reported index path; absence cannot reconcile an unbound/alias index. */
+  indexPath?: string;
+  operationReferences?: GitOperationReference[];
   source: "pi-start" | "pi-turn-done" | "harness-cleanup";
   severity: "info" | "warning" | "error";
   message: string;

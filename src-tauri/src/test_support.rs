@@ -14,6 +14,7 @@ fn is_session_routing(key: &str) -> bool {
             "BASH_ENV"
                 | "PIVAN_MANAGED_GIT_TOOLS_ROOT"
                 | "PIVAN_WORKSPACE_ROOT"
+                | "PIVAN_STATE_LOG_DIR"
                 | "PIVAN_WORKTREE_ROOT"
                 | "PIVAN_REPOSITORIES_ROOT"
                 | "PIVAN_TASK_PATH"

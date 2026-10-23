@@ -1,3 +1,5 @@
+import type { GitIndexLockObservation } from "./git";
+
 interface WorkspaceGitBackgroundOutcome {
   id: number;
   reason: string;
@@ -20,4 +22,6 @@ export interface WorkspaceGitBackgroundSnapshot {
   /** Eligible native minute tick; a hint to the independent frontend process owner. */
   refreshOpportunity: number;
   outcome: WorkspaceGitBackgroundOutcome | null;
+  /** Optional for older native producers; missing means unknown, never absent. */
+  lockObservation?: GitIndexLockObservation | null;
 }

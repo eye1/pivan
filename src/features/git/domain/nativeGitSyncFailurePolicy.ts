@@ -1,3 +1,39 @@
+import type { GitOperationReference, GitSyncDiagnostic } from "../../../shared/git";
+
+/** Compact native sideband only; payload/argv/output never enters diagnostics. */
+export function gitFailureFacts(error: unknown): {
+  message: string;
+  operationReferences?: GitOperationReference[];
+} {
+  const raw = error instanceof Error ? error.message : String(error);
+  const marker = "\n[Pivan Git operation references: ";
+  const position = raw.lastIndexOf(marker);
+  if (position < 0 || !raw.endsWith("]")) return { message: raw };
+  try {
+    const value: unknown = JSON.parse(raw.slice(position + marker.length, -1));
+    if (!Array.isArray(value) || value.length > 8) return { message: raw };
+    const references: GitOperationReference[] = [];
+    for (const item of value) {
+      if (
+        typeof item !== "object" ||
+        item === null ||
+        !("store" in item) ||
+        !("operationId" in item) ||
+        typeof item.store !== "string" ||
+        !item.store.startsWith("/") ||
+        item.store.length > 4096 ||
+        typeof item.operationId !== "string" ||
+        !/^[a-f0-9]{32}$/.test(item.operationId)
+      )
+        return { message: raw };
+      references.push({ store: item.store, operationId: item.operationId });
+    }
+    return { message: raw.slice(0, position), operationReferences: references };
+  } catch {
+    return { message: raw };
+  }
+}
+
 type NativeGitSyncTransientKind = "index-lock" | "unpushed-commits" | "dirty-rebase";
 
 export interface NativeGitSyncFailureEpisode {
@@ -10,13 +46,7 @@ type NativeGitSyncFailureContext =
   | { source: "pi-turn-done" }
   | { source: "harness-cleanup"; reasonPath: string };
 
-interface NativeGitSyncFailureDiagnostic {
-  source: NativeGitSyncFailureContext["source"];
-  severity: "info" | "error";
-  message: string;
-  detail: string;
-  retryable: boolean;
-}
+type NativeGitSyncFailureDiagnostic = Omit<GitSyncDiagnostic, "updatedAt">;
 
 type NativeGitSyncFailureDecision =
   | { outcome: "fallback"; episode: null }
@@ -35,7 +65,7 @@ function classifyTransientFailure(
   const message = rawMessage.replace(/\\/g, "/").toLowerCase();
   if (
     message.includes("unable to create") &&
-    message.includes(".git/index.lock") &&
+    message.includes("index.lock") &&
     message.includes("file exists")
   ) {
     return "index-lock";
@@ -76,16 +106,20 @@ function transientDiagnostic(
   const message =
     context.source === "pi-turn-done"
       ? kind === "index-lock"
-        ? "Another Git process is holding .git/index.lock, so Pi git sync paused."
+        ? "Git reported index-lock contention, so Pi git sync paused."
         : "The primary Pivan checkout is temporarily busy with local changes, so Pi git sync paused."
       : kind === "index-lock"
-        ? "Another Git process is holding .git/index.lock during harness cleanup."
+        ? "Git reported index-lock contention during harness cleanup."
         : "The primary Pivan checkout has an unpushed local commit, so harness cleanup paused before moving main.";
   return {
+    ...(kind === "index-lock" ? { kind: "index-lock" as const } : {}),
     source: context.source,
     severity: "info",
     message,
-    detail: "Pivan will retry automatically; no action is needed unless this keeps happening.",
+    detail:
+      kind === "index-lock"
+        ? "This is a historical error, not proof of a current lock or live holder. Pivan will retry automatically."
+        : "Pivan will retry automatically; no action is needed unless this keeps happening.",
     retryable: true,
   };
 }
@@ -136,9 +170,18 @@ export function advanceNativeGitSyncFailure(
   if (episode.consecutiveFailures < threshold || episode.noticeShown) {
     return { outcome: "silent", episode };
   }
+  const facts = gitFailureFacts(error);
+  const indexPath =
+    kind === "index-lock"
+      ? /unable to create ['"](\/[^\r\n'"]+?)\.lock['"]/i.exec(facts.message)?.[1]
+      : undefined;
   return {
     outcome: "diagnostic",
     episode: { ...episode, noticeShown: true },
-    diagnostic: transientDiagnostic(context, kind),
+    diagnostic: {
+      ...transientDiagnostic(context, kind),
+      ...(indexPath ? { indexPath } : {}),
+      ...(facts.operationReferences ? { operationReferences: facts.operationReferences } : {}),
+    },
   };
 }

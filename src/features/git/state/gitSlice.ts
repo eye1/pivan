@@ -290,6 +290,7 @@ export const gitSlice = createSlice({
     const resetWorkspace = (state: GitState, action: PayloadAction<{ root: string }>) => {
       if (state.workspaceRoot === action.payload.root) return;
       state.workspaceRoot = action.payload.root;
+      state.nativeBackground = null;
       state.workspaceGeneration += 1;
       state.pendingGitSyncPaths = [];
       state.isGitSyncRunning = false;
@@ -301,6 +302,7 @@ export const gitSlice = createSlice({
       state.isLoadingAllReposGitStatus = false;
     };
     builder.addCase(workspaceAutoSyncRequested, (state) => {
+      state.nativeBackground = null;
       state.pendingGitSyncPaths = [];
       state.currentGitSyncDiagnostic = null;
       state.lastGitSyncAttemptAt = null;

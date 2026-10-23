@@ -227,7 +227,58 @@ pub(crate) fn child_path(path: &str) -> Result<String, String> {
 pub(crate) fn command(tool: &str) -> Command {
     match select(tool).and_then(|selected| {
         let path = child_path(&crate::exec_env::startup_safe_augmented_path())?;
-        let mut command = Command::new(&selected.path);
+        let mut command = if tool == "git" {
+            use sha2::{Digest, Sha256};
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static SERIAL: AtomicU64 = AtomicU64::new(0);
+            let seed = format!(
+                "{}:{:?}:{}",
+                std::process::id(),
+                SystemTime::now(),
+                SERIAL.fetch_add(1, Ordering::Relaxed)
+            );
+            let id = format!("{:x}", Sha256::digest(seed.as_bytes()))[..32].to_string();
+            let mut command = python_command()?;
+            command.args([
+                "-I",
+                "-B",
+                "-c",
+                SOURCE,
+                "native-run",
+                "git",
+                &selected.path,
+                &id,
+            ]);
+            // Available selected workspace is routing, never task ownership.
+            // Background/inspection callers must not inherit a launcher's task.
+            command.env_remove("PIVAN_TASK_PATH");
+            command.env_remove("PIVAN_LOG_ORIGIN_SESSION");
+            command.env_remove("PIVAN_LOG_ORIGIN_CALL");
+            let workspace = crate::workspace_ops::runtime_workspace_root().or_else(|| {
+                // Explicit contributor/fixture routing is available context, not
+                // a reason to restore/publish persisted workspace selection.
+                cfg!(debug_assertions)
+                    .then(|| std::env::var_os("PIVAN_WORKSPACE_ROOT").map(PathBuf::from))
+                    .flatten()
+            });
+            if let Some(workspace) = workspace {
+                command.env("PIVAN_WORKSPACE_ROOT", &workspace);
+                let store = std::env::var_os("PIVAN_STATE_LOG_DIR")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| workspace.join(".pivan-state-log"))
+                    .join("git-operations");
+                REFERENCES.with(|references| {
+                    let mut references = references.borrow_mut();
+                    if references.len() == 8 {
+                        references.remove(0);
+                    }
+                    references.push(serde_json::json!({"store": store, "operationId": id}));
+                });
+            }
+            command
+        } else {
+            Command::new(&selected.path)
+        };
         command.env("PATH", path);
         Ok(command)
     }) {
@@ -243,6 +294,44 @@ pub(crate) fn command(tool: &str) -> Command {
             command
         }
     }
+}
+
+thread_local! {
+    static REFERENCES: std::cell::RefCell<Vec<serde_json::Value>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// References only; lookup can be unavailable (including an unspawned Command).
+/// Never infer that a referenced operation caused an error or held a lock.
+pub(crate) fn with_operation_references<T>(
+    job: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    REFERENCES.with(|references| references.borrow_mut().clear());
+    let result = job();
+    let references = REFERENCES.with(|references| std::mem::take(&mut *references.borrow_mut()));
+    result.map_err(|error| {
+        if references.is_empty() {
+            error
+        } else {
+            format!(
+                "{error}\n[Pivan Git operation references: {}]",
+                serde_json::json!(references)
+            )
+        }
+    })
+}
+
+/// Fixed read-only observer, using the same identity/reader owner as producers.
+pub(crate) fn observe_index_lock(workspace: &std::path::Path) -> Result<serde_json::Value, String> {
+    let raw = crate::diagnostic_probe::output(
+        python_command()?
+            .args(["-I", "-B", "-c", SOURCE, "observe-index-lock", "git"])
+            .arg(managed_root())
+            .current_dir(workspace)
+            .env("PIVAN_WORKSPACE_ROOT", workspace)
+            .env("PATH", crate::exec_env::startup_safe_augmented_path()),
+        Duration::from_secs(5),
+    )?;
+    serde_json::from_str(&raw).map_err(|error| format!("Invalid Git lock observation: {error}"))
 }
 
 pub(crate) fn shell_context() -> Result<String, String> {

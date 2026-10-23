@@ -428,9 +428,9 @@ cleanup authority. [Feedback semantics and compatibility](kanban-workflows.md#re
 Managed CLI/Pi Git adapters record production diagnostics without enabling Redux
 or performance logging. The canonical owner is `managed_tools.py` (the same
 self-contained source ships in CLI, installer and native adapter layouts).
-Native direct-Git integration is separate; this adapter does not claim coverage
-for external/absolute Git, scrubbed PATH, or hooks where Git's own exec-path takes
-precedence. `gh` itself is not a Git record; actual adapter-routed Git children
+Native managed Git Command builders use this same recorder with producer `native`;
+there is no Rust journal. This boundary does not claim coverage for external/absolute
+Git, scrubbed PATH, or hooks where Git's own exec-path takes precedence. `gh` itself is not a Git record; actual adapter-routed Git children
 are. Selection/version and repository-identity probes are not operations and do
 not enter the caller's private Trace2 stream. Requested Git keeps its Trace2.
 
@@ -444,7 +444,7 @@ hooks, daemon, content logging or Git-lock mutation is introduced.
 ### Reader and downstream producer contract
 
 A stable reference is **physical store path + operationId**, not a PID or a task
-copy of the record. One UUID-hex operation ID identifies one actual Git process.
+copy of the record. One collision-resistant 32-hex operation ID identifies one actual Git process.
 Adapter-routed nested children receive distinct IDs and optional parent references.
 Use the installed read-only single-ID route:
 
@@ -459,12 +459,12 @@ corrupt/unsupported records. Invalid IDs are rejected before lookup; reads creat
 nothing. There is no unbounded listing/search API. Python consumers use
 `read_operation(id, env)` with the same semantics. Consumers ignore additive
 unknown fields; unsupported schema and missing required lifecycle facts are not
-success. T1407 must use this owner rather than a Rust journal copy; instrumenting
+success. Native producers use this owner rather than a Rust journal copy; instrumenting
 an adapter-launched process a second time is forbidden.
 
 Schema version 1 snapshots contain:
 
-- `schemaVersion`, `operationId`, monotonic `revision`, `producer` (managed-adapter),
+- `schemaVersion`, `operationId`, monotonic `revision`, `producer` (`managed-adapter` or `native`),
   closed Git `category` (unknown operations/options become redacted).
 - `repository`: physical `checkout`, `gitDir`, `commonDir`, active `index` path
   including `-C`, explicit Git/worktree directories and `GIT_INDEX_FILE`; observed
@@ -491,6 +491,59 @@ lifetime lease. `writer.update(pid=...)` records observed start identity;
 `writer.close()` releases the lease without fabricating a terminal outcome.
 Revision comparison plus exclusive admission prevents overwriting a different
 operation or stale revision. Never infer safe-to-retry from a missing record.
+
+### Native coverage and current index-lock observations (T1407)
+
+`managed_git_tools::command("git")` preserves native Command configuration and
+streaming through the same signal-aware supervisor, using the already selected
+backing executable. Native sync/manual/run helpers (`git_ops.rs`, `git_ops/sync.rs`),
+read-only inspection (`git_ops/inspection.rs`), image object/size/streaming reads
+(`git_image.rs`), workspace initialization (`workspace_ops.rs`) and task publication
+checks (`task_created/publication.rs`) all join this boundary. Direct Git matches
+in native test modules are fixture setup, not production bypasses. Selection and
+identity probes remain intentionally unrecorded; unsupported/non-checkout commands
+still receive a record with unresolved repository identity. No selected workspace
+means the shared store is unavailable, not that Git did not run.
+
+Native selected workspace routes the store without inventing task ownership.
+Background/inspection remove inherited task/session context; publication checklist
+checks explicitly supply the available canonical task. `gh` remains direct, with
+ordinary records for actual adapter-routed Git children. Native errors may carry
+at most eight compact store/ID references; lookups can be unavailable, expired or
+unspawned, and references do not prove which operation caused a high-level error.
+No canonical record payload, argv or command output is copied into that sideband.
+Bounded retained error strings may omit a truncated sideband; missing provenance
+always stays unknown.
+
+Read-only native background snapshots optionally include `lockObservation`:
+observation ID, start/completion times (Unix milliseconds), physical checkout and
+Git-selected index/lock paths, presence (`present`, `absent`, `unknown`), optional
+physical device/inode/type/time facts, candidate references and explicit reasons.
+The observer never opens the lock, writes Git state, deletes a lock or scans
+processes. It rechecks descriptor-relative lock/parent identity around correlation;
+nonregular, inaccessible or replaced objects are unknown. Git resolves index
+symlinks for locking: stderr can name an alias even when its target lock is the
+actual blocker. Do not infer the physical lock from that string alone.
+
+Holder inspection is currently **unsupported** on all platforms
+(`holder-inspection-unavailable`). Matching checkout, physical Git-directory and
+index routing plus a fresh PID/birth/boot match can identify a **candidate operation**,
+not a verified holder or historical creator. External holders and crash leftovers
+remain unknown. Correlation examines at most 2052 store entries, the newest 64
+snapshots within a 100ms read window, and eight references from the last 15 minutes;
+truncation, malformed/pruned records and lookup failure are explicit. It is not an
+exhaustive search. Use the canonical single-ID reader for details.
+
+Snapshot reads reserve native sequence before IO and discard obsolete root,
+preference-generation or ordered completions. Existing status-completion/native
+subscription/reconnect lifetimes coalesce observation, including while automatic
+sync is Off, without a timer or mutation permission. The Git selector binds current
+facts to checkout, reported index path and diagnostic time. Fresh matching absence
+relabels the old failure as history without success, pending-path clearing, navigation
+or suppression of newer ahead/network/other errors. Unbound/alias/older diagnostics
+remain historical/unknown. Missing optional fields support older producers safely.
+T1408 helper intervals must use the same canonical owner and must not upgrade
+candidate correlation into lock ownership.
 
 ### Atomicity, bounds and failure semantics
 

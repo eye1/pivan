@@ -10,7 +10,7 @@ import {
 } from "./gitSlice";
 import { loadAllGitStatus } from "./gitThunks";
 import { refreshWorkspaceSummary } from "../../workspace";
-import { projectBackgroundGitFailure } from "../domain/nativeGitSyncFailurePolicy";
+import { gitFailureFacts, projectBackgroundGitFailure } from "../domain/nativeGitSyncFailurePolicy";
 import { harnessCleanupFailure } from "../domain/harnessCleanupDiagnostic";
 import { classifyNetworkFailure } from "../../monitoring/domain/networkAvailability";
 import {
@@ -99,7 +99,11 @@ function receiveGitBackground(snapshot: WorkspaceGitBackgroundSnapshot) {
             gitSyncDiagnosticSet({
               source: "harness-cleanup",
               severity: "error",
-              message: harnessCleanupFailure(outcome.error, outcome.reason),
+              message: harnessCleanupFailure(
+                gitFailureFacts(outcome.error).message,
+                outcome.reason,
+              ),
+              operationReferences: gitFailureFacts(outcome.error).operationReferences,
               retryable: false,
               updatedAt: outcome.completedAt,
             }),
@@ -141,27 +145,53 @@ export async function startGitBackgroundProjection(
     const receive = (snapshot: WorkspaceGitBackgroundSnapshot) => {
       if (!disposed && version === captured) dispatch(receiveGitBackground(snapshot));
     };
-    const stop = await subscribeWorkspaceGitBackground(receive);
+    // Existing native/status refresh lifetimes also re-observe facts while Off.
+    // Coalesce concurrent reads; no polling, scheduling or mutation permission.
+    let reading = false;
+    let again = false;
+    const hydrate = async () => {
+      if (disposed || version !== captured || !connected) return;
+      if (reading) {
+        again = true;
+        return;
+      }
+      reading = true;
+      try {
+        do {
+          again = false;
+          receive(await getWorkspaceGitBackground());
+        } while (again && !disposed && version === captured);
+      } catch (error: unknown) {
+        console.error("Native Git snapshot read failed", error);
+      } finally {
+        reading = false;
+      }
+    };
+    const stop = await subscribeWorkspaceGitBackground((snapshot) => {
+      receive(snapshot);
+      void hydrate();
+    });
     if (disposed || version !== captured) {
       stop();
       return;
     }
     unlisten = stop;
-    const hydrate = () => {
-      void getWorkspaceGitBackground()
-        .then(receive)
-        .catch((error: unknown) => console.error("Native Git snapshot read failed", error));
-    };
     let identity = "";
+    let inventory = getState().git.inventory.statuses;
+    let inventoryPhase = getState().git.inventory.phase;
     const changed = () => {
       const state = getState();
       const key = JSON.stringify([
         state.workspace.summary?.root,
         state.uiPrefs.workspaceAutoSync.value?.revision,
       ]);
-      if (key === identity) return;
+      const nextInventory = state.git.inventory.statuses;
+      const refreshed = inventoryPhase === "loading" && state.git.inventory.phase === "ready";
+      inventoryPhase = state.git.inventory.phase;
+      if (key === identity && inventory === nextInventory && !refreshed) return;
       identity = key;
-      hydrate();
+      inventory = nextInventory;
+      void hydrate();
     };
     unsubscribe = subscribe(changed);
     changed();

@@ -20,7 +20,7 @@ const cases = [
     error: lock,
     kind: "index-lock",
     threshold: 2,
-    message: "Another Git process is holding .git/index.lock, so Pi git sync paused.",
+    message: "Git reported index-lock contention, so Pi git sync paused.",
   },
   {
     context: pi,
@@ -36,7 +36,7 @@ const cases = [
       error: lock,
       kind: "index-lock",
       threshold: 2,
-      message: "Another Git process is holding .git/index.lock during harness cleanup.",
+      message: "Git reported index-lock contention during harness cleanup.",
     },
     {
       context,
@@ -78,13 +78,16 @@ describe("native Git-sync failure policy", () => {
             outcome: "diagnostic",
             episode: decision.episode,
             diagnostic: {
+              ...(kind === "index-lock" ? { kind: "index-lock", indexPath: "/ws/.git/index" } : {}),
               source: context.source,
               severity: threshold === 3 ? "error" : "info",
               message,
               detail:
                 threshold === 3
                   ? "Pivan retried the cleanup several times and will keep retrying; commit or move the local changes, or wait for the condition to clear, then retry sync."
-                  : retryDetail,
+                  : kind === "index-lock"
+                    ? "This is a historical error, not proof of a current lock or live holder. Pivan will retry automatically."
+                    : retryDetail,
               retryable: threshold !== 3,
             },
           });

@@ -460,11 +460,15 @@ class OperationStore:
         if remaining >= RECORD_LIMIT:
             raise RecordingUnavailable("active-capacity")
 
-    def begin(self, category: str, repository: dict, context: dict, parent: str | None):
-        operation_id = uuid.uuid4().hex
+    def begin(self, category: str, repository: dict, context: dict, parent: str | None,
+              *, producer: str = "managed-adapter", operation_id: str | None = None):
+        operation_id = operation_id or uuid.uuid4().hex
+        if not OPERATION_ID.fullmatch(operation_id):
+            raise RecordingUnavailable("invalid-id")
         now = time.time()
         record = {"schemaVersion": RECORD_SCHEMA, "operationId": operation_id, "revision": 0,
-                  "producer": "managed-adapter", "category": category if category in CATEGORIES else "redacted",
+                  "producer": producer if producer in ("managed-adapter", "native") else "managed-adapter",
+                  "category": category if category in CATEGORIES else "redacted",
                   "repository": _repository_projection(repository), "context": _context_projection(context),
                   "parentOperationId": parent if isinstance(parent, str) and OPERATION_ID.fullmatch(parent) else None,
                   "launcher": process_identity(os.getpid()), "git": {"pid": None, "reason": "not-observed"},
@@ -667,6 +671,8 @@ def repository_identity(executable: str, prefix: list[str], supported: bool, env
             return {"reason": "not-resolved"}
         result = {"reason": None}
         for key, value in zip(("gitDir", "commonDir", "index"), lines):
+            # Git resolves index symlinks for locking (its error may still name
+            # the original alias); use the selected physical index, not stderr.
             path = Path(value).resolve()
             entry = {"path": str(path), "device": None, "inode": None, "reason": "not-present-at-observation"}
             try:
@@ -748,7 +754,125 @@ def recording_health(env: dict | None = None) -> dict:
             store.close()
 
 
-def run_git(executable: str, args: list[str]) -> int:
+def _lock_stat(parent: int, name: str) -> dict | None:
+    try:
+        value = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    return {"device": value.st_dev, "inode": value.st_ino, "mode": value.st_mode,
+            "changedNs": value.st_ctime_ns, "modifiedNs": value.st_mtime_ns}
+
+
+def _matching_operations(repository: dict, env: dict) -> tuple[list[dict], str | None]:
+    """Bounded references, never a second history or proof of lock ownership."""
+    store = None
+    try:
+        store = OperationStore(env, create=False)
+        with store.transaction():
+            names = []
+            with os.scandir(store.fd) as entries:
+                for entry in entries:
+                    if len(names) >= 2 * RECORD_LIMIT + 4:
+                        raise RecordingUnavailable("store-scan-limit")
+                    names.append(entry.name)
+            ids = [name[:-5] for name in names if name.endswith(".json") and OPERATION_ID.fullmatch(name[:-5])]
+            # At most 64 canonical snapshots are inspected; newest physical
+            # snapshots first. Truncated lookup is explicit, never exhaustive.
+            ids.sort(key=lambda key: os.stat(key + ".json", dir_fd=store.fd, follow_symlinks=False).st_mtime_ns,
+                     reverse=True)
+            references = []
+            deadline = time.monotonic() + 0.1
+            reason = "bounded-recent-window" if len(ids) > 64 else None
+            for operation_id in ids[:64]:
+                if time.monotonic() >= deadline:
+                    reason = "lookup-time-limit"
+                    break
+                try:
+                    record = store._read(operation_id)
+                    other = record.get("repository", {})
+                    if not isinstance(other, dict) or any(not isinstance(other.get(key, {}), dict) for key in ("index", "gitDir")):
+                        reason = "some-records-unavailable"
+                        continue
+                    gitdir = repository["gitDir"]
+                    if (other.get("checkout") != repository.get("checkout")
+                            or other.get("index", {}).get("path") != repository["index"]["path"]
+                            or any(other.get("gitDir", {}).get(key) != gitdir.get(key)
+                                   for key in ("path", "device", "inode"))
+                            or gitdir.get("inode") is None):
+                        continue
+                    if not 0 <= time.time() - record["updatedAt"] <= 900:
+                        continue
+                    process = record.get("git", {})
+                    if not isinstance(process, dict):
+                        reason = "some-records-unavailable"
+                        continue
+                    pid = process.get("pid")
+                    live = False
+                    if record["lifecycle"] == "running" and type(pid) is int and pid > 0:
+                        fresh = process_identity(pid)
+                        live = bool(process.get("birth") and process.get("boot") and
+                                    all(fresh.get(key) == process.get(key) for key in ("pid", "birth", "boot")))
+                    failed = record["lifecycle"] == "exited" and (record.get("signal") or record.get("exitCode"))
+                    if live or failed:
+                        references.append({"store": str(store.path), "operationId": operation_id,
+                                           "relation": "candidate" if live else "historical-failure"})
+                    if len(references) == 8:
+                        reason = "reference-limit"
+                        break
+                except (OSError, ValueError, KeyError, TypeError, RecordingUnavailable):
+                    reason = "some-records-unavailable"
+            return references, reason
+    except (OSError, ValueError, KeyError, TypeError, RecordingUnavailable):
+        return [], "records-unavailable"
+    finally:
+        if store:
+            store.close()
+
+
+def observe_index_lock(executable: str, env: dict | None = None) -> dict:
+    """Read-only instant facts. No lock opens, mutation, process scan or cleanup."""
+    env = os.environ.copy() if env is None else env
+    started = int(time.time() * 1000)
+    result = {"observationId": uuid.uuid4().hex, "startedAt": started, "observedAt": started,
+              "checkout": None, "indexPath": None, "lockPath": None, "presence": "unknown",
+              "physical": None, "confidence": "unknown", "holderReason": "holder-inspection-unavailable",
+              "reason": "identity-unavailable", "operations": [], "lookupReason": None}
+    repository = repository_identity(executable, [], True, env)
+    parent = -1
+    try:
+        if repository.get("reason") or not repository.get("checkout"):
+            return result
+        index = Path(repository["index"]["path"])
+        result.update(checkout=repository["checkout"], indexPath=str(index), lockPath=str(index) + ".lock")
+        parent = _directory(index.parent)
+        name = index.name + ".lock"
+        before = _lock_stat(parent, name)
+        operations, lookup_reason = _matching_operations(repository, env)
+        after = _lock_stat(parent, name)
+        route = index.parent.stat()
+        opened = os.fstat(parent)
+        if before != after or (route.st_dev, route.st_ino) != (opened.st_dev, opened.st_ino):
+            result.update(reason="lock-or-parent-replaced")
+        elif after is None:
+            result.update(presence="absent", reason=None)
+        elif not stat.S_ISREG(after["mode"]):
+            result.update(reason="nonregular-lock")
+        else:
+            result.update(presence="present", physical=after, reason=None)
+        result.update(operations=operations, lookupReason=lookup_reason)
+        if result["presence"] == "present" and any(ref["relation"] == "candidate" for ref in operations):
+            result["confidence"] = "candidate"
+    except (OSError, ValueError, KeyError, TypeError, RecordingUnavailable):
+        result.update(presence="unknown", physical=None, reason="lock-inaccessible")
+    finally:
+        if parent >= 0:
+            os.close(parent)
+        result["observedAt"] = int(time.time() * 1000)
+    return result
+
+
+def run_git(executable: str, args: list[str], *, producer: str = "managed-adapter",
+            operation_id: str | None = None) -> int:
     """Observe one actual child. Diagnostic failure never retries/changes Git."""
     store = writer = None
     env = os.environ.copy()
@@ -756,7 +880,8 @@ def run_git(executable: str, args: list[str]) -> int:
         store = OperationStore(env)
         prefix, category, supported = operation_prefix(args)
         writer = store.begin(category, repository_identity(executable, prefix, supported, env),
-                             operation_context(env), env.get("PIVAN_GIT_PARENT_OPERATION"))
+                             operation_context(env), env.get("PIVAN_GIT_PARENT_OPERATION"),
+                             producer=producer, operation_id=operation_id)
         env["PIVAN_GIT_PARENT_OPERATION"] = writer.record["operationId"]
     except Exception:
         # Even a diagnostic implementation/optional-platform failure must not
@@ -818,6 +943,15 @@ def run_git(executable: str, args: list[str]) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     action, tool, *rest = args
+    if action == "observe-index-lock" and tool == "git":
+        selected = select("git", root=Path(rest[0]))
+        print(json.dumps(observe_index_lock(selected["path"])))
+        return 0
+    if action == "native-run" and tool == "git":
+        # The native boundary already selected/validated this executable. No
+        # adapter is launched around it, so there is exactly one child record.
+        executable, operation_id, *arguments = rest
+        return run_git(executable, arguments, producer="native", operation_id=operation_id)
     if tool not in MINIMUMS:
         raise ToolUnavailable(f"unsupported tool: {tool}")
     if action == "minimum":

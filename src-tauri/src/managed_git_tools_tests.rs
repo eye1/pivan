@@ -144,3 +144,142 @@ fn native_gh_child_git_and_shell_context_use_the_same_adapter_without_reordering
         "selected-git|from Bash\noriginal-node\n"
     );
 }
+
+#[cfg(test)]
+#[test]
+fn native_recording_preserves_streams_context_and_one_record_per_actual_child() {
+    use std::io::{Read, Write};
+    let _env = env_guard();
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().canonicalize().unwrap();
+    let _home = HomeGuard::set(&root);
+    let _workspace = EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", &root);
+    let _log = EnvVarGuard::set("PIVAN_STATE_LOG_DIR", root.join(".pivan-state-log"));
+    let _managed = EnvVarGuard::set("PIVAN_MANAGED_GIT_TOOLS_ROOT", root.join("absent"));
+    let _path = EnvVarGuard::set(
+        "PATH",
+        format!("{}:/usr/bin:/bin", root.join("bin").display()),
+    );
+    let _task = EnvVarGuard::set("PIVAN_TASK_PATH", root.join("epics/E0001-test/T0001-test"));
+    let _isolation = crate::test_support::IsolatedWorkspaceRootGuard::set(&root, &root);
+    fs::create_dir_all(root.join("epics/E0001-test/T0001-test")).unwrap();
+    fs::create_dir_all(root.join(".agents/skills")).unwrap();
+    fs::write(root.join("README.md"), "fixture").unwrap();
+    fs::write(root.join("AGENTS.md"), "fixture").unwrap();
+    executable(&root.join("bin/git"), "if [ \"$1\" = --version ]; then echo 'git version 2.55.0'; elif [ \"$1\" = stream ]; then /bin/cat; elif [ \"$1\" = child ]; then git leaf; elif [ \"$1\" = fail ]; then echo 'fixture failure' >&2; exit 7; else echo leaf; fi");
+    let mut child = command("git")
+        .arg("stream")
+        .current_dir(&root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"stream bytes\0\xff")
+        .unwrap();
+    let mut bytes = Vec::new();
+    child
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_end(&mut bytes)
+        .unwrap();
+    assert!(child.wait().unwrap().success());
+    assert_eq!(bytes, b"stream bytes\0\xff");
+    let result = with_operation_references(|| {
+        let output = command("git").arg("fail").output().unwrap();
+        assert_eq!(output.status.code(), Some(7));
+        assert_eq!(output.stderr, b"fixture failure\n");
+        Err::<(), _>("observed failure".into())
+    });
+    assert!(result
+        .unwrap_err()
+        .contains("[Pivan Git operation references: ["));
+    assert!(command("git")
+        .arg("child")
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let records: Vec<serde_json::Value> =
+        fs::read_dir(root.join(".pivan-state-log/git-operations"))
+            .unwrap()
+            .filter_map(|entry| {
+                let path = entry.unwrap().path();
+                (path.extension().is_some_and(|ext| ext == "json"))
+                    .then(|| serde_json::from_slice(&fs::read(path).unwrap()).unwrap())
+            })
+            .collect();
+    assert_eq!(records.len(), 4); // stream, failed native, native parent, adapter child
+    assert_eq!(
+        records
+            .iter()
+            .filter(|record| record["producer"] == "native")
+            .count(),
+        3
+    );
+    assert_eq!(
+        records
+            .iter()
+            .filter(|record| record["producer"] == "managed-adapter")
+            .count(),
+        1
+    );
+    assert!(records.iter().all(|record| record["lifecycle"] == "exited"));
+    assert!(records
+        .iter()
+        .all(|record| record["context"].get("taskPath").is_none()));
+    let nested = records
+        .iter()
+        .find(|record| record["producer"] == "managed-adapter")
+        .unwrap();
+    assert!(records
+        .iter()
+        .any(|record| record["operationId"] == nested["parentOperationId"]));
+}
+
+#[cfg(test)]
+#[test]
+fn native_read_only_observation_and_real_git_streaming_preserve_checkout() {
+    let _env = env_guard();
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().canonicalize().unwrap();
+    let _workspace = EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", &root);
+    let _log = EnvVarGuard::set("PIVAN_STATE_LOG_DIR", root.join(".pivan-state-log"));
+    let _isolation = crate::test_support::IsolatedWorkspaceRootGuard::set(&root, &root);
+    fs::create_dir_all(root.join("epics")).unwrap();
+    fs::create_dir_all(root.join(".agents/skills")).unwrap();
+    fs::write(root.join("README.md"), "fixture").unwrap();
+    fs::write(root.join("AGENTS.md"), "fixture").unwrap();
+    let init = command("git")
+        .args(["init", "-b", "main"])
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    assert!(
+        init.status.success(),
+        "{}",
+        String::from_utf8_lossy(&init.stderr)
+    );
+    let hash = command("git")
+        .args(["hash-object", "--stdin"])
+        .current_dir(&root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let output = hash.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let first = observe_index_lock(&root).unwrap();
+    assert_eq!(first["presence"], "absent");
+    let lock = root.join(".git/index.lock");
+    fs::write(&lock, b"fixture-owned").unwrap();
+    let second = observe_index_lock(&root).unwrap();
+    assert_eq!(second["presence"], "present");
+    assert_eq!(second["confidence"], "unknown");
+    assert_eq!(fs::read(&lock).unwrap(), b"fixture-owned");
+    assert!(!root.join(".git/index").exists());
+}
