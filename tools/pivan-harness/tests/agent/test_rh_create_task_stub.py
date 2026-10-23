@@ -50,6 +50,9 @@ def git(cwd: Path, *args: str, check: bool = True):
 
 
 def write_workspace_skeleton(ws: Path, epic_slug="E9999-test-epic") -> None:
+    # Match the shipped workspace diagnostic namespace. Changing diagnostic
+    # snapshots must not become publication/recovery inputs in this fixture.
+    (ws / ".gitignore").write_text(".pivan-state-log/\n")
     scripts = ws / "scripts" / "agent"
     scripts.mkdir(parents=True)
     for name in SCRIPT_NAMES:
@@ -848,6 +851,10 @@ class TestCreateTaskStub(unittest.TestCase):
                     payload = json.loads(result.stdout)
                     self.assertEqual(payload["task_id"], "T0001")
                     self.assertEqual([r["commit"] for r in receipts], [payload["commit"]])
+                    operations = [json.loads(p.read_text()) for p in (ws / ".pivan-state-log/git-operations").glob("*.json")]
+                    self.assertTrue({"commit", "push"}.issubset({r["category"] for r in operations}))
+                    self.assertTrue(all(r["lifecycle"] == "exited" for r in operations))
+                    self.assertEqual(len(operations), len({r["operationId"] for r in operations}))
                     self.assertEqual(git(ws, "diff", "HEAD", "--", "epics", "README.md").stdout, "")
                     self.assertEqual(git(ws, "rev-parse", "HEAD").stdout, git(ws, "rev-parse", "origin/main").stdout)
 
