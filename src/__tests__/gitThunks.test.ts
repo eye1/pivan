@@ -206,7 +206,7 @@ describe("gitThunks", () => {
               message:
                 source === "pi-turn-done"
                   ? `Pi git sync failed: ${error}`
-                  : `Harness git cleanup failed after scheduled-refresh: ${error}`,
+                  : `Workspace operational sync blocked: ${JSON.stringify(error)}. Cleanup trigger (not necessarily the cause): "scheduled-refresh".`,
               retryable: false,
               updatedAt: expect.any(Number),
             });
@@ -1054,7 +1054,7 @@ describe("gitThunks", () => {
     expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
       source: "harness-cleanup",
       severity: "error",
-      message: `Harness git cleanup failed after /ws/README.md: ${DIRTY_REBASE_ERROR}`,
+      message: `Workspace operational sync blocked: ${JSON.stringify(DIRTY_REBASE_ERROR)}. Cleanup trigger (not necessarily the cause): "/ws/README.md".`,
     });
   });
 
@@ -1072,7 +1072,7 @@ describe("gitThunks", () => {
       source: "harness-cleanup",
       severity: "error",
       message:
-        "Harness git cleanup failed after /ws/README.md: Primary checkout is 3 commits ahead and 2 behind origin/main.",
+        'Workspace operational sync blocked: "Primary checkout is 3 commits ahead and 2 behind origin/main.". Cleanup trigger (not necessarily the cause): "/ws/README.md".',
     });
   });
 
@@ -1090,8 +1090,26 @@ describe("gitThunks", () => {
     expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
       source: "harness-cleanup",
       severity: "error",
-      message: "Harness git cleanup failed after /ws/README.md: push failed",
+      message:
+        'Workspace operational sync blocked: "push failed". Cleanup trigger (not necessarily the cause): "/ws/README.md".',
     });
+  });
+
+  it("runHarnessGitCleanup identifies retained history rather than the unrelated event path", async () => {
+    const cause =
+      "Primary checkout has 1 unpushed commit(s); abc123 retained content/input.md (owner E0009/T0006). Review feature-worktree/PR.";
+    const trigger = "/ws/epics/E0005-pivan/T1401-other/kanban.json";
+    mockSyncWorkspaceHarnessChanges.mockRejectedValue(new Error(cause));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+    store.dispatch(gitSyncPathMarked(trigger));
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: trigger }));
+    const message = store.getState().git.currentGitSyncDiagnostic?.message ?? "";
+    expect(message).toBe(
+      `Workspace operational sync blocked: ${JSON.stringify(cause)}. Cleanup trigger (not necessarily the cause): ${JSON.stringify(trigger)}.`,
+    );
+    expect(message.indexOf("E0009/T0006")).toBeLessThan(message.indexOf("T1401-other"));
+    expect(store.getState().git.pendingGitSyncPaths).toEqual([trigger]);
   });
 
   it("runHarnessGitCleanup routes scheduled network failures to the network indicator without toast spam", async () => {

@@ -11,6 +11,7 @@ import {
 import { loadAllGitStatus } from "./gitThunks";
 import { refreshWorkspaceSummary } from "../../workspace";
 import { projectBackgroundGitFailure } from "../domain/nativeGitSyncFailurePolicy";
+import { harnessCleanupFailure } from "../domain/harnessCleanupDiagnostic";
 import { classifyNetworkFailure } from "../../monitoring/domain/networkAvailability";
 import {
   networkAvailabilityCleared,
@@ -98,7 +99,7 @@ function receiveGitBackground(snapshot: WorkspaceGitBackgroundSnapshot) {
             gitSyncDiagnosticSet({
               source: "harness-cleanup",
               severity: "error",
-              message: `Harness git cleanup failed after ${outcome.reason}: ${outcome.error}`,
+              message: harnessCleanupFailure(outcome.error, outcome.reason),
               retryable: false,
               updatedAt: outcome.completedAt,
             }),

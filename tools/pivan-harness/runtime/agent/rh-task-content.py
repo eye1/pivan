@@ -30,6 +30,11 @@ def main(argv=None):
                 print("Uncommitted: " + (task_content.describe(view.dirty) or "none"))
                 print("Ignored/untracked: " + (task_content.describe(view.excluded) or "none"))
                 print("RESULT: dirty" if view.dirty or view.excluded else "RESULT: clean; local HEAD " + view.head.decode())
+        print("Local retention only; remote publication was not checked (no network). "
+              "Unpublished content commits are not eligible for automatic operational sync. "
+              "Review and publish through an explicit feature-worktree/PR, then reconcile primary main: "
+              "docs/git-workflows.md#retained-content-publication-and-primary-reconciliation. "
+              "Do not push deliverables directly to main or reset/stash unrelated work.")
         return 0
     except (OSError, ValueError, RuntimeError) as error:
         print("RESULT: refused; " + str(error))

@@ -8,6 +8,7 @@ import {
   type NativeGitSyncFailureEpisode,
 } from "../domain/nativeGitSyncFailurePolicy";
 import type { GitClock, GitTrace } from "./statusRuntime";
+import { harnessCleanupFailure } from "../domain/harnessCleanupDiagnostic";
 
 type Diagnostic = Omit<GitSyncDiagnostic, "updatedAt">;
 export interface SyncFacts {
@@ -111,7 +112,7 @@ export function createGitSyncRuntime(capabilities: {
             message:
               request.source === "pi-turn-done"
                 ? `Pi git sync failed: ${message}`
-                : `Harness git cleanup failed after ${request.reasonPath}: ${message}`,
+                : harnessCleanupFailure(message, request.reasonPath),
           },
         );
       }

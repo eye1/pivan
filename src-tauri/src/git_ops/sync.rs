@@ -12,7 +12,7 @@ use super::{
     unpushed_commit_count, workspace_status_lines, workspace_sync_state,
 };
 use pivan_application::git_sync::execution::{
-    GitMutation, RebaseContinuation, SummaryWorkspace, WorkspacePaths,
+    AheadCommit, AheadPath, GitMutation, RebaseContinuation, SummaryWorkspace, WorkspacePaths,
 };
 use pivan_application::git_sync::manual;
 use pivan_domain::git_sync::RepositoryFacts as WorkspaceSyncState;
@@ -166,6 +166,42 @@ impl GitMutation for NativeSync {
     fn local_ahead_paths(&self, root: &Path) -> Result<String, String> {
         run_git(root, ["diff", "--name-only", "origin/main..HEAD", "--"])
     }
+    fn local_ahead_details(&self, root: &Path) -> Result<Vec<AheadCommit>, String> {
+        let revisions = run_git(root, ["rev-list", "--max-count=6", "origin/main..HEAD"])?;
+        revisions
+            .lines()
+            .map(|revision| {
+                let subject = run_git(root, ["log", "-1", "--format=%s", revision])?;
+                let paths = run_git(
+                    root,
+                    [
+                        "diff-tree",
+                        "--root",
+                        "-m",
+                        "-r",
+                        "--no-renames",
+                        "--no-commit-id",
+                        "--name-only",
+                        "-z",
+                        revision,
+                        "--",
+                    ],
+                )?;
+                Ok(AheadCommit {
+                    revision: revision.to_string(),
+                    subject: subject.trim_end_matches('\n').to_string(),
+                    paths: paths
+                        .split('\0')
+                        .filter(|p| !p.is_empty())
+                        .map(|path| AheadPath {
+                            path: path.to_string(),
+                            owner: canonical_task_owner(path),
+                        })
+                        .collect(),
+                })
+            })
+            .collect()
+    }
     fn continue_rebase(&self, root: &Path) -> Result<RebaseContinuation, String> {
         let output = run_git_output(root, ["-c", "core.editor=true", "rebase", "--continue"])?;
         Ok(RebaseContinuation {
@@ -177,6 +213,43 @@ impl GitMutation for NativeSync {
             ),
         })
     }
+}
+
+fn canonical_task_owner(path: &str) -> Option<String> {
+    let parts = path.split('/').collect::<Vec<_>>();
+    // Diagnostic lexical identity only, not task admission or lifecycle ownership.
+    // Keep Git independent of the task capability.
+    fn canonical_directory(value: &str, prefix: char) -> Option<&str> {
+        let (id, slug) = value.split_once('-')?;
+        let bytes = id.as_bytes();
+        (bytes.len() == 5
+            && bytes[0] == prefix as u8
+            && bytes[1..].iter().all(u8::is_ascii_digit)
+            && &id[1..] != "0000"
+            && !slug.is_empty()
+            && !slug.starts_with('-')
+            && !slug.ends_with('-')
+            && !slug.contains("--")
+            && slug
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
+        .then_some(id)
+    }
+    if parts.len() < 4
+        || parts[0] != "epics"
+        || canonical_directory(parts[1], 'E').is_none()
+        || canonical_directory(parts[2], 'T').is_none()
+        || parts
+            .iter()
+            .any(|part| part.is_empty() || *part == "." || *part == "..")
+    {
+        return None;
+    }
+    Some(format!(
+        "{}/{}",
+        parts[1].split('-').next()?,
+        parts[2].split('-').next()?
+    ))
 }
 
 impl SummaryWorkspace for NativeSync {
@@ -204,5 +277,33 @@ impl SummaryWorkspace for NativeSync {
         paths: &[String],
     ) -> Result<(), String> {
         ensure_generated_summary_paths_marker_free(root, paths)
+    }
+}
+
+#[cfg(test)]
+mod owner_tests {
+    use super::canonical_task_owner;
+
+    #[test]
+    fn derives_ownership_only_from_canonical_path_identity() {
+        assert_eq!(
+            canonical_task_owner("epics/E0009-research/T0006-input/content/日本語\n.md"),
+            Some("E0009/T0006".into())
+        );
+        assert_eq!(
+            canonical_task_owner("epics/E0005-pivan/T1402-sync/content/input.md"),
+            Some("E0005/T1402".into())
+        );
+        for path in [
+            "authored.md",
+            "epics/E0005-pivan/epic.md",
+            "epics/E0005-pivan/T1402-sync/../T1401-other/content/x.md",
+            "epics/E0000-invalid/T1402-sync/content/x.md",
+            "epics/E0005-pivan/T1402-sync//content/x.md",
+            "epics/E0005-pivan/T0000-invalid/content/x.md",
+            "epics/E0005-pivan/T1402-bad_slug/content/x.md",
+        ] {
+            assert_eq!(canonical_task_owner(path), None, "{path}");
+        }
     }
 }

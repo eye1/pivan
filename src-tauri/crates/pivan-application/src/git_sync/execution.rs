@@ -66,6 +66,7 @@ pub trait GitMutation {
     fn head_revision(&self, root: &Path) -> Result<String, String>;
     fn main_revision(&self, root: &Path) -> Result<String, String>;
     fn local_ahead_paths(&self, root: &Path) -> Result<String, String>;
+    fn local_ahead_details(&self, root: &Path) -> Result<Vec<AheadCommit>, String>;
     fn continue_rebase(&self, root: &Path) -> Result<RebaseContinuation, String>;
 }
 
@@ -135,6 +136,70 @@ impl GeneratedConflictResolution {
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
+pub struct AheadPath {
+    pub path: String,
+    /// Canonical path-derived observation from the native adapter, never a subject guess.
+    pub owner: Option<String>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct AheadCommit {
+    pub revision: String,
+    pub subject: String,
+    pub paths: Vec<AheadPath>,
+}
+
+/// Diagnostic-only, escaped and bounded; never used to admit a Git mutation.
+pub fn ahead_blocker_context(effects: &impl GitMutation, root: &Path) -> String {
+    let Ok(commits) = effects.local_ahead_details(root) else {
+        return "Local-ahead commit details unavailable; inspect Git history before publication."
+            .into();
+    };
+    if commits.is_empty() {
+        return "Local-ahead commit details unavailable; inspect the unsafe two-tip paths and Git history before publication.".into();
+    }
+    let mut entries = Vec::new();
+    for commit in commits.iter().take(6) {
+        let paths = commit
+            .paths
+            .iter()
+            .take(6)
+            .map(|path| {
+                let owner = path.owner.as_deref().unwrap_or("unknown/non-task");
+                format!(
+                    "{} (owner {})",
+                    escaped_context(&path.path, 180),
+                    escaped_context(owner, 80)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        entries.push(format!(
+            "{} {}: {paths}{}",
+            escaped_context(&commit.revision, 12),
+            escaped_context(&commit.subject, 160),
+            if commit.paths.len() > 6 {
+                "; additional paths/owners omitted"
+            } else {
+                ""
+            }
+        ));
+    }
+    format!("Local-ahead history (up to 6 commits; may include operational entries): {}. Review explicit feature-worktree/PR publication and ancestry-preserving primary reconciliation: docs/git-workflows.md#retained-content-publication-and-primary-reconciliation. Do not directly push deliverables to main or reset/stash unrelated work.", entries.join("; "))
+}
+
+fn escaped_context(text: &str, limit: usize) -> String {
+    let mut result = String::new();
+    for character in text.chars().take(limit) {
+        result.extend(character.escape_debug());
+    }
+    if text.chars().count() > limit {
+        result.push('…');
+    }
+    format!("\"{result}\"")
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
 pub struct LocalAheadClassification {
     pub count: u32,
     pub paths: Vec<String>,
@@ -181,12 +246,13 @@ pub fn sync_pull_rebase(
         if evaluate_divergence(&local_ahead.unsafe_paths) == DivergenceDecision::StopUnsafeAhead {
             return Ok(format_sync_pull_hard_stop(
                 &format!(
-                    "native pull skipped because local-ahead commit(s) touch non-operational or ambiguous path(s): {}",
-                    local_ahead.unsafe_paths.join(", ")
+                    "native pull skipped because local-ahead commit(s) touch non-operational or ambiguous path(s): {}. {}",
+                    local_ahead.unsafe_paths.iter().take(10).map(|p| escaped_context(p, 180)).collect::<Vec<_>>().join(", "),
+                    ahead_blocker_context(effects, &repo_root)
                 ),
                 &state,
                 &dirty_status,
-                "Inspect, push, or move the local commit(s), then retry sync; Pivan only auto-rebases operational harness state commits.",
+                "Review the blocking history and use the explicit feature-worktree/PR recovery recipe; Pivan only auto-rebases operational harness state commits.",
                 None,
             ));
         }
@@ -696,9 +762,10 @@ pub fn align_primary_main_to_origin_preserving_worktree(
     if local_ahead.count > 0 {
         if !local_ahead.unsafe_paths.is_empty() {
             return Err(format!(
-                "Primary checkout has {} unpushed commit(s) touching non-operational or ambiguous path(s): {}; harness sync skipped. Inspect or push the local commit(s) manually. Pivan only auto-rebases operational harness state commits.",
+                "Primary checkout has {} unpushed commit(s) touching non-operational or ambiguous path(s): {}; harness sync skipped. Pivan only auto-rebases operational harness state commits. {}",
                 local_ahead.count,
-                local_ahead.unsafe_paths.join(", ")
+                local_ahead.unsafe_paths.iter().take(10).map(|p| escaped_context(p, 180)).collect::<Vec<_>>().join(", "),
+                ahead_blocker_context(effects, repo_root)
             ));
         }
         return Ok(Some(format!(

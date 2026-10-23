@@ -2246,6 +2246,39 @@ mod tests {
     }
 
     #[test]
+    fn test_retained_content_blocker_reports_actual_commit_owner_without_mutation() {
+        let workspace = init_workspace(false);
+        let remote = attach_bare_origin(workspace.path());
+        let path = "epics/E0007-repohub-gui/T0309-task/content/日本語\ninput.md";
+        fs::create_dir_all(workspace.path().join(path).parent().unwrap()).unwrap();
+        fs::write(workspace.path().join(path), "retained research\n").unwrap();
+        git_commit_all(workspace.path(), "Retained content actual subject");
+        let head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
+        fs::write(workspace.path().join("unrelated.txt"), "staged state\n").unwrap();
+        git_ok(workspace.path(), &["add", "unrelated.txt"]);
+        let index = run_git(workspace.path(), ["ls-files", "--stage"]).unwrap();
+        let error = execution::align_primary_main_to_origin_preserving_worktree(
+            &sync::NativeSync,
+            workspace.path(),
+        )
+        .unwrap_err();
+        assert!(error.contains(&head.trim()[..12]), "{error}");
+        assert!(error.contains("Retained content actual subject"), "{error}");
+        assert!(error.contains("owner \"E0007/T0309\""), "{error}");
+        assert!(error.contains("日本語\\ninput.md"), "{error}");
+        assert!(error.contains("feature-worktree/PR"), "{error}");
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            head
+        );
+        assert_eq!(
+            run_git(workspace.path(), ["ls-files", "--stage"]).unwrap(),
+            index
+        );
+        assert_ne!(run_git(remote.path(), ["rev-parse", "main"]).unwrap(), head);
+    }
+
+    #[test]
     fn test_local_ahead_epic_policy_requires_observed_status_only_diff() {
         let workspace = init_generated_sync_workspace();
         let _remote = attach_bare_origin(workspace.path());
@@ -2658,7 +2691,9 @@ mod tests {
         // Classification compares the two tips, so remote-only authored changes
         // also appear in the existing conservative refusal, not just local commits.
         assert!(
-            message.contains("non-operational or ambiguous path(s): remote-only.md, staged.rs"),
+            message.contains(
+                "non-operational or ambiguous path(s): \"remote-only.md\", \"staged.rs\""
+            ),
             "{message}"
         );
         assert_eq!(

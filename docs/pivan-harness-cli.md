@@ -497,6 +497,22 @@ may still offer the retired production mode; report that compatibility limit,
 never patch installed bytes or use a manual-writer fallback. Source delivery alone
 is not installed adoption.
 
+Before reservation or task/generated-file effects, task creation fetches current
+main and inspects every unpublished parent edge. Non-operational, mixed,
+unreadable, empty/ambiguous or merge ancestry refuses, retaining unrelated local
+bytes/staging. Clean and supported operational-only ancestry remain eligible under
+the native local-ahead allowlist (not the broader pending-path policy); epic status
+requires status-only diff evidence. Fetch/tracking-ref movement is independently
+reportable even when no task is created. Before push, expected HEAD, original
+parent and tracking snapshot are revalidated; push names the verified commit SHA,
+not mutable HEAD. Lost snapshots retain partial task/commit effects for inspection,
+never automatic rollback/replay. An unrelated concurrent commit cannot ride along.
+If a rejected push follows pre-existing operational ancestry, reset/retry is refused
+so those original commits cannot be discarded; retain the stub and inspect the
+remote/primary state before explicit reconciliation.
+See [retained-content recovery](git-workflows.md#retained-content-publication-and-primary-reconciliation)
+for existing local commits; another task stub is not a publication workaround.
+
 ## Task creation index-lock recovery
 
 `create-task-stub` waits for an existing Git index lock **before** its initial
@@ -678,7 +694,13 @@ protect cooperating writers and unrelated staging. External editors and hooks ar
 not a multi-file transaction. A commit can persist before later index reconciliation
 fails: the error names its HEAD and retained effects; inspect HEAD/index before a
 new explicit attempt, never roll back or blindly replay. No remote durability is
-claimed. Automatic content-sync eligibility is unchanged.
+claimed. Automatic content-sync eligibility is unchanged. Status, commit and no-op
+results explicitly say remote publication was not checked (no network); they do
+not infer live remote state from a possibly stale/missing tracking ref. Unpublished
+content commits can block operational sync. Use the concrete
+[feature-worktree/PR publication and ancestry-preserving primary reconciliation recipe](git-workflows.md#retained-content-publication-and-primary-reconciliation).
+Local commit, feature publication, checked merge and primary alignment are separate
+outcomes; squash/rebase-only merge policy may require operator reconciliation.
 
 Matching installation is required. Source/package tests do not upgrade the app;
 contributors can use `python3 <source>/tools/pivan-harness/cli.py --workspace
