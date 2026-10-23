@@ -19,7 +19,8 @@ data = json.loads(state.read_text())
 with log.open("a") as output:
     output.write(json.dumps(args) + "\n")
 if args[0] == "version":
-    print("rclone v1.75.2")
+    if not data.get("emptyVersion"):
+        print("rclone v1.75.2")
 elif args[0] == "listremotes":
     print('[{"name":"fixture-drive","type":"drive","source":"file"},{"name":"not-drive","type":"s3","source":"file"}]')
 elif args[0] == "lsjson":

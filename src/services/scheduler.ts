@@ -11,6 +11,15 @@ function attempt(value: unknown, completed: boolean): boolean {
     Number.isSafeInteger(value.id) &&
     typeof value.startedAt === "number" &&
     Number.isFinite(value.startedAt) &&
+    (value.artifactBackup === undefined ||
+      (completed &&
+        record(value.artifactBackup) &&
+        Number.isSafeInteger(value.artifactBackup.runId) &&
+        typeof value.artifactBackup.target === "string" &&
+        value.artifactBackup.target.length <= 4096 &&
+        (value.artifactBackup.error === null ||
+          (typeof value.artifactBackup.error === "string" &&
+            value.artifactBackup.error.length <= 2048)))) &&
     (completed
       ? typeof value.finishedAt === "number" &&
         Number.isFinite(value.finishedAt) &&

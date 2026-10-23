@@ -171,7 +171,19 @@ and target-bound last verified success outside tracked workspace state. Malforme
 storage denies automatic admission; repair it and explicitly reload configuration.
 Status reload and Scheduler reads never enqueue a backup. Native facts show queued
 cooldown, captured in-flight target, known counts, latest failure/partial effects
-and previous verified success. Missing/empty artifacts is a no-files result, not
+and previous verified success. Failures carry a bounded allowlisted category/stage
+and native-curated next action, never raw provider stderr, exception text, credentials
+or authenticated URLs. Configuration/dependency, remote operation, timeout/capacity,
+local mutation/input, verification refusal and malformed output remain distinct;
+a provider nonzero does not prove expired authentication. Unknown/legacy diagnostics
+remain unknown, retaining known integer effect counts. An unsuccessful copy may have
+additional unknown effects; known counts are not a rollback or complete effect inventory.
+Settings identifies the captured attempt/root/target/start, while Scheduler attaches
+the same safe explanation and captured target/run ID directly to that completion.
+It does not join a failure to current Settings by timestamp or enqueue work on reads.
+A later verified run replaces the latest result without turning the earlier failure
+into success. Source fixture recovery does not certify the original live incident.
+Missing/empty artifacts is a no-files result, not
 verified backup success or deletion. Scheduler adds the twelfth native job row.
 
 Processes have finite time/output limits; a directory inventory is bounded to

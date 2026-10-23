@@ -22,6 +22,41 @@ it("accepts a fresh empty collection and preserves native transport errors", asy
   invoke.mockRejectedValue(error);
   await expect(getSchedulerObservations()).rejects.toBe(error);
 });
+it.each([undefined, { runId: 4, target: "drive:folder", error: "Curated verification failure" }])(
+  "accepts legacy and bounded backup attempt data",
+  async (artifactBackup) => {
+    const cell = {
+      jobId: "artifact-backup",
+      workspaceRoot: "/fixture",
+      instance: "workspace",
+      generation: 1,
+      active: true,
+      schedule: "5 min",
+      current: null,
+      latest: { id: 3, startedAt: 1, finishedAt: 2, outcome: "failure", artifactBackup },
+    };
+    invoke.mockResolvedValue([cell]);
+    await expect(getSchedulerObservations()).resolves.toEqual([cell]);
+  },
+);
+it.each([
+  { runId: "SECRET", target: "drive:folder", error: null },
+  { runId: 1, target: "drive:folder", error: "x".repeat(2049) },
+])("rejects malformed backup detail without exposing it", async (artifactBackup) => {
+  invoke.mockResolvedValue([
+    {
+      jobId: "artifact-backup",
+      workspaceRoot: "/fixture",
+      instance: "workspace",
+      generation: 1,
+      active: true,
+      schedule: "5 min",
+      current: null,
+      latest: { id: 3, startedAt: 1, finishedAt: 2, outcome: "failure", artifactBackup },
+    },
+  ]);
+  await expect(getSchedulerObservations()).rejects.toThrow("malformed or unavailable");
+});
 it("denies production fixtures and bounds dev seeding without native calls", () => {
   invoke.mockClear();
   vi.stubEnv("DEV", false);

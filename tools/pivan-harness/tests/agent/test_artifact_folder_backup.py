@@ -71,7 +71,9 @@ def test_missing_empty_artifacts_are_noop_and_root_symlink_refuses(tmp_path):
     (tmp_path / "artifacts").symlink_to(tmp_path / "elsewhere")
     with pytest.raises(backup.PartialTransferError) as failure:
         backup.transfer(tmp_path, "drive:folder", drive)
-    assert isinstance(failure.value.__cause__, OSError)
+    assert isinstance(failure.value.__cause__.__cause__, OSError)
+    assert failure.value.diagnostic == {"code": "local-input", "stage": "selection"}
+    assert failure.value.counts["uploaded"] == 0
 
 
 @pytest.mark.parametrize("destination", ["drive:", "drive:/root", "drive:../escape", ":drive:folder", "drive:.secret", "drive:folder/../x", "drive:folder//x", "drive:folder:bad", "/local"])
@@ -101,6 +103,7 @@ def test_observed_change_after_transfer_retains_effect_without_success(tmp_path)
         backup.transfer(tmp_path, "drive:folder", drive)
     assert "changed" in str(failure.value.__cause__)
     assert failure.value.counts["uploaded"] == 1
+    assert failure.value.diagnostic == {"code": "local-mutation", "stage": "selection"}
     assert "drive:folder/file" in drive.files
 
 
@@ -204,6 +207,34 @@ def test_actual_process_ambiguous_or_unknown_verification_refuses(process_case, 
     assert not any(json.loads(line)[0] == "copyto" for line in (private / "fake-calls.jsonl").read_text().splitlines())
 
 
+@pytest.mark.parametrize("problem,code,stage", [
+    ("authFail", "remote-operation", "comparison"),
+    ("oversized", "capacity", "comparison"),
+    ("duplicate", "verification", "comparison"),
+    ("missingHash", "verification", "comparison"),
+    ("emptyVersion", "dependency", "dependency"),
+])
+def test_process_failure_diagnostic_is_curated_and_recovery_is_verified(process_case, capsys, problem, code, stage):
+    import json
+    _, private = process_case
+    state = private / "fake-remote.json"
+    data = json.loads(state.read_text())
+    data[problem] = True
+    data["files"]["folder/build/tmp/file.anything"] = b"old".hex()
+    state.write_text(json.dumps(data))
+    args = ["--destination", "fixture-drive:folder"]
+    assert backup.main(args) == 1
+    output = capsys.readouterr()
+    assert "SECRET" not in output.out + output.err
+    payload = json.loads(output.out)
+    assert payload["diagnostic"] == {"code": code, "stage": stage}
+    assert payload["ok"] is False
+    data.pop(problem)
+    state.write_text(json.dumps(data))
+    assert backup.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["result"]["verified"] == 1
+
+
 def test_safe_alias_inventory_only():
     drive = Drive()
     drive.run = lambda *args: '[{"name":"safe","type":"drive","source":"file"},{"name":"other","type":"s3","source":"file"},{"name":"env","type":"drive","source":"environment"}]'
@@ -305,6 +336,7 @@ def test_process_final_inventory_is_fresh_after_effects(process_case, capsys, pr
     assert result["ok"] is False
     assert result["result"]["uploaded"] == 1
     assert result["result"]["verified"] == 0
+    assert result["diagnostic"] == {"code": "verification", "stage": "verification"}
     assert "folder/build/tmp/file.anything" in json.loads(state.read_text())["files"]
 
 
@@ -319,6 +351,7 @@ def test_process_partial_copy_failure_retains_known_effects(process_case, capsys
     assert backup.main(["--destination", "fixture-drive:folder"]) == 1
     result = json.loads(capsys.readouterr().out)
     assert result["result"] == dict(verified=0, identical=0, uploaded=1, replaced=0, excluded=0)
+    assert result["diagnostic"] == {"code": "remote-operation", "stage": "copy"}
     files = json.loads(state.read_text())["files"]
     assert "folder/build/tmp/file.anything" in files
     assert "folder/z" not in files
@@ -423,6 +456,23 @@ def test_folder_process_timeout_is_bounded_and_redacted(monkeypatch):
         client.run("lsjson", "drive:")
     assert process.killed
     assert "SECRET" not in str(failure.value)
+    assert failure.value.code == "timeout"
+
+
+def test_configuration_and_dependency_diagnostics_do_not_disclose_secrets(process_case, capsys, monkeypatch):
+    import json
+    _, private = process_case
+    config = private / "rclone.conf"
+    config.write_text("SECRET-private-config")
+    config.chmod(0o644)
+    assert backup.main(["--list-remotes"]) == 1
+    output = capsys.readouterr()
+    assert "SECRET" not in output.out + output.err
+    assert json.loads(output.out)["diagnostic"] == {"code": "configuration", "stage": "configuration"}
+    config.chmod(0o600)
+    monkeypatch.setattr(backup.legacy.shutil, "which", lambda _: None)
+    assert backup.main(["--list-remotes"]) == 1
+    assert json.loads(capsys.readouterr().out)["diagnostic"] == {"code": "dependency", "stage": "dependency"}
 
 
 def test_traversal_depth_and_deadline_refuse(tmp_path):

@@ -146,7 +146,7 @@ request/error facts. `artifactBackupThunks` owns typed calls; Settings subscribe
 before reading and rejects stale root/generation/sequence/request results. Only
 unsaved destination form text is component-local. No component timer schedules
 uploads. Native persistence/admission owns default Off, captured target, global
-single flight and the two-minute all-start minimum. Scheduler reads independent
+single flight and the five-minute all-start minimum. Scheduler reads independent
 execution observations; neither dialog read requests work.
 
 [Preferences and diagnostics](preferences-diagnostics.md) retains uiPrefs as the sole

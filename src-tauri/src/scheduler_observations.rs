@@ -2,6 +2,14 @@
 use serde::Serialize;
 use std::sync::{Mutex, OnceLock};
 
+/// Captured by the backup owner at completion, never joined to a later target.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ArtifactAttempt {
+    pub(crate) run_id: u64,
+    pub(crate) target: String,
+    pub(crate) error: Option<String>,
+}
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Attempt {
@@ -9,6 +17,8 @@ pub(crate) struct Attempt {
     started_at: i64,
     finished_at: Option<i64>,
     outcome: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artifact_backup: Option<ArtifactAttempt>,
 }
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -100,10 +110,21 @@ impl Registry {
             started_at: now,
             finished_at: None,
             outcome: None,
+            artifact_backup: None,
         });
         Some(self.sequence)
     }
     fn finish(&mut self, generation: u64, id: Option<u64>, outcome: &'static str, now: i64) {
+        self.finish_with_artifact(generation, id, outcome, now, None);
+    }
+    fn finish_with_artifact(
+        &mut self,
+        generation: u64,
+        id: Option<u64>,
+        outcome: &'static str,
+        now: i64,
+        artifact: Option<ArtifactAttempt>,
+    ) {
         let Some(cell) = self
             .cells
             .iter_mut()
@@ -119,6 +140,14 @@ impl Registry {
         };
         run.finished_at = Some(now);
         run.outcome = Some(outcome);
+        run.artifact_backup = artifact.filter(|detail| {
+            cell.job_id == "artifact-backup"
+                && detail.target.len() <= 4096
+                && detail
+                    .error
+                    .as_ref()
+                    .is_none_or(|error| error.len() <= 2048)
+        });
         cell.latest = Some(run);
     }
 }
@@ -176,6 +205,22 @@ impl Observer {
             .ok()?
             .begin(self.generation, chrono::Utc::now().timestamp_millis())
     }
+    pub(crate) fn finish_artifact(
+        &self,
+        id: Option<u64>,
+        outcome: &'static str,
+        detail: ArtifactAttempt,
+    ) {
+        if let Ok(mut state) = registry().lock() {
+            state.finish_with_artifact(
+                self.generation,
+                id,
+                outcome,
+                chrono::Utc::now().timestamp_millis(),
+                Some(detail),
+            );
+        }
+    }
     pub(crate) fn finish(&self, id: Option<u64>, outcome: &'static str) {
         if let Ok(mut state) = registry().lock() {
             state.finish(
@@ -197,6 +242,78 @@ pub(crate) fn snapshot() -> Result<Vec<Observation>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn artifact_detail_belongs_to_exact_attempt_not_later_root_or_target() {
+        let mut state = Registry::default();
+        let old = state.observe("artifact-backup", Some("A"), true, "cadence".into());
+        let first = state.begin(old.generation, 10);
+        let detail = || {
+            Some(ArtifactAttempt {
+                run_id: 7,
+                target: "drive:old".into(),
+                error: Some("curated verification refusal; uploaded=1".into()),
+            })
+        };
+        state.finish_with_artifact(old.generation, first, "failure", 20, detail());
+        let new = state.observe("artifact-backup", Some("A"), true, "cadence".into());
+        let current = state.begin(new.generation, 30);
+        state.finish_with_artifact(old.generation, first, "success", 40, detail());
+        assert_eq!(
+            state.cells[0]
+                .latest
+                .as_ref()
+                .unwrap()
+                .artifact_backup
+                .as_ref()
+                .unwrap()
+                .target,
+            "drive:old"
+        );
+        assert_eq!(
+            state.cells[0].current.as_ref().unwrap().id,
+            current.unwrap()
+        );
+        state.finish_with_artifact(
+            new.generation,
+            current,
+            "success",
+            50,
+            Some(ArtifactAttempt {
+                run_id: 8,
+                target: "drive:new".into(),
+                error: None,
+            }),
+        );
+        assert!(state.cells[0]
+            .latest
+            .as_ref()
+            .unwrap()
+            .artifact_backup
+            .as_ref()
+            .unwrap()
+            .error
+            .is_none());
+        state.observe("artifact-backup", Some("B"), true, "cadence".into());
+        let again = state.observe("artifact-backup", Some("A"), true, "cadence".into());
+        state.finish_with_artifact(new.generation, current, "failure", 60, detail());
+        let cell = state
+            .cells
+            .iter()
+            .find(|c| c.generation == again.generation)
+            .unwrap();
+        assert_eq!(
+            cell.latest
+                .as_ref()
+                .unwrap()
+                .artifact_backup
+                .as_ref()
+                .unwrap()
+                .target,
+            "drive:new"
+        );
+        assert!(cell.current.is_none());
+    }
+
     #[test]
     fn reads_do_not_start_and_identity_not_clock_orders_completion() {
         let mut state = Registry::default();

@@ -83,6 +83,53 @@ it("renders all definitions and actual facts collected with the modal closed; re
   );
   observer.dispose();
 });
+it("shows the captured backup attempt detail while a different attempt runs; reopen remains read-only", async () => {
+  invoke.mockResolvedValue([
+    {
+      ...native[0],
+      jobId: "artifact-backup",
+      latest: {
+        id: 2,
+        startedAt: 50,
+        finishedAt: 60,
+        outcome: "failure",
+        artifactBackup: {
+          runId: 7,
+          target: "drive:old-folder",
+          error:
+            "[verification / verification] Remote identity refused. Check fresh MD5. Known counts: uploaded=1",
+        },
+      },
+    },
+  ]);
+  const view = renderDialog();
+  const row = within(screen.getByRole("article", { name: "Artifact Drive backup" }));
+  expect(await row.findByText(/Backup attempt 7 → drive:old-folder/)).toHaveTextContent(
+    "Check fresh MD5",
+  );
+  expect(row.getByText(/Backup attempt 7/)).toHaveTextContent("uploaded=1");
+  expect(row.getByText("Running")).toBeInTheDocument();
+  view.unmount();
+  renderDialog();
+  expect(await screen.findByText(/Backup attempt 7 → drive:old-folder/)).toBeInTheDocument();
+  expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
+    true,
+  );
+});
+it("does not attribute a legacy failure to current Settings", async () => {
+  invoke.mockResolvedValue([
+    {
+      ...native[0],
+      jobId: "artifact-backup",
+      current: null,
+      latest: { ...native[0].latest!, outcome: "failure" },
+    },
+  ]);
+  renderDialog();
+  expect(await screen.findByText(/Failure detail unavailable for this attempt/)).toHaveTextContent(
+    "compare captured target and start time",
+  );
+});
 it.each(["success", "failure", "cancelled", "unavailable"] as const)(
   "preserves completed %s styling, start and instance with stable duration across reopen",
   async (outcome) => {

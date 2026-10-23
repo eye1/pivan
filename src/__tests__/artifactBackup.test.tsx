@@ -155,6 +155,7 @@ describe("artifact native projection", () => {
     expect(screen.getByText(/Backup running for/)).toHaveTextContent("/old → drive:old-folder");
     expect(screen.getByRole("button", { name: "Retry backup now" })).toBeEnabled();
     expect(screen.getByRole("alert")).toHaveTextContent("Previous verified success is retained");
+    expect(screen.getByText(/Latest backup attempt 2/)).toHaveTextContent("/A → drive:old-folder");
     await act(async () => event(snapshot("/A", 2)));
     expect(screen.getByRole("alert")).toHaveTextContent("verification failed");
     fireEvent.click(screen.getByRole("checkbox", { name: "Automatic artifact backup" }));
@@ -165,6 +166,54 @@ describe("artifact native projection", () => {
         folder: "folder",
       }),
     );
+  });
+  it("separates failure counts from previous success and later verified recovery on read-only reopen", async () => {
+    const run = {
+      id: 7,
+      workspaceRoot: "/A",
+      target: "drive:folder",
+      startedAt: 1000,
+      reason: "manual" as const,
+    };
+    const failed = {
+      ...snapshot("/A", 5),
+      preference: { ...snapshot().preference!, lastSuccessAt: 100 },
+      outcome: {
+        run,
+        completedAt: 2000,
+        result: null,
+        error:
+          "[remote-operation / copy] Provider cause unknown. Known counts: uploaded=1, verified=0",
+      },
+    };
+    mocks.getArtifactBackup.mockResolvedValue(failed);
+    const store = setup();
+    const view = renderWithProviders(<ArtifactBackupSection />, { store });
+    expect(await screen.findByRole("alert")).toHaveTextContent("uploaded=1, verified=0");
+    expect(screen.getByText(/Last verified successful backup/)).toHaveTextContent(
+      new Date(100).toLocaleString(),
+    );
+    view.unmount();
+    renderWithProviders(<ArtifactBackupSection />, { store });
+    await waitFor(() => expect(mocks.getArtifactBackup).toHaveBeenCalledTimes(2));
+    expect(mocks.requestArtifactBackup).not.toHaveBeenCalled();
+    expect(mocks.saveArtifactBackup).not.toHaveBeenCalled();
+    await act(async () =>
+      event({
+        ...failed,
+        sequence: 6,
+        preference: { ...failed.preference, lastSuccessAt: 4000 },
+        outcome: {
+          run: { ...run, id: 8, startedAt: 3000 },
+          completedAt: 4000,
+          error: null,
+          result: { verified: 1, uploaded: 0, identical: 1, replaced: 0, excluded: 0 },
+        },
+      }),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText(/Latest backup attempt 8/)).toBeInTheDocument();
+    expect(screen.getByText(/Latest result/)).toHaveTextContent("1 verified, 1 identical");
   });
   it("offers optional help even with missing prerequisites without launching from status or retry", async () => {
     mocks.listArtifactBackupRemotes.mockRejectedValueOnce(new Error("rclone missing"));
