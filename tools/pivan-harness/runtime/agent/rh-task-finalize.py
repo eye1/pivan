@@ -132,6 +132,7 @@ def run_command(ctx: FinalizeContext, args: list[str]) -> CommandResult:
     completed = subprocess.run(
         args,
         cwd=ctx.workspace,
+        env=task_content.managed_tools.helper_git_environment(dict(os.environ)),
         text=True,
         capture_output=True,
         check=False,
@@ -530,7 +531,8 @@ def finalize(
         return result
     try:
         with task_completion.task_writer(ctx.task_dir, ctx.workspace) as (before, identity), \
-                task_content.index_lock(ctx.workspace) as (index, _, _):
+                task_content.index_lock(ctx.workspace, task=ctx.task_dir,
+                                        purpose="task-finalize-dry-run" if dry_run else "task-finalize") as (index, _, _):
             actor = current_owner or resolve_current_owner(ctx, result)
             result.accepted_by = actor
             if not verify_lock_owner(ctx, result, actor):

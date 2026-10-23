@@ -25,7 +25,7 @@ def main(argv=None):
             head = task_content.commit(task, workspace)
             print("RESULT: committed " + head if head else "RESULT: no-op; task content is already committed locally")
         else:
-            with task_completion.task_writer(task, workspace), task_content.index_lock(workspace) as (index, _, _):
+            with task_completion.task_writer(task, workspace), task_content.index_lock(workspace, task=task, purpose="content-status") as (index, _, _):
                 view = task_content.inspect(task, workspace, index)
                 print("Uncommitted: " + (task_content.describe(view.dirty) or "none"))
                 print("Ignored/untracked: " + (task_content.describe(view.excluded) or "none"))

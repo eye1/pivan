@@ -243,6 +243,79 @@ fn native_recording_preserves_streams_context_and_one_record_per_actual_child() 
 
 #[cfg(test)]
 #[test]
+fn native_reader_correlates_helper_interval_then_observes_release_without_git_changes() {
+    use std::io::{BufRead, BufReader, Write};
+    let _env = env_guard();
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().canonicalize().unwrap();
+    let _workspace = EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", &root);
+    let _log = EnvVarGuard::set("PIVAN_STATE_LOG_DIR", root.join(".pivan-state-log"));
+    let _isolation = crate::test_support::IsolatedWorkspaceRootGuard::set(&root, &root);
+    let initialized = command("git")
+        .args(["init", "-b", "main"])
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    assert!(initialized.status.success());
+    let committed = command("git")
+        .args([
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.test",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "initial",
+        ])
+        .current_dir(&root)
+        .output()
+        .unwrap();
+    assert!(committed.status.success());
+    let index = fs::read(root.join(".git/index")).unwrap();
+    let head = fs::read(root.join(".git/refs/heads/main")).unwrap();
+    let agent = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tools/pivan-harness/runtime/agent");
+    let mut helper = python_command().unwrap()
+        .args(["-c", "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import task_content; root=Path(sys.argv[2]);\nwith task_content.index_lock(root):\n print('held', flush=True); sys.stdin.readline()"])
+        .arg(agent)
+        .arg(&root)
+        .current_dir(&root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut ready = String::new();
+    BufReader::new(helper.stdout.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    assert_eq!(ready, "held\n");
+    let held = observe_index_lock(&root).unwrap();
+    // Release the disposable helper before assertions to avoid orphaning it.
+    helper
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"release\n")
+        .unwrap();
+    assert!(helper.wait().unwrap().success());
+    assert_eq!(held["presence"], "present");
+    assert_eq!(held["confidence"], "candidate");
+    assert_eq!(held["holderReason"], "holder-inspection-unavailable");
+    assert!(held["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r["relation"] == "candidate"));
+    let absent = observe_index_lock(&root).unwrap();
+    assert_eq!(absent["presence"], "absent");
+    assert_eq!(absent["confidence"], "unknown");
+    assert_eq!(fs::read(root.join(".git/index")).unwrap(), index);
+    assert_eq!(fs::read(root.join(".git/refs/heads/main")).unwrap(), head);
+}
+
+#[cfg(test)]
+#[test]
 fn native_read_only_observation_and_real_git_streaming_preserve_checkout() {
     let _env = env_guard();
     let temporary = tempfile::tempdir().unwrap();

@@ -15,8 +15,12 @@ import os
 from pathlib import Path
 import stat
 import subprocess
+import sys
 import tempfile
 
+# Direct app dispatch and copied runtime layouts need the same packaged owner.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import managed_tools
 import task_completion
 from task_scratch import task_workspace
 
@@ -29,6 +33,7 @@ def git(workspace, *args, index=None):
     env = dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_LITERAL_PATHSPECS="1")
     if index is not None:
         env["GIT_INDEX_FILE"] = str(index)
+    env = managed_tools.helper_git_environment(env, private_index=index is not None)
     try:
         result = subprocess.run(
             ["git", "-C", str(workspace), "-c", "status.renames=true",
@@ -66,25 +71,34 @@ def repository(workspace):
 
 
 @contextmanager
-def index_lock(workspace):
+def index_lock(workspace, *, task=None, purpose="unspecified"):
     index = repository(workspace)
     lock = index.with_name(index.name + ".lock")
-    try:
-        fd = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    except FileExistsError as error:
-        raise ContentError("Git index writer is busy; reconcile the current operation, never remove its lock.") from error
-    identity = os.fstat(fd)
-    try:
-        repository(workspace)
-        yield index, lock, fd
-    finally:
-        os.close(fd)
+    with managed_tools.helper_index_interval(workspace, index, task=task, purpose=purpose) as interval:
         try:
-            current = lock.lstat()
-            if (current.st_dev, current.st_ino) == (identity.st_dev, identity.st_ino):
-                lock.unlink()
-        except FileNotFoundError:
-            pass
+            fd = os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        except FileExistsError as error:
+            interval.release = "not-acquired"
+            raise ContentError("Git index writer is busy; reconcile the current operation, never remove its lock.") from error
+        except OSError:
+            interval.release = "not-acquired"
+            raise
+        identity = os.fstat(fd)
+        interval.acquired(identity)
+        try:
+            repository(workspace)
+            yield index, lock, fd
+        finally:
+            os.close(fd)
+            try:
+                current = lock.lstat()
+                if (current.st_dev, current.st_ino) == (identity.st_dev, identity.st_ino):
+                    lock.unlink()
+                    interval.release = "unlinked"
+                else:
+                    interval.release = "replaced"
+            except FileNotFoundError:
+                interval.release = "index-replaced" if interval.replaced else "missing"
 
 
 def read_index(index):
@@ -302,7 +316,7 @@ def recheck(task, workspace, index, expected):
 
 
 def commit(task, workspace):
-    with task_completion.task_writer(task, workspace) as (before, identity), index_lock(workspace) as (index, lock, fd):
+    with task_completion.task_writer(task, workspace) as (before, identity), index_lock(workspace, task=task, purpose="content-commit") as (index, lock, fd):
         if before[".lock"] is not None:
             owner = json.loads(before[".lock"]).get("owner")
             actor = os.fsdecode(git(workspace, "config", "user.name")).strip()
@@ -363,6 +377,7 @@ def commit(task, workspace):
                 if (current.st_dev, current.st_ino) != (held.st_dev, held.st_ino) or read_index(index) != view.index:
                     raise ContentError("Index lock/bytes changed before reconciliation")
                 os.replace(lock, index)
+                managed_tools.helper_index_replaced()
                 directory = os.open(index.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
                 try:
                     os.fsync(directory)

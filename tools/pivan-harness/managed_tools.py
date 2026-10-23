@@ -8,8 +8,10 @@ are not private runtimes and must remain installed and compatible.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from contextvars import ContextVar
 import ctypes
 import fcntl
+import hashlib
 from functools import lru_cache
 import json
 import math
@@ -219,7 +221,12 @@ RECORD_BYTES = 16384
 RECORD_AGE = 7 * 86400
 LOCK_SECONDS = 0.1
 OPERATION_ID = re.compile(r"[0-9a-f]{32}\Z")
-CATEGORIES = frozenset("add am apply archive bisect blame branch bundle cat-file check-attr check-ignore check-ref-format checkout cherry cherry-pick clean clone commit config describe diff difftool fetch for-each-ref format-patch fsck gc grep hash-object help init log ls-files ls-remote ls-tree merge merge-base mv notes pack-refs prune pull push range-diff rebase reflog remote repack replace reset restore rev-list rev-parse revert rm show show-ref sparse-checkout stash status submodule switch symbolic-ref tag update-index update-ref verify-commit verify-tag version worktree write-tree".split())
+CATEGORIES = frozenset("add am apply archive bisect blame branch bundle cat-file check-attr check-ignore check-ref-format checkout cherry cherry-pick clean clone commit config describe diff difftool fetch for-each-ref format-patch fsck gc grep hash-object help init log ls-files ls-remote ls-tree merge merge-base mv notes pack-refs prune pull push range-diff read-tree rebase reflog remote repack replace reset restore rev-list rev-parse revert rm show show-ref sparse-checkout stash status submodule switch symbolic-ref tag update-index update-ref verify-commit verify-tag version worktree write-tree".split())
+
+
+HELPER_PURPOSES = frozenset(("content-status", "content-commit", "task-finalize", "task-finalize-dry-run", "unspecified"))
+HELPER_STATES = ("helper-held", "helper-ended", "helper-refused")
+_helper_interval = ContextVar("pivan_helper_index_interval", default=None)
 
 
 class RecordingUnavailable(RuntimeError):
@@ -366,12 +373,15 @@ class OperationStore:
         if (not isinstance(record, dict) or record.get("schemaVersion") != RECORD_SCHEMA
                 or record.get("operationId") != operation_id
                 or type(record.get("revision")) is not int or record["revision"] < 0
-                or record.get("lifecycle") not in ("intent", "running", "exited", "spawn-failed")
+                or record.get("lifecycle") not in ("intent", "running", "exited", "spawn-failed", *HELPER_STATES)
                 or type(record.get("updatedAt")) not in (int, float) or not math.isfinite(record["updatedAt"])
                 or (record.get("exitCode") is not None and type(record["exitCode"]) is not int)
                 or (record.get("signal") is not None and type(record["signal"]) is not int)
                 or (record.get("lifecycle") == "exited" and (record.get("exitCode") is None) == (record.get("signal") is None))):
             raise RecordingUnavailable("unsupported-record")
+        if record.get("lifecycle") in HELPER_STATES and (
+                record.get("producer") != "helper-index-lock" or not isinstance(record.get("helper"), dict)):
+            raise RecordingUnavailable("unsupported-helper-record")
         return record
 
     def read(self, operation_id: str) -> dict:
@@ -461,19 +471,24 @@ class OperationStore:
             raise RecordingUnavailable("active-capacity")
 
     def begin(self, category: str, repository: dict, context: dict, parent: str | None,
-              *, producer: str = "managed-adapter", operation_id: str | None = None):
+              *, producer: str = "managed-adapter", operation_id: str | None = None,
+              helper_purpose: str | None = None):
         operation_id = operation_id or uuid.uuid4().hex
         if not OPERATION_ID.fullmatch(operation_id):
             raise RecordingUnavailable("invalid-id")
         now = time.time()
         record = {"schemaVersion": RECORD_SCHEMA, "operationId": operation_id, "revision": 0,
-                  "producer": producer if producer in ("managed-adapter", "native") else "managed-adapter",
-                  "category": category if category in CATEGORIES else "redacted",
+                  "producer": producer if producer in ("managed-adapter", "native", "helper-index-lock") else "managed-adapter",
+                  "category": "index-lock" if producer == "helper-index-lock" else category if category in CATEGORIES else "redacted",
                   "repository": _repository_projection(repository), "context": _context_projection(context),
                   "parentOperationId": parent if isinstance(parent, str) and OPERATION_ID.fullmatch(parent) else None,
                   "launcher": process_identity(os.getpid()), "git": {"pid": None, "reason": "not-observed"},
                   "intentAt": now, "startedAt": None, "updatedAt": now, "finishedAt": None,
                   "lifecycle": "intent", "exitCode": None, "signal": None}
+        if producer == "helper-index-lock":
+            record["helper"] = {"purpose": helper_purpose if helper_purpose in HELPER_PURPOSES else "unspecified",
+                                "process": process_identity(os.getpid()), "acquiredAt": None, "physical": None,
+                                "endedAt": None, "release": "unobserved", "outcome": "unknown"}
         lease = -1
         try:
             with self.transaction():
@@ -509,14 +524,31 @@ class OperationWriter:
     def __init__(self, store, record, lease):
         self.store, self.record, self.lease = store, record, lease
 
-    def update(self, *, pid: int | None = None, returncode: int | None = None, spawn_failed: bool = False):
-        if self.lease < 0 or self.record["lifecycle"] in ("exited", "spawn-failed"):
+    def update(self, *, pid: int | None = None, returncode: int | None = None, spawn_failed: bool = False,
+               helper_event: str | None = None, physical=None, release="unobserved", outcome="unknown"):
+        if self.lease < 0 or self.record["lifecycle"] in ("exited", "spawn-failed", "helper-ended", "helper-refused"):
             raise RecordingUnavailable("writer-closed")
         with self.store.transaction():
             old = self.store._read(self.record["operationId"])
             if old != self.record:
                 raise RecordingUnavailable("revision-conflict")
             record = dict(old, revision=old["revision"] + 1, updatedAt=time.time())
+            if record["producer"] == "helper-index-lock":
+                if pid is not None or returncode is not None or spawn_failed or helper_event not in ("acquired", "ended"):
+                    raise RecordingUnavailable("invalid-helper-observation")
+                helper = dict(old["helper"])
+                if helper_event == "acquired":
+                    if old["lifecycle"] != "intent":
+                        raise RecordingUnavailable("already-acquired")
+                    helper.update(acquiredAt=time.time(), physical={"device": physical.st_dev, "inode": physical.st_ino})
+                    record.update(lifecycle="helper-held", startedAt=helper["acquiredAt"])
+                else:
+                    helper.update(endedAt=time.time(),
+                                  release=release if release in ("unlinked", "index-replaced", "missing", "replaced", "not-acquired") else "unobserved",
+                                  outcome=outcome if outcome in ("returned", "raised") else "unknown")
+                    record.update(lifecycle="helper-refused" if helper["release"] == "not-acquired" else "helper-ended",
+                                  finishedAt=helper["endedAt"])
+                record["helper"] = helper
             if pid is not None:
                 record.update(git=process_identity(pid), lifecycle="running", startedAt=time.time())
             if returncode is not None:
@@ -594,6 +626,13 @@ def _repository_projection(repository: dict) -> dict:
     for key in ("gitDir", "commonDir", "index"):
         entry = repository.get(key)
         if not isinstance(entry, dict):
+            continue
+        if key == "index" and entry.get("scope") == "helper-private":
+            digest = entry.get("pathDigest")
+            if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest):
+                result[key] = {"scope": "helper-private", "pathDigest": digest,
+                               "device": entry.get("device") if type(entry.get("device")) is int else None,
+                               "inode": entry.get("inode") if type(entry.get("inode")) is int else None}
             continue
         path = entry.get("path")
         if not isinstance(path, str) or len(path) > 4096 or not Path(path).is_absolute():
@@ -680,6 +719,9 @@ def repository_identity(executable: str, prefix: list[str], supported: bool, env
                 entry.update(device=metadata.st_dev, inode=metadata.st_ino, reason=None)
             except OSError:
                 pass
+            if key == "index" and env.get("PIVAN_GIT_HELPER_PRIVATE_INDEX") == "1":
+                entry.pop("path")
+                entry.update(scope="helper-private", pathDigest=hashlib.sha256(os.fsencode(path)).hexdigest())
             result[key] = entry
         # A .git directory implies a checkout only for the standard shape;
         # ask Git for worktree/bare routing rather than infer linked worktrees.
@@ -763,7 +805,7 @@ def _lock_stat(parent: int, name: str) -> dict | None:
             "changedNs": value.st_ctime_ns, "modifiedNs": value.st_mtime_ns}
 
 
-def _matching_operations(repository: dict, env: dict) -> tuple[list[dict], str | None]:
+def _matching_operations(repository: dict, env: dict, physical: dict | None = None) -> tuple[list[dict], str | None]:
     """Bounded references, never a second history or proof of lock ownership."""
     store = None
     try:
@@ -802,17 +844,26 @@ def _matching_operations(repository: dict, env: dict) -> tuple[list[dict], str |
                         continue
                     if not 0 <= time.time() - record["updatedAt"] <= 900:
                         continue
-                    process = record.get("git", {})
+                    helper = record.get("helper") if record.get("producer") == "helper-index-lock" else None
+                    object_match = True
+                    if helper is not None:
+                        if not isinstance(helper, dict):
+                            continue
+                        object_match = (isinstance(helper.get("physical"), dict) and physical is not None
+                                        and all(helper["physical"].get(key) == physical.get(key) for key in ("device", "inode")))
+                    process = helper.get("process", {}) if helper is not None else record.get("git", {})
                     if not isinstance(process, dict):
                         reason = "some-records-unavailable"
                         continue
                     pid = process.get("pid")
                     live = False
-                    if record["lifecycle"] == "running" and type(pid) is int and pid > 0:
+                    if object_match and record["lifecycle"] in ("running", "helper-held") and type(pid) is int and pid > 0:
                         fresh = process_identity(pid)
                         live = bool(process.get("birth") and process.get("boot") and
                                     all(fresh.get(key) == process.get(key) for key in ("pid", "birth", "boot")))
-                    failed = record["lifecycle"] == "exited" and (record.get("signal") or record.get("exitCode"))
+                    failed = ((record["lifecycle"] == "exited" and (record.get("signal") or record.get("exitCode")))
+                              or (helper is not None and record["lifecycle"] in ("helper-ended", "helper-refused")
+                                  and helper.get("outcome") == "raised"))
                     if live or failed:
                         references.append({"store": str(store.path), "operationId": operation_id,
                                            "relation": "candidate" if live else "historical-failure"})
@@ -847,7 +898,7 @@ def observe_index_lock(executable: str, env: dict | None = None) -> dict:
         parent = _directory(index.parent)
         name = index.name + ".lock"
         before = _lock_stat(parent, name)
-        operations, lookup_reason = _matching_operations(repository, env)
+        operations, lookup_reason = _matching_operations(repository, env, before)
         after = _lock_stat(parent, name)
         route = index.parent.stat()
         opened = os.fstat(parent)
@@ -869,6 +920,99 @@ def observe_index_lock(executable: str, env: dict | None = None) -> dict:
             os.close(parent)
         result["observedAt"] = int(time.time() * 1000)
     return result
+
+
+class HelperIndexInterval:
+    """Best-effort observations only; never owns or opens the Git lock."""
+
+    def __init__(self, workspace, index, task, purpose):
+        self.store = self.writer = None
+        self.disabled = False
+        self.release = "unobserved"
+        self.replaced = False
+        self.env = os.environ.copy()
+        self.env.setdefault("PIVAN_WORKSPACE_ROOT", str(workspace))
+        # Caller task is known; inherited ownership must not substitute for it.
+        self.env.pop("PIVAN_TASK_PATH", None)
+        if task is not None:
+            self.env["PIVAN_TASK_PATH"] = str(task)
+        try:
+            self.store = OperationStore(self.env)
+            executable = select("git")["path"]
+            repository = repository_identity(executable, ["-C", str(workspace)], True, self.env)
+            if repository.get("index", {}).get("path") != str(index.resolve()):
+                repository = {"reason": "identity-unavailable"}
+            self.writer = self.store.begin("index-lock", repository, operation_context(self.env),
+                                           self.env.get("PIVAN_GIT_PARENT_OPERATION"),
+                                           producer="helper-index-lock", helper_purpose=purpose)
+        except Exception:
+            self.degrade()
+
+    def degrade(self):
+        self.disabled = True
+        if self.store:
+            try:
+                self.store.unavailable()
+            except Exception:
+                pass
+
+    def acquired(self, physical):
+        self.release = "unobserved"
+        self.observe(helper_event="acquired", physical=physical)
+
+    def observe(self, **facts):
+        if self.writer and not self.disabled:
+            try:
+                self.writer.update(**facts)
+            except Exception:
+                # Preserve the last durable (possibly intent-only) snapshot.
+                # A missed acquisition cannot later become a false refusal.
+                self.degrade()
+
+    def finish(self, outcome):
+        self.observe(helper_event="ended", release=self.release, outcome=outcome)
+        for owner in (self.writer, self.store):
+            if owner:
+                try:
+                    owner.close()
+                except Exception:
+                    self.degrade()
+
+
+@contextmanager
+def helper_index_interval(workspace, index, *, task=None, purpose="unspecified"):
+    interval = HelperIndexInterval(workspace, index, task, purpose)
+    token = _helper_interval.set(interval)
+    outcome = "raised"
+    try:
+        yield interval
+        outcome = "returned"
+    finally:
+        _helper_interval.reset(token)
+        interval.finish(outcome)
+
+
+def helper_git_environment(env: dict, *, private_index=False) -> dict:
+    """Explicit child copy, restored by ContextVar scope; no global env writes."""
+    interval = _helper_interval.get()
+    if interval is not None:
+        env = dict(env)
+        env.pop("PIVAN_TASK_PATH", None)
+        context = operation_context(interval.env)
+        if "taskPath" in context:
+            env["PIVAN_TASK_PATH"] = context["taskPath"]
+        if private_index:
+            env["PIVAN_GIT_HELPER_PRIVATE_INDEX"] = "1"
+        if interval.writer:
+            env["PIVAN_GIT_PARENT_OPERATION"] = interval.writer.record["operationId"]
+            env["PIVAN_STATE_LOG_DIR"] = str(interval.store.path.parent)
+    return env
+
+
+def helper_index_replaced():
+    interval = _helper_interval.get()
+    if interval is not None:
+        interval.replaced = True
 
 
 def run_git(executable: str, args: list[str], *, producer: str = "managed-adapter",
