@@ -477,7 +477,9 @@ fn runtime_workspace_slot() -> &'static Mutex<Option<PathBuf>> {
     SLOT.get_or_init(|| Mutex::new(None))
 }
 
-fn runtime_workspace_root() -> Option<PathBuf> {
+/// Read-only selected-root fact. Diagnostics must not use current_workspace_root:
+/// its persisted-root recovery can publish a selection during an unrelated probe.
+pub(crate) fn runtime_workspace_root() -> Option<PathBuf> {
     runtime_workspace_slot()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())

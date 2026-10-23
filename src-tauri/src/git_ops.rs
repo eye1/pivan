@@ -3895,7 +3895,9 @@ print(json.dumps(dict(version=1, id=request['id'], operation=request['operation'
         }
         fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "workspace\n").unwrap();
-        fs::write(dir.path().join(".gitignore"), "repos/\n").unwrap();
+        // Match shipped diagnostic namespace isolation: recording must not
+        // become an authored status/commit input in these synthetic workspaces.
+        fs::write(dir.path().join(".gitignore"), "repos/\n.pivan-state-log/\n").unwrap();
 
         init_git_repo(dir.path());
         git_commit_all(dir.path(), "init workspace");

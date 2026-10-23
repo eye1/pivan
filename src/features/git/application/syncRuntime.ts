@@ -5,6 +5,7 @@ import {
 } from "../../../shared/workspaceAutoSync";
 import {
   advanceNativeGitSyncFailure,
+  gitFailureFacts,
   type NativeGitSyncFailureEpisode,
 } from "../domain/nativeGitSyncFailurePolicy";
 import type { GitClock, GitTrace } from "./statusRuntime";
@@ -99,7 +100,7 @@ export function createGitSyncRuntime(capabilities: {
       episodes[source] = decision.episode;
       if (decision.outcome === "diagnostic") diagnostic(decision.diagnostic);
       else if (decision.outcome === "fallback") {
-        const message = error instanceof Error ? error.message : String(error);
+        const { message, operationReferences } = gitFailureFacts(error);
         facts.fallback(
           error,
           request.source === "pi-turn-done"
@@ -107,6 +108,7 @@ export function createGitSyncRuntime(capabilities: {
             : `harness git cleanup after ${request.reasonPath}`,
           {
             source,
+            ...(operationReferences ? { operationReferences } : {}),
             severity: "error",
             retryable: false,
             message:

@@ -109,6 +109,7 @@ pub(crate) struct Snapshot {
     last_attempt_at: Option<u64>,
     refresh_opportunity: u64,
     outcome: Option<Outcome>,
+    lock_observation: Option<serde_json::Value>,
 }
 struct State {
     poisoned: bool,
@@ -136,6 +137,7 @@ impl Default for State {
                 last_attempt_at: None,
                 refresh_opportunity: 0,
                 outcome: None,
+                lock_observation: None,
             },
             request: None,
             schedule: Schedule::default(),
@@ -215,8 +217,40 @@ impl Runtime {
         let owner = self.clone();
         std::thread::spawn(move || owner.work());
     }
+    #[cfg(test)]
     pub(crate) fn snapshot(&self) -> Snapshot {
         self.lock_state().snapshot.clone()
+    }
+    pub(crate) fn observed_snapshot(&self) -> Snapshot {
+        self.observed_snapshot_with(|root| crate::managed_git_tools::observe_index_lock(root).ok())
+    }
+    fn observed_snapshot_with(
+        &self,
+        observe: impl FnOnce(&Path) -> Option<serde_json::Value>,
+    ) -> Snapshot {
+        // Reserve order before IO. Concurrent completion/root/preference changes
+        // invalidate this observation, including a delayed absence.
+        let captured = {
+            let mut state = self.lock_state();
+            state.snapshot.sequence += 1;
+            state.snapshot.clone()
+        };
+        let observation = captured
+            .workspace_root
+            .as_deref()
+            .and_then(|root| observe(Path::new(root)));
+        let mut state = self.lock_state();
+        if state.snapshot.generation == captured.generation
+            && state.snapshot.sequence == captured.sequence
+        {
+            state.snapshot.lock_observation = observation;
+            state.snapshot.clone()
+        } else {
+            // Do not borrow a newer request's sequence while its observation is
+            // still pending: the renderer would reject its real completion as
+            // a duplicate. This obsolete response keeps its own reserved order.
+            captured
+        }
     }
     fn publish(&self, snapshot: Snapshot) {
         let Ok(sink) = self.app.lock() else {
@@ -256,6 +290,7 @@ impl Runtime {
         state.snapshot.last_attempt_at = None;
         state.snapshot.refresh_opportunity = 0;
         state.snapshot.outcome = None;
+        state.snapshot.lock_observation = None;
         state.request = request;
         state.schedule = if enabled {
             Schedule::start(self.now())
@@ -416,7 +451,8 @@ impl Runtime {
     }
     fn run_due(&self, now: u64, run: impl FnOnce(u64, Preference) -> Result<Vec<String>, String>) {
         if let Some((generation, request, reason)) = self.begin(now) {
-            let result = run(generation, request);
+            let result =
+                crate::managed_git_tools::with_operation_references(|| run(generation, request));
             self.finish(generation, reason, result);
         }
     }
@@ -596,6 +632,56 @@ mod tests {
         runtime.clear();
         assert!(runtime.snapshot().workspace_root.is_none());
     }
+    #[test]
+    fn lock_observation_order_root_revision_off_and_failure_are_read_only() {
+        let _env = crate::test_support::env_guard();
+        let runtime = Runtime::default();
+        runtime.reconcile(Some("/a".into()), Ok(request("/a", 1, false)));
+        let snapshot = runtime.observed_snapshot_with(|root| {
+            assert_eq!(root, Path::new("/a"));
+            Some(serde_json::json!({"presence": "absent"}))
+        });
+        assert!(!snapshot.enabled);
+        assert_eq!(snapshot.lock_observation.unwrap()["presence"], "absent");
+        assert!(snapshot.last_attempt_at.is_none());
+        let snapshot = runtime.observed_snapshot_with(|_| {
+            runtime.observed_snapshot_with(|_| Some(serde_json::json!({"presence": "present"})));
+            Some(serde_json::json!({"presence": "absent"}))
+        });
+        assert!(snapshot.sequence < runtime.snapshot().sequence);
+        assert_eq!(
+            runtime.snapshot().lock_observation.unwrap()["presence"],
+            "present"
+        );
+        let snapshot = runtime.observed_snapshot_with(|_| {
+            // A newer request has reserved order but has not completed yet.
+            let mut state = runtime.lock_state();
+            state.snapshot.sequence += 1;
+            state.snapshot.lock_observation = None;
+            Some(serde_json::json!({"presence": "absent"}))
+        });
+        assert!(snapshot.sequence < runtime.snapshot().sequence);
+        assert!(runtime.snapshot().lock_observation.is_none());
+        let snapshot = runtime.observed_snapshot_with(|_| {
+            runtime.reconcile(Some("/b".into()), Ok(request("/b", 1, false)));
+            Some(serde_json::json!({"presence": "absent"}))
+        });
+        assert!(runtime.snapshot().lock_observation.is_none());
+        assert_eq!(snapshot.workspace_root.as_deref(), Some("/a"));
+        let snapshot = runtime.observed_snapshot_with(|_| {
+            runtime.reconcile(Some("/b".into()), Ok(request("/b", 2, true)));
+            Some(serde_json::json!({"presence": "absent"}))
+        });
+        assert!(runtime.snapshot().lock_observation.is_none());
+        assert!(snapshot.sequence < runtime.snapshot().sequence);
+        assert!(runtime
+            .observed_snapshot_with(|_| None)
+            .lock_observation
+            .is_none());
+        runtime.clear();
+        runtime.observed_snapshot_with(|_| panic!("no selected root cannot inspect"));
+    }
+
     #[test]
     fn external_attempts_failure_episodes_and_snapshot_reads_are_bounded_facts() {
         let _env = crate::test_support::env_guard();

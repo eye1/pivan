@@ -122,14 +122,16 @@ describe("gitThunks", () => {
         await run(store, source);
         const lockDiagnostic = store.getState().git.currentGitSyncDiagnostic;
         expect(lockDiagnostic).toEqual({
+          kind: "index-lock",
+          indexPath: "/ws/.git/index",
           source,
           severity: "info",
           message:
             source === "pi-turn-done"
-              ? "Another Git process is holding .git/index.lock, so Pi git sync paused."
-              : "Another Git process is holding .git/index.lock during harness cleanup.",
+              ? "Git reported index-lock contention, so Pi git sync paused."
+              : "Git reported index-lock contention during harness cleanup.",
           detail:
-            "Pivan will retry automatically; no action is needed unless this keeps happening.",
+            "This is a historical error, not proof of a current lock or live holder. Pivan will retry automatically.",
           retryable: true,
           updatedAt: expect.any(Number),
         });
@@ -739,7 +741,8 @@ describe("gitThunks", () => {
     expect(store.getState().git.currentGitSyncDiagnostic).toMatchObject({
       source: "pi-turn-done",
       severity: "info",
-      message: expect.stringContaining(".git/index.lock"),
+      kind: "index-lock",
+      message: expect.stringContaining("reported index-lock contention"),
       retryable: true,
     });
   });
@@ -913,7 +916,9 @@ describe("gitThunks", () => {
       severity: "info",
       retryable: true,
     });
-    expect(diagnostic?.message).toContain("Another Git process");
+    expect(diagnostic?.message).toContain("Git reported index-lock contention");
+    expect(diagnostic?.kind).toBe("index-lock");
+    expect(diagnostic?.message).not.toContain("is holding");
     expect(diagnostic?.detail).toContain("Pivan will retry automatically");
     expect(diagnostic?.detail?.toLowerCase()).not.toContain("remove");
   });

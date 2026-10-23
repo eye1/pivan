@@ -19,6 +19,7 @@ impl PublicationRead for NativePublication {
     }
     fn verify_commit(&self, workspace: &Path, commit: &str) -> Result<(), &'static str> {
         let result = crate::managed_git_tools::command("git")
+            .env("PIVAN_WORKSPACE_ROOT", workspace)
             .arg("-C")
             .arg(workspace)
             .args(["cat-file", "-t", commit])
@@ -32,6 +33,8 @@ impl PublicationRead for NativePublication {
     fn verify_checklist(&self, workspace: &Path, receipt: &Receipt) -> Result<(), &'static str> {
         let object = format!("{}:{}/checklist.md", receipt.commit, receipt.task_path);
         let result = crate::managed_git_tools::command("git")
+            .env("PIVAN_WORKSPACE_ROOT", workspace)
+            .env("PIVAN_TASK_PATH", workspace.join(&receipt.task_path))
             .arg("-C")
             .arg(workspace)
             .args(["cat-file", "-e", &object])

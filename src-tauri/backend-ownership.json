@@ -581,6 +581,9 @@
     }
   ],
   "nativeOpsEdges": {
+    "src/managed_git_tools.rs": {
+      "workspace_ops": "Read selected workspace for canonical diagnostic store routing only; no Git mutation or task ownership admission."
+    },
     "src/artifact_backup_preferences.rs": {
       "workspace_ops": "Fresh canonical selected-root admission and exact local app-support preference path; no source/task mutation."
     },
@@ -1084,7 +1087,17 @@
         "reason": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
       }
     },
+    "src/managed_git_tools.rs": {
+      "src/workspace_ops.rs": {
+        "owner": "outer:workspace",
+        "reason": "Read selected workspace solely for canonical diagnostic store routing, never task ownership or mutation admission."
+      }
+    },
     "src/git_background.rs": {
+      "src/managed_git_tools.rs": {
+        "owner": "outer:readiness",
+        "reason": "Read-only shared Git lock observations and bounded operation references; no additional Git effect authority."
+      },
       "src/scheduler_observations.rs": {
         "owner": "outer:native-platform",
         "reason": "Record bounded automatic sequence facts only after existing authoritative effect admission; reads never schedule Git."
@@ -1807,6 +1820,10 @@
       }
     },
     "src/transport.rs": {
+      "src/managed_git_tools.rs": {
+        "owner": "outer:readiness",
+        "reason": "Attach bounded shared-runner operation references to native Git errors without copying payloads or changing Git outcomes."
+      },
       "src/frontend_recovery.rs": {
         "owner": "outer:frontend-recovery",
         "reason": "Delegate typed native-lifetime checkpoint operations and scope revalidation."

@@ -82,6 +82,15 @@ facts; UI commands in `state/explicitCleanup.ts` have no new cooldown.
 rejects stale root/revision/generation/sequence, and recovers facts on remount without
 mutating Git. Native retained outcomes preserve warning precedence, failure thresholds,
 network visibility, and quiet skipped results; explicit Pi path clearing is unchanged.
+T1407 adds optional read-only `lockObservation` facts through those same lifetimes
+and status completion, including Off. Native pre-IO sequence reservation and frontend
+root/revision/generation/sequence admission reject stale observations. Redux retains
+historical errors and operation-ID references; selectors reconcile only matching
+checkout/index observations newer than the diagnostic. Fresh absence changes obsolete
+contention to history, never sync success or pending-path clearing; independent ahead
+or newer unrelated failure remains visible. Candidate process activity is not a
+verified holder. [Native coverage and bounds](pivan-harness-cli.md#native-coverage-and-current-index-lock-observations-t1407)
+explains unavailable holder inspection, alias/index limitations and canonical lookup.
 The separate stale-dev-process frontend owner consumes native eligible-minute
 `refreshOpportunity` facts, plus its existing independent startup trigger. Its 10min
 cooldown, opt-out, resource admission and notifications are unchanged; Git neither

@@ -195,8 +195,13 @@ describe("native Git background fact projection (replaces frontend timer ownersh
     const s = await connect(store);
     s.receive(snapshot({ sequence: 2 }));
     const oldCallback = mocks.subscribe.mock.calls[0][0];
+    await Promise.resolve();
+    await Promise.resolve();
     await setGitBackgroundProjectionConnected(false);
+    const snapshotReads = mocks.snapshot.mock.calls.length;
     oldCallback(snapshot({ sequence: 3, running: true }));
+    await Promise.resolve();
+    expect(mocks.snapshot).toHaveBeenCalledTimes(snapshotReads);
     expect(store.getState().git.nativeBackground?.sequence).toBe(2);
     mocks.snapshot.mockResolvedValue(snapshot({ sequence: 4, running: true }));
     await setGitBackgroundProjectionConnected(true);
@@ -267,6 +272,56 @@ describe("native Git background fact projection (replaces frontend timer ownersh
     expect(store.getState().git.pendingGitSyncPaths).toEqual([trigger]);
     expect(mocks.cleanup).not.toHaveBeenCalled();
     s.stop();
+  });
+  it("re-observes on unchanged status completion while Off and rejects pre-disconnect observations", async () => {
+    const store = setup();
+    resolveAutoSyncFixture(store.dispatch, "/ws", false);
+    let sequence = 0;
+    mocks.subscribe.mockResolvedValue(vi.fn());
+    mocks.snapshot.mockImplementation(async () =>
+      snapshot({
+        sequence: ++sequence,
+        enabled: false,
+        lockObservation: {
+          observationId: String(sequence),
+          startedAt: sequence,
+          observedAt: sequence,
+          checkout: "/ws",
+          indexPath: "/ws/.git/index",
+          lockPath: "/ws/.git/index.lock",
+          presence: "absent",
+          physical: null,
+          confidence: "unknown",
+          holderReason: "holder-inspection-unavailable",
+          reason: null,
+          operations: [],
+          lookupReason: null,
+        },
+      }),
+    );
+    const stop = await startGitBackgroundProjection(
+      store.dispatch,
+      store.getState,
+      store.subscribe,
+    );
+    await Promise.resolve();
+    const first = sequence;
+    store.dispatch(gitSlice.actions.gitInventoryLoadStarted());
+    store.dispatch(gitSlice.actions.allReposGitStatusRefreshed([]));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(sequence).toBeGreaterThan(first);
+    const prior = sequence;
+    store.dispatch(gitSlice.actions.gitInventoryLoadStarted());
+    store.dispatch(gitSlice.actions.allReposGitStatusRefreshed([]));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(sequence).toBeGreaterThan(prior);
+    expect(store.getState().git.nativeBackground?.lockObservation?.presence).toBe("absent");
+    expect(store.getState().git.lastGitSyncAttemptAt).toBeNull();
+    for (const effect of [mocks.cleanup, mocks.pull, mocks.flush, mocks.process])
+      expect(effect).not.toHaveBeenCalled();
+    stop();
   });
   it("has no frontend automatic Git scheduling fallback", () => {
     const source = readFileSync(`${process.cwd()}/src/app/events/fileWatcher.ts`, "utf8");

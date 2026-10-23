@@ -31,8 +31,13 @@ function pluralCommit(count: number): string {
 }
 
 export const selectHarnessDivergenceIndicator = createSelector(
-  [selectAllReposGitStatus, selectCurrentGitSyncDiagnostic],
-  (statuses, diagnostic): HarnessDivergenceIndicatorView => {
+  [
+    selectAllReposGitStatus,
+    selectCurrentGitSyncDiagnostic,
+    (s: RootState) => s.git.nativeBackground,
+    selectWorkspaceRoot,
+  ],
+  (statuses, diagnostic, native, workspaceRoot): HarnessDivergenceIndicatorView => {
     const harness = statuses?.find((repo) => repo.rootKind === "harness-control") ?? null;
     const ahead = harness?.aheadBy ?? 0;
     const behind = harness?.behindBy ?? 0;
@@ -49,15 +54,57 @@ export const selectHarnessDivergenceIndicator = createSelector(
             : "";
 
     if (diagnostic) {
+      const observation = native?.workspaceRoot === workspaceRoot ? native.lockObservation : null;
+      const currentLock =
+        diagnostic.kind === "index-lock" &&
+        diagnostic.indexPath &&
+        observation?.checkout === workspaceRoot &&
+        observation.indexPath === diagnostic.indexPath &&
+        observation.startedAt >= diagnostic.updatedAt
+          ? observation
+          : null;
+      const lockFacts =
+        diagnostic.kind !== "index-lock"
+          ? ""
+          : currentLock
+            ? ` Lock observed ${currentLock.presence} at ${new Date(currentLock.observedAt).toISOString()} (${currentLock.indexPath ?? "index unavailable"}). ${currentLock.presence === "absent" ? "Earlier contention is historical; absence does not mean sync succeeded." : "Holder unknown; candidate operations are not ownership evidence."}`
+            : " Current lock and holder unknown; the earlier error is historical.";
+      const references = diagnostic.operationReferences ?? [];
+      const referenceFacts = references.length
+        ? ` Operation references (lookup may be unavailable/expired; not proof of cause): ${references.map((ref) => `${ref.operationId} in ${ref.store}`).join(", ")}.`
+        : "";
+      const candidateFacts = currentLock?.operations.length
+        ? ` Related operations: ${currentLock.operations.map((ref) => `${ref.relation} ${ref.operationId} in ${ref.store}`).join(", ")}.`
+        : "";
+      const historical = currentLock?.presence === "absent";
+      const message =
+        diagnostic.kind === "index-lock"
+          ? `Git reported index-lock contention at ${new Date(diagnostic.updatedAt).toISOString()}.`
+          : diagnostic.message;
       const action = diagnostic.retryable
         ? "Pivan will retry automatically; click to start guided harness sync repair if this persists."
         : "Click to start guided harness sync repair.";
       return {
         visible: true,
-        status: `diagnostic-${diagnostic.severity}`,
-        label: diagnostic.severity === "error" ? "Git issue" : "Git sync",
-        tooltip: `${diagnostic.message}${diagnostic.detail ? ` ${diagnostic.detail}` : ""} ${action}${divergenceSuffix}`,
-        ariaLabel: `Harness git diagnostic: ${diagnostic.message}. ${action}${divergenceSuffix}`,
+        status:
+          historical && (ahead > 0 || behind > 0)
+            ? ahead > 0 && behind > 0
+              ? "split"
+              : ahead > 0
+                ? "ahead"
+                : "behind"
+            : `diagnostic-${historical ? "info" : diagnostic.severity}`,
+        label: historical
+          ? ahead > 0
+            ? `Git ↑${ahead}`
+            : behind > 0
+              ? `Git ↓${behind}`
+              : "Git history"
+          : diagnostic.severity === "error"
+            ? "Git issue"
+            : "Git sync",
+        tooltip: `${message}${diagnostic.detail ? ` ${diagnostic.detail}` : ""}${lockFacts}${referenceFacts}${candidateFacts} ${action}${divergenceSuffix}`,
+        ariaLabel: `Harness git diagnostic: ${message}${lockFacts} ${action}${divergenceSuffix}`,
       };
     }
 

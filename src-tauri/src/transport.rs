@@ -490,9 +490,11 @@ where
     T: Send + 'static,
     F: FnOnce() -> Result<T, String> + Send + 'static,
 {
-    tauri::async_runtime::spawn_blocking(job)
-        .await
-        .map_err(|err| format!("Git backend job {label} failed to join: {err}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::managed_git_tools::with_operation_references(job)
+    })
+    .await
+    .map_err(|err| format!("Git backend job {label} failed to join: {err}"))?
 }
 
 #[tauri::command]
@@ -676,10 +678,16 @@ pub(crate) async fn list_artifact_backup_remotes(
 }
 
 #[tauri::command]
-pub(crate) fn get_workspace_git_background(app: AppHandle) -> crate::git_background::Snapshot {
-    app.state::<crate::git_background::GitBackgroundState>()
-        .0
-        .snapshot()
+pub(crate) async fn get_workspace_git_background(
+    app: AppHandle,
+) -> Result<crate::git_background::Snapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<crate::git_background::GitBackgroundState>()
+            .0
+            .observed_snapshot()
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
