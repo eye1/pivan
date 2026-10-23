@@ -150,12 +150,11 @@ def test_race_after_lifecycle_write_is_reported_as_partial(completion_task, monk
 def test_directory_fsync_failure_reports_applied_lifecycle_not_no_effect(completion_task, monkeypatch):
     _, task = completion_task
     sync = mod.task_completion.os.fsync
-    calls = 0
+    identity = task.stat()
 
     def fail_directory(fd):
-        nonlocal calls
-        calls += 1
-        if calls == 2:
+        actual = mod.task_completion.os.fstat(fd)
+        if (actual.st_dev, actual.st_ino) == (identity.st_dev, identity.st_ino):
             raise OSError("injected directory durability failure")
         return sync(fd)
 

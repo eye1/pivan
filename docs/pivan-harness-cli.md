@@ -444,7 +444,8 @@ hooks, daemon, content logging or Git-lock mutation is introduced.
 ### Reader and downstream producer contract
 
 A stable reference is **physical store path + operationId**, not a PID or a task
-copy of the record. One collision-resistant 32-hex operation ID identifies one actual Git process.
+copy of the record. One collision-resistant 32-hex operation ID identifies one actual Git process
+or one attempted helper index-lock interval (T1408 below); never both.
 Adapter-routed nested children receive distinct IDs and optional parent references.
 Use the installed read-only single-ID route:
 
@@ -464,12 +465,15 @@ an adapter-launched process a second time is forbidden.
 
 Schema version 1 snapshots contain:
 
-- `schemaVersion`, `operationId`, monotonic `revision`, `producer` (`managed-adapter` or `native`),
-  closed Git `category` (unknown operations/options become redacted).
+- `schemaVersion`, `operationId`, monotonic `revision`, `producer` (`managed-adapter`, `native`,
+  or `helper-index-lock`), closed `category` (unknown Git operations/options become redacted;
+  helper intervals use `index-lock`).
 - `repository`: physical `checkout`, `gitDir`, `commonDir`, active `index` path
   including `-C`, explicit Git/worktree directories and `GIT_INDEX_FILE`; observed
   device/inode facts where present, or explicit uncertainty reasons. A missing
-  index stat is an observation, not ownership proof. Unsupported routing and
+  index stat is an observation, not ownership proof. Scoped helper-private child indexes use
+  `scope: helper-private`, a SHA-256 `pathDigest` and available device/inode instead of the
+  raw temporary path; they cannot match the real index interval. Unsupported routing and
   non-repository commands retain uncertainty rather than inventing a checkout.
   Clone/init destination operands and unknown aliases deliberately remain
   unresolved; their launch cwd must not be mistaken for a verified target.
@@ -542,8 +546,63 @@ facts to checkout, reported index path and diagnostic time. Fresh matching absen
 relabels the old failure as history without success, pending-path clearing, navigation
 or suppression of newer ahead/network/other errors. Unbound/alias/older diagnostics
 remain historical/unknown. Missing optional fields support older producers safely.
-T1408 helper intervals must use the same canonical owner and must not upgrade
-candidate correlation into lock ownership.
+Helper intervals use the same canonical owner and never upgrade candidate correlation
+into verified ownership.
+
+### Helper-held index-lock intervals (T1408)
+
+`task_content.index_lock` records one attempted admission in the same store, with
+producer `helper-index-lock`, category `index-lock`, ordinary repository/context/parent
+fields and a `helper` object. Its closed `purpose` is `content-status`, `content-commit`,
+`task-finalize`, `task-finalize-dry-run` or `unspecified`. Explicit caller task and available
+session/call context are facts, not authorization. `helper.process` contains the helper's
+PID/birth/boot; `git` remains unobserved. Each actual adapter-routed Git child keeps its
+own record and scoped `parentOperationId`. A context-local copied environment is reset
+on nested/exceptional exit; no process-global current-task assignment is made.
+
+The initial `intent` precedes exclusive open where diagnostics are available. Only the
+original successful open/fstat permits `helper-held` with `acquiredAt` and physical
+device/inode. `helper-ended` records observed interval exit, `endedAt`, and independent
+`outcome: returned|raised|unknown`. It has no Git exit code and never certifies content
+commit/finalizer success: refused and finalized-partial finalizers can return normally.
+`helper-refused` means open was observed failing (`release: not-acquired`), not held.
+Older readers reject unfamiliar helper lifecycle states as unavailable, not Git success.
+
+`release` is `unlinked` only after the original same-inode unlink succeeds;
+`index-replaced` only after the existing content reconciliation's successful replace was
+explicitly observed; `missing` when the path vanished without that evidence; `replaced`
+when the path names a different object; otherwise `unobserved`. No final snapshot is
+success by default. Intent/open/fstat/recording remain separate effects: interruption
+can leave intent with an actual held lock, or helper-held after release. Failed writes
+stop further updates to that writer and use the existing bounded health marker rather
+than guessing the missed acquisition or replaying effects.
+
+Fresh helper PID/birth/boot plus acquired device/inode matching the current stable lock
+observation permits only a candidate reference. There is no fresh live-descriptor
+inspector, so verified-holder remains unsupported. Replaced objects, missing process
+identity and PID reuse cannot inherit a helper candidate. Ended/refused raised intervals
+may remain historical-failure references after absence; they cannot revive a current
+warning, assert release, hide an ahead refusal or authorize cleanup. Helpers never add
+provenance bytes, another lock descriptor/protocol, acquisition retry, lifecycle writer,
+content publication or broader release authority. Original close/inode-check/unlink and
+private-index reconciliation remain the sole effect owners.
+
+### Cumulative managed coverage and explicit limits
+
+| Surface                                                                                                | Canonical recording / attribution                                                                                      |
+| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| Managed CLI and Pi Bash actual Git                                                                     | One managed-adapter process record per actual execution (T1406)                                                        |
+| Inherited gh/hook/nested Git                                                                           | Separate child record only when actually adapter-routed; parent references where available                             |
+| Native sync/manual execution and read-only inspection                                                  | Same embedded recorder, native producer (T1407); background operations do not invent task ownership                    |
+| Native image/object/streaming, workspace initialization, task publication checks                       | Existing native Command boundary; publication supplies its known task                                                  |
+| Content status/commit and finalizer/dry-run/refused/partial helper intervals                           | One helper interval across distinct Git children, explicit object/process facts and candidate-only correlation (T1408) |
+| Selection/version/internal identity probes                                                             | Intentionally excluded; no recursion or caller Trace2 pollution                                                        |
+| External Git, explicit executable, replaced/scrubbed PATH, hook exec-path bypass                       | No guaranteed record; missing provenance is unknown                                                                    |
+| Unsupported routing, absent context/start/boot/holder inspection, pruned/corrupt/full/unwritable store | Explicit uncertainty/unavailable; neither exhaustive tracing nor creator/release authority                             |
+
+This is identified managed coverage, not OS-wide interception or historical incident
+attribution. Source delivery does not install the producer/native reader/helper changes;
+compatible app/runtime adoption is separate. Rollback preserves readable records.
 
 ### Atomicity, bounds and failure semantics
 

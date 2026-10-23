@@ -15,6 +15,12 @@ import task_content as content
 from test_rh_task_finalize import HARNESS_ROOT, add_dependent_task, finish, make_workspace, mod
 
 
+@pytest.fixture(autouse=True)
+def isolated_diagnostics(tmp_path, monkeypatch):
+    # Keep exact workspace-byte assertions independent of observational output.
+    monkeypatch.setenv("PIVAN_STATE_LOG_DIR", str(tmp_path.parent / (tmp_path.name + "-diagnostics")))
+
+
 def git(root, *args):
     result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=True)
     return result.stdout
@@ -415,3 +421,11 @@ def test_public_cli_commit_status_and_canonical_close(tmp_path, layout):
     alias.symlink_to(task, target_is_directory=True)
     assert run("task-content", "commit", str(alias)).returncode != 0
     assert run("task-content", "commit", str(task), "--force").returncode != 0
+    intervals = [json.loads(p.read_bytes()) for p in (root / ".pivan-state-log/git-operations").glob("*.json")]
+    intervals = [r for r in intervals if r.get("producer") == "helper-index-lock"]
+    assert {r["helper"]["purpose"] for r in intervals} == {
+        "content-status", "content-commit", "task-finalize-dry-run", "task-finalize"}
+    assert all(r["context"]["taskPath"] == str(task) for r in intervals)
+    assert any(r["helper"]["release"] == "index-replaced" for r in intervals)
+    assert any(r["helper"]["outcome"] == "raised" for r in intervals)  # Original dirty-content refusal.
+    assert all(r["exitCode"] is None for r in intervals)
