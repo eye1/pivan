@@ -3,10 +3,12 @@
 All allocation/deletion targets are fixture-owned; never resolve operator roots.
 The equivalent Vitest cases remain in taskHelperScripts.test.ts.
 """
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -93,6 +95,26 @@ def test_allocation_creates_markers_before_worktree_content(fixture):
     for marker in (root / ".metadata_never_index", root / "pivan/.metadata_never_index"):
         assert marker.is_file()
         assert marker.stat().st_mtime_ns <= (worktree / "README.md").stat().st_mtime_ns
+
+
+def test_supported_cli_worktree_records_real_git_without_mutating_primary(fixture):
+    repo, root, git, _, env = fixture
+    workspace = repo.parent.parent
+    (workspace / "AGENTS.md").write_text("# Fixture workspace\n")
+    (workspace / "README.md").write_text("# Fixture workspace\n")
+    (workspace / "epics").mkdir()
+    before = (git("rev-parse", "HEAD").stdout, (repo / ".git/index").read_bytes())
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "tools/pivan-harness/cli.py"), "--workspace", str(workspace),
+         "task-worktree", "--harness-root", str(workspace), "--repo-path", str(repo),
+         "--root", str(root), "--base", "main", "--no-fetch", "--task", "T1406-recording"],
+        env=env, cwd=workspace, text=True, capture_output=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    records = [json.loads(p.read_text()) for p in (workspace / ".pivan-state-log/git-operations").glob("*.json")]
+    assert any(r["category"] == "worktree" and r["exitCode"] == 0 for r in records)
+    assert all(r["lifecycle"] == "exited" for r in records)
+    assert before == (git("rev-parse", "HEAD").stdout, (repo / ".git/index").read_bytes())
+    assert not (repo / ".git/index.lock").exists()
 
 
 def test_explicit_root_overrides_environment(fixture, tmp_path):

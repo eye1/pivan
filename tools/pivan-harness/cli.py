@@ -188,6 +188,7 @@ Built-in entry points:
   version, -V, --version      Print the harness version.
   docs                       List, show or locate packaged offline reference documents.
   doctor                     Report harness, runtime and workspace readiness.
+  git-record <operation-id>  Read one canonical managed Git operation snapshot.
 
 {commands}
 
@@ -253,6 +254,7 @@ def diagnostics(workspace: Path | None) -> dict[str, object]:
             tools[tool] = {"error": str(error)}
     return {
         "gitTools": tools,
+        "gitOperationRecords": managed_tools.recording_health(dict(os.environ, PIVAN_WORKSPACE_ROOT=str(workspace))) if workspace else {"availability": "unavailable", "reason": "workspace-unavailable"},
         "cli": CLI_NAME,
         "version": version(),
         "packageRoot": str(PACKAGE_ROOT),
@@ -288,6 +290,16 @@ def main(argv: list[str] | None = None) -> int:
         # A separate public adapter, not a route through COMMANDS or `run`.
         import app_interface
         return app_interface.main(args, version())
+    if command == "git-record":
+        if args in (["--help"], ["-h"]):
+            print(f"Usage: {CLI_NAME} [--workspace PATH] git-record <32-hex-operation-id>")
+            return 0
+        if len(args) != 1 or not managed_tools.OPERATION_ID.fullmatch(args[0]):
+            raise SystemExit(f"{CLI_NAME}: git-record requires one 32-hex operation ID")
+        workspace = resolve_workspace(explicit_workspace)
+        result = managed_tools.read_operation(args[0], dict(os.environ, PIVAN_WORKSPACE_ROOT=str(workspace)))
+        print(json.dumps(result, sort_keys=True))
+        return 0 if result["availability"] == "available" else 1
     if command == "doctor":
         workspace = None
         try:

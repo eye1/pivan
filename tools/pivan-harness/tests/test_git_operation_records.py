@@ -1,0 +1,404 @@
+"""Canonical managed-Git diagnostics: private, transactional and never replay proof."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import signal
+import shlex
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+PACKAGE = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("record_tools", PACKAGE / "managed_tools.py")
+tools = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tools)
+
+
+def environment(root):
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PIVAN_", "GIT_")) and k not in ("BASH_ENV", "ENV")}
+    env.update(PIVAN_WORKSPACE_ROOT=str(root), HOME=str(root), GIT_CONFIG_NOSYSTEM="1",
+               GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="fixture@example.test",
+               GIT_COMMITTER_NAME="Fixture", GIT_COMMITTER_EMAIL="fixture@example.test")
+    return env
+
+
+def snapshots(root):
+    return [json.loads(p.read_bytes()) for p in (root / ".pivan-state-log/git-operations").glob("*.json")]
+
+
+def adapters(root, env):
+    directory = root / "adapters"
+    directory.mkdir()
+    tools.write_adapters(directory, PACKAGE / "managed_tools.py", sys.executable, root / "absent-managed")
+    return dict(env, PATH=str(directory) + os.pathsep + env["PATH"])
+
+
+def git(env, *args, **kwargs):
+    return subprocess.run(["git", *args], env=env, capture_output=True, timeout=20, **kwargs)
+
+
+def test_atomic_revisions_unknown_schema_and_no_false_finish(tmp_path, monkeypatch):
+    env = environment(tmp_path)
+    store = tools.OperationStore(env)
+    writer = store.begin("status", {"reason": "not-resolved"}, {}, None)
+    operation_id = writer.record["operationId"]
+    assert tools.read_operation(operation_id, env)["record"]["lifecycle"] == "intent"
+    writer.update(pid=os.getpid())
+    assert writer.record["git"]["birth"]
+    before = tools.read_operation(operation_id, env)["record"]
+    replace = tools.os.replace
+    monkeypatch.setattr(tools.os, "replace", lambda *a, **kw: (_ for _ in ()).throw(OSError("injected before commit")))
+    with pytest.raises(OSError):
+        writer.update(returncode=0)
+    assert tools.read_operation(operation_id, env)["record"] == before
+    monkeypatch.setattr(tools.os, "replace", replace)
+    writer.close()  # supervisor death/lease loss cannot finalize
+    assert tools.read_operation(operation_id, env)["record"]["lifecycle"] == "running"
+    with pytest.raises(tools.RecordingUnavailable):
+        writer.update(returncode=0)
+    path = store.path / (operation_id + ".json")
+    path.write_text(json.dumps(dict(before, schemaVersion=999)))
+    assert tools.read_operation(operation_id, env)["availability"] == "unavailable"
+    store.close()
+
+
+def test_shared_lock_publication_uses_exclusive_create_then_nofollow_open(tmp_path, monkeypatch):
+    env = environment(tmp_path)
+    real_open = tools.os.open
+    def guarded_open(path, flags, *args, **kwargs):
+        if path == ".lock" and flags & os.O_CREAT:
+            assert flags & os.O_EXCL, "nonexclusive O_CREAT can race on macOS"
+        return real_open(path, flags, *args, **kwargs)
+    monkeypatch.setattr(tools.os, "open", guarded_open)
+    first = tools.OperationStore(env)
+    second = tools.OperationStore(env)
+    assert os.fstat(first.lock).st_ino == os.fstat(second.lock).st_ino
+    first.close(); second.close()
+
+
+def test_conflicting_revision_does_not_overwrite(tmp_path):
+    store = tools.OperationStore(environment(tmp_path))
+    writer = store.begin("status", {}, {}, None)
+    stale = dict(writer.record)
+    writer.update(pid=os.getpid())
+    writer.record = stale
+    with pytest.raises(tools.RecordingUnavailable, match="revision-conflict"):
+        writer.update(returncode=0)
+    writer.close(); store.close()
+
+
+@pytest.mark.parametrize("kind", ["symlink-root", "symlink-record", "fifo-record", "hardlink-record", "oversized"])
+def test_unsafe_paths_and_bounded_reader(tmp_path, kind):
+    env = environment(tmp_path)
+    target = tmp_path / "untouched"
+    target.write_bytes(b"sentinel")
+    if kind == "symlink-root":
+        (tmp_path / ".pivan-state-log").symlink_to(tmp_path)
+        assert tools.read_operation("a" * 32, env)["availability"] == "unavailable"
+        with pytest.raises(OSError):
+            tools.OperationStore(env)
+    else:
+        store = tools.OperationStore(env)
+        path = store.path / ("a" * 32 + ".json")
+        if kind == "symlink-record": path.symlink_to(target)
+        elif kind == "fifo-record": os.mkfifo(path, 0o600)
+        elif kind == "hardlink-record": os.link(target, path)
+        else: path.write_bytes(b"x" * (tools.RECORD_BYTES + 1)); path.chmod(0o600)
+        assert tools.read_operation("a" * 32, env)["availability"] == "unavailable"
+        store.close()
+    assert target.read_bytes() == b"sentinel"
+
+
+def test_retention_never_evicts_active_and_expiry_is_unavailable(tmp_path, monkeypatch):
+    env = environment(tmp_path)
+    monkeypatch.setattr(tools, "RECORD_LIMIT", 2)
+    store = tools.OperationStore(env)
+    first = store.begin("status", {}, {}, None)
+    second = store.begin("status", {}, {}, None)
+    with pytest.raises(tools.RecordingUnavailable, match="active-capacity"):
+        store.begin("status", {}, {}, None)
+    first_id = first.record["operationId"]
+    second.update(returncode=0); second.close()
+    third = store.begin("status", {}, {}, None)
+    assert tools.read_operation(first_id, env)["availability"] == "available"
+    assert tools.read_operation(second.record["operationId"], env)["availability"] == "unavailable"
+    monkeypatch.setattr(tools.time, "time", lambda: first.record["updatedAt"] + tools.RECORD_AGE + 1)
+    assert tools.read_operation(first_id, env)["reason"] == "expired"
+    with pytest.raises(tools.RecordingUnavailable):
+        store.begin("status", {}, {}, None)
+    first.close(); third.close(); store.close()
+
+
+def test_read_only_missing_and_invalid_lookup(tmp_path):
+    env = environment(tmp_path)
+    assert tools.read_operation("../escape", env)["availability"] == "unavailable"
+    assert not (tmp_path / ".pivan-state-log").exists()
+    assert tools.recording_health(env)["availability"] == "unavailable"
+
+
+def test_context_and_projection_do_not_serialize_extra_fields(tmp_path):
+    env = environment(tmp_path)
+    task = tmp_path / "epics/E0005-test/T1406-test"
+    task.mkdir(parents=True)
+    env.update(PIVAN_TASK_PATH=str(task), PIVAN_LOG_ORIGIN_SESSION="session:123", PIVAN_LOG_ORIGIN_CALL="call.456", PASSWORD="secret-credential")
+    context = tools.operation_context(env)
+    assert context["taskPath"] == str(task.resolve())
+    store = tools.OperationStore(env)
+    writer = store.begin("secret-credential", {"argv": "secret-credential", "reason": "secret-credential"}, dict(context, password="secret-credential"), "secret-credential")
+    raw = (store.path / (writer.record["operationId"] + ".json")).read_bytes()
+    assert b"secret-credential" not in raw
+    assert writer.record["category"] == "redacted"
+    writer.close(); store.close()
+
+
+def test_process_identity_unavailable_does_not_imply_absence(monkeypatch):
+    monkeypatch.setattr(tools.sys, "platform", "unsupported")
+    result = tools.process_identity(123)
+    assert result["pid"] == 123 and result["birth"] is None and result["reason"]
+
+
+def test_concurrent_writers_readers_and_pruner(tmp_path):
+    env = environment(tmp_path)
+    program = """import runpy,sys,json,time
+m=runpy.run_path(sys.argv[1]); s=m['OperationStore'](); w=s.begin('status',{}, {},None)
+print(w.record['operationId'],flush=True); time.sleep(.05); w.update(pid=__import__('os').getpid()); w.update(returncode=0); w.close(); s.close()
+"""
+    children = [subprocess.Popen([sys.executable, "-I", "-B", "-c", program, str(PACKAGE / "managed_tools.py")], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(6)]
+    ids = [child.stdout.readline().strip() for child in children]
+    observations = [tools.read_operation(operation_id, env) for operation_id in ids if operation_id]
+    outcomes = []
+    for child in children:
+        stdout, stderr = child.communicate(timeout=20)
+        outcomes.append((child.returncode, stderr))
+    assert all(code == 0 for code, stderr in outcomes), outcomes
+    assert len(set(ids)) == 6 and all(ids), outcomes
+    assert all(result["availability"] == "available" and result["record"]["lifecycle"] in ("intent", "running", "exited") for result in observations)
+    assert all(tools.read_operation(i, env)["record"]["exitCode"] == 0 for i in ids)
+    root = tools.record_root(env)
+    assert root.stat().st_mode & 0o777 == 0o700
+    assert all(p.stat().st_mode & 0o777 == 0o600 for p in root.iterdir())
+
+
+def test_real_git_worktree_index_routing_redaction_and_trace2(tmp_path):
+    env = adapters(tmp_path, environment(tmp_path))
+    repo = tmp_path / "checkout"
+    assert git(env, "init", str(repo)).returncode == 0
+    secret = "sentinel-password-content"
+    (repo / "file").write_text(secret)
+    assert git(env, "-C", str(repo), "add", "file").returncode == 0
+    assert git(env, "-C", str(repo), "-c", "user.password=" + secret, "commit", "-m", secret).returncode == 0
+    worktree = tmp_path / "linked"
+    assert git(env, "-C", str(repo), "worktree", "add", "-b", "linked", str(worktree)).returncode == 0
+    trace = tmp_path / "trace2"
+    index = worktree / "alternate index"
+    result = git(dict(env, GIT_TRACE2_EVENT=str(trace), GIT_INDEX_FILE=str(index)), "-C", str(worktree), "status", "--porcelain")
+    assert result.returncode == 0, result.stderr
+    records = snapshots(tmp_path)
+    assert len(records) == 5  # internal probes aren't producer records
+    initial = next(r for r in records if r["category"] == "init")
+    assert initial["repository"]["reason"] == "unsupported-routing"
+    assert "gitDir" not in initial["repository"]  # launch cwd isn't init's target
+    status = next(r for r in records if r["category"] == "status")
+    identity = status["repository"]
+    assert identity["checkout"] == str(worktree.resolve())
+    assert identity["index"]["path"] == str(index.resolve())
+    assert identity["commonDir"]["path"] == str((repo / ".git").resolve())
+    assert identity["gitDir"]["path"] != identity["commonDir"]["path"]
+    events = [json.loads(line) for line in trace.read_text().splitlines()]
+    assert len([e for e in events if e["event"] == "start"]) == 1
+    assert all(r["lifecycle"] == "exited" and r["exitCode"] == 0 for r in records)
+    assert all(secret.encode() not in p.read_bytes() for p in tools.record_root(env).iterdir())
+    assert not (repo / ".git/index.lock").exists()
+
+
+def test_explicit_gitdir_relative_index_and_redacted_alias(tmp_path):
+    env = adapters(tmp_path, environment(tmp_path))
+    repo = tmp_path / "checkout"
+    assert git(env, "init", str(repo)).returncode == 0
+    result = git(dict(env, GIT_INDEX_FILE="relative-index"), "-C", str(repo), "--git-dir=.git", "--work-tree=.", "status", "--porcelain")
+    assert result.returncode == 0, result.stderr
+    status = next(r for r in snapshots(tmp_path) if r["category"] == "status")
+    assert status["repository"]["index"]["path"] == str((repo / "relative-index").resolve())
+    assert status["repository"]["checkout"] == str(repo.resolve())
+    assert git(env, "-C", str(repo), "-c", "alias.sentinel-secret=status", "sentinel-secret", "--porcelain").returncode == 0
+    records = snapshots(tmp_path)
+    alias = next(r for r in records if r["category"] == "redacted")
+    assert alias["exitCode"] == 0 and alias["repository"]["reason"] == "unsupported-routing"
+    assert all(b"sentinel-secret" not in p.read_bytes() for p in tools.record_root(env).iterdir())
+
+
+def test_passthrough_streams_argv_failure_and_diagnostic_degradation(tmp_path):
+    env = environment(tmp_path)
+    executable = tmp_path / "child.py"
+    executable.write_text("#!/usr/bin/env python3\nimport sys,json,os\nprint(json.dumps(sys.argv[1:]))\nprint(sys.stdin.read(),end='')\nprint('original-error',file=sys.stderr)\nsys.exit(23)\n")
+    executable.chmod(0o755)
+    program = "import runpy,sys; m=runpy.run_path(sys.argv[1]); sys.exit(m['run_git'](sys.argv[2],sys.argv[3:]))"
+    args = ["--unknown", "", "space value", "quotes'\"", "sentinel-secret", "$HOME", "--flag"]
+    command = [sys.executable, "-I", "-B", "-c", program, str(PACKAGE / "managed_tools.py"), str(executable), *args]
+    # Unsupported routing skips probes so the child is run exactly once.
+    result = subprocess.run(command, input="input-bytes\n", env=env, capture_output=True, text=True, timeout=20)
+    assert result.returncode == 23 and result.stderr == "original-error\n"
+    assert json.loads(result.stdout.splitlines()[0]) == args
+    assert result.stdout.endswith("input-bytes\n")
+    assert snapshots(tmp_path)[0]["exitCode"] == 23
+    (tmp_path / ".pivan-state-log/git-operations/.lock").unlink()
+    os.mkfifo(tmp_path / ".pivan-state-log/git-operations/.lock", 0o600)
+    failed_recording = subprocess.run(command, input="input-bytes\n", env=env, capture_output=True, text=True, timeout=20)
+    assert (failed_recording.returncode, failed_recording.stdout, failed_recording.stderr) == (result.returncode, result.stdout, result.stderr)
+    assert tools.recording_health(env)["availability"] == "unavailable"
+
+
+@pytest.mark.parametrize("crash", ["intent", "spawn", "identity", "exit", "finish"])
+def test_injected_supervisor_crashes_preserve_incomplete_truth(tmp_path, crash):
+    program = """import runpy,os,sys
+m=runpy.run_path(sys.argv[1]); s=m['OperationStore'](); w=s.begin('status',{}, {},None)
+if sys.argv[2]=='intent': os._exit(91)
+p=__import__('subprocess').Popen(['/bin/sh','-c','exit 0'])
+if sys.argv[2]=='spawn': p.wait(); os._exit(91)
+w.update(pid=p.pid)
+if sys.argv[2]=='identity': p.wait(); os._exit(91)
+status=p.wait()
+if sys.argv[2]=='exit': os._exit(91)
+w.update(returncode=status); os._exit(91)
+"""
+    result = subprocess.run([sys.executable, "-I", "-B", "-c", program, str(PACKAGE / "managed_tools.py"), crash], env=environment(tmp_path), capture_output=True, timeout=20)
+    assert result.returncode == 91, result.stderr
+    record = snapshots(tmp_path)[0]
+    assert record["lifecycle"] == ("exited" if crash == "finish" else "running" if crash in ("identity", "exit") else "intent")
+    assert record["exitCode"] == (0 if crash == "finish" else None)
+
+
+def test_signal_identity_and_direct_cancellation(tmp_path):
+    program = "import runpy,sys; sys.exit(runpy.run_path(sys.argv[1])['run_git']('/bin/sh',['-c',sys.argv[2]]))"
+    env = environment(tmp_path)
+    # -c is unsupported identity routing; no preliminary shell effects.
+    child = subprocess.Popen([sys.executable, "-I", "-B", "-c", program, str(PACKAGE / "managed_tools.py"), 'echo ready; exec sleep 30'], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    assert child.stdout.readline() == "ready\n"
+    child.send_signal(signal.SIGTERM)
+    stdout, stderr = child.communicate(timeout=10)
+    assert child.returncode == -signal.SIGTERM, stderr
+    record = snapshots(tmp_path)[0]
+    assert record["signal"] == signal.SIGTERM and record["exitCode"] is None
+
+
+def test_copied_standalone_and_native_embedded_source_layouts(tmp_path):
+    env = environment(tmp_path)
+    module = tmp_path / "packaged module.py"
+    shutil.copy2(PACKAGE / "managed_tools.py", module)
+    for command in ([sys.executable, "-I", "-B", str(module), "run", "git", "--", "--version"],
+                    [sys.executable, "-I", "-B", "-c", module.read_text(), "run", "git", "--", "--version"]):
+        result = subprocess.run(command, env=env, cwd=tmp_path, capture_output=True, text=True, timeout=20)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.startswith("git version ") and not result.stderr
+    records = snapshots(tmp_path)
+    assert len(records) == 2 and all(r["exitCode"] == 0 for r in records)
+
+
+def test_gh_nested_bash_and_hook_children_are_actual_distinct_git_records(tmp_path):
+    env = adapters(tmp_path, environment(tmp_path))
+    backing = tmp_path / "backing"
+    backing.mkdir()
+    gh = backing / "gh"
+    gh.write_text('#!/bin/sh\nif [ "$1" = --version ]; then echo "gh version 2.98.0"; else exec /bin/bash -c \'git -C "$1" status --porcelain\' fixture "$1"; fi\n')
+    gh.chmod(0o755)
+    env["PATH"] = str(tmp_path / "adapters") + os.pathsep + str(backing) + os.pathsep + env["PATH"]
+    repo = tmp_path / "checkout"
+    assert git(env, "init", str(repo)).returncode == 0
+    (repo / "file").write_text("fixture")
+    assert git(env, "-C", str(repo), "add", "file").returncode == 0
+    hook = repo / ".git/hooks/pre-commit"
+    # Git prepends its own exec-path for hooks. Opt this fixture back into
+    # the managed PATH; ordinary bypassing hook executables remain uncovered.
+    hook.write_text('#!/bin/sh\nexport PATH=' + shlex.quote(str(tmp_path / "adapters")) + ':"$PATH"\ngit status --porcelain >/dev/null\n')
+    hook.chmod(0o755)
+    assert git(env, "-C", str(repo), "commit", "-m", "fixture").returncode == 0
+    result = subprocess.run(["gh", str(repo)], env=env, capture_output=True, timeout=20)
+    assert result.returncode == 0 and result.stdout == b"", result.stderr
+    records = snapshots(tmp_path)
+    assert len(records) == 5
+    commit = next(r for r in records if r["category"] == "commit")
+    nested = [r for r in records if r["parentOperationId"] == commit["operationId"]]
+    assert len(nested) == 1 and nested[0]["category"] == "status"
+    assert len({r["operationId"] for r in records}) == 5
+    assert all(r["exitCode"] == 0 for r in records)
+
+
+def test_collision_and_spawn_failure_are_not_success(tmp_path, monkeypatch):
+    env = environment(tmp_path)
+    store = tools.OperationStore(env)
+    writer = store.begin("status", {}, {}, None)
+    first = dict(writer.record)
+    monkeypatch.setattr(tools.uuid, "uuid4", lambda: type("ID", (), {"hex": first["operationId"]})())
+    with pytest.raises(tools.RecordingUnavailable, match="id-collision"):
+        store.begin("status", {}, {}, None)
+    assert store.read(first["operationId"])["record"] == first
+    writer.close(); store.close()
+    monkeypatch.undo()
+    with monkeypatch.context() as context:
+        context.setattr(tools.os, "environ", env)
+        with pytest.raises(FileNotFoundError):
+            tools.run_git(str(tmp_path / "missing"), ["--unknown"])
+    failed = next(r for r in snapshots(tmp_path) if r["lifecycle"] == "spawn-failed")
+    assert failed["exitCode"] is None and failed["signal"] is None
+
+
+@pytest.mark.parametrize("failed_snapshot", [1, 2, 3])
+def test_storage_failure_at_each_stage_preserves_git_result(tmp_path, monkeypatch, failed_snapshot):
+    env = environment(tmp_path)
+    original = tools.OperationStore._snapshot
+    calls = []
+    def fail_at_stage(self, record):
+        calls.append(record["lifecycle"])
+        if len(calls) == failed_snapshot:
+            raise RuntimeError("injected diagnostic failure")
+        return original(self, record)
+    monkeypatch.setattr(tools.OperationStore, "_snapshot", fail_at_stage)
+    monkeypatch.setattr(tools.os, "environ", env)
+    assert tools.run_git("/bin/sh", ["-c", "exit 23"]) == 23
+    assert tools.recording_health(env)["availability"] == "degraded"
+    records = snapshots(tmp_path)
+    if failed_snapshot == 1:
+        assert not records
+    elif failed_snapshot == 2:
+        # An exit was genuinely observed even though start identity was lost.
+        assert records[0]["lifecycle"] == "exited" and records[0]["exitCode"] == 23
+        assert records[0]["git"]["pid"] is None
+    else:
+        assert records[0]["lifecycle"] == "running" and records[0]["exitCode"] is None
+
+
+def test_group_cancellation_and_child_signal_passthrough(tmp_path):
+    env = environment(tmp_path)
+    program = "import runpy,sys; sys.exit(runpy.run_path(sys.argv[1])['run_git']('/bin/sh',['-c',sys.argv[2]]))"
+    command = [sys.executable, "-I", "-B", "-c", program, str(PACKAGE / "managed_tools.py")]
+    child = subprocess.Popen([*command, "echo ready; exec sleep 30"], env=env, start_new_session=True,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    assert child.stdout.readline() == "ready\n"
+    os.killpg(child.pid, signal.SIGINT)
+    child.communicate(timeout=10)
+    assert child.returncode == -signal.SIGINT
+    result = subprocess.run([*command, "kill -PIPE $$"], env=env, capture_output=True, timeout=10)
+    assert result.returncode == -signal.SIGPIPE
+    assert {r["signal"] for r in snapshots(tmp_path)} == {signal.SIGINT, signal.SIGPIPE}
+
+
+def test_cli_lookup_uses_exact_selected_workspace_and_bounded_id(tmp_path):
+    env = environment(tmp_path)
+    (tmp_path / "AGENTS.md").write_text("# Fixture")
+    (tmp_path / "README.md").write_text("# Fixture")
+    (tmp_path / "epics").mkdir()
+    store = tools.OperationStore(env)
+    writer = store.begin("status", {}, {}, None)
+    writer.update(returncode=0)
+    operation_id = writer.record["operationId"]
+    writer.close(); store.close()
+    command = [sys.executable, str(PACKAGE / "cli.py"), "--workspace", str(tmp_path), "git-record"]
+    found = subprocess.run([*command, operation_id], env=env, capture_output=True, text=True, timeout=20)
+    assert found.returncode == 0 and json.loads(found.stdout)["record"]["operationId"] == operation_id
+    missing = subprocess.run([*command, "f" * 32], env=env, capture_output=True, text=True, timeout=20)
+    assert missing.returncode == 1 and json.loads(missing.stdout)["availability"] == "unavailable"
+    invalid = subprocess.run([*command, "../escape"], env=env, capture_output=True, text=True, timeout=20)
+    assert invalid.returncode != 0 and not invalid.stdout

@@ -423,6 +423,114 @@ The acknowledgement suppresses only that PR's Done/open unresolved-intent adviso
 never the persistent card badge or QA advisory. It grants no merge/start/close or
 cleanup authority. [Feedback semantics and compatibility](kanban-workflows.md#recorded-pr-delivery-feedback-t1280).
 
+## Managed Git operation records
+
+Managed CLI/Pi Git adapters record production diagnostics without enabling Redux
+or performance logging. The canonical owner is `managed_tools.py` (the same
+self-contained source ships in CLI, installer and native adapter layouts).
+Native direct-Git integration is separate; this adapter does not claim coverage
+for external/absolute Git, scrubbed PATH, or hooks where Git's own exec-path takes
+precedence. `gh` itself is not a Git record; actual adapter-routed Git children
+are. Selection/version and repository-identity probes are not operations and do
+not enter the caller's private Trace2 stream. Requested Git keeps its Trace2.
+
+The store is `<selected-workspace>/.pivan-state-log/git-operations/`, or
+`$PIVAN_STATE_LOG_DIR/git-operations` when explicitly routed. The shipped workspace
+ignores `.pivan-state-log/`; synthetic/legacy workspaces must retain that namespace
+ignore or explicitly route diagnostics outside their Git inputs. No producer adds
+Git ignores/configuration or changes the target repository. No global discovery,
+hooks, daemon, content logging or Git-lock mutation is introduced.
+
+### Reader and downstream producer contract
+
+A stable reference is **physical store path + operationId**, not a PID or a task
+copy of the record. One UUID-hex operation ID identifies one actual Git process.
+Adapter-routed nested children receive distinct IDs and optional parent references.
+Use the installed read-only single-ID route:
+
+```bash
+pivan-harness --workspace /exact/selected/workspace git-record <32-hex-operation-id>
+pivan-harness --workspace /exact/selected/workspace doctor --json
+```
+
+`git-record` returns JSON `{availability: "available", store, record}` and exit 0,
+or `{availability: "unavailable", reason}` and exit 1 for missing/expired/unsafe/
+corrupt/unsupported records. Invalid IDs are rejected before lookup; reads create
+nothing. There is no unbounded listing/search API. Python consumers use
+`read_operation(id, env)` with the same semantics. Consumers ignore additive
+unknown fields; unsupported schema and missing required lifecycle facts are not
+success. T1407 must use this owner rather than a Rust journal copy; instrumenting
+an adapter-launched process a second time is forbidden.
+
+Schema version 1 snapshots contain:
+
+- `schemaVersion`, `operationId`, monotonic `revision`, `producer` (managed-adapter),
+  closed Git `category` (unknown operations/options become redacted).
+- `repository`: physical `checkout`, `gitDir`, `commonDir`, active `index` path
+  including `-C`, explicit Git/worktree directories and `GIT_INDEX_FILE`; observed
+  device/inode facts where present, or explicit uncertainty reasons. A missing
+  index stat is an observation, not ownership proof. Unsupported routing and
+  non-repository commands retain uncertainty rather than inventing a checkout.
+  Clone/init destination operands and unknown aliases deliberately remain
+  unresolved; their launch cwd must not be mistaken for a verified target.
+- `launcher` and `git`: observed `pid`, `birth` (Darwin proc_bsdinfo timeval or
+  Linux start ticks), `boot` (Darwin boot timeval or Linux boot ID), and unavailable
+  reasons. PID/birth observations never assert current liveness; PID reuse and
+  reboot require matching complete identities in any later observation.
+- `context`: allowlisted available canonical `taskPath`, `sessionId`, `toolCallId`
+  and explicit environment provenance, **not consent or authority**; nullable
+  `parentOperationId`. No transcript/receipt contents are copied.
+- `intentAt`, `startedAt`, `updatedAt`, `finishedAt` Unix-second timestamps;
+  `lifecycle` (intent, running, exited, spawn-failed); nullable observed `exitCode`
+  or `signal`. Exited/zero means only that Git's process exited zero, not that a
+  task, publication or higher-level transaction completed.
+
+`OperationStore.begin` admits the sanitized intent and returns a writer holding a
+lifetime lease. `writer.update(pid=...)` records observed start identity;
+`writer.update(returncode=...)` records **only an observed wait result**;
+`writer.close()` releases the lease without fabricating a terminal outcome.
+Revision comparison plus exclusive admission prevents overwriting a different
+operation or stale revision. Never infer safe-to-retry from a missing record.
+
+### Atomicity, bounds and failure semantics
+
+A bounded cross-process flock serializes snapshot replacement/pruning; lifetime
+per-ID leases prevent eviction of current writers. Snapshot bytes are written to a
+private temporary file, flushed/fsynced, atomically renamed, then the directory is
+fsynced where supported. Readers see an old complete snapshot or a new complete
+snapshot. Interrupted intent/spawn/identity/wait/finalization leaves incomplete
+facts; nonterminal snapshots mean **unknown**, not live. The rename is not atomic
+with Git's effect or index-lock creation. Filesystem/OS fsync semantics apply;
+unsupported directory fsync and lack of device-level full-sync prevent a universal
+power-loss durability guarantee.
+
+The private store is 0700, files 0600; descriptor-relative no-follow directory and
+regular-file checks reject symlinks, FIFOs, hardlinks and unsafe permissions.
+The same user can still alter their own files; this is not protection against
+malicious code running as that user. Limits are 1024 record/lease pairs, seven-day
+age, 16 KiB per snapshot (at most 16 MiB canonical bytes), 2052 directory entries
+examined, one-ID reads and 100 ms transaction-lock admission. Capacity held by
+active writers degrades diagnostics instead of blocking Git. Pruning may remove
+expired incomplete records but never rewrites them successful. Orphan temporary
+snapshots/leases are reclaimable under the same transaction/lease rules.
+
+Git retains argument boundaries, cwd, inherited streams/environment and process
+group. The adapter supervises once, forwards INT/TERM/HUP/QUIT cancellation and
+reproduces observed child signals. Group-delivered signals already reach Git;
+forwarding can also deliver the signal to the direct child. Uncatchable supervisor
+death may leave a child running and always leaves its outcome unknown. There is
+no replay or timeout added to the actual Git execution. Diagnostic probes alone
+have independent one-second/output bounds and cannot consume stdin or hooks.
+
+Diagnostic failures do not change Git's result or interleave messages into its
+parse-sensitive stdout/stderr. A monotonic bounded `unavailable` presence marker
+in this store exposes observed degradation via `doctor.gitOperationRecords` when
+writable; it is advisory fault state, not a second operation history. Doctor
+reports inaccessible/unsafe stores unavailable. A total storage failure may also
+prevent that marker; readable-store availability is never a completeness claim or
+proof that a missing operation had no effect. Rollback may disable producers but
+must preserve readable records. Source delivery does not install this behavior.
+
 ## Canonical package layout
 
 - `tools/pivan-harness/cli.py` — standard-library dispatcher and diagnostics.

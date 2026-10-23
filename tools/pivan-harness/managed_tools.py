@@ -7,7 +7,12 @@ are not private runtimes and must remain installed and compatible.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+import ctypes
+import fcntl
+from functools import lru_cache
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -18,6 +23,7 @@ import stat
 import subprocess
 import sys
 import time
+import uuid
 
 MINIMUMS = {"git": (2, 55, 0), "gh": (2, 98, 0)}
 # Cold macOS shell fixtures were measured taking ~3.12s before producing output.
@@ -51,6 +57,12 @@ def probe(tool: str, path: Path, timeout: float = PROBE_TIMEOUT) -> tuple[int, i
         raise ToolUnavailable("refusing a Pivan adapter as a backing executable")
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", GH_PROMPT_DISABLED="1")
     env.pop("BASH_ENV", None)
+    # Selection is not the requested Git operation. Keep its probe out of the
+    # caller's private acquisition/recovery Trace2 stream, including repo config.
+    for key in tuple(env):
+        if key.startswith("GIT_TRACE"):
+            env[key] = "0"
+    env.update(GIT_TRACE2="0", GIT_TRACE2_EVENT="0", GIT_TRACE2_PERF="0")
     try:
         child = subprocess.Popen([str(path), "--version"], stdin=subprocess.DEVNULL,
                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -199,6 +211,610 @@ def write_adapters(directory: Path, module: Path, python: str, root: Path = MANA
         wrapper.chmod(0o755)
 
 
+# Canonical production diagnostic owner. This source is shipped unchanged in
+# CLI, installer and native adapter layouts; do not add an ambient import here.
+RECORD_SCHEMA = 1
+RECORD_LIMIT = 1024
+RECORD_BYTES = 16384
+RECORD_AGE = 7 * 86400
+LOCK_SECONDS = 0.1
+OPERATION_ID = re.compile(r"[0-9a-f]{32}\Z")
+CATEGORIES = frozenset("add am apply archive bisect blame branch bundle cat-file check-attr check-ignore check-ref-format checkout cherry cherry-pick clean clone commit config describe diff difftool fetch for-each-ref format-patch fsck gc grep hash-object help init log ls-files ls-remote ls-tree merge merge-base mv notes pack-refs prune pull push range-diff rebase reflog remote repack replace reset restore rev-list rev-parse revert rm show show-ref sparse-checkout stash status submodule switch symbolic-ref tag update-index update-ref verify-commit verify-tag version worktree write-tree".split())
+
+
+class RecordingUnavailable(RuntimeError):
+    """A diagnostic failure, never a Git-effect or safe-replay judgment."""
+
+
+def _directory(path: Path) -> int:
+    """Open an exact physical root without following a component symlink."""
+    if not path.is_absolute():
+        raise RecordingUnavailable("root-unavailable")
+    fd = os.open(path.anchor, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for part in path.parts[1:]:
+            new = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = new
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def _private_directory(parent: int, name: str, mode: int) -> int:
+    try:
+        os.mkdir(name, mode, dir_fd=parent)
+    except FileExistsError:
+        pass
+    fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+    metadata = os.fstat(fd)
+    if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o022:
+        os.close(fd)
+        raise RecordingUnavailable("unsafe-directory")
+    if mode == 0o700 and metadata.st_mode & 0o077:
+        os.close(fd)
+        raise RecordingUnavailable("nonprivate-store")
+    return fd
+
+
+def record_root(env: dict | None = None) -> Path:
+    env = os.environ if env is None else env
+    if env.get("PIVAN_STATE_LOG_DIR"):
+        path = Path(env["PIVAN_STATE_LOG_DIR"])
+        if not path.is_absolute():
+            raise RecordingUnavailable("root-unavailable")
+        # Canonicalize only the explicitly selected parent, not a log symlink.
+        return path.parent.resolve(strict=True) / path.name / "git-operations"
+    workspace = env.get("PIVAN_WORKSPACE_ROOT")
+    if not workspace or not Path(workspace).is_absolute():
+        raise RecordingUnavailable("workspace-unavailable")
+    return Path(workspace).resolve(strict=True) / ".pivan-state-log" / "git-operations"
+
+
+class OperationStore:
+    """Atomic bounded snapshots, serial transactions and lifetime writer leases.
+
+    fsync(snapshot) -> replace -> fsync(directory). Directory fsync unsupported
+    by the filesystem is a durability limitation, not a Git execution failure.
+    All access is descriptor-relative below a private no-follow store. Same-UID
+    malicious code is not a security boundary; no filesystem lock controls Git.
+    """
+
+    def __init__(self, env: dict | None = None, *, create: bool = True):
+        self.path = record_root(env)
+        self.fd = -1
+        self.lock = -1
+        parent = _directory(self.path.parent.parent)
+        try:
+            if create:
+                log = _private_directory(parent, self.path.parent.name, 0o700)
+            else:
+                log = os.open(self.path.parent.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+            try:
+                if create:
+                    self.fd = _private_directory(log, self.path.name, 0o700)
+                else:
+                    self.fd = os.open(self.path.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=log)
+                    metadata = os.fstat(self.fd)
+                    if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o077:
+                        raise RecordingUnavailable("nonprivate-store")
+            finally:
+                os.close(log)
+            self.lock = self._file(".lock", create=create)
+        except BaseException:
+            self.close()
+            raise
+        finally:
+            os.close(parent)
+
+    def close(self):
+        for name in ("lock", "fd"):
+            fd = getattr(self, name, -1)
+            if fd >= 0:
+                os.close(fd)
+                setattr(self, name, -1)
+
+    def _file(self, name: str, create: bool = False, exclusive: bool = False) -> int:
+        flags = os.O_RDWR if create else os.O_RDONLY
+        flags |= os.O_NOFOLLOW | os.O_NONBLOCK
+        if create:
+            try:
+                # Exclusive publication avoids macOS's observed concurrent
+                # openat(O_CREAT|O_NOFOLLOW) ENOENT race for the shared lock.
+                fd = os.open(name, flags | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=self.fd)
+            except FileExistsError:
+                if exclusive:
+                    raise
+                fd = os.open(name, flags, dir_fd=self.fd)
+        else:
+            fd = os.open(name, flags, dir_fd=self.fd)
+        metadata = os.fstat(fd)
+        if (not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1
+                or metadata.st_uid != os.geteuid() or metadata.st_mode & 0o077):
+            os.close(fd)
+            raise RecordingUnavailable("unsafe-file")
+        return fd
+
+    @contextmanager
+    def transaction(self):
+        deadline = time.monotonic() + LOCK_SECONDS
+        while True:
+            try:
+                fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise RecordingUnavailable("store-busy")
+                time.sleep(0.001)
+        try:
+            yield
+        finally:
+            fcntl.flock(self.lock, fcntl.LOCK_UN)
+
+    def _read(self, operation_id: str) -> dict:
+        if not OPERATION_ID.fullmatch(operation_id):
+            raise RecordingUnavailable("invalid-id")
+        fd = self._file(operation_id + ".json")
+        try:
+            if os.fstat(fd).st_size > RECORD_BYTES:
+                raise RecordingUnavailable("oversized-record")
+            raw = os.read(fd, RECORD_BYTES + 1)
+        finally:
+            os.close(fd)
+        record = json.loads(raw)
+        if (not isinstance(record, dict) or record.get("schemaVersion") != RECORD_SCHEMA
+                or record.get("operationId") != operation_id
+                or type(record.get("revision")) is not int or record["revision"] < 0
+                or record.get("lifecycle") not in ("intent", "running", "exited", "spawn-failed")
+                or type(record.get("updatedAt")) not in (int, float) or not math.isfinite(record["updatedAt"])
+                or (record.get("exitCode") is not None and type(record["exitCode"]) is not int)
+                or (record.get("signal") is not None and type(record["signal"]) is not int)
+                or (record.get("lifecycle") == "exited" and (record.get("exitCode") is None) == (record.get("signal") is None))):
+            raise RecordingUnavailable("unsupported-record")
+        return record
+
+    def read(self, operation_id: str) -> dict:
+        try:
+            with self.transaction():
+                record = self._read(operation_id)
+                if time.time() - record["updatedAt"] > RECORD_AGE:
+                    return {"availability": "unavailable", "reason": "expired"}
+                return {"availability": "available", "store": str(self.path), "record": record}
+        except FileNotFoundError:
+            return {"availability": "unavailable", "reason": "missing-or-expired"}
+        except (OSError, ValueError, KeyError, TypeError, RecordingUnavailable):
+            return {"availability": "unavailable", "reason": "unreadable-record"}
+
+    def _snapshot(self, record: dict):
+        raw = json.dumps(record, ensure_ascii=True, separators=(",", ":")).encode()
+        if len(raw) > RECORD_BYTES:
+            raise RecordingUnavailable("oversized-record")
+        # Only under the transaction lock. A crash leaves a private orphan temp,
+        # not a partial canonical snapshot. Never truncate an unsafe destination.
+        try:
+            os.unlink(".pending", dir_fd=self.fd)
+        except FileNotFoundError:
+            pass
+        fd = self._file(".pending", create=True, exclusive=True)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(raw)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(".pending", record["operationId"] + ".json", src_dir_fd=self.fd, dst_dir_fd=self.fd)
+            self._sync_directory()
+        finally:
+            try:
+                os.unlink(".pending", dir_fd=self.fd)
+            except FileNotFoundError:
+                pass
+
+    def _sync_directory(self):
+        try:
+            os.fsync(self.fd)
+        except OSError as exc:
+            # macOS/filesystems may not support directory fsync. Other I/O
+            # failures are observable unavailability, not successful persistence.
+            import errno
+            if exc.errno not in (errno.EINVAL, errno.ENOTSUP):
+                raise
+
+    def _prune(self):
+        names = []
+        with os.scandir(self.fd) as entries:
+            for entry in entries:
+                names.append(entry.name)
+                if len(names) > 2 * RECORD_LIMIT + 4:
+                    raise RecordingUnavailable("store-scan-limit")
+        ids = sorted({name.split(".")[0] for name in names
+                      if name.endswith((".json", ".lease")) and OPERATION_ID.fullmatch(name.split(".")[0])})
+        candidates = []
+        for operation_id in ids:
+            try:
+                record = self._read(operation_id)
+                updated = record["updatedAt"]
+                if not isinstance(updated, (int, float)) or not math.isfinite(updated):
+                    raise ValueError("invalid timestamp")
+            except (OSError, ValueError, KeyError, TypeError, RecordingUnavailable):
+                updated = 0
+            candidates.append((updated, operation_id))
+        remaining = len(ids)
+        for updated, operation_id in sorted(candidates):
+            if remaining < RECORD_LIMIT and time.time() - updated <= RECORD_AGE:
+                continue
+            lease = self._file(operation_id + ".lease", create=True)
+            try:
+                try:
+                    fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    continue  # Never evict a current writer, even when expired.
+                for suffix in (".json", ".lease"):
+                    try:
+                        os.unlink(operation_id + suffix, dir_fd=self.fd)
+                    except FileNotFoundError:
+                        pass
+                remaining -= 1
+            finally:
+                os.close(lease)
+        if remaining >= RECORD_LIMIT:
+            raise RecordingUnavailable("active-capacity")
+
+    def begin(self, category: str, repository: dict, context: dict, parent: str | None):
+        operation_id = uuid.uuid4().hex
+        now = time.time()
+        record = {"schemaVersion": RECORD_SCHEMA, "operationId": operation_id, "revision": 0,
+                  "producer": "managed-adapter", "category": category if category in CATEGORIES else "redacted",
+                  "repository": _repository_projection(repository), "context": _context_projection(context),
+                  "parentOperationId": parent if isinstance(parent, str) and OPERATION_ID.fullmatch(parent) else None,
+                  "launcher": process_identity(os.getpid()), "git": {"pid": None, "reason": "not-observed"},
+                  "intentAt": now, "startedAt": None, "updatedAt": now, "finishedAt": None,
+                  "lifecycle": "intent", "exitCode": None, "signal": None}
+        lease = -1
+        try:
+            with self.transaction():
+                self._prune()
+                try:
+                    os.stat(operation_id + ".json", dir_fd=self.fd, follow_symlinks=False)
+                except FileNotFoundError:
+                    pass
+                else:
+                    raise RecordingUnavailable("id-collision")
+                lease = self._file(operation_id + ".lease", create=True, exclusive=True)
+                fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                self._snapshot(record)
+            return OperationWriter(self, record, lease)
+        except BaseException:
+            if lease >= 0:
+                os.close(lease)
+            raise
+
+    def unavailable(self):
+        """Bounded health signal in the existing diagnostic namespace, no argv."""
+        try:
+            # Presence is the entire monotonic fault marker, not a mutable
+            # history/snapshot. No transaction wait when a writer is busy.
+            fd = self._file("unavailable", create=True, exclusive=True)
+            os.close(fd)
+            self._sync_directory()
+        except (OSError, RecordingUnavailable):
+            pass  # doctor separately reports unwritable/unopenable stores.
+
+
+class OperationWriter:
+    def __init__(self, store, record, lease):
+        self.store, self.record, self.lease = store, record, lease
+
+    def update(self, *, pid: int | None = None, returncode: int | None = None, spawn_failed: bool = False):
+        if self.lease < 0 or self.record["lifecycle"] in ("exited", "spawn-failed"):
+            raise RecordingUnavailable("writer-closed")
+        with self.store.transaction():
+            old = self.store._read(self.record["operationId"])
+            if old != self.record:
+                raise RecordingUnavailable("revision-conflict")
+            record = dict(old, revision=old["revision"] + 1, updatedAt=time.time())
+            if pid is not None:
+                record.update(git=process_identity(pid), lifecycle="running", startedAt=time.time())
+            if returncode is not None:
+                record.update(lifecycle="exited", finishedAt=time.time(),
+                              exitCode=returncode if returncode >= 0 else None,
+                              signal=-returncode if returncode < 0 else None)
+            if spawn_failed:
+                record.update(lifecycle="spawn-failed", finishedAt=time.time())
+            self.store._snapshot(record)
+            self.record = record
+
+    def close(self):
+        if self.lease >= 0:
+            os.close(self.lease)
+            self.lease = -1
+
+
+@lru_cache(maxsize=1)
+def _boot_identity():
+    try:
+        if sys.platform.startswith("linux"):
+            return Path("/proc/sys/kernel/random/boot_id").read_text()[:64].strip()
+        if sys.platform == "darwin":
+            class Timeval(ctypes.Structure):
+                _fields_ = [("sec", ctypes.c_long), ("usec", ctypes.c_int)]
+            value = Timeval()
+            length = ctypes.c_size_t(ctypes.sizeof(value))
+            libc = ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
+            if libc.sysctlbyname(b"kern.boottime", ctypes.byref(value), ctypes.byref(length), None, 0) == 0:
+                return f"{value.sec}:{value.usec}"
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None
+
+
+def process_identity(pid: int) -> dict:
+    boot = _boot_identity()
+    result = {"pid": pid, "birth": None, "boot": boot, "bootReason": None if boot else "boot-unavailable",
+              "reason": "birth-unavailable"}
+    try:
+        if sys.platform.startswith("linux"):
+            # comm may contain spaces/parentheses. Start ticks is field 22.
+            raw = Path(f"/proc/{pid}/stat").read_text()[:4096]
+            result.update(birth="ticks:" + raw[raw.rfind(")") + 2:].split()[19], reason=None)
+        elif sys.platform == "darwin":
+            info = ctypes.create_string_buffer(136)  # Darwin proc_bsdinfo ABI
+            libproc = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+            if libproc.proc_pidinfo(pid, 3, 0, info, len(info)) == len(info):
+                import struct
+                sec, usec = struct.unpack_from("=QQ", info.raw, 120)
+                result.update(birth=f"timeval:{sec}:{usec}", reason=None)
+    except (OSError, ValueError, IndexError, AttributeError):
+        pass
+    return result
+
+
+def _context_projection(context: dict) -> dict:
+    result = {"provenance": "available-environment-not-authority"}
+    for key in ("sessionId", "toolCallId"):
+        value = context.get(key)
+        if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", value):
+            result[key] = value
+    task = context.get("taskPath")
+    if isinstance(task, str) and len(task) <= 4096 and Path(task).is_absolute():
+        result["taskPath"] = task
+    return result
+
+
+def _repository_projection(repository: dict) -> dict:
+    reasons = {None, "unsupported-routing", "identity-timeout", "not-resolved", "identity-unavailable"}
+    reason = repository.get("reason")
+    if reason not in reasons or (reason is None and not all(key in repository for key in ("gitDir", "commonDir", "index"))):
+        reason = "identity-unavailable"
+    result = {"reason": reason}
+    for key in ("gitDir", "commonDir", "index"):
+        entry = repository.get(key)
+        if not isinstance(entry, dict):
+            continue
+        path = entry.get("path")
+        if not isinstance(path, str) or len(path) > 4096 or not Path(path).is_absolute():
+            continue
+        result[key] = {"path": path, "device": entry.get("device") if type(entry.get("device")) is int else None,
+                       "inode": entry.get("inode") if type(entry.get("inode")) is int else None,
+                       "reason": None if entry.get("reason") is None else "not-present-at-observation"}
+    checkout = repository.get("checkout")
+    result["checkout"] = checkout if isinstance(checkout, str) and len(checkout) <= 4096 and Path(checkout).is_absolute() else None
+    result["checkoutReason"] = None if result["checkout"] else "bare-or-unavailable"
+    return result
+
+
+def operation_context(env: dict) -> dict:
+    context = {"provenance": "available-environment-not-authority"}
+    task = env.get("PIVAN_TASK_PATH", "")
+    workspace = env.get("PIVAN_WORKSPACE_ROOT", "")
+    if task and workspace:
+        try:
+            canonical = Path(task).resolve(strict=True)
+            relative = canonical.relative_to(Path(workspace).resolve(strict=True))
+            if (len(relative.parts) == 3 and relative.parts[0] == "epics"
+                    and re.fullmatch(r"E\d{4}-[a-z0-9-]+", relative.parts[1])
+                    and re.fullmatch(r"T\d{4}-[a-z0-9-]+", relative.parts[2])):
+                context["taskPath"] = str(canonical)[:4096]
+        except (OSError, ValueError):
+            pass
+    for source, target in (("PIVAN_LOG_ORIGIN_SESSION", "sessionId"), ("PIVAN_LOG_ORIGIN_CALL", "toolCallId")):
+        value = env.get(source, "")
+        if re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", value):
+            context[target] = value
+    return context
+
+
+def operation_prefix(args: list[str]):
+    """Parse routing only, never persist raw options or pathspecs."""
+    prefix = []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"):
+            if i + 1 >= len(args):
+                return prefix, "redacted", False
+            prefix.extend(args[i:i + 2]); i += 2
+        elif arg.startswith(("--git-dir=", "--work-tree=", "--namespace=", "--config-env=", "-c", "-C")):
+            prefix.append(arg); i += 1
+        elif arg in ("--bare", "--no-optional-locks", "--no-replace-objects", "--literal-pathspecs", "--no-lazy-fetch"):
+            prefix.append(arg); i += 1
+        elif arg in ("--version", "--help"):
+            return prefix, "version" if arg == "--version" else "help", False
+        elif arg.startswith("-"):
+            return prefix, "redacted", False
+        else:
+            category = arg if arg in CATEGORIES else "redacted"
+            # clone/init route through destination operands, and unknown aliases
+            # may execute arbitrary routing. Never label the launch cwd as their
+            # verified target. Version/help do not use a repository at all.
+            supported = category not in ("redacted", "clone", "init", "version", "help")
+            return prefix, category, supported
+    return prefix, "redacted", False
+
+
+def repository_identity(executable: str, prefix: list[str], supported: bool, env: dict) -> dict:
+    if not supported:
+        return {"reason": "unsupported-routing"}
+    probe_env = {key: value for key, value in env.items() if not key.startswith("GIT_TRACE")}
+    probe_env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0",
+                     GIT_TRACE2="0", GIT_TRACE2_EVENT="0", GIT_TRACE2_PERF="0")
+    try:
+        # Direct executable, no aliases/adapters, no caller Trace2 pollution.
+        status, raw = _identity_probe([executable, *prefix, "rev-parse", "--path-format=absolute",
+                                       "--absolute-git-dir", "--git-common-dir", "--git-path", "index"], probe_env)
+        lines = raw.decode("utf-8", "strict").splitlines()
+        if status or len(raw) > 16384 or len(lines) != 3 or not all(Path(line).is_absolute() for line in lines):
+            return {"reason": "not-resolved"}
+        result = {"reason": None}
+        for key, value in zip(("gitDir", "commonDir", "index"), lines):
+            path = Path(value).resolve()
+            entry = {"path": str(path), "device": None, "inode": None, "reason": "not-present-at-observation"}
+            try:
+                metadata = path.stat()
+                entry.update(device=metadata.st_dev, inode=metadata.st_ino, reason=None)
+            except OSError:
+                pass
+            result[key] = entry
+        # A .git directory implies a checkout only for the standard shape;
+        # ask Git for worktree/bare routing rather than infer linked worktrees.
+        status, raw = _identity_probe([executable, *prefix, "rev-parse", "--show-toplevel"], probe_env)
+        result["checkout"] = (str(Path(raw.decode("utf-8", "strict").rstrip("\n")).resolve())
+                              if status == 0 and len(raw) <= 4096 and raw.count(b"\n") == 1 else None)
+        result["checkoutReason"] = None if result["checkout"] else "bare-or-unavailable"
+        return result
+    except (OSError, ValueError, UnicodeError):
+        return {"reason": "identity-unavailable"}
+
+
+def _identity_probe(argv, env):
+    child = subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+    raw = bytearray()
+    deadline = time.monotonic() + 1
+    try:
+        with selectors.DefaultSelector() as selector:
+            selector.register(child.stdout, selectors.EVENT_READ)
+            while selector.get_map():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise RecordingUnavailable("identity-timeout")
+                for key, _ in selector.select(remaining):
+                    chunk = os.read(key.fileobj.fileno(), 4096)
+                    if not chunk:
+                        selector.unregister(key.fileobj)
+                    else:
+                        raw.extend(chunk)
+                        if len(raw) > 16384:
+                            raise RecordingUnavailable("identity-output-limit")
+            return child.wait(timeout=max(0.001, deadline - time.monotonic())), bytes(raw)
+    except (subprocess.TimeoutExpired, RecordingUnavailable):
+        return -1, b""
+    finally:
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        child.wait()
+        child.stdout.close()
+
+
+def read_operation(operation_id: str, env: dict | None = None) -> dict:
+    store = None
+    try:
+        store = OperationStore(env, create=False)
+        return store.read(operation_id)
+    except (OSError, ValueError, RecordingUnavailable):
+        return {"availability": "unavailable", "reason": "store-unavailable"}
+    finally:
+        if store:
+            store.close()
+
+
+def recording_health(env: dict | None = None) -> dict:
+    store = None
+    try:
+        store = OperationStore(env, create=False)
+        with store.transaction():
+            try:
+                fd = store._file("unavailable")
+                os.close(fd)
+                return {"availability": "degraded", "store": str(store.path), "reason": "recording-failed"}
+            except FileNotFoundError:
+                return {"availability": "available", "store": str(store.path)}
+    except (OSError, ValueError, RecordingUnavailable):
+        return {"availability": "unavailable", "reason": "store-unavailable"}
+    finally:
+        if store:
+            store.close()
+
+
+def run_git(executable: str, args: list[str]) -> int:
+    """Observe one actual child. Diagnostic failure never retries/changes Git."""
+    store = writer = None
+    env = os.environ.copy()
+    try:
+        store = OperationStore(env)
+        prefix, category, supported = operation_prefix(args)
+        writer = store.begin(category, repository_identity(executable, prefix, supported, env),
+                             operation_context(env), env.get("PIVAN_GIT_PARENT_OPERATION"))
+        env["PIVAN_GIT_PARENT_OPERATION"] = writer.record["operationId"]
+    except Exception:
+        # Even a diagnostic implementation/optional-platform failure must not
+        # substitute its outcome for Git's. The monotonic fault marker remains.
+        if store:
+            store.unavailable()
+    child = None
+    pending = []
+    previous = {}
+
+    def forward(number, frame):
+        if child is None:
+            pending.append(number)
+        else:
+            try:
+                os.kill(child.pid, number)
+            except ProcessLookupError:
+                pass
+
+    try:
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
+            previous[number] = signal.signal(number, forward)
+        try:
+            child = subprocess.Popen([executable, *args], env=env)
+        except OSError:
+            if writer:
+                try:
+                    writer.update(spawn_failed=True)
+                except Exception:
+                    store.unavailable()
+            raise
+        for number in pending:
+            forward(number, None)
+        if writer:
+            try:
+                writer.update(pid=child.pid)
+            except Exception:
+                store.unavailable()
+        status = child.wait()
+        if writer:
+            try:
+                writer.update(returncode=status)
+            except Exception:
+                store.unavailable()
+    finally:
+        # Closing a writer does NOT finalize an unobserved child outcome.
+        if writer:
+            writer.close()
+        if store:
+            store.close()
+        for number, handler in previous.items():
+            signal.signal(number, handler)
+    if status < 0:
+        signal.signal(-status, signal.SIG_DFL)
+        os.kill(os.getpid(), -status)
+    return status
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     action, tool, *rest = args
@@ -224,6 +840,8 @@ def main(argv: list[str] | None = None) -> int:
         raise ToolUnavailable(f"unsupported action: {action}")
     # Native/packaged/Pi entrypoints install both adapters, so gh's Git child
     # inherits the same per-tool policy without moving Homebrew ahead of Node.
+    if tool == "git":
+        return run_git(selected["path"], rest)
     os.execv(selected["path"], [selected["path"], *rest])
     return 127
 
