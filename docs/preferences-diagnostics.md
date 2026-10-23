@@ -169,7 +169,16 @@ backup/retry and captured in-flight target. Native storage/transfer errors remai
 unavailable/failed, not enabled-and-healthy; Off can stop future automatic admission
 while an admitted upload finishes. Explicit configuration reload after repair is
 distinct from read-only status refresh. Scheduler's artifact row reads owner-written
-cadence/queue and actual execution observations, never transfer authority. See
+cadence/queue and actual execution observations, never transfer authority. Each completed
+artifact attempt optionally contains its captured backup run ID/target and the same
+native-curated error Settings displays, including known effect counts. It is attached
+by the owner under generation/attempt identity, never joined to the latest Settings
+snapshot. Legacy attempts explicitly lack detail. Opening/reopening either surface
+still only reads/subscribes; it never retries, changes selection or launches AI help.
+Settings labels the captured root/target/start separately from previous verified success.
+The adapter's additive diagnostic accepts only allowlisted code/stage tokens; native
+supplies messages/actions and ignores arbitrary message strings. Unknown/malformed
+additions use a conservative unknown fallback, not an invented auth diagnosis. See
 [the full storage/backup contract](workspace-artifacts.md#settings-controlled-folder-backup-t1357).
 
 ## About workspace-template observation

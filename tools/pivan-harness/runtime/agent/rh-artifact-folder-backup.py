@@ -19,6 +19,33 @@ _spec.loader.exec_module(legacy)
 BackupError = legacy.BackupError
 
 
+class DiagnosticError(BackupError):
+    """Internal text stays local; only fixed code/stage tokens cross the boundary."""
+    def __init__(self, code, message, stage=None):
+        super().__init__(message)
+        self.code = code
+        self.stage = stage
+
+
+@legacy.contextmanager
+def diagnose(stage, fallback):
+    try:
+        yield
+    except DiagnosticError as exc:
+        if exc.stage is None:
+            exc.stage = stage
+        raise
+    except (BackupError, OSError, ValueError, TypeError, legacy.subprocess.SubprocessError) as exc:
+        # Trusted immutable-helper assertions, never provider strings.
+        mutation = isinstance(exc, BackupError) and str(exc).startswith(("Local content changed while reading", "Local size/SHA-256 changed:"))
+        code = "local-mutation" if mutation else "malformed" if isinstance(exc, (ValueError, TypeError)) else fallback
+        raise DiagnosticError(code, str(exc), stage) from exc
+
+
+def diagnostic(exc):
+    return {"code": getattr(exc, "code", "unknown"), "stage": getattr(exc, "stage", None) or "unknown"}
+
+
 def target(value):
     match = re.fullmatch(r"([A-Za-z][A-Za-z0-9_-]*):(.+)", value)
     if not match:
@@ -57,12 +84,14 @@ class FolderRclone(legacy.Rclone):
         except legacy.subprocess.TimeoutExpired as exc:
             process.kill()
             process.wait()
-            raise BackupError("rclone operation timed out; partial effects retained") from exc
+            raise DiagnosticError("timeout", "rclone operation timed out; partial effects retained") from exc
         finally:
             for reader in readers:
                 reader.join()
-        if exceeded.is_set() or code:
-            raise BackupError("rclone failed or exceeded diagnostic capacity; partial effects retained")
+        if exceeded.is_set():
+            raise DiagnosticError("capacity", "rclone exceeded diagnostic capacity; partial effects retained")
+        if code:
+            raise DiagnosticError("remote-operation", "rclone operation failed; partial effects retained")
         return output.decode("utf-8")
 
 
@@ -80,31 +109,34 @@ class FolderInventory(legacy.Rclone):
             rows = self.client.listing(remote)
             self.bytes += len(remote.encode("utf-8")) + len(json.dumps(rows, ensure_ascii=True).encode("utf-8"))
             if self.bytes > 16 * 1024 * 1024:
-                raise BackupError("Folder inventory exceeds 16 MiB capacity")
+                raise DiagnosticError("capacity", "Folder inventory exceeds 16 MiB capacity")
             self.directories[remote] = rows
         return self.directories[remote]
 
 
 @legacy.contextmanager
 def client_for(workspace):
-    config = legacy.private_config(workspace, str(workspace / ".pivan/artifact-backup/rclone.conf"))
+    with diagnose("configuration", "configuration"):
+        config = legacy.private_config(workspace, str(workspace / ".pivan/artifact-backup/rclone.conf"))
     # Pin the dedicated config too: rclone must not follow a later symlink swap
     # or consume unrelated defaults. Never print or persist credential bytes.
     with tempfile.TemporaryDirectory(prefix="pivan-artifact-config-") as temporary:
         snapshot = Path(temporary) / "rclone.conf"
-        with legacy.open_artifact(workspace, ".pivan/artifact-backup/rclone.conf") as source:
-            contents = source.read(1024 * 1024 + 1)
-            if len(contents) > 1024 * 1024:
-                raise BackupError("Dedicated rclone config exceeds 1 MiB capacity")
+        with diagnose("configuration", "configuration"):
+            with legacy.open_artifact(workspace, ".pivan/artifact-backup/rclone.conf") as source:
+                contents = source.read(1024 * 1024 + 1)
+                if len(contents) > 1024 * 1024:
+                    raise DiagnosticError("capacity", "Dedicated rclone config exceeds 1 MiB capacity")
         fd = os.open(snapshot, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "wb") as output:
             output.write(contents)
         # The fixture explicitly binds its state to the dedicated config path;
         # production rclone needs only the pinned snapshot, not that directory.
-        client = FolderRclone(snapshot)
-        version = client.run("version").splitlines()[0]
-        if not re.fullmatch(r"rclone v1\.(?:[7-9]\d|[1-9]\d{2,})\.\d+.*", version):
-            raise BackupError("rclone 1.70+ required")
+        with diagnose("dependency", "dependency"):
+            client = FolderRclone(snapshot)
+            versions = client.run("version").splitlines()
+            if not versions or not re.fullmatch(r"rclone v1\.(?:[7-9]\d|[1-9]\d{2,})\.\d+.*", versions[0]):
+                raise DiagnosticError("dependency", "rclone 1.70+ required")
         yield client
 
 
@@ -140,14 +172,14 @@ def selected_files(workspace, deadline, counts):
 
 def walk(fd, parts, deadline, counts):
     if len(parts) > 128:
-        raise BackupError("Artifact directory depth exceeds safe traversal capacity")
+        raise DiagnosticError("capacity", "Artifact directory depth exceeds safe traversal capacity")
     names = []
     budget = 0
     seen = set()
     with os.scandir(fd) as entries:
         for entry in entries:
             if time.monotonic() >= deadline:
-                raise BackupError("Artifact reconciliation deadline exceeded; partial effects retained")
+                raise DiagnosticError("timeout", "Artifact reconciliation deadline exceeded; partial effects retained")
             if entry.name.startswith("."):
                 counts["excluded"] += 1
                 continue
@@ -162,7 +194,7 @@ def walk(fd, parts, deadline, counts):
             names.append(entry.name)
             budget += len(entry.name.encode("utf-8")) + 128
             if budget > 4 * 1024 * 1024:
-                raise BackupError("Artifact directory inventory exceeds 4 MiB capacity")
+                raise DiagnosticError("capacity", "Artifact directory inventory exceeds 4 MiB capacity")
     for name in sorted(names):
         metadata = os.stat(name, dir_fd=fd, follow_symlinks=False)
         relative = (*parts, name)
@@ -196,27 +228,32 @@ def tree_identity(workspace, deadline):
 
 
 class PartialTransferError(BackupError):
-    def __init__(self, counts):
+    def __init__(self, counts, cause):
         super().__init__("Folder reconciliation failed; admitted partial effects retained")
         self.counts = dict(counts)
+        self.diagnostic = diagnostic(cause)
 
 
 def transfer(workspace, destination, client):
     counts = {"verified": 0, "identical": 0, "uploaded": 0, "replaced": 0, "excluded": 0}
     try:
-        return transfer_selected(workspace, destination, client, counts)
+        with diagnose("selection", "local-input"):
+            return transfer_selected(workspace, destination, client, counts)
     except (BackupError, OSError, ValueError, TypeError, legacy.subprocess.SubprocessError) as exc:
         # Carry actual known prior effects, not provider text or an implied rollback.
-        error = PartialTransferError(counts)
+        error = PartialTransferError(counts, exc)
         raise error from exc
 
 
 def transfer_selected(workspace, destination, client, counts):
-    alias, folder = target(destination)
-    if alias not in aliases(client):
-        raise BackupError("Selected alias is not a dedicated config-file Drive backend")
+    with diagnose("configuration", "configuration"):
+        alias, folder = target(destination)
+    with diagnose("discovery", "configuration"):
+        if alias not in aliases(client):
+            raise BackupError("Selected alias is not a dedicated config-file Drive backend")
     deadline = time.monotonic() + 900
-    before = tree_identity(workspace, deadline)
+    with diagnose("selection", "local-input"):
+        before = tree_identity(workspace, deadline)
     comparison = FolderInventory(client)
     pending = []
     pending_bytes = 0
@@ -226,52 +263,64 @@ def transfer_selected(workspace, destination, client, counts):
         snapshot = Path(temporary) / "content"
         for relative in selected_files(workspace, deadline, counts):
             if time.monotonic() >= deadline:
-                raise BackupError("Artifact reconciliation deadline exceeded; partial effects retained")
-            with legacy.open_artifact(workspace, relative) as source:
-                size, sha, md5 = legacy.identity(source)
+                raise DiagnosticError("timeout", "Artifact reconciliation deadline exceeded; partial effects retained", "selection")
+            with diagnose("selection", "local-input"):
+                with legacy.open_artifact(workspace, relative) as source:
+                    size, sha, md5 = legacy.identity(source)
             entry = {"artifactPath": relative, "sizeBytes": size, "sha256": sha}
             parts = (*folder, *relative.split("/")[1:])
-            row = comparison.lookup(alias, parts)
-            identical = row is not None and remote_identity(row) == (size, md5)
+            with diagnose("comparison", "verification"):
+                row = comparison.lookup(alias, parts)
+                identical = row is not None and remote_identity(row) == (size, md5)
             record = (entry, md5, parts, identical)
             pending_bytes += len(json.dumps(record, ensure_ascii=True).encode("utf-8"))
             if pending_bytes > 4 * 1024 * 1024:
-                raise BackupError("Folder verification records exceed 4 MiB capacity; effects retained")
+                raise DiagnosticError("capacity", "Folder verification records exceed 4 MiB capacity; effects retained", "comparison")
             if identical:
-                legacy.check_local(workspace, entry)
+                with diagnose("selection", "local-input"):
+                    legacy.check_local(workspace, entry)
             else:
                 # Snapshot only a required copy, on the existing pre-effect read.
                 # Refuse changed content before rclone can consume the closed snapshot.
-                with snapshot.open("wb") as output:
-                    legacy.check_local(workspace, entry, output)
+                with diagnose("selection", "local-input"):
+                    with snapshot.open("wb") as output:
+                        legacy.check_local(workspace, entry, output)
                 # --checksum may fall back to size when a provider omits MD5.
                 # We reject missing MD5 above and force known-different content;
                 # independent listing below is the success authority.
-                client.run("copyto", str(snapshot), alias + ":" + "/".join(parts), "--checksum", "--ignore-times", "--no-traverse")
+                with diagnose("copy", "remote-operation"):
+                    client.run("copyto", str(snapshot), alias + ":" + "/".join(parts), "--checksum", "--ignore-times", "--no-traverse")
                 counts["replaced" if row else "uploaded"] += 1
                 # Stop before admitting another copy if this effect observed local
                 # mutation; final verification rechecks content independently.
-                legacy.check_local(workspace, entry)
+                with diagnose("selection", "local-input"):
+                    legacy.check_local(workspace, entry)
             pending.append(record)
     # Discard all pre-effect rows. A fresh pass verifies shared directories once,
     # including files copied earlier in the run, never from comparison evidence.
     del comparison
-    if tree_identity(workspace, deadline) != before:
-        raise BackupError("Artifact tree changed during reconciliation; effects retained, not current verified success")
+    check_tree(workspace, deadline, before)
     verification = FolderInventory(client)
     for entry, md5, parts, identical in pending:
         if time.monotonic() >= deadline:
-            raise BackupError("Artifact reconciliation deadline exceeded; partial effects retained")
-        verified = verification.lookup(alias, parts)
-        if verified is None:
-            raise BackupError("Transferred file absent from independent verification; effects retained")
-        legacy.same_remote(verified, entry, md5)
-        legacy.check_local(workspace, entry)
+            raise DiagnosticError("timeout", "Artifact reconciliation deadline exceeded; partial effects retained", "verification")
+        with diagnose("verification", "verification"):
+            verified = verification.lookup(alias, parts)
+            if verified is None:
+                raise BackupError("Transferred file absent from independent verification; effects retained")
+            legacy.same_remote(verified, entry, md5)
+        with diagnose("verification", "local-input"):
+            legacy.check_local(workspace, entry)
         counts["verified"] += 1
         counts["identical"] += int(identical)
-    if tree_identity(workspace, deadline) != before:
-        raise BackupError("Artifact tree changed during reconciliation; effects retained, not current verified success")
+    check_tree(workspace, deadline, before)
     return counts
+
+
+def check_tree(workspace, deadline, before):
+    with diagnose("verification", "local-input"):
+        if tree_identity(workspace, deadline) != before:
+            raise DiagnosticError("local-mutation", "Artifact tree changed during reconciliation; effects retained, not current verified success")
 
 
 def main(argv=None):
@@ -282,18 +331,22 @@ def main(argv=None):
     try:
         workspace = Path(os.environ["PIVAN_WORKSPACE_ROOT"])
         if not workspace.is_absolute() or workspace.is_symlink() or workspace.resolve() != workspace:
-            raise BackupError("Workspace must be the selected canonical non-aliased root")
+            raise DiagnosticError("configuration", "Workspace must be the selected canonical non-aliased root", "configuration")
         with client_for(workspace) as client:
-            result = {"aliases": aliases(client)} if args.list_remotes else transfer(workspace, args.destination or "", client)
+            if args.list_remotes:
+                with diagnose("discovery", "configuration"):
+                    result = {"aliases": aliases(client)}
+            else:
+                result = transfer(workspace, args.destination or "", client)
         print(json.dumps({"ok": True, "result": result}))
         return 0
     except PartialTransferError as exc:
-        print(json.dumps({"ok": False, "result": exc.counts, "error": "Folder reconciliation failed; admitted partial effects retained"}))
+        print(json.dumps({"ok": False, "result": exc.counts, "diagnostic": exc.diagnostic, "error": "Folder reconciliation failed; admitted partial effects retained"}))
         return 1
-    except (BackupError, OSError, ValueError, KeyError, TypeError, legacy.subprocess.SubprocessError):
+    except (BackupError, OSError, ValueError, KeyError, TypeError, legacy.subprocess.SubprocessError) as exc:
         # No raw filesystem/provider/config data leaves this subprocess. Detailed
         # non-secret categories are tested at the adapter boundary.
-        print(json.dumps({"ok": False, "error": "Artifact backup failed: check dedicated rclone/config/auth, safe names, stable inputs and remote size/MD5 uniqueness; partial effects may remain."}))
+        print(json.dumps({"ok": False, "diagnostic": diagnostic(exc), "error": "Artifact backup failed; inspect the safe diagnostic category; partial effects may remain."}))
         return 1
 
 

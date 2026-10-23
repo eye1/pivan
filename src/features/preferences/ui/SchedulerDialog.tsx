@@ -102,6 +102,24 @@ export function SchedulerDialog({ onClose }: { onClose: () => void }) {
                   </dd>
                 </div>
               </dl>
+              {row.id === "artifact-backup" && row.latest?.attempt.artifactBackup && (
+                <p className="scheduler-attempt-detail">
+                  Backup attempt {row.latest.attempt.artifactBackup.runId} →{" "}
+                  {row.latest.attempt.artifactBackup.target}.
+                  {row.latest.attempt.artifactBackup.error
+                    ? ` ${row.latest.attempt.artifactBackup.error} Previous verified success is separate; partial remote effects may remain.`
+                    : " See Settings for target-bound last verified success; a no-files result is not verified backup success."}
+                </p>
+              )}
+              {row.id === "artifact-backup" &&
+                row.latest?.attempt.outcome === "failure" &&
+                !row.latest.attempt.artifactBackup && (
+                  <p>
+                    Failure detail unavailable for this attempt (older observation). Settings may
+                    show a newer attempt; compare captured target and start time before attributing
+                    it.
+                  </p>
+                )}
             </article>
           ))}
         </div>

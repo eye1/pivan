@@ -348,7 +348,15 @@ impl Runtime {
                     result = Err(error);
                 }
             }
-            observer.finish(attempt, if result.is_ok() { "success" } else { "failure" });
+            observer.finish_artifact(
+                attempt,
+                if result.is_ok() { "success" } else { "failure" },
+                crate::scheduler_observations::ArtifactAttempt {
+                    run_id: run.id,
+                    target: run.target.clone(),
+                    error: result.as_ref().err().cloned(),
+                },
+            );
             let Ok(mut state) = self.lock() else { return };
             state.snapshot.running = None;
             if state.snapshot.generation == generation {
@@ -382,6 +390,81 @@ impl Runtime {
             drop(state);
             self.publish(snapshot);
         }
+    }
+}
+
+/// Never display adapter strings, even when they claim to be curated diagnostics.
+fn adapter_failure(value: &Value) -> String {
+    let diagnostic = value.get("diagnostic");
+    let code = diagnostic
+        .and_then(|d| d.get("code"))
+        .and_then(Value::as_str);
+    let stage = diagnostic
+        .and_then(|d| d.get("stage"))
+        .and_then(Value::as_str);
+    let (code, stage) = match (code, stage) {
+        (Some(code), Some(stage))
+            if matches!(
+                code,
+                "configuration"
+                    | "dependency"
+                    | "remote-operation"
+                    | "timeout"
+                    | "capacity"
+                    | "local-mutation"
+                    | "local-input"
+                    | "verification"
+                    | "malformed"
+                    | "unknown"
+            ) && matches!(
+                stage,
+                "configuration"
+                    | "dependency"
+                    | "discovery"
+                    | "selection"
+                    | "comparison"
+                    | "copy"
+                    | "verification"
+                    | "unknown"
+            ) =>
+        {
+            (code, stage)
+        }
+        _ => ("unknown", "unknown"),
+    };
+    let action = match Some(code) {
+        Some("configuration") => "Dedicated configuration refused. Check the private config permissions, ignored/untracked status and selected Drive alias/folder locally; reload configuration after repair.",
+        Some("dependency") => "rclone unavailable or incompatible. Install/check rclone 1.70+ locally; no software or authentication was changed.",
+        Some("remote-operation") => "Remote operation failed; provider cause is unknown. Check connectivity and the dedicated remote's authentication/permissions privately before an ordinary retry.",
+        Some("timeout") => "Operation deadline exceeded. Check connectivity and input size/activity before an ordinary retry; no early retry was scheduled.",
+        Some("capacity") => "A bounded output/inventory limit was exceeded. Review artifact tree or remote directory size before retrying; limits were not relaxed.",
+        Some("local-mutation") => "Local inputs changed during reconciliation. Finish writing the artifacts before an ordinary retry; this attempt is not current verified success.",
+        Some("local-input") => "Local inputs could not be read safely. Check local readability, non-symlink paths and unambiguous safe names before retrying.",
+        Some("verification") => "Remote identity verification refused. Check duplicate/case-colliding paths and fresh size/MD5 evidence privately; do not delete or overwrite to bypass this refusal.",
+        Some("malformed") => "A dependency returned malformed data. Check compatible helper/rclone versions and retain this category for diagnosis; untrusted output was suppressed.",
+        _ => "Failure cause is unavailable. Check compatible helper/rclone versions and retain the next attempt's safe category; legacy/raw provider output is not displayed.",
+    };
+    format!(
+        "Artifact backup failed [{code} / {stage}]. {action} Earlier effects may remain.{}",
+        known_counts(value)
+    )
+}
+fn known_counts(value: &Value) -> String {
+    let counts = ["verified", "identical", "uploaded", "replaced", "excluded"]
+        .iter()
+        .filter_map(|key| {
+            value
+                .get("result")?
+                .get(key)?
+                .as_u64()
+                .map(|n| format!("{key}={n}"))
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    if counts.is_empty() {
+        String::new()
+    } else {
+        format!(" Known counts: {counts}")
     }
 }
 
@@ -428,14 +511,28 @@ pub(crate) fn transfer(root: &Path, destination: Option<&str>) -> Result<Value, 
     let result = receive.recv_timeout(deadline.saturating_duration_since(Instant::now()));
     let bytes = match result {
         Ok(Ok(bytes)) if bytes.len() <= 65_536 => bytes,
-        _ => {
+        failure => {
+            let (code, explanation) = match failure {
+                Ok(Ok(_)) => (
+                    "capacity",
+                    "output exceeded 64 KiB; check helper compatibility",
+                ),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => (
+                    "timeout",
+                    "output deadline exceeded; check helper/dependency responsiveness",
+                ),
+                _ => (
+                    "malformed",
+                    "output unavailable; check helper compatibility",
+                ),
+            };
             #[cfg(unix)]
             unsafe {
                 libc::kill(-(child.id() as i32), libc::SIGKILL);
             }
             let _ = child.kill();
             let _ = child.wait();
-            return Err("Artifact adapter timeout/output limit; earlier effects retained".into());
+            return Err(format!("Artifact adapter failed [{code} / native]: {explanation}. Earlier effects may remain."));
         }
     };
     let status = loop {
@@ -459,18 +556,7 @@ pub(crate) fn transfer(root: &Path, destination: Option<&str>) -> Result<Value, 
     let value: Value = serde_json::from_slice(&bytes)
         .map_err(|_| "Compatible artifact adapter returned malformed output")?;
     if !status.success() || value.get("ok") != Some(&Value::Bool(true)) {
-        let partial = ["verified", "identical", "uploaded", "replaced", "excluded"]
-            .iter()
-            .filter_map(|key| {
-                value
-                    .get("result")?
-                    .get(key)?
-                    .as_u64()
-                    .map(|n| format!("{key}={n}"))
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-        return Err(format!("Artifact backup failed: check dedicated config/auth, rclone availability, stable inputs and unambiguous remote size/MD5. Earlier effects may remain. Known counts: {partial}"));
+        return Err(adapter_failure(&value));
     }
     let value = value
         .get("result")
@@ -497,6 +583,102 @@ pub(crate) fn save(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn subprocess_diagnostics_are_curated_not_provider_messages() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let bin = root.path().join(".test-bin");
+        std::fs::create_dir(&bin).unwrap();
+        let helper = bin.join("pivan-harness");
+        std::fs::write(&helper, r##"#!/bin/sh
+printf '%s\n' '{"ok":false,"diagnostic":{"code":"remote-operation","stage":"comparison","message":"SECRET"},"error":"SECRET","result":{"uploaded":1,"verified":0}}'
+exit 1
+"##).unwrap();
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let error = transfer(root.path(), Some("fixture:folder")).unwrap_err();
+        assert!(error.contains("remote-operation / comparison"), "{error}");
+        assert!(error.contains("uploaded=1"));
+        assert!(!error.contains("SECRET"));
+    }
+
+    #[test]
+    fn malformed_unknown_and_legacy_diagnostics_keep_counts_but_never_strings() {
+        for diagnostic in [
+            Value::Null,
+            serde_json::json!({"code":"SECRET", "stage":"copy"}),
+            serde_json::json!({"code":"verification", "stage":"SECRET"}),
+            serde_json::json!({"code":1, "stage":[]}),
+        ] {
+            let error = adapter_failure(
+                &serde_json::json!({"diagnostic":diagnostic,"error":"SECRET","result":{"verified":0,"uploaded":2,"replaced":"SECRET","identical":-1}}),
+            );
+            assert!(error.contains("unknown / unknown"));
+            assert!(error.contains("uploaded=2"));
+            assert!(!error.contains("SECRET"));
+            assert!(!error.contains("identical="));
+        }
+        for code in [
+            "configuration",
+            "dependency",
+            "remote-operation",
+            "timeout",
+            "capacity",
+            "local-mutation",
+            "local-input",
+            "verification",
+            "malformed",
+        ] {
+            let error = adapter_failure(
+                &serde_json::json!({"diagnostic":{"code":code,"stage":"verification"}}),
+            );
+            assert!(error.contains(&format!("{code} / verification")));
+            assert!(error.len() < 1024);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn subprocess_malformed_failure_and_verified_recovery_remain_distinct() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join(".test-bin")).unwrap();
+        let helper = root.path().join(".test-bin/pivan-harness");
+        for (output, exit, expected) in [
+            ("SECRET malformed", 1, Some("malformed output")),
+            (
+                r#"{"ok":false,"error":"SECRET"}"#,
+                1,
+                Some("unknown / unknown"),
+            ),
+            (
+                r#"{"ok":true,"result":{"verified":1,"identical":0,"uploaded":1,"replaced":0,"excluded":0}}"#,
+                0,
+                None,
+            ),
+            (
+                r#"{"ok":true,"result":{"verified":"SECRET"}}"#,
+                0,
+                Some("verification result malformed"),
+            ),
+        ] {
+            std::fs::write(
+                &helper,
+                format!("#!/bin/sh\nprintf '%s\\n' '{output}'\nexit {exit}\n"),
+            )
+            .unwrap();
+            std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let result = transfer(root.path(), Some("fixture:folder"));
+            if let Some(expected) = expected {
+                let error = result.unwrap_err();
+                assert!(error.contains(expected), "{error}");
+                assert!(!error.contains("SECRET"));
+            } else {
+                assert_eq!(result.unwrap()["verified"], 1);
+            }
+        }
+    }
+
     #[test]
     fn starts_share_exact_cooldown_and_long_run_retains_one_manual_followup() {
         let mut s = Schedule::default();

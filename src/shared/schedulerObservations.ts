@@ -4,6 +4,11 @@ interface JobAttempt {
   startedAt: number;
   finishedAt: number | null;
   outcome: ExecutionOutcome | null;
+  artifactBackup?: {
+    runId: number;
+    target: string;
+    error: string | null;
+  };
 }
 export interface JobObservation {
   jobId: string;

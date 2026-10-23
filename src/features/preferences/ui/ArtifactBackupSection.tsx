@@ -207,6 +207,12 @@ export function ArtifactBackupSection({ onRequestHelp }: { onRequestHelp?: () =>
           Waiting for cooldown and any current run.
         </p>
       )}
+      {snapshot?.outcome && (
+        <p>
+          Latest backup attempt {snapshot.outcome.run.id}: {snapshot.outcome.run.workspaceRoot} →{" "}
+          {snapshot.outcome.run.target}; started {time(snapshot.outcome.run.startedAt)}.
+        </p>
+      )}
       {snapshot?.outcome?.error && (
         <p role="alert">
           Latest backup failed: {snapshot.outcome.error} Previous verified success is retained;
