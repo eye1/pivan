@@ -14,6 +14,7 @@ pub(super) enum Reply {
     Bool(bool),
     Facts(WorkspaceSyncState),
     Continuation(RebaseContinuation),
+    AheadDetails(Vec<AheadCommit>),
 }
 type Step = (&'static str, Result<Reply, String>);
 struct Script {
@@ -240,6 +241,12 @@ impl GitMutation for Script {
         match self.next("main_revision")? {
             Reply::Text(value) => Ok(value),
             _ => panic!("wrong reply for main_revision"),
+        }
+    }
+    fn local_ahead_details(&self, _root: &Path) -> Result<Vec<AheadCommit>, String> {
+        match self.next("local_ahead_details")? {
+            Reply::AheadDetails(value) => Ok(value),
+            _ => panic!("wrong reply for local_ahead_details"),
         }
     }
     fn local_ahead_paths(&self, _root: &Path) -> Result<String, String> {
@@ -639,11 +646,64 @@ fn local_ahead_refusal_uses_actual_paths_before_any_rebase() {
         ok("workspace_status_lines", paths(&[])),
         ok("unpushed_commit_count", Reply::Count(1)),
         ok("local_ahead_paths", text("README.md\nauthored.md\n")),
+        ok(
+            "local_ahead_details",
+            Reply::AheadDetails(vec![AheadCommit {
+                revision: "0123456789abcdef".into(),
+                subject: "actual authored commit".into(),
+                paths: vec![AheadPath {
+                    path: "authored.md".into(),
+                    owner: None,
+                }],
+            }]),
+        ),
     ]);
     assert!(sync_pull_rebase(&script, root())
         .unwrap()
-        .contains("ambiguous path(s): authored.md"));
+        .contains("ambiguous path(s): \"authored.md\""));
     script.finish();
+}
+
+#[test]
+fn blocker_context_bounds_escapes_and_projects_observed_multiple_and_unknown_owners() {
+    let mut paths = vec![
+        AheadPath {
+            path: "epics/E0009-research/T0006-input/content/line\nbreak.md".into(),
+            owner: Some("E0009/T0006".into()),
+        },
+        AheadPath {
+            path: "epics/E0005-pivan/T1402-sync/content/input.md".into(),
+            owner: Some("E0005/T1402".into()),
+        },
+        AheadPath {
+            path: "authored.md".into(),
+            owner: None,
+        },
+    ];
+    paths.extend((0..20).map(|i| AheadPath {
+        path: format!("unknown-{i}.md"),
+        owner: None,
+    }));
+    let script = Script::new(vec![ok(
+        "local_ahead_details",
+        Reply::AheadDetails(vec![AheadCommit {
+            revision: "0123456789abcdef".into(),
+            subject: format!("misleading T1401 title\n{}", "x".repeat(500)),
+            paths,
+        }]),
+    )]);
+    let context = ahead_blocker_context(&script, root());
+    assert!(context.contains("owner \"E0009/T0006\""));
+    assert!(context.contains("owner \"E0005/T1402\""));
+    assert!(context.contains("owner \"unknown/non-task\""));
+    assert!(!context.contains("owner \"E0005/T1401\""));
+    assert!(context.contains("line\\nbreak.md") && !context.contains('\n'));
+    assert!(context.contains("additional paths/owners omitted"));
+    assert!(context.len() < 2500);
+    script.finish();
+    let unavailable = Script::new(vec![fail("local_ahead_details")]);
+    assert!(ahead_blocker_context(&unavailable, root()).contains("details unavailable"));
+    unavailable.finish();
 }
 
 #[test]

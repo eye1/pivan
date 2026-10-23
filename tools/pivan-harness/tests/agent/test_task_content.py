@@ -397,7 +397,16 @@ def test_public_cli_commit_status_and_canonical_close(tmp_path, layout):
     assert result.returncode == 0 and "RESULT: dirty" in result.stdout
     result = run("task-content", "commit", str(task))
     assert result.returncode == 0 and "RESULT: committed" in result.stdout, result.stdout + result.stderr
-    assert run("task-content", "status", str(task)).returncode == 0
+    assert "remote publication was not checked (no network)" in result.stdout
+    assert "not eligible for automatic operational sync" in result.stdout
+    assert "feature-worktree/PR" in result.stdout
+    # No tracking ref/network is required for either status or no-op guidance.
+    git(root, "remote", "add", "origin", "/unavailable/content-guidance-remote")
+    for action, expected in (("status", "RESULT: clean"), ("commit", "RESULT: no-op")):
+        result = run("task-content", action, str(task))
+        assert result.returncode == 0 and expected in result.stdout
+        assert "retained-content-publication-and-primary-reconciliation" in result.stdout
+        assert "no network" in result.stdout
     result = run("task-finalize", str(task), "--close-authorized")
     assert result.returncode == 0 and "Lifecycle persisted: yes" in result.stdout, result.stdout + result.stderr
     for bad in (str(task / ".." / task.name), str(root / "epics/../outside")):

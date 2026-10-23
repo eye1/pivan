@@ -237,6 +237,37 @@ describe("native Git background fact projection (replaces frontend timer ownersh
     expect(store.getState().git.isGitSyncRunning).toBe(true);
     s.stop();
   });
+  it("projects retained actual blocker before an unrelated cleanup trigger without clearing pending work", async () => {
+    const store = setup();
+    const s = await connect(store);
+    const trigger = "/ws/epics/E0005-pivan/T1401-other/kanban.json\nforged";
+    const error =
+      'Primary checkout has 2 unpushed commit(s); "abc123" Retain research: content/input.md (owner E0009/T0006); authored.md (owner unknown/non-task). Review feature-worktree/PR.';
+    store.dispatch(gitSlice.actions.gitSyncPathMarked(trigger));
+    s.receive(
+      snapshot({
+        sequence: 2,
+        outcome: {
+          id: 2,
+          reason: trigger,
+          status: "error",
+          messages: [],
+          error,
+          failureCount: 1,
+          completedAt: 100,
+        },
+      }),
+    );
+    const message = store.getState().git.currentGitSyncDiagnostic?.message ?? "";
+    expect(message).toBe(
+      `Workspace operational sync blocked: ${JSON.stringify(error)}. Cleanup trigger (not necessarily the cause): ${JSON.stringify(trigger)}.`,
+    );
+    expect(message.indexOf("E0009/T0006")).toBeLessThan(message.indexOf("T1401-other"));
+    expect(message).not.toContain("\n");
+    expect(store.getState().git.pendingGitSyncPaths).toEqual([trigger]);
+    expect(mocks.cleanup).not.toHaveBeenCalled();
+    s.stop();
+  });
   it("has no frontend automatic Git scheduling fallback", () => {
     const source = readFileSync(`${process.cwd()}/src/app/events/fileWatcher.ts`, "utf8");
     expect(source).not.toMatch(

@@ -525,12 +525,74 @@ class InitialSyncInputs:
             raise StubError("initial sync recovery unsafe: changed " + ", ".join(changed))
 
 
+PUBLICATION_RECOVERY = "docs/git-workflows.md#retained-content-publication-and-primary-reconciliation"
+
+
+def operational_ahead_path(path: str, base: str, head: str) -> bool:
+    """Mirror native local-ahead eligibility, never the broader pending-path policy."""
+    parts = path.split("/")
+    if path == "README.md":
+        return True
+    if len(parts) < 3 or parts[0] != "epics" or not parts[1].startswith("E"):
+        return False
+    if len(parts) == 3:
+        if parts[2] == "INDEX.md":
+            return True
+        if parts[2] != "epic.md":
+            return False
+        diff = run(["git", "diff", "--unified=0", base, head, "--", path]).stdout
+        changed = [line[1:] for line in diff.splitlines()
+                   if line.startswith(("+", "-")) and not line.startswith(("+++ ", "--- "))]
+        return bool(changed) and all(not line.strip() or line.startswith("**Status:**") for line in changed)
+    return (len(parts) == 4 and parts[2].startswith("T") and parts[3] in {
+        "checklist.md", "plan.md", "trace.md", "kanban.json", "friction.md", "tech-spec.md", ".lock"
+    })
+
+
+def require_publication_ancestry(base: str, head: str) -> None:
+    """Inspect every unpublished parent edge; cancelled-out authored edits stay unsafe."""
+    commits = run(["git", "rev-list", "--reverse", f"{base}..{head}"]).stdout.splitlines()
+    blockers = []
+    for commit in commits:
+        parents = run(["git", "rev-list", "--parents", "-n", "1", commit]).stdout.split()
+        if len(parents) != 2:
+            blockers.append(f"{commit[:12]} ambiguous root/merge ancestry")
+            continue
+        paths = run(["git", "diff", "--no-renames", "--name-only", "-z", parents[1], commit, "--"]).stdout.split("\0")
+        unsafe = [path for path in paths if path and not operational_ahead_path(path, parents[1], commit)]
+        if not any(paths) or unsafe:
+            subject = run(["git", "log", "-1", "--format=%s", commit]).stdout.rstrip("\n")
+            blockers.append(f"{commit[:12]} {json.dumps(subject[:160])}; paths="
+                            + json.dumps(unsafe[:6], ensure_ascii=True)[:1000])
+    if blockers:
+        raise StubError("Unrelated/non-operational or ambiguous local-ahead publication blocked: "
+                        + "; ".join(blockers[:6]) + f"; {len(blockers)} blocker(s). "
+                        "Local retention is not remote publication. Review an explicit feature-worktree/PR recovery: "
+                        + PUBLICATION_RECOVERY + ". No task reservation or push is authorized by this inspection.")
+
+
+def verify_publication_snapshot(base: str, admitted: str, commit: str) -> None:
+    try:
+        ensure_on_main()
+        observed = run(["git", "rev-parse", "HEAD"]).stdout.strip()
+        parent = run(["git", "rev-parse", f"{commit}^"]).stdout.strip()
+        remote = run(["git", "rev-parse", "origin/main"]).stdout.strip()
+        if observed != commit or parent != admitted or remote != base:
+            raise StubError(f"publication snapshot changed; admitted={admitted} commit={commit} "
+                            f"HEAD={observed} parent={parent} tracking={remote} base={base}")
+        require_publication_ancestry(base, commit)
+    except Exception as exc:
+        raise CommitSafetyError(f"Pre-push publication refused; retained commit={commit}; {exc}") from exc
+
+
 def fetch_and_fast_forward_main(recovery: IndexLockRecovery) -> str:
     stage = "fetch"
     try:
         ensure_on_main()
         run(["git", "fetch", "origin", "main"])
         target = run(["git", "rev-parse", "origin/main"]).stdout.strip()
+        stage = "local-ahead publication admission (fetch completed; no task effects)"
+        require_publication_ancestry(target, run(["git", "rev-parse", "HEAD"]).stdout.strip())
         stage = "pre-effect lock wait/revalidation"
         index = Path(run(["git", "rev-parse", "--path-format=absolute", "--git-path", "index"]).stdout.strip())
         lock = index.with_name(index.name + ".lock")
@@ -812,6 +874,10 @@ def recover_published(exc: PushFailed, remote: str, epic_dir: Path) -> dict[str,
 
 def reset_unpublished(exc: PushFailed, remote: str, epic_dir: Path) -> None:
     verify_recovery_inputs(exc, epic_dir)
+    parent = run(["git", "rev-parse", f"{exc.commit_sha}^"]).stdout.strip()
+    if parent != exc.base_sha:
+        raise StubError("pre-existing operational ancestry must be retained; automatic reset/retry refused; "
+                        f"original parent={parent} fetched base={exc.base_sha}")
     if run(["git", "merge-base", "--is-ancestor", exc.base_sha, remote], check=False).returncode != 0:
         raise StubError("remote no longer descends from the attempted base")
     task = rel(Path(exc.reservation["task_dir"]))
@@ -829,6 +895,8 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
     reservation_module = load_reservation_module()
     base_sha = fetch_and_fast_forward_main(recovery)
     ensure_worktree_safe_for_stub(epic_dir, slug)
+    admitted_head = run(["git", "rev-parse", "HEAD"]).stdout.strip()
+    require_publication_ancestry(base_sha, admitted_head)
     reservation: dict[str, str] | None = None
     inputs: CommitInputs | None = None
     try:
@@ -836,9 +904,14 @@ def publish_once(epic_dir: Path, slug: str, title: str, creator: str, created_at
         write_stub_files(epic_dir, reservation, title, slug, creator, created_at, status)
         verify_and_sync(epic_dir, reservation)
         inputs = CommitInputs(publication_paths(epic_dir, reservation))
+        if inputs.original[0] != admitted_head:
+            raise CommitSafetyError(f"HEAD changed after admission; expected={admitted_head}; observed={inputs.original[0]}")
         commit_sha = commit_stub(epic_dir, reservation, slug, recovery)
+        verify_publication_snapshot(base_sha, admitted_head, commit_sha)
         try:
-            push = run(["git", "push", "origin", "HEAD:main"], check=False)
+            # Pin the verified object: a writer advancing HEAD after revalidation
+            # cannot publish its commit through this push.
+            push = run(["git", "push", "origin", f"{commit_sha}:main"], check=False)
         except Exception as exc:
             raise CommitSafetyError(f"push outcome could not be observed; commit={commit_sha}: {exc}") from exc
         if push.returncode != 0:

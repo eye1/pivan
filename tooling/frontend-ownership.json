@@ -295,6 +295,7 @@
         "src/features/git/domain/gitInventory.ts",
         "src/features/git/domain/gitSync.ts",
         "src/features/git/domain/nativeGitSyncFailurePolicy.ts",
+        "src/features/git/domain/harnessCleanupDiagnostic.ts",
         "src/features/git/domain/taskGitState.ts",
         "src/features/git/hooks/useCommitAndPushAction.ts",
         "src/features/git/hooks/useDiffPathSync.ts",

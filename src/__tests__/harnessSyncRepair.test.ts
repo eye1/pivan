@@ -54,6 +54,11 @@ describe("buildHarnessSyncRepairPrompt", () => {
     expect(prompt).toContain("re-check live git/workspace state before changing anything");
     expect(prompt).toContain("Do not modify reviewed deliverable repos under repos/**");
     expect(prompt).toContain("do not paste file contents, diffs, secrets, or unbounded logs");
+    expect(prompt).toContain(
+      "docs/git-workflows.md#retained-content-publication-and-primary-reconciliation",
+    );
+    expect(prompt).toMatch(/local commit, publication, merge and primary alignment/i);
+    expect(prompt).toContain("never reset/stash unrelated work or delete Git locks");
   });
 
   it("marks unavailable diagnostics explicitly when harness status is missing", () => {

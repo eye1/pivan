@@ -91,6 +91,95 @@ Diff reads remain a state adapter using native typed reads with the existing
 same-path request-ID/selection checks. Simple commit commands remain direct typed
 service calls followed by current status/diff refresh, not wrapper-only use cases.
 
+## Retained-content publication and primary reconciliation
+
+`task-content commit` persists only the current task's content locally. Success is
+not publication, merge, or primary alignment. Content is deliberately outside
+native operational auto-rebase/push; another task's cleanup can expose that
+workspace-wide blocker without causing it. Notifications identify actual history;
+the cleanup trigger is secondary context. No notification authorizes publication.
+
+Use the existing task feature-worktree/PR workflow, not a second publisher. This
+recipe applies when **every unpublished ancestor** being introduced is explicitly
+reviewed retained content. Interleaved unrelated/authored commits, ambiguous merges,
+missing history, or unclear ownership require operator reconciliation first; never
+hide them by reviewing only the final tree diff. Operational-only ancestry follows
+its existing narrower allowlist, not a commit subject or arbitrary path prefix.
+
+1. In the exact selected primary on `main`, inspect HEAD/index/worktree, active
+   operations and real Git locks. Leave unrelated staged/unstaged/untracked task
+   state untouched. Let a lock's owning writer finish; never delete its lock.
+   Fetch is a separately authorized network effect, not part of local retention:
+
+   ```bash
+   git -C "$WORKSPACE" status --short --branch
+   git -C "$WORKSPACE" fetch origin main
+   git -C "$WORKSPACE" rev-list --left-right --count origin/main...HEAD
+   git -C "$WORKSPACE" log --format='%H %s' origin/main..HEAD
+   git -C "$WORKSPACE" log --format='%H %P' origin/main..HEAD
+   git -C "$WORKSPACE" log --stat origin/main..HEAD
+   ```
+
+   Review exact commits and paths, including deleted files and all parent edges.
+   Pin the reviewed original tip as `RETAINED_SHA`. A missing tracking ref is unknown,
+   not synced. Zero/zero means aligned; behind-only can use ordinary safe fast-forward.
+   Ahead or diverged means inspect history; it does not mean safe to push. Check
+   `git merge-base --is-ancestor "$RETAINED_SHA" origin/main` to distinguish an
+   already-published original from a content-equivalent squash/rebase. Inspect
+   uncertain previous pushes/PRs before invoking anything again.
+
+2. Create/reuse the owning task's workspace-source feature worktree from current
+   `origin/main` (primary stays on `main`):
+
+   ```bash
+   pivan-harness task-worktree --repo-path "$WORKSPACE" --branch retained-content-review
+   # Set FEATURE to the exact worktree printed by the helper; do not guess it.
+   git -C "$FEATURE" merge --no-ff "$RETAINED_SHA" -m "Review retained content ancestry"
+   git -C "$FEATURE" log --format='%H %P %s' origin/main..HEAD
+   git -C "$FEATURE" diff --stat origin/main...HEAD
+   git -C "$FEATURE" diff origin/main...HEAD
+   ```
+
+   The merge preserves the original reviewed content commits even if remote main
+   advanced. Do not cherry-pick/squash and assume the original primary can then
+   fast-forward. Stop on conflicts, unsafe worktree state, changed reviewed inputs,
+   mixed ancestry or any helper/protection/human gate. Do not use reset, stash,
+   force push, hook suppression or an eligibility change as recovery.
+
+3. Validate the exact feature branch and use the ordinary feature push/task PR
+   helpers and required backlink/evidence. No direct deliverable push to `main`.
+   Where repository policy permits, an ordinary checked **merge-commit PR merge**
+   preserves the original content ancestry. Request `--merge`, not `--squash` or
+   `--rebase`; this is not permission to change merge policy, bypass checks or
+   delegate unattended merging. If policy prohibits ancestry preservation, stop
+   for explicit supported operator reconciliation; publication may still be useful
+   but primary alignment remains unfinished. Report local commit, feature push,
+   PR/merge and reconciliation independently, especially after partial effects.
+
+4. After a confirmed merge, fetch current main, verify the pinned original is an
+   ancestor, then attempt only an ordinary preserving fast-forward:
+
+   ```bash
+   git -C "$WORKSPACE" fetch origin main
+   git -C "$WORKSPACE" merge-base --is-ancestor "$RETAINED_SHA" origin/main
+   git -C "$WORKSPACE" merge --ff-only origin/main
+   git -C "$WORKSPACE" status --short --branch
+   git -C "$WORKSPACE" rev-list --left-right --count origin/main...HEAD
+   ```
+
+   Run the fast-forward only if the ancestor check succeeded. Nonoverlapping dirty
+   task state/index entries survive ordinary Git fast-forward. Overlap, further
+   local commits, squash-only publication or an uncertain merge can still prevent
+   alignment: retain all bytes/identities and stop for operator reconciliation,
+   never reset/stash/rewrite to manufacture success. A merged PR plus refused local
+   alignment is partial success, not a failed or rolled-back remote merge.
+
+This workflow is covered by disposable bare-origin fixtures (including remote
+advancement, live index-lock refusal, unrelated staging, races and retained partial
+publication). These are integrity tests, not live protected-branch bypass tests.
+Source delivery does not update installed retention/sync/task-creation helpers;
+a separately authorized compatible installation is required.
+
 ## Protected evidence and change-impact probe
 
 Baseline `a5b2a739`: seven required suites, 141 tests, passed before extraction.

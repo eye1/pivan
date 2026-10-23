@@ -36,7 +36,11 @@ branch, ahead, behind). Application `git_sync::evaluate_pull` returns:
 
 Application `evaluate_divergence` permits the existing operational rebase path
 only when observed unsafe paths are empty. An observation error propagates
-before evaluation. The current classifier uses the **two-tip**
+before evaluation. Unsafe refusal additionally reads up to six actual local-ahead
+commit identities/subjects and NUL-delimited touched paths through the native
+adapter, solely for bounded escaped diagnostics. Canonical path identity supplies
+owners; unknown/non-task or omitted owners remain explicit. A metadata read error
+retains the refusal and reports unavailable details, never permits publication. The current classifier uses the **two-tip**
 `git diff origin/main..HEAD`, not a local-commit-only diff: remote-only authored
 changes can therefore also trigger its conservative refusal. Preserve this.
 
@@ -50,7 +54,8 @@ Selected-root authorization, source/worktree exclusion, missing-path handling,
 rename parsing, orphan-lock filesystem checks and status-only Git diff inspection
 remain outer responsibilities. New decisions are not serialized or durable
 mutation permits. There is no cached authorization, shortened lease, moved
-subprocess call, new recovery attempt, changed error/no-op text or protocol.
+subprocess mutation, new recovery attempt or protocol. T1402 adds diagnostic-only
+history reads and cause-first error copy, not eligibility or retry authority.
 T0982 moves retry/recovery sequencing into the application capability below;
 concrete Git operations and summary-helper execution remain native.
 
