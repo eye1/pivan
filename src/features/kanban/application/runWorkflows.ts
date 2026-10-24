@@ -171,6 +171,7 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
     runId: string,
     piSession: string,
     sessionPath: string | null,
+    checkControls = true,
   ) {
     const content = await readWorkspaceFile(taskFilePath(task, "kanban.json"));
     const metadata = parseKanbanJsonContent(content);
@@ -184,8 +185,45 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
         "Worker linkage changed; preserve the recorded session and reconcile ownership before continuation.",
       );
     }
-    assertExecutionControls(metadata);
+    if (checkControls) assertExecutionControls(metadata);
     return { content, metadata };
+  }
+
+  async function promoteConfirmedStart(
+    task: TaskSummary,
+    runId: string,
+    piSession: string,
+    sessionPath: string,
+    cockpitSessionId: number,
+  ) {
+    const path = taskFilePath(task, "checklist.md");
+    const content = await readWorkspaceFile(path);
+    const headings = [...content.matchAll(/^## Status: ([^\r\n]+)\r?$/gm)];
+    if (
+      headings.length !== 1 ||
+      !["🟡 Not started", "🟡 In progress", "🔴 Blocked"].includes(headings[0][1])
+    ) {
+      throw new Error(
+        "Confirmed Start lifecycle not persisted: checklist has a terminal or unsupported status; preserve current content and reconcile the session.",
+      );
+    }
+    // Confirmation already happened: a later Stop/Pause cannot make it un-happen.
+    // Still reject a replaced run/session, and let canonical expected-content IO
+    // refuse concurrent checklist changes. Never retry or overwrite a newer terminal.
+    await currentRun(task, runId, piSession, sessionPath, false);
+    if (headings[0][1] !== "🟡 In progress") {
+      await writeWorkspaceFile(
+        path,
+        content.replace(
+          /^## Status: (?:🟡 Not started|🔴 Blocked)(?=\r?$)/m,
+          "## Status: 🟡 In progress",
+        ),
+        content,
+      );
+    }
+    // Both fact paths run even if one fails. Neither has navigation authority;
+    // artifact publication rejects remapped/unregistered originating sessions.
+    await Promise.all([facts.refreshWorkspace(), facts.refreshArtifacts(cockpitSessionId, [path])]);
   }
 
   async function verifyAutomaticStart(task: TaskSummary, origin: TaskStartClaim | string) {
@@ -482,7 +520,14 @@ export function createKanbanRunWorkflows(ports: KanbanRunCapabilities) {
       });
       facts.running(rpcSessionId);
       const implementationStartedAt = clock.implementationStartedAt();
-      await piRpcSendInput(rpcSessionId, prompt);
+      await sessions.startInput(rpcSessionId, prompt);
+      await promoteConfirmedStart(
+        task,
+        runId,
+        `${rpcSessionId} cockpit:${cockpitSessionId}`,
+        deterministicSessionPath,
+        cockpitSessionId,
+      );
 
       const persistedSessionPath = deterministicSessionPath;
       const { content: latestKanbanContent } = await currentRun(

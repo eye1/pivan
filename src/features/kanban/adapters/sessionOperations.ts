@@ -7,6 +7,20 @@ import {
 
 /** Wire compatibility only: no workflow policy, state, retries or admission authority. */
 export const kanbanSessionOperations: KanbanSessionOperations = {
+  async startInput(sessionId, input) {
+    // Pi 0.87.1 emits this correlated response after prompt preflight, before
+    // waiting for model output. A stdin flush or optimistic Running is not acceptance.
+    const response = await piRpcSendRawAndWaitForResponsePayload(
+      sessionId,
+      JSON.stringify({ id: crypto.randomUUID(), type: "prompt", message: input }),
+      ["prompt"],
+    );
+    if (response.success !== true) {
+      throw new Error(
+        "Pi did not confirm initial prompt acceptance; preserve the session for reconciliation.",
+      );
+    }
+  },
   async readCurrentModel(sessionId) {
     const response = await piRpcSendRawAndWaitForResponsePayload(
       sessionId,

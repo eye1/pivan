@@ -46,7 +46,10 @@ import {
   userCockpitShown,
   workspaceErrorSet,
 } from "../../../store/slices/uiPrefsSlice";
-import { processTaskActivatedForLivePiRpcSession } from "../../../store/thunks/harnessThunks";
+import {
+  processTaskActivatedForLivePiRpcSession,
+  refreshCockpitContentForTouchedFiles,
+} from "../../../store/thunks/harnessThunks";
 import { publishResumedSessionHistory } from "../../../store/thunks/piResumeSessionThunks";
 import { refreshWorkspaceSummary } from "../../workspace";
 import type { RootState } from "../../../store/store";
@@ -113,6 +116,8 @@ function createRunCapabilities(
     codecs: kanbanRunCodecs,
     facts: {
       refreshWorkspace: () => dispatch(refreshWorkspaceSummary()).unwrap(),
+      refreshArtifacts: (sessionId, filePaths) =>
+        dispatch(refreshCockpitContentForTouchedFiles({ sessionId, filePaths })).unwrap(),
       connecting: (id) => {
         dispatch(sessionConnecting(id));
       },

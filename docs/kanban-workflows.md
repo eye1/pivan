@@ -198,18 +198,19 @@ for consumer rationale and repeated protocol/editor probes.
 
 ## Await and failure contract
 
-| Stage                                                                                              | Preserved outcome / authority                                                                                                                                                                                                                               |
-| -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Native exclusion claim → fresh scan → eligibility                                                  | Refusal precedes file mutation and worker creation. UI refresh coalescing never substitutes for the transactional scan.                                                                                                                                     |
-| Guided/automatic verification                                                                      | Native claimed result and exact task identity remain required; automatic runs use saved gates. Guided ready uses live-origin implementation overrides from fresh native verification (never planning choices); other automatic origins remain default-only. |
-| Optional metadata + required trace read → deterministic path + preflight template                  | Optional metadata read retains the existing missing/unreadable fallback. Other failures release only an acquired prelaunch claim.                                                                                                                           |
-| Metadata write → trace write → refresh → dispatcher template                                       | Partial writes remain partial; there is no invented rollback or atomicity.                                                                                                                                                                                  |
-| Successor begin → connecting → native launch                                                       | Revocation prevents launch. Once launch is attempted, errors are uncertain: retain the exclusion claim, never retry automatically.                                                                                                                          |
-| Numeric link write → refresh → name → model/thinking                                               | Link is durable before prompt acceptance; model/thinking fallback warnings remain nonfatal and precede the initial prompt.                                                                                                                                  |
-| Connected/registered facts → user landing → task activation → initial prompt/running facts → input | Original publication order remains. Only the outer user adapter translates landing; background reconciliation retains navigation.                                                                                                                           |
-| Latest metadata/trace read → running template/write → persistence assertion → refresh → release    | Startup is not reported complete without its existing persistence invariant. Release failure keeps the existing rejection behavior.                                                                                                                         |
-| Resume strict saved-record read → local path → interrupted prompt → exact-file launch/history/name | Missing/unsupported metadata or missing local history fails before launching. Existing name is retained; legacy unnamed sessions persist Pi N.                                                                                                              |
-| Resume registration/activation → conditional minimal input → metadata/trace write                  | Assistant/question history suppresses auto-input. Otherwise exactly `resume work` follows exact-file launch. Saved gates are preserved (approved correction).                                                                                               |
+| Stage                                                                                                         | Preserved outcome / authority                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Native exclusion claim → fresh scan → eligibility                                                             | Refusal precedes file mutation and worker creation. UI refresh coalescing never substitutes for the transactional scan.                                                                                                                                     |
+| Guided/automatic verification                                                                                 | Native claimed result and exact task identity remain required; automatic runs use saved gates. Guided ready uses live-origin implementation overrides from fresh native verification (never planning choices); other automatic origins remain default-only. |
+| Optional metadata + required trace read → deterministic path + preflight template                             | Optional metadata read retains the existing missing/unreadable fallback. Other failures release only an acquired prelaunch claim.                                                                                                                           |
+| Metadata write → trace write → refresh → dispatcher template                                                  | Partial writes remain partial; there is no invented rollback or atomicity.                                                                                                                                                                                  |
+| Successor begin → connecting → native launch                                                                  | Revocation prevents launch. Once launch is attempted, errors are uncertain: retain the exclusion claim, never retry automatically.                                                                                                                          |
+| Numeric link write → refresh → name → model/thinking                                                          | Link is durable before prompt acceptance; model/thinking fallback warnings remain nonfatal and precede the initial prompt.                                                                                                                                  |
+| Connected/registered facts → user landing → task activation → initial prompt/running facts → input            | Original publication order remains. Only the outer user adapter translates landing; background reconciliation retains navigation.                                                                                                                           |
+| Correlated positive initial prompt preflight → guarded checklist lifecycle write → workspace/artifact refresh | T1412: confirmed Start promotes the current root checklist to In progress before later bookkeeping, without a model edit/watcher. Rejected/unconfirmed input never promotes.                                                                                |
+| Latest metadata/trace read → running template/write → persistence assertion → refresh → release               | Startup is not reported complete without its existing persistence invariant. Release failure keeps the existing rejection behavior.                                                                                                                         |
+| Resume strict saved-record read → local path → interrupted prompt → exact-file launch/history/name            | Missing/unsupported metadata or missing local history fails before launching. Existing name is retained; legacy unnamed sessions persist Pi N.                                                                                                              |
+| Resume registration/activation → conditional minimal input → metadata/trace write                             | Assistant/question history suppresses auto-input. Otherwise exactly `resume work` follows exact-file launch. Saved gates are preserved (approved correction).                                                                                               |
 
 Task Resume captures the existing history reply's read-only `savedSettings` before native exact-file startup. The shared Resume-only preference adapter retains Pi-restored current-branch model/thinking, silently applies configured App defaults only to absent/unusable values, and confirms effective settings before registration or the conditional `resume work`. This is not fresh Start override precedence: saved gates, controls, identity/name, observations and input suppression remain independent. Provider authentication is observed separately from the catalog; no global preferences or alternate session store are written. Startup, state and transport failures still reject continuation.
 
@@ -218,6 +219,29 @@ the same history fact adapter as selected-picker Resume, after session registrat
 and before awaiting task artifacts or sending continuation input. The fresh workspace
 scan supplies relative-path resolution. Kanban keeps its explicit task assignment;
 it does not use picker task inference or reconstruct diffs from current disk/Git.
+
+### Confirmed Start lifecycle (T1412)
+
+All manual, guided, shared and successor Starts use one lifecycle promotion owner in
+`runWorkflows.ts`. The session adapter waits for the exact session/command/request-ID
+Pi `prompt` response with `success: true`; Pi emits it after prompt preflight, without
+waiting for model output. Stdin flush, session allocation and optimistic Running do
+not qualify. Rejection, timeout or malformed acceptance preserves lifecycle and the
+existing uncertain-session/claim recovery; never replay to manufacture confirmation.
+
+After acceptance, the workflow reads current checklist bytes, rechecks exact run,
+RPC/cockpit/session-path linkage and promotes one supported Not started/Blocked status
+heading through the canonical expected-content writer. Active is an idempotent no-op.
+Terminal/unsupported status, changed ownership, concurrent edits or write failure
+remain explicit errors without stale replacement. Unrelated content/line endings
+survive. Both workspace and assigned-session artifact facts refresh explicitly using
+existing stale-read rejection, with no new UI intent or writable status store.
+
+Later metadata/trace/refresh/release failure cannot roll back confirmed execution.
+A post-confirmation Stop/Pause remains saved and blocks further continuation, not the
+already-required promotion. Preserve actual persistence failures/current bytes and
+session/claim evidence. Passive creation/planning/enrichment/lane actions never enter
+this owner; Resume keeps its existing exact-session and input semantics.
 
 Fresh Start and explicit Resume are deliberately not a new transactional protocol.
 An interrupted native launch, partial filesystem write or stale cross-process edit

@@ -50,6 +50,7 @@ function fixture(failure?: string) {
   const files = new Map([
     [`${task.path}/kanban.json`, JSON.stringify(task.kanban)],
     [`${task.path}/trace.md`, "# Trace\n"],
+    [`${task.path}/checklist.md`, "# Task\n\n## Status: 🟡 Not started\n\n- [ ] Keep this work\n"],
   ]);
   const events: string[] = [];
   const counts = new Map<string, number>();
@@ -116,6 +117,9 @@ function fixture(failure?: string) {
       input: async () => {
         step("input");
       },
+      startInput: async () => {
+        step("input");
+      },
       setSessionName: async () => {
         step("setName");
       },
@@ -150,6 +154,9 @@ function fixture(failure?: string) {
     facts: {
       refreshWorkspace: async () => {
         step("refresh");
+      },
+      refreshArtifacts: async () => {
+        step("refreshArtifacts");
       },
       connecting: () => {
         step("connecting");
@@ -194,6 +201,150 @@ function fixture(failure?: string) {
   };
 }
 describe("Kanban Start/Resume application contracts", () => {
+  it.each([
+    {},
+    { guidedReady: { rpcSessionId: "creator", eventId: "event" } },
+    { taskStartClaim: { sessionId: "operator", requestId: "request" } },
+    { successorRequestId: "request" },
+  ])(
+    "promotes canonical lifecycle for every shared Start origin with the model idle: %j",
+    async (origin) => {
+      const f = fixture();
+      const path = `${f.task.path}/checklist.md`;
+      const original = f.files.get(path)!;
+      await f.workflow.start({ task: f.task, ...origin });
+      expect(f.files.get(path)).toBe(original.replace("🟡 Not started", "🟡 In progress"));
+      expect(f.events.indexOf("write:checklist.md")).toBeGreaterThan(f.events.indexOf("input"));
+      expect(f.events.indexOf("write:checklist.md")).toBeLessThan(
+        f.events.lastIndexOf("write:kanban.json"),
+      );
+    },
+  );
+
+  it.each([
+    "read:trace.md:2",
+    "write:kanban.json:3",
+    "write:trace.md:2",
+    "refresh:3",
+    "refreshArtifacts:1",
+    "release:1",
+  ])("confirmed execution stays active despite later bookkeeping failure %s", async (failure) => {
+    const f = fixture(failure);
+    await expect(f.workflow.start({ task: f.task })).rejects.toContain(failure);
+    expect(f.files.get(`${f.task.path}/checklist.md`)).toContain("## Status: 🟡 In progress");
+    expect(f.events.filter((e) => e === "launch")).toHaveLength(1);
+  });
+  it("waits for positive acceptance, not optimistic Running or submission", async () => {
+    const f = fixture();
+    let confirm!: () => void;
+    f.ports.sessions.startInput = async () => {
+      f.events.push("submitted");
+      await new Promise<void>((resolve) => {
+        confirm = resolve;
+      });
+    };
+    const pending = f.workflow.start({ task: f.task });
+    await vi.waitFor(() => expect(f.events).toContain("submitted"));
+    expect(f.events).toContain("running");
+    expect(f.files.get(`${f.task.path}/checklist.md`)).toContain("🟡 Not started");
+    confirm();
+    await pending;
+    expect(f.files.get(`${f.task.path}/checklist.md`)).toContain("🟡 In progress");
+  });
+
+  it.each(["rejected", "unconfirmed timeout"])("does not promote %s input", async (reason) => {
+    const f = fixture();
+    f.ports.sessions.startInput = async () => {
+      throw new Error(reason);
+    };
+    const before = f.files.get(`${f.task.path}/checklist.md`);
+    await expect(f.workflow.start({ task: f.task })).rejects.toContain(reason);
+    expect(f.files.get(`${f.task.path}/checklist.md`)).toBe(before);
+    expect(f.events).not.toContain("write:checklist.md");
+    expect(f.events).not.toContain("release");
+  });
+
+  it.each(["✅ Done", "❌ Cancelled", "🔵 Proposed", "unsupported"])(
+    "preserves newer lifecycle %s",
+    async (status) => {
+      const f = fixture();
+      const path = `${f.task.path}/checklist.md`;
+      f.ports.sessions.startInput = async () => {
+        f.files.set(path, `# Task\n## Status: ${status}\n`);
+      };
+      await expect(f.workflow.start({ task: f.task })).rejects.toContain("terminal or unsupported");
+      expect(f.files.get(path)).toBe(`# Task\n## Status: ${status}\n`);
+      expect(f.events).not.toContain("write:checklist.md");
+    },
+  );
+
+  it("uses current content, is idempotent for Active, and leaves Resume unchanged", async () => {
+    const f = fixture();
+    const path = `${f.task.path}/checklist.md`;
+    f.ports.sessions.startInput = async () => {
+      f.files.set(path, "# Current\r\n## Status: 🟡 In progress\r\noperator edit\r\n");
+    };
+    await f.workflow.start({ task: f.task });
+    expect(f.events).not.toContain("write:checklist.md");
+    await f.workflow.resume({ task: { ...f.task, kanban: f.metadata() } });
+    expect(f.files.get(path)).toBe("# Current\r\n## Status: 🟡 In progress\r\noperator edit\r\n");
+    expect(f.events).not.toContain("write:checklist.md");
+  });
+
+  it("preserves unrelated fresh content and CRLF when promoting Blocked", async () => {
+    const f = fixture();
+    const path = `${f.task.path}/checklist.md`;
+    f.ports.sessions.startInput = async () => {
+      f.files.set(path, "# Current\r\n## Status: 🔴 Blocked\r\nBlocked by: retained\r\n");
+    };
+    await f.workflow.start({ task: f.task });
+    expect(f.files.get(path)).toBe(
+      "# Current\r\n## Status: 🟡 In progress\r\nBlocked by: retained\r\n",
+    );
+  });
+
+  it.each(["checklist", "ownership"])(
+    "refuses stale %s instead of retrying over a competing write",
+    async (surface) => {
+      const f = fixture();
+      const path = `${f.task.path}/checklist.md`;
+      const write = f.ports.files.write;
+      const read = f.ports.files.read;
+      f.ports.files.read = async (requested) => {
+        const text = await read(requested);
+        if (requested === path) {
+          if (surface === "checklist") f.files.set(path, "## Status: ✅ Done\n");
+          else {
+            const metadata = f.metadata();
+            metadata.scheduler.runId = "foreign";
+            f.files.set(`${f.task.path}/kanban.json`, JSON.stringify(metadata));
+          }
+        }
+        return text;
+      };
+      const writes = vi.spyOn(f.ports.files, "write").mockImplementation(write);
+      await expect(createKanbanRunWorkflows(f.ports).start({ task: f.task })).rejects.toContain(
+        surface === "checklist" ? "concurrent edit" : "linkage changed",
+      );
+      expect(writes.mock.calls.filter(([requested]) => requested === path)).toHaveLength(
+        surface === "checklist" ? 1 : 0,
+      );
+      expect(f.events).not.toContain("release");
+    },
+  );
+
+  it("promotes confirmed execution even if Stop arrived after acceptance, retaining the control", async () => {
+    const f = fixture();
+    f.ports.sessions.startInput = async () => {
+      const metadata = f.metadata();
+      metadata.scheduler.stopRequested = true;
+      f.files.set(`${f.task.path}/kanban.json`, JSON.stringify(metadata));
+    };
+    await expect(f.workflow.start({ task: f.task })).rejects.toContain("Stop/Pause");
+    expect(f.files.get(`${f.task.path}/checklist.md`)).toContain("🟡 In progress");
+    expect(f.metadata().scheduler.stopRequested).toBe(true);
+  });
+
   it.each([false, true])(
     "explicit failed-task Start reaches input with operator claim=%s and retains observations",
     async (operatorClaim) => {

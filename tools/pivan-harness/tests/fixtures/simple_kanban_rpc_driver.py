@@ -179,6 +179,25 @@ def run():
         elif kind == "get_messages": data = {"messages": []}
         elif kind == "get_commands": data = {"commands": []}
         elif kind == "get_session_stats": data = {"cost": 0, "tokens": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}
+        if kind == "prompt" and (root / "start-lifecycle").exists():
+            # Idle-model Start smoke: never edit a checklist or run task helpers.
+            # Match Pi's preflight response semantics while real native/workflow IO runs.
+            candidates = [candidate for candidate in (workspace / "epics/E9999-test-epic").glob("T*-*") if str(candidate) in request.get("message", "")]
+            assert len(candidates) == 1, "Expected exact disposable task prompt"
+            task = candidates[0]
+            mode = (root / "lifecycle-scenario").read_text().strip()
+            if mode == "rejected":
+                emit({"type": "response", "command": kind, "id": request.get("id"), "success": False, "error": "Fixture preflight rejection"})
+                continue
+            if mode == "bookkeeping-failure":
+                trace = task / "trace.md"
+                trace.rename(task / "retained-trace.md")
+                trace.mkdir()  # Real read failure after acceptance/promotion, not mocked app state.
+            append(root / "workers.jsonl", {"pid": os.getpid(), "session": str(session), "task": str(task), "mode": mode, "checklistWrites": 0})
+            running.set()
+            emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": data})
+            emit({"type": "agent_start"})
+            continue
         emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": data})
         if kind == "prompt":
             if running.is_set(): raise RuntimeError("Duplicate fixture prompt")

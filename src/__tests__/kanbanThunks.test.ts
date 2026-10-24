@@ -129,7 +129,20 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendAbort: vi.fn(async () => undefined),
 }));
 
+// Thunk sequencing tests simulate acknowledged input through the existing input
+// mock. Exact prompt/session/id acceptance has real-service coverage separately.
+vi.mock("../features/kanban/adapters/sessionOperations", async (importOriginal) => {
+  const real =
+    await importOriginal<typeof import("../features/kanban/adapters/sessionOperations")>();
+  const rpc = await import("../services/piRpc");
+  return {
+    kanbanSessionOperations: { ...real.kanbanSessionOperations, startInput: rpc.piRpcSendInput },
+  };
+});
+
 vi.mock("../store/thunks/harnessThunks", () => ({
+  refreshCockpitContentForTouchedFiles: () => () =>
+    Object.assign(Promise.resolve(), { unwrap: () => Promise.resolve() }),
   processTaskActivatedForLivePiRpcSession: (payload: unknown) => () =>
     mockProcessTaskActivatedForLivePiRpcSession(payload),
 }));
@@ -204,6 +217,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     vi.mocked(readWorkspaceFile).mockImplementation(async (path: string) => {
       if (persistedFiles.has(path)) return persistedFiles.get(path)!;
       if (path.endsWith("trace.md")) return "# Trace\n";
+      if (path.endsWith("checklist.md")) return "# Task\n## Status: 🟡 In progress\n";
       throw new Error(`missing ${path}`);
     });
     vi.mocked(writeWorkspaceFile).mockImplementation(async (path, content) => {

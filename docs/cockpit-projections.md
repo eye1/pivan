@@ -52,6 +52,12 @@ not native IO cancellation or an ABA-proof session identity. Watcher notificatio
 refresh loaded path-matched artifacts in all registered sessions, plus the existing
 live-session fallback, without changing selection, tabs or cockpit visibility.
 
+Confirmed task Start explicitly refreshes the canonical workspace summary and the
+originating session's checklist artifact after guarded lifecycle persistence (T1412).
+The existing In progress → Active badge projection consumes those facts; no shadow
+status, model edit, navigation or watcher delivery is required. Refresh retains the
+same per-artifact/task/RPC/registration stale-result rejection described above.
+
 Activation resolves explicit numeric provenance or the sole registered live session
 for watcher-only evidence. Conflicting watcher Kanban context is ignored; explicit
 same-session activation may replace launch context. Ambiguous guided watcher evidence

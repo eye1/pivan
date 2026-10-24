@@ -23,6 +23,7 @@ def main():
     parser.add_argument("--instance", required=True)
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--bridge-port", type=int, required=True)
+    parser.add_argument("--start-lifecycle", action="store_true", help="prove confirmed canonical lifecycle and Active badge with no model checklist writes")
     parser.add_argument("--structured", action="store_true", help="explicitly activate source structured evidence before disposable finalization")
     parser.add_argument("--retention", action="store_true", help="also prove protected capacity rejection and owned-claim rollback using disposable legacy records")
     parser.add_argument("--attributed", action="store_true", help="accept fixture completion with failed worker, open PR, unfinished work and malformed optional reports")
@@ -48,7 +49,12 @@ def main():
     historical = [finalize(workspace / f"epics/E9999-test-epic/T000{version + 1}-completed-schema{version}") for version in (2, 3)]
     conflicting = finalize(workspace / "epics/E9999-test-epic/T0005-conflicting-completion")
     malformed = finalize(workspace / "epics/E9999-test-epic/T0006-malformed-record")
-    for fixture_task in (task, newer, *historical, conflicting, malformed):
+    lifecycle_tasks = []
+    if args.start_lifecycle:
+        (root / "start-lifecycle").touch()
+        (root / "lifecycle-scenario").write_text("idle")
+        lifecycle_tasks = [finalize(workspace / f"epics/E9999-test-epic/T000{number}-{slug}") for number, slug in ((7, "rejected-start"), (8, "bookkeeping-failure"), (9, "passive-actions"))]
+    for fixture_task in (task, newer, *historical, conflicting, malformed, *lifecycle_tasks):
         checklist = fixture_task / "checklist.md"
         checklist.write_text(checklist.read_text().replace("**Task creation state:**", f"**Created at:** {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}\n**Task creation state:**") + "\n## Phases\n\n### Phase 1 — Isolated smoke\n\n- [ ] Verify the isolated fixture.\n\n")
     # ready_fixture appends rows with blank separators; normalize this generated
@@ -158,6 +164,65 @@ def main():
         except (FileNotFoundError, json.JSONDecodeError):
             return False
 
+    def lifecycle_smoke():
+        # All effects target marked disposable tasks, never live operator state.
+        original_checklists = {path: (path / "checklist.md").read_bytes() for path in (task, *lifecycle_tasks)}
+        passive = lifecycle_tasks[2]
+        passive_metadata = runpy.run_path(str(REPO / "scripts/tests/test_kanban_session_transition.py"))["canonical_kanban"]()
+        passive_metadata.update(scheduler=None, currentLane="Intake", substate="Ready")
+        (passive / "kanban.json").write_text(json.dumps(passive_metadata) + "\n")
+        passive_result = subprocess.run([sys.executable, str(REPO / "tools/pivan-harness/cli.py"), "--workspace", str(workspace), "kanban-transition", str(passive), "--phase", "qa", "--next-action", "Passive fixture lane change", "--evidence", "Disposable lane-only control; no execution intent"], env=env, capture_output=True, text=True, timeout=30)
+        (root / "passive-transition.log").write_text(passive_result.stdout + passive_result.stderr)
+        passive_result.check_returncode()
+        assert (passive / "checklist.md").read_bytes() == original_checklists[passive]
+
+        def start(target, scenario):
+            (root / "lifecycle-scenario").write_text(scenario)
+            bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
+            selector = f'.kanban-card:has(.kanban-card-main[title*="{target.name[:5]}"]) .kanban-card-actions button:last-child'
+            bridge("wait-for-selector", selector, "10000")
+            bridge("click-selector", selector)
+            bridge("wait-for-selector", '.kanban-start-dialog button[type="submit"]:not(:disabled)', "10000")
+            # Opening/cancelling Start is passive, not confirmed execution.
+            assert (target / "checklist.md").read_bytes() == original_checklists[target]
+            if scenario != "idle":
+                # Keep the error-owning dialog mounted for negative/bookkeeping controls.
+                bridge("click-selector", ".kanban-start-stay-choice input")
+            bridge("click-selector", '.kanban-start-dialog button[type="submit"]')
+
+        start(task, "idle")
+        wait(lambda: "## Status: 🟡 In progress" in (task / "checklist.md").read_text(), "canonical status without model edits")
+        wait(lambda: json.loads((task / "kanban.json").read_text())["scheduler"]["runState"] == "running", "running bookkeeping")
+        assert (task / "checklist.md").read_bytes() == original_checklists[task].replace("🟡 Not started".encode(), "🟡 In progress".encode())
+        bridge("wait-for-text", "Active", "10000", ".task-cockpit-header")
+        bridge("capture-self", str(screenshots / "01-confirmed-idle-active.png"))
+        # Rescan/reopen retains canonical lifecycle, not a transient UI override.
+        bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
+        bridge("click-selector", '.kanban-card-main[title*="T0001"]')
+        bridge("wait-for-text", "In progress", "10000", ".kanban-detail-content")
+        bridge("capture-self", str(screenshots / "02-canonical-readback.png"))
+        bridge("click-selector", ".kanban-detail-header button")
+
+        rejected = lifecycle_tasks[0]
+        start(rejected, "rejected")
+        bridge("wait-for-text", "did not confirm initial prompt acceptance", "10000", ".kanban-transition-error")
+        assert (rejected / "checklist.md").read_bytes() == original_checklists[rejected]
+        bridge("capture-self", str(screenshots / "03-rejected-unchanged.png"))
+        bridge("click-selector", '.kanban-start-action-pair button[type="button"]')
+
+        failed = lifecycle_tasks[1]
+        start(failed, "bookkeeping-failure")
+        wait(lambda: "## Status: 🟡 In progress" in (failed / "checklist.md").read_text(), "promotion before failed trace read")
+        bridge("wait-for-text", "Not a file", "10000", ".kanban-transition-error")
+        assert (failed / "trace.md").is_dir()
+        assert (failed / "checklist.md").read_bytes() == original_checklists[failed].replace("🟡 Not started".encode(), "🟡 In progress".encode())
+        bridge("capture-self", str(screenshots / "04-confirmed-bookkeeping-failure.png"))
+        assert (passive / "checklist.md").read_bytes() == original_checklists[passive]
+        workers = [json.loads(line) for line in (root / "workers.jsonl").read_text().splitlines()]
+        assert len(workers) == 2 and all(worker["checklistWrites"] == 0 for worker in workers)
+        (root / "result.json").write_text(json.dumps({"result": "passed", "idleModel": True, "canonicalReadback": True, "activeHeader": True, "rejectedUnchanged": True, "passiveUnchanged": True, "postConfirmationFailureActive": True, "workers": workers, "screenshots": [str(p) for p in screenshots.glob("*.png")]}, indent=2) + "\n")
+        print(f"PASS: confirmed Start lifecycle with idle model, rejected/passive and bookkeeping failure controls; inspect {screenshots}")
+
     try:
         command = [str(REPO / "scripts/launch_dev_smoke.sh"), "start", "--scratch", str(root), "--workspace", str(workspace), "--instance", args.instance, "--port", str(args.port), "--bridge-port", str(args.bridge_port), "--source-harness", "--rpc-fixture", "simple-kanban", "--timeout", "300"]
         with (root / "launch-command.log").open("w") as log:
@@ -165,6 +230,9 @@ def main():
         about = bridge("get-about-info")["about"]
         assert Path(about["workspaceRoot"]).resolve() == workspace
         assert about["buildMode"] == "development"
+        if args.start_lifecycle:
+            lifecycle_smoke()
+            return
         bridge("click-selector", '[title="Open Kanban board (⌘6)"]')
         bridge("wait-for-selector", '.kanban-card-main[title*="T0001"]', "10000")
         for version, fixture_task in zip((2, 3), historical):

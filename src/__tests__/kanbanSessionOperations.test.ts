@@ -42,6 +42,48 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("Kanban session wire compatibility", () => {
+  it("waits for this exact session/prompt/id positive acceptance after submission", async () => {
+    const pending = sessions.startInput("sid", "idle model");
+    const settled = vi.fn();
+    void pending.then(settled, settled);
+    await vi.advanceTimersByTimeAsync(0);
+    const command = JSON.parse(invoke.mock.calls[0][1].json);
+    expect(command).toEqual({ id: expect.any(String), type: "prompt", message: "idle model" });
+    expect(command.id).not.toBe("");
+    expect(settled).not.toHaveBeenCalled(); // Native stdin send already resolved.
+    for (const payload of [
+      { sessionId: "foreign", command: "prompt", responseId: command.id, success: true },
+      { sessionId: "sid", command: "get_state", responseId: command.id, success: true },
+      { sessionId: "sid", command: "prompt", responseId: "old", success: true },
+      { sessionId: "sid", command: "prompt", success: true },
+    ])
+      deliver({ payload: { ...payload, data: null } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).not.toHaveBeenCalled();
+    deliver({
+      payload: {
+        sessionId: "sid",
+        command: "prompt",
+        responseId: command.id,
+        success: true,
+        data: null,
+      },
+    });
+    await pending;
+    expect(unlisten).toHaveBeenCalledOnce();
+    expect(invoke).toHaveBeenCalledOnce(); // No follow-up prompt or model wait.
+  });
+  it.each([false, undefined])("refuses nonpositive prompt response %s", async (success) => {
+    const pending = sessions.startInput("sid", "fixture");
+    const rejected = expect(pending).rejects.toThrow("did not confirm initial prompt acceptance");
+    await vi.advanceTimersByTimeAsync(0);
+    const command = JSON.parse(invoke.mock.calls[0][1].json);
+    deliver({
+      payload: { sessionId: "sid", command: "prompt", responseId: command.id, success, data: null },
+    });
+    await rejected;
+    expect(unlisten).toHaveBeenCalledOnce();
+  });
   it.each([
     [{ model: { provider: "p", id: "m" } }, { provider: "p", id: "m" }],
     [{ model: { provider: "p", modelId: "legacy" } }, { provider: "p", id: "legacy" }],
@@ -102,6 +144,7 @@ describe("Kanban session wire compatibility", () => {
     },
   );
   const operations = [
+    ["prompt", 10_000, () => sessions.startInput("sid", "fixture")],
     ["get_state", 3_000, () => sessions.readCurrentModel("sid")],
     ["get_state", 10_000, () => sessions.readSessionName("sid")],
     ["set_model", 10_000, () => sessions.setModel("sid", { provider: "p", id: "m" })],
