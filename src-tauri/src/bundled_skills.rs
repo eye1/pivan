@@ -86,7 +86,7 @@ fn generation() -> String {
         digest.update((bytes.len() as u64).to_be_bytes());
         digest.update(bytes);
     }
-    format!("{:x}", digest.finalize())
+    format!("{:x}", digest.finalize())[..12].to_string()
 }
 
 fn real_directory(path: &Path) -> Result<(), String> {
@@ -212,18 +212,27 @@ fn validate(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Content-addressed generations are never rewritten or removed: resumed and
-/// concurrent sessions keep inspectable paths. Corruption fails closed.
+mod retention;
+
+/// Immutable generations use strict oldest-first retention, including on reuse.
+/// Eviction deliberately does not pin paths referenced by older sessions.
 pub(crate) fn materialize(app_support: &Path) -> Result<PathBuf, String> {
     let result = (|| {
         real_directory(app_support)?;
         let cache = app_support.join("harness-skills");
         fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
         real_directory(&cache)?;
+        let coordination = retention::lock(&cache)?;
         let root = cache.join(generation());
-        if fs::symlink_metadata(&root).is_ok() {
-            validate(&root)?;
-            return Ok(root);
+        match fs::symlink_metadata(&root) {
+            Ok(_) => {
+                // A short-name collision must preserve the existing bytes.
+                validate(&root)?;
+                retention::prune(&cache, &coordination, &root, false)?;
+                return Ok(root);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("cannot inspect {}: {e}", root.display())),
         }
         let staging = tempfile::Builder::new()
             .prefix(".preparing-")
@@ -240,15 +249,20 @@ pub(crate) fn materialize(app_support: &Path) -> Result<PathBuf, String> {
             context(&root),
         )
         .map_err(|e| e.to_string())?;
-        match fs::rename(staging.path(), &root) {
-            Ok(()) => {}
-            Err(_) if root.exists() => {} // Another session published this generation.
-            Err(e) => return Err(format!("failed to publish skill generation: {e}")),
+        retention::prune(&cache, &coordination, &root, true)?;
+        // Cooperating writers hold the same cache-directory lock through publication.
+        // Never overwrite a target introduced by an unmodified older writer.
+        if fs::symlink_metadata(&root).is_ok() {
+            return Err(format!(
+                "skill generation appeared during publication: {}",
+                root.display()
+            ));
         }
+        retention::publish(&coordination, staging.path(), &root)?;
         validate(&root)?;
         Ok(root)
     })();
-    result.map_err(|e: String| format!("Pivan bundled skills unavailable: {e}. Preserve the affected generation and check running sessions before restoring matching assets or preparing a repaired generation. See bundled-harness-skills migration guidance; do not fall back to legacy workspace skills."))
+    result.map_err(|e: String| format!("Pivan bundled skills unavailable: {e}. Preserve damaged or ambiguous entries for reviewed repair; earlier pruning may already have removed old generations and cannot be rolled back automatically. See bundled-harness-skills migration guidance; do not fall back to legacy workspace skills."))
 }
 
 /// Finite read-only editor grant for historical/current materialized Markdown.
@@ -264,11 +278,7 @@ pub(crate) fn preview_path(app_support: &Path, requested: &Path) -> Option<PathB
     }
     let mut parts = relative.components();
     let generation = parts.next()?.as_os_str().to_str()?;
-    if generation.len() != 64
-        || !generation
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    {
+    if !retention::generation_name(generation) {
         return None;
     }
     let asset = parts.as_path().to_str()?;

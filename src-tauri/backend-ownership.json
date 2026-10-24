@@ -28,8 +28,14 @@
     {
       "capability": "bundled-skills",
       "layer": "outer",
-      "role": "Embedded skill-only assets, immutable readable generation materialization and finite read-only preview checks; no workspace mutation, provider or session authority.",
-      "paths": ["src/bundled_skills.rs"]
+      "role": "Embedded native resource assets, immutable readable generation materialization, coordinated strict cache retention and finite read-only preview checks; no workspace mutation, provider or session authority.",
+      "paths": ["src/bundled_skills.rs", "src/bundled_skills/retention.rs"]
+    },
+    {
+      "capability": "bundled-skills",
+      "layer": "test",
+      "role": "Disposable native cache, ownership, cross-process retention and resource smoke regressions.",
+      "paths": ["src/bundled_skills/retention/tests.rs"]
     },
     {
       "capability": "ci-notifications",
