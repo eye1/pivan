@@ -11,16 +11,57 @@ and packaged binaries. They are not workspace scaffold copies.
 All Pivan working-session starts and resumes materialize one complete native resource
 Pi package under the app's `harness-skills/<content-digest>/` directory. Actual
 readable files remain under `.agents/skills/<name>/` inside that generation.
-The digest includes asset paths, bytes, format and runtime guidance. Publication
-uses a private staging directory and atomic rename; concurrent launches reuse a
-validated generation. Old generations are deliberately retained for running and
-resumed sessions. Missing, changed, extra or symlinked assets fail launch with
-preservation/recovery guidance, never silent fallback to stale workspace copies.
-If a published generation is damaged, retain its bytes and identify sessions using
-it before repair. Restore the reviewed matching assets, or prepare a new repaired
-generation; moving a damaged generation into a reviewed backup outside discovery
-requires confirming no running session still needs its old path. An unchanged
-reinstall alone cannot repair a deliberately corrupted retained generation.
+The digest includes asset paths, bytes, format and runtime guidance. New directory
+names use the first **12 lowercase hex characters** of the unchanged SHA-256 digest.
+Retained legacy 64-character names remain readable; generations are never renamed
+or rewritten. Exact current inventory/byte validation detects corruption or a
+truncated-name collision: preserve the existing bytes and fail, never overwrite
+or silently lengthen the name. Publication uses a private staging directory and
+atomic no-replace rename; concurrent updated launches reuse a validated generation.
+Missing, changed, extra or symlinked assets fail launch with preservation/recovery
+guidance, never silent fallback to stale workspace copies.
+
+### Strict ten-generation retention
+
+Every successful working-session preparation, including reuse, reconciles this
+cache to at most **ten published app-owned generations** across both name formats.
+Before new publication, prune enough to reserve its slot. Keep the generation being
+returned and evict the oldest others, using directory creation time (modification
+time only when creation time is unavailable), then lexical basename for ties.
+Reuse does not refresh age. Staging and unrelated entries do not count and are not
+swept. Existing oversized caches are reconciled at the next materialization.
+
+**Migration warning:** retention deliberately ignores running and historical/resumed
+session references. Eviction can break their original helper, read and preview
+paths; it does not terminate a process or rewrite session/task history. Another
+updated binary can later evict this operation's generation. No live-path permanence
+is promised. The working-session start/resume materialization route is unchanged;
+resource-free model/readiness probes still do not materialize or prune resources.
+
+Updated writers coordinate inventory/prune/publication/reuse with an exclusive lock
+on the exact real cache directory inode, with a bounded five-second acquisition.
+Only recognized direct-child generation names with native package ownership and a
+matching original digest over their **retained** assets/context are eligible; old
+bytes need not equal today's compiled assets. Known historical inventories may omit
+later assets. Unrecognized inventories, malformed ownership, corruption or unsafe
+links are preserved and fail preparation for reviewed recovery rather than being
+classified disposable from a hex name alone. Non-generation entries are preserved
+and reported as excluded from the cap.
+
+Pruning anchors no-follow, descriptor-relative opens/unlinks to the locked cache
+inode and revalidates inventoried device/inode/type and file metadata. Replacement
+links are not traversed; newly inserted unknown children are not swept. Detected
+replacement, enumeration, coordination or removal failures fail preparation; earlier
+removals or a partially removed target cannot be rolled back. This serializes
+cooperating updated writers, not arbitrary noncooperating filesystem mutation.
+Unmodified older binaries do not honor the lock/cap and can add generations beyond
+ten: do not claim a global invariant while those writers are active.
+
+If a generation is damaged or ambiguous, preserve remaining bytes for reviewed
+repair, identify affected sessions and restore reviewed matching assets or prepare
+a new repaired generation. Do not repeatedly retry a deterministic damaged inventory.
+An unchanged reinstall cannot repair deliberately corrupted retained bytes. Source
+merge does not install this policy or authorize live-cache cleanup, install or restart.
 
 Pi 0.87.1's plain `--skill` additions load after discovered resources and cannot
 establish bundled-name authority. Pivan instead uses Pi's native local package
@@ -162,6 +203,15 @@ resource-only SDK fixture is not a production SDK host, provider authentication
 proof, real GUI read smoke or packaged-app evidence.
 
 ## Compatibility, migration and rollback
+
+The strict ten-generation policy above supersedes permanent bundled-cache retention;
+it does **not** change the separate byte-preservation policy for workspace copies
+below. Retained 12- and 64-character generation Markdown previews keep the existing
+finite allowlist, read-only, regular-file and no-symlink restrictions; package/context
+files and mutation remain forbidden. Old contexts/transcripts are not rewritten.
+Rollback to an older binary may create long names again but cannot automatically
+restore evicted generations or their old paths. Use a separately authorized compatible
+build/install to activate source changes; this is not installed-app proof.
 
 Fresh workspaces seed only the optional registry, not built-in copies. Workspace
 recognition and current harness validation no longer require a local skills tree.
