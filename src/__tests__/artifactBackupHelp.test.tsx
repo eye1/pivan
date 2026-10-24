@@ -37,6 +37,10 @@ const snapshot = (revision = 1): ArtifactBackupSnapshot => ({
   outcome: null,
 });
 const projection = (): ArtifactBackupProjection => ({
+  observation: null,
+  reconnectRevision: 0,
+  aliasesRequestId: null,
+  aliasesError: null,
   root: "/A",
   snapshot: snapshot(),
   aliases: [],

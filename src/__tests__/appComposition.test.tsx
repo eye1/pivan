@@ -181,6 +181,18 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   expect(await screen.findByPlaceholderText("Type a message for pi...")).toHaveValue(
     "unsent session draft",
   );
+  // Backup status is connected while Settings is absent and stays warm across body navigation.
+  expect(native.listeners.get("artifact-backup")?.size).toBe(1);
+  const backup = store.getState().uiPrefs.artifactBackup.snapshot!;
+  await act(async () => {
+    for (const listener of native.listeners.get("artifact-backup") ?? [])
+      listener({
+        payload: { ...backup, sequence: 2, error: "[fixture] Configuration unavailable" },
+      });
+  });
+  expect(
+    screen.getByRole("status", { name: "Artifact Drive backup unavailable" }),
+  ).toBeInTheDocument();
   // Both extracted seams remain real, with the existing provider/draft alive.
   fireEvent.click(screen.getByRole("button", { name: "Open Kanban board" }));
   const filters = screen.getByRole("button", { name: "Filters" });
@@ -261,13 +273,26 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
     "unsent session draft",
   );
 
+  expect(native.listeners.get("artifact-backup")?.size).toBe(1);
+  await act(async () => {
+    for (const listener of native.listeners.get("artifact-backup") ?? [])
+      listener({ payload: { ...backup, sequence: 3 } });
+  });
+  expect(
+    screen.queryByRole("status", { name: "Artifact Drive backup unavailable" }),
+  ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "App Settings" }));
   await screen.findByRole("dialog");
   const qaGate = screen.getByRole("checkbox", { name: /QA.*smoke/i });
   fireEvent.click(qaGate);
   expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(true);
   expect(localStorage.getItem("pivan.kanban-default-qa-smoke-gate")).toBe("true");
-  for (const event of ["file-changed", "ci-monitor:snapshot", "workspace-git-background"]) {
+  for (const event of [
+    "file-changed",
+    "ci-monitor:snapshot",
+    "workspace-git-background",
+    "artifact-backup",
+  ]) {
     expect(native.listeners.get(event)?.size, event).toBe(1);
   }
   // No remote request exists in this fixture: the real remote workflow stays idle.

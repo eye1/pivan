@@ -130,6 +130,10 @@ describe("app-owned prompt corpus", () => {
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(
       await buildArtifactBackupSetupPrompt(workspace.root, {
+        observation: null,
+        reconnectRevision: 0,
+        aliasesRequestId: null,
+        aliasesError: null,
         root: null,
         snapshot: null,
         aliases: [],

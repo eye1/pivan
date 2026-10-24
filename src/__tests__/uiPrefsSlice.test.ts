@@ -9,9 +9,13 @@ const { reducer, actions } = uiPrefsSlice;
 function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
   return {
     artifactBackup: {
+      observation: null,
+      reconnectRevision: 0,
       root: null,
       snapshot: null,
       aliases: [],
+      aliasesRequestId: null,
+      aliasesError: null,
       requestId: null,
       applying: false,
       error: null,

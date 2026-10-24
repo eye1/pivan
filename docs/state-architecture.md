@@ -142,8 +142,13 @@ choice. Settings, watcher, Pi effects and recovery consume this same projection.
 
 T1357 artifact backup likewise has one `uiPrefs.artifactBackup` projection of
 native acknowledged configuration, safe alias inventory, job snapshot and IO
-request/error facts. `artifactBackupThunks` owns typed calls; Settings subscribes
-before reading and rejects stale root/generation/sequence/request results. Only
+request/error facts. `artifactBackupThunks` owns typed snapshot/command calls;
+preferences' unconditional `useArtifactBackupStatus` at EditorArea owns one listener,
+subscribes before the initial passive snapshot read and retires late registrations,
+reads and events by lifetime identity as well as root/generation/sequence. Settings
+mount only discovers aliases; its commands, alias IO and passive read/subscription
+errors have independent acknowledgment ownership. Starting IO never asserts recovery.
+The error-only toolbar and Settings consume this same projection. Only
 unsaved destination form text is component-local. No component timer schedules
 uploads. Native persistence/admission owns default Off, captured target, global
 single flight and the five-minute all-start minimum. Scheduler reads independent

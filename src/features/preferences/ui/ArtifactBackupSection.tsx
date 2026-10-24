@@ -1,12 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
 import { applyArtifactBackup } from "../../../store/thunks/artifactBackupThunks";
-import {
-  artifactBackupReceived,
-  artifactBackupRequested,
-  artifactBackupFailed,
-} from "../../../store/slices/uiPrefsSlice";
-import { onArtifactBackup } from "../../../services/artifactBackup";
+import { artifactBackupReconnectRequested } from "../../../store/slices/uiPrefsSlice";
 import type { ArtifactBackupPreference } from "../../../shared/artifactBackup";
 import "./ArtifactBackupSection.css";
 
@@ -89,36 +84,17 @@ export function ArtifactBackupSection({ onRequestHelp }: { onRequestHelp?: () =>
   const preference = snapshot?.preference;
   useEffect(() => {
     if (!root) return;
-    let disposed = false;
-    let stop: (() => void) | undefined;
-    void onArtifactBackup((snapshot) => {
-      if (!disposed) dispatch(artifactBackupReceived({ snapshot }));
-    })
-      .then((unlisten) => {
-        if (disposed) {
-          unlisten();
-          return;
-        }
-        stop = unlisten;
-        void dispatch(applyArtifactBackup({ type: "read" }));
-      })
-      .catch(() => {
-        if (disposed) return;
-        const requestId = `artifact-subscription-${root}`;
-        dispatch(artifactBackupRequested({ root, requestId }));
-        dispatch(
-          artifactBackupFailed({
-            requestId,
-            error: "Artifact status subscription unavailable; reopen Settings to reconnect.",
-          }),
-        );
-      });
-    return () => {
-      disposed = true;
-      stop?.();
-    };
+    // Settings-only alias discovery; status subscription/read belongs to EditorArea.
+    void dispatch(applyArtifactBackup({ type: "aliases" }));
   }, [dispatch, root]);
-  const error = projection.root === root ? (projection.error ?? snapshot?.error) : null;
+  const error =
+    projection.root === root
+      ? (projection.error ??
+        projection.aliasesError ??
+        projection.observation?.subscriptionError ??
+        projection.observation?.readError ??
+        snapshot?.error)
+      : null;
   const busy = projection.applying || !preference;
   const configured = !!preference?.configuration.remote && !!preference.configuration.folder;
   return (
@@ -240,7 +216,9 @@ export function ArtifactBackupSection({ onRequestHelp }: { onRequestHelp?: () =>
         type="button"
         className="secondary-button compact-button"
         disabled={!root || projection.applying}
-        onClick={() => void dispatch(applyArtifactBackup({ type: "read" }))}
+        onClick={() => {
+          dispatch(artifactBackupReconnectRequested());
+        }}
       >
         Reload backup status
       </button>
