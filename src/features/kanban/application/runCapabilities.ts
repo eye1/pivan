@@ -24,6 +24,8 @@ type AdmissionResult = { status: string; taskPath?: string; message?: string };
 type Model = { provider: string; id: string };
 /** Session values only; wire envelopes, aliases and timeouts belong to the adapter. */
 export type KanbanSessionOperations = {
+  /** Resolves only after this prompt's positive Pi preflight acceptance. */
+  startInput(sessionId: string, input: string): Promise<void>;
   readCurrentModel(sessionId: string): Promise<Model | null>;
   setModel(sessionId: string, model: Model): Promise<void>;
   setSessionName(sessionId: string, name: string): Promise<void>;
@@ -145,6 +147,7 @@ export type KanbanRunCapabilities = {
   };
   facts: {
     refreshWorkspace(): Promise<unknown>;
+    refreshArtifacts(cockpitSessionId: number, filePaths: string[]): Promise<unknown>;
     connecting(rpcSessionId: string): void;
     registerSession(input: {
       rpcSessionId: string;

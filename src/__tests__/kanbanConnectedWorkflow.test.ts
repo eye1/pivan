@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { render, screen } from "@testing-library/react";
+import { TaskStatusBadge } from "../sharedComponents";
 import { createTestStore } from "./factories/store";
 import {
   makeEpicSummary,
@@ -16,6 +19,7 @@ import {
   piRpcStartSession,
   piRpcResolveSessionPath,
   piRpcLoadSessionActivity,
+  piRpcSendRawAndWaitForResponsePayload,
 } from "../services/piRpc";
 import { scanCurrentWorkspace, readWorkspaceFile } from "../services/workspace";
 import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
@@ -62,7 +66,15 @@ vi.mock("../services/workspace", () => ({
       root: "/ws",
       epics: [
         makeEpicSummary({
-          tasks: [{ ...task, kanban: persisted ? JSON.parse(persisted) : task.kanban }],
+          tasks: [
+            {
+              ...task,
+              statusText:
+                boundary.files.get(`${task.path}/checklist.md`)?.match(/^## Status: (.+)$/m)?.[1] ??
+                task.statusText,
+              kanban: persisted ? JSON.parse(persisted) : task.kanban,
+            },
+          ],
         }),
       ],
     });
@@ -71,7 +83,9 @@ vi.mock("../services/workspace", () => ({
     if (!boundary.files.has(path)) throw new Error(`missing ${path}`);
     return boundary.files.get(path)!;
   }),
-  writeWorkspaceFile: vi.fn(async (path: string, text: string) => {
+  writeWorkspaceFile: vi.fn(async (path: string, text: string, expected?: string) => {
+    if (expected !== undefined && boundary.files.get(path) !== expected)
+      throw new Error("concurrent edit");
     boundary.order.push(`write:${path.split("/").pop()}`);
     boundary.files.set(path, text);
   }),
@@ -145,8 +159,12 @@ describe("connected Kanban workflow baseline", () => {
     boundary.files.clear();
     boundary.order.length = 0;
     boundary.files.set(`${task.path}/kanban.json`, JSON.stringify(task.kanban));
-    for (const name of ["trace.md", "checklist.md", "plan.md"])
+    for (const name of ["trace.md", "plan.md"])
       boundary.files.set(`${task.path}/${name}`, `# ${name}\n`);
+    boundary.files.set(
+      `${task.path}/checklist.md`,
+      "# Task\n## Status: 🟡 Not started\n- [ ] Preserve work\n",
+    );
   });
   it("connects admitted background Start, task artifacts and explicit Resume without losing identity or consent fields", async () => {
     const store = createTestStore();
@@ -176,10 +194,20 @@ describe("connected Kanban workflow baseline", () => {
     expect(boundary.order.indexOf("launch")).toBeGreaterThan(
       boundary.order.indexOf("write:kanban.json"),
     );
-    expect(boundary.order.indexOf("input")).toBeGreaterThan(
+    expect(boundary.order.indexOf("prompt")).toBeGreaterThan(
       boundary.order.indexOf("set_session_name"),
     );
-    expect(piRpcSendInput).toHaveBeenCalledTimes(1);
+    expect(piRpcSendInput).not.toHaveBeenCalled(); // Start uses confirmed input; Resume retains ordinary input.
+    expect(boundary.order).toContain("prompt");
+    expect(boundary.files.get(`${task.path}/checklist.md`)).toContain("## Status: 🟡 In progress");
+    expect(store.getState().sessions.byId[12]?.cockpitChecklistContent).toContain(
+      "## Status: 🟡 In progress",
+    );
+    const refreshedTask = store.getState().workspace.summary!.epics[0].tasks[0];
+    expect(refreshedTask.statusText).toBe("🟡 In progress");
+    const badge = render(createElement(TaskStatusBadge, { task: refreshedTask }));
+    expect(screen.getByText("Active")).toBeInTheDocument();
+    badge.unmount();
     await store
       .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: running } }))
       .unwrap();
@@ -201,12 +229,12 @@ describe("connected Kanban workflow baseline", () => {
     expect(boundary.order).not.toContain("resume_session");
     expect(
       boundary.order.filter((event) =>
-        ["set_session_name", "get_state", "resume_session", "input"].includes(event),
+        ["set_session_name", "get_state", "resume_session", "input", "prompt"].includes(event),
       ),
     ).toEqual([
       "set_session_name",
       "get_state",
-      "input",
+      "prompt",
       "get_state",
       "get_state",
       "get_state",
@@ -592,7 +620,13 @@ describe("connected Kanban workflow baseline", () => {
     expect(piRpcSendInput).not.toHaveBeenCalled();
   });
   it("uncertain input preserves linked startup, task facts and claim, with no automatic retry", async () => {
-    vi.mocked(piRpcSendInput).mockRejectedValueOnce(new Error("unknown transport outcome"));
+    const respond = vi.mocked(piRpcSendRawAndWaitForResponsePayload).getMockImplementation()!;
+    vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockImplementation(
+      async (id, json, ...rest) => {
+        if (JSON.parse(json).type === "prompt") throw new Error("unknown transport outcome");
+        return respond(id, json, ...rest);
+      },
+    );
     const store = createTestStore();
     await expect(
       store.dispatch(startKanbanSchedulerDispatcher({ task })).unwrap(),
@@ -603,7 +637,9 @@ describe("connected Kanban workflow baseline", () => {
     expect(persisted().successor).toBe(task.kanban?.successor);
     expect(store.getState().sessions.byId[12]?.taskPath).toBe(task.path);
     expect(piRpcStartSession).toHaveBeenCalledTimes(1);
-    expect(piRpcSendInput).toHaveBeenCalledTimes(1);
+    expect(piRpcSendInput).not.toHaveBeenCalled();
+    expect(boundary.files.get(`${task.path}/checklist.md`)).toContain("🟡 Not started");
+    vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockImplementation(respond);
     expect(kanbanStartClaim).toHaveBeenCalledTimes(1);
   });
 });
