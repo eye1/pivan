@@ -4,6 +4,11 @@ import { createTestStore } from "./factories/store";
 import { renderWithProviders } from "./test-utils";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { ArtifactBackupSection } from "../features/preferences/ui/ArtifactBackupSection";
+import { useArtifactBackupStatus } from "../features/preferences/hooks/useArtifactBackupStatus";
+function ObservedSection(props: { onRequestHelp?: () => void }) {
+  useArtifactBackupStatus();
+  return <ArtifactBackupSection {...props} />;
+}
 import { applyArtifactBackup } from "../store/thunks/artifactBackupThunks";
 import { artifactBackupReceived } from "../store/slices/uiPrefsSlice";
 import type { ArtifactBackupSnapshot } from "../shared/artifactBackup";
@@ -94,16 +99,19 @@ describe("artifact native projection", () => {
     );
     expect(store.getState().uiPrefs.artifactBackup).toMatchObject({
       applying: false,
-      error: "Error: disk full",
+      error: expect.stringContaining("Artifact backup request unavailable"),
       snapshot: { preference: { configuration: { enabled: false } } },
     });
     mocks.getArtifactBackup.mockResolvedValueOnce(snapshot("/wrong"));
     await store.dispatch(applyArtifactBackup({ type: "read" }));
-    expect(store.getState().uiPrefs.artifactBackup.error).toContain("Workspace changed");
+    expect(store.getState().uiPrefs.artifactBackup.error).toContain(
+      "Artifact backup request unavailable",
+    );
   });
   it("subscribes before read; opening/closing reads only, manual actions work Off and queue visibly", async () => {
     const store = setup();
-    const view = renderWithProviders(<ArtifactBackupSection />, { store });
+    const view = renderWithProviders(<ObservedSection />, { store });
+    await waitFor(() => expect(mocks.getArtifactBackup).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByRole("button", { name: "Back up now" })).toBeEnabled());
     expect(mocks.onArtifactBackup.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.getArtifactBackup.mock.invocationCallOrder[0],
@@ -125,13 +133,14 @@ describe("artifact native projection", () => {
     );
     expect(mocks.requestArtifactBackup).toHaveBeenCalledWith("/A", 1);
     view.unmount();
-    expect(unlisten).toHaveBeenCalledOnce();
+    // Explicit Reload status retired the first listener, then unmount retired the new one.
+    expect(unlisten).toHaveBeenCalledTimes(2);
     expect(mocks.saveArtifactBackup).not.toHaveBeenCalled();
   });
   it("renders captured old-root run, failure/previous success and ignores stale completion", async () => {
     const store = setup();
-    renderWithProviders(<ArtifactBackupSection />, { store });
-    await waitFor(() => expect(mocks.getArtifactBackup).toHaveBeenCalled());
+    renderWithProviders(<ObservedSection />, { store });
+    await waitFor(() => expect(mocks.getArtifactBackup).toHaveBeenCalledTimes(1));
     const run = {
       id: 2,
       workspaceRoot: "/old",
@@ -188,13 +197,13 @@ describe("artifact native projection", () => {
     };
     mocks.getArtifactBackup.mockResolvedValue(failed);
     const store = setup();
-    const view = renderWithProviders(<ArtifactBackupSection />, { store });
+    const view = renderWithProviders(<ObservedSection />, { store });
     expect(await screen.findByRole("alert")).toHaveTextContent("uploaded=1, verified=0");
     expect(screen.getByText(/Last verified successful backup/)).toHaveTextContent(
       new Date(100).toLocaleString(),
     );
     view.unmount();
-    renderWithProviders(<ArtifactBackupSection />, { store });
+    renderWithProviders(<ObservedSection />, { store });
     await waitFor(() => expect(mocks.getArtifactBackup).toHaveBeenCalledTimes(2));
     expect(mocks.requestArtifactBackup).not.toHaveBeenCalled();
     expect(mocks.saveArtifactBackup).not.toHaveBeenCalled();
@@ -218,8 +227,12 @@ describe("artifact native projection", () => {
   it("offers optional help even with missing prerequisites without launching from status or retry", async () => {
     mocks.listArtifactBackupRemotes.mockRejectedValueOnce(new Error("rclone missing"));
     const help = vi.fn();
-    renderWithProviders(<ArtifactBackupSection onRequestHelp={help} />, { store: setup() });
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("rclone missing"));
+    renderWithProviders(<ObservedSection onRequestHelp={help} />, { store: setup() });
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Remote aliases may be unavailable in Settings",
+      ),
+    );
     expect(help).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Help me configure a backup" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Reload backup status" }));
@@ -238,8 +251,13 @@ describe("artifact native projection", () => {
   it("surfaces unavailable dependency/aliases and cannot enable through unknown configuration", async () => {
     mocks.listArtifactBackupRemotes.mockRejectedValueOnce(new Error("rclone missing"));
     const store = setup();
-    renderWithProviders(<ArtifactBackupSection />, { store });
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("rclone missing"));
+    renderWithProviders(<ObservedSection />, { store });
+    await waitFor(() => expect(mocks.getArtifactBackup).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Remote aliases may be unavailable in Settings",
+      ),
+    );
     expect(screen.getByRole("checkbox", { name: "Automatic artifact backup" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Save backup destination" })).toBeDisabled();

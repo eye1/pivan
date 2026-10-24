@@ -39,6 +39,8 @@ import { selectMemoryIndicatorVisible } from "../store/selectors/uiPrefsSelector
 import { HarnessDivergenceIndicator } from "../features/preferences/ui/HarnessDivergenceIndicator";
 import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import { NewPiSessionModeDialog } from "../features/session-launch/ui/NewPiSessionModeDialog";
+import { ArtifactBackupIndicator } from "../features/preferences/ui/ArtifactBackupIndicator";
+import { useArtifactBackupStatus } from "../features/preferences/hooks/useArtifactBackupStatus";
 import { MemoryIndicator } from "../features/preferences/ui/MemoryIndicator";
 import { NetworkAvailabilityIndicator } from "../features/monitoring/ui/NetworkAvailabilityIndicator";
 import { RemoteCiIndicator } from "../features/monitoring/ui/RemoteCiIndicator";
@@ -72,6 +74,7 @@ function selectedMainSurface(kanbanVisible: boolean, tab: OpenTab | null, active
 export function EditorArea() {
   const dispatch = useAppDispatch();
   useNetworkAvailabilityRecovery();
+  useArtifactBackupStatus();
   const kanban = useEditorKanban();
   const { visible: showKanbanBoard, open: openKanbanBoard, hide: hideKanbanBoard } = kanban;
   const [showAbout, setShowAbout] = useState(false);
@@ -492,6 +495,7 @@ export function EditorArea() {
               inFlight={remoteCiMonitorInFlight}
               lastError={remoteCiMonitorLastError}
             />
+            <ArtifactBackupIndicator />
             <MemoryIndicator visible={memoryIndicatorVisible} />
           </div>
         </div>

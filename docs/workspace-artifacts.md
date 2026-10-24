@@ -178,6 +178,13 @@ local mutation/input, verification refusal and malformed output remain distinct;
 a provider nonzero does not prove expired authentication. Unknown/legacy diagnostics
 remain unknown, retaining known integer effect counts. An unsuccessful copy may have
 additional unknown effects; known counts are not a rollback or complete effect inventory.
+An error-only editor toolbar indicator keeps failures and unavailable status visible
+with Settings/Scheduler closed. Its copyable details distinguish captured attempt,
+current destination and older verified success; running/queued retry alone cannot
+clear a failure. Passive status observation is independent of Settings-only alias
+lookup and explicit configuration/manual controls; it never starts a backup. No
+healthy/progress badge or tooltip action is added. Frontend read/listener errors stay
+generic and recover through their own IO, not arbitrary exception text or polling.
 Settings identifies the captured attempt/root/target/start, while Scheduler attaches
 the same safe explanation and captured target/run ID directly to that completion.
 It does not join a failure to current Settings by timestamp or enqueue work on reads.

@@ -77,6 +77,10 @@ or board commands/toolbar markup:
   Only hide-board, filter publication and remote-repair intent cross its shell
   boundary. Start/Resume still unwrap and propagate rejections; feature workflows
   and the confirmation dialog retain all admission and launch policy.
+- Preferences' `useArtifactBackupStatus` is mounted unconditionally by EditorArea,
+  not by Settings or the current body. It owns the one passive backup subscription
+  and initial read; both Settings and the error-only toolbar indicator use the same
+  Redux projection. Settings alone discovers aliases and exposes explicit commands.
 - `app/hooks/useEditorKanban.ts` owns the landing anchor, filter-toolbar publication
   and velocity visibility at the unconditional EditorArea lifetime. The anchor
   still includes activation request identity: repeated explicit navigation leaves

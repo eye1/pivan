@@ -161,8 +161,24 @@ it. It never invokes a job and is only for disposable smoke, not native executio
 ## Artifact Drive backup (T1357)
 
 Settings owns local unsaved destination form text only; `uiPrefs.artifactBackup` is
-the single acknowledged native preference/status projection. Typed services/thunks
-subscribe before reading, reject stale root/generation/sequence/request facts and
+the single acknowledged native preference/status projection. The preferences-owned
+`useArtifactBackupStatus` hook at unconditional EditorArea lifetime subscribes before
+its initial passive snapshot read, independently of Settings, Scheduler and body
+navigation. Lifetime identity and root/generation/sequence/request guards reject
+retired results, including A→B→A and delayed listener registration. Passive reads
+never enumerate rclone aliases or schedule work. Settings mount discovers aliases;
+Reload backup status reconnects/re-reads without reloading configuration or retrying.
+Alias, command, status-read and subscription errors recover only through their own
+successful IO; an unrelated snapshot cannot repair a failed subscription.
+
+The compact toolbar **Backup failed / Backup unavailable** signal is error-only:
+Off, not configured, loading, running/queued and success/no-files alone are hidden.
+A latest failure remains visible during retries and alongside older verified success;
+a newer error-free outcome can retire it without claiming a no-files result verified.
+Current root/target attribution keeps retired outcomes out of the indicator. Its shared
+copyable tooltip discloses safe known attempt/destination/timing/count context and
+partial-effect qualifications, not navigation, retry or AI launch. Transport exceptions
+use bounded generic text, never arbitrary exception payloads. Typed services/thunks
 never schedule from a mount or snapshot read. Native `artifact_backup.rs` owns
 all automatic/manual admission, cooldown and single flight independently of dialogs.
 `artifact_backup_preferences.rs` persists default-Off per-workspace configuration
