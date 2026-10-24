@@ -152,9 +152,13 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
                     : "Loading…"}
                 </dd>
               </div>
-              <div className="about-grid-span">
+              <div className="about-build-commit">
                 <dt>Commit</dt>
                 <dd>{aboutInfo ? valueOrDash(aboutInfo.commitSha) : "Loading…"}</dd>
+              </div>
+              <div className="about-build-reloads">
+                <dt>UI reloads</dt>
+                <dd>{aboutInfo ? aboutInfo.uiReloadCount : "Loading…"}</dd>
               </div>
             </dl>
           </section>

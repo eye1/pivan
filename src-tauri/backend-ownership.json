@@ -1826,6 +1826,10 @@
       }
     },
     "src/transport.rs": {
+      "src/lifecycle_diagnostics.rs": {
+        "owner": "outer:native-platform",
+        "reason": "Project the passive native-process UI reload snapshot through the existing About payload without new recovery or logging effects."
+      },
       "src/managed_git_tools.rs": {
         "owner": "outer:readiness",
         "reason": "Attach bounded shared-runner operation references to native Git errors without copying payloads or changing Git outcomes."

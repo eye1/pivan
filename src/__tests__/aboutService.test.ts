@@ -46,6 +46,7 @@ describe("about service", () => {
       version: "0.1.23",
       buildMode: "dev",
       commitSha: "abc1234",
+      uiReloadCount: 2,
       workspaceRoot: "/workspace",
       devInstanceId: "t0676",
       devPort: "15123",
@@ -79,6 +80,9 @@ describe("about service", () => {
     await expect(getAboutInfo()).resolves.toBe(info);
 
     expect(invokeMock).toHaveBeenCalledWith("get_about_info");
+    expect(invokeMock).toHaveBeenCalledOnce();
+    invokeMock.mockRejectedValueOnce(new Error("About unavailable"));
+    await expect(getAboutInfo()).rejects.toThrow("About unavailable");
   });
 
   it("returns a no-op unlisten function outside Tauri", async () => {

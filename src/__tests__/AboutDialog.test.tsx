@@ -106,6 +106,7 @@ const ABOUT_INFO: AboutInfo = {
   version: "0.1.0",
   buildMode: "development",
   commitSha: null,
+  uiReloadCount: 0,
   workspaceRoot: "/ws",
   devInstanceId: "t0196",
   devPort: "15196",
@@ -188,6 +189,51 @@ beforeEach(() => {
 });
 
 describe("AboutDialog", () => {
+  it.each([0, 2])(
+    "shows the passive reload snapshot %i beside a full Commit across remounts",
+    async (count) => {
+      const sha = "abcdef0123456789abcdef0123456789abcdef01";
+      mockGetAboutInfo.mockResolvedValue({ ...ABOUT_INFO, commitSha: sha, uiReloadCount: count });
+      const first = renderAboutDialog();
+      await screen.findByText(sha);
+      const assertSnapshot = () => {
+        const commit = screen.getByText("Commit").parentElement!;
+        const reloads = screen.getByText("UI reloads").parentElement!;
+        expect(commit).toHaveClass("about-build-commit");
+        expect(commit.nextElementSibling).toBe(reloads);
+        expect(within(reloads).getByRole("definition")).toHaveTextContent(String(count));
+        expect(screen.queryByRole("button", { name: /reload|refresh/i })).toBeNull();
+      };
+      assertSnapshot();
+      first.unmount();
+      renderAboutDialog();
+      await screen.findByText(sha);
+      assertSnapshot();
+      expect(mockGetAboutInfo).toHaveBeenCalledTimes(2);
+      expect(appCssSource).toMatch(
+        /\.about-build-grid \.about-build-commit \{[^}]*grid-column: 1 \/ 3;/,
+      );
+      expect(appCssSource).toMatch(
+        /\.about-build-grid \.about-build-reloads \{[^}]*grid-column: 3;/,
+      );
+    },
+  );
+
+  it("never invents zero while the native snapshot is pending or failed", async () => {
+    let reject!: (error: Error) => void;
+    mockGetAboutInfo.mockReturnValue(
+      new Promise((_, fail) => {
+        reject = fail;
+      }),
+    );
+    renderAboutDialog();
+    const reloads = screen.getByText("UI reloads").parentElement!;
+    expect(within(reloads).getByRole("definition")).toHaveTextContent("Loading…");
+    await act(async () => reject(new Error("native unavailable")));
+    await screen.findByText("About details unavailable: native unavailable");
+    expect(within(reloads).getByRole("definition")).toHaveTextContent("Loading…");
+    expect(within(reloads).queryByText("0")).toBeNull();
+  });
   it("keeps template results tied to selected workspace rather than an old About snapshot", async () => {
     let finishOld!: (report: WorkspaceTemplateDriftReport) => void;
     const check = vi.mocked(checkWorkspaceTemplateDrift);
@@ -338,10 +384,9 @@ describe("AboutDialog", () => {
     const buildLabels = Array.from(buildSection?.querySelectorAll("dt") ?? []).map(
       (element) => element.textContent,
     );
-    expect(buildLabels).toEqual(["Version", "Mode", "Runtime", "Commit"]);
-    expect(buildSection?.querySelector(".about-build-grid .about-grid-span dt")?.textContent).toBe(
-      "Commit",
-    );
+    expect(buildLabels).toEqual(["Version", "Mode", "Runtime", "Commit", "UI reloads"]);
+    expect(buildSection?.querySelector(".about-build-commit dd")?.textContent).toBe("—");
+    expect(buildSection?.querySelector(".about-build-reloads dd")?.textContent).toBe("0");
     expect(
       workspaceSection?.querySelectorAll(".about-workspace-grid .about-grid-span"),
     ).toHaveLength(3);

@@ -14,6 +14,10 @@ reclaim/restart or clipboard memory-export action, dedicated collector, lifecycl
 subscriptions or pressure policy. `application/diagnosticExport.ts` only copies the
 ordinary diagnostic summary and reports unavailable/failed clipboard writes.
 Opening or closing About does not collect a memory export or stop sessions.
+Build shows the passive native `uiReloadCount` snapshot beside Commit, including
+zero. It is sampled on mount through the existing About request, with no polling
+or reload control; request failures never fabricate zero. See
+[reload semantics](session-lifecycle-diagnostics.md#passive-about-ui-reload-count).
 
 The independent dev bridge loads About/memory inputs in parallel and samples DOM,
 profiler, origin and current-store ownership before calling the shared v2 projection.

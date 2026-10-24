@@ -84,6 +84,7 @@ export interface AboutInfo {
   version: string;
   buildMode: string;
   commitSha: string | null;
+  uiReloadCount: number;
   workspaceRoot: string | null;
   devInstanceId: string | null;
   devPort: string | null;

@@ -17,6 +17,16 @@ Native hooks record WebContent termination before preserving Tauri's default
 reload fallback. There is no periodic reload, wake-triggered worker restart,
 automatic reattachment or new task lifecycle framework.
 
+## Passive About UI reload count
+
+About shows **UI reloads** beside Commit, sampled when the dialog opens. Native
+process-lifetime accounting excludes the first main-document start and counts each
+subsequent start once, regardless of cause. Other webviews, page finishes, termination
+notifications without a new start, HMR without document replacement and About reopens
+do not increment it. Full native relaunch resets it to zero. The saturating,
+JavaScript-safe snapshot is independent of journal configuration, locks and writes;
+it does not persist history, diagnose crashes or authorize reload/recovery actions.
+
 ## Bounded local journal
 
 `<application-support-root>/diagnostics/lifecycle.jsonl` and

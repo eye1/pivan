@@ -29,6 +29,7 @@ pub(crate) struct AboutInfo {
     version: String,
     build_mode: String,
     commit_sha: Option<String>,
+    ui_reload_count: u64,
     workspace_root: Option<String>,
     dev_instance_id: Option<String>,
     dev_port: Option<String>,
@@ -139,6 +140,7 @@ fn collect_about_info(resource_dir: Option<std::path::PathBuf>) -> AboutInfo {
             .or(option_env!("GIT_COMMIT_SHA"))
             .or(option_env!("VERGEN_GIT_SHA"))
             .map(str::to_string),
+        ui_reload_count: crate::lifecycle_diagnostics::ui_reload_count(),
         workspace_root,
         dev_instance_id,
         dev_port,
@@ -1668,6 +1670,20 @@ mod tests {
             .manage(RpcGlobalState::new())
             .build(mock_context(noop_assets()))
             .unwrap()
+    }
+
+    #[test]
+    fn about_projects_native_ui_reload_snapshot_as_camel_case_number() {
+        let _env = env_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let _roots = IsolatedWorkspaceRootGuard::set(dir.path(), dir.path());
+        let info = collect_about_info(None);
+        let expected = crate::lifecycle_diagnostics::ui_reload_count();
+        assert_eq!(info.ui_reload_count, expected);
+        let value = serde_json::to_value(info).unwrap();
+        assert_eq!(value["uiReloadCount"].as_u64(), Some(expected));
+        assert!(value.get("ui_reload_count").is_none());
+        assert!(expected < (1_u64 << 53));
     }
 
     #[test]
