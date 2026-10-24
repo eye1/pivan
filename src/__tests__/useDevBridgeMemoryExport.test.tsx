@@ -36,6 +36,7 @@ const about: AboutInfo = {
   version: "0.1.0",
   buildMode: "development",
   commitSha: "fixture",
+  uiReloadCount: 0,
   workspaceRoot: "/fixture",
   devInstanceId: "memorytest",
   devPort: "15123",

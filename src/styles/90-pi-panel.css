@@ -1611,6 +1611,14 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.about-build-grid .about-build-commit {
+  grid-column: 1 / 3;
+}
+
+.about-build-grid .about-build-reloads {
+  grid-column: 3;
+}
+
 .about-grid.about-workspace-grid {
   grid-template-columns: minmax(0, 1fr);
 }

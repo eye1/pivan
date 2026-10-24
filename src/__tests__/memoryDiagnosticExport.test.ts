@@ -15,6 +15,7 @@ const ABOUT: AboutInfo = {
   version: "0.1.0",
   buildMode: "production",
   commitSha: "abc123",
+  uiReloadCount: 0,
   workspaceRoot: "/Users/example/ws",
   devInstanceId: null,
   devPort: null,

@@ -3,6 +3,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, Once, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -13,6 +14,32 @@ static WRITE: Mutex<Counters> = Mutex::new(Counters {
     sequence: 0,
     document_generation: 0,
 });
+// Independent of journal configuration, locks and I/O; recreated with the native process.
+static UI_DOCUMENTS: UiDocumentCounter = UiDocumentCounter(AtomicU64::new(0));
+const MAX_UI_RELOADS: u64 = (1_u64 << 53) - 1;
+
+struct UiDocumentCounter(AtomicU64);
+
+impl UiDocumentCounter {
+    fn observe(&self, label: &str, event: Event) {
+        if label == "main" && event == Event::DocumentLoadStarted {
+            let _ = self
+                .0
+                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |starts| {
+                    Some(starts.saturating_add(1).min(MAX_UI_RELOADS + 1))
+                });
+        }
+    }
+
+    fn reload_count(&self) -> u64 {
+        self.0.load(Ordering::Relaxed).saturating_sub(1)
+    }
+}
+
+pub(crate) fn ui_reload_count() -> u64 {
+    UI_DOCUMENTS.reload_count()
+}
+
 static START: Once = Once::new();
 static CLOCK: OnceLock<Instant> = OnceLock::new();
 static OS_VERSION: OnceLock<[i64; 3]> = OnceLock::new();
@@ -229,14 +256,16 @@ pub(crate) fn configure<R: tauri::Runtime>(
     let _ = ROOT.set(support_root.join("diagnostics"));
     let _ = CLOCK.set(Instant::now());
     let builder = builder.on_page_load(|webview, payload| {
+        let event = match payload.event() {
+            tauri::webview::PageLoadEvent::Started => Event::DocumentLoadStarted,
+            tauri::webview::PageLoadEvent::Finished => Event::DocumentLoadFinished,
+        };
+        UI_DOCUMENTS.observe(webview.label(), event);
         if webview.label() == "main" {
-            record(match payload.event() {
-                tauri::webview::PageLoadEvent::Started => {
-                    crate::frontend_recovery::document_started();
-                    Event::DocumentLoadStarted
-                }
-                tauri::webview::PageLoadEvent::Finished => Event::DocumentLoadFinished,
-            });
+            if event == Event::DocumentLoadStarted {
+                crate::frontend_recovery::document_started();
+            }
+            record(event);
         }
     });
     #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -265,6 +294,54 @@ pub(crate) fn configure<R: tauri::Runtime>(
 mod tests {
     use super::*;
     use std::os::unix::fs::{symlink, PermissionsExt};
+
+    #[test]
+    fn ui_reload_snapshot_excludes_startup_other_windows_and_non_start_events() {
+        let counter = UiDocumentCounter(AtomicU64::new(0));
+        assert_eq!(counter.reload_count(), 0);
+        for expected in [0, 1, 2] {
+            counter.observe("main", Event::DocumentLoadStarted);
+            assert_eq!(counter.reload_count(), expected);
+            for event in [
+                Event::DocumentLoadFinished,
+                Event::WindowFocused,
+                Event::SystemDidWake,
+                Event::NativeHeartbeat,
+                #[cfg(any(target_os = "macos", target_os = "ios"))]
+                Event::WebcontentTerminated,
+            ] {
+                counter.observe("main", event);
+            }
+            counter.observe("other", Event::DocumentLoadStarted);
+            assert_eq!(counter.reload_count(), expected);
+            assert_eq!(counter.reload_count(), expected); // Reads never advance it.
+        }
+        assert_eq!(UiDocumentCounter(AtomicU64::new(0)).reload_count(), 0);
+    }
+
+    #[test]
+    fn ui_reload_accounting_needs_no_journal_and_survives_write_failure() {
+        let counter = UiDocumentCounter(AtomicU64::new(0));
+        // No configured ROOT or journal mutex is involved in observation/snapshot.
+        counter.observe("main", Event::DocumentLoadStarted);
+        let tmp = tempfile::tempdir().unwrap();
+        let invalid_root = tmp.path().join("file-not-directory");
+        fs::write(&invalid_root, "preserve").unwrap();
+        for expected in [1, 2] {
+            counter.observe("main", Event::DocumentLoadStarted);
+            assert!(append(&invalid_root, "test").is_err());
+            assert_eq!(counter.reload_count(), expected);
+        }
+    }
+
+    #[test]
+    fn ui_reload_count_saturates_at_javascript_safe_integer() {
+        let counter = UiDocumentCounter(AtomicU64::new(MAX_UI_RELOADS));
+        for _ in 0..3 {
+            counter.observe("main", Event::DocumentLoadStarted);
+            assert_eq!(counter.reload_count(), MAX_UI_RELOADS);
+        }
+    }
 
     #[test]
     fn fixed_record_shape_contains_only_lifecycle_facts() {
