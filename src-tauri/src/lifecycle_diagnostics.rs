@@ -23,11 +23,21 @@ struct UiDocumentCounter(AtomicU64);
 impl UiDocumentCounter {
     fn observe(&self, label: &str, event: Event) {
         if label == "main" && event == Event::DocumentLoadStarted {
-            let _ = self
-                .0
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |starts| {
-                    Some(starts.saturating_add(1).min(MAX_UI_RELOADS + 1))
-                });
+            // compare/exchange supports both older Rust and newer toolchains that
+            // deprecate fetch_update; saturation must remain atomic under contention.
+            let mut starts = self.0.load(Ordering::Relaxed);
+            loop {
+                let next = starts.saturating_add(1).min(MAX_UI_RELOADS + 1);
+                match self.0.compare_exchange_weak(
+                    starts,
+                    next,
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                ) {
+                    Ok(_) => break,
+                    Err(current) => starts = current,
+                }
+            }
         }
     }
 
@@ -332,6 +342,21 @@ mod tests {
             assert!(append(&invalid_root, "test").is_err());
             assert_eq!(counter.reload_count(), expected);
         }
+    }
+
+    #[test]
+    fn ui_reload_accounting_preserves_concurrent_starts() {
+        let counter = UiDocumentCounter(AtomicU64::new(0));
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| {
+                    for _ in 0..1000 {
+                        counter.observe("main", Event::DocumentLoadStarted);
+                    }
+                });
+            }
+        });
+        assert_eq!(counter.reload_count(), 7999);
     }
 
     #[test]
