@@ -6,10 +6,16 @@ export interface FileWatcherInterests {
   liveWorkspaceFiles: string[];
 }
 
+/** Candidates omitted from native observation, never reusable read/write grants. */
+export interface FileWatcherScopeOutcome {
+  previewOnlyFiles: string[];
+  rejectedWorkspaceFiles: string[];
+}
+
 export function setFileWatcherInterests(
   workspaceRoot: string,
   interests: FileWatcherInterests,
-): Promise<void> {
+): Promise<FileWatcherScopeOutcome> {
   return invoke("set_file_watcher_interests", { workspaceRoot, interests });
 }
 
