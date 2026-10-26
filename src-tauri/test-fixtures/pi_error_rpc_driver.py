@@ -93,6 +93,7 @@ def rpc():
 
     def run(message):
         state["active"] = True
+        state["statistics"] = "statistics" in message
         user = {"role": "user", "content": message, "timestamp": time.time_ns() // 1000000}
         if "recovery-running" in message or "recovery-question" in message:
             emit({"type": "message_end", "message": user})
@@ -221,7 +222,10 @@ def rpc():
         elif kind == "get_commands":
             data = {"commands": []}
         elif kind == "get_session_stats":
-            data = {"cost": 0, "tokens": {"input": 0, "output": 0, "total": 0}}
+            data = ({"sessionId": session_id, "sessionFile": str(session), "cost": 0.25,
+                     "tokens": {"input": 10, "cacheRead": 20, "cacheWrite": 0, "output": 120}}
+                    if state.get("statistics") else
+                    {"cost": 0, "tokens": {"input": 0, "output": 0, "total": 0}})
         elif kind == "set_model":
             data = model
         emit({"type": "response", "command": kind, "id": request.get("id"), "success": True, "data": data})

@@ -76,7 +76,7 @@ export function SessionIndicatorSet({
   contextPct: number;
   contextWindow?: number | null;
   turnCount: number;
-  sessionCost: number;
+  sessionCost: number | null;
   elapsed: PiSessionElapsed | null;
   variant: SessionIndicatorSetVariant;
   onOpenModelPicker?: () => void;
@@ -158,7 +158,7 @@ export function SessionIndicatorSet({
         </span>
       )}
       <span className={style.cost} title={style.costTitle ?? undefined}>
-        ${sessionCost.toFixed(2)}
+        {sessionCost === null ? "—" : `$${sessionCost.toFixed(2)}`}
       </span>
       {elapsed ? (
         <span className={style.elapsed} title="Elapsed session activity time">

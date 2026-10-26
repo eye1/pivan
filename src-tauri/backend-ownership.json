@@ -696,6 +696,10 @@
       }
     },
     "src/pi_live/recovery.rs": {
+      "crates/pivan-domain/src/pi_live/measurement.rs": {
+        "owner": "domain:pi_live",
+        "reason": "Carry the existing numeric measurement projection at the read-only original-entry attachment cut; no new accumulator, persistence or execution authority."
+      },
       "crates/pivan-domain/src/pi_live/mod.rs": {
         "owner": "domain:pi_live",
         "reason": "Retain the same normalized current-question contract as ordinary live delivery, without replaying events."

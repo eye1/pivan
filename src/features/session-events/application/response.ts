@@ -77,6 +77,31 @@ function projectSessionUsageResponse(
   });
 }
 
+function publishStatsResponse(
+  data: unknown,
+  state: SessionRoutingState | undefined,
+  present: SessionEventContext["present"],
+): void {
+  const received = usageIdentity(data);
+  const expected = state?.usageIdentity;
+  if (
+    state?.usageDisconnected ||
+    (expected &&
+      ((received.id && expected.id && received.id !== expected.id) ||
+        (received.path && expected.path && received.path !== expected.path)))
+  )
+    return;
+  const stats = data as {
+    cost?: number;
+    contextUsage?: { percent?: number };
+    assistantMessages?: number;
+  };
+  if (typeof stats?.cost === "number") present({ kind: "sessionCost", value: stats.cost });
+  present({ kind: "contextPct", value: stats?.contextUsage?.percent ?? 0 });
+  if (typeof stats?.assistantMessages === "number")
+    present({ kind: "turnCount", value: stats.assistantMessages });
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -349,17 +374,7 @@ export function handlePiRpcResponse({
   }
 
   if (command === "get_session_stats") {
-    const stats = data as {
-      tokens?: { input?: number; output?: number; total?: number };
-      cost?: number;
-      contextUsage?: { tokens?: number; contextWindow?: number; percent?: number };
-      assistantMessages?: number;
-    };
-    if (typeof stats?.cost === "number") present({ kind: "sessionCost", value: stats.cost });
-    present({ kind: "contextPct", value: stats?.contextUsage?.percent ?? 0 });
-    if (typeof stats?.assistantMessages === "number") {
-      present({ kind: "turnCount", value: stats.assistantMessages });
-    }
+    publishStatsResponse(data, state, present);
     return;
   }
 

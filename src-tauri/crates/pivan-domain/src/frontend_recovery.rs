@@ -33,6 +33,65 @@ pub enum Surface {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum SidebarView {
+    Project,
+    Tasks,
+    Diff,
+    PiSessions,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum FilesSubtab {
+    Workspace,
+    Sources,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "kebab-case")]
+pub enum CockpitPanel {
+    Session,
+    General,
+    Checklist,
+    Trace,
+    Friction,
+    SmokeScreenshots,
+    Plan,
+    TechSpec,
+    Diff,
+    Git,
+    Ai,
+    Details,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TimingTotals {
+    pub idle: f64,
+    pub wait: f64,
+    pub stream: f64,
+    pub tool: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PendingIdle {
+    pub question_id: Option<String>,
+    pub ms: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TimingBaseline {
+    pub session_id: String,
+    pub session_path: String,
+    pub generation: u64,
+    pub totals: TimingTotals,
+    pub pending_idle: Option<PendingIdle>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Checkpoint {
     pub schema_version: u32,
@@ -41,6 +100,14 @@ pub struct Checkpoint {
     pub session_id: Option<String>,
     pub surface: Surface,
     pub recents: Vec<Recent>,
+    #[serde(default)]
+    pub sidebar_view: Option<SidebarView>,
+    #[serde(default)]
+    pub files_subtab: Option<FilesSubtab>,
+    #[serde(default)]
+    pub cockpit_panel: Option<CockpitPanel>,
+    #[serde(default)]
+    pub timings: Vec<TimingBaseline>,
 }
 
 impl Checkpoint {
@@ -56,6 +123,39 @@ impl Checkpoint {
                 .any(|value| !valid_string(value))
         {
             return Err("Unsupported or oversized frontend checkpoint");
+        }
+        if self.timings.len() > 64
+            || serde_json::to_vec(self).map_or(true, |bytes| bytes.len() > 262_144)
+        {
+            return Err("Oversized frontend checkpoint");
+        }
+        let mut ids = std::collections::HashSet::new();
+        let valid_ms = |n: f64| n.is_finite() && (0.0..=9_007_199_254_740_991.0).contains(&n);
+        for timing in &self.timings {
+            if timing.generation == 0
+                || timing.generation > 9_007_199_254_740_991
+                || !valid_string(&timing.session_id)
+                || !valid_string(&timing.session_path)
+                || !timing.session_path.starts_with('/')
+                || !ids.insert(&timing.session_id)
+                || ![
+                    timing.totals.idle,
+                    timing.totals.wait,
+                    timing.totals.stream,
+                    timing.totals.tool,
+                ]
+                .into_iter()
+                .all(valid_ms)
+                || timing.pending_idle.as_ref().is_some_and(|idle| {
+                    !valid_ms(idle.ms)
+                        || idle
+                            .question_id
+                            .as_ref()
+                            .is_some_and(|id| !valid_string(id))
+                })
+            {
+                return Err("Invalid frontend timing baseline");
+            }
         }
         let mut paths = std::collections::HashSet::new();
         for recent in &self.recents {
@@ -155,6 +255,10 @@ mod tests {
             task_path: None,
             session_id: Some("same-live-worker".into()),
             surface: Surface::Editor,
+            sidebar_view: None,
+            files_subtab: None,
+            cockpit_panel: None,
+            timings: vec![],
             recents: vec![Recent {
                 path: "/fixture/readme.md".into(),
                 source: RecentSource::Project,
@@ -191,6 +295,36 @@ mod tests {
         owner.workspace_changed(Some("A".into()));
         assert!(owner.write(&old, 3, checkpoint()).is_err());
         assert!(owner.read().1.is_none());
+    }
+
+    #[test]
+    fn validates_tab_enums_numeric_bounds_and_legacy_defaults() {
+        let mut value = serde_json::to_value(checkpoint()).unwrap();
+        for key in ["sidebarView", "filesSubtab", "cockpitPanel", "timings"] {
+            value.as_object_mut().unwrap().remove(key);
+        }
+        assert!(serde_json::from_value::<Checkpoint>(value.clone())
+            .unwrap()
+            .timings
+            .is_empty());
+        value["sidebarView"] = serde_json::json!("unknown");
+        assert!(serde_json::from_value::<Checkpoint>(value.clone()).is_err());
+        value["sidebarView"] = serde_json::json!("pi-sessions");
+        value["filesSubtab"] = serde_json::json!("sources");
+        value["cockpitPanel"] = serde_json::json!("tech-spec");
+        value["timings"] = serde_json::json!([{"sessionId":"worker", "sessionPath":"/saved", "generation":2,
+            "totals":{"idle":100,"wait":200,"stream":300,"tool":400}, "pendingIdle":{"questionId":"q","ms":20}}]);
+        let baseline: Checkpoint = serde_json::from_value(value).unwrap();
+        assert!(baseline.validate().is_ok());
+        let mut invalid = baseline.clone();
+        invalid.timings[0].totals.wait = -1.0;
+        assert!(invalid.validate().is_err());
+        invalid = baseline.clone();
+        invalid.timings.push(invalid.timings[0].clone());
+        assert!(invalid.validate().is_err());
+        invalid = baseline.clone();
+        invalid.timings = vec![baseline.timings[0].clone(); 65];
+        assert!(invalid.validate().is_err());
     }
 
     #[test]

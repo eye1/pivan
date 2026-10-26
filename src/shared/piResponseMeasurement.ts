@@ -25,6 +25,7 @@ export interface PiCallStatistics {
 }
 
 export interface PiResponseMeasurement {
+  generation?: number;
   sequence: number;
   attempt: number;
   phase: "idle" | "waiting" | "streaming" | "tools" | "retrying" | "compacting" | "unavailable";
@@ -98,6 +99,8 @@ function validCallStatistics(value: PiCallStatistics): boolean {
 export function validResponseMeasurement(value: PiResponseMeasurement): boolean {
   return Boolean(
     value &&
+    (value.generation === undefined ||
+      (Number.isSafeInteger(value.generation) && value.generation > 0)) &&
     Number.isSafeInteger(value.sequence) &&
     value.sequence > 0 &&
     Number.isSafeInteger(value.attempt) &&

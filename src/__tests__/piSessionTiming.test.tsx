@@ -1,6 +1,11 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { projectSessionTiming, transitionSessionTiming } from "../shared/piSessionTiming";
+import {
+  projectSessionTiming,
+  transitionSessionTiming,
+  captureSessionTiming,
+  validTimingBaseline,
+} from "../shared/piSessionTiming";
 import {
   piRpcSlice,
   sessionConnecting,
@@ -56,6 +61,89 @@ function session() {
 }
 
 describe("exclusive current-connection timing", () => {
+  it("retains only captured observations across a reset gap and resumes confirmed phases", () => {
+    const { store, at, timing } = session();
+    store.dispatch(sessionPathUpdated({ sessionId: "a", sessionPath: "/saved/a" }));
+    at(2000);
+    store.dispatch(turnRunning("a"));
+    store.dispatch(responsePhaseChanged({ sessionId: "a", phase: "started" }));
+    at(4000);
+    store.dispatch(textReceived({ sessionId: "a", delta: "output" }));
+    const baseline = captureSessionTiming(timing()!, "a", "/saved/a", 7000, 7)!;
+    expect(baseline.totals).toEqual({ idle: 0, wait: 2000, stream: 3000, tool: 0 });
+    const fresh = createTestStore();
+    at(30000);
+    fresh.dispatch(sessionConnecting("a"));
+    fresh.dispatch(sessionPathUpdated({ sessionId: "a", sessionPath: "/saved/a" }));
+    fresh.dispatch(
+      piRpcSlice.actions.recoveryLiveFactsApplied({
+        sessionId: "a",
+        running: true,
+        compacting: false,
+        tools: ["one", "two"],
+        question: null,
+      }),
+    );
+    fresh.dispatch(
+      responseMeasurementReceived({
+        sessionId: "a",
+        measurement: measurementFixture({ generation: 7 }),
+        receivedAt: Date.now(),
+      }),
+    );
+    fresh.dispatch(piRpcSlice.actions.recoveryTimingApplied(baseline));
+    at(32000);
+    expect(
+      projectSessionTiming(fresh.getState().piRpc.sessions.a.sessionTiming, Date.now()),
+    ).toEqual({ idle: 0, wait: 2000, stream: 3000, tool: 2000 });
+    expect(validTimingBaseline({ ...baseline, totals: { ...baseline.totals, wait: NaN } })).toBe(
+      false,
+    );
+    fresh.dispatch(
+      piRpcSlice.actions.recoveryTimingApplied({ ...baseline, sessionPath: "/foreign" }),
+    );
+    expect(fresh.getState().piRpc.sessions.a.sessionTiming?.totals).toEqual(baseline.totals);
+    fresh.dispatch(sessionConnecting("a"));
+    expect(fresh.getState().piRpc.sessions.a.sessionTiming).toBeUndefined();
+  });
+
+  it("retains pending observed question portions without crediting unanswered Idle or the gap", () => {
+    const { store, at, timing } = session();
+    store.dispatch(sessionPathUpdated({ sessionId: "a", sessionPath: "/saved/a" }));
+    store.dispatch(turnRunning("a"));
+    at(2000);
+    store.dispatch(questionReceived({ sessionId: "a", id: "q", method: "confirm" }));
+    const baseline = captureSessionTiming(timing()!, "a", "/saved/a", 5000, 7)!;
+    expect(baseline.pendingIdle?.ms).toBe(3000);
+    expect(baseline.totals.idle).toBe(0);
+    at(20000);
+    const fresh = createTestStore();
+    fresh.dispatch(sessionConnecting("a"));
+    fresh.dispatch(sessionPathUpdated({ sessionId: "a", sessionPath: "/saved/a" }));
+    fresh.dispatch(
+      piRpcSlice.actions.recoveryLiveFactsApplied({
+        sessionId: "a",
+        running: true,
+        compacting: false,
+        tools: [],
+        question: { id: "q", method: "confirm" },
+      }),
+    );
+    fresh.dispatch(
+      responseMeasurementReceived({
+        sessionId: "a",
+        measurement: measurementFixture({ generation: 7 }),
+        receivedAt: Date.now(),
+      }),
+    );
+    fresh.dispatch(piRpcSlice.actions.recoveryTimingApplied(baseline));
+    expect(projectSessionTiming(fresh.getState().piRpc.sessions.a.sessionTiming, 22000)?.idle).toBe(
+      0,
+    );
+    at(22000);
+    fresh.dispatch(questionAnswered({ sessionId: "a", id: "q" }));
+    expect(fresh.getState().piRpc.sessions.a.sessionTiming?.totals.idle).toBe(5000);
+  });
   it("settles supplied boundaries once, projects without mutation, and rejects invalid clocks", () => {
     const idle = transitionSessionTiming(undefined, "idle", 1000)!;
     const wait = transitionSessionTiming(idle, "wait", 2000)!;

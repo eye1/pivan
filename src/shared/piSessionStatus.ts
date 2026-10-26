@@ -46,7 +46,7 @@ export interface PiSessionStatusSnapshot {
   currentThinkingLevel: string | null;
   contextPct: number;
   turnCount: number;
-  sessionCost: number;
+  sessionCost: number | null;
   /** Authoritative aggregate usage from the selected Pi session, not display activity. */
   sessionUsage?: PiSessionUsage | null;
   sessionCompactionCount?: number | null;

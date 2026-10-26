@@ -96,6 +96,26 @@ async function start(
 }
 
 describe("same-native frontend bootstrap", () => {
+  it("captures bounded pending observations even without new semantic events", async () => {
+    const { api, store, recovery } = await start();
+    const { measurementFixture, callStatisticsFixture } =
+      await import("./factories/piResponseMeasurement");
+    vi.mocked(api.attachFrontendRecovery).mockResolvedValueOnce({
+      ...attachment,
+      measurement: measurementFixture({
+        generation: 7,
+        callStatistics: callStatisticsFixture({ sessionPath: attachment.runtime.sessionFile }),
+      }),
+    });
+    (await recovery.sessionRecovery("survivor")!(() => true)).release();
+    await vi.advanceTimersByTimeAsync(3250);
+    expect(api.saveFrontendRecovery).toHaveBeenCalledTimes(4);
+    const calls = vi.mocked(api.saveFrontendRecovery).mock.calls;
+    const checkpoint = calls[calls.length - 1][2];
+    expect(checkpoint.timings?.[0].pendingIdle).toEqual({ questionId: "question-1", ms: 3250 });
+    expect(checkpoint.timings?.[0].totals.idle).toBe(0);
+    expect(store.getState().piRpc.sessions.survivor.sessionTiming?.totals.idle).toBe(0);
+  });
   it("isolates one failed attachment without losing a successful survivor", async () => {
     const { api, store, recovery } = await start(false, [
       { sessionId: "survivor", cockpitSessionId: 24, context: null },
@@ -148,6 +168,47 @@ describe("same-native frontend bootstrap", () => {
           (item) => item.type === "text" && item.delta === "Before reset",
         ),
     ).toHaveLength(1);
+  });
+
+  it("keeps Tasks after a newer explicit task-open gesture while attachment is pending", async () => {
+    const { store, recovery } = await start();
+    const { selectionSlice } = await import("../features/workspace/state/selectionSlice");
+    bootstrap.checkpoint!.sidebarView = "project";
+    store.dispatch(
+      selectionSlice.actions.taskOpened({ epicId: "E0001", taskPath: "/fixture/new-task" }),
+    );
+    (await recovery.sessionRecovery("survivor")!(() => true)).release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().selection.taskPath).toBe("/fixture/new-task");
+    expect(store.getState().uiPrefs.sidebarView).toBe("tasks");
+    delete bootstrap.checkpoint!.sidebarView;
+  });
+
+  it("protects newer tab gestures even when they return to the default value", async () => {
+    const { api, store, recovery } = await start();
+    const { uiPrefsSlice } = await import("../store/slices/uiPrefsSlice");
+    // The bootstrap was read, but all live attachment work is still pending.
+    bootstrap.checkpoint!.sidebarView = "project";
+    bootstrap.checkpoint!.filesSubtab = "sources";
+    bootstrap.checkpoint!.cockpitPanel = "general";
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("diff"));
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("tasks"));
+    store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("trace"));
+    store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("session"));
+    (await recovery.sessionRecovery("survivor")!(() => true)).release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().uiPrefs.sidebarView).toBe("tasks");
+    expect(store.getState().uiPrefs.filesSubtab).toBe("workspace");
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
+    await vi.advanceTimersByTimeAsync(250);
+    expect(api.saveFrontendRecovery).toHaveBeenLastCalledWith(
+      bootstrap.lease,
+      expect.any(Number),
+      expect.objectContaining({ sidebarView: "tasks", cockpitPanel: "session" }),
+    );
+    delete bootstrap.checkpoint!.sidebarView;
+    delete bootstrap.checkpoint!.filesSubtab;
+    delete bootstrap.checkpoint!.cockpitPanel;
   });
 
   it("does not replace a newer explicit surface gesture even if the surface value stays the same", async () => {

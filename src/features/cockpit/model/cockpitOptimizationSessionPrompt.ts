@@ -66,7 +66,8 @@ function rawSessionPathFromActivity(activityLog: PiRpcActivityEntry[]): string |
   return null;
 }
 
-function formatMoney(value: number): string {
+function formatMoney(value: number | null): string {
+  if (value === null) return "not available";
   if (!Number.isFinite(value)) return "$0.00";
   return `$${value.toFixed(2)}`;
 }
@@ -117,7 +118,7 @@ export function buildCockpitOptimizationSessionPrompt(
     usefulActivityCount > 0 ||
     Object.values(evidenceCounts).some((count) => count > 0) ||
     input.statusSnapshot.turnCount > 0 ||
-    input.statusSnapshot.sessionCost > 0 ||
+    (input.statusSnapshot.sessionCost ?? 0) > 0 ||
     input.statusSnapshot.contextPct > 0;
 
   const metricsLines = [

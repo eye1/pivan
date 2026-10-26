@@ -12,6 +12,59 @@ export interface PiSessionTiming {
   pendingIdle: { questionId: string | null; ms: number } | null;
 }
 
+export interface PiTimingBaseline {
+  sessionId: string;
+  sessionPath: string;
+  generation: number;
+  totals: Record<PiTimingPhase, number>;
+  pendingIdle: PiSessionTiming["pendingIdle"];
+}
+
+const validMs = (n: unknown): n is number =>
+  typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= Number.MAX_SAFE_INTEGER;
+export function validTimingBaseline(value: PiTimingBaseline): boolean {
+  return Boolean(
+    value &&
+    Number.isSafeInteger(value.generation) &&
+    value.generation > 0 &&
+    typeof value.sessionId === "string" &&
+    value.sessionId.length > 0 &&
+    value.sessionId.length <= 4096 &&
+    typeof value.sessionPath === "string" &&
+    value.sessionPath.startsWith("/") &&
+    value.sessionPath.length <= 4096 &&
+    value.totals &&
+    [value.totals.idle, value.totals.wait, value.totals.stream, value.totals.tool].every(validMs) &&
+    (value.pendingIdle === null ||
+      (value.pendingIdle &&
+        validMs(value.pendingIdle.ms) &&
+        (value.pendingIdle.questionId === null ||
+          (typeof value.pendingIdle.questionId === "string" &&
+            value.pendingIdle.questionId.length > 0 &&
+            value.pendingIdle.questionId.length <= 4096)))),
+  );
+}
+
+/** Freeze only observed coverage. Never carry an open wall-clock boundary over a reset. */
+export function captureSessionTiming(
+  timing: PiSessionTiming,
+  sessionId: string,
+  sessionPath: string,
+  at: number,
+  generation: number,
+): PiTimingBaseline | null {
+  const totals = projectSessionTiming(timing, at);
+  if (!totals || !validMs(at) || at < timing.boundaryAt) return null;
+  const pendingIdle = timing.pendingIdle
+    ? {
+        ...timing.pendingIdle,
+        ms: timing.pendingIdle.ms + (timing.phase === "idle" ? at - timing.boundaryAt : 0),
+      }
+    : null;
+  const baseline = { sessionId, sessionPath, generation, totals, pendingIdle };
+  return validTimingBaseline(baseline) ? baseline : null;
+}
+
 export function transitionSessionTiming(
   previous: PiSessionTiming | undefined,
   phase: PiTimingPhase | null,

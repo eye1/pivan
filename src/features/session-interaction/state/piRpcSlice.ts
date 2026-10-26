@@ -20,6 +20,7 @@ import {
   observeQuestionStart,
   observeQuestionAnswer,
   receiveTimingMeasurement,
+  recoverTimingBaseline,
 } from "./piSessionTimingState";
 import { recordToolExecution, completeToolExecution } from "./piToolExecutionState";
 import {
@@ -68,7 +69,7 @@ export type PiRpcSessionState = {
   thinkingCapabilities?: PiThinkingCapabilitiesState | null;
   contextPct?: number;
   turnCount?: number;
-  sessionCost?: number;
+  sessionCost?: number | null;
   sessionUsage?: PiSessionStatusSnapshot["sessionUsage"];
   sessionCompactionCount?: number | null;
   activityLog: PiRpcActivityEntry[];
@@ -142,6 +143,7 @@ export const piRpcSlice = createSlice({
   initialState,
   reducers: {
     responseMeasurementReceived: receiveTimingMeasurement,
+    recoveryTimingApplied: recoverTimingBaseline,
     sessionConnecting: startSessionConnection,
 
     sessionStatusSnapshotUpdated: receiveStatusSnapshot,

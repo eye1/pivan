@@ -33,6 +33,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     sidebarWidth: 310,
     hideDone: false,
     activeCockpitRailPanel: "checklist",
+    cockpitPanelIntentGeneration: 0,
     sidebarHidden: false,
     defaultPiModel: null,
     defaultPiThinkingLevel: null,

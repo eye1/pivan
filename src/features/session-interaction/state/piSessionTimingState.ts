@@ -3,6 +3,8 @@ import {
   transitionSessionTiming,
   type PiIdleBoundary,
   type PiSessionTiming,
+  type PiTimingBaseline,
+  validTimingBaseline,
 } from "../../../shared/piSessionTiming";
 import type { PiResponseObservation } from "../../../shared/piResponseMeasurement";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
@@ -31,6 +33,37 @@ export function observeTiming(
   const next = transitionSessionTiming(session.sessionTiming, phase, at, idleBoundary);
   if (next && (next !== session.sessionTiming || next.modelPhase !== model))
     session.sessionTiming = { ...next, modelPhase: model };
+}
+
+/** Matching same-native observations only; the old open clock is never restored. */
+export function recoverTimingBaseline(state: PiRpcState, action: PayloadAction<PiTimingBaseline>) {
+  const baseline = action.payload;
+  const session = state.sessions[baseline.sessionId];
+  const at = Date.now();
+  if (
+    !Number.isFinite(at) ||
+    at < 0 ||
+    at > Number.MAX_SAFE_INTEGER ||
+    !validTimingBaseline(baseline) ||
+    !session?.isConnected ||
+    session.activeSessionPath !== baseline.sessionPath ||
+    session.responseMeasurement?.measurement.generation !== baseline.generation
+  )
+    return;
+  const current = session.sessionTiming;
+  const pending = baseline.pendingIdle;
+  const matchingIdle =
+    pending &&
+    (pending.questionId === null
+      ? !session.isRunning && !session.error
+      : session.isRunning && session.activeQuestion?.id === pending.questionId);
+  session.sessionTiming = {
+    totals: { ...baseline.totals },
+    phase: current?.phase ?? null,
+    boundaryAt: at,
+    modelPhase: current?.modelPhase ?? null,
+    pendingIdle: matchingIdle ? { ...pending } : (current?.pendingIdle ?? null),
+  };
 }
 
 /** Disconnect freezes known non-idle coverage and discards unfinished Idle. */

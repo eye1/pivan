@@ -1688,6 +1688,30 @@ impl<R: Runtime, B: BufRead> LiveStream for NativeLiveStream<'_, R, B> {
                 let received_ms = self.measurement_clock.elapsed().as_millis() as u64;
                 if let Ok(value) = serde_json::from_str::<JsonValue>(&self.line) {
                     self.measurements.observe_at(&value, received_ms);
+                    if value["type"] == "response"
+                        && value["command"] == "get_entries"
+                        && value["id"]
+                            .as_str()
+                            .is_some_and(|id| id.starts_with("pivan-recovery-"))
+                    {
+                        let recovery = self.state.lock().ok().and_then(|sessions| {
+                            sessions
+                                .get(&self.emitter.sid)
+                                .map(|handle| handle.recovery.clone())
+                        });
+                        if let Some(recovery) = recovery {
+                            self.measurements.with_current_snapshot(|snapshot| {
+                                if let Ok(mut recovery) = recovery.lock() {
+                                    recovery.observe_with_measurement(
+                                        value,
+                                        self.line.len(),
+                                        snapshot,
+                                    );
+                                }
+                            });
+                            return Ok(StreamItem::Skip);
+                        }
+                    }
                     if let Ok(mut sessions) = self.state.lock() {
                         if let Some(handle) = sessions.get_mut(&self.emitter.sid) {
                             if value["type"] == "response"
@@ -1702,7 +1726,7 @@ impl<R: Runtime, B: BufRead> LiveStream for NativeLiveStream<'_, R, B> {
                             }
                             handle.notification.observe(&value);
                             if let Ok(mut recovery) = handle.recovery.lock() {
-                                if recovery.observe(value, self.line.len()) {
+                                if recovery.observe_with_measurement(value, self.line.len(), None) {
                                     return Ok(StreamItem::Skip);
                                 }
                             }
