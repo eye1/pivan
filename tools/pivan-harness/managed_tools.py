@@ -10,6 +10,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import ContextVar
 import ctypes
+import errno
 import fcntl
 import hashlib
 from functools import lru_cache
@@ -249,17 +250,19 @@ def _directory(path: Path) -> int:
         raise
 
 
-def _private_directory(parent: int, name: str, mode: int) -> int:
-    try:
-        os.mkdir(name, mode, dir_fd=parent)
-    except FileExistsError:
-        pass
+def _store_directory(parent: int, name: str, *, create: bool, private: bool) -> int:
+    """Shared namespace admission is distinct from private child protection."""
+    if create:
+        try:
+            os.mkdir(name, 0o700, dir_fd=parent)
+        except FileExistsError:
+            pass
     fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
     metadata = os.fstat(fd)
     if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o022:
         os.close(fd)
         raise RecordingUnavailable("unsafe-directory")
-    if mode == 0o700 and metadata.st_mode & 0o077:
+    if private and metadata.st_mode & 0o077:
         os.close(fd)
         raise RecordingUnavailable("nonprivate-store")
     return fd
@@ -294,18 +297,9 @@ class OperationStore:
         self.lock = -1
         parent = _directory(self.path.parent.parent)
         try:
-            if create:
-                log = _private_directory(parent, self.path.parent.name, 0o700)
-            else:
-                log = os.open(self.path.parent.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+            log = _store_directory(parent, self.path.parent.name, create=create, private=False)
             try:
-                if create:
-                    self.fd = _private_directory(log, self.path.name, 0o700)
-                else:
-                    self.fd = os.open(self.path.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=log)
-                    metadata = os.fstat(self.fd)
-                    if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o077:
-                        raise RecordingUnavailable("nonprivate-store")
+                self.fd = _store_directory(log, self.path.name, create=create, private=True)
             finally:
                 os.close(log)
             self.lock = self._file(".lock", create=create)
@@ -389,12 +383,12 @@ class OperationStore:
             with self.transaction():
                 record = self._read(operation_id)
                 if time.time() - record["updatedAt"] > RECORD_AGE:
-                    return {"availability": "unavailable", "reason": "expired"}
+                    return diagnostic_failure("expired")
                 return {"availability": "available", "store": str(self.path), "record": record}
         except FileNotFoundError:
-            return {"availability": "unavailable", "reason": "missing-or-expired"}
-        except (OSError, ValueError, KeyError, TypeError, RecordingUnavailable):
-            return {"availability": "unavailable", "reason": "unreadable-record"}
+            return diagnostic_failure("missing-or-expired")
+        except (OSError, ValueError, KeyError, TypeError, RecordingUnavailable) as error:
+            return diagnostic_failure("unreadable-record", error)
 
     def _snapshot(self, record: dict):
         raw = json.dumps(record, ensure_ascii=True, separators=(",", ":")).encode()
@@ -766,13 +760,60 @@ def _identity_probe(argv, env):
         child.stdout.close()
 
 
+# Static allowlist only: exception strings/paths may contain private data.
+_RECORDING_RECOVERY = {
+    "routing-unavailable": "Select an existing workspace or an absolute PIVAN_STATE_LOG_DIR with an existing parent.",
+    "unsafe-storage": "Inspect namespace ownership, permissions and symlinks; keep git-operations private. No automatic permission repair is performed.",
+    "permission-denied": "Check selected namespace access as the current user; do not chmod shared history or run Git as another user.",
+    "storage-missing": "No store is readable here. Confirm routing and run a managed Git command to attempt recording; lookup creates nothing.",
+    "storage-full": "Check filesystem capacity for the selected diagnostic store; Git is not retried.",
+    "store-busy": "The bounded diagnostic transaction was busy; inspect later without replaying Git.",
+    "record-unavailable": "The reference may be unspawned, missing, expired or unreadable; it does not prove Git had no effect.",
+    "recording-failed": "A recording write failed. Inspect store access and capacity; readable records do not prove complete history.",
+    "storage-io": "Inspect the selected diagnostic store and filesystem. Recording is incomplete; do not replay Git based on missing diagnostics.",
+}
+
+
+def diagnostic_failure(reason: str, error: Exception | None = None) -> dict:
+    category = "storage-io"
+    if isinstance(error, RecordingUnavailable):
+        code = str(error)
+        if code in ("workspace-unavailable", "root-unavailable"):
+            category = "routing-unavailable"
+        elif code in ("unsafe-directory", "nonprivate-store", "unsafe-file"):
+            category = "unsafe-storage"
+        elif code == "store-busy":
+            category = "store-busy"
+        elif code in ("invalid-id", "oversized-record", "unsupported-record", "unsupported-helper-record"):
+            category = "record-unavailable"
+    elif isinstance(error, OSError):
+        if error.errno in (errno.EACCES, errno.EPERM):
+            category = "permission-denied"
+        elif error.errno == errno.ENOENT:
+            category = "storage-missing"
+        elif error.errno in (errno.ELOOP, errno.ENOTDIR):
+            category = "unsafe-storage"
+        elif error.errno in (errno.ENOSPC, errno.EDQUOT):
+            category = "storage-full"
+    elif isinstance(error, (ValueError, KeyError, TypeError)):
+        category = "record-unavailable"
+    if reason in ("expired", "missing-or-expired", "invalid-id"):
+        category = "record-unavailable"
+    elif reason == "recording-failed":
+        category = "recording-failed"
+    return {"availability": "unavailable", "reason": reason, "category": category,
+            "recovery": _RECORDING_RECOVERY[category]}
+
+
 def read_operation(operation_id: str, env: dict | None = None) -> dict:
+    if not OPERATION_ID.fullmatch(operation_id):
+        return diagnostic_failure("invalid-id")
     store = None
     try:
         store = OperationStore(env, create=False)
         return store.read(operation_id)
-    except (OSError, ValueError, RecordingUnavailable):
-        return {"availability": "unavailable", "reason": "store-unavailable"}
+    except (OSError, ValueError, RecordingUnavailable) as error:
+        return diagnostic_failure("store-unavailable", error)
     finally:
         if store:
             store.close()
@@ -786,11 +827,11 @@ def recording_health(env: dict | None = None) -> dict:
             try:
                 fd = store._file("unavailable")
                 os.close(fd)
-                return {"availability": "degraded", "store": str(store.path), "reason": "recording-failed"}
+                return dict(diagnostic_failure("recording-failed"), availability="degraded", store=str(store.path))
             except FileNotFoundError:
                 return {"availability": "available", "store": str(store.path)}
-    except (OSError, ValueError, RecordingUnavailable):
-        return {"availability": "unavailable", "reason": "store-unavailable"}
+    except (OSError, ValueError, RecordingUnavailable) as error:
+        return diagnostic_failure("store-unavailable", error)
     finally:
         if store:
             store.close()

@@ -272,7 +272,13 @@ pub(crate) fn command(tool: &str) -> Command {
                     if references.len() == 8 {
                         references.remove(0);
                     }
-                    references.push(serde_json::json!({"store": store, "operationId": id}));
+                    references.push(serde_json::json!({
+                        "store": store,
+                        "operationId": id,
+                        "availability": "unverified",
+                        "reason": "persistence-unverified",
+                        "recovery": "Attempted reference only; command may be unspawned or recording may have failed. Use git-record for this ID and doctor for current store category/recovery; neither proves complete history."
+                    }));
                 });
             }
             command
@@ -300,7 +306,8 @@ thread_local! {
     static REFERENCES: std::cell::RefCell<Vec<serde_json::Value>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// References only; lookup can be unavailable (including an unspawned Command).
+/// Attempted references only; allocation is not evidence of persistence.
+/// Lookup can be unavailable (including an unspawned Command).
 /// Never infer that a referenced operation caused an error or held a lock.
 pub(crate) fn with_operation_references<T>(
     job: impl FnOnce() -> Result<T, String>,

@@ -1,4 +1,5 @@
 """Canonical managed-Git diagnostics: private, transactional and never replay proof."""
+import errno
 import importlib.util
 import json
 import os
@@ -90,7 +91,7 @@ def test_conflicting_revision_does_not_overwrite(tmp_path):
     writer.close(); store.close()
 
 
-@pytest.mark.parametrize("kind", ["symlink-root", "symlink-record", "fifo-record", "hardlink-record", "oversized"])
+@pytest.mark.parametrize("kind", ["symlink-root", "symlink-record", "fifo-record", "hardlink-record", "public-record", "oversized"])
 def test_unsafe_paths_and_bounded_reader(tmp_path, kind):
     env = environment(tmp_path)
     target = tmp_path / "untouched"
@@ -106,6 +107,7 @@ def test_unsafe_paths_and_bounded_reader(tmp_path, kind):
         if kind == "symlink-record": path.symlink_to(target)
         elif kind == "fifo-record": os.mkfifo(path, 0o600)
         elif kind == "hardlink-record": os.link(target, path)
+        elif kind == "public-record": path.write_bytes(b"{}"); path.chmod(0o644)
         else: path.write_bytes(b"x" * (tools.RECORD_BYTES + 1)); path.chmod(0o600)
         assert tools.read_operation("a" * 32, env)["availability"] == "unavailable"
         store.close()
@@ -358,7 +360,9 @@ def test_storage_failure_at_each_stage_preserves_git_result(tmp_path, monkeypatc
     monkeypatch.setattr(tools.OperationStore, "_snapshot", fail_at_stage)
     monkeypatch.setattr(tools.os, "environ", env)
     assert tools.run_git("/bin/sh", ["-c", "exit 23"]) == 23
-    assert tools.recording_health(env)["availability"] == "degraded"
+    health = tools.recording_health(env)
+    assert health["availability"] == "degraded" and health["category"] == "recording-failed"
+    assert health["recovery"]
     records = snapshots(tmp_path)
     if failed_snapshot == 1:
         assert not records
@@ -402,3 +406,99 @@ def test_cli_lookup_uses_exact_selected_workspace_and_bounded_id(tmp_path):
     assert missing.returncode == 1 and json.loads(missing.stdout)["availability"] == "unavailable"
     invalid = subprocess.run([*command, "../escape"], env=env, capture_output=True, text=True, timeout=20)
     assert invalid.returncode != 0 and not invalid.stdout
+
+
+@pytest.mark.parametrize("mode", [None, 0o700, 0o755])
+@pytest.mark.parametrize("explicit", [False, True])
+def test_shared_namespace_preserves_history_and_private_store(tmp_path, mode, explicit):
+    env = environment(tmp_path)
+    namespace = tmp_path / ("routed logs" if explicit else ".pivan-state-log")
+    if explicit:
+        env["PIVAN_STATE_LOG_DIR"] = str(namespace)
+    sentinel = namespace / "local-ci-history/history.jsonl"
+    if mode is not None:
+        sentinel.parent.mkdir(parents=True)
+        sentinel.write_bytes(b"existing history\x00\xff\n")
+        namespace.chmod(mode)
+    previous_umask = os.umask(0o077)
+    try:
+        store = tools.OperationStore(env)
+        writer = store.begin("status", {}, {}, None)
+        operation_id = writer.record["operationId"]
+        writer.update(returncode=0)
+        writer.close(); store.close()
+    finally:
+        os.umask(previous_umask)
+    assert namespace.stat().st_mode & 0o777 == (mode if mode is not None else 0o700)
+    if mode is not None:
+        assert sentinel.read_bytes() == b"existing history\x00\xff\n"
+    assert (namespace / "git-operations").stat().st_mode & 0o777 == 0o700
+    assert all(p.stat().st_mode & 0o777 == 0o600 for p in (namespace / "git-operations").iterdir())
+    assert tools.read_operation(operation_id, env)["record"]["exitCode"] == 0
+    assert tools.recording_health(env)["availability"] == "available"
+
+
+@pytest.mark.parametrize("target,unsafe", [
+    ("namespace", "writable"), ("namespace", "symlink"), ("namespace", "wrong-owner"),
+    ("store", "writable"), ("store", "symlink"), ("store", "public-store"), ("store", "wrong-owner"),
+])
+def test_unsafe_namespace_and_store_refused_on_read_and_write(tmp_path, monkeypatch, target, unsafe):
+    env = environment(tmp_path)
+    namespace = tmp_path / ".pivan-state-log"
+    store = tools.OperationStore(env)
+    store.close()
+    path = namespace if target == "namespace" else namespace / "git-operations"
+    if unsafe == "symlink":
+        moved = tmp_path / "untouched"
+        path.rename(moved)
+        path.symlink_to(moved, target_is_directory=True)
+    elif unsafe == "wrong-owner":
+        # Inject effective identity rather than requiring privileged chown.
+        monkeypatch.setattr(tools.os, "geteuid", lambda: path.stat().st_uid + 1)
+    else:
+        path.chmod(0o777 if unsafe == "writable" else 0o755)
+    before = {str(p): (p.lstat().st_mode, p.read_bytes() if p.is_file() else None)
+              for p in tmp_path.rglob("*") if not p.is_symlink()}
+    with pytest.raises((OSError, tools.RecordingUnavailable)):
+        tools.OperationStore(env)
+    for result in (tools.read_operation("a" * 32, env), tools.recording_health(env)):
+        assert result["availability"] == "unavailable"
+        assert result["category"] == "unsafe-storage", result
+        assert "Inspect" in result["recovery"]
+    after = {str(p): (p.lstat().st_mode, p.read_bytes() if p.is_file() else None)
+             for p in tmp_path.rglob("*") if not p.is_symlink()}
+    assert before == after
+
+
+@pytest.mark.parametrize("error,category", [
+    (PermissionError(errno.EACCES, "secret-path"), "permission-denied"),
+    (OSError(errno.ENOSPC, "secret-path"), "storage-full"),
+    (OSError(errno.EIO, "secret-path"), "storage-io"),
+    (tools.RecordingUnavailable("store-busy"), "store-busy"),
+    (tools.RecordingUnavailable("workspace-unavailable"), "routing-unavailable"),
+])
+def test_failure_before_store_has_bounded_nonsecret_explanation(tmp_path, monkeypatch, error, category):
+    def fail(*args, **kwargs):
+        raise error
+    monkeypatch.setattr(tools, "OperationStore", fail)
+    monkeypatch.setattr(tools.os, "environ", environment(tmp_path))
+    assert tools.run_git("/bin/sh", ["-c", "exit 23"]) == 23
+    for result in (tools.read_operation("a" * 32), tools.recording_health()):
+        assert result["category"] == category
+        assert result["reason"] == "store-unavailable"
+        assert result["recovery"] and len(json.dumps(result)) < 600
+        assert "secret-path" not in json.dumps(result)
+    assert not (tmp_path / ".pivan-state-log").exists()
+
+
+def test_pre_store_failure_preserves_exact_streams_and_exit(tmp_path):
+    env = environment(tmp_path)
+    namespace = tmp_path / ".pivan-state-log"
+    namespace.mkdir(mode=0o777); namespace.chmod(0o777)
+    command = [sys.executable, "-I", "-B", str(PACKAGE / "managed_tools.py"),
+               "native-run", "git", "/bin/sh", "a" * 32,
+               "-c", "printf 'out'; printf 'err' >&2; exit 23"]
+    result = subprocess.run(command, env=env, capture_output=True, timeout=20)
+    assert (result.returncode, result.stdout, result.stderr) == (23, b"out", b"err")
+    assert not (namespace / "git-operations").exists()
+    assert tools.recording_health(env)["category"] == "unsafe-storage"

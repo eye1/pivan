@@ -441,6 +441,14 @@ ignore or explicitly route diagnostics outside their Git inputs. No producer add
 Git ignores/configuration or changes the target repository. No global discovery,
 hooks, daemon, content logging or Git-lock mutation is introduced.
 
+The shared namespace may already be owner-controlled 0755 (for example from
+local-CI history) or 0700. Both recording and reading admit it only when it is
+owned by the effective user, non-symlink and not group/world writable. Existing
+namespace permissions and sibling history bytes are never changed. Fresh
+namespaces are created 0700; the child `git-operations` must remain private 0700,
+with files 0600, including when explicitly routed. Unsafe objects are refused,
+not adopted or repaired with chmod.
+
 ### Reader and downstream producer contract
 
 A stable reference is **physical store path + operationId**, not a PID or a task
@@ -457,7 +465,13 @@ pivan-harness --workspace /exact/selected/workspace doctor --json
 `git-record` returns JSON `{availability: "available", store, record}` and exit 0,
 or `{availability: "unavailable", reason}` and exit 1 for missing/expired/unsafe/
 corrupt/unsupported records. Invalid IDs are rejected before lookup; reads create
-nothing. There is no unbounded listing/search API. Python consumers use
+nothing. Failure responses add a finite `category` and static `recovery` guidance
+without raw exception text: `routing-unavailable`, `unsafe-storage`,
+`permission-denied`, `storage-missing`, `storage-full`, `store-busy`,
+`record-unavailable`, `recording-failed`, or `storage-io`. Existing `reason` fields
+remain compatible. These fields also explain failures before a writable store or
+health marker exists; they are current observations, not proof of earlier writes.
+There is no unbounded listing/search API. Python consumers use
 `read_operation(id, env)` with the same semantics. Consumers ignore additive
 unknown fields; unsupported schema and missing required lifecycle facts are not
 success. Native producers use this owner rather than a Rust journal copy; instrumenting
@@ -515,7 +529,13 @@ checks explicitly supply the available canonical task. `gh` remains direct, with
 ordinary records for actual adapter-routed Git children. Native errors may carry
 at most eight compact store/ID references; lookups can be unavailable, expired or
 unspawned, and references do not prove which operation caused a high-level error.
-No canonical record payload, argv or command output is copied into that sideband.
+Each native reference is explicitly an attempted reference, with additive
+`availability: unverified`, `reason: persistence-unverified` and bounded recovery
+text pointing to `git-record` and doctor. IDs are allocated before spawn/persistence;
+this sideband does not promise a record exists. No per-command health lookup is
+added, and current healthy storage cannot retroactively verify a particular write.
+Older consumers safely ignore these additive fields. No canonical record payload,
+argv or command output is copied into that sideband.
 Bounded retained error strings may omit a truncated sideband; missing provenance
 always stays unknown.
 
@@ -642,6 +662,31 @@ reports inaccessible/unsafe stores unavailable. A total storage failure may also
 prevent that marker; readable-store availability is never a completeness claim or
 proof that a missing operation had no effect. Rollback may disable producers but
 must preserve readable records. Source delivery does not install this behavior.
+
+#### Investigating unexplained lock leftovers (T1424)
+
+A recording admission failure is not evidence that the recorder created a Git
+lock: that store never opens the Git lock. Disposable helper crash fixtures prove
+that death after exclusive acquisition (including before the acquired snapshot)
+can leave an empty lock; normal same-inode release and foreign replacement
+preservation remain separately tested. Killing an actual backing Git while
+`update-index --index-info` awaits stdin can also leave its empty lock. A subsequent
+contending add fails without changing that object, HEAD, index bytes or remote ref.
+Killing only the managed supervisor is different: the Git child can continue and
+release normally when input closes. Neither experiment attributes a past incident.
+
+For the 2026-10-26 reported lock, the original creator and recurring root cause
+remain unresolved: historical operation IDs/raw logs were unavailable, and an
+unchanged inode plus no current holder cannot identify a historical creator.
+No automatic cleanup or sync recovery is established. On recurrence, retain the
+exact operation references and canonical single-ID/doctor results, observation
+ID/time and physical lock identity, and already-available process exit/crash facts
+before any separately authorized recovery. Compare recorded PID/birth/boot and
+helper acquired object facts only as candidates. Keep external/unrecorded Git,
+interrupted acquisition/release and pruned/unwritten records explicitly unknown.
+If that evidence is insufficient, reproduce a specific interruption scenario in a
+disposable repository; do not add global tracing, infer ownership from age, or
+remove a live lock. A fresh absence observation is history, not sync success.
 
 ## Canonical package layout
 
