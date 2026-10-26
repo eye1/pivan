@@ -52,6 +52,27 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.scheduler-maintenance > .scheduler-job-heading {
+  flex-wrap: wrap;
+}
+.scheduler-disclosure {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.scheduler-disclosure:focus-visible,
+.scheduler-list:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 3px;
+}
+.scheduler-session-instance {
+  padding: 10px 0;
+  border-top: 1px solid var(--border-subtle);
+}
 .scheduler-result {
   text-transform: capitalize;
   font-weight: 600;

@@ -2,9 +2,98 @@ import { describe, expect, it } from "vitest";
 import {
   createObservationRegistry,
   projectSchedulerRows,
+  projectSessionMaintenance,
   SCHEDULER_JOBS,
   type JobObservation,
 } from "../shared/schedulerObservations";
+
+describe("Session maintenance projection", () => {
+  const project = (
+    registry: ReturnType<typeof createObservationRegistry>,
+    root: string | null = "/A",
+    available = true,
+  ) => projectSessionMaintenance(projectSchedulerRows(registry.snapshot(), root, available));
+
+  it.each([true, false])(
+    "retains independent failures with newer peer success (receipts fail: %s)",
+    (receiptsFail) => {
+      const registry = createObservationRegistry();
+      let now = 100;
+      const failedJob = receiptsFail ? "session-receipts" : "session-liveness";
+      const peer = receiptsFail ? "session-liveness" : "session-receipts";
+      const failed = registry.observe(failedJob, "/A", "session-old", "cadence", () => now);
+      failed.finish(failed.start(), "failure");
+      now = 90; // Attempt order, not wall clock, owns retained latest facts.
+      const success = registry.observe(peer, "/A", "session-new", "cadence", () => now);
+      success.finish(success.start(), "success");
+      const sameCheckPeer = registry.observe(
+        failedJob,
+        "/A",
+        "another-session",
+        "cadence",
+        () => now,
+      );
+      sameCheckPeer.finish(sameCheckPeer.start(), "success");
+      const snapshot = registry.snapshot();
+      expect(project(registry)).toMatchObject({ failureCount: 1, activeCount: 3, runningCount: 0 });
+      expect(project(registry).checks.find((row) => row.id === failedJob)?.summary).toContain(
+        "1 failure",
+      );
+      failed.start();
+      expect(project(registry)).toMatchObject({ failureCount: 1, runningCount: 1 });
+      failed.finish(
+        registry.snapshot().find((cell) => cell.instance === "session-old")!.current!.id,
+        "failure",
+      );
+      failed.active(false);
+      expect(project(registry)).toMatchObject({ failureCount: 1, runningCount: 0 });
+      expect(
+        project(registry)
+          .checks.find((row) => row.id === failedJob)
+          ?.instances.find((cell) => cell.instance === "session-old")?.active,
+      ).toBe(false);
+      failed.active(true);
+      failed.finish(failed.start(), "success");
+      expect(project(registry).failureCount).toBe(0); // Not an indefinite failure ledger.
+      expect(snapshot[0].latest?.outcome).toBe("failure");
+    },
+  );
+
+  it("keeps inactive/never-run/cancelled/unavailable distinct, pure and scoped through A→B→A", () => {
+    const registry = createObservationRegistry();
+    expect(project(registry)).toMatchObject({ failureCount: 0, activeCount: 0, runningCount: 0 });
+    expect(
+      project(registry).checks.every((row) => row.summary.includes("Inactive · Never run")),
+    ).toBe(true);
+    const receipts = registry.observe("session-receipts", "/A", "a", "1s", () => 1);
+    expect(project(registry).checks[0].summary).toBe("1 active · 1 never run");
+    receipts.finish(receipts.start(), "cancelled");
+    const live = registry.observe("session-liveness", "/A", "b", "15s", () => 1);
+    live.finish(live.start(), "unavailable");
+    receipts.active(false);
+    live.active(false);
+    const original = registry.snapshot();
+    const group = project(registry, "/A", false);
+    expect(group.checks.map((row) => row.summary)).toEqual([
+      "Inactive · 1 cancelled",
+      "Inactive · 1 unavailable",
+    ]);
+    expect(group.failureCount).toBe(0);
+    expect(group.checks[0].outcomes.success).toBe(0);
+    expect(registry.snapshot()).toEqual(original);
+    registry.retireWorkspace("/A");
+    const foreign = registry.observe("session-liveness", "/B", "foreign", "15s", () => 2);
+    foreign.finish(foreign.start(), "failure");
+    for (const root of [null, "/A", "/B", "/A"]) {
+      expect(project(registry, root).failureCount).toBe(root === "/B" ? 1 : 0);
+      expect(
+        project(registry, root)
+          .checks.flatMap((row) => row.instances)
+          .every((cell) => cell.workspaceRoot === root),
+      ).toBe(true);
+    }
+  });
+});
 
 describe("scheduler execution facts", () => {
   it("preserves the ordered inventory, ownership and validation/cleanup cadences", () => {
