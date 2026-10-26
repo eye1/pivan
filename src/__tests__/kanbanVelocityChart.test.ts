@@ -243,7 +243,7 @@ describe("kanban velocity chart options", () => {
           name: "Median execution time",
           type: "line",
           yAxisIndex: 1,
-          connectNulls: false,
+          connectNulls: true,
           data: expect.arrayContaining([
             expect.objectContaining({
               value: null,
@@ -257,6 +257,85 @@ describe("kanban velocity chart options", () => {
         }),
       ]),
     );
+  });
+
+  it.each(
+    (["daily", "weekly"] as const).flatMap((mode) =>
+      [
+        { scenario: "internal and edge gaps", hours: [null, 1, 999, null, 3, null] },
+        { scenario: "one isolated observation", hours: [null, null, 2, null, null, null] },
+        { scenario: "no observations", hours: [null, null, null, null, null, null] },
+        { scenario: "adjacent observations", hours: [1, 2, 3, 4, 5, 6] },
+      ].map((fixture) => ({ mode, ...fixture })),
+    ),
+  )("connects only real points for $scenario in $mode mode", ({ mode, hours }) => {
+    const model = deriveKanbanVelocity(atThresholdWorkspace(), mode, new Date(2026, 6, 21, 12));
+    const [legend] = model.legend;
+    model.buckets = model.buckets.slice(0, hours.length).map((bucket, index) => {
+      const value = hours[index];
+      const count = value === null ? 0 : value === 999 ? 4 : 5;
+      return {
+        ...bucket,
+        total: count,
+        segments: [{ ...legend, count }],
+        executionTime: {
+          medianMs: value === null ? null : value * 3600000,
+          includedCount: count,
+          excludedCount: 0,
+        },
+      };
+    });
+    const original = structuredClone(model);
+    const option = buildKanbanVelocityChartOption(model);
+    const series = option.series as Array<{
+      name: string;
+      data: Array<{ value: number | null; executionTime: unknown }>;
+    }>;
+    const line = series[series.length - 1];
+    expect(line).toMatchObject({ connectNulls: true, symbol: "circle", smooth: false });
+    expect(line.data.map((point) => point.value)).toEqual(
+      hours.map((value) => (value === 999 ? null : value)),
+    );
+    expect(line.data.map((point) => point.executionTime)).toEqual(
+      model.buckets.map((bucket) => bucket.executionTime),
+    );
+    expect(xAxisData(option)).toEqual(model.buckets.map((bucket) => bucket.label));
+    expect(series[0].data.map((point) => point.value)).toEqual(
+      model.buckets.map((bucket) => bucket.total),
+    );
+    const formatter = (option.tooltip as { formatter: (params: unknown) => string }).formatter;
+    hours.forEach((value, index) => {
+      if (value !== null && value !== 999) return;
+      const text = formatter(
+        series.map((entry) => ({
+          seriesName: entry.name,
+          axisValueLabel: model.buckets[index].label,
+          data: entry.data[index],
+        })),
+      );
+      expect(text).toContain(
+        value === 999
+          ? "unavailable — fewer than 5 tickets (4 tickets, 0 excluded)"
+          : "unavailable (0 tickets, 0 excluded)",
+      );
+    });
+    // A suppressed raw outlier must not become a plotted value or axis input.
+    const withoutOutlier = {
+      ...model,
+      buckets: model.buckets.map((bucket) => ({
+        ...bucket,
+        executionTime: {
+          ...bucket.executionTime,
+          medianMs: bucket.total === 4 ? null : bucket.executionTime.medianMs,
+        },
+      })),
+    };
+    const [, axis] = yAxes(option) as Array<{ max?: number }>;
+    const [, axisWithoutOutlier] = yAxes(buildKanbanVelocityChartOption(withoutOutlier)) as Array<{
+      max?: number;
+    }>;
+    expect(axis.max).toBe(axisWithoutOutlier.max);
+    expect(model).toEqual(original);
   });
 
   it("plots at-threshold bucket medians while low-sample buckets do not scale the execution-time axis", () => {
