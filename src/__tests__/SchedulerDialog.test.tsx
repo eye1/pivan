@@ -55,7 +55,7 @@ it("renders all definitions and actual facts collected with the modal closed; re
       screen.getByRole("article", { name: "Task-start / successor reconciliation" }),
     ).getByText("failure"),
   ).toBeInTheDocument();
-  expect(screen.getAllByRole("article")).toHaveLength(12);
+  expect(screen.getAllByRole("article")).toHaveLength(11);
   expect(
     within(screen.getByRole("article", { name: "Artifact Drive backup" })).getByText(
       "Artifacts events + hourly fallback; all starts at least 5 min apart",
@@ -205,11 +205,15 @@ it("uses the same duration for frontend facts and leaves no-completion rows unch
     now.mockReturnValue(9000);
     observer.start();
     renderDialog();
+    await waitFor(() =>
+      expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Session maintenance" }));
     const row = within(screen.getByRole("article", { name: "Quiet-session liveness" }));
     expect(
       await row.findByText(/· executed in 7s 120ms · \[fixture\] frontend/),
     ).toBeInTheDocument();
-    expect(row.getByText("Running")).toBeInTheDocument();
+    expect(row.getByText(/Running \(1\)/)).toBeInTheDocument();
     const never = within(screen.getByRole("article", { name: "Session receipt reconciliation" }));
     expect(never.getByText("Never run (no completion observed)")).toBeInTheDocument();
     expect(never.queryByText(/executed in/)).not.toBeInTheDocument();
@@ -306,7 +310,7 @@ it.each([true, false])(
     expect(screen.queryByText(/^Scope:/)).not.toBeInTheDocument();
     expect(screen.queryByText(/No workspace selected/)).not.toBeInTheDocument();
     expect(dialog.querySelector("#scheduler-description, .scheduler-scope")).toBeNull();
-    expect(screen.getAllByRole("article")).toHaveLength(12);
+    expect(screen.getAllByRole("article")).toHaveLength(11);
     await waitFor(() =>
       expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
     );
@@ -350,8 +354,7 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
     "Stale dev-process cleanup",
     "Native lifecycle heartbeat",
     "Memory snapshot sampling",
-    "Session receipt reconciliation",
-    "Quiet-session liveness",
+    "Session maintenance",
     "Network recovery",
   ];
   const assertOrder = () =>
@@ -405,6 +408,113 @@ it("keeps DOM interest order across polling, conditional activity, unavailable c
   } finally {
     observer.dispose();
   }
+});
+it("keeps mixed session failures visible collapsed, exposes each instance and preserves expansion on refresh", async () => {
+  vi.useFakeTimers();
+  const now = vi.spyOn(Date, "now").mockReturnValue(1000);
+  const failed = observeJob("session-receipts", "/scheduler-fixture", "[fixture] failed-session");
+  const peer = observeJob("session-receipts", "/scheduler-fixture", "[fixture] successful-session");
+  const live = observeJob("session-liveness", "/scheduler-fixture", "[fixture] live-session");
+  const foreign = observeJob("session-liveness", "/other", "[fixture] foreign-session");
+  try {
+    failed.finish(failed.start(), "failure");
+    failed.active(false);
+    now.mockReturnValue(900);
+    peer.finish(peer.start(), "success");
+    live.finish(live.start(), "failure");
+    live.start();
+    foreign.finish(foreign.start(), "failure");
+    const view = renderDialog();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const group = within(screen.getByRole("article", { name: "Session maintenance" }));
+    const disclosure = group.getByRole("button", { name: "Session maintenance" });
+    expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    expect(group.getByText("2 retained failures")).toBeInTheDocument();
+    expect(group.getByText("2 retained failures").parentElement).toHaveTextContent("Running (1)");
+    expect(
+      group.getByText(/Session receipt reconciliation:.*1 success.*1 failure/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("article", { name: "Session receipt reconciliation" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(disclosure);
+    expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(disclosure.getAttribute("aria-controls")!)).not.toHaveAttribute(
+      "hidden",
+    );
+    const receipts = within(group.getByRole("article", { name: "Session receipt reconciliation" }));
+    expect(receipts.getByText("failure")).toHaveClass("scheduler-result--failure");
+    expect(receipts.getByText(/failed-session · Inactive/)).toBeInTheDocument();
+    expect(receipts.getByText(/successful-session · Active/)).toBeInTheDocument();
+    expect(group.queryByText(/foreign-session/)).not.toBeInTheDocument();
+    expect(group.getByText(/never restarts or replays work/i)).toBeInTheDocument();
+    invoke.mockRejectedValue(new Error("native unavailable"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    expect(group.getByText("2 retained failures")).toBeInTheDocument();
+    expect(screen.getByText(/Native collection unavailable/)).toBeInTheDocument();
+    view.unmount();
+    const reopened = renderDialog();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: "Session maintenance" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.getByText("2 retained failures")).toBeInTheDocument();
+    reopened.unmount();
+    expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
+      true,
+    );
+  } finally {
+    failed.dispose();
+    peer.dispose();
+    live.dispose();
+    foreign.dispose();
+    now.mockRestore();
+  }
+});
+it("cycles forward/reverse through disclosure, retains modal closure and restores opener focus", async () => {
+  const opener = document.createElement("button");
+  document.body.append(opener);
+  opener.focus();
+  const view = renderDialog();
+  await waitFor(() =>
+    expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
+  );
+  const close = screen.getByRole("button", { name: "Close" });
+  const list = screen.getByLabelText("Recurring background jobs");
+  const disclosure = screen.getByRole("button", { name: "Session maintenance" });
+  for (const [from, to] of [
+    [close, list],
+    [list, disclosure],
+    [disclosure, close],
+  ]) {
+    fireEvent.keyDown(from, { key: "Tab" });
+    expect(to).toHaveFocus();
+  }
+  for (const [from, to] of [
+    [close, disclosure],
+    [disclosure, list],
+    [list, close],
+  ]) {
+    fireEvent.keyDown(from, { key: "Tab", shiftKey: true });
+    expect(to).toHaveFocus();
+  }
+  fireEvent.click(disclosure);
+  expect(disclosure).toHaveAttribute("aria-expanded", "true");
+  fireEvent.keyDown(disclosure, { key: "Escape" });
+  expect(view.onClose).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("presentation"));
+  expect(view.onClose).toHaveBeenCalledTimes(2);
+  view.unmount();
+  expect(opener).toHaveFocus();
+  opener.remove();
 });
 it("does read-only completion-delayed refresh while open and stops it on unmount", async () => {
   vi.useFakeTimers();

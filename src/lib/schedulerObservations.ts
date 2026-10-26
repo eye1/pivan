@@ -25,7 +25,17 @@ export function seedSchedulerSmoke(workspaceRoot: string | null): boolean {
   failure.finish(failure.start(), "failure");
   failure.active(false);
   const running = observeJob("session-liveness", workspaceRoot, "[fixture] running");
+  running.finish(running.start(), "failure");
   running.start();
+  const receipt = observeJob("session-receipts", workspaceRoot, "[fixture] receipt success");
+  receipt.finish(receipt.start(), "success");
+  const inactive = observeJob(
+    "session-receipts",
+    workspaceRoot,
+    "[fixture] receipt inactive failure",
+  );
+  inactive.finish(inactive.start(), "failure");
+  inactive.active(false);
   observeJob("session-receipts", workspaceRoot, "[fixture] never run");
   return true;
 }

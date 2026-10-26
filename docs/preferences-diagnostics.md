@@ -80,10 +80,29 @@ merge or worker capability. It never mounts Git's effectful background projectio
 Rows use a fixed interest order: task-start/successor reconciliation → Remote CI →
 workspace state validation → automatic workspace Git → artifact Drive backup → task worktree/scratch cleanup →
 stale dev-process cleanup → native lifecycle heartbeat → memory sampling. Conditional
-session receipt reconciliation, quiet-session liveness and outage recovery form the final
-group, in that order. Current activity, latest result and timestamps never move or hide
+session receipt reconciliation and quiet-session liveness appear inside **Session maintenance**,
+followed by outage recovery. Current activity, latest result and timestamps never move or hide
 rows: even a Running conditional job stays in the bottom group across refresh/reopen.
 These groups describe presentation, not changed eligibility, cadence or execution priority.
+
+Session maintenance is a collapsed-by-default, keyboard-accessible disclosure, not a thirteenth
+executing job. Its two named checks summarize activity separately from retained per-instance
+outcomes. Any latest retained session failure stays visible collapsed even alongside running
+work, a newer peer/session success or an inactive owner. Expansion shows every retained session's
+purpose, cadence, current start and latest outcome/start/duration; no combined execution time or
+Success is invented. Cancellation/unavailable/never-run are not health claims. A newer completion
+for the same instance replaces its old result under the unchanged bounded registry semantics.
+Native collection errors remain separate and do not erase frontend evidence. Refresh preserves
+expansion; Close/reopen resets disclosure mechanics only. Modal Tab/Shift+Tab includes the
+disclosure control and restores the opener on close. All these gestures remain observation-only.
+
+T1417 intentionally retains the existing shared session-event subscription lifecycle and its
+independent schedules/results: combining the receipt loop and quiet-probe deadlines would not
+simplify ownership. Receipt polling also remains immediate/1s with one request in flight:
+`taskCreatedSnapshot` and `pendingTaskReady` invoke native directory snapshots, while ordinary
+Pi events are not authoritative correlated receipt-arrival notifications. No reliable existing
+event provides equivalent reconnect/missed-delivery guarantees; no new protocol is introduced.
+The dialog's separate open-only 2s snapshot read is unchanged.
 
 The **Workspace state validation** row (`local-check`) validates local harness/task state
 and repairs generated summaries. It does not delete task worktrees or run hosted GitHub CI.

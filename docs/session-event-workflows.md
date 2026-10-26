@@ -59,6 +59,14 @@ abort, reconnect, prompt replay or model request. Receipt checks retain one
 request in flight, one-second cadence and the 30-failure stop. Git flush retry stays
 150ms. No RPC names, transport shapes, error wording, persistence or navigation change.
 
+T1417's Scheduler **Session maintenance** disclosure groups observations only. Both observers
+already share this subscription owner; retaining the independent receipt loop and liveness
+probe/deadline state avoids coupling unlike eligibility, exhaustion and completion semantics.
+Receipt polling is intentionally retained: the typed publication snapshot and ready-pending
+ports read native receipt/ready files, not an existing authoritative receipt-available event.
+Pi tool/done events cannot prove arrival or replace reconnect/missed-event delivery. No new
+native signal, cadence, recovery authority or lifetime extraction accompanies the grouping.
+
 The shared transport releases session handlers and its failed setup promise when a
 native listener registration rejects, preserving the original error. A later explicit
 subscription can attempt fresh setup; there is no automatic retry loop or uncertain
