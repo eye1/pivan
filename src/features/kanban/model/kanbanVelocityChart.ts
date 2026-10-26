@@ -171,7 +171,7 @@ export function buildKanbanVelocityChartOption(model: KanbanVelocityModel): ECha
         name: MEDIAN_EXECUTION_TIME_SERIES_NAME,
         type: "line" as const,
         yAxisIndex: 1,
-        connectNulls: false,
+        connectNulls: true,
         symbol: "circle",
         symbolSize: 7,
         smooth: false,
