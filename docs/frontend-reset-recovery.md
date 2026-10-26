@@ -47,9 +47,12 @@ projection. Explicit reopening preserves that position as an initial fallback;
 current tab views and later user movements win. No unload handler is needed;
 streamed transcript bodies are not a checkpoint input. Timing captures follow semantic
 phase changes through the same coalescer, not token receipts or presentation ticks.
+While a known phase or pending Idle observation remains open, an independent one-second
+local capture cadence also uses that coalescer (up to 1.25 seconds of uncaptured tail
+under normal timer delivery). This performs no provider polling, disk IO or fact dispatch.
 An open known non-Idle phase is projected only to its capture boundary. Coverage after
-the last capture and before attachment is unmeasured; a long unchanged phase can lose
-more than 250 ms. Matching pending Idle stores observed portions only and is never
+the last capture and before attachment is unmeasured; delayed/suspended timers can
+lose additional coverage. Matching pending Idle stores observed portions only and is never
 credited until an explicit matching completion after recovery. New post-mount user selection/tab/
 surface intent wins over delayed restore. Workspace changes discard the old
 checkpoint and recovered UI projections, never terminate the native processes.

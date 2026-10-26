@@ -96,6 +96,25 @@ async function start(
 }
 
 describe("same-native frontend bootstrap", () => {
+  it("captures bounded pending observations even without new semantic events", async () => {
+    const { api, store, recovery } = await start();
+    const { measurementFixture, callStatisticsFixture } =
+      await import("./factories/piResponseMeasurement");
+    vi.mocked(api.attachFrontendRecovery).mockResolvedValueOnce({
+      ...attachment,
+      measurement: measurementFixture({
+        generation: 7,
+        callStatistics: callStatisticsFixture({ sessionPath: attachment.runtime.sessionFile }),
+      }),
+    });
+    (await recovery.sessionRecovery("survivor")!(() => true)).release();
+    await vi.advanceTimersByTimeAsync(3250);
+    expect(api.saveFrontendRecovery).toHaveBeenCalledTimes(4);
+    const checkpoint = vi.mocked(api.saveFrontendRecovery).mock.calls.at(-1)![2];
+    expect(checkpoint.timings?.[0].pendingIdle).toEqual({ questionId: "question-1", ms: 3250 });
+    expect(checkpoint.timings?.[0].totals.idle).toBe(0);
+    expect(store.getState().piRpc.sessions.survivor.sessionTiming?.totals.idle).toBe(0);
+  });
   it("isolates one failed attachment without losing a successful survivor", async () => {
     const { api, store, recovery } = await start(false, [
       { sessionId: "survivor", cockpitSessionId: 24, context: null },

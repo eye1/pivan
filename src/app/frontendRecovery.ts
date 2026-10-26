@@ -538,6 +538,23 @@ export function startFrontendRecovery(store: Store) {
         forgetRecoveredSession(id);
     }
   };
+  // Capture known open observations independently of rendering or token arrival.
+  // This is a bounded local checkpoint cadence, never provider polling or a fact clock.
+  const coverageTimer = setInterval(() => {
+    if (!ready) return;
+    if (
+      Object.values(store.getState().piRpc.sessions).some(
+        (session) =>
+          session.isConnected &&
+          session.activeSessionPath &&
+          session.responseMeasurement?.measurement.generation &&
+          session.sessionTiming &&
+          (session.sessionTiming.pendingIdle ||
+            (session.sessionTiming.phase && session.sessionTiming.phase !== "idle")),
+      )
+    )
+      schedule();
+  }, 1000);
   surfaceChanged = schedule;
   const unsubscribe = store.subscribe(changed);
   changed();
@@ -545,6 +562,7 @@ export function startFrontendRecovery(store: Store) {
     disposed = true;
     generation += 1;
     unsubscribe();
+    clearInterval(coverageTimer);
     if (timer) clearTimeout(timer);
     releases.forEach((release) => release());
     releases.clear();

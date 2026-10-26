@@ -265,7 +265,9 @@ format, so it can stop or change with retention. Cost keeps the existing snapsho
 two-decimal dollars. Phase totals are not disk-persisted or historically backfilled and may differ
 from both this activity interval and restored native call statistics. The narrow
 [same-native UI-reset exception](frontend-reset-recovery.md) retains only captured
-numeric observations for matching RPC/path/native-generation identities. Capture
+numeric observations for matching RPC/path/native-generation identities. Semantic
+changes and an independent one-second local capture cadence share the 250 ms coalescer;
+this is not provider polling or a presentation/fact clock. Capture
 settles an open known non-Idle segment only through its actual capture time; the
 uncaptured/reset gap is excluded. Confirmed current phases restart at attachment,
 including the union of current confirmed tools. Pending Idle portions remain pending

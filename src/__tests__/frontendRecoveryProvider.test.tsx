@@ -10,7 +10,11 @@ import { PiSessionShellProvider, PiSessionHarnessDock } from "../surfaces/PiSess
 import { startFrontendRecovery, reportRecoverySurface } from "../app/frontendRecovery";
 import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
 import { getPiRpcListenerCounts } from "../services/piRpcEvents";
-import type { RecoveryAttachment, RecoveryBootstrap } from "../services/frontendRecovery";
+import type {
+  RecoveryAttachment,
+  RecoveryBootstrap,
+  RecoveryCheckpoint,
+} from "../services/frontendRecovery";
 import { useEditorKanban } from "../app/hooks/useEditorKanban";
 import { useAppSelector } from "../store/hooks";
 import { CockpitCallStatistics } from "../features/cockpit/ui/CockpitCallStatistics";
@@ -338,6 +342,50 @@ describe("fresh document with the real provider and session event workflow", () 
       expect(store.getState().harness.liveCockpitSessionId).toBe(24);
       expect(getPiRpcListenerCounts()).toEqual({ sharedListeners: 22, handlerRegistrations: 44 });
       assertReadOnlyAttachment();
+      mounted.unmount();
+      stop?.();
+      await Promise.resolve();
+    }
+  });
+
+  it("uses actual saved checkpoints across repeated tool-running documents", async () => {
+    const original = invoke.getMockImplementation()!;
+    let captured: RecoveryCheckpoint | undefined;
+    const initial = { ...bootstrap.checkpoint!, timings: [observedTimingBaseline()] };
+    invoke.mockImplementation((command, args) => {
+      if (command === "frontend_recovery_begin")
+        return Promise.resolve({ ...bootstrap, checkpoint: captured ?? initial });
+      if (command === "frontend_recovery_save") {
+        captured = args?.checkpoint as RecoveryCheckpoint;
+        return Promise.resolve();
+      }
+      if (command === "frontend_recovery_attach")
+        return Promise.resolve({
+          ...attachment,
+          question: null,
+          tools: [{ toolCallId: "live-tool", toolName: "bash" }],
+          measurement: measurementFixture({
+            generation: 7,
+            phase: "tools",
+            callStatistics: callStatisticsFixture({ sessionPath: runtime.sessionFile }),
+          }),
+        });
+      if (command === "pi_rpc_send_raw") return Promise.resolve();
+      return original(command, args);
+    });
+    for (let generation = 0; generation < 3; generation++) {
+      const baseline = captured?.timings?.[0] ?? initial.timings[0];
+      const { store, mounted } = mountDocument();
+      await waitFor(() =>
+        expect(store.getState().piRpc.sessions.survivor?.isRestoringSession).toBe(false),
+      );
+      expect(store.getState().piRpc.sessions.survivor.sessionTiming?.totals).toEqual(
+        baseline.totals,
+      );
+      await waitFor(() =>
+        expect(captured?.timings?.[0].totals.tool).toBeGreaterThan(baseline.totals.tool),
+      );
+      expect(captured?.timings?.[0].generation).toBe(7);
       mounted.unmount();
       stop?.();
       await Promise.resolve();
