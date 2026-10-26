@@ -38,8 +38,12 @@ watching, native cancellation or backend admission is introduced.
   Transient native scope derives from existing Git consumers and open Workspace
   scratch files; Sources never supplies interest. Serialized control lifetime
   rejects obsolete requests/cleanup, and macOS explicit vnode registration excludes
-  generated/source descendants before delivery. Current native observation errors
-  become workspace-bound notifications. See the [event/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
+  generated/source descendants before delivery. Native typed partial admission
+  excludes supported bounded alias previews from watch planning without an error;
+  rejected candidates and genuine current observation failures become bounded
+  workspace notifications. An unchanged failed desired scope stays remembered
+  across unrelated updates and dismissal; changed scope/lifecycle can retry.
+  Request tokens reject obsolete same-root failures as well as stale owners. See the [event/control contract](integration-event-sources.md#file-watcher-artifact-and-git-metadata-refresh).
 - `app/hooks/useTaskRetention.ts` retains selected-workspace lifetime and exact
   native `runId` start/stop matching. It is not a frontend scheduler or Kanban
   authority. Workspace auto-refresh and search remain feature-local React adapters.

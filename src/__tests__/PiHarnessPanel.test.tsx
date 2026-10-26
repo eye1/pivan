@@ -443,6 +443,32 @@ beforeEach(() => {
   triggerContentResize = installResizeObserverMock().triggerResize;
 });
 
+it("retains native Session-link read rejection and clears it only after a successful open", async () => {
+  const path = "/ws/tmp/E0009/T0008/source-worktrees/assessment-workflow/local-code-word.md";
+  const { store } = renderPanel({
+    activityLog: [{ type: "text", delta: `[Open alias](${path})`, ts: 1 }],
+  });
+  act(() => store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws" }))));
+  mockReadWorkspaceFile.mockRejectedValueOnce(
+    new Error("Path is outside configured preview roots"),
+  );
+  const open = () => {
+    const calls = vi.mocked(ActivityFeed).mock.calls;
+    return calls[calls.length - 1][0].onOpenMarkdownLink?.(path);
+  };
+  await act(async () => {
+    await open();
+  });
+  expect(store.getState().uiPrefs.workspaceError).toContain("outside configured preview roots");
+  expect(Object.values(store.getState().tabs.byId)).toHaveLength(0);
+  mockReadWorkspaceFile.mockResolvedValueOnce("harmless fixture");
+  await act(async () => {
+    await open();
+  });
+  expect(Object.values(store.getState().tabs.byId)).toHaveLength(1);
+  expect(store.getState().uiPrefs.workspaceError).toBeNull();
+});
+
 describe("PiHarnessPanel — smoke", () => {
   it("renders without crash in idle state", () => {
     renderPanel({ sessionStatus: "idle", isConnected: true, isRunning: false });
