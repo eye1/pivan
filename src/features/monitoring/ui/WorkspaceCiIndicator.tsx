@@ -51,10 +51,12 @@ function DelayedWorkspaceCiIndicatorView({
 
   if (!admitted) return null;
 
+  const canRequestRepair = Boolean(view.repairTarget && onRequestRepairSession);
   const content = view.localSummary ? (
     <span className="local-check-details">
       <strong>Local Check {view.state}</strong>
       <span>{view.localSummary}</span>
+      {canRequestRepair && <span>Click to open repair session.</span>}
       <details className="local-check-technical">
         <summary>Technical details</summary>
         <span className="local-check-technical-text" tabIndex={0}>
@@ -63,20 +65,15 @@ function DelayedWorkspaceCiIndicatorView({
       </details>
     </span>
   ) : undefined;
-  const canRequestRepair = Boolean(view.repairTarget && onRequestRepairSession);
   const className = `workspace-ci-indicator ${TONE_CLASS[view.tone]}${canRequestRepair ? " workspace-ci-indicator--repair" : ""}`;
 
   if (view.repairTarget && onRequestRepairSession) {
     return (
-      <CopyableStatusTooltip
-        tooltip={view.tooltip}
-        content={content}
-        footerAction={{ label: "Start repair session…", onClick: onRequestRepairSession }}
-      >
+      <CopyableStatusTooltip tooltip={view.tooltip} content={content}>
         <button
           type="button"
           className={className}
-          aria-label={`${view.ariaLabel}. Click to start local Check repair.`}
+          aria-label={`${view.ariaLabel}. Click to open repair session.`}
           onClick={onRequestRepairSession}
         >
           <span>{view.label}</span>
@@ -105,7 +102,7 @@ function DelayedWorkspaceCiIndicatorView({
       <span
         className={className}
         role="status"
-        aria-label={`${view.ariaLabel}. ${view.repairTarget ? view.repairTarget.label : "No navigation target available"}`}
+        aria-label={`${view.ariaLabel}. No navigation target available`}
       >
         <span>{view.label}</span>
       </span>

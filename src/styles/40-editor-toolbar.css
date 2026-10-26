@@ -60,20 +60,29 @@ button.harness-divergence-indicator {
   cursor: pointer;
 }
 
-button.workspace-ci-indicator:hover,
-button.harness-divergence-indicator:hover {
+button.workspace-ci-indicator:not(.workspace-ci-indicator--repair):hover,
+button.harness-divergence-indicator:not(.harness-divergence-indicator--repair):hover {
   background: var(--bg-surface);
   color: var(--text-main);
 }
 
-button.workspace-ci-indicator--repair {
+button.workspace-ci-indicator--repair,
+button.harness-divergence-indicator--repair {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
 button.workspace-ci-indicator--repair:hover,
-button.workspace-ci-indicator--repair:focus-visible {
+button.workspace-ci-indicator--repair:focus-visible,
+button.harness-divergence-indicator--repair:hover,
+button.harness-divergence-indicator--repair:focus-visible {
   border-color: currentColor;
   background: rgba(255, 255, 255, 0.08);
+}
+
+button.workspace-ci-indicator--repair:focus-visible,
+button.harness-divergence-indicator--repair:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
 .artifact-backup-indicator-dot,

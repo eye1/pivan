@@ -19,9 +19,9 @@ export function HarnessDivergenceIndicator({
   const view = useAppSelector(selectHarnessDivergenceIndicator);
   if (!view.visible) return null;
 
-  const className = `harness-divergence-indicator ${DIVERGENCE_STATUS_CLASS[view.status]}`;
+  const className = `harness-divergence-indicator ${DIVERGENCE_STATUS_CLASS[view.status]}${onRequestRepairSession ? " harness-divergence-indicator--repair" : ""}`;
   const ariaLabel = onRequestRepairSession
-    ? `${view.ariaLabel} Start guided harness sync repair AI session.`
+    ? `${view.ariaLabel} Click to open repair session.`
     : view.ariaLabel;
   const content = (
     <>
@@ -32,7 +32,19 @@ export function HarnessDivergenceIndicator({
 
   if (onRequestRepairSession) {
     return (
-      <CopyableStatusTooltip tooltip={view.tooltip}>
+      <CopyableStatusTooltip
+        tooltip={view.tooltip}
+        content={
+          <>
+            {view.tooltip.split("\n").map((line, index) => (
+              <span className="status-details-line" key={index}>
+                {line || "\u00a0"}
+              </span>
+            ))}
+            <span className="status-details-line">Click to open repair session.</span>
+          </>
+        }
+      >
         <button
           type="button"
           className={className}
