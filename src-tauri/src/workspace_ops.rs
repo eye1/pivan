@@ -367,7 +367,7 @@ fn ensure_workspace_or_repository_path(
     )
 }
 
-fn ensure_workspace_or_worktree_preview_path(
+pub(crate) fn ensure_workspace_or_worktree_preview_path(
     workspace_root: &Path,
     requested_path: &str,
 ) -> Result<PathBuf, String> {

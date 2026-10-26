@@ -47,11 +47,17 @@ export function startFileWatcherScope(
   const owner = {};
   scopeOwner = owner;
   let previous: string | null = null;
+  let request: object | null = null;
   let disposed = false;
   const update = () => {
     const state = getState();
     const root = state.workspace.summary?.root;
-    if (!root || disposed) return;
+    if (disposed) return;
+    if (!root) {
+      previous = null;
+      request = null;
+      return;
+    }
     const interests: FileWatcherInterests = {
       gitLive: isGitSurfaceLive(state),
       liveWorkspaceFiles: [
@@ -69,30 +75,47 @@ export function startFileWatcherScope(
     const key = JSON.stringify([root, interests]);
     if (key === previous) return;
     previous = key;
+    const attempt = {};
+    request = attempt;
     scopeUpdates = scopeUpdates
       .then(async () => {
         if (
           disposed ||
           scopeOwner !== owner ||
-          previous !== key ||
+          request !== attempt ||
           getState().workspace.summary?.root !== root
         )
           return;
-        await setFileWatcherInterests(root, interests);
+        const outcome = await setFileWatcherInterests(root, interests);
+        if (outcome?.rejectedWorkspaceFiles.length) {
+          throw new Error(
+            `Native Workspace/Git interest reconciled; rejected scratch interests: ${outcome.rejectedWorkspaceFiles.join("; ")}`,
+          );
+        }
       })
       .catch((error: unknown) => {
-        tracePerformance("fileWatcherScopeFailed", { workspaceRoot: root, error: String(error) });
-        console.error("File watcher scope update failed", error);
-        if (!disposed && scopeOwner === owner && getState().workspace.summary?.root === root) {
+        // Remember the attempted scope even on failure, before dispatch can
+        // synchronously observe it. Only a real desired-scope/lifecycle change
+        // re-arms admission; an old A/B/A completion cannot publish for new A.
+        if (
+          !disposed &&
+          scopeOwner === owner &&
+          request === attempt &&
+          getState().workspace.summary?.root === root
+        ) {
+          tracePerformance("fileWatcherScopeFailed", {
+            workspaceRoot: root,
+            error: String(error).slice(0, 600),
+          });
+          console.error("File watcher scope update failed", error);
           dispatch?.(
             notificationPush({
               id: `file-watcher:${root}`,
               type: "error",
-              message: `File observation scope failed: ${String(error)}`,
+              message: `File observation scope failed: ${String(error).slice(0, 600)}. Re-select this workspace to recover.`,
             }),
           );
         }
-        if (previous === key) previous = null;
       });
   };
   const unsubscribe = subscribe(update);

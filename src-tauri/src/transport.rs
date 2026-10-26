@@ -203,7 +203,7 @@ pub(crate) async fn set_file_watcher_interests(
     app: AppHandle,
     workspace_root: String,
     interests: file_watcher::WatchInterests,
-) -> Result<(), String> {
+) -> Result<file_watcher::WatchScopeOutcome, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let watcher = app.state::<file_watcher::FileWatcherState>();
         watcher.with_lifecycle(|| {
