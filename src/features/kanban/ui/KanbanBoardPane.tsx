@@ -31,12 +31,17 @@ import { KanbanDetailRail } from "./KanbanDetailRail";
 import { KanbanFilterToggle } from "./KanbanFilters";
 import { StartTaskConfirmationDialog } from "./KanbanStartTaskDialog";
 import { useAppDispatch, useAppSelector } from "../../../store/hooks";
-import { kanbanStartPreferenceCommitted } from "../../../store/slices/uiPrefsSlice";
+import {
+  kanbanStartPreferenceCommitted,
+  kanbanDetailOpened,
+  kanbanDetailClosed,
+} from "../../../store/slices/uiPrefsSlice";
 import { piRpcResolveSessionPath } from "../../../services/piRpc";
 import {
   selectDefaultKanbanDeployReleaseGate,
   selectDefaultKanbanQaSmokeGate,
   selectDefaultKanbanReviewPrGate,
+  selectKanbanDetailTaskPath,
 } from "../../../store/selectors/uiPrefsSelectors";
 import {
   ALL_LANE_IDS,
@@ -122,7 +127,7 @@ export function KanbanBoardPane({
   const defaultQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
   const defaultReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);
   const defaultDeployReleaseGate = useAppSelector(selectDefaultKanbanDeployReleaseGate);
-  const [detailTaskPath, setDetailTaskPath] = useState<string | null>(null);
+  const detailTaskPath = useAppSelector((state) => selectKanbanDetailTaskPath(state, workspace));
   const [startDialogTaskPath, setStartDialogTaskPath] = useState<string | null>(null);
   const [dispatcherSaving, setDispatcherSaving] = useState(false);
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
@@ -539,7 +544,14 @@ export function KanbanBoardPane({
                             : undefined
                         }
                         selected={selectedTaskPath === card.task.path}
-                        onShowDetails={(nextCard) => setDetailTaskPath(nextCard.task.path)}
+                        onShowDetails={(nextCard) =>
+                          dispatch(
+                            kanbanDetailOpened({
+                              workspaceRoot: workspace.root,
+                              taskPath: nextCard.task.path,
+                            }),
+                          )
+                        }
                         onStartDispatcher={
                           onStartDispatcher ? (task) => openStartDialog(task) : undefined
                         }
@@ -561,7 +573,7 @@ export function KanbanBoardPane({
         {detailCard ? (
           <KanbanDetailRail
             card={detailCard}
-            onClose={() => setDetailTaskPath(null)}
+            onClose={() => dispatch(kanbanDetailClosed())}
             onOpenTask={onOpenTask}
             onOpenArtifact={onOpenArtifact}
             onResumeDispatcher={onResumeDispatcher ? (task) => resumeDispatcher(task) : undefined}
