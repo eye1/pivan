@@ -110,7 +110,8 @@ describe("same-native frontend bootstrap", () => {
     (await recovery.sessionRecovery("survivor")!(() => true)).release();
     await vi.advanceTimersByTimeAsync(3250);
     expect(api.saveFrontendRecovery).toHaveBeenCalledTimes(4);
-    const checkpoint = vi.mocked(api.saveFrontendRecovery).mock.calls.at(-1)![2];
+    const calls = vi.mocked(api.saveFrontendRecovery).mock.calls;
+    const checkpoint = calls[calls.length - 1][2];
     expect(checkpoint.timings?.[0].pendingIdle).toEqual({ questionId: "question-1", ms: 3250 });
     expect(checkpoint.timings?.[0].totals.idle).toBe(0);
     expect(store.getState().piRpc.sessions.survivor.sessionTiming?.totals.idle).toBe(0);
