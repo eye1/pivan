@@ -163,11 +163,18 @@ describe("conservative task resources", () => {
     "never claims a worktree available from %s inventory",
     (phase) => {
       const checkout = resourceCheckout();
+      const ready = project([resourceRepo()], [checkout], [resourceGit(checkout)]).find(
+        (row) => row.role === "Worktree",
+      )!;
+      const retained = project([resourceRepo()], [checkout], [resourceGit(checkout)], phase).find(
+        (row) => row.role === "Worktree",
+      )!;
+      expect(retained).toMatchObject({ id: ready.id, path: checkout.path, source: checkout });
+      expect(retained.reason).toContain("inventory");
       expect(
-        project([resourceRepo()], [checkout], [resourceGit(checkout)], phase).find(
-          (row) => row.role === "Worktree",
-        )?.reason,
-      ).toContain("inventory");
+        project([resourceRepo()], [checkout], [], phase).find((row) => row.role === "Worktree")
+          ?.path,
+      ).toBeNull();
       expect(
         project(
           [resourceRepo()],
