@@ -337,8 +337,9 @@ export function PiHarnessPanel({
       if (target.type === "ignore") return;
 
       try {
+        // Document operations own success/error publication. A handled native
+        // read rejection resolves this thunk too; do not erase its diagnostic.
         await dispatch(openFile({ path: target.path, source: "project" })).unwrap();
-        dispatch(workspaceErrorSet(null));
       } catch (openError) {
         dispatch(workspaceErrorSet(formatError(openError, `open link ${rawHref}`)));
       }

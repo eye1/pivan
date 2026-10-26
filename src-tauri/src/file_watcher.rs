@@ -51,6 +51,57 @@ pub(crate) struct WatchInterests {
     pub(crate) live_workspace_files: Vec<PathBuf>,
 }
 
+/// Honest partial admission: preview-only candidates are not watch targets.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WatchScopeOutcome {
+    preview_only_files: Vec<PathBuf>,
+    rejected_workspace_files: Vec<String>,
+}
+
+fn admit_live_files(
+    workspace_root: &Path,
+    interests: &mut WatchInterests,
+    preview: impl Fn(&Path) -> Result<PathBuf, String>,
+) -> WatchScopeOutcome {
+    let mut outcome = WatchScopeOutcome::default();
+    interests.live_workspace_files.sort();
+    interests.live_workspace_files.dedup();
+    interests.live_workspace_files.retain(|file| {
+        match validate_live_file(workspace_root, file) {
+            Ok(()) => true,
+            Err(error) => {
+                // This is a separate bounded read check, never watch admission.
+                // Require an existing regular target outside the workspace;
+                // names/catalog records alone cannot classify an alias as safe.
+                let preview_only = file.starts_with(workspace_root.join("tmp"))
+                    && !file.components().any(|part| {
+                        matches!(
+                            part,
+                            std::path::Component::ParentDir | std::path::Component::CurDir
+                        )
+                    })
+                    && preview(file).ok().is_some_and(|target| {
+                        target.is_file()
+                            && workspace_root
+                                .canonicalize()
+                                .ok()
+                                .is_some_and(|root| !target.starts_with(root))
+                    });
+                if preview_only {
+                    outcome.preview_only_files.push(file.clone());
+                } else {
+                    outcome
+                        .rejected_workspace_files
+                        .push(format!("{}: {error}", file.display()));
+                }
+                false
+            }
+        }
+    });
+    outcome
+}
+
 /// Dropping invalidates publication and joins the native owner thread.
 pub(crate) struct FileWatcher {
     workspace_root: PathBuf,
@@ -204,7 +255,7 @@ impl FileWatcherState {
         workspace_root: &Path,
         mut interests: WatchInterests,
         app_handle: AppHandle,
-    ) -> Result<(), String> {
+    ) -> Result<WatchScopeOutcome, String> {
         let mut watcher = self
             .watcher
             .lock()
@@ -215,30 +266,14 @@ impl FileWatcherState {
         if current.workspace_root != workspace_root {
             return Err("Watcher workspace changed".into());
         }
-        interests.live_workspace_files.sort();
-        interests.live_workspace_files.dedup();
-        let mut rejected = Vec::new();
-        interests.live_workspace_files.retain(|file| {
-            match validate_live_file(workspace_root, file) {
-                Ok(()) => true,
-                Err(error) => {
-                    rejected.push(format!("{}: {error}", file.display()));
-                    false
-                }
-            }
+        let outcome = admit_live_files(workspace_root, &mut interests, |file| {
+            crate::workspace_ops::ensure_workspace_or_worktree_preview_path(
+                workspace_root,
+                &file.to_string_lossy(),
+            )
         });
-        let outcome = || {
-            if rejected.is_empty() {
-                Ok(())
-            } else {
-                Err(format!(
-                    "Native Workspace/Git interest reconciled; rejected scratch interests: {}",
-                    rejected.join("; ")
-                ))
-            }
-        };
         if current.interests == interests && current._scoped.is_active() {
-            return outcome();
+            return Ok(outcome);
         }
         if current._scoped.is_active() {
             current.interests = interests.clone();
@@ -251,7 +286,7 @@ impl FileWatcherState {
                 app_handle,
             )?);
         }
-        outcome()
+        Ok(outcome)
     }
 
     pub(crate) fn stop(&self) -> Result<(), String> {
@@ -690,6 +725,108 @@ mod tests {
                     .contains("aliases")
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn source_alias_candidates_are_preview_only_with_fresh_bounded_admission() {
+        use std::os::unix::fs::symlink;
+        let _guard = crate::test_support::env_guard();
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let workspace = base.join("workspace with spaces");
+        let worktrees = base.join("configured worktrees");
+        let target = worktrees.join("assessment-workflow/task");
+        let scratch = workspace.join("tmp/E0009/T0008");
+        fs::create_dir_all(scratch.join("source-worktrees")).unwrap();
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("local-code-word.md"), "harmless fixture").unwrap();
+        fs::write(scratch.join("real.md"), "real scratch").unwrap();
+        let foreign = base.join("configured worktrees-sibling");
+        fs::create_dir_all(&foreign).unwrap();
+        fs::write(foreign.join("outside.md"), "untouched").unwrap();
+        symlink(&target, scratch.join("source-worktree")).unwrap();
+        symlink(
+            &target,
+            scratch.join("source-worktrees/assessment-workflow"),
+        )
+        .unwrap();
+        symlink(&foreign, scratch.join("escape")).unwrap();
+        symlink(base.join("missing"), scratch.join("broken")).unwrap();
+        let _worktrees =
+            crate::test_support::EnvVarGuard::set("PIVAN_WORKTREE_ROOT", worktrees.as_os_str());
+        let _repositories = crate::test_support::EnvVarGuard::set(
+            "PIVAN_REPOSITORIES_ROOT",
+            base.join("repositories").as_os_str(),
+        );
+        let preview = |file: &Path| {
+            crate::workspace_ops::ensure_workspace_or_worktree_preview_path(
+                &workspace,
+                file.to_str().unwrap(),
+            )
+        };
+        let aliases = [
+            scratch.join("source-worktree/local-code-word.md"),
+            scratch.join("source-worktrees/assessment-workflow/local-code-word.md"),
+        ];
+        for alias in &aliases {
+            assert!(validate_live_file(&workspace, alias)
+                .unwrap_err()
+                .contains("aliases"));
+            assert_eq!(
+                fs::read_to_string(preview(alias).unwrap()).unwrap(),
+                "harmless fixture"
+            );
+        }
+        let rejected = [
+            scratch.join("escape/outside.md"),
+            scratch.join("broken/file.md"),
+            scratch.join("source-worktree/missing.md"),
+            scratch.join("source-worktree"),
+            scratch.join("../escape.md"),
+        ];
+        let mut interests = WatchInterests {
+            git_live: true,
+            live_workspace_files: aliases
+                .iter()
+                .chain(rejected.iter())
+                .cloned()
+                .chain([scratch.join("real.md"), aliases[0].clone()])
+                .collect(),
+        };
+        let outcome = admit_live_files(&workspace, &mut interests, preview);
+        assert_eq!(
+            interests,
+            WatchInterests {
+                git_live: true,
+                live_workspace_files: vec![scratch.join("real.md")]
+            }
+        );
+        assert_eq!(outcome.preview_only_files.len(), 2);
+        assert_eq!(outcome.rejected_workspace_files.len(), rejected.len());
+        let wire = serde_json::to_value(&outcome).unwrap();
+        assert_eq!(wire["previewOnlyFiles"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            wire["rejectedWorkspaceFiles"].as_array().unwrap().len(),
+            rejected.len()
+        );
+        // Repointing an observed alias cannot reuse the prior read admission.
+        fs::remove_file(scratch.join("source-worktree")).unwrap();
+        symlink(&foreign, scratch.join("source-worktree")).unwrap();
+        assert!(preview(&scratch.join("source-worktree/outside.md")).is_err());
+        let mut changed = WatchInterests {
+            git_live: true,
+            live_workspace_files: vec![scratch.join("source-worktree/outside.md")],
+        };
+        let outcome = admit_live_files(&workspace, &mut changed, preview);
+        assert!(outcome.preview_only_files.is_empty());
+        assert_eq!(outcome.rejected_workspace_files.len(), 1);
+        assert!(changed.live_workspace_files.is_empty());
+        assert!(changed.git_live);
+        assert_eq!(
+            fs::read_to_string(foreign.join("outside.md")).unwrap(),
+            "untouched"
+        );
     }
 
     #[test]

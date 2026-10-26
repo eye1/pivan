@@ -6,8 +6,13 @@ import { makeWorkspaceSummary } from "./factories/workspace";
 import { makeGitDiffTab, makeProjectFileTab } from "./factories/tab";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
 import { gitDetailsMounted, gitDetailsUnmounted } from "../features/git/state/gitSlice";
-import { sidebarViewChanged, filesSubtabChanged } from "../store/slices/uiPrefsSlice";
+import {
+  sidebarViewChanged,
+  filesSubtabChanged,
+  notificationDismiss,
+} from "../store/slices/uiPrefsSlice";
 import { tabOpened, userTabClosed } from "../features/editor/state/tabsSlice";
+import { openFile, refreshOpenCleanTabsFromDisk } from "../features/editor/commands";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const disposers: Array<() => void> = [];
@@ -23,10 +28,14 @@ afterEach(async () => {
   for (const dispose of disposers.splice(0)) dispose();
   await settle();
 });
-function fixture() {
+function fixture(connected = false) {
   const store = createTestStore();
   store.dispatch(workspaceLoaded(makeWorkspaceSummary()));
-  const stop = startFileWatcherScope(store.getState, store.subscribe);
+  const stop = startFileWatcherScope(
+    store.getState,
+    store.subscribe,
+    connected ? store.dispatch : undefined,
+  );
   disposers.push(stop);
   return { store, stop };
 }
@@ -129,6 +138,135 @@ it("serializes admitted updates and discards obsolete A/B/A requests and stale c
     interests: { gitLive: false, liveWorkspaceFiles: [] },
   });
 });
+it("bounds a rejected episode across 1,000 connected updates and dismissal, with lifecycle recovery", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.mocked(invoke).mockRejectedValue(new Error("registration failed"));
+  const { store, stop } = fixture(true);
+  await settle();
+  for (let i = 0; i < 1000; i++) {
+    store.dispatch(filesSubtabChanged(i % 2 ? "sources" : "workspace"));
+    if (i % 100 === 0) await settle();
+  }
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(store.getState().uiPrefs.notifications).toHaveLength(1);
+  store.dispatch(notificationDismiss(`file-watcher:/ws`));
+  await settle();
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(store.getState().uiPrefs.notifications).toHaveLength(0);
+  vi.mocked(invoke).mockResolvedValue(undefined);
+  store.dispatch(gitDetailsMounted());
+  await settle();
+  expect(invoke).toHaveBeenCalledTimes(2);
+  stop();
+  const replacement = startFileWatcherScope(store.getState, store.subscribe, store.dispatch);
+  disposers.push(replacement);
+  await settle();
+  expect(invoke).toHaveBeenCalledTimes(3);
+  error.mockRestore();
+});
+
+it("does not publish an older same-root rejection after a newer desired scope", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  let reject!: (error: Error) => void;
+  vi.mocked(invoke).mockImplementationOnce(
+    () =>
+      new Promise((_resolve, fail) => {
+        reject = fail;
+      }),
+  );
+  const { store } = fixture(true);
+  await settle();
+  store.dispatch(gitDetailsMounted());
+  reject(new Error("obsolete failure"));
+  await settle();
+  expect(store.getState().uiPrefs.notifications).toHaveLength(0);
+  expect(lastInterests()).toEqual({
+    workspaceRoot: "/ws",
+    interests: { gitLive: true, liveWorkspaceFiles: [] },
+  });
+  error.mockRestore();
+});
+
+it.each(["source-worktree", "source-worktrees/assessment-workflow"])(
+  "opens a %s alias through real document commands without misleading observation errors",
+  async (alias) => {
+    const path = `/ws/tmp/E0009/T0008/${alias}/local-code-word.md`;
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === "read_workspace_file")
+        return (args as { path: string }).path === path
+          ? "harmless alias preview"
+          : "fresh scratch";
+      if (command === "set_file_watcher_interests")
+        return { previewOnlyFiles: [path], rejectedWorkspaceFiles: [] };
+      throw new Error(`Unexpected command ${command}`);
+    });
+    const { store } = fixture(true);
+    await store.dispatch(openFile({ path, source: "project" }));
+    await store.dispatch(openFile({ path, source: "project" }));
+    await settle();
+    expect(Object.values(store.getState().tabs.byId)).toEqual([
+      expect.objectContaining({ path, content: "harmless alias preview" }),
+    ]);
+    expect(store.getState().uiPrefs.notifications).toHaveLength(0);
+    const scopeCalls = vi
+      .mocked(invoke)
+      .mock.calls.filter(([command]) => command === "set_file_watcher_interests").length;
+    for (let i = 0; i < 1000; i++)
+      store.dispatch(filesSubtabChanged(i % 2 ? "sources" : "workspace"));
+    await settle();
+    expect(
+      vi.mocked(invoke).mock.calls.filter(([command]) => command === "set_file_watcher_interests"),
+    ).toHaveLength(scopeCalls);
+    // A separate genuine scratch tab retains fact-only content refresh.
+    const scratch = "/ws/tmp/E0009/T0008/real.md";
+    store.dispatch(
+      tabOpened(
+        makeProjectFileTab({ id: "real", path: scratch, content: "old", savedContent: "old" }),
+      ),
+    );
+    await store.dispatch(refreshOpenCleanTabsFromDisk(scratch));
+    expect(store.getState().tabs.byId.real.content).toBe("fresh scratch");
+  },
+);
+
+it("reports rejected candidates once while retaining meaningful changed-scope reconciliation", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.mocked(invoke).mockResolvedValue({
+    previewOnlyFiles: [],
+    rejectedWorkspaceFiles: ["unsafe alias: rejected"],
+  });
+  const { store } = fixture(true);
+  await settle();
+  expect(store.getState().uiPrefs.notifications).toHaveLength(1);
+  store.dispatch(notificationDismiss("file-watcher:/ws"));
+  await settle();
+  expect(invoke).toHaveBeenCalledTimes(1);
+  vi.mocked(invoke).mockResolvedValue({ previewOnlyFiles: [], rejectedWorkspaceFiles: [] });
+  store.dispatch(gitDetailsMounted());
+  await settle();
+  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(store.getState().uiPrefs.notifications).toHaveLength(0);
+  error.mockRestore();
+});
+
+it("discards an obsolete rejection after A/B/A scope changes", async () => {
+  let reject!: (error: Error) => void;
+  vi.mocked(invoke).mockImplementationOnce(
+    () =>
+      new Promise((_resolve, fail) => {
+        reject = fail;
+      }),
+  );
+  const { store } = fixture(true);
+  await settle();
+  store.dispatch(workspaceLoaded(makeWorkspaceSummary({ root: "/ws-b" })));
+  store.dispatch(workspaceLoaded(makeWorkspaceSummary()));
+  reject(new Error("old A"));
+  await settle();
+  expect(store.getState().uiPrefs.notifications).toHaveLength(0);
+  expect(invoke).toHaveBeenCalledTimes(2);
+});
+
 it("retains a failed control result, then reconciles on a new state observation", async () => {
   const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
   vi.mocked(invoke).mockRejectedValueOnce(new Error("registration failed"));
