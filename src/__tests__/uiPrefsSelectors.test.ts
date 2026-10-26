@@ -8,6 +8,7 @@ import {
   defaultPiModelSet,
   defaultPiThinkingLevelSet,
   newSessionEpicChosen,
+  kanbanDetailOpened,
   memoryIndicatorVisibleSet,
 } from "../store/slices/uiPrefsSlice";
 import {
@@ -19,8 +20,23 @@ import {
   selectDefaultPiThinkingLevel,
   selectDefaultPiThinkingLevelLabel,
   selectNewSessionEpicId,
+  selectKanbanDetailTaskPath,
   selectMemoryIndicatorVisible,
 } from "../store/selectors/uiPrefsSelectors";
+
+describe("Kanban detail identity", () => {
+  it("hides loading and foreign-root targets without deleting same-root intent", () => {
+    const store = createTestStore();
+    store.dispatch(kanbanDetailOpened({ workspaceRoot: "/ws", taskPath: "same-relative-path" }));
+    expect(selectKanbanDetailTaskPath(store.getState(), null)).toBeNull();
+    expect(
+      selectKanbanDetailTaskPath(store.getState(), makeWorkspaceSummary({ root: "/other" })),
+    ).toBeNull();
+    expect(selectKanbanDetailTaskPath(store.getState(), makeWorkspaceSummary())).toBe(
+      "same-relative-path",
+    );
+  });
+});
 
 describe("uiPrefsSelectors — memory visibility", () => {
   it("reads the single preference owner for both choices", () => {
