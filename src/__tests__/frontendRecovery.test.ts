@@ -150,6 +150,20 @@ describe("same-native frontend bootstrap", () => {
     ).toHaveLength(1);
   });
 
+  it("keeps Tasks after a newer explicit task-open gesture while attachment is pending", async () => {
+    const { store, recovery } = await start();
+    const { selectionSlice } = await import("../features/workspace/state/selectionSlice");
+    bootstrap.checkpoint!.sidebarView = "project";
+    store.dispatch(
+      selectionSlice.actions.taskOpened({ epicId: "E0001", taskPath: "/fixture/new-task" }),
+    );
+    (await recovery.sessionRecovery("survivor")!(() => true)).release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().selection.taskPath).toBe("/fixture/new-task");
+    expect(store.getState().uiPrefs.sidebarView).toBe("tasks");
+    delete bootstrap.checkpoint!.sidebarView;
+  });
+
   it("protects newer tab gestures even when they return to the default value", async () => {
     const { api, store, recovery } = await start();
     const { uiPrefsSlice } = await import("../store/slices/uiPrefsSlice");

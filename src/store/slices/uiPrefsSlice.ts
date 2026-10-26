@@ -607,6 +607,7 @@ export const uiPrefsSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder.addCase("selection/taskOpened", (state) => {
+      state.fileBrowserIntentGeneration += 1;
       state.gitRepositoryReveal = null;
       state.sidebarView = "tasks";
     });
