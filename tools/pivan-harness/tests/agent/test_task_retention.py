@@ -37,6 +37,21 @@ def workspace(tmp_path, monkeypatch, workspace_seed):
     return root, task, scratch
 
 
+def proven_close(root, task, at=NOW):
+    from test_rh_kanban_remote_ci import canonical
+    metadata = canonical()
+    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    git(root, "add", ".")
+    git(root, "commit", "-m", "active before close")
+    metadata["currentLane"] = "Done"
+    metadata["transitions"] = [{"at": retention.iso(at), "fromLane": "Coding", "toLane": "Done", "reason": "actual fixture close"}]
+    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    git(root, "add", ".")
+    git(root, "commit", "-m", "actual close")
+
+
 @pytest.mark.parametrize("outcome", ["quiescent", "live", "malformed", "cancelled"])
 def test_historical_receipt_sweep_preserves_resources_and_outcomes(workspace, monkeypatch, outcome):
     from task_resource_fence import state_directory
@@ -68,19 +83,12 @@ def test_historical_receipt_sweep_preserves_resources_and_outcomes(workspace, mo
     monkeypatch.setattr(retention, "participant_conflict", lambda app_pid, root: conflict(root, command, app_pid))
     if outcome == "cancelled":
         monkeypatch.setattr(retention, "_CANCELLED", True)
-    if outcome == "malformed":
-        result = retention.sweep(root, apply=True, now=NOW)
-        assert result["counts"]["skipped"] == 1, result
-        assert "unproven scoped Pi participant ownership" in result["items"][0]["reason"]
-    else:
-        result = retention.sweep(root, apply=True, now=NOW)
-        state = {"quiescent": "nonterminal", "live": "skipped", "cancelled": "cancelled"}[outcome]
-        assert result["counts"][state] == 1, result
-        assert result["counts"]["failed"] == result["counts"]["deleted"] == 0
-    if outcome == "quiescent":
-        assert not path.exists()  # Only the absent group's fixture receipt retires.
-    else:
-        assert path.read_bytes() == before
+    result = retention.sweep(root, apply=True, now=NOW)
+    state = "cancelled" if outcome == "cancelled" else "nonterminal"
+    assert result["counts"][state] == 1, result
+    assert result["counts"]["failed"] == result["counts"]["deleted"] == 0
+    # Receipt retirement is independent, never an expiry prerequisite/effect.
+    assert path.read_bytes() == before
     assert (scratch / "evidence.log").read_text() == "intentional temporary evidence"
     assert (task / "checklist.md").read_text() == "## Status: 🟡 In progress\n"
     assert git(root, "show-ref") == refs
@@ -89,13 +97,15 @@ def test_historical_receipt_sweep_preserves_resources_and_outcomes(workspace, mo
 def test_inspection_neither_persists_grace_nor_deletes(workspace):
     root, _, scratch = workspace
     result = retention.sweep(root, now=NOW)
-    assert result["counts"]["retained"] == 1
+    assert result["counts"]["skipped"] == 1
+    assert "closure timestamp unavailable" in result["items"][0]["reason"]
     assert not (root / "tmp/.pivan-maintenance").exists()
     assert (scratch / "evidence.log").exists()
 
 
-def test_grace_then_expiry_preserves_durable_documents_and_branches(workspace):
+def test_closure_then_expiry_preserves_durable_documents_and_branches(workspace):
     root, task, scratch = workspace
+    proven_close(root, task)
     branches = git(root, "show-ref")
     retention.sweep(root, apply=True, now=NOW)
     before = retention.sweep(root, apply=True, now=NOW + timedelta(days=7, microseconds=-1))
@@ -137,8 +147,9 @@ def test_unobserved_reopen_reclose_changes_committed_generation(workspace):
 
 
 @pytest.mark.parametrize("protection", ["lock", "repository", "tracked", "live"])
-def test_expired_does_not_override_safety(workspace, monkeypatch, protection):
+def test_expired_scratch_ignores_removed_activity_content_vetoes(workspace, monkeypatch, protection):
     root, task, scratch = workspace
+    proven_close(root, task)
     retention.sweep(root, apply=True, now=NOW)
     if protection == "lock":
         (task / ".lock").write_text("{}")
@@ -150,12 +161,13 @@ def test_expired_does_not_override_safety(workspace, monkeypatch, protection):
     else:
         monkeypatch.setattr(retention, "live_use", lambda *_args: "active process")
     result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
-    assert result["counts"]["skipped"] == 1
-    assert (scratch / "evidence.log").exists()
+    assert result["counts"]["deleted"] == 1, result
+    assert not scratch.exists()
 
 
 def test_aliases_unlinked_without_following_targets(workspace):
-    root, _, scratch = workspace
+    root, task, scratch = workspace
+    proven_close(root, task)
     outside = root / "outside"
     outside.mkdir()
     sentinel = outside / "sentinel"
@@ -213,8 +225,8 @@ def test_old_transition_cannot_survive_a_reopen_before_first_observation(workspa
         git(root, "add", ".")
         git(root, "commit", "-m", status)
     result = retention.sweep(root, apply=True, now=NOW)
-    assert result["counts"]["retained"] == 1, result
-    assert result["items"][0]["reason"] == "first-observed grace"
+    assert result["counts"]["skipped"] == 1, result
+    assert "closure timestamp unavailable" in result["items"][0]["reason"]
     assert scratch.exists()
 
 
@@ -242,7 +254,9 @@ def test_corrupt_grace_record_cannot_expire_early(workspace):
     retention.sweep(root, apply=True, now=NOW)
     path = root / "tmp/.pivan-maintenance/retention-v1.json"
     ledger = json.loads(path.read_text())
-    next(iter(ledger["tasks"].values()))["clockAt"] = retention.iso(NOW - timedelta(days=100))
+    ledger["tasks"]["legacy"] = {"generation": "a" * 64, "terminalAt": None,
+        "clockAt": retention.iso(NOW - timedelta(days=100)), "clockSource": "first-observed grace",
+        "firstObservedAt": retention.iso(NOW), "lastObservedAt": retention.iso(NOW)}
     path.write_text(json.dumps(ledger))
     with pytest.raises(ValueError, match="corrupt retention generation"):
         retention.sweep(root, apply=True, now=NOW + timedelta(days=1))
@@ -254,7 +268,8 @@ def test_parent_loss_and_incompatible_participant_preserve_resources(workspace, 
     monkeypatch.setattr(retention, "participant_conflict", lambda *_args: "older participant")
     result = retention.sweep(root, apply=True, now=NOW)
     assert result["counts"]["skipped"] == 1
-    assert not (root / "tmp/.pivan-maintenance/retention-v1.json").exists()
+    assert (root / "tmp/.pivan-maintenance/retention-v1.json").exists()
+    assert "closure timestamp unavailable" in result["items"][0]["reason"]
     monkeypatch.setattr(retention, "participant_conflict", lambda *_args: None)
     monkeypatch.setattr(retention.os, "getppid", lambda: 42)
     result = retention.sweep(root, apply=True, now=NOW, app_pid=43)
@@ -266,7 +281,7 @@ def test_observer_and_apply_coordinate_before_scratch_lock_allocation(workspace)
     from test_rh_kanban_remote_ci import mod as remote, canonical
     from task_resource_fence import admission
     root, task, scratch = workspace
-    (task / "kanban.json").write_text(json.dumps(canonical()))
+    proven_close(root, task, NOW - timedelta(days=8))
     with admission(root, exclusive=True):
         # Idle inspection remains non-mutating even during a sweep.
         assert remote.observe_kanban(task / "kanban.json")["active"] == 0
@@ -276,9 +291,8 @@ def test_observer_and_apply_coordinate_before_scratch_lock_allocation(workspace)
     assert not (scratch / "remote-ci-operation.lock").exists()
     with remote.operation_lock(task / "kanban.json"):
         result = retention.sweep(root, apply=True, now=NOW)
-        assert result["counts"]["skipped"] == 1
-        assert "admission busy" in result["items"][0]["reason"]
-    assert scratch.exists()
+        assert result["counts"]["deleted"] == 1, result
+    assert not scratch.exists()
 
 
 def test_single_flight_does_not_exclude_writers_during_planning(workspace):

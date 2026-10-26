@@ -252,7 +252,7 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn source_native_hourly_fixture_disposes_overdue_worktrees_despite_activity() {
+    fn source_native_hourly_fixture_disposes_overdue_worktrees_and_scratch_despite_activity() {
         use crate::test_support::{env_guard, EnvVarGuard};
         use std::process::Command;
         let _guard = env_guard();
@@ -290,13 +290,14 @@ mod tests {
                 .spawn()
                 .unwrap(),
         );
-        // A genuine long-lived shared participant admission must not veto the
-        // physical path. Read readiness, not a guessed sleep or stale PID.
+        // Shared admission + an open scratch file/cwd must not veto either
+        // expired resource. Read readiness, not a guessed sleep or stale PID.
         use std::io::{BufRead, BufReader};
         let mut lease = OwnedChild(
             Command::new("python3")
-                .args(["-c", "import fcntl,os,sys,time; fd=os.open(sys.argv[1],os.O_RDONLY); fcntl.flock(fd,fcntl.LOCK_SH); print('ready',flush=True); time.sleep(120)"])
+                .args(["-c", "import fcntl,os,sys,time; fd=os.open(sys.argv[1],os.O_RDONLY); fcntl.flock(fd,fcntl.LOCK_SH); os.chdir(sys.argv[2]); f=open('evidence.txt'); print('ready',flush=True); time.sleep(120)"])
                 .arg(&workspace)
+                .arg(before["paths"]["scratch-expired"].as_str().unwrap())
                 .stdout(std::process::Stdio::piped())
                 .spawn()
                 .unwrap(),
@@ -334,6 +335,15 @@ mod tests {
                         .output()
                         .unwrap();
                     assert!(repair.status.success(), "{repair:?}");
+                    let repair = Command::new("python3")
+                        .args(["-c", "import os,sys; os.chflags(sys.argv[1],0)"])
+                        .arg(
+                            Path::new(before["paths"]["scratch-failure"].as_str().unwrap())
+                                .join("evidence.txt"),
+                        )
+                        .output()
+                        .unwrap();
+                    assert!(repair.status.success(), "{repair:?}");
                 }
                 if reports.len() == 2 {
                     send.send(Signal::Stop).unwrap();
@@ -347,9 +357,25 @@ mod tests {
         .unwrap();
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0]["nextSweepSeconds"], 3600);
-        assert_eq!(reports[0]["counts"]["deleted"], 2, "{reports:?}");
-        assert_eq!(reports[0]["counts"]["failed"], 1, "{reports:?}");
-        assert_eq!(reports[1]["counts"]["deleted"], 1, "{reports:?}");
+        assert_eq!(reports[0]["counts"]["deleted"], 4, "{reports:?}");
+        assert_eq!(reports[0]["counts"]["failed"], 2, "{reports:?}");
+        assert_eq!(reports[1]["counts"]["deleted"], 2, "{reports:?}");
+        assert!(
+            lease.0.try_wait().unwrap().is_none(),
+            "scratch holder must remain alive"
+        );
+        for label in ["scratch-expired", "scratch-cancelled", "scratch-failure"] {
+            assert!(!Path::new(before["paths"][label].as_str().unwrap()).exists());
+        }
+        for label in ["scratch-recent", "scratch-reopened"] {
+            assert!(Path::new(before["paths"][label].as_str().unwrap()).exists());
+        }
+        for (path, text) in before["taskFiles"].as_object().unwrap() {
+            assert_eq!(
+                std::fs::read_to_string(workspace.join(path)).unwrap(),
+                text.as_str().unwrap()
+            );
+        }
         for label in ["expired", "live", "failure"] {
             assert!(!Path::new(before["paths"][label].as_str().unwrap()).exists());
         }
@@ -394,8 +420,8 @@ mod tests {
             "Native retention fixture: {}",
             serde_json::json!({"nativePid": std::process::id(),
             "root": root, "before": before, "reports": reports,
-            "preserved": ["refs", "red CI history", "task state", "primary", "scratch", "outside", "recent", "reopened", "unsafe", "receipt"],
-            "activity": ["live cwd", "shared workspace lease", "stale PGID receipt"],
+            "preserved": ["refs", "red CI history", "all task bytes", "primary", "recent scratch", "reopened scratch", "outside", "recent", "reopened", "unsafe", "receipt"],
+            "activity": ["live worktree cwd", "open scratch file/cwd", "shared workspace lease", "stale PGID receipt", "task lock", "tracked scratch", "nested repository", "FIFO", "source alias to retained worktree"],
             "retry": "real macOS immutable-file refusal then independent next-hour retry"})
         );
     }
