@@ -1460,9 +1460,7 @@ describe("EditorArea component", () => {
       };
       renderEditorArea(createTestStore(state));
 
-      expect(
-        screen.queryByRole("button", { name: /click to start local Check repair/i }),
-      ).toBeNull();
+      expect(screen.queryByRole("button", { name: /click to open repair session/i })).toBeNull();
       const remoteStatus = screen.getByRole("status", { name: /Remote CI hygiene/i });
       expect(remoteStatus.textContent).toBe(withTaskDetail ? "☁ CI ! 1" : "☁ CI !");
       expect(remoteStatus.getAttribute("aria-label")).toContain(
@@ -1472,7 +1470,7 @@ describe("EditorArea component", () => {
       advanceWorkspaceCiDelay();
 
       expect(
-        screen.getByRole("button", { name: /click to start local Check repair/i }),
+        screen.getByRole("button", { name: /click to open repair session/i }),
       ).toHaveTextContent("CI !");
       expect(screen.queryByText("CI ✓")).toBeNull();
       expect(screen.queryByText("☁ CI ✓")).toBeNull();
@@ -2254,58 +2252,62 @@ describe("EditorArea component", () => {
     ).toBe(false);
   });
 
-  it("opens a harness sync repair confirmation dialog and starts with a bounded initial prompt", async () => {
-    const state = makeTabStoreState([]);
-    state.workspace.summary = { root: "/ws", epics: [], repos: [] };
-    state.git.allReposGitStatus = [harnessGitStatus()];
-    const store = createTestStore(state);
-    renderEditorArea(store);
+  it.each(["pointer", "keyboard-generated click"])(
+    "opens harness sync repair from badge %s and confirms one bounded session",
+    async (activation) => {
+      const state = makeTabStoreState([]);
+      state.workspace.summary = { root: "/ws", epics: [], repos: [] };
+      state.git.allReposGitStatus = [harnessGitStatus()];
+      const store = createTestStore(state);
+      renderEditorArea(store);
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /start guided harness sync repair ai session/i,
-      }),
-    );
+      const badge = screen.getByRole("button", {
+        name: /harness git.*click to open repair session/i,
+      });
+      expect(badge).toHaveAttribute("type", "button");
+      // Native Enter/Space activation delivers a detail=0 click; jsdom does not synthesize it.
+      const activate = () => fireEvent.click(badge, { detail: activation === "pointer" ? 1 : 0 });
+      fireEvent.focus(badge);
+      expect(screen.getByText("Click to open repair session.")).toBeVisible();
+      expect(mockOpenPiSession).not.toHaveBeenCalled();
+      await activate();
 
-    const dialog = await screen.findByRole("dialog", {
-      name: "Start harness sync repair AI session",
-    });
-    expect(dialog).toBeTruthy();
-    expect(mockOpenPiSession).not.toHaveBeenCalled();
+      const dialog = await screen.findByRole("dialog", {
+        name: "Start harness sync repair AI session",
+      });
+      expect(dialog).toBeTruthy();
+      expect(mockOpenPiSession).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByText("Cancel"));
-    await waitFor(() =>
-      expect(
-        screen.queryByRole("dialog", { name: "Start harness sync repair AI session" }),
-      ).toBeNull(),
-    );
-    expect(mockOpenPiSession).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText("Cancel"));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("dialog", { name: "Start harness sync repair AI session" }),
+        ).toBeNull(),
+      );
+      expect(mockOpenPiSession).not.toHaveBeenCalled();
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /start guided harness sync repair ai session/i,
-      }),
-    );
-    fireEvent.click(await screen.findByText("Start repair session"));
+      await activate();
+      fireEvent.click(await screen.findByText("Start repair session"));
 
-    await waitFor(() => expect(mockOpenPiSession).toHaveBeenCalledTimes(1));
-    expect(mockOpenPiSession).toHaveBeenCalledWith(
-      expect.objectContaining({
-        showCockpit: true,
-        overrides: undefined,
-        label: "Harness sync repair",
-        sessionName: "Harness sync repair",
-      }),
-    );
-    const options = mockOpenPiSession.mock.calls[0][0];
-    expect(options.initialPrompt).toContain("Pivan harness-sync repair Pi session");
-    expect(options.initialPrompt).toContain("Workspace root: /ws");
-    expect(options.initialPrompt).toContain("Branch: main");
-    expect(options.initialPrompt).toContain("Behind by: 1");
-    expect(options.initialPrompt).toContain("M trace.md");
-    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
-    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
-  });
+      await waitFor(() => expect(mockOpenPiSession).toHaveBeenCalledTimes(1));
+      expect(mockOpenPiSession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          showCockpit: true,
+          overrides: undefined,
+          label: "Harness sync repair",
+          sessionName: "Harness sync repair",
+        }),
+      );
+      const options = mockOpenPiSession.mock.calls[0][0];
+      expect(options.initialPrompt).toContain("Pivan harness-sync repair Pi session");
+      expect(options.initialPrompt).toContain("Workspace root: /ws");
+      expect(options.initialPrompt).toContain("Branch: main");
+      expect(options.initialPrompt).toContain("Behind by: 1");
+      expect(options.initialPrompt).toContain("M trace.md");
+      expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
+      expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+    },
+  );
 
   it("keeps a repair dialog and UI landing untouched when its prompt build fails", async () => {
     mockReadWorkspacePromptTemplate.mockRejectedValueOnce(new Error("repair prompt unavailable"));
@@ -2317,7 +2319,7 @@ describe("EditorArea component", () => {
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: /start guided harness sync repair ai session/i,
+        name: /harness git.*click to open repair session/i,
       }),
     );
 
@@ -2337,8 +2339,8 @@ describe("EditorArea component", () => {
     expect(store.getState().tabs.activeTabId).toBeNull();
   });
 
-  it.each(["badge", "tooltip footer"])(
-    "opens local Check repair from the %s and confirms one bounded session",
+  it.each(["pointer", "keyboard-generated click"])(
+    "opens local Check repair from badge %s and confirms one bounded session",
     async (entry) => {
       vi.useFakeTimers();
       const state = makeTabStoreState([]);
@@ -2374,14 +2376,12 @@ describe("EditorArea component", () => {
       const store = createTestStore(state);
       renderEditorArea(store);
 
-      expect(
-        screen.queryByRole("button", { name: /click to start local Check repair/i }),
-      ).toBeNull();
+      expect(screen.queryByRole("button", { name: /click to open repair session/i })).toBeNull();
       advanceWorkspaceCiDelay();
       vi.useRealTimers();
 
       const repairButton = screen.getByRole("button", {
-        name: /click to start local Check repair/i,
+        name: /click to open repair session/i,
       });
       expect(repairButton).toHaveTextContent("CI !");
       expect(repairButton).toHaveClass("workspace-ci-indicator--danger");
@@ -2390,19 +2390,14 @@ describe("EditorArea component", () => {
       fireEvent.focus(repairButton);
       const repairDetails = document.querySelector(".status-details-text") as HTMLElement | null;
       expect(repairDetails?.textContent).toContain("Local harness Check failed");
-      expect(repairButton.getAttribute("aria-label")).toContain(
-        "Click to start local Check repair.",
-      );
-      const openRepair = () => {
-        if (entry === "tooltip footer") {
-          fireEvent.focus(repairButton);
-          fireEvent.click(screen.getByRole("button", { name: "Start repair session…" }));
-          expect(screen.queryByRole("dialog", { name: "Status indicator details" })).toBeNull();
-        } else {
-          fireEvent.click(repairButton);
-        }
-      };
-      openRepair();
+      expect(repairButton.getAttribute("aria-label")).toContain("Click to open repair session.");
+      expect(screen.getByText("Click to open repair session.")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Start repair session…" })).toBeNull();
+      expect(mockOpenPiSession).not.toHaveBeenCalled();
+      expect(repairButton).toHaveAttribute("type", "button");
+      const openRepair = () =>
+        fireEvent.click(repairButton, { detail: entry === "pointer" ? 1 : 0 });
+      await openRepair();
 
       expect(
         await screen.findByRole("dialog", { name: "Start local harness Check repair AI session" }),
@@ -2417,7 +2412,7 @@ describe("EditorArea component", () => {
         screen.queryByRole("dialog", { name: "Start local harness Check repair AI session" }),
       ).toBeNull();
       expect(mockOpenPiSession).not.toHaveBeenCalled();
-      openRepair();
+      await openRepair();
 
       fireEvent.click(screen.getByText("Start repair session"));
 

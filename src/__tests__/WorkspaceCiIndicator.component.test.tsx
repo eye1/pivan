@@ -97,12 +97,12 @@ describe("WorkspaceCiIndicator", () => {
     advanceWorkspaceCiDelay(1);
 
     const button = screen.getByRole("button", {
-      name: /local harness Check failed.*click to start local Check repair/i,
+      name: /local harness Check failed.*click to open repair session/i,
     });
     expect(button).toHaveTextContent("CI !");
     expect(button).toHaveClass("workspace-ci-indicator--danger");
     expect(button).toHaveClass("workspace-ci-indicator--repair");
-    expect(button.getAttribute("aria-label")).toContain("Click to start local Check repair.");
+    expect(button.getAttribute("aria-label")).toContain("Click to open repair session.");
     fireEvent.mouseEnter(button);
     advanceWorkspaceCiDelay(999);
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -112,6 +112,7 @@ describe("WorkspaceCiIndicator", () => {
       "Category: actionable failure · local-check-failure",
     );
 
+    expect(onRequestRepairSession).not.toHaveBeenCalled();
     fireEvent.click(button);
 
     expect(onRequestRepairSession).toHaveBeenCalledTimes(1);
@@ -119,7 +120,7 @@ describe("WorkspaceCiIndicator", () => {
   });
 
   it.each(["failed", "unavailable"] as const)(
-    "offers the footer repair action for actionable local %s diagnostics",
+    "explains badge-only repair outside collapsed details for actionable local %s diagnostics",
     (state) => {
       const onRequestRepairSession = vi.fn();
       render(
@@ -129,25 +130,32 @@ describe("WorkspaceCiIndicator", () => {
         />,
       );
       advanceWorkspaceCiDelay();
-      const badge = screen.getByRole("button", { name: /click to start local Check repair/i });
+      const badge = screen.getByRole("button", { name: /click to open repair session/i });
       fireEvent.focus(badge);
       expect(onRequestRepairSession).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole("button", { name: "Start repair session…" }));
+      expect(screen.getByText("Click to open repair session.")).toBeVisible();
+      expect(screen.getByText("Technical details").closest("details")?.open).toBe(false);
+      expect(screen.queryByRole("button", { name: "Start repair session…" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Copy details" })).toBeVisible();
+      fireEvent.click(badge);
       expect(onRequestRepairSession).toHaveBeenCalledOnce();
-      expect(screen.queryByRole("dialog")).toBeNull();
       expect(mockOpenUrl).not.toHaveBeenCalled();
     },
   );
 
-  it("omits the footer action when the repair callback is absent or removed", () => {
+  it("removes the repair hint and styling when the repair callback is absent or removed", () => {
     const { rerender } = render(
       <WorkspaceCiIndicator record={localRecord()} onRequestRepairSession={vi.fn()} />,
     );
     advanceWorkspaceCiDelay();
-    fireEvent.focus(screen.getByRole("button", { name: /click to start local Check repair/i }));
-    expect(screen.getByRole("button", { name: "Start repair session…" })).toBeTruthy();
+    fireEvent.focus(screen.getByRole("button", { name: /click to open repair session/i }));
+    expect(screen.getByText("Click to open repair session.")).toBeVisible();
     rerender(<WorkspaceCiIndicator record={localRecord()} />);
-    fireEvent.focus(screen.getByRole("status"));
+    const passive = screen.getByRole("status");
+    fireEvent.focus(passive);
+    expect(passive).not.toHaveClass("workspace-ci-indicator--repair");
+    expect(passive).not.toHaveAccessibleName(/repair/i);
+    expect(screen.queryByText("Click to open repair session.")).toBeNull();
     expect(screen.getByRole("button", { name: "Copy details" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start repair session…" })).toBeNull();
   });
@@ -259,7 +267,7 @@ describe("WorkspaceCiIndicator", () => {
     advanceWorkspaceCiDelay();
 
     const button = screen.getByRole("button", {
-      name: /local harness Check failed.*click to start local Check repair/i,
+      name: /local harness Check failed.*click to open repair session/i,
     });
     expect(button).toHaveTextContent("CI !");
     expect(button).toHaveClass("workspace-ci-indicator--danger");
@@ -290,7 +298,7 @@ describe("WorkspaceCiIndicator", () => {
     advanceWorkspaceCiDelay();
 
     const button = screen.getByRole("button", {
-      name: /local harness Check failed.*click to start local Check repair/i,
+      name: /local harness Check failed.*click to open repair session/i,
     });
     fireEvent.focus(button);
     const diagnosticDetails = document.querySelector(".status-details-text") as HTMLElement | null;
@@ -311,7 +319,7 @@ describe("WorkspaceCiIndicator", () => {
       <WorkspaceCiIndicator record={record} onRequestRepairSession={repair} />,
     );
     advanceWorkspaceCiDelay();
-    const trigger = screen.getByRole("button", { name: /click to start local Check repair/i });
+    const trigger = screen.getByRole("button", { name: /click to open repair session/i });
     act(() => trigger.focus());
     const disclosure = screen.getByText("Technical details");
     const details = disclosure.closest("details")!;

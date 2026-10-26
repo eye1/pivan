@@ -1,6 +1,7 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { HarnessDivergenceIndicator } from "../features/preferences/ui/HarnessDivergenceIndicator";
 import { NetworkAvailabilityIndicator } from "../features/monitoring/ui/NetworkAvailabilityIndicator";
+import { selectHarnessDivergenceIndicator } from "../features/git/state/gitSelectors";
 import { gitSlice } from "../features/git/state/gitSlice";
 import { networkUnavailableDetected } from "../features/monitoring/state/networkAvailabilitySlice";
 import type { GitRepoStatus } from "../shared/git";
@@ -54,31 +55,67 @@ describe("HarnessDivergenceIndicator", () => {
     const details = openStatusDetails(indicator);
     expect(details.textContent).toContain("main ↔ origin/main");
     expect(details.textContent).toContain("inspect local commits");
+    expect(screen.queryByText("Click to open repair session.")).toBeNull();
+    expect(indicator).not.toHaveClass("harness-divergence-indicator--repair");
   });
 
-  it("renders a clickable repair-session affordance when a repair handler is supplied", () => {
-    const onRequestRepairSession = vi.fn();
-    const { store } = renderWithProviders(
-      <HarnessDivergenceIndicator onRequestRepairSession={onRequestRepairSession} />,
-    );
-
-    act(() => {
-      store.dispatch(
-        gitSlice.actions.allReposGitStatusLoaded([harnessStatus({ aheadBy: 0, behindBy: 2 })]),
+  it.each([{ aheadBy: 1 }, { behindBy: 2 }, { aheadBy: 1, behindBy: 2 }])(
+    "renders a badge-only repair affordance for divergence %j",
+    (counts) => {
+      const onRequestRepairSession = vi.fn();
+      const { store } = renderWithProviders(
+        <HarnessDivergenceIndicator onRequestRepairSession={onRequestRepairSession} />,
       );
-    });
 
-    const button = screen.getByRole("button", {
-      name: /start guided harness sync repair ai session/i,
-    });
-    expect(button).toHaveTextContent("Git ↓2");
-    expect(button.getAttribute("aria-label")).toContain(
-      "Start guided harness sync repair AI session",
+      act(() => {
+        store.dispatch(gitSlice.actions.allReposGitStatusLoaded([harnessStatus(counts)]));
+      });
+
+      const button = screen.getByRole("button", {
+        name: /harness git.*click to open repair session/i,
+      });
+      expect(button).toHaveClass("harness-divergence-indicator--repair");
+      expect(button).toHaveAccessibleName(/Click to open repair session/);
+      openStatusDetails(button);
+      expect(screen.getByText("Click to open repair session.")).toBeVisible();
+      expect(within(screen.getByRole("dialog")).getAllByRole("button")).toHaveLength(1);
+      expect(onRequestRepairSession).not.toHaveBeenCalled();
+      fireEvent.keyDown(button, { key: "Escape" });
+
+      fireEvent.click(button);
+      expect(onRequestRepairSession).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    },
+  );
+
+  it("copies exact current diagnostics without repair and removes hints with the callback", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const repair = vi.fn();
+    const { store, rerender } = renderWithProviders(
+      <HarnessDivergenceIndicator onRequestRepairSession={repair} />,
     );
-
-    fireEvent.click(button);
-    expect(onRequestRepairSession).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => {
+      store.dispatch(gitSlice.actions.allReposGitStatusLoaded([harnessStatus({ aheadBy: 1 })]));
+    });
+    const view = selectHarnessDivergenceIndicator(store.getState());
+    if (!view.visible) throw new Error("Expected actionable divergence fixture");
+    const raw = view.tooltip;
+    openStatusDetails(screen.getByRole("button", { name: /click to open repair/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy details" }));
+    await act(async () => {});
+    expect(writeText).toHaveBeenLastCalledWith(raw);
+    expect(repair).not.toHaveBeenCalled();
+    rerender(<HarnessDivergenceIndicator />);
+    const passive = screen.getByRole("status");
+    openStatusDetails(passive);
+    expect(passive).not.toHaveClass("harness-divergence-indicator--repair");
+    expect(passive).not.toHaveAccessibleName(/repair/i);
+    expect(screen.queryByText("Click to open repair session.")).toBeNull();
+    expect(document.querySelector(".status-details-text")?.textContent).toBe(
+      raw.split("\n").join(""),
+    );
+    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
   });
 
   it("renders behind-only divergence and clears when counts return to zero", () => {
