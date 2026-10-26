@@ -166,6 +166,11 @@ fn native_recording_preserves_streams_context_and_one_record_per_actual_child() 
     fs::create_dir_all(root.join(".agents/skills")).unwrap();
     fs::write(root.join("README.md"), "fixture").unwrap();
     fs::write(root.join("AGENTS.md"), "fixture").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    let namespace = root.join(".pivan-state-log");
+    fs::create_dir_all(namespace.join("local-ci-history")).unwrap();
+    fs::set_permissions(&namespace, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(namespace.join("local-ci-history/sentinel"), b"history").unwrap();
     executable(&root.join("bin/git"), "if [ \"$1\" = --version ]; then echo 'git version 2.55.0'; elif [ \"$1\" = stream ]; then /bin/cat; elif [ \"$1\" = child ]; then git leaf; elif [ \"$1\" = fail ]; then echo 'fixture failure' >&2; exit 7; else echo leaf; fi");
     let mut child = command("git")
         .arg("stream")
@@ -204,6 +209,14 @@ fn native_recording_preserves_streams_context_and_one_record_per_actual_child() 
         .unwrap()
         .status
         .success());
+    assert_eq!(
+        fs::metadata(&namespace).unwrap().permissions().mode() & 0o777,
+        0o755
+    );
+    assert_eq!(
+        fs::read(namespace.join("local-ci-history/sentinel")).unwrap(),
+        b"history"
+    );
     let records: Vec<serde_json::Value> =
         fs::read_dir(root.join(".pivan-state-log/git-operations"))
             .unwrap()
@@ -239,6 +252,62 @@ fn native_recording_preserves_streams_context_and_one_record_per_actual_child() 
     assert!(records
         .iter()
         .any(|record| record["operationId"] == nested["parentOperationId"]));
+}
+
+#[cfg(test)]
+#[test]
+fn native_attempted_references_explain_unspawned_and_unsafe_store() {
+    use std::os::unix::fs::PermissionsExt;
+    let _env = env_guard();
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().canonicalize().unwrap();
+    let _workspace = EnvVarGuard::set("PIVAN_WORKSPACE_ROOT", &root);
+    let _log = EnvVarGuard::set("PIVAN_STATE_LOG_DIR", root.join(".pivan-state-log"));
+    let _isolation = crate::test_support::IsolatedWorkspaceRootGuard::set(&root, &root);
+    let _managed = EnvVarGuard::set("PIVAN_MANAGED_GIT_TOOLS_ROOT", root.join("absent"));
+    let _path = EnvVarGuard::set(
+        "PATH",
+        format!("{}:/usr/bin:/bin", root.join("bin").display()),
+    );
+    executable(&root.join("bin/git"), "if [ \"$1\" = --version ]; then echo 'git version 2.55.0'; else printf out; printf err >&2; exit 23; fi");
+    let namespace = root.join(".pivan-state-log");
+    fs::create_dir(&namespace).unwrap();
+    fs::set_permissions(&namespace, fs::Permissions::from_mode(0o777)).unwrap();
+    let error = with_operation_references(|| {
+        let _unspawned = command("git");
+        let output = command("git").arg("fail").output().unwrap();
+        assert_eq!(output.status.code(), Some(23));
+        assert_eq!(output.stdout, b"out");
+        assert_eq!(output.stderr, b"err");
+        Err::<(), _>("observed failure".into())
+    })
+    .unwrap_err();
+    let raw = error
+        .split("[Pivan Git operation references: ")
+        .nth(1)
+        .unwrap()
+        .strip_suffix(']')
+        .unwrap();
+    let references: Vec<serde_json::Value> = serde_json::from_str(raw).unwrap();
+    assert_eq!(references.len(), 2);
+    for reference in references {
+        assert_eq!(reference["availability"], "unverified");
+        assert_eq!(reference["reason"], "persistence-unverified");
+        assert!(reference["recovery"]
+            .as_str()
+            .unwrap()
+            .contains("git-record"));
+        let output = python_command().unwrap()
+            .args(["-I", "-B", "-c", "import sys,json; m={'__name__':'reader'}; exec(sys.argv[1],m); print(json.dumps(m['read_operation'](sys.argv[2])))"])
+            .arg(SOURCE)
+            .arg(reference["operationId"].as_str().unwrap())
+            .output().unwrap();
+        let lookup: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(lookup["availability"], "unavailable");
+        assert_eq!(lookup["category"], "unsafe-storage");
+        assert!(lookup["recovery"].as_str().unwrap().contains("permissions"));
+    }
+    assert!(!namespace.join("git-operations").exists());
 }
 
 #[cfg(test)]
