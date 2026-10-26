@@ -56,9 +56,16 @@ def committed_file(root, revision, path):
 def lifecycle(checklist, metadata):
     """Only lifecycle changes, not CI/session/Notes or same-lane bookkeeping."""
     statuses = re.findall(r"^(?:## Status:|\*\*Status:\*\*)\s*(.+)$", checklist, re.M)
+    if metadata is not None and not isinstance(metadata, dict):
+        raise ValueError("malformed actual lifecycle metadata")
     transitions, lane = [], None
-    for item in (metadata or {}).get("transitions", []):
+    history = (metadata or {}).get("transitions", [])
+    if not isinstance(history, list) or any(not isinstance(item, dict) for item in history):
+        raise ValueError("malformed actual lifecycle history")
+    for item in history:
         destination = item.get("toLane")
+        if not isinstance(destination, str) or not destination:
+            raise ValueError("missing actual lifecycle destination")
         if destination != lane:
             transitions.append({"toLane": destination, "at": item.get("at")})
             lane = destination
@@ -69,7 +76,7 @@ def lifecycle(checklist, metadata):
     return statuses, projected
 
 
-def scheduled_lifecycle(root, task, checklist, metadata, provenance):
+def scheduled_lifecycle(root, task, checklist, metadata, provenance, *, scratch=False):
     """Bind to the actual committed status boundary, never resource admission.
 
     Pending lifecycle edits refuse; pending ordinary bookkeeping does not. A
@@ -96,9 +103,26 @@ def scheduled_lifecycle(root, task, checklist, metadata, provenance):
     # not create a new closure or invalidate an existing unknown-history grace.
     revision = [boundary, [{"toLane": item.get("toLane"), "at": item.get("at")}
                            for item in (projected or {}).get("transitions", [])]]
+    observed = projected
     if projected and projected["transitions"] and not terminal_transition(root, task, checklist, projected, provenance, scheduled=True):
         projected = {**projected, "transitions": [dict(item) for item in projected["transitions"]]}
         projected["transitions"][-1]["at"] = None
+    if scratch and projected and projected["transitions"]:
+        # A finalizer may close the checklist after a pre-close Done lane and
+        # append Done -> Done. Only the record introduced at the actual status
+        # boundary can supply this timestamp; later same-lane observations never
+        # do. This recovery is scratch-specific and leaves worktree grace intact.
+        raw = committed_file(root, boundary, relative + "/kanban.json")
+        closed = json.loads(raw) if raw else None
+        if (closed and lifecycle(checklist, closed)[1] == observed
+                and terminal_transition(root, task, checklist, closed, provenance)
+                and any((item.get("toLane"), item.get("at")) ==
+                        (closed["transitions"][-1].get("toLane"), closed["transitions"][-1].get("at"))
+                        for item in (metadata or {}).get("transitions", []))):
+            from task_retention_policy import terminal_generation
+            terminal_generation(checklist, closed, boundary)
+            projected = {**projected, "transitions": [dict(item) for item in projected["transitions"]]}
+            projected["transitions"][-1]["at"] = closed["transitions"][-1]["at"]
     return projected, revision
 
 

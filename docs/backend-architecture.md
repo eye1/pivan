@@ -1066,10 +1066,14 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   stop, wait and sweep collaborators. First open/resume sweep is immediate; subsequent
   sweeps run one hour after completion, independently of Pi and Remote CI. CI/lifecycle
   events, helper deadlines, skips and failures cannot accelerate cleanup. The helper
-  owns six-hour latest-terminal worktree eligibility and unchanged seven-day scratch
-  expiry, not native scheduling. Scheduled physical effects ignore session/process/
-  receipt/shared-lease/lock/content activity, while retaining fresh exact target ownership
-  and lifecycle proof; scratch/manual activity protection is independent. Real deletion
+  owns six-hour latest-terminal worktree eligibility and seven-day latest-actual-closure
+  canonical scratch expiry, not native scheduling. Scheduled worktree/scratch effects
+  ignore session/process/receipt/shared-lease/lock/CI/content activity, while retaining
+  fresh exact canonical target and lifecycle proof (plus worktree ownership). Scratch
+  derives closure age freshly without grace or activity-bound clocks; missing actual
+  closure proof is diagnostic. Shared workspace admission and exclusive maintenance
+  single-flight permit deletion beneath live holders. Manual/legacy activity/content
+  protections remain independent; sweeps neither consult nor retire receipts for scratch. Real deletion
   failures are target-local and retry at the next normal hourly opportunity.
   Independent origin-branch retention discovers canonical repository associations
   even without worktrees/scratch, using seven-day UTC committer-tip age and fresh

@@ -73,6 +73,28 @@ def terminal_generation(checklist, metadata, revision):
     return {"generation": fingerprint, "terminalAt": iso(epoch) if epoch else None}
 
 
+def plan_scratch(checklist, metadata, revision, now):
+    """Fresh proven closure only; historical activity/grace records are not inputs.
+
+    The caller supplies semantic committed lifecycle provenance. No ledger clock
+    is required: restarts and bookkeeping cannot renew an established closure.
+    """
+    if now.tzinfo is None or now.utcoffset() != timedelta(0):
+        raise ValueError("injected clock must be UTC")
+    generation = terminal_generation(checklist, metadata, revision)
+    if generation is None:
+        return {"state": "nonterminal", "reason": "task is not terminal"}
+    if generation["terminalAt"] is None:
+        raise ValueError("latest actual closure timestamp unavailable; scratch age unproven")
+    closure = instant(generation["terminalAt"])
+    if closure > now:
+        raise ValueError("future actual closure timestamp; scratch age unproven")
+    eligible = closure + RETENTION
+    return {"state": "eligible" if now >= eligible else "retained",
+            "reason": "latest actual closure timestamp", "eligibleAt": iso(eligible),
+            "generation": generation["generation"]}
+
+
 def validate_legacy_worktree_clock(record):
     """Preserve old physical clocks without treating them as terminal-age proof."""
     epoch = instant(record["clockAt"])

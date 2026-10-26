@@ -19,7 +19,7 @@ import uuid
 
 from task_resource_fence import (AdmissionBusy, admission, maintenance, state_directory,
                                  revisions, verify_admission, verify_maintenance, DIRECTORY_FLAGS)
-from task_retention_policy import plan_clock, iso, instant, terminal_generation
+from task_retention_policy import plan_scratch, iso, instant, terminal_generation
 from task_retention_provenance import snapshot, terminal_transition
 from task_scratch import EPIC_ID, TASK_ID, no_symlink_components, path_identity, task_scratch_path, task_workspace
 
@@ -166,32 +166,40 @@ def command(args):
     return result.stdout
 
 
-def read_task(root, task, now=None, provenance=None, *, scheduled=False, full_repositories=False):
+def read_task(root, task, now=None, provenance=None, *, scheduled=False, full_repositories=False, scratch=False):
     task_workspace(task, root)
+    no_symlink_components(task / "checklist.md", root)
     checklist = (task / "checklist.md").read_text()
     path = task / "kanban.json"
     no_symlink_components(path, root)
     metadata = json.loads(path.read_text()) if path.exists() else None
     if metadata is not None:
-        kanban_validator().validate(metadata, profile="active")
+        if not isinstance(metadata, dict):
+            raise ValueError("malformed lifecycle metadata")
+        if not scratch:
+            kanban_validator().validate(metadata, profile="active")
     relative = str(task.relative_to(root))
     # Git provenance is a generation discriminator, never an age clock. Pending
     # uncommitted lifecycle changes cannot become deletion authority.
     provenance = provenance if provenance is not None else snapshot(root, [task])
-    if not scheduled and relative in provenance["dirty"]:
+    if not (scheduled or scratch) and relative in provenance["dirty"]:
         raise ValueError("uncommitted task state; terminal generation is uncertain")
     history = provenance["histories"].get(relative, [])
     if not history:
         raise ValueError("missing committed lifecycle provenance")
     revision = history[0]
     now = now or datetime.now(timezone.utc)
-    terminal_generation(checklist, metadata, revision)  # Validate raw history before conservative demotion.
-    if metadata and any(instant(item["at"]) > now for item in metadata.get("transitions", []) if item.get("at")):
-        raise ValueError("future terminal history")
-    if scheduled:
+    if not scratch:
+        terminal_generation(checklist, metadata, revision)  # Preserve non-scratch validation.
+        if metadata and any(instant(item["at"]) > now for item in metadata.get("transitions", []) if item.get("at")):
+            raise ValueError("future terminal history")
+    if scheduled or scratch:
         from task_retention_provenance import scheduled_lifecycle
-        projected, closure = scheduled_lifecycle(root, task, checklist, metadata, provenance)
+        projected, closure = scheduled_lifecycle(root, task, checklist, metadata, provenance, scratch=scratch)
         terminal_generation(checklist, projected, closure)
+        if scratch:
+            status = re.findall(r"^(?:## Status:|\*\*Status:\*\*)\s*(.+)$", checklist, re.M)[0]
+            return f"## Status: {status}\n", projected, [path_identity(task), closure]
         metadata = None if projected is None else {**projected, "repositories": (
             metadata.get("repositories", []) if full_repositories else [
                 {key: repo.get(key) for key in ("name", "baseBranch", "featureBranch")}
@@ -255,7 +263,7 @@ def live_use(root, task, resources, app_pid=None):
     return None
 
 
-def remove_scratch(root, scratch, expected, ancestors, safety):
+def remove_scratch(root, scratch, expected, ancestors, safety, *, before_remove=None):
     descriptors = []
     try:
         fd = os.open(root, DIRECTORY_FLAGS)
@@ -270,7 +278,13 @@ def remove_scratch(root, scratch, expected, ancestors, safety):
         current = os.stat(scratch.name, dir_fd=fd, follow_symlinks=False)
         if [current.st_dev, current.st_ino] != expected[:2]:
             raise ValueError("scratch identity changed before deletion")
-        safety.remove_tree_at(fd, scratch.name, current.st_dev)
+        if before_remove is not None:
+            before_remove()
+        if scratch_preflight(root, scratch, safety) != (expected, ancestors):
+            raise ValueError("canonical scratch/ancestor changed before traversal")
+        safety.remove_tree_at(fd, scratch.name, current.st_dev,
+                              allow_repository_markers=True, allow_special_entries=True,
+                              expected_identity=expected[:2])
     finally:
         for fd in reversed(descriptors):
             os.close(fd)
@@ -283,12 +297,6 @@ def scratch_preflight(root, scratch, safety):
         raise ValueError("scratch mount/device boundary")
     if identity[2] != stat.S_IFDIR:
         raise ValueError("root task scratch is not a physical directory")
-    relative = str(scratch.relative_to(root))
-    if command(["git", "-C", str(root), "ls-files", "--", relative]).strip():
-        raise ValueError("tracked scratch content is protected")
-    conflict = safety.tree_conflict(scratch, identity[0])
-    if conflict:
-        raise ValueError(conflict)
     ancestors = [path_identity(path) for path in (root, root / "tmp", scratch.parent)]
     return identity, ancestors
 
@@ -302,71 +310,46 @@ def inspect(root, now, ledger, app_pid=None, parent_stream=None):
             rows.append({"task": None, "state": "cancelled", "reason": "workspace sweep cancelled during inspection"})
             break
         key = str(task.relative_to(root))
-        previous = ledger["tasks"].get(key)
         row = {"task": key, "state": "skipped"}
         try:
-            checklist, metadata, revision = read_task(root, task, now, provenance)
-            if any(instant(entry["at"]) > now for entry in revision[2]):
-                raise ValueError("future resource admission timestamp or clock rollback")
-            decision, record = plan_clock(checklist, metadata, revision, previous, now)
-            row.update(decision)
-            if record is not None:
-                records[key] = record
-            reason = protected(task, metadata)
-            if reason:
-                row.update(state="skipped", reason=reason)
+            checklist, metadata, revision = read_task(root, task, now, provenance, scratch=True)
+            row.update(plan_scratch(checklist, metadata, revision, now))
         except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
             row["reason"] = str(exc)[:500]
-            # An unreadable interval cannot preserve an old deletion permission.
-            # Keep an ineligible tombstone; a restored terminal task needs fresh
-            # transition evidence or a new grace period. Ledger corruption itself
-            # is rejected before inspection and never reset here.
-            records[key] = {"generation": None, "terminalAt": None, "notTerminalSince": iso(now),
-                            "firstObservedAt": iso(now), "lastObservedAt": iso(now)}
+            # Scratch never consumes/persists grace or tombstone clocks. Every
+            # effect needs fresh actual closure proof; keep historical records.
         rows.append(row)
     return rows, records
 
 
 def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent_stream):
-    """Called only under exclusive resource admission; nothing cached authorizes deletion."""
+    """Shared participant admission + single-flight; fresh closure/target proofs."""
     task = root / row["task"]
     mutation_started = False
     try:
-        checklist, metadata, revision = read_task(root, task, now)
-        decision, _ = plan_clock(checklist, metadata, revision, record, now)
+        checklist, metadata, revision = read_task(root, task, now, scratch=True)
+        decision = plan_scratch(checklist, metadata, revision, now)
         if decision.get("generation") != row.get("generation") or decision["state"] != "eligible":
             raise ValueError("terminal generation changed before deletion")
-        reason = protected(task, metadata)
-        if reason:
-            raise ValueError(reason)
         scratch = task_scratch_path(task, root)
-        import task_retention_worktrees as worktrees
-        resources = worktrees.associated(root, task, metadata, scratch)
-        if len(resources) > 64:
-            raise ValueError("task worktree set exceeds bounded retention scope")
-        if resources:
-            raise ValueError("physical worktree retained; preserve scratch aliases/evidence")
         safety = legacy_safety()
-        scratch_proof = scratch_preflight(root, scratch, safety) if scratch.exists() else None
-        if scratch_proof is None and not resources:
+        scratch_proof = scratch_preflight(root, scratch, safety) if os.path.lexists(scratch) else None
+        if scratch_proof is None:
             row.update(state="retained", reason="task resources already absent")
             return
-        paths = [scratch, *(resource["path"] for resource in resources)]
-        if scratch_proof is not None:
-            reason = live_use(root, task, paths, app_pid)
-            if reason:
-                raise ValueError(reason)
+        def recheck():
             if cancelled(app_pid, parent_stream):
                 raise ValueError("workspace sweep cancelled before scratch deletion")
-            if read_task(root, task, now) != (checklist, metadata, revision) or protected(task, metadata):
-                raise ValueError("task state changed before scratch deletion")
-            mutation_started = True
-            ledger["reports"] = (ledger["reports"] + [{"at": iso(now), "task": row["task"], "state": "started", "resource": str(scratch)[:512]}])[-REPORT_LIMIT:]
-            persist(fd, ledger)
+            if read_task(root, task, now, scratch=True) != (checklist, metadata, revision):
+                raise ValueError("task lifecycle changed before scratch deletion")
             verify_admission(root, root_fd)
             verify_maintenance(root, fd)
-            remove_scratch(root, scratch, *scratch_proof, safety)
-        row.update(state="deleted", reason="expired quiescent task resources removed")
+        recheck()
+        ledger["reports"] = (ledger["reports"] + [{"at": iso(now), "task": row["task"], "state": "started", "resource": str(scratch)[:512]}])[-REPORT_LIMIT:]
+        persist(fd, ledger)
+        mutation_started = True
+        remove_scratch(root, scratch, *scratch_proof, safety, before_remove=recheck)
+        row.update(state="deleted", reason="expired canonical scratch removed independently of activity/content")
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         row.update(state="failed" if mutation_started else "skipped", reason=str(exc)[:500])
     ledger["reports"] = (ledger["reports"] + [{"at": iso(now), **row}])[-REPORT_LIMIT:]
@@ -394,16 +377,10 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                 selected = physical + rows + remote
                 return report(root, [row for row in selected if smoke_scope is None or smoke_scope.admits_row(row)], now, False)
         with maintenance(root) as fd:
-            # Scratch alone requires global participant quiescence. Failure to
-            # probe it is a scratch refusal, not a physical-worktree veto.
-            try:
-                conflict = "scoped smoke excludes scratch and participant retirement" if smoke_scope else participant_conflict(app_pid, root)
-            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-                conflict = str(exc)[:500]
             # Single-flight remains held, but planning does not exclude Pi/writers.
             with admission(root):
                 ledger = read_ledger(root)
-                rows, records = ([], {}) if conflict else inspect(root, now, ledger, app_pid, parent_stream)
+                rows, records = ([], {}) if smoke_scope else inspect(root, now, ledger, app_pid, parent_stream)
                 import task_retention_scheduled as scheduled
                 physical, clocks = scheduled.inspect(root, now, ledger, SimpleNamespace(**globals()), app_pid, parent_stream)
                 if smoke_scope:
@@ -411,8 +388,6 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                     clocks = {key: record for key, record in clocks.items() if any(
                         record.get("task") == entry["task"] and record.get("target") == entry["target"]
                         for entry in smoke_scope.data["resources"])}
-                if conflict:
-                    rows = [{"task": None, "state": "skipped", "reason": conflict}]
                 rows = physical + rows
             if cancelled(app_pid, parent_stream):
                 return report(root, rows, now, True)
@@ -423,31 +398,14 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
             scheduled.validate_terminal_records(ledger["worktreeTerminals"])
             if len(ledger["tasks"]) > 100000:
                 raise ValueError("retention ledger exceeds safety bound; preserve resources")
-            # Preserve scratch-only exclusive bookkeeping. Branch discovery is
-            # deferred until siblings finish; a scratch refusal must not consume
-            # branch time or prevent independently admitted branch work.
-            bookkeeping_admitted = False
-            if physical or not conflict:
-                try:
-                    with admission(root, exclusive=not physical):
-                        verify_maintenance(root, fd)
-                        persist(fd, ledger)
-                        bookkeeping_admitted = True
-                except AdmissionBusy as exc:
-                    rows = [{"task": None, "state": "skipped", "reason": str(exc)}]
+            # Maintenance serializes bookkeeping/effects; long-lived shared
+            # participants are not scratch expiry permission or vetoes. Receipt
+            # retirement is not a prerequisite (nor an effect) of this sweep.
+            with admission(root):
+                verify_maintenance(root, fd)
+                persist(fd, ledger)
+            bookkeeping_admitted = True
             remote_seen = False
-            if not conflict:
-                try:
-                    with admission(root, exclusive=True):
-                        from task_retention_processes import retire_quiescent
-                        retire_quiescent(root, fd, command, app_pid)
-                except AdmissionBusy:
-                    pass  # Scratch/receipt housekeeping waits; physical effects continue.
-                except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-                    rows.append({"task": None, "state": "skipped", "reason": str(exc)[:500]})
-                    for row in rows:
-                        if row.get("resource") not in ("worktree", "origin-branch") and row["state"] == "eligible":
-                            row.update(state="skipped", reason="scratch participant proof changed")
             def origin_rows():
                 nonlocal remote_seen
                 # Keep planning hints adjacent to their fresh effects. Do not
@@ -477,7 +435,7 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                 if row["state"] != "eligible" and not branches.needs_reconciliation(ledger, row):
                     continue
                 try:
-                    with admission(root, exclusive=row.get("resource") not in ("worktree", "worktree-registration", "origin-branch")) as root_fd:
+                    with admission(root) as root_fd:
                         verify_maintenance(root, fd)
                         if smoke_scope is not None:
                             smoke_scope.revalidate()

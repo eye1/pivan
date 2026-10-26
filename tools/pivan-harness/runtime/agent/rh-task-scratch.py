@@ -152,35 +152,41 @@ def register_exceptions(root, manifest):
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
 
-def remove_tree_at(parent_fd, name, expected_device, *, allow_repository_markers=False):
-    """No-follow traversal; only proven scheduled worktree residuals allow .git.
+def remove_tree_at(parent_fd, name, expected_device, *, allow_repository_markers=False,
+                   allow_special_entries=False, expected_identity=None):
+    """No-follow traversal with explicit scheduled disposable-content modes.
 
-    Scratch/manual callers keep the default repository-marker protection. This
-    option grants no target/age authority: the scheduled caller owns those proofs.
+    Automatic canonical scratch permits repository markers and non-directories;
+    scheduled worktree residuals permit markers only. Legacy/manual defaults stay
+    protective. These options grant no target/age authority; callers prove it.
     """
     if name == ".git" and not allow_repository_markers:
         raise ValueError("new physical repository marker encountered; partial cleanup stopped")
     info = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+    if expected_identity is not None and [info.st_dev, info.st_ino] != list(expected_identity):
+        raise ValueError("deletion target identity changed before traversal")
     if info.st_dev != expected_device:
         raise ValueError("device boundary changed during cleanup")
     if stat.S_ISDIR(info.st_mode):
         fd = os.open(name, DIRECTORY_FLAGS, dir_fd=parent_fd)
         try:
-            if os.fstat(fd).st_ino != info.st_ino:
+            opened = os.fstat(fd)
+            if (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino):
                 raise ValueError("directory changed while opening")
             names = os.listdir(fd)
             if ".git" in names and not allow_repository_markers:
                 raise ValueError("physical repository marker encountered; cleanup stopped")
             for child in names:
                 remove_tree_at(fd, child, expected_device,
-                               allow_repository_markers=allow_repository_markers)
+                               allow_repository_markers=allow_repository_markers,
+                               allow_special_entries=allow_special_entries)
             current = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
             if current.st_ino != info.st_ino or current.st_dev != info.st_dev:
                 raise ValueError("directory replaced during cleanup")
         finally:
             os.close(fd)
         os.rmdir(name, dir_fd=parent_fd)
-    elif stat.S_ISLNK(info.st_mode) or stat.S_ISREG(info.st_mode):
+    elif stat.S_ISLNK(info.st_mode) or stat.S_ISREG(info.st_mode) or allow_special_entries:
         os.unlink(name, dir_fd=parent_fd)
     else:
         raise ValueError("special/live entry encountered; cleanup stopped")

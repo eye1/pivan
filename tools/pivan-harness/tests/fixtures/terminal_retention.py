@@ -107,8 +107,51 @@ def prepare(root):
         (scratch / "evidence.txt").write_text("seven-day scratch preserved\n")
         (scratch / "source-worktree").symlink_to(path)
         paths[label] = str(path)
+    # Dedicated scratch controls keep the worktree-only tasks' seven-hour
+    # closures unchanged. Native dispatch, not this preparer, performs deletion.
+    for number, label, days in [(7, "scratch-expired", 8), (8, "scratch-recent", 6),
+                                 (9, "scratch-reopened", 8), (10, "scratch-cancelled", 8),
+                                 (11, "scratch-failure", 8)]:
+        task = workspace / f"epics/E0005-fixture/T{number:04d}-{label}"
+        task.mkdir()
+        metadata = canonical()
+        (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+        (task / "kanban.json").write_text(json.dumps(metadata))
+        git(workspace, "add", ".")
+        git(workspace, "commit", "-m", f"{label} active")
+        lane = "Cancelled" if number == 10 else "Done"
+        status = "❌ Cancelled" if number == 10 else "✅ Done"
+        metadata["currentLane"] = lane
+        metadata["transitions"] = [{"fromLane": "Coding", "toLane": lane,
+            "at": iso(now - timedelta(days=days)), "reason": "actual scratch fixture close"}]
+        (task / "checklist.md").write_text(f"## Status: {status}\n")
+        (task / "kanban.json").write_text(json.dumps(metadata))
+        git(workspace, "add", ".")
+        git(workspace, "commit", "-m", f"{label} closed")
+        if number == 9:
+            metadata["currentLane"] = "Coding"
+            metadata["transitions"].append({"fromLane": "Done", "toLane": "Coding", "at": iso(now), "reason": "reopened scratch fixture"})
+            (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+            (task / "kanban.json").write_text(json.dumps(metadata))
+            git(workspace, "add", ".")
+            git(workspace, "commit", "-m", "reopened scratch control")
+        scratch = workspace / f"tmp/E0005/T{number:04d}"
+        scratch.mkdir(parents=True)
+        (scratch / "evidence.txt").write_text("disposable scratch evidence\n")
+        (scratch / "source-worktree").symlink_to(paths["unsafe"])
+        if number == 7:
+            (task / ".lock").write_text("active fixture lock\n")
+            git(workspace, "add", "-f", str(scratch / "evidence.txt"))
+            git(workspace, "commit", "-m", "tracked disposable scratch")
+            git(scratch, "init")
+            (scratch / "unpublished.txt").write_text("dirty nested repository\n")
+            os.mkfifo(scratch / "fifo")
+            (scratch / "outside-alias").symlink_to(root / "outside.txt")
+        if number == 11:
+            os.chflags(scratch / "evidence.txt", stat.UF_IMMUTABLE)
+        paths[label] = str(scratch)
     # Deliberately stale historical receipt whose PGID is a genuinely live
-    # fixture group. Scheduled cleanup must ignore it; scratch still refuses.
+    # fixture group. Neither scheduled worktrees nor scratch consults it.
     from task_resource_fence import state_directory
     from task_scratch import path_identity
     with state_directory(workspace, create=True):
@@ -125,6 +168,8 @@ def prepare(root):
     adapter.chmod(0o700)
     before = {"paths": paths, "refs": git(primary, "show-ref"),
         "task": (workspace / "epics/E0005-fixture/T0001-expired/kanban.json").read_text(),
+        "taskFiles": {str(path.relative_to(workspace)): path.read_text()
+                      for path in (workspace / "epics").rglob("*") if path.is_file()},
         "source": str(SOURCE), "preparedAt": iso(now)}
     (root / "before.json").write_text(json.dumps(before))
     print(json.dumps(before))
