@@ -131,6 +131,8 @@ export interface UiPrefsState {
   defaultKanbanReviewPrGate: boolean;
   /** T147 — GUI-local default Kanban Start deploy/release approval gate; persisted, default false */
   defaultKanbanDeployReleaseGate: boolean;
+  /** Latest explicit Details target; survives board navigation, never persisted. */
+  kanbanDetailTarget: { workspaceRoot: string; taskPath: string } | null;
   /** Successful Start choice keyed by full workspace root; dialog drafts are local. */
   kanbanStayInKanbanByWorkspace: Record<string, boolean>;
   /** Single persisted intake default, not active navigation; cleared on workspace change. */
@@ -139,7 +141,7 @@ export interface UiPrefsState {
   guidedCreateAutostart: boolean;
 }
 
-function clearMismatchedNewSessionEpic(
+function clearMismatchedWorkspaceIntent(
   state: UiPrefsState,
   action: PayloadAction<WorkspaceSummary>,
 ) {
@@ -147,6 +149,7 @@ function clearMismatchedNewSessionEpic(
   // Loading/no summary and same-root catalog refresh never delete the default.
   const root = action.payload.root;
   if (state.gitRepositoryReveal?.workspaceRoot !== root) state.gitRepositoryReveal = null;
+  if (root && state.kanbanDetailTarget?.workspaceRoot !== root) state.kanbanDetailTarget = null;
   if (root && state.newSessionEpic && state.newSessionEpic.workspaceRoot !== root) {
     state.newSessionEpic = null;
     removePivanStorageItem(NEW_SESSION_EPIC_KEY);
@@ -187,6 +190,7 @@ const initialState: UiPrefsState = {
   toolBoundaryGuardEnabled: true,
   toolBoundaryGuardApplying: false,
   toolBoundaryGuardError: null,
+  kanbanDetailTarget: null,
   kanbanStayInKanbanByWorkspace: {},
   newSessionEpic: null,
   guidedCreateAutostart: false,
@@ -408,6 +412,12 @@ export const uiPrefsSlice = createSlice({
       state.newSessionEpic = { workspaceRoot, epicId };
       persistPref(NEW_SESSION_EPIC_KEY, state.newSessionEpic);
     },
+    kanbanDetailOpened(state, action: PayloadAction<{ workspaceRoot: string; taskPath: string }>) {
+      state.kanbanDetailTarget = action.payload;
+    },
+    kanbanDetailClosed(state) {
+      state.kanbanDetailTarget = null;
+    },
     kanbanStartPreferenceCommitted(
       state,
       action: PayloadAction<{ workspaceRoot: string; stayInKanban: boolean }>,
@@ -604,7 +614,7 @@ export const uiPrefsSlice = createSlice({
     builder.addMatcher(
       (action): action is PayloadAction<WorkspaceSummary> =>
         action.type === "workspace/workspaceLoaded" || action.type === "workspace/summaryRefreshed",
-      clearMismatchedNewSessionEpic,
+      clearMismatchedWorkspaceIntent,
     );
   },
 });
@@ -660,4 +670,6 @@ export const {
   defaultKanbanReviewPrGateSet,
   defaultKanbanDeployReleaseGateSet,
   kanbanStartPreferenceCommitted,
+  kanbanDetailOpened,
+  kanbanDetailClosed,
 } = uiPrefsSlice.actions;

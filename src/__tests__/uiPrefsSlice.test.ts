@@ -47,6 +47,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     defaultKanbanQaSmokeGate: false,
     defaultKanbanReviewPrGate: false,
     defaultKanbanDeployReleaseGate: false,
+    kanbanDetailTarget: null,
     kanbanStayInKanbanByWorkspace: {},
     newSessionEpic: null,
     guidedCreateAutostart: false,
@@ -68,6 +69,38 @@ beforeEach(() => {
       delete storage[key];
     }),
   });
+});
+
+describe("Kanban Details intent", () => {
+  const target = { workspaceRoot: "/ws", taskPath: "/ws/task-a" };
+
+  it("starts closed, replaces and closes without persisting navigation", () => {
+    let state = reducer(undefined, { type: "@@INIT" });
+    expect(state.kanbanDetailTarget).toBeNull();
+    state = reducer(state, actions.kanbanDetailOpened(target));
+    expect(state.kanbanDetailTarget).toEqual(target);
+    state = reducer(state, actions.kanbanDetailOpened({ ...target, taskPath: "/ws/task-b" }));
+    expect(state.kanbanDetailTarget?.taskPath).toBe("/ws/task-b");
+    expect(reducer(undefined, { type: "@@INIT" }).kanbanDetailTarget).toBeNull();
+    state = reducer(state, actions.kanbanDetailClosed());
+    expect(state.kanbanDetailTarget).toBeNull();
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+  });
+
+  it.each([workspaceLoaded, summaryRefreshed])(
+    "invalidates only authoritative foreign roots (%s)",
+    (fact) => {
+      const opened = reducer(undefined, actions.kanbanDetailOpened(target));
+      expect(reducer(opened, fact(makeWorkspaceSummary())).kanbanDetailTarget).toEqual(target);
+      expect(
+        reducer(opened, fact(makeWorkspaceSummary({ root: "/other" }))).kanbanDetailTarget,
+      ).toBeNull();
+      expect(reducer(opened, { type: "workspace/refreshStarted" }).kanbanDetailTarget).toEqual(
+        target,
+      );
+      expect(reducer(opened, userCockpitShown()).kanbanDetailTarget).toEqual(target);
+    },
+  );
 });
 
 describe("Memory indicator visibility", () => {

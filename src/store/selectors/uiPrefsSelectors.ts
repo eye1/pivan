@@ -30,6 +30,11 @@ export function selectNewSessionEpicId(s: RootState, workspace: WorkspaceSummary
     : "";
 }
 
+export function selectKanbanDetailTaskPath(s: RootState, workspace: WorkspaceSummary | null) {
+  const target = s.uiPrefs.kanbanDetailTarget;
+  return workspace && target?.workspaceRoot === workspace.root ? target.taskPath : null;
+}
+
 export const selectToolBoundaryGuardEnabled = (s: RootState) => s.uiPrefs.toolBoundaryGuardEnabled;
 export const selectToolBoundaryGuardApplying = (s: RootState) =>
   s.uiPrefs.toolBoundaryGuardApplying;
