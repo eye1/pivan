@@ -215,14 +215,16 @@ export const SCHEDULER_JOBS = [
     label: "Session receipt reconciliation",
     owner: "frontend",
     schedule: "Immediate / 1s; backpressure; stop after 30 failures",
-    description: "Eligible session receipts and readiness.",
+    description:
+      "Reconciles eligible publication receipts and consented readiness requests for the originating session; does not grant new Start authority.",
   },
   {
     id: "session-liveness",
     label: "Quiet-session liveness",
     owner: "frontend",
     schedule: "15s opportunities after 20s quiet; bounded response deadline",
-    description: "Only eligible active turns; attributed by session ID.",
+    description:
+      "Checks quiet active turns for a matching RPC state reply. Only confirmed inactive state can settle a turn; never restarts or replays work.",
   },
   {
     id: "network-recovery",
@@ -232,6 +234,37 @@ export const SCHEDULER_JOBS = [
     description: "Checks recovery through the existing sync owner.",
   },
 ] as const;
+
+/** Presentation only: use scoped rows, retaining every instance's latest result independently. */
+export function projectSessionMaintenance(rows: ReturnType<typeof projectSchedulerRows>) {
+  const checks = rows
+    .filter((row) => row.id === "session-receipts" || row.id === "session-liveness")
+    .map((row) => {
+      const outcomes = { success: 0, failure: 0, cancelled: 0, unavailable: 0 };
+      let neverRun = 0;
+      for (const cell of row.instances) {
+        if (cell.latest) outcomes[cell.latest.outcome ?? "unavailable"] += 1;
+        else neverRun += 1;
+      }
+      const activity = row.running.length
+        ? `Running (${row.running.length}); ${row.activeCount} active`
+        : row.activeCount
+          ? `${row.activeCount} active`
+          : "Inactive";
+      const results = Object.entries(outcomes)
+        .filter(([, count]) => count > 0)
+        .map(([outcome, count]) => `${count} ${outcome}`);
+      if (neverRun) results.push(`${neverRun} never run`);
+      if (!row.instances.length) results.push("Never run (no completion observed)");
+      return { ...row, outcomes, summary: `${activity} · ${results.join(" · ")}` };
+    });
+  return {
+    checks,
+    runningCount: checks.reduce((count, row) => count + row.running.length, 0),
+    activeCount: checks.reduce((count, row) => count + row.activeCount, 0),
+    failureCount: checks.reduce((count, row) => count + row.outcomes.failure, 0),
+  };
+}
 
 export function projectSchedulerRows(
   observations: JobObservation[],
