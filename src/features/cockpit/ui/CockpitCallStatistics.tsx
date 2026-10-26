@@ -19,7 +19,7 @@ export function CockpitCallStatistics({
   timing,
 }: {
   statistics?: PiCallStatistics;
-  cost?: number;
+  cost?: number | null;
   usage?: PiSessionUsage | null;
   compactionCount?: number | null;
   elapsed?: PiSessionElapsed | null;
@@ -63,7 +63,7 @@ export function CockpitCallStatistics({
     ? "Collection unavailable — this runtime has no measured summary."
     : `Observed attempts since collection began; ${statistics?.restored ? "saved summary restored" : "no historical backfill"}. ${statistics?.persistence === "saved" ? "Saved locally." : statistics?.persistence === "loading" ? "Saving/restoring local summary." : statistics?.persistence === "unavailable" ? "Local persistence unavailable; coverage may be partial." : "Ephemeral (not yet saved)."}`;
   const timingBasis =
-    " Current-connection frontend-observed wall time, not provider/CPU compute; exclusive known phases only. Unknown/disconnected intervals are unmeasured. Resets on reconnect/session replacement, never restored. May not sum to retained activity Total time or saved call statistics.";
+    " Current-connection frontend-observed wall time, not provider/CPU compute; exclusive known phases only. Unknown/disconnected intervals are unmeasured. Resets on reconnect/session replacement. Same-native UI reset retains captured observations only, excluding the reset gap. May not sum to retained activity Total time or saved call statistics.";
   const rows = [
     {
       label: "Cost",

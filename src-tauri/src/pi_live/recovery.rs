@@ -1,5 +1,6 @@
 //! Attach-only observations for a surviving native handle. Never a replay journal.
 use super::{PiRpcShellContextInput, RpcGlobalState};
+use pivan_domain::pi_live::measurement::Snapshot;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -36,6 +37,7 @@ pub(crate) struct InventoryItem {
 }
 
 struct Cut {
+    measurement: Option<Snapshot>,
     sequence: u64,
     identity_epoch: u64,
     data: Value,
@@ -50,6 +52,8 @@ struct Cut {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Attachment {
+    measurement: Option<Snapshot>,
+    stats: Option<Value>,
     sequence: u64,
     runtime: Value,
     history: Value,
@@ -105,7 +109,17 @@ impl LiveRecovery {
 
     /// Consume only our private read replies. Late/superseded replies never broadcast
     /// their original-history body to frontend listeners or a second retention owner.
-    pub(crate) fn observe(&mut self, mut value: Value, wire_bytes: usize) -> bool {
+    #[cfg(test)]
+    pub(crate) fn observe(&mut self, value: Value, wire_bytes: usize) -> bool {
+        self.observe_with_measurement(value, wire_bytes, None)
+    }
+
+    pub(crate) fn observe_with_measurement(
+        &mut self,
+        mut value: Value,
+        wire_bytes: usize,
+        measurement: Option<Snapshot>,
+    ) -> bool {
         if value["type"] == "response"
             && value["id"]
                 .as_str()
@@ -120,7 +134,10 @@ impl LiveRecovery {
                     let result = if wire_bytes > 32 * 1_048_576 {
                         Err("Original history exceeds the bounded attachment snapshot".into())
                     } else {
-                        self.cut(value)
+                        self.cut(value).map(|mut cut| {
+                            cut.measurement = measurement;
+                            cut
+                        })
                     };
                     let _ = sender.send(result);
                 }
@@ -261,6 +278,7 @@ impl LiveRecovery {
                     || data["pendingMessageCount"].as_u64().unwrap_or(0) > 0;
                 self.compacting = data["isCompacting"] == true;
             }
+            Some("get_session_stats") if data.is_object() => {}
             Some("get_entries")
                 if data["entries"].as_array().is_some_and(|entries| {
                     entries.iter().all(|entry| {
@@ -275,6 +293,7 @@ impl LiveRecovery {
             _ => return Err("Live recovery snapshot is incomplete".into()),
         }
         Ok(Cut {
+            measurement: None,
             sequence: self.sequence,
             identity_epoch: self.identity_epoch,
             data,
@@ -357,6 +376,8 @@ pub(crate) fn attach(
     current: impl Fn() -> Result<(), String>,
 ) -> Result<Attachment, String> {
     let (identity, state_cut) = read_cut(state, session_id, root, "get_state", &current)?;
+    // Optional component: a failed stats read must not discard history/live recovery.
+    let stats_cut = read_cut(state, session_id, root, "get_session_stats", &current).ok();
     // Pinned Pi get_entries snapshots original SessionManager entries in a synchronous
     // command turn, including unflushed messages and fork/branch history. get_messages
     // is model context and must never stand in for original history.
@@ -364,6 +385,20 @@ pub(crate) fn attach(
     if !Arc::ptr_eq(&identity, &recovery) || state_cut.identity_epoch != cut.identity_epoch {
         return Err("Live identity changed during attachment".into());
     }
+    let stats = stats_cut.and_then(|(owner, stats)| {
+        (Arc::ptr_eq(&owner, &recovery) && stats.identity_epoch == cut.identity_epoch).then(|| {
+            json!({
+                "sessionId": stats.data["sessionId"].as_str(),
+                "sessionFile": stats.data["sessionFile"].as_str(),
+                "cost": stats.data["cost"].as_f64(),
+                "tokens": {
+                    "input": stats.data["tokens"]["input"].as_f64(),
+                    "cacheRead": stats.data["tokens"]["cacheRead"].as_f64(),
+                    "cacheWrite": stats.data["tokens"]["cacheWrite"].as_f64(),
+                }
+            })
+        })
+    });
     let mut runtime = state_cut.data;
     if let Some(name) = cut.name {
         runtime["sessionName"] = Value::String(name);
@@ -385,6 +420,8 @@ pub(crate) fn attach(
         return Err("Live session ended or changed during attachment".into());
     }
     Ok(Attachment {
+        measurement: cut.measurement,
+        stats,
         sequence: cut.sequence,
         runtime,
         history,
@@ -405,6 +442,27 @@ mod tests {
     }
     fn snapshot(command: &str, data: Value) -> Value {
         json!({"type":"response", "command":command, "success":true, "data":data})
+    }
+
+    #[test]
+    fn original_entry_cut_carries_the_sampled_native_summary_without_replaying_it() {
+        let mut live = LiveRecovery::new("/fixture".into(), 24, None);
+        live.sequence = 20;
+        let mut measurements = pivan_domain::pi_live::measurement::Measurements::default();
+        measurements.start(10);
+        measurements.finish(20, Some(12.0), true);
+        let numeric = measurements.snapshot(20);
+        let (sender, receiver) = mpsc::sync_channel(1);
+        live.waiter = Some(("pivan-recovery-numeric".into(), sender));
+        let reply = json!({"type":"response", "id":"pivan-recovery-numeric", "command":"get_entries", "success":true, "data":{"entries":[]}});
+        assert!(live.observe_with_measurement(reply, 200, Some(numeric.clone())));
+        let cut = receiver.recv().unwrap().unwrap();
+        assert_eq!(cut.sequence, 20);
+        let sampled = cut.measurement.unwrap();
+        assert_eq!(sampled.sequence, numeric.sequence);
+        assert_eq!(sampled.call_statistics.summary.calls, 1);
+        assert_eq!(sampled.call_statistics.summary.output_tokens_sum, 12.0);
+        assert_eq!(live.sequence, 20);
     }
 
     #[test]

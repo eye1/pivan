@@ -6,6 +6,7 @@ import {
 } from "../../../shared/piSessionStatus";
 import type { PiRpcSessionState, PiRpcState } from "./piRpcSlice";
 import { applyPiRpcStatusSnapshot } from "../../../store/slices/piRpcStatusSnapshot";
+import { observeTiming } from "./piSessionTimingState";
 
 const createInitialSessionState = (sessionId: string): PiRpcSessionState => ({
   sessionId,
@@ -61,12 +62,16 @@ export function recoverLiveFacts(
   const session = state.sessions[sessionId];
   if (!session) return;
   session.isConnected = true;
+  session.sessionCost = null;
   session.isRunning = running;
   session.status = running ? "running" : "idle";
   session.liveResponse = {
     phase: "unknown",
     compacting,
     tools: Object.fromEntries(tools.map((id) => [id, "executing" as const])),
+    executions: Object.fromEntries(
+      tools.map((id) => [id, { toolId: id, name: "", startedAt: Date.now() }]),
+    ),
   };
   session.activeQuestion = question
     ? {
@@ -75,6 +80,12 @@ export function recoverLiveFacts(
         params: { title: question.title, options: question.options, message: question.message },
       }
     : null;
+  observeTiming(
+    session,
+    null,
+    Date.now(),
+    question && running ? { type: "start", questionId: question.id } : undefined,
+  );
 }
 
 /** History representation may change without changing the live RPC identity. */

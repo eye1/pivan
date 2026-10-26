@@ -150,6 +150,33 @@ describe("same-native frontend bootstrap", () => {
     ).toHaveLength(1);
   });
 
+  it("protects newer tab gestures even when they return to the default value", async () => {
+    const { api, store, recovery } = await start();
+    const { uiPrefsSlice } = await import("../store/slices/uiPrefsSlice");
+    // The bootstrap was read, but all live attachment work is still pending.
+    bootstrap.checkpoint!.sidebarView = "project";
+    bootstrap.checkpoint!.filesSubtab = "sources";
+    bootstrap.checkpoint!.cockpitPanel = "general";
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("diff"));
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("tasks"));
+    store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("trace"));
+    store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("session"));
+    (await recovery.sessionRecovery("survivor")!(() => true)).release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().uiPrefs.sidebarView).toBe("tasks");
+    expect(store.getState().uiPrefs.filesSubtab).toBe("workspace");
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
+    await vi.advanceTimersByTimeAsync(250);
+    expect(api.saveFrontendRecovery).toHaveBeenLastCalledWith(
+      bootstrap.lease,
+      expect.any(Number),
+      expect.objectContaining({ sidebarView: "tasks", cockpitPanel: "session" }),
+    );
+    delete bootstrap.checkpoint!.sidebarView;
+    delete bootstrap.checkpoint!.filesSubtab;
+    delete bootstrap.checkpoint!.cockpitPanel;
+  });
+
   it("does not replace a newer explicit surface gesture even if the surface value stays the same", async () => {
     const { store, recovery } = await start();
     recovery.noteRecoverySurfaceIntent();

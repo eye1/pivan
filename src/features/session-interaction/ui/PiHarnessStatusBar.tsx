@@ -30,7 +30,7 @@ export function PiHarnessStatusBar({
   contextPct: number;
   contextWindow?: number | null;
   turnCount: number;
-  sessionCost: number;
+  sessionCost: number | null;
   elapsed: PiSessionElapsed | null;
   measurement?: PiResponseObservation | null;
   execution?: PiToolExecution | null;

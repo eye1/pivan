@@ -5,6 +5,21 @@ import time
 
 def run_recovery(message, root, emit, persist, cancelled, answered, assistant):
     question = "recovery-question" in message
+    if "statistics" in message:
+        # Optional numeric prelude through real raw receipt ingress, not Redux setup.
+        timestamp = time.time_ns() // 1000000
+        measured = {"role": "assistant", "timestamp": timestamp,
+                    "content": [{"type": "text", "text": "Measured response before UI reset."}],
+                    "stopReason": "stop", "usage": {"output": 120}}
+        cancelled.wait(2)
+        emit({"type": "message_start", "message": {**measured, "content": []}})
+        emit({"type": "message_update", "message": measured,
+              "assistantMessageEvent": {"type": "text_delta", "delta": "Measured response before UI reset.", "partial": measured}})
+        cancelled.wait(1)
+        emit({"type": "message_end", "message": measured})
+        persist({"type": "message", "message": measured})
+        emit({"type": "turn_end", "message": measured, "toolResults": []})
+        emit({"type": "turn_start"})
     if question:
         emit({"type": "extension_ui_request", "id": "recovery-question", "method": "confirm", "message": "Recovery question: continue after the frontend reset?"})
     else:

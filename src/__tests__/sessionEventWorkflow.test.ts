@@ -553,7 +553,14 @@ describe("session event application workflow", () => {
     response("get_session_stats", { sessionId: "saved", sessionFile: "/saved", tokens: usage });
     expect(lastUsage()?.value).toEqual(usage);
     const count = values().length;
-    response("get_session_stats", { sessionId: "foreign", sessionFile: "/foreign", tokens: usage });
+    const costsBeforeForeign = f.present.filter((p) => p.kind === "sessionCost").length;
+    response("get_session_stats", {
+      sessionId: "foreign",
+      sessionFile: "/foreign",
+      tokens: usage,
+      cost: 999,
+    });
+    expect(f.present.filter((p) => p.kind === "sessionCost")).toHaveLength(costsBeforeForeign);
     response(
       "get_session_stats",
       { sessionId: "saved", sessionFile: "/saved", tokens: usage },

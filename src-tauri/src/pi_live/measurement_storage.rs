@@ -243,6 +243,23 @@ impl StoredMeasurements {
             publish,
         }
     }
+    /// Sample the live owner without IO, restore, publication or accumulator mutation.
+    pub(super) fn with_current_snapshot<T>(&self, read: impl FnOnce(Option<Snapshot>) -> T) -> T {
+        let state = self.shared.state.lock().ok();
+        let snapshot = state
+            .as_ref()
+            .map(|state| {
+                state
+                    .receipt
+                    .measurements
+                    .current_snapshot(self.clock.elapsed().as_millis() as u64)
+            })
+            .filter(|snapshot| snapshot.sequence > 0);
+        // Keep numeric publication serialized through the recovery cut. Lock order is
+        // measurement -> recovery, the same as ordinary measurement publication.
+        read(snapshot)
+    }
+
     #[cfg(test)]
     fn observe(&mut self, value: &Value) {
         self.observe_at(value, self.clock.elapsed().as_millis() as u64);

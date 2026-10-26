@@ -57,6 +57,7 @@ pub struct CallStatistics {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
+    pub generation: u64,
     pub sequence: u64,
     pub attempt: u64,
     pub phase: Phase,
@@ -296,7 +297,13 @@ impl Measurements {
 
     pub fn snapshot(&mut self, now: u64) -> Snapshot {
         self.sequence += 1;
+        self.current_snapshot(now)
+    }
+
+    /// Read-only attachment projection: does not recount attempts or advance sequence.
+    pub fn current_snapshot(&self, now: u64) -> Snapshot {
         Snapshot {
+            generation: self.generation.max(1),
             sequence: self.sequence,
             attempt: self.attempt,
             phase: self.phase,
@@ -321,6 +328,39 @@ impl Measurements {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn attachment_projection_is_read_only_and_identity_bound() {
+        let mut measurements = Measurements {
+            generation: 1,
+            ..Default::default()
+        };
+        measurements.start(10);
+        measurements.output(20, "observed", |_| 2);
+        measurements.finish(40, Some(8.0), true);
+        let published = measurements.snapshot(40);
+        let revision = measurements.statistics.revision;
+        let first = measurements.current_snapshot(50);
+        let second = measurements.current_snapshot(60);
+        assert_eq!(first.sequence, published.sequence);
+        assert_eq!(second.sequence, published.sequence);
+        assert_eq!(second.call_statistics.summary.calls, 1);
+        assert_eq!(second.call_statistics.summary.output_tokens_sum, 8.0);
+        assert_eq!(measurements.statistics.revision, revision);
+        measurements.reset();
+        assert_ne!(
+            measurements.current_snapshot(70).generation,
+            first.generation
+        );
+        assert_eq!(
+            measurements
+                .current_snapshot(70)
+                .call_statistics
+                .summary
+                .calls,
+            0
+        );
+    }
 
     #[test]
     fn response_average_includes_wait_and_excludes_following_tools() {

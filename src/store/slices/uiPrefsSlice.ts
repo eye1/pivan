@@ -106,6 +106,7 @@ export interface UiPrefsState {
   sidebarWidth: number;
   hideDone: boolean;
   activeCockpitRailPanel: CockpitRailPanel;
+  cockpitPanelIntentGeneration: number;
   sidebarHidden: boolean;
   /** T300 — GUI-local default model for fresh Pi sessions; null means use Pi default */
   defaultPiModel: DefaultPiModel | null;
@@ -194,6 +195,7 @@ const initialState: UiPrefsState = {
   sidebarWidth: loadPref<number>("sidebar-width", 310),
   hideDone: loadPref<boolean>("hide-done", false),
   activeCockpitRailPanel: "session",
+  cockpitPanelIntentGeneration: 0,
   fileBrowserIntentGeneration: 0,
   fileBrowserRevealRevision: 0,
   gitRepositoryReveal: null,
@@ -467,7 +469,22 @@ export const uiPrefsSlice = createSlice({
       persistPref("hide-done", state.hideDone);
     },
     cockpitRailPanelSet(state, action: PayloadAction<CockpitRailPanel>) {
+      state.cockpitPanelIntentGeneration += 1;
       state.activeCockpitRailPanel = action.payload;
+    },
+    /** One-time validated prior intent; never ordinary live-event navigation. */
+    recoveryTabsApplied(
+      state,
+      action: PayloadAction<{
+        sidebarView?: SidebarView;
+        filesSubtab?: UiPrefsState["filesSubtab"];
+        cockpitPanel?: CockpitRailPanel;
+      }>,
+    ) {
+      const { sidebarView, filesSubtab, cockpitPanel } = action.payload;
+      if (sidebarView) state.sidebarView = sidebarView;
+      if (filesSubtab) state.filesSubtab = filesSubtab;
+      if (cockpitPanel) state.activeCockpitRailPanel = cockpitPanel;
     },
     sidebarHiddenSet(state, action: PayloadAction<boolean>) {
       state.gitRepositoryReveal = null;
@@ -520,6 +537,7 @@ export const uiPrefsSlice = createSlice({
         itemId: `tool:${action.payload.toolId}`,
       };
       state.cockpitAiActivityEnabledCategories.tool = true;
+      state.cockpitPanelIntentGeneration += 1;
       state.activeCockpitRailPanel = "ai";
     },
     cockpitAiMessageInspected(
@@ -530,6 +548,7 @@ export const uiPrefsSlice = createSlice({
       if (!sessionId || !itemId.startsWith(`${category}:`)) return;
       state.cockpitAiSelection = { sessionId, sessionPath, itemId };
       state.cockpitAiActivityEnabledCategories[category] = true;
+      state.cockpitPanelIntentGeneration += 1;
       state.activeCockpitRailPanel = "ai";
     },
     cockpitAiSelectionChanged(state, action: PayloadAction<CockpitAiSelection | null>) {

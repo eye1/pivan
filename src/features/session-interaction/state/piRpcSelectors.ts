@@ -161,7 +161,7 @@ export function selectPiSessionStatusSnapshotForSession(
     currentThinkingLevel: session.currentThinkingLevel ?? null,
     contextPct: normalizedNumber(session.contextPct),
     turnCount: normalizedNumber(session.turnCount),
-    sessionCost: normalizedNumber(session.sessionCost),
+    sessionCost: session.sessionCost === null ? null : normalizedNumber(session.sessionCost),
     sessionUsage: normalizeSessionUsage(session.sessionUsage),
     sessionCompactionCount: normalizeSessionCompactionCount(session.sessionCompactionCount),
   };

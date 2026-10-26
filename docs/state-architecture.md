@@ -363,7 +363,13 @@ exception, not general persistence: existing live identities, up to 20 recents/
 positions and validated prior navigation can recover after a document replacement.
 The app coordinator applies explicit prior intent through existing owners; ordinary
 Pi/watcher events still cannot navigate. New user intent and current workspace
-leases win. No drafts or physical file tabs reopen, no replacement worker is
+leases win. Sidebar/Files/rail tab intent uses the existing preference owner with
+per-owner gesture generations, including away-and-back gestures; selection restores
+before tab intent. Up to 64 bounded numeric timing observations recover only for
+matching live RPC/path/native-generation identities. Open clock boundaries never
+survive: uncaptured/reset gaps remain unmeasured and pending Idle is not completion.
+No new disk/localStorage state or measurement accumulator is introduced.
+No drafts or physical file tabs reopen, no replacement worker is
 started, and full native restart remains blank. Recovery also suppresses automatic
 naming and pre-reset publication/start effects; native authority stays unchanged.
 

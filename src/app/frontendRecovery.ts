@@ -20,6 +20,8 @@ import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { publishResumedSessionHistory } from "../store/thunks/piResumeSessionThunks";
 import { loadCockpitContent } from "../store/thunks/harnessThunks";
 import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
+import { captureSessionTiming, validTimingBaseline } from "../shared/piSessionTiming";
+import { normalizeSessionUsage } from "../shared/piSessionStatus";
 
 type RecoverySeed = {
   running: boolean;
@@ -78,14 +80,40 @@ export function startFrontendRecovery(store: Store) {
   const snapshot = (): RecoveryCheckpoint => {
     const state = store.getState();
     const id = state.harness.liveCockpitSessionId;
-    return {
+    const checkpoint: RecoveryCheckpoint = {
       schemaVersion: 1,
       epicId: state.selection.epicId,
       taskPath: state.selection.taskPath,
       sessionId: id === null ? null : (state.harness.piRpcSessionIdByCockpitId[id] ?? null),
       surface,
+      sidebarView: state.uiPrefs.sidebarView,
+      filesSubtab: state.uiPrefs.filesSubtab,
+      cockpitPanel: state.uiPrefs.activeCockpitRailPanel,
+      timings: Object.values(state.piRpc.sessions)
+        .filter(
+          (session) => session.isConnected && session.activeSessionPath && session.sessionTiming,
+        )
+        .slice(0, 64)
+        .flatMap((session) => {
+          const baseline = captureSessionTiming(
+            session.sessionTiming!,
+            session.sessionId,
+            session.activeSessionPath!,
+            Date.now(),
+            session.responseMeasurement?.measurement.generation ?? 0,
+          );
+          return baseline ? [baseline] : [];
+        }),
       recents: state.recents.entries,
     };
+    // Native validation is authoritative; trim optional numeric coverage before
+    // submission rather than disabling navigation capture for many long paths.
+    while (
+      checkpoint.timings?.length &&
+      new TextEncoder().encode(JSON.stringify(checkpoint)).length > 262_144
+    )
+      checkpoint.timings.pop();
+    return checkpoint;
   };
   const schedule = () => {
     if (!ready || !lease || timer || disposed) return;
@@ -113,6 +141,8 @@ export function startFrontendRecovery(store: Store) {
       harness: { liveCockpitSessionId: initialLive },
       recents: { entries: initialRecents },
     } = store.getState();
+    const initialFileIntent = store.getState().uiPrefs.fileBrowserIntentGeneration;
+    const initialPanelIntent = store.getState().uiPrefs.cockpitPanelIntentGeneration;
     const initialSurface = surface;
     const initialSurfaceIntent = surfaceIntent;
     try {
@@ -142,6 +172,7 @@ export function startFrontendRecovery(store: Store) {
             reject = no;
           });
           let expired = false;
+          let released = false;
           const cancel = () => {
             expired = true;
             buffer.dispose();
@@ -240,12 +271,73 @@ export function startFrontendRecovery(store: Store) {
                 executingTools: attachment.tools.map((tool) => tool.toolCallId),
                 receiptFence,
                 release: () => {
-                  if (expired || !current() || !mounted())
+                  if (released || expired || !current() || !mounted())
                     throw new Error("Obsolete frontend attachment");
+                  released = true;
+                  // Complete path restoration before publishing matching snapshot facts.
+                  // Seed before releasing newer buffered events; their sequence wins.
+                  store.dispatch(piRpcSlice.actions.sessionRestorationCompleted(sessionId));
+                  const path = store.getState().piRpc.sessions[sessionId]?.activeSessionPath;
+                  if (path === runtime.sessionFile) {
+                    const stats = attachment.stats;
+                    if (
+                      stats === null ||
+                      (stats &&
+                        (stats.sessionFile !== path ||
+                          (runtime.sessionId && stats.sessionId !== runtime.sessionId)))
+                    )
+                      store.dispatch(
+                        piRpcSlice.actions.sessionDiagnostic({
+                          sessionId,
+                          message:
+                            "Recovered session statistics are unavailable or belong to another saved session; ordinary matching refreshes remain enabled.",
+                        }),
+                      );
+                    if (
+                      stats?.sessionFile === path &&
+                      (!runtime.sessionId || stats.sessionId === runtime.sessionId)
+                    ) {
+                      store.dispatch(
+                        piRpcSlice.actions.sessionUsageReceived({
+                          sessionId,
+                          sessionPath: path,
+                          sessionUsage: normalizeSessionUsage(stats.tokens),
+                        }),
+                      );
+                      if (
+                        typeof stats.cost === "number" &&
+                        Number.isFinite(stats.cost) &&
+                        stats.cost >= 0
+                      )
+                        store.dispatch(
+                          piRpcSlice.actions.sessionStatusSnapshotUpdated({
+                            sessionId,
+                            sessionCost: stats.cost,
+                          }),
+                        );
+                    }
+                    const measurement = attachment.measurement;
+                    if (measurement && measurement.callStatistics?.sessionPath === path)
+                      store.dispatch(
+                        piRpcSlice.actions.responseMeasurementReceived({
+                          sessionId,
+                          measurement,
+                          receivedAt: Date.now(),
+                        }),
+                      );
+                    const baseline = bootstrap.checkpoint?.timings?.find(
+                      (item) => item.sessionId === sessionId && item.sessionPath === path,
+                    );
+                    if (
+                      baseline &&
+                      validTimingBaseline(baseline) &&
+                      baseline.generation === measurement?.generation
+                    )
+                      store.dispatch(piRpcSlice.actions.recoveryTimingApplied(baseline));
+                  }
                   buffer.release(attachment.sequence);
                   releases.delete(buffer.dispose);
                   pending.delete(sessionId);
-                  store.dispatch(piRpcSlice.actions.sessionRestorationCompleted(sessionId));
                   clearTimeout(deadline);
                   releases.delete(cancel);
                   resolve();
@@ -340,6 +432,45 @@ export function startFrontendRecovery(store: Store) {
           store.dispatch(tabsSlice.actions.tabActivated(LIVE_COCKPIT_TAB_ID));
         }
       }
+      if (checkpoint) {
+        const prefs = store.getState().uiPrefs;
+        const filesUntouched = prefs.fileBrowserIntentGeneration === initialFileIntent;
+        const panelUntouched = prefs.cockpitPanelIntentGeneration === initialPanelIntent;
+        const sidebarView =
+          checkpoint.sidebarView &&
+          ["project", "tasks", "diff", "pi-sessions"].includes(checkpoint.sidebarView)
+            ? checkpoint.sidebarView
+            : undefined;
+        const filesSubtab =
+          checkpoint.filesSubtab && ["workspace", "sources"].includes(checkpoint.filesSubtab)
+            ? checkpoint.filesSubtab
+            : undefined;
+        const cockpitPanel =
+          checkpoint.cockpitPanel &&
+          [
+            "session",
+            "general",
+            "checklist",
+            "trace",
+            "friction",
+            "smoke-screenshots",
+            "plan",
+            "tech-spec",
+            "diff",
+            "git",
+            "ai",
+            "details",
+          ].includes(checkpoint.cockpitPanel)
+            ? checkpoint.cockpitPanel
+            : undefined;
+        // Apply after selection restoration; do not replay click/toggle actions.
+        store.dispatch(
+          uiPrefsSlice.actions.recoveryTabsApplied({
+            ...(filesUntouched ? { sidebarView, filesSubtab } : {}),
+            ...(panelUntouched ? { cockpitPanel } : {}),
+          }),
+        );
+      }
       if (checkpoint && store.getState().recents.entries === initialRecents)
         store.dispatch(recentsSlice.actions.recoveryIntentApplied(checkpoint.recents));
       ready = true;
@@ -388,8 +519,17 @@ export function startFrontendRecovery(store: Store) {
       state.recents.entries,
       state.harness.liveCockpitSessionId,
       state.tabs.activeTabId,
+      state.uiPrefs.sidebarView,
+      state.uiPrefs.filesSubtab,
+      state.uiPrefs.activeCockpitRailPanel,
+      ...Object.values(state.piRpc.sessions)
+        .slice(0, 64)
+        .map((session) => session.sessionTiming),
     ];
-    if (inputs.some((value, index) => value !== savedInputs[index])) {
+    if (
+      inputs.length !== savedInputs.length ||
+      inputs.some((value, index) => value !== savedInputs[index])
+    ) {
       savedInputs = inputs;
       schedule();
     }

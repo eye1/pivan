@@ -266,6 +266,17 @@ export function handlePiRpcResponse({
   state?: SessionRoutingState;
 }): void {
   const { command, data } = payload;
+  if (command === "get_session_stats" && state) {
+    const received = usageIdentity(data);
+    const expected = state.usageIdentity;
+    if (
+      state.usageDisconnected ||
+      (expected &&
+        ((received.id && expected.id && received.id !== expected.id) ||
+          (received.path && expected.path && received.path !== expected.path)))
+    )
+      return;
+  }
   projectSessionUsageResponse(payload, state, present);
 
   if (payload.success === false) {

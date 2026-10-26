@@ -61,7 +61,10 @@ with original receipt calibration and immediate boundary flushes. Every native
 countable delta is observed, including a trailing burst packet before silence. Session event
 routing publishes one measurement action without setting run phase or settling.
 Redux owns one transient observation per connected session; history/clear cannot
-create measurements, reconnect/removal/identity replacement discard them. Sequence
+create measurements, reconnect/removal/identity replacement discard them. Same-native
+frontend reset reads the existing native owner at the attachment cut without recounting
+or loading disk state over live contributions; the native generation and sequence
+preserve identity and ordering. Sequence
 checks reject stale facts. The sibling selector avoids status-snapshot cache churn.
 Live observations remain transient. The separately bounded numeric session summary below
 adds local metadata persistence, not a provider request, telemetry upload, retry or navigation.
@@ -259,8 +262,17 @@ error discards pending Idle and is unmeasured until credible new facts.
 
 Total keeps the unchanged first-to-last reliable retained activity interval and
 format, so it can stop or change with retention. Cost keeps the existing snapshot and
-two-decimal dollars. Phase totals are neither persisted nor backfilled and may differ
-from both this activity interval and restored native call statistics. Tooltips explain
+two-decimal dollars. Phase totals are not disk-persisted or historically backfilled and may differ
+from both this activity interval and restored native call statistics. The narrow
+[same-native UI-reset exception](frontend-reset-recovery.md) retains only captured
+numeric observations for matching RPC/path/native-generation identities. Capture
+settles an open known non-Idle segment only through its actual capture time; the
+uncaptured/reset gap is excluded. Confirmed current phases restart at attachment,
+including the union of current confirmed tools. Pending Idle portions remain pending
+until matching explicit completion, never credited merely by reset/attachment.
+Ordinary reconnect, saved-session replacement and full native restart still reset
+these frontend totals. Cost/cache recover only from matching authoritative stats;
+unavailable Cost remains unavailable rather than fabricated zero. Tooltips explain
 the bases and partial coverage; missing epochs render unavailable, measured zeros zero.
 
 ## Evidence and limitations

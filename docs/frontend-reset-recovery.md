@@ -28,7 +28,11 @@ memory growth, app termination or loss of unsent input.
   retains IDs and receipt exclusions only, never callbacks or workspace catalogs.
 
 The checkpoint holds selected epic/task, selected surviving RPC ID, the
-Kanban/Editor/Cockpit surface and at most 20 recent paths/positions. Paths grant no
+Kanban/Editor/Cockpit surface, sidebar/Files-subtab/cockpit-panel enums and at most
+20 recent paths/positions. Additive schema-v1 fields default to absent/empty for
+older checkpoints; unknown enums/fields and unsupported versions fail closed.
+It also holds at most 64 numeric timing baselines, keyed by RPC ID, saved path and
+native measurement generation, within a 256 KiB whole-checkpoint limit. Paths grant no
 file access: explicit opening still uses ordinary validation. Restore validates
 catalog membership and current live identities. A disappeared selection falls
 back safely. Editor uses its empty marker, not a reopened file.
@@ -41,7 +45,12 @@ under normal timer delivery), without reading or serializing draft text. Preview
 scroll/release uses the existing editor snapshot event with a three-number recent
 projection. Explicit reopening preserves that position as an initial fallback;
 current tab views and later user movements win. No unload handler is needed;
-streamed activity is not a checkpoint input. New post-mount user selection/tab/
+streamed transcript bodies are not a checkpoint input. Timing captures follow semantic
+phase changes through the same coalescer, not token receipts or presentation ticks.
+An open known non-Idle phase is projected only to its capture boundary. Coverage after
+the last capture and before attachment is unmeasured; a long unchanged phase can lose
+more than 250 ms. Matching pending Idle stores observed portions only and is never
+credited until an explicit matching completion after recovery. New post-mount user selection/tab/
 surface intent wins over delayed restore. Workspace changes discard the old
 checkpoint and recovered UI projections, never terminate the native processes.
 
@@ -52,8 +61,19 @@ registrations. It retains the existing RPC and cockpit identities. All current
 frontend listeners are installed before attachment; events are buffered up to
 2,048 records / 2 MiB of UTF-8 payload.
 
-The native adapter reads correlated `get_state`, then `get_entries`. Pinned Pi's
-latter command snapshots original SessionManager entries synchronously, including
+The native adapter reads correlated `get_state`, optional `get_session_stats`, then
+`get_entries`. Matching stats hydrate Cost/cache after path restoration completes,
+before releasing newer buffered events. Missing or foreign stats remain unavailable
+and diagnosed; valid zero remains zero. Ordinary matching refreshes continue.
+The existing native measurement owner supplies a read-only numeric projection at the
+original-entry cut, serialized in measurement → recovery lock order without IO or
+accumulator/sequence mutation. It neither recounts attempts nor reloads saved metadata.
+Native measurement generations fence timing baselines across same-path identity changes.
+Current confirmed phases resume at attachment time, never at the saved wall-clock
+boundary. No reset-gap duration is charged to any phase; ordinary reconnect, identity
+replacement and full native restart still discard frontend timing.
+
+Pinned Pi's `get_entries` command snapshots original SessionManager entries synchronously, including
 unflushed first messages and forked/switched histories. `get_messages` is compacted
 model context and is not used. The original-entry reply defines the event-sequence
 cut. It is consumed privately, projected through the existing bounded history
