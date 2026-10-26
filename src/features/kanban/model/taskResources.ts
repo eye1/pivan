@@ -110,13 +110,13 @@ export function projectTaskSources(
       const prefix = `${name}:${role}`;
       const reason =
         associationReason ??
+        (role === "Worktree" && !branch ? "No task feature branch recorded." : null);
+      // Canonical owners retain the last facts during refresh/failure. They may
+      // describe a target, but freshness still independently gates every action.
+      const freshnessReason =
         catalogReason ??
-        (role === "Worktree"
-          ? !branch
-            ? "No task feature branch recorded."
-            : inventory.phase !== "ready"
-              ? (inventory.error ?? "Complete Git inventory unavailable or loading.")
-              : null
+        (role === "Worktree" && inventory.phase !== "ready"
+          ? (inventory.error ?? "Complete Git inventory unavailable or loading.")
           : null);
       if (reason) {
         rows.push({ ...base, id: prefix, role, path: null, reason });
@@ -161,7 +161,7 @@ export function projectTaskSources(
           reason:
             conflictingCatalog || conflictingGit
               ? "Conflicting checkout evidence; association uncertain."
-              : null,
+              : freshnessReason,
         });
         count += 1;
       }
@@ -172,9 +172,10 @@ export function projectTaskSources(
           role,
           path: null,
           reason:
-            role === "Worktree"
+            freshnessReason ??
+            (role === "Worktree"
               ? "No admitted worktree matches this repository and feature branch."
-              : "Primary clone unavailable or repository identity unconfirmed.",
+              : "Primary clone unavailable or repository identity unconfirmed."),
         });
     }
   }

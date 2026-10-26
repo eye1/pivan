@@ -8,6 +8,7 @@ import {
   allReposGitStatusRefreshed,
   allReposGitStatusLoadFailed,
   gitDiffPathSelected,
+  gitInventoryLoadStarted,
 } from "../features/git/state/gitSlice";
 import { gitDiffTabOpened } from "../features/editor/state/tabsSlice";
 import { renderWithProviders, installResizeObserverMock } from "./test-utils";
@@ -19,6 +20,7 @@ import {
 } from "./factories/index";
 import { resourceCheckout, resourceGit, resourceRepo } from "./factories/taskResources";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
+import { loadSourceDirectory } from "../features/workspace";
 import {
   sidebarHiddenSet,
   sidebarViewChanged,
@@ -107,6 +109,7 @@ function setup(mode: "kanban" | "cockpit", displayedTask = task) {
   const view = renderWithProviders(content(), { store });
   return {
     ...view,
+    store,
     content,
     onOpenArtifact,
     resources: () => within(screen.getByRole("region", { name: "Task resources" })),
@@ -745,6 +748,191 @@ describe.each(["kanban", "cockpit"] as const)(
         expect(view.store.getState().uiPrefs.sidebarHidden).toBe(true);
       },
     );
+    it("retains exact rows and controls through delayed unchanged refresh without a second inspection sweep", async () => {
+      const view = setup(mode);
+      const reveal = () => view.resources().getByRole("button", { name: /^Reveal app · Worktree/ });
+      await waitFor(() => expect(reveal()).toBeEnabled());
+      const button = reveal();
+      const row = button.closest("li")!;
+      const details = within(row).getByRole("group", { name: /^Worktree details/ });
+      act(() => details.focus());
+      const localReads = vi.mocked(workspaceService.readWorkspaceDirectory).mock.calls.length;
+      const sourceReads = vi.mocked(sourceService.readSourceDirectory).mock.calls.length;
+      let finish!: (catalog: sourceService.SourceCheckout[]) => void;
+      vi.mocked(sourceService.readSourceCatalog).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      fireEvent.click(view.resources().getByRole("button", { name: "Refresh resources" }));
+      act(() => view.store.dispatch(gitInventoryLoadStarted()));
+      expect(reveal()).toBe(button);
+      expect(button.closest("li")).toBe(row);
+      expect(within(row).getByText(checkout.path)).toBeVisible();
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription(/Loading admitted source catalog/);
+      expect(within(row).getByRole("group", { name: /^Worktree details/ })).toBe(details);
+      expect(details).toHaveFocus();
+      await act(async () => {});
+      expect(workspaceService.readWorkspaceDirectory).toHaveBeenCalledTimes(localReads + 5);
+      expect(sourceService.readSourceDirectory).toHaveBeenCalledTimes(sourceReads + 3);
+      await act(async () => finish([checkout, primary, other]));
+      act(() =>
+        view.store.dispatch(
+          allReposGitStatusRefreshed([resourceGit(checkout), resourceGit(other)]),
+        ),
+      );
+      await waitFor(() => expect(button).toBeEnabled());
+      expect(reveal()).toBe(button);
+      expect(details).toHaveFocus();
+      expect(workspaceService.readWorkspaceDirectory).toHaveBeenCalledTimes(localReads + 5);
+      expect(sourceService.readSourceDirectory).toHaveBeenCalledTimes(sourceReads + 3);
+      expect(view.store.getState().sourceBrowser.selected).toBeNull();
+      expect(view.onOpenArtifact).not.toHaveBeenCalled();
+    });
+
+    it("reuses unchanged targets across repeated catalog/Git cycles and PR/CI-only metadata", async () => {
+      const view = setup(mode);
+      const button = () => view.resources().getByRole("button", { name: /^Reveal app · Worktree/ });
+      await waitFor(() => expect(button()).toBeEnabled());
+      const original = button();
+      const sourceReads = vi.mocked(sourceService.readSourceDirectory).mock.calls.length;
+      const localReads = vi.mocked(workspaceService.readWorkspaceDirectory).mock.calls.length;
+      const catalogReads = vi.mocked(sourceService.readSourceCatalog).mock.calls.length;
+      const updated = makeTaskSummary({
+        ...task,
+        kanban: makeKanbanMetadata({
+          repositories: [
+            {
+              ...resourceRepo(),
+              pullRequests: [
+                {
+                  number: 42,
+                  url: "https://example.test/pr/42",
+                  state: "open",
+                  ci: "pending",
+                  taskLink: task.path,
+                },
+              ],
+            },
+            resourceRepo("other"),
+          ],
+        }),
+      });
+      view.rerender(view.content(updated));
+      await act(async () => {});
+      expect(sourceService.readSourceCatalog).toHaveBeenCalledTimes(catalogReads);
+      for (let cycle = 0; cycle < 3; cycle++) {
+        let finish!: (catalog: sourceService.SourceCheckout[]) => void;
+        vi.mocked(sourceService.readSourceCatalog).mockReturnValueOnce(
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+        );
+        act(() => {
+          void view.store.dispatch(loadSourceDirectory({ path: "pivan:sources" }));
+          view.store.dispatch(gitInventoryLoadStarted());
+        });
+        expect(button()).toBe(original);
+        expect(button()).toBeDisabled();
+        expect(view.resources().getByRole("button", { name: /^Reveal Content/ })).toBeEnabled();
+        await act(async () => finish([checkout, primary, other]));
+        act(() => view.store.dispatch(allReposGitStatusRefreshed([dirty(), resourceGit(other)])));
+        await waitFor(() => expect(original).toBeEnabled());
+      }
+      expect(sourceService.readSourceDirectory).toHaveBeenCalledTimes(sourceReads);
+      expect(workspaceService.readWorkspaceDirectory).toHaveBeenCalledTimes(localReads);
+      expect(view.store.getState().sourceBrowser.selected).toBeNull();
+      expect(view.store.getState().uiPrefs.sidebarHidden).toBe(true);
+    });
+
+    it("retains unavailable display on refresh failures, recovers explicitly and discards authoritative removal/branch replacement", async () => {
+      vi.mocked(gitService.listAllGitChanges).mockResolvedValue([dirty(), resourceGit(other)]);
+      const view = setup(mode);
+      const button = () => view.resources().getByRole("button", { name: /^Reveal app · Worktree/ });
+      const git = () =>
+        view.resources().getByRole("button", { name: /^Open app · Worktree.*in Git view/ });
+      await waitFor(() => expect(git()).toBeEnabled());
+      const original = button();
+      const row = original.closest("li")!;
+      let fail!: (error: Error) => void;
+      vi.mocked(sourceService.readSourceCatalog).mockReturnValueOnce(
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+      );
+      fireEvent.click(view.resources().getByRole("button", { name: "Refresh resources" }));
+      await act(async () => fail(new Error("Catalog denied")));
+      expect(button()).toBe(original);
+      expect(within(row).getByText(checkout.path)).toBeVisible();
+      expect(original).toHaveAccessibleDescription(/Catalog denied/);
+      expect(git()).toBeDisabled();
+      fireEvent.click(git());
+      expect(view.store.getState().uiPrefs.sidebarHidden).toBe(true);
+      fireEvent.click(view.resources().getByRole("button", { name: "Refresh resources" }));
+      await waitFor(() => expect(git()).toBeEnabled());
+      act(() => view.store.dispatch(allReposGitStatusLoadFailed("Inventory denied")));
+      expect(button()).toBe(original);
+      expect(original).toHaveAccessibleDescription(/Inventory denied/);
+      expect(git()).toBeDisabled();
+      act(() =>
+        view.store.dispatch(
+          allReposGitStatusRefreshed([
+            resourceGit(checkout, { branch: "replacement" }),
+            resourceGit(other),
+          ]),
+        ),
+      );
+      expect(button()).not.toBe(original);
+      expect(button()).toBeDisabled();
+      expect(view.resources().queryByText(checkout.path)).not.toBeInTheDocument();
+      act(() => view.store.dispatch(allReposGitStatusRefreshed([dirty(), resourceGit(other)])));
+      await waitFor(() => expect(git()).toBeEnabled());
+      vi.mocked(sourceService.readSourceCatalog).mockResolvedValueOnce([]);
+      await act(async () => {
+        await view.store.dispatch(loadSourceDirectory({ path: "pivan:sources" }));
+      });
+      expect(button()).toBeDisabled();
+      expect(view.resources().queryByText(checkout.path)).not.toBeInTheDocument();
+      expect(view.resources().getByRole("button", { name: /^Reveal Content/ })).toBeEnabled();
+    });
+
+    it("rejects a late shallow result after the catalog replaces its target", async () => {
+      let finish!: (entries: FileTreeEntry[]) => void;
+      vi.mocked(sourceService.readSourceDirectory).mockImplementation(async (path) => {
+        if (path === checkout.path)
+          return new Promise((resolve) => {
+            finish = resolve;
+          });
+        return [];
+      });
+      const view = setup(mode);
+      await waitFor(() => expect(finish).toBeDefined());
+      const replacement = resourceCheckout("app", "worktree", "replacement");
+      vi.mocked(sourceService.readSourceCatalog).mockResolvedValueOnce([
+        replacement,
+        primary,
+        other,
+      ]);
+      act(() =>
+        view.store.dispatch(
+          allReposGitStatusRefreshed([resourceGit(replacement), resourceGit(other)]),
+        ),
+      );
+      await act(async () => {
+        await view.store.dispatch(loadSourceDirectory({ path: "pivan:sources" }));
+      });
+      await act(async () => finish([]));
+      expect(view.resources().queryByText(checkout.path)).not.toBeInTheDocument();
+      expect(view.resources().getByText(replacement.path)).toBeVisible();
+      expect(
+        view
+          .resources()
+          .getByRole("button", { name: new RegExp(`^Reveal app · Worktree.*${replacement.path}`) }),
+      ).toBeEnabled();
+      expect(view.store.getState().sourceBrowser.selected).toBeNull();
+    });
+
     it("keeps directory IO bounded across unrelated dirty Git facts", async () => {
       const view = setup(mode);
       await waitFor(() =>

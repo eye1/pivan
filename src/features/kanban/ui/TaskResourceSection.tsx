@@ -142,7 +142,10 @@ function calmDiagnostic(error: unknown): string {
 const SOURCES_ROOT = "pivan:sources";
 // Only in-flight reads are shared; no permanent inventory, polling or recursive enumeration.
 const pendingReads = new Map<string, Promise<string | null>>();
-function inspectDirectory(root: string, row: TaskResource): Promise<string | null> {
+function inspectDirectory(
+  root: string,
+  row: Pick<TaskResource, "role" | "source" | "path">,
+): Promise<string | null> {
   const key = JSON.stringify([root, row.source?.path, row.path]);
   const pending = pendingReads.get(key);
   if (pending) return pending;
@@ -172,6 +175,58 @@ function inspectDirectory(root: string, row: TaskResource): Promise<string | nul
   return read;
 }
 
+/** A shallow check belongs to one exact target, not the section's request phase.
+ * Unmount/identity change rejects late results; explicit refresh rechecks even failures.
+ */
+function InspectedTaskResource({
+  root,
+  row,
+  refreshVersion,
+  children,
+}: {
+  root: string | null;
+  row: TaskResource;
+  refreshVersion: number;
+  children: (reason: string | null) => ReactNode;
+}) {
+  const targetKey = JSON.stringify([
+    root,
+    row.path,
+    row.source,
+    row.branch,
+    row.role,
+    refreshVersion,
+  ]);
+  const target = useMemo(() => {
+    const [workspaceRoot, path, source, branch, role] = JSON.parse(targetKey) as [
+      string | null,
+      TaskResource["path"],
+      TaskResource["source"],
+      TaskResource["branch"],
+      TaskResource["role"],
+      number,
+    ];
+    return { root: workspaceRoot, row: { path, source, branch, role } };
+  }, [targetKey]);
+  const [observation, setObservation] = useState<{ key: string; reason: string | null } | null>(
+    null,
+  );
+  useEffect(() => {
+    let active = true;
+    if (target.root && target.row.path)
+      void inspectDirectory(target.root, target.row).then((reason) => {
+        if (active) setObservation({ key: targetKey, reason });
+      });
+    return () => {
+      active = false;
+    };
+  }, [target, targetKey]);
+  return children(
+    row.reason ??
+      (observation?.key === targetKey ? observation.reason : "Checking directory availability…"),
+  );
+}
+
 export function TaskResourceSection({
   task,
   repositories,
@@ -193,7 +248,10 @@ export function TaskResourceSection({
     () => JSON.parse(localFoldersKey) as TaskResource[],
     [localFoldersKey],
   );
-  const repositoryKey = JSON.stringify(repositories);
+  // PR/CI/base bookkeeping does not affect checkout association.
+  const repositoryKey = JSON.stringify(
+    repositories.map(({ name, featureBranch }) => ({ name, featureBranch })),
+  );
   const repositoryRecords = useMemo(
     () => JSON.parse(repositoryKey) as KanbanRepository[],
     [repositoryKey],
@@ -233,12 +291,18 @@ export function TaskResourceSection({
     ],
     [repositoryRecords, source.catalog, resourceInventory, catalogReason, localFolders],
   );
-  // Identity includes evidence used for association, not only the selected tree target.
-  const identity = JSON.stringify([root, task.path, repositoryKey, rows, refreshVersion]);
-  const [observation, setObservation] = useState<{
-    identity: string;
-    reasons: Record<string, string | null>;
-  }>({ identity: "", reasons: {} });
+  // Navigation lifetime follows association, not freshness/availability-only churn.
+  const identity = JSON.stringify([
+    root,
+    task.path,
+    repositoryKey,
+    rows.map(({ reason: _reason, ...row }) => row),
+  ]);
+  const revealIdentity = JSON.stringify([
+    identity,
+    rows.map(({ reason }) => reason),
+    refreshVersion,
+  ]);
   const [revealResult, setRevealResult] = useState<{
     identity: string;
     id: string;
@@ -250,27 +314,10 @@ export function TaskResourceSection({
   }, [dispatch, root, task.path, repositoryKey, refreshVersion]);
 
   useEffect(() => {
-    let active = true;
     const controller = new AbortController();
     revealController.current = controller;
-    const candidates = rows.filter((row) => row.path && !row.reason);
-    if (root)
-      for (const row of candidates)
-        void inspectDirectory(root, row).then((reason) => {
-          if (active)
-            setObservation((previous) => ({
-              identity,
-              reasons: {
-                ...(previous.identity === identity ? previous.reasons : {}),
-                [row.id]: reason,
-              },
-            }));
-        });
-    return () => {
-      active = false;
-      revealController.current?.abort();
-    };
-  }, [root, rows, identity]);
+    return () => revealController.current?.abort();
+  }, [revealIdentity]);
 
   useLayoutEffect(
     () => () => {
@@ -315,7 +362,7 @@ export function TaskResourceSection({
     revealController.current?.abort();
     const controller = new AbortController();
     revealController.current = controller;
-    setRevealResult({ identity, id: row.id, error: null });
+    setRevealResult({ identity: revealIdentity, id: row.id, error: null });
     try {
       await dispatch(
         revealDirectoryInFileBrowser(
@@ -329,7 +376,7 @@ export function TaskResourceSection({
     } catch (error) {
       if (!controller.signal.aborted)
         setRevealResult({
-          identity,
+          identity: revealIdentity,
           id: row.id,
           error: `Reveal failed: ${error instanceof Error ? error.message : JSON.stringify(error)}`,
         });
@@ -349,122 +396,125 @@ export function TaskResourceSection({
         </button>
       </div>
       <ul className="kanban-detail-list task-resource-list" role="list">
-        {rows.map((row) => {
-          const result =
-            revealResult?.identity === identity && revealResult.id === row.id ? revealResult : null;
-          const availabilityReason =
-            row.reason ??
-            (observation.identity !== identity || !(row.id in observation.reasons)
-              ? "Checking directory availability…"
-              : observation.reasons[row.id]);
-          const reason = availabilityReason ?? result?.error;
-          const gitReason =
-            (!scratch ? "Task is not present in the selected workspace." : null) ??
-            availabilityReason ??
-            gitRepositoryRevealReason(changedRepos, row.path);
-          const label = [
-            ...new Set(
-              [
-                row.repository,
-                row.role,
-                row.role === "Worktree" ? row.branch : null,
-                row.source?.kind === "worktree" ? row.source.name : null,
-              ].filter(Boolean),
-            ),
-          ].join(" · ");
-          const identityHint = [
-            `Repository: ${row.repository || "not recorded"}`,
-            `Branch: ${row.branch || "not recorded or uncertain"}`,
-            row.source?.name && row.source.name !== row.branch
-              ? `Checkout: ${row.source.name}`
-              : null,
-            row.path,
-          ]
-            .filter(Boolean)
-            .join("\n");
-          const descriptionId = `${descriptionPrefix}-${encodeURIComponent(row.id)}`;
-          const revealName = `Reveal ${label} in ${row.role === "Primary clone" || row.role === "Worktree" ? "Sources" : "Workspace"}${row.path ? `: ${row.path}` : ""}`;
-          const gitName = `Open ${label} in Git view${row.path ? `: ${row.path}` : ""}`;
-          const revealDisabled = Boolean(reason) || Boolean(result && !result.error);
-          return (
-            <li key={row.id} className="kanban-detail-field">
-              <div className="task-resource-heading">
-                {row.role === "Worktree" ? (
-                  <ResourceHint
-                    key={`${identity}-identity`}
-                    id={`${descriptionId}-identity`}
-                    text={identityHint}
-                    focusLabel={`Worktree details: ${label}${row.path ? `: ${row.path}` : ""}`}
-                  >
-                    <strong className="task-resource-label">Worktree</strong>
-                  </ResourceHint>
-                ) : (
-                  <strong className="task-resource-label">{label}</strong>
-                )}
-                <div className="task-resource-actions">
-                  {row.role === "Worktree" ? (
-                    <ResourceHint
-                      key={`${identity}-git`}
-                      id={`${descriptionId}-git`}
-                      text={
-                        gitReason
-                          ? calmDiagnostic(gitReason) ||
-                            "Git view is unavailable. Refresh resources to check again."
-                          : "Show and expand this checkout in the sidebar Git view."
-                      }
-                      focusLabel={gitReason ? `${gitName} — unavailable` : undefined}
-                    >
-                      <button
-                        type="button"
-                        className="secondary-button compact-button"
-                        aria-label={gitName}
-                        aria-describedby={`${descriptionId}-git`}
-                        disabled={Boolean(gitReason)}
-                        onClick={() => openGitView(row)}
+        {rows.map((row) => (
+          <InspectedTaskResource
+            key={JSON.stringify([root, task.path, row.id, row.branch, row.source])}
+            root={root}
+            row={row}
+            refreshVersion={refreshVersion}
+          >
+            {(availabilityReason) => {
+              const result =
+                revealResult?.identity === revealIdentity && revealResult.id === row.id
+                  ? revealResult
+                  : null;
+              const reason = availabilityReason ?? result?.error;
+              const gitReason =
+                (!scratch ? "Task is not present in the selected workspace." : null) ??
+                availabilityReason ??
+                gitRepositoryRevealReason(changedRepos, row.path);
+              const label = [
+                ...new Set(
+                  [
+                    row.repository,
+                    row.role,
+                    row.role === "Worktree" ? row.branch : null,
+                    row.source?.kind === "worktree" ? row.source.name : null,
+                  ].filter(Boolean),
+                ),
+              ].join(" · ");
+              const identityHint = [
+                `Repository: ${row.repository || "not recorded"}`,
+                `Branch: ${row.branch || "not recorded or uncertain"}`,
+                row.source?.name && row.source.name !== row.branch
+                  ? `Checkout: ${row.source.name}`
+                  : null,
+                row.path,
+              ]
+                .filter(Boolean)
+                .join("\n");
+              const descriptionId = `${descriptionPrefix}-${encodeURIComponent(row.id)}`;
+              const revealName = `Reveal ${label} in ${row.role === "Primary clone" || row.role === "Worktree" ? "Sources" : "Workspace"}${row.path ? `: ${row.path}` : ""}`;
+              const gitName = `Open ${label} in Git view${row.path ? `: ${row.path}` : ""}`;
+              const revealDisabled = Boolean(reason) || Boolean(result && !result.error);
+              return (
+                <li key={row.id} className="kanban-detail-field">
+                  <div className="task-resource-heading">
+                    {row.role === "Worktree" ? (
+                      <ResourceHint
+                        id={`${descriptionId}-identity`}
+                        text={identityHint}
+                        focusLabel={`Worktree details: ${label}${row.path ? `: ${row.path}` : ""}`}
                       >
-                        Open in Git view
-                      </button>
-                    </ResourceHint>
+                        <strong className="task-resource-label">Worktree</strong>
+                      </ResourceHint>
+                    ) : (
+                      <strong className="task-resource-label">{label}</strong>
+                    )}
+                    <div className="task-resource-actions">
+                      {row.role === "Worktree" ? (
+                        <ResourceHint
+                          id={`${descriptionId}-git`}
+                          text={
+                            gitReason
+                              ? calmDiagnostic(gitReason) ||
+                                "Git view is unavailable. Refresh resources to check again."
+                              : "Show and expand this checkout in the sidebar Git view."
+                          }
+                          focusLabel={gitReason ? `${gitName} — unavailable` : undefined}
+                        >
+                          <button
+                            type="button"
+                            className="secondary-button compact-button"
+                            aria-label={gitName}
+                            aria-describedby={`${descriptionId}-git`}
+                            disabled={Boolean(gitReason)}
+                            onClick={() => openGitView(row)}
+                          >
+                            Open in Git view
+                          </button>
+                        </ResourceHint>
+                      ) : null}
+                      <ResourceHint
+                        id={descriptionId}
+                        text={
+                          reason
+                            ? calmDiagnostic(reason) ||
+                              "This action is unavailable. Refresh resources to check again."
+                            : result
+                              ? "Revealing this folder…"
+                              : "Reveal this folder in the file tree."
+                        }
+                        focusLabel={revealDisabled ? `${revealName} — unavailable` : undefined}
+                      >
+                        <button
+                          type="button"
+                          className="secondary-button compact-button"
+                          aria-label={revealName}
+                          aria-describedby={descriptionId}
+                          disabled={revealDisabled}
+                          onClick={() => void reveal(row)}
+                        >
+                          {result && !result.error ? "Revealing…" : "Reveal in tree"}
+                        </button>
+                      </ResourceHint>
+                    </div>
+                  </div>
+                  {row.path ? (
+                    <p className="kanban-branch-muted">
+                      <span className="task-resource-path">{row.path}</span>
+                    </p>
                   ) : null}
-                  <ResourceHint
-                    key={`${identity}-reveal`}
-                    id={descriptionId}
-                    text={
-                      reason
-                        ? calmDiagnostic(reason) ||
-                          "This action is unavailable. Refresh resources to check again."
-                        : result
-                          ? "Revealing this folder…"
-                          : "Reveal this folder in the file tree."
-                    }
-                    focusLabel={revealDisabled ? `${revealName} — unavailable` : undefined}
-                  >
-                    <button
-                      type="button"
-                      className="secondary-button compact-button"
-                      aria-label={revealName}
-                      aria-describedby={descriptionId}
-                      disabled={revealDisabled}
-                      onClick={() => void reveal(row)}
-                    >
-                      {result && !result.error ? "Revealing…" : "Reveal in tree"}
-                    </button>
-                  </ResourceHint>
-                </div>
-              </div>
-              {row.path ? (
-                <p className="kanban-branch-muted">
-                  <span className="task-resource-path">{row.path}</span>
-                </p>
-              ) : null}
-              {result?.error ? (
-                <p className="task-resource-failure" role="status">
-                  {result.error} Refresh resources to check again.
-                </p>
-              ) : null}
-            </li>
-          );
-        })}
+                  {result?.error ? (
+                    <p className="task-resource-failure" role="status">
+                      {result.error} Refresh resources to check again.
+                    </p>
+                  ) : null}
+                </li>
+              );
+            }}
+          </InspectedTaskResource>
+        ))}
       </ul>
     </section>
   );
