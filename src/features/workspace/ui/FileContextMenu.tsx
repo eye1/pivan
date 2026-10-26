@@ -12,6 +12,7 @@ export type FileContextMenuTarget = {
   targetPath: string;
   targetKind: FileContextMenuKind;
   canDelete?: boolean;
+  canOpenInPivan?: boolean;
   canRemoveWorktree?: boolean;
 };
 
@@ -24,6 +25,7 @@ export type FileContextMenuHandlers = {
   rootPath: string;
   onRemoveWorktree?: (path: string) => void;
   onOpenWithSystemApp: (path: string) => Promise<void>;
+  onOpenInPivan?: (path: string) => Promise<void>;
   onCreateDirectory: (parentPath: string) => void;
   onCreateMarkdownFile: (parentPath: string) => void;
   onCreateTextFile: (parentPath: string) => void;
@@ -104,6 +106,17 @@ export function FileContextMenu({
       >
         Copy file path
       </button>
+      {menu.targetKind === "file" && menu.canOpenInPivan && handlers.onOpenInPivan ? (
+        <button
+          className="project-context-menu-item"
+          onClick={() => {
+            void handlers.onOpenInPivan?.(menu.targetPath);
+            onClose();
+          }}
+        >
+          Open in Pivan
+        </button>
+      ) : null}
       {menu.targetKind === "file" ? (
         <button
           className="project-context-menu-item"

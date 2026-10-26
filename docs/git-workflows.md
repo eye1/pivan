@@ -96,6 +96,11 @@ The separate stale-dev-process frontend owner consumes native eligible-minute
 cooldown, opt-out, resource admission and notifications are unchanged; Git neither
 runs deletion nor creates process-cleanup permission.
 
+Diff file-row context menus opt into **Open in Pivan** only for non-deleted paths
+recognized by the existing image/text predicates. Sidebar composes the public project
+file opener; document admission, log routing and tab reuse remain editor-owned.
+Files/search/Sources menus do not opt in, and primary Diff clicks still open diffs.
+
 Diff reads remain a state adapter using native typed reads with the existing
 same-path request-ID/selection checks. Simple commit commands remain direct typed
 service calls followed by current status/diff refresh, not wrapper-only use cases.

@@ -67,6 +67,7 @@ describe("FileSearchResults", () => {
       fileContextMenuHandlers: {
         rootPath: "/ws",
         onOpenWithSystemApp,
+        onOpenInPivan: vi.fn(async () => undefined),
         onCreateDirectory,
         onCreateMarkdownFile: vi.fn(),
         onCreateTextFile: vi.fn(),
@@ -78,6 +79,7 @@ describe("FileSearchResults", () => {
 
     expect(mockResolveGitHubUrl).toHaveBeenCalledWith("/ws/docs/README.md");
     expect(screen.getByText("Open with System App")).toBeDefined();
+    expect(screen.queryByText("Open in Pivan")).toBeNull();
     expect(screen.getByText("Delete file")).toBeDefined();
 
     fireEvent.click(screen.getByText("Copy file path"));

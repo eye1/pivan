@@ -673,7 +673,11 @@ export function Sidebar({
                           }),
                         ).unwrap()
                       }
-                      fileContextMenuHandlers={fileContextMenuHandlers ?? undefined}
+                      fileContextMenuHandlers={
+                        fileContextMenuHandlers
+                          ? { ...fileContextMenuHandlers, onOpenInPivan: handleOpenProjectFile }
+                          : undefined
+                      }
                     />
                   ))}
                 </div>
