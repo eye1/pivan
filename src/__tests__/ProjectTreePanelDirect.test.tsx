@@ -309,6 +309,7 @@ describe("ProjectTreePanel", () => {
     renderPanel({ onOpenWithSystemApp });
 
     fireEvent.contextMenu(screen.getByText("readme.md"), { clientX: 15, clientY: 25 });
+    expect(screen.queryByText("Open in Pivan")).toBeNull();
     fireEvent.click(screen.getByText("Open with System App"));
 
     expect(onOpenWithSystemApp).toHaveBeenCalledWith("/ws/docs/readme.md");
@@ -584,6 +585,7 @@ describe("ProjectTreePanel", () => {
       fireEvent.contextMenu(screen.getByText(name));
       expect(screen.getByText("New folder")).toBeDefined();
       expect(screen.queryByText("Delete folder")).toBeNull();
+      expect(screen.queryByText("Open in Pivan")).toBeNull();
       fireEvent.keyDown(window, { key: "Escape" });
     }
     expect(store.getState().modal.deleteEntryRequest).toBeNull();

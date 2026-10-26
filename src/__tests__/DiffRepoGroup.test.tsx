@@ -3,6 +3,7 @@ import { render, screen, fireEvent, act } from "@testing-library/react";
 import { installClipboardMock } from "./test-utils";
 import { DiffRepoGroup } from "../features/git/ui/DiffRepoGroup";
 import type { GitRepoStatus } from "../shared/git";
+import type { FileContextMenuHandlers } from "../features/workspace/ui/FileContextMenu";
 
 const { mockResolveGitHubUrl } = vi.hoisted(() => ({
   mockResolveGitHubUrl: vi.fn(),
@@ -404,6 +405,78 @@ describe("DiffRepoGroup", () => {
       "/ws/repos/ai-mvps/README.md",
       "file",
     );
+  });
+
+  function renderFileMenu(name: string, status: string, internalOpen = true) {
+    const path = `/ws/repos/ai-mvps/${name}`;
+    const handlers: FileContextMenuHandlers = {
+      rootPath: "/ws",
+      onOpenInPivan: internalOpen ? vi.fn(async () => undefined) : undefined,
+      onOpenWithSystemApp: vi.fn(async () => undefined),
+      onCreateDirectory: vi.fn(),
+      onCreateMarkdownFile: vi.fn(),
+      onCreateTextFile: vi.fn(),
+      onDeleteEntry: vi.fn(),
+    };
+    const onOpenDiff = vi.fn();
+    const onRevealFile = vi.fn();
+    render(
+      <DiffRepoGroup
+        label="ai-mvps"
+        repoStatus={{ ...repoStatus, files: [{ path, repoRelativePath: name, status }] }}
+        selectedDiffPath={null}
+        isExpanded={true}
+        showCommitAction={false}
+        onToggleExpanded={vi.fn()}
+        onOpenDiff={onOpenDiff}
+        onRevealFile={onRevealFile}
+        onCommitAndPush={vi.fn().mockResolvedValue("ok")}
+        fileContextMenuHandlers={handlers}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByText(name), { clientX: 30, clientY: 42 });
+    return { path, handlers, onOpenDiff, onRevealFile };
+  }
+
+  it.each([
+    ["some file (copy).MD", "M"],
+    ["photo.PNG", "??"],
+    ["output.LOG", "A"],
+    [".gitignore", " M"],
+    ["Dockerfile", "R"],
+    ["events.jsonl", "AM"],
+  ])("opens supported %s (%s) exactly once without other navigation", (name, status) => {
+    const { path, handlers, onOpenDiff, onRevealFile } = renderFileMenu(name, status);
+    const action = screen.getByRole("button", { name: "Open in Pivan" });
+    expect(action.nextElementSibling).toHaveTextContent("Open with System App");
+    fireEvent.click(action);
+    expect(handlers.onOpenInPivan).toHaveBeenCalledExactlyOnceWith(path);
+    expect(screen.queryByText("Open in Pivan")).toBeNull();
+    expect(onOpenDiff).not.toHaveBeenCalled();
+    expect(onRevealFile).not.toHaveBeenCalled();
+    expect(handlers.onOpenWithSystemApp).not.toHaveBeenCalled();
+    expect(handlers.onDeleteEntry).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText(name));
+    expect(onOpenDiff).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["removed.md", " D"],
+    ["removed.txt", "MD"],
+    ["archive.zip", "??"],
+    ["document.pdf", "M"],
+    ["binary.bin", "A"],
+  ])("omits internal opening for %s (%s) without changing system-open", (name, status) => {
+    const { path, handlers } = renderFileMenu(name, status);
+    expect(screen.queryByText("Open in Pivan")).toBeNull();
+    fireEvent.click(screen.getByText("Open with System App"));
+    expect(handlers.onOpenWithSystemApp).toHaveBeenCalledExactlyOnceWith(path);
+    expect(handlers.onOpenInPivan).not.toHaveBeenCalled();
+  });
+
+  it("omits internal opening without a supplied handler", () => {
+    renderFileMenu("README.md", "M", false);
+    expect(screen.queryByText("Open in Pivan")).toBeNull();
   });
 
   it("hides Delete for deleted diff entries", () => {

@@ -1,5 +1,10 @@
 import { useMemo, useState, type MouseEvent as ReactMouseEvent, type Ref } from "react";
-import { dirnamePath, isNewGitStatus } from "../../../parsers/path-helpers";
+import {
+  dirnamePath,
+  isImagePath,
+  isNewGitStatus,
+  isTextPreviewPath,
+} from "../../../parsers/path-helpers";
 import type { GitChangedFile, GitRepoStatus } from "../../../shared/git";
 import { formatError } from "../../../lib/format";
 import { useCommitAndPushAction } from "../hooks/useCommitAndPushAction";
@@ -129,6 +134,9 @@ export function DiffRepoGroup({
       targetPath: file.path,
       targetKind: "file",
       canDelete: canDeleteDiffFile(file),
+      canOpenInPivan:
+        !normalizedGitStatus(file).includes("D") &&
+        (isImagePath(file.path) || isTextPreviewPath(file.path)),
     });
   };
 
