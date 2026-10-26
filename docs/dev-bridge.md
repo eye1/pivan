@@ -160,12 +160,15 @@ compatibility `pr_smoke_assets.sh` helper; never promote new images into Git.
 
 On a disposable development/full-bridge app, `raw '{"type":"scheduler-smoke"}'`
 seeds fixed frontend observation cells visibly attributed `[fixture]`: process success,
-inactive recovery failure, running liveness and never-run receipts. This command changes
+inactive recovery failure, running liveness with a prior failure, and receipt success,
+inactive failure and never-run instances. This command changes
 only bounded diagnostic memory, never dispatches Redux actions, changes preferences,
 starts a job or creates a worker/request. Production rejects it; capture-only transport
 also denies it. Native rows still read actual native memory. Use these labeled fixtures
 for representative rendering, not as proof those operations ran. Repeated seeding replaces
-the same four cells; exit the owned smoke app afterward. First inspect actual unseeded
+the same labeled cells; exit the owned smoke app afterward. The mixed session outcomes test
+Session maintenance's failure-preserving collapsed summary and per-session expanded detail;
+fixtures do not certify actual receipt delivery or liveness execution. First inspect actual unseeded
 native/frontend facts and verify opening/reopening only reads snapshots. Exercise Close,
 Escape, scrolling, Settings and About; inspect captures and retain textual local records.
 

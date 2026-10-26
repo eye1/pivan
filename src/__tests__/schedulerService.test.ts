@@ -4,6 +4,7 @@ import {
   readFrontendSchedulerObservations,
   seedSchedulerSmoke,
 } from "../lib/schedulerObservations";
+import { projectSchedulerRows, projectSessionMaintenance } from "../shared/schedulerObservations";
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 afterEach(() => vi.unstubAllEnvs());
@@ -65,8 +66,29 @@ it("denies production fixtures and bounds dev seeding without native calls", () 
   expect(readFrontendSchedulerObservations()).toEqual(before);
   vi.stubEnv("DEV", true);
   for (let i = 0; i < 10; i++) expect(seedSchedulerSmoke("/fixture")).toBe(true);
+  const cells = readFrontendSchedulerObservations().filter(
+    (cell) => cell.workspaceRoot === "/fixture",
+  );
   expect(
-    readFrontendSchedulerObservations().filter((cell) => cell.workspaceRoot === "/fixture"),
-  ).toHaveLength(4);
+    cells.map((cell) => [
+      cell.jobId,
+      cell.instance,
+      cell.active,
+      cell.latest?.outcome ?? null,
+      cell.current !== null,
+    ]),
+  ).toEqual([
+    ["process-cleanup", "[fixture] success", true, "success", false],
+    ["network-recovery", "[fixture] failure / inactive", false, "failure", false],
+    ["session-liveness", "[fixture] running", true, "failure", true],
+    ["session-receipts", "[fixture] receipt success", true, "success", false],
+    ["session-receipts", "[fixture] receipt inactive failure", false, "failure", false],
+    ["session-receipts", "[fixture] never run", true, null, false],
+  ]);
+  expect(projectSessionMaintenance(projectSchedulerRows(cells, "/fixture", false))).toMatchObject({
+    failureCount: 2,
+    runningCount: 1,
+    activeCount: 3,
+  });
   expect(invoke).not.toHaveBeenCalled();
 });
