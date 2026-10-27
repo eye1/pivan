@@ -1,4 +1,5 @@
 """Origin-only retention: disposable real Git and deterministic provider evidence."""
+import hashlib
 import importlib
 import json
 import os
@@ -80,6 +81,46 @@ def test_exact_seven_days_without_worktree_or_scratch_preserves_local_heads(bran
     assert git(primary, "show-ref") == local
     assert (task / "kanban.json").read_bytes() == task_bytes
     assert git(primary, "ls-remote", "origin", "refs/heads/main")
+
+
+def test_push_uses_command_only_remote_without_tracking_map(branch_fixture, monkeypatch):
+    branches, _, _, primary, remote, _, _ = branch_fixture
+    local = git(primary, "show-ref")
+    config = (primary / ".git/config").read_bytes()
+    pushes = []
+    original = branches.run
+    def run(budget, repo, *args, **kwargs):
+        if "push" in args:
+            pushes.append(args)
+            transport = args[args.index("push") + 3]
+            assert transport.startswith("pivan-retention-")
+            assert args[args.index("-c") + 1] == f"remote.{transport}.url={remote}"
+            # Only the command defines this remote, and it has no fetch map.
+            assert git(primary, "remote") == "origin"
+        return original(budget, repo, *args, **kwargs)
+    monkeypatch.setattr(branches, "run", run)
+    result = rows(branch_fixture, apply=True)
+    assert result[0]["state"] == "deleted", result
+    assert len(pushes) == 1
+    assert git(primary, "show-ref") == local
+    assert (primary / ".git/config").read_bytes() == config
+    assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
+
+
+@pytest.mark.parametrize("setting", ["url", "pushurl", "fetch", "mirror"])
+def test_isolated_push_namespace_collision_preserves_all_refs(branch_fixture, setting):
+    _, _, _, primary, remote, _, _ = branch_fixture
+    key = hashlib.sha256(json.dumps([str(primary), str(remote), "refs/heads/t0001-feature"], sort_keys=True).encode()).hexdigest()
+    git(primary, "config", f"remote.pivan-retention-{key}.{setting}", "true" if setting == "mirror" else "sentinel")
+    local = git(primary, "show-ref")
+    origin = git(remote, "show-ref")
+    config = (primary / ".git/config").read_bytes()
+    result = rows(branch_fixture, apply=True)
+    assert result[0]["state"] == "skipped", result
+    assert "namespace already configured" in result[0]["reason"]
+    assert git(primary, "show-ref") == local
+    assert git(remote, "show-ref") == origin
+    assert (primary / ".git/config").read_bytes() == config
 
 
 def test_remote_tracked_base_alias_keeps_full_proofs_and_saved_bytes(branch_fixture):
