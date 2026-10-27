@@ -83,6 +83,12 @@ export interface RecoveryAttachment {
   compacting: boolean;
   running: boolean;
 }
+export const admitMemoryReset = (
+  lease: RecoveryLease,
+  sampleId: string,
+  measuredAtMs: number,
+  below: boolean,
+) => invoke<boolean>("frontend_recovery_memory_attempt", { lease, sampleId, measuredAtMs, below });
 export const beginFrontendRecovery = () => invoke<RecoveryBootstrap>("frontend_recovery_begin");
 export const saveFrontendRecovery = (
   lease: RecoveryLease,

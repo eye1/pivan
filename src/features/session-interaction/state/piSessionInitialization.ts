@@ -66,7 +66,7 @@ export function recoverLiveFacts(
   session.isRunning = running;
   session.status = running ? "running" : "idle";
   session.liveResponse = {
-    phase: "unknown",
+    phase: question ? "paused" : "unknown",
     compacting,
     tools: Object.fromEntries(tools.map((id) => [id, "executing" as const])),
     executions: Object.fromEntries(

@@ -7,6 +7,8 @@ import {
   type KeyboardEvent,
   type MutableRefObject,
 } from "react";
+import { useFrontendResetSafety } from "../../../hooks/useFrontendResetSafety";
+import { blockFrontendReset } from "../../../lib/frontendResetSafety";
 import { routePiCommand, type PiCommandAction } from "../../../shared/pi";
 import { executeSessionCommand, submitSessionPrompt } from "../application/inputCommands";
 import {
@@ -76,6 +78,7 @@ export function usePiHarnessInputController({
   const [pendingImageAttachments, setPendingImageAttachments] = useState<
     PendingPiImageAttachment[]
   >([]);
+  useFrontendResetSafety("input-attachments", pendingImageAttachments.length > 0);
   const pendingImageAttachmentsRef = useRef<PendingPiImageAttachment[]>([]);
   const pasteGenerationRef = useRef(0);
   const cleanupImageAttachmentRef = useRef<(attachment: PendingPiImageAttachment) => void>(
@@ -164,8 +167,9 @@ export function usePiHarnessInputController({
       if (files.length === 0) return;
       event.preventDefault();
       const generation = pasteGenerationRef.current;
-      void Promise.allSettled(files.map((file) => createPendingPiImageAttachment(file))).then(
-        (results) => {
+      const releaseResetBlock = blockFrontendReset();
+      void Promise.allSettled(files.map((file) => createPendingPiImageAttachment(file)))
+        .then((results) => {
           const attachments = results.flatMap((result) =>
             result.status === "fulfilled" ? [result.value] : [],
           );
@@ -178,8 +182,8 @@ export function usePiHarnessInputController({
             return;
           }
           setPendingImageAttachments((current) => [...current, ...attachments]);
-        },
-      );
+        })
+        .finally(releaseResetBlock);
     },
     [cleanupImageAttachments, surfaceAttachmentError],
   );

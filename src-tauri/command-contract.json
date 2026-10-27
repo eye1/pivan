@@ -133,6 +133,7 @@
   "pi_rpc_send_raw": ["session_id", "json", "app", "state"],
   "frontend_recovery_begin": [],
   "frontend_recovery_save": ["lease", "revision", "checkpoint"],
+  "frontend_recovery_memory_attempt": ["lease", "sample_id", "measured_at_ms", "below"],
   "frontend_recovery_inventory": ["lease", "state"],
   "frontend_recovery_attach": ["lease", "session_id", "state"],
   "pi_rpc_load_session_activity": ["session_path", "stop_message_id"],

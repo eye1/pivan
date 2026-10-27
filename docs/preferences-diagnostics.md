@@ -54,6 +54,7 @@ EditorArea keeps MemoryIndicator mounted even when hidden and across body naviga
 Its existing immediate/completion-delayed minute sampling and one-second age/pruning
 clock continue; toggling visibility never restarts requests, clears history or adds
 polls. Hiding disposes the tooltip and its focus target; re-showing starts closed.
+Completed current samples also feed the app-owned [proactive reset policy](frontend-reset-recovery.md#proactive-memory-containment-t1428), independent of visibility. Presentation/history never authorizes a reset or substitutes stale last-good values.
 
 History is memory-only for the current app run: up to a rolling 24 hours, inclusive
 at the cutoff, capped at 1,441 minute-cadence points. Slow collection, failures and

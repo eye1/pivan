@@ -1,3 +1,4 @@
+import { withFrontendResetBlocked } from "../../../lib/frontendResetSafety";
 import type { DocumentIO } from "../application/documents";
 import {
   readSourceFile,
@@ -18,7 +19,9 @@ export const documentIO: DocumentIO = {
   readImage: (path, checkout) =>
     checkout ? readSourceFile(checkout, path, true) : readWorkspaceAssetDataUrl(path),
   writeText: (path, content, checkout) =>
-    checkout ? writeSourceFile(checkout, path, content) : writeWorkspaceFile(path, content),
+    withFrontendResetBlocked(() =>
+      checkout ? writeSourceFile(checkout, path, content) : writeWorkspaceFile(path, content),
+    ),
   openExternal: (path, checkout) =>
     checkout ? openSourceWithSystemApp(checkout, path) : openWorkspacePathInDefaultApp(path),
   noteSaved: noteFileSaved,
