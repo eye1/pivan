@@ -255,8 +255,16 @@ def inspect(task, workspace, index):
     head, original_index = git(workspace, "rev-parse", "HEAD").strip(), read_index(index)
     before = content_snapshot(task)
     dirty, excluded = set(), set()
-    status = git(workspace, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored")
-    records = list(entries(status))
+    # Global rename evidence must include both sides of the ownership boundary,
+    # but recursively enumerating unrelated ignored scratch is unnecessary. Keep
+    # global tracked/untracked candidates and scope ignored inventory to content.
+    # Do not replace the global query with a pathspec: that can hide move peers.
+    status = git(workspace, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=no")
+    # No working content files means no ignored files to inventory. Global
+    # tracked evidence still includes deletions when the content root is gone.
+    owned = (git(workspace, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored", "--", prefix)
+             if any(digest is not None for _, _, digest in before) else b"")
+    records = list(dict.fromkeys((*entries(status), *entries(owned))))
     reject_unstaged_moves(workspace, records, owns)
     for code, path, previous in records:
         if previous and owns(path) != owns(previous):

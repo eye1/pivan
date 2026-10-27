@@ -622,6 +622,34 @@ provenance bytes, another lock descriptor/protocol, acquisition retry, lifecycle
 content publication or broader release authority. Original close/inode-check/unlink and
 private-index reconciliation remain the sole effect owners.
 
+### Bounded task-content inspection (T1431)
+
+Content inspection and its immediately-before-write recheck remain inside the
+same exclusive index-lock interval. Global `status --porcelain=v1 -z
+--untracked-files=all --ignored=no` keeps tracked/staged rename pairs and ordinary
+untracked destinations on both sides of the task-content boundary. A separate
+`status --porcelain=v1 -z --untracked-files=all --ignored -- <owned-content>`
+inventories owned ignored files, including a wholly ignored content directory.
+It is unnecessary when the no-follow content snapshot contains no working files;
+global tracked evidence still includes deletions from missing content directories.
+Neither query recursively inventories unrelated ignored scratch. A pathspec-only
+replacement for global move evidence would be unsafe and is not used.
+
+Hidden index flags, symlinks/gitlinks, clean-filter byte hashes, HEAD/index/content
+snapshots, foreign writer exclusion and both inspections are unchanged. Completion
+tails remain under the original lock; no live-lock deletion, timeout-based recovery
+or process termination is added. Nonignored global untracked candidates and owned
+content can still be large; Git calls retain their existing timeouts.
+
+Disposable actual-finalizer measurement with 200,000 unrelated ignored files
+reduced each global status result from 3,669,014 to 14 bytes and the observed
+lock-held interval from 3.190 to 2.639 seconds. These are workload-specific samples,
+not timing guarantees or an explanation of every second of the earlier live
+73.311/51.547-second finalizer intervals. Those helpers released normally. The
+original partial-index stale writer remains unidentified; faster inspection is not
+proof that all future leftovers are eliminated. Source delivery alone does not
+change an installed helper or running app.
+
 ### Cumulative managed coverage and explicit limits
 
 | Surface                                                                                                | Canonical recording / attribution                                                                                      |
@@ -657,9 +685,32 @@ The same user can still alter their own files; this is not protection against
 malicious code running as that user. Limits are 1024 record/lease pairs, seven-day
 age, 16 KiB per snapshot (at most 16 MiB canonical bytes), 2052 directory entries
 examined, one-ID reads and 100 ms transaction-lock admission. Capacity held by
-active writers degrades diagnostics instead of blocking Git. Pruning may remove
-expired incomplete records but never rewrites them successful. Orphan temporary
-snapshots/leases are reclaimable under the same transaction/lease rules.
+active writers degrades diagnostics instead of blocking Git. Pruning first expires
+old records, then reclaims successful inspection-class snapshots before useful
+causal records; within each priority it reclaims the oldest `updatedAt` first.
+A routine snapshot must be from a known managed/native producer, `exited`, exit
+zero with no signal, and an allowlisted inspection category (`status`, `rev-parse`,
+`rev-list`, `ls-files`, `ls-tree`, `diff`, `log`, `show`, `cat-file`, `for-each-ref`,
+`merge-base`, `ls-remote`, `check-ignore`, `check-attr`, `check-ref-format`, `describe`,
+`blame`, `grep`, `show-ref`). This is a retention hint, **not proof of read-only
+Git effects or index-lock ownership**; even status can refresh an index.
+
+Helpers (held/ended/refused), mutations/mixed-use commands, failures/signals,
+spawn failures, abandoned/nonterminal observations, unknown categories/producers
+and older schema-v1 records without producer classification retain useful priority.
+No new record fields, raw argv/output, journal or unlimited pinning are introduced.
+Live leases always win, including a completed inspection whose writer still owns
+its lease. The existing shared count/byte/age/entry bounds are unchanged: useful
+records may borrow the entire capacity, but a full useful set must lose its oldest
+eligible entry to admit a new operation. A flood of useful or simultaneously leased
+operations can still displace evidence or exhaust admission. No seven-day minimum
+retention or exhaustive historical attribution is promised. Routine completed churn
+recycles its own eligible entries instead of repeatedly evicting useful records.
+
+Pruning may remove expired incomplete records but never rewrites them successful.
+Orphan temporary snapshots/leases are reclaimable under the same transaction/lease
+rules. Canonical single-ID lookup remains available/unavailable under the same
+schema-v1 contract; missing/pruned/unwritten records never mean no effect.
 
 Git retains argument boundaries, cwd, inherited streams/environment and process
 group. The adapter supervises once, forwards INT/TERM/HUP/QUIT cancellation and
