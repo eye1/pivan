@@ -219,6 +219,23 @@ def test_completed_inspection_lease_wins_over_retention_priority(tmp_path, monke
     newest.close(); leased.close(); store.close()
 
 
+def test_default_transaction_admission_refuses_busy_without_partial_read(tmp_path):
+    env = environment(tmp_path)
+    store = tools.OperationStore(env)
+    writer = store.begin("commit", {}, {}, None)
+    writer.update(returncode=0); writer.close()
+    contender = tools.OperationStore(env)
+    try:
+        with contender.transaction():
+            result = store.read(writer.record["operationId"])
+            assert result["availability"] == "unavailable"
+            assert result["category"] == "store-busy"
+            assert "record" not in result
+        assert store.read(writer.record["operationId"])["record"] == writer.record
+    finally:
+        contender.close(); store.close()
+
+
 def test_concurrent_churn_pruning_and_canonical_reader_preserve_useful(tmp_path, monkeypatch):
     env = environment(tmp_path)
     monkeypatch.setattr(tools, "RECORD_LIMIT", 8)
@@ -227,7 +244,10 @@ def test_concurrent_churn_pruning_and_canonical_reader_preserve_useful(tmp_path,
     writer.update(returncode=0); writer.close()
     operation_id = writer.record["operationId"]
     program = """import runpy,sys
-m=runpy.run_path(sys.argv[1]); m['OperationStore'].begin.__globals__['RECORD_LIMIT']=8
+m=runpy.run_path(sys.argv[1])
+# Test churn progress/integrity, not a loaded runner's 100ms scheduling. The
+# independent busy-admission test retains the unchanged production bound.
+m['OperationStore'].begin.__globals__.update(RECORD_LIMIT=8, LOCK_SECONDS=5)
 s=m['OperationStore']()
 for _ in range(16):
     w=s.begin('status',{}, {},None); w.update(returncode=0); w.close()
