@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from copy import deepcopy
+from contextlib import ExitStack
 from functools import lru_cache
 from types import SimpleNamespace
 import importlib.util
@@ -83,6 +84,9 @@ def read_ledger(root):
     if len(data["tasks"]) > 100000 or len(data["reports"]) > REPORT_LIMIT:
         raise ValueError("retention ledger exceeds safety bound")
     validate_generation_records(data["tasks"])
+    if "sweepProgress" in data:
+        from task_retention_progress import validate
+        validate(data["sweepProgress"])
     import task_retention_scheduled as scheduled
     scheduled.validate_records(data.get("worktrees", {}))
     terminals = data.get("worktreeTerminals", {})
@@ -301,24 +305,58 @@ def scratch_preflight(root, scratch, safety):
     return identity, ancestors
 
 
-def inspect(root, now, ledger, app_pid=None, parent_stream=None):
+def scratch_candidates(root, tasks):
+    """Enumerate only canonical physical task scratch, never its disposable contents."""
+    mapping = {(task.parent.name[:5], task.name[:5]): task for task in tasks}
+    parent = root / "tmp"
+    if not os.path.lexists(parent):
+        return
+    no_symlink_components(parent, root)
+    for epic in sorted(parent.iterdir()):
+        if not re.fullmatch(r"E[0-9]{4}", epic.name):
+            continue
+        try:
+            no_symlink_components(epic, root)
+            if not epic.is_dir():
+                raise ValueError("scratch epic is not a physical directory")
+            for entry in sorted(epic.iterdir()):
+                if not re.fullmatch(r"T[0-9]{4}", entry.name):
+                    continue
+                task = mapping.get((epic.name, entry.name))
+                try:
+                    scratch_preflight(root, entry, None)
+                    if task is None:
+                        raise ValueError("unknown canonical scratch identity; preserve")
+                    yield task, None
+                except (OSError, ValueError) as exc:
+                    yield None, {"task": None, "state": "skipped", "target": str(entry)[:512],
+                                 "reason": "unsafe scratch physical directory: " + str(exc)[:400]}
+        except (OSError, ValueError) as exc:
+            yield None, {"task": None, "state": "skipped", "target": str(epic)[:512], "reason": str(exc)[:500]}
+
+
+def inspect(root, now, ledger, app_pid=None, parent_stream=None, *, tasks=None, on_row=None):
+    from task_retention_progress import planning, RUN
     rows, records = [], {}
-    tasks = list(canonical_tasks(root))
-    provenance = snapshot(root, tasks)
-    for task in tasks:
+    tasks = list(canonical_tasks(root)) if tasks is None else tasks
+    for task, refusal in scratch_candidates(root, tasks):
         if cancelled(app_pid, parent_stream):
             rows.append({"task": None, "state": "cancelled", "reason": "workspace sweep cancelled during inspection"})
             break
-        key = str(task.relative_to(root))
-        row = {"task": key, "state": "skipped"}
-        try:
-            checklist, metadata, revision = read_task(root, task, now, provenance, scratch=True)
-            row.update(plan_scratch(checklist, metadata, revision, now))
-        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
-            row["reason"] = str(exc)[:500]
-            # Scratch never consumes/persists grace or tombstone clocks. Every
-            # effect needs fresh actual closure proof; keep historical records.
+        row = refusal or {"task": str(task.relative_to(root)), "state": "skipped"}
+        if task is not None:
+            try:
+                progress = RUN.get()
+                if progress:
+                    progress.stage("scratch-planning", row["task"])
+                with planning():
+                    checklist, metadata, revision = read_task(root, task, now, scratch=True)
+                    row.update(plan_scratch(checklist, metadata, revision, now))
+            except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+                row["reason"] = str(exc)[:500]
         rows.append(row)
+        if on_row:
+            on_row(row)
     return rows, records
 
 
@@ -342,6 +380,8 @@ def apply_candidate(root, root_fd, fd, ledger, row, record, now, app_pid, parent
                 raise ValueError("workspace sweep cancelled before scratch deletion")
             if read_task(root, task, now, scratch=True) != (checklist, metadata, revision):
                 raise ValueError("task lifecycle changed before scratch deletion")
+            # Recheck exact identity uniqueness after potentially slow provenance.
+            tuple(canonical_tasks(root))
             verify_admission(root, root_fd)
             verify_maintenance(root, fd)
         recheck()
@@ -376,13 +416,58 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                 remote = branches.inspect(root, now, ledger, retention, budget)
                 selected = physical + rows + remote
                 return report(root, [row for row in selected if smoke_scope is None or smoke_scope.admits_row(row)], now, False)
-        with maintenance(root) as fd:
-            # Single-flight remains held, but planning does not exclude Pi/writers.
+        with maintenance(root) as fd, ExitStack() as stack:
+            # Only the admitted owner writes progress; a skipped contender never does.
+            ledger = read_ledger(root)
+            from task_retention_progress import Progress
+            progress = stack.enter_context(Progress(root, fd, ledger, retention))
+            progress.stage("canonical-discovery")
+            tasks = list(canonical_tasks(root))
+            progress.data["catalogTasks"] = len(tasks)
+            import task_retention_scheduled as scheduled
+
+            def apply_row(row):
+                progress.planned(row)
+                if cancelled(app_pid, parent_stream):
+                    row.update(state="cancelled", reason="workspace sweep cancelled before next mutation")
+                    progress.data["outcome"] = "cancelled"
+                    return
+                if row["state"] != "eligible" and not branches.needs_reconciliation(ledger, row):
+                    return
+                progress.stage("effect", row.get("target", row.get("task")))
+                progress.effect(row, started=True)
+                try:
+                    with admission(root) as root_fd:
+                        verify_maintenance(root, fd)
+                        if smoke_scope is not None:
+                            smoke_scope.revalidate()
+                            if not smoke_scope.admits_row(row):
+                                row.update(state="skipped", reason="excluded by narrowing-only smoke scope")
+                                progress.effect(row)
+                                return
+                        if row.get("resource") == "origin-branch":
+                            branches.apply(root, root_fd, fd, ledger, row, now, retention, budget)
+                        elif row.get("resource") in ("worktree", "worktree-registration"):
+                            scheduled.apply(root, root_fd, fd, ledger, row, now, SimpleNamespace(**globals(), smoke_scope=smoke_scope), app_pid, parent_stream)
+                        else:
+                            apply_candidate(root, root_fd, fd, ledger, row, None, now, app_pid, parent_stream)
+                except AdmissionBusy as exc:
+                    row.update(state="skipped", reason=str(exc))
+                progress.effect(row)
+
+            def physical_row(row, records):
+                if smoke_scope and not smoke_scope.admits_row(row):
+                    return
+                ledger.setdefault("worktreeTerminals", {}).update(records)
+                scheduled.validate_terminal_records(ledger["worktreeTerminals"])
+                persist(fd, ledger)
+                apply_row(row)
+
+            # Plan -> fresh effect per candidate, not all resources -> all effects.
             with admission(root):
-                ledger = read_ledger(root)
-                rows, records = ([], {}) if smoke_scope else inspect(root, now, ledger, app_pid, parent_stream)
-                import task_retention_scheduled as scheduled
-                physical, clocks = scheduled.inspect(root, now, ledger, SimpleNamespace(**globals()), app_pid, parent_stream)
+                rows, records = ([], {}) if smoke_scope else inspect(root, now, ledger, app_pid, parent_stream, tasks=tasks, on_row=apply_row)
+                progress.stage("worktree-discovery")
+                physical, clocks = scheduled.inspect(root, now, ledger, SimpleNamespace(**globals()), app_pid, parent_stream, tasks=tasks, on_row=physical_row)
                 if smoke_scope:
                     physical = [row for row in physical if smoke_scope.admits_row(row)]
                     clocks = {key: record for key, record in clocks.items() if any(
@@ -390,6 +475,9 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                         for entry in smoke_scope.data["resources"])}
                 rows = physical + rows
             if cancelled(app_pid, parent_stream):
+                progress.data["outcome"] = "cancelled"
+                if not any(row["state"] == "cancelled" for row in rows):
+                    rows.append({"task": None, "state": "cancelled", "reason": "workspace sweep cancelled during planning"})
                 return report(root, rows, now, True)
             # Missing/reopened identities retain bounded tombstones. Discarding
             # them could resurrect an expired clock after a task is restored.
@@ -427,31 +515,16 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                         rows.append(row)
                         yield row
 
-            from itertools import chain
-            for row in chain(list(rows), origin_rows()):
-                if cancelled(app_pid, parent_stream):
-                    row.update(state="cancelled", reason="workspace sweep cancelled before next mutation")
-                    continue
-                if row["state"] != "eligible" and not branches.needs_reconciliation(ledger, row):
-                    continue
-                try:
-                    with admission(root) as root_fd:
-                        verify_maintenance(root, fd)
-                        if smoke_scope is not None:
-                            smoke_scope.revalidate()
-                            if not smoke_scope.admits_row(row):
-                                row.update(state="skipped", reason="excluded by narrowing-only smoke scope")
-                                continue
-                        if row.get("resource") == "origin-branch":
-                            branches.apply(root, root_fd, fd, ledger, row, now, retention, budget)
-                        elif row.get("resource") in ("worktree", "worktree-registration"):
-                            scheduled.apply(root, root_fd, fd, ledger, row, now, SimpleNamespace(**globals(), smoke_scope=smoke_scope), app_pid, parent_stream)
-                        else:
-                            apply_candidate(root, root_fd, fd, ledger, row, records.get(row["task"]),
-                                            now, app_pid, parent_stream)
-                except AdmissionBusy as exc:
-                    row.update(state="skipped", reason=str(exc))
+            progress.stage("origin-planning")
+            for row in origin_rows():
+                apply_row(row)
             result = report(root, rows, now, True)
+            progress.data["resourceResults"] = {
+                kind: {state: sum(row.get("resource", "scratch") == kind and row["state"] == state for row in rows)
+                       for state in result["counts"]}
+                for kind in ("scratch", "worktree", "worktree-registration", "origin-branch")}
+            progress.data["outcome"] = ("cancelled" if cancelled(app_pid, parent_stream) else
+                                        "failed" if result["counts"]["failed"] else "complete")
             try:
                 with admission(root):
                     verify_maintenance(root, fd)

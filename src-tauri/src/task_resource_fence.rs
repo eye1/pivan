@@ -92,6 +92,100 @@ impl AdmissionLease {
         result
     }
 
+    /// Latest bounded native transport observation; never a retention journal.
+    pub(crate) fn record_retention_transport(
+        &self,
+        value: &serde_json::Value,
+    ) -> Result<(), String> {
+        use std::io::Write;
+        let bytes = serde_json::to_vec(value).map_err(|error| error.to_string())?;
+        if bytes.len() > 8192 {
+            return Err("Retention transport observation exceeds bound".into());
+        }
+        let directory = state_directory(&self.root)?;
+        let previous = unsafe {
+            libc::openat(
+                directory.as_raw_fd(),
+                c"retention-native-v1.json".as_ptr(),
+                libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC,
+            )
+        };
+        if previous >= 0 {
+            use std::io::Read;
+            let file = unsafe { File::from_raw_fd(previous) };
+            let info = file.metadata().map_err(|error| error.to_string())?;
+            if !info.is_file() || info.len() > 8192 {
+                return Err(
+                    "Unsafe/oversized native retention diagnostic; preserve and reconcile".into(),
+                );
+            }
+            let mut old = Vec::new();
+            file.take(8193)
+                .read_to_end(&mut old)
+                .map_err(|error| error.to_string())?;
+            let old: serde_json::Value =
+                serde_json::from_slice(&old).map_err(|error| error.to_string())?;
+            if old["schemaVersion"] != 1
+                || old["runId"]
+                    .as_str()
+                    .is_none_or(|id| id.is_empty() || id.len() > 200)
+            {
+                return Err("Corrupt native retention diagnostic; preserve and reconcile".into());
+            }
+        } else if std::io::Error::last_os_error().raw_os_error() != Some(libc::ENOENT) {
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+        // A separate atomic file avoids native/helper read-modify-write races on
+        // the deletion ledger. No native observation can authorize an effect.
+        let temporary = std::ffi::CString::new(format!(
+            ".retention-native-{}-{}.tmp",
+            std::process::id(),
+            chrono::Utc::now()
+                .timestamp_nanos_opt()
+                .ok_or("Invalid retention clock")?
+        ))
+        .map_err(|error| error.to_string())?;
+        let fd = unsafe {
+            libc::openat(
+                directory.as_raw_fd(),
+                temporary.as_ptr(),
+                libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                0o600,
+            )
+        };
+        if fd < 0 {
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+        let result = (|| {
+            let mut file = unsafe { File::from_raw_fd(fd) };
+            file.write_all(&bytes)
+                .and_then(|()| file.sync_all())
+                .map_err(|error| error.to_string())?;
+            let current = state_directory(&self.root)?;
+            let old = directory.metadata().map_err(|error| error.to_string())?;
+            let new = current.metadata().map_err(|error| error.to_string())?;
+            if (old.dev(), old.ino()) != (new.dev(), new.ino()) {
+                return Err("Retention diagnostic directory changed".into());
+            }
+            if unsafe {
+                libc::renameat(
+                    directory.as_raw_fd(),
+                    temporary.as_ptr(),
+                    directory.as_raw_fd(),
+                    c"retention-native-v1.json".as_ptr(),
+                )
+            } != 0
+            {
+                return Err(std::io::Error::last_os_error().to_string());
+            }
+            Ok(())
+        })();
+        unsafe {
+            libc::unlinkat(directory.as_raw_fd(), temporary.as_ptr(), 0);
+        }
+        result
+    }
+
     pub(crate) fn record_process_group(&self, group: u32) -> Result<(), String> {
         use std::io::Write;
         let directory = state_directory(&self.root)?;
@@ -203,6 +297,35 @@ fn state_directory(root: &File) -> Result<File, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retention_transport_is_bounded_and_refuses_corrupt_or_redirected_state() {
+        use std::os::unix::fs::symlink;
+        let root = tempfile::tempdir().unwrap();
+        let lease = admit(root.path()).unwrap();
+        let value =
+            serde_json::json!({"schemaVersion": 1, "runId": "fixture", "outcome": "timeout"});
+        lease.record_retention_transport(&value).unwrap();
+        let path = root
+            .path()
+            .join("tmp/.pivan-maintenance/retention-native-v1.json");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&std::fs::read(&path).unwrap()).unwrap(),
+            value
+        );
+        std::fs::write(&path, "{corrupt").unwrap();
+        assert!(lease.record_retention_transport(&value).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{corrupt");
+        std::fs::remove_file(&path).unwrap();
+        let outside = root.path().join("sentinel");
+        std::fs::write(&outside, "preserve").unwrap();
+        symlink(&outside, &path).unwrap();
+        assert!(lease.record_retention_transport(&value).is_err());
+        assert_eq!(std::fs::read_to_string(outside).unwrap(), "preserve");
+        assert!(lease
+            .record_retention_transport(&serde_json::json!({"huge": "x".repeat(8193)}))
+            .is_err());
+    }
 
     #[test]
     fn shared_admission_blocks_exclusive_cleanup_without_allocating_files() {

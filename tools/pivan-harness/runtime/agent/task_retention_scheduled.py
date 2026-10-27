@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import time
 
 from task_retention_policy import plan_worktree, validate_legacy_worktree_clock, terminal_generation, iso, instant
 from task_resource_fence import verify_admission, verify_maintenance
@@ -94,15 +95,21 @@ def associated(root, task, metadata, ledger, *, discovery_inventory=None):
     return resources, failures
 
 
-def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None):
+def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None, *, tasks=None, on_row=None):
+    from task_retention_progress import planning, RUN, PLANNING_SECONDS
     rows, records = [], {}
-    tasks = list(retention.canonical_tasks(root))
-    provenance = retention.snapshot(root, tasks)
+    tasks = list(retention.canonical_tasks(root)) if tasks is None else tasks
+    claims = None
     discovery_inventory = {}  # Planning hint only; every effect rediscovers freshly.
     for task in tasks:
         if retention.cancelled(app_pid, parent_stream):
             break
         key = str(task.relative_to(root))
+        deadline = time.monotonic() + PLANNING_SECONDS
+        progress = RUN.get()
+        if progress:
+            progress.data["metadataReads"] = progress.data.get("metadataReads", 0) + 1
+            progress.tick()
         try:
             from task_scratch import no_symlink_components
             metadata_path = task / "kanban.json"
@@ -111,17 +118,29 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None):
             if not (metadata_hint or {}).get("repositories"):
                 invalidate_task(records, ledger, key, now)
                 continue
-            checklist, metadata, revision = retention.read_task(root, task, now, provenance, scheduled=True)
-            resources, failures = associated(root, task, metadata, ledger, discovery_inventory=discovery_inventory)
+            # Establish actual physical/admin/residual presence before lifecycle history.
+            with planning(deadline):
+                resources, failures = associated(root, task, metadata_hint, ledger, discovery_inventory=discovery_inventory)
             rows.extend(failures)
             for failure in failures:
                 for identity, previous in ledger.get("worktreeTerminals", {}).items():
                     if previous["task"] == key and previous["target"] == failure.get("target"):
                         invalidate_task(records, {"worktreeTerminals": {identity: previous}}, key, now)
+            if not resources:
+                continue
+            progress = RUN.get()
+            if progress:
+                progress.stage("worktree-planning", key)
+            with planning(deadline):
+                if claims is None:
+                    claims = worktrees.PlanningClaims(root, tasks)
+                provenance = retention.snapshot(root, [task])
+                checklist, metadata, revision = retention.read_task(root, task, now, provenance, scheduled=True)
             proofs = []
             for resource in resources:
                 try:
-                    proofs.append(worktrees.inspect(root, task, resource, tasks, scheduled=True))
+                    with planning(deadline):
+                        proofs.append(worktrees.inspect(root, task, resource, claims, scheduled=True))
                 except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError) as exc:
                     proofs.append(None)
                     for identity, previous in ledger.get("worktreeTerminals", {}).items():
@@ -143,6 +162,9 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None):
                     row = {"task": key, "resource": "worktree-registration" if resource.get("registrationOnly") else "worktree", "target": str(resource["path"]),
                            "physicalIdentity": identity, **decision}
                     rows.append(row)
+                    if on_row:
+                        # Persist candidate clocks before the immediate fresh effect.
+                        on_row(row, records)
                 except (ValueError, KeyError, TypeError) as exc:
                     rows.append({"task": key, "resource": "worktree", "target": str(resource["path"]),
                                  "state": "skipped", "reason": str(exc)[:500]})
