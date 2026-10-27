@@ -185,6 +185,7 @@ pub struct CheckpointOwner {
     workspace: Option<String>,
     revision: u64,
     checkpoint: Option<Checkpoint>,
+    memory_reset: MemoryResetGate,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -228,6 +229,22 @@ impl CheckpointOwner {
         self.workspace.is_some() && *lease == self.lease()
     }
 
+    /// Admission grants no session/process effect. The latch survives document/workspace changes.
+    pub fn memory_reset_observation(
+        &mut self,
+        lease: &Lease,
+        sample: &str,
+        measured_at: u64,
+        below: bool,
+        now: u64,
+    ) -> Result<bool, &'static str> {
+        if !self.current(lease) {
+            return Err("Obsolete memory reset scope");
+        }
+        self.memory_reset
+            .observe(lease.document, sample, measured_at, below, now)
+    }
+
     pub fn write(
         &mut self,
         lease: &Lease,
@@ -241,6 +258,52 @@ impl CheckpointOwner {
         self.checkpoint = Some(checkpoint);
         self.revision = revision;
         Ok(())
+    }
+}
+
+/// Monotonic native lifetime gate: a failed attempt is suppressed too. Persistent high
+/// measurements cannot loop. Rearm needs a low observation in a later document and 10 minutes.
+#[derive(Default)]
+struct MemoryResetGate {
+    last_sample: Option<String>,
+    last_measurement: u64,
+    attempted: Option<(u64, u64)>,
+    recovered_low: bool,
+}
+impl MemoryResetGate {
+    fn observe(
+        &mut self,
+        document: u64,
+        sample: &str,
+        measured_at: u64,
+        below: bool,
+        now: u64,
+    ) -> Result<bool, &'static str> {
+        if sample.is_empty() || sample.len() > 256 || sample.chars().any(char::is_control) {
+            return Err("Invalid memory sample identity");
+        }
+        if self.last_sample.as_deref() == Some(sample) || measured_at <= self.last_measurement {
+            return Ok(false);
+        }
+        self.last_sample = Some(sample.to_owned());
+        self.last_measurement = measured_at;
+        if below {
+            if self
+                .attempted
+                .is_some_and(|(previous, _)| document > previous)
+            {
+                self.recovered_low = true;
+            }
+            return Ok(false);
+        }
+        if let Some((_, at)) = self.attempted {
+            if !self.recovered_low || now.saturating_sub(at) < 600_000 {
+                return Ok(false);
+            }
+        }
+        self.attempted = Some((document, now));
+        self.recovered_low = false;
+        Ok(true)
     }
 }
 
@@ -269,6 +332,51 @@ mod tests {
                 }),
             }],
         }
+    }
+
+    #[test]
+    fn memory_attempts_survive_documents_and_workspace_round_trips() {
+        let mut owner = CheckpointOwner::default();
+        owner.workspace_changed(Some("A".into()));
+        let (lease, _) = owner.read();
+        assert!(owner
+            .memory_reset_observation(&lease, "high", 100, false, 100)
+            .unwrap());
+        assert!(!owner
+            .memory_reset_observation(&lease, "high", 100, false, 100)
+            .unwrap());
+        assert!(!owner
+            .memory_reset_observation(&lease, "low-before-recovery", 101, true, 200)
+            .unwrap());
+        assert!(!owner
+            .memory_reset_observation(&lease, "high-failed-reload", 102, false, 700_000)
+            .unwrap());
+        owner.document_started();
+        assert!(owner
+            .memory_reset_observation(&lease, "obsolete", 103, false, 700_000)
+            .is_err());
+        let (next, _) = owner.read();
+        assert!(!owner
+            .memory_reset_observation(&next, "high-after", 104, false, 700_000)
+            .unwrap());
+        assert!(!owner
+            .memory_reset_observation(&next, "low", 105, true, 700_000)
+            .unwrap());
+        assert!(!owner
+            .memory_reset_observation(&next, "cached-high", 104, false, 700_000)
+            .unwrap());
+        assert!(!owner
+            .memory_reset_observation(&next, "too-soon", 106, false, 200)
+            .unwrap());
+        owner.workspace_changed(Some("B".into()));
+        owner.workspace_changed(Some("A".into()));
+        let (current, _) = owner.read();
+        assert!(owner
+            .memory_reset_observation(&current, "distinct", 107, false, 700_000)
+            .unwrap());
+        assert!(!owner
+            .memory_reset_observation(&current, "still-high", 108, false, 1_400_000)
+            .unwrap());
     }
 
     #[test]

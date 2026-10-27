@@ -61,6 +61,7 @@ export const sessionRecovery = (id: string) => pending.get(id);
 /** App lifetime only. Feature owners consume explicit prior intent or native facts. */
 export function startFrontendRecovery(store: Store) {
   let generation = 0;
+  let scopeStartedAt = Date.now();
   let root: string | null = null;
   let ready = false;
   let revision = 0;
@@ -473,7 +474,7 @@ export function startFrontendRecovery(store: Store) {
       }
       if (checkpoint && store.getState().recents.entries === initialRecents)
         store.dispatch(recentsSlice.actions.recoveryIntentApplied(checkpoint.recents));
-      ready = true;
+      ready = results.every((result) => result.status === "fulfilled");
       schedule();
     } catch {
       if (current())
@@ -490,6 +491,7 @@ export function startFrontendRecovery(store: Store) {
       const previousRoot = root;
       root = nextRoot;
       generation += 1;
+      scopeStartedAt = Date.now();
       ready = false;
       lease = null;
       revision = 0;
@@ -558,7 +560,7 @@ export function startFrontendRecovery(store: Store) {
   surfaceChanged = schedule;
   const unsubscribe = store.subscribe(changed);
   changed();
-  return () => {
+  const dispose = () => {
     disposed = true;
     generation += 1;
     unsubscribe();
@@ -570,4 +572,15 @@ export function startFrontendRecovery(store: Store) {
     clearRecoveredSessions();
     surfaceChanged = undefined;
   };
+  return Object.assign(dispose, {
+    resetScope: () => (ready && !disposed ? lease : null),
+    resetStartedAt: () => scopeStartedAt,
+    flushForReset: async (expected: NonNullable<typeof lease>) => {
+      if (!ready || disposed || lease !== expected) throw new Error("Recovery is not ready");
+      if (timer) clearTimeout(timer);
+      timer = undefined;
+      await saveFrontendRecovery(expected, ++revision, snapshot());
+      if (!ready || disposed || lease !== expected) throw new Error("Recovery scope changed");
+    },
+  });
 }

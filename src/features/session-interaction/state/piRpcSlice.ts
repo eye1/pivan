@@ -669,6 +669,8 @@ export const piRpcSlice = createSlice({
       const { sessionId: sid, id, method, title, options, message } = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].activeQuestion = { id, method, params: { title, options, message } };
+      state.sessions[sid].liveResponse ??= { phase: "unknown", tools: {}, compacting: false };
+      state.sessions[sid].liveResponse.phase = "paused";
       observeQuestionStart(state.sessions[sid], id);
       const label = title ?? message ?? `Question (${method})`;
       addActivity(state.sessions[sid], {

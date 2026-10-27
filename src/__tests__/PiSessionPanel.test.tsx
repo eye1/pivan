@@ -18,6 +18,7 @@ import { workspaceSlice } from "../features/workspace/state/workspaceSlice";
 import { selectionSlice } from "../features/workspace/state/selectionSlice";
 import { piRpcSlice } from "../features/session-interaction/state/piRpcSlice";
 import { diffRecordsSlice, diffRecordUpserted } from "../store/slices/diffRecordsSlice";
+import { frontendResetOwnersSafe } from "../lib/frontendResetSafety";
 import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
 import { handlePiRpcResponse } from "../features/session-events/application/response";
 
@@ -694,6 +695,7 @@ describe("PiSessionPanel", () => {
     }
     register("comment-session-one", 41);
     const comment = await screen.findByLabelText("Additional comments (optional)");
+    expect(frontendResetOwnersSafe()).toBe(true);
     fireEvent.change(comment, { target: { value: "Only commentary\nNo answers yet" } });
     expect(screen.getByRole("button", { name: "Send answers to Pi" })).toBeDisabled();
     fireEvent.click(screen.getByText("General rail"));
@@ -703,6 +705,7 @@ describe("PiSessionPanel", () => {
     );
     register("comment-session-two", 42);
     fireEvent.click(await screen.findByRole("tab", { name: /comment-session-two/ }));
+    expect(frontendResetOwnersSafe()).toBe(false); // hidden comment-only draft protects both thresholds
     expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue("");
     fireEvent.change(screen.getByLabelText("Additional comments (optional)"), {
       target: { value: "Second session context" },
@@ -719,6 +722,12 @@ describe("PiSessionPanel", () => {
     register("comment-session-one", 41);
     fireEvent.click(await screen.findByRole("tab", { name: /comment-session-one/ }));
     expect(screen.getByLabelText("Additional comments (optional)")).toHaveValue("");
+    expect(frontendResetOwnersSafe()).toBe(false); // the other session's comment remains
+    fireEvent.click(screen.getByRole("tab", { name: /comment-session-two/ }));
+    fireEvent.change(screen.getByLabelText("Additional comments (optional)"), {
+      target: { value: "" },
+    });
+    expect(frontendResetOwnersSafe()).toBe(true);
   });
 
   it("unmounts inactive session feed DOM while keeping session tabs mounted", async () => {
@@ -755,6 +764,7 @@ describe("PiSessionPanel", () => {
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
     await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
     await waitFor(() => expect(getActivePiTextarea().value).toBe(""));
+    expect(frontendResetOwnersSafe()).toBe(false); // first session text is hidden, not discarded
     fireEvent.change(getActivePiTextarea(), {
       target: { value: "send and clear me" },
     });

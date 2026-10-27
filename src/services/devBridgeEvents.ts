@@ -61,6 +61,7 @@ export type DevBridgeCommand = RequestFields &
       }
     | { type: "close-window" }
     | { type: "get-memory" }
+    | { type: "memory-reset-smoke"; bytes: number }
     | { type: "get-dom-stats" }
     | { type: "get-about-info" }
     | { type: "get-bundled-prompt"; id: string }

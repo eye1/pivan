@@ -242,6 +242,7 @@ pub fn run() {
             transport::pi_rpc_send_raw,
             transport::frontend_recovery_begin,
             transport::frontend_recovery_save,
+            transport::frontend_recovery_memory_attempt,
             transport::frontend_recovery_inventory,
             transport::frontend_recovery_attach,
             transport::pi_rpc_load_session_activity,
