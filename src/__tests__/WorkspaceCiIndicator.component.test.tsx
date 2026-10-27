@@ -313,7 +313,11 @@ describe("WorkspaceCiIndicator", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     const repair = vi.fn();
     const record = localRecord({
-      error: `ERROR: epics/E0007-trainer/T0186-task/kanban.json: unsafe active task lock at /${"long-path/".repeat(40)}.lock: status=🔴 Blocked, runState=failed`,
+      error: [
+        "warnings: 5",
+        ...[1394, 1404, 1411, 1412, 1413].map((id) => `WARN: stale Done lock T${id}`),
+        `ERROR: epics/E0007-trainer/T0186-task/kanban.json: unsafe active task lock at /${"long-path/".repeat(40)}.lock: status=🔴 Blocked, runState=failed`,
+      ].join("\n"),
     });
     const { rerender } = render(
       <WorkspaceCiIndicator record={record} onRequestRepairSession={repair} />,
@@ -324,6 +328,10 @@ describe("WorkspaceCiIndicator", () => {
     const disclosure = screen.getByText("Technical details");
     const details = disclosure.closest("details")!;
     expect(details.open).toBe(false);
+    expect(describeWorkspaceCiIndicator(record).tooltip).not.toMatch(/WARN:|warnings:/);
+    expect(document.querySelector(".local-check-technical-text")?.textContent).not.toMatch(
+      /WARN:|warnings:/,
+    );
     expect(
       screen.getByText("E0007/T0186 — Task lock remains on a blocked task (run failed)."),
     ).toBeVisible();
@@ -344,7 +352,7 @@ describe("WorkspaceCiIndicator", () => {
     await act(async () => {});
     expect(writeText).toHaveBeenLastCalledWith(describeWorkspaceCiIndicator(record).tooltip);
     const fresh = localRecord({
-      error: "ERROR: New diagnostic",
+      error: "WARN: fresh hidden warning\nwarnings: 1\nERROR: New diagnostic",
       checkedAt: "2026-09-20T10:00:00Z",
     });
     rerender(<WorkspaceCiIndicator record={fresh} onRequestRepairSession={repair} />);
@@ -354,6 +362,10 @@ describe("WorkspaceCiIndicator", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copied" }));
     await act(async () => {});
     expect(writeText).toHaveBeenLastCalledWith(describeWorkspaceCiIndicator(fresh).tooltip);
+    expect(writeText.mock.lastCall?.[0]).toContain("ERROR: New diagnostic");
+    expect(writeText.mock.lastCall?.[0]).not.toMatch(/WARN:|warnings:|T0186/);
+    expect(record.error).toContain("WARN: stale Done lock T1394");
+    expect(fresh.error).toContain("WARN: fresh hidden warning");
     fireEvent.click(disclosure);
     expect(details.open).toBe(false);
     fireEvent.keyDown(disclosure, { key: "Escape" });

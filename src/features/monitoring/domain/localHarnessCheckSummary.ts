@@ -1,8 +1,17 @@
 import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
 
+/** Display/Copy only. Classification, history and repair must keep the raw snapshot. */
+export function localHarnessCheckDisplayDiagnostic(error: string | null): string {
+  return (error ?? "")
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*WARN:/.test(line) && !/^\s*warnings:\s*\d+\s*$/.test(line))
+    .join("\n");
+}
+
 /** Presentation only: never use this conservative prose to classify or repair a failure. */
 export function localHarnessCheckSummary(record: WorkspaceCiMonitorRecord): string {
-  const lines = (record.error ?? "").split(/\r?\n/).map((line) => line.trim());
+  const diagnostic = localHarnessCheckDisplayDiagnostic(record.error);
+  const lines = diagnostic.split(/\r?\n/).map((line) => line.trim());
   // Explicit diagnostic lines outrank wrapper exit messages and successful repair preambles.
   const failures = lines.filter((line) => /^ERROR:|^FAILED:|^FAILURE:/i.test(line));
   const primary = failures[0] ?? lines.find((line) => /unsafe active task lock at /i.test(line));
@@ -25,8 +34,10 @@ export function localHarnessCheckSummary(record: WorkspaceCiMonitorRecord): stri
       : failed
         ? "Task lock remains after a failed run."
         : "Task lock is not valid for the recorded task state.";
-  } else if (!record.error?.trim()) {
-    reason = "No diagnostic captured in the Check snapshot.";
+  } else if (!diagnostic.trim()) {
+    reason = record.error?.trim()
+      ? "No non-warning diagnostic detail captured in the Check snapshot."
+      : "No diagnostic captured in the Check snapshot.";
   }
 
   // Count diagnostic lines, not presumed independent incidents or tasks.

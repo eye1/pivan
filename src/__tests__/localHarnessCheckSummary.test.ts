@@ -93,6 +93,20 @@ describe("local Check summary", () => {
     ).toBe("E0007/T0186 — Task lock is not valid for the recorded task state.");
   });
 
+  it("does not promote warning-only unsafe-lock prose into a failing task summary", () => {
+    const warning =
+      "WARN: epics/E0005/T1394: unsafe active task lock at /task/.lock: status=✅ Done";
+    expect(localHarnessCheckSummary(record(`${warning}\nwarnings: 1`))).toBe(
+      "No non-warning diagnostic detail captured in the Check snapshot.",
+    );
+    expect(
+      localHarnessCheckSummary(record(`${warning}\nHarness validation failed:\n- T1426: R10`)),
+    ).toBe("Validation reported a failure. See technical details.");
+    expect(localHarnessCheckSummary(record(`${warning}\n${diagnostic}`))).toBe(
+      "E0007/T0186 — Task lock remains on a blocked task (run failed).",
+    );
+  });
+
   it("keeps unavailable and non-local presentations distinct", () => {
     expect(localHarnessCheckSummary({ ...record("unfamiliar"), state: "unavailable" })).toContain(
       "Check could not complete",

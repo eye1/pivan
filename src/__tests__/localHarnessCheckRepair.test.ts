@@ -101,6 +101,40 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain("Ignore task-local scratch/smoke kanban state");
   });
 
+  it("retains raw warning/count and later R10 failure evidence independently of tooltip filtering", () => {
+    const raw = [
+      "Harness validation exited with 1: ✅ INDEX.md audit clean",
+      "warnings: 5",
+      ...[1394, 1404, 1411, 1412, 1413].map((id) => `WARN: /ws/E0005/T${id}: stale task lock`),
+      "failures: 0",
+      "Harness validation failed:",
+      "- /ws/epics/E0005-pivan/T1426-task/checklist.md: R10: Non-checkbox line in phase body",
+    ].join("\n");
+    const source = Object.freeze(record({ error: raw }));
+    const prompt = buildLocalHarnessCheckRepairPrompt({
+      record: source,
+      errorCharLimit: raw.length,
+    });
+    expect(prompt).toContain(
+      raw
+        .split("\n")
+        .map((line) => `  ${line}`)
+        .join("\n"),
+    );
+    expect(source.error).toBe(raw);
+
+    const longRaw = `${"WARN: historical warning\n".repeat(200)}${raw}`;
+    const bounded = buildLocalHarnessCheckRepairPrompt({ record: record({ error: longRaw }) });
+    expect(bounded).toContain("output truncated to last 2400 characters");
+    expect(bounded).toContain(
+      longRaw
+        .slice(-2400)
+        .split("\n")
+        .map((line) => `  ${line}`)
+        .join("\n"),
+    );
+  });
+
   it("bounds long error output to the prompt tail", () => {
     const prompt = buildLocalHarnessCheckRepairPrompt({
       workspaceRoot: "/ws",
