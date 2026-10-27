@@ -405,6 +405,8 @@ verified clean-primary fetch/fast-forward sequence; source delivery is not adopt
 
 ## Optional chains and session starts
 
+An already-started worker executes under its current run contract; do not invoke `task-ready` or default creator `task-start` as self-reauthorization. Default `task-ready` is a legacy guided-creator launch handoff, while explicit `--verify-only WORKSPACE` inspects a target read-only and may reject locks; neither certifies worker authority. A missing creator-origin refusal affects that operation, not by itself the existing session's authority. Preserve it and reconcile the exact session/current controls; never fabricate channel records, clear claims, relaunch or bypass real Stop/Pause, target/write/worker exclusions or human gates.
+
 Declare one workspace-relative `successor` per task in canonical Kanban metadata. Manual Start approves the displayed chain once or starts only the initial task; opted-in planner `task-start` approves its declared snapshot automatically. Coding sessions may use `task-start <target> --operator-message latest` only when explicit operator chat authorizes that target. The model interprets natural language; native code binds the request to its session/message and preserves all execution gates. Changed running links require renewed approval; revocation remains available. Completion registration is automatic behind the successful canonical finalizer plus native settlement—do not add manual registration items. See [task chains and shared starts](task-successors.md) for exact APIs, compatibility and recovery. Never infer permission from blockers, copy channel records or restart a completed predecessor.
 
 ## Cleanup pointers

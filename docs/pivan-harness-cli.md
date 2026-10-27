@@ -931,6 +931,15 @@ no worker started. Never copy receipts, clear claims, or blindly retry an uncert
 launch. Missing/unsupported capability requires a coordinated app/runtime upgrade
 (or supported manual recovery), not another launch API.
 
+Default `task-ready` is the legacy guided-creator launch handoff (prefer `task-start`
+for opted-in creators), not a worker readiness check. Only `task-ready <task-path>
+--verify-only WORKSPACE` performs read-only target inspection; it may reject a locked
+task and grants no execution authority. `origin-channel-missing` means the creator
+handoff channel is missing, not that an existing worker lacks authorization. Preserve
+the refusal and reconcile the exact recorded session and current controls; manual
+Kanban Start is only for established absence of a worker. Never fabricate channel
+evidence, clear claims or relaunch to reauthorize an already-started session.
+
 Guided `task-start` and legacy `task-ready` helper refusals preserve `status` and
 `message`, adding fixed `reason`, `stage`, and `recovery` strings. Stages are `origin`,
 `capability`, `publication`, `target`, `sync`, or `handoff`; recovery is `inspect-kanban`,

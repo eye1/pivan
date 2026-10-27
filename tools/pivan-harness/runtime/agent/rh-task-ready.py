@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Mechanical task-target verification. Publication and launch are separate transactions."""
+"""Legacy guided-creator launch handoff by default; prefer task-start for opted-in creators.
+Use --verify-only WORKSPACE for read-only target inspection, which may reject a locked task.
+Neither mode grants execution authorization to an already-started worker.
+"""
 import argparse
 import hashlib
 import fcntl
@@ -26,7 +29,7 @@ def load(name):
 # Only these fixed diagnostics cross the public helper boundary. Private records and
 # incidental exception text must never become messages, paths, or correlation IDs.
 REFUSALS = {
-    "origin-channel-missing": ("origin", "inspect-kanban", "No originating app channel; inspect recorded session evidence, then use manual Kanban Start only if no worker exists."),
+    "origin-channel-missing": ("origin", "inspect-kanban", "Missing guided-creator handoff channel; do not use this operation to reauthorize an already-started worker. This refusal alone does not determine worker authority. Inspect the exact existing session and current controls; use manual Kanban Start only if no worker exists."),
     "origin-channel-unavailable": ("origin", "inspect-kanban", "Originating app channel is unavailable or malformed; inspect recorded session evidence before normal Kanban recovery."),
     "capability-unavailable": ("capability", "upgrade-app-runtime", "Guided autostart capability is unavailable; upgrade app/runtime together or inspect session evidence for normal Kanban recovery."),
     "capability-unsupported": ("capability", "upgrade-app-runtime", "Guided autostart capability is unsupported; upgrade app/runtime together, never use another launch API."),
@@ -202,7 +205,8 @@ def handoff(task):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("task", type=Path)
-    parser.add_argument("--verify-only", type=Path, metavar="WORKSPACE")
+    parser.add_argument("--verify-only", type=Path, metavar="WORKSPACE",
+                        help="inspect the canonical target without creator sync or launch; not a worker authorization check")
     args = parser.parse_args()
     try:
         if args.verify_only:

@@ -486,6 +486,23 @@ def test_help_metadata_covers_dispatch_catalog_once_with_purpose_summaries():
             assert summary != name and summary != commands[name]
 
 
+def test_task_ready_public_help_distinguishes_creator_handoff_from_verification(tmp_path):
+    catalog = run("--help", cwd=tmp_path)
+    assert catalog.returncode == 0
+    summary = next(line for line in catalog.stdout.splitlines() if line.strip().startswith("task-ready "))
+    assert "creator handoff" in summary.lower() and "--verify-only" in summary
+    ws = workspace(tmp_path / "workspace")
+    before = {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()}
+    help_result = run("--workspace", str(ws), "task-ready", "--help", cwd=tmp_path)
+    assert help_result.returncode == 0 and not help_result.stderr
+    text = " ".join(help_result.stdout.split()).lower()
+    assert "default" in text and "creator" in text and "launch" in text
+    assert "task-start" in text and "--verify-only workspace" in text
+    assert "locked" in text and "read-only" in text
+    assert "already-started" in text and "authorization" in text
+    assert {p: p.read_bytes() for p in ws.rglob("*") if p.is_file()} == before
+
+
 @pytest.mark.parametrize("copied_package", [False, True])
 def test_top_level_help_needs_no_workspace_or_operational_helpers(tmp_path: Path, copied_package: bool):
     package = PACKAGE

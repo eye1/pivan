@@ -69,7 +69,7 @@ HELP_GROUPS = (
         ("reserve-task-id", "Atomically reserve the next task ID in an epic."),
         ("create-task-stub", "Create and publish a minimal task packet."),
         ("lock", "Acquire or refresh a task lock."),
-        ("task-ready", "Verify a task target without publishing or starting it."),
+        ("task-ready", "Legacy creator handoff; --verify-only WORKSPACE inspects a target without starting it."),
         ("task-start", "Request an operator-authorized task start or chain approval."),
         ("task-successor", "Register a native-authorized successor without launching it."),
         ("task-finalize", "Persist attributed task completion and reconcile its close tail."),
