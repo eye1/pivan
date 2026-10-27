@@ -553,6 +553,48 @@ pub struct KanbanMergeControlEvent {
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct KanbanMergeSession {
+    #[serde(flatten)]
+    extensions: KanbanExtensions,
+    rpc_session_id: String,
+    run_id: String,
+    session_path: String,
+    task_identity: String,
+    submission_id: String,
+    pending_refusal: String,
+}
+
+impl KanbanMergeSession {
+    fn valid(&self) -> bool {
+        [
+            &self.rpc_session_id,
+            &self.run_id,
+            &self.session_path,
+            &self.task_identity,
+            &self.submission_id,
+            &self.pending_refusal,
+        ]
+        .iter()
+        .all(|s| !s.trim().is_empty() && s.len() <= 4096)
+            && self.session_path.starts_with('/')
+            && self.submission_id.len() == 64
+            && self
+                .submission_id
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            && self
+                .task_identity
+                .split_once(':')
+                .is_some_and(|(dev, ino)| {
+                    !dev.is_empty()
+                        && !ino.is_empty()
+                        && dev.bytes().chain(ino.bytes()).all(|b| b.is_ascii_digit())
+                })
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct KanbanMergeDelegation {
     #[serde(flatten)]
     pub extensions: KanbanExtensions,
@@ -568,7 +610,8 @@ pub struct KanbanMergeDelegation {
 
 impl KanbanMergeDelegation {
     fn validate(&self) -> Result<(), String> {
-        if self.version != 1
+        if !matches!(self.version, 1 | 2)
+            || (self.version == 2 && !self.history.iter().any(|e| e.action == "handoff"))
             || self.generation == 0
             || self.generation != self.history.len() as u64
             || self.history.len() > 128
@@ -587,17 +630,29 @@ impl KanbanMergeDelegation {
         }
         for (index, event) in self.history.iter().enumerate() {
             if event.generation != index as u64 + 1
-                || !matches!(event.action.as_str(), "grant" | "revoke")
                 || !is_kanban_timestamp(&event.at)
-                || match event.origin.as_str() {
-                    "ui" => event.message_id.is_some(),
-                    "chat" => !event.message_id.as_ref().is_some_and(|id| {
-                        id.len() == 64
-                            && id
-                                .bytes()
-                                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-                    }),
-                    _ => true,
+                || if event.action == "handoff" && event.origin == "task-session" {
+                    self.version != 2
+                        || event.message_id.is_some()
+                        || !event
+                            .extensions
+                            .get("session")
+                            .and_then(|value| {
+                                serde_json::from_value::<KanbanMergeSession>(value.clone()).ok()
+                            })
+                            .is_some_and(|session| session.valid())
+                } else {
+                    !matches!(event.action.as_str(), "grant" | "revoke")
+                        || match event.origin.as_str() {
+                            "ui" => event.message_id.is_some(),
+                            "chat" => !event.message_id.as_ref().is_some_and(|id| {
+                                id.len() == 64
+                                    && id
+                                        .bytes()
+                                        .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                            }),
+                            _ => true,
+                        }
                 }
             {
                 return Err("Malformed exact merge control history".into());
@@ -605,7 +660,8 @@ impl KanbanMergeDelegation {
         }
         let action = self.history.last().map(|e| e.action.as_str());
         if (self.state == "granted"
-            && (action != Some("grant") || self.execution_started_at.is_some()))
+            && (!matches!(action, Some("grant" | "handoff"))
+                || self.execution_started_at.is_some()))
             || (self.state == "revoked" && action != Some("revoke"))
             || (self.state == "executing" && self.execution_started_at.is_none())
         {
@@ -1184,6 +1240,31 @@ pub fn parse_epic_status(content: &str) -> Option<String> {
 #[cfg(test)]
 mod exact_merge_control_tests {
     use super::*;
+    #[test]
+    fn session_handoff_wire_roundtrips_without_reinterpreting_v1_extensions() {
+        let value = serde_json::json!({"version":2,"generation":1,"headSha":"head","baseBranch":"main",
+            "state":"granted","executionStartedAt":null,"history":[{"generation":1,"action":"handoff",
+            "origin":"task-session","messageId":null,"at":"2026-10-26T19:00:00Z",
+            "session":{"rpcSessionId":"rpc","runId":"run","sessionPath":"/fixture/session.jsonl",
+                "taskIdentity":"1:2","submissionId":"c".repeat(64),"pendingRefusal":"Required status check test is pending"}}]});
+        let control: KanbanMergeDelegation = serde_json::from_value(value.clone()).unwrap();
+        control.validate().unwrap();
+        assert_eq!(serde_json::to_value(&control).unwrap(), value);
+        let mut invalid = value.clone();
+        invalid["version"] = serde_json::json!(1);
+        assert!(serde_json::from_value::<KanbanMergeDelegation>(invalid)
+            .unwrap()
+            .validate()
+            .is_err());
+        let mut v1 = serde_json::json!({"version":1,"generation":1,"headSha":"head","baseBranch":"main",
+            "state":"granted","executionStartedAt":null,"history":[{"generation":1,"action":"grant",
+            "origin":"ui","messageId":null,"at":"2026-10-07T00:00:00Z"}]});
+        v1["history"][0]["session"] = serde_json::json!({"opaque": [true, null]});
+        let legacy: KanbanMergeDelegation = serde_json::from_value(v1.clone()).unwrap();
+        legacy.validate().unwrap();
+        assert_eq!(serde_json::to_value(legacy).unwrap(), v1);
+    }
+
     #[test]
     fn control_roundtrips_and_rejects_unknown_generations_versions() {
         let value = serde_json::json!({"version":1,"generation":1,"headSha":"head","baseBranch":"main",

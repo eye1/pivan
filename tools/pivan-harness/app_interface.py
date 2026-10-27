@@ -26,6 +26,7 @@ OPERATIONS = {
     "remote-ci.observe": ["local-ci-evidence"],
     "remote-ci.execute-delegation": ["checked-pr-merge", "local-ci-evidence"],
     "remote-ci.merge-control": ["merge-delegation-control"],
+    "remote-ci.merge-handoff": ["merge-delegation-control"],
     "summaries.regenerate": ["generated-summaries"],
     "processes.cleanup-safe": ["safe-stale-process-termination"],
     "retention.inspect": [],
@@ -46,6 +47,8 @@ PAYLOAD_KEYS = {
     "summaries.regenerate": {"epic", "task"},
     "remote-ci.execute-delegation": {"taskPath", "requestId", "expectedHead", "expectedGeneration"},
     "remote-ci.merge-control": {"taskPath", "requestId", "action", "expectedHead", "baseBranch", "generation", "origin", "messageId"},
+    "remote-ci.merge-handoff": {"taskPath", "requestId", "expectedHead", "baseBranch", "generation", "repository", "prNumber",
+                                "rpcSessionId", "runId", "sessionPath", "taskIdentity", "submissionId", "pendingRefusal"},
 }
 
 
@@ -123,7 +126,7 @@ def validate_request(request: object) -> tuple[str, Path | None, dict]:
         epic = workspace / "epics" / payload["epic"]
         if not epic.is_dir() or epic.resolve().parent != workspace / "epics":
             raise ContractError("invalid-request", "Epic is outside the selected workspace or missing")
-    if operation in ("remote-ci.execute-delegation", "remote-ci.merge-control", "task.ready-verify", "task.ready-inspect"):
+    if operation in ("remote-ci.execute-delegation", "remote-ci.merge-control", "remote-ci.merge-handoff", "task.ready-verify", "task.ready-inspect"):
         task = Path(payload["taskPath"])
         if not task.is_absolute() or task.resolve().parent.parent != workspace / "epics":
             raise ContractError("invalid-request", "Task must belong to the selected workspace")
@@ -187,6 +190,8 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
         if operation == "remote-ci.observe":
             return remote.observe_workspace_result(workspace, allow_merge=False)
         path = Path(payload["taskPath"]).resolve() / "kanban.json"
+        if operation == "remote-ci.merge-handoff":
+            return remote.merge_handoff(path, payload)
         if operation == "remote-ci.merge-control":
             return remote.merge_control(path, payload["requestId"], payload["action"], payload["expectedHead"],
                                         payload["baseBranch"], int(payload["generation"]), payload["origin"],

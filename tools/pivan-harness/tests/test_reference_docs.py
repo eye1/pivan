@@ -92,8 +92,11 @@ def test_packaged_v1_schema_keeps_known_contracts_and_allows_opaque_additions():
             assert definition["required"], name
     assert schema["$defs"]["scheduler"]["properties"]["stopRequested"]["type"] == ["boolean", "null"]
     assert schema["$defs"]["hitlGates"]["required"] == ["qaManualSmoke", "reviewPr"]
-    for name in ("remoteCiCoverage", "mergeDelegation"):
-        assert schema["$defs"][name]["properties"]["version"] == {"const": 1}
+    assert schema["properties"]["schemaVersion"] == {"const": 1}
+    assert schema["$defs"]["remoteCiCoverage"]["properties"]["version"] == {"const": 1}
+    assert schema["$defs"]["mergeDelegation"]["properties"]["version"] == {"enum": [1, 2]}
+    assert schema["$defs"]["mergeSession"]["required"] == [
+        "rpcSessionId", "runId", "sessionPath", "taskIdentity", "submissionId", "pendingRefusal"]
     assert schema["$defs"]["remoteCiRequest"]["properties"]["mergeDelegation"]["$ref"] == "#/$defs/mergeDelegation"
 
 

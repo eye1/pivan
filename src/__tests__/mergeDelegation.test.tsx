@@ -1,24 +1,30 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
-import { MergeDelegationControl } from "../features/kanban/ui/MergeDelegationControl";
-import type { KanbanRemoteCiRequest } from "../shared/kanban";
-import type { MergeControlInspection } from "../services/mergeDelegation";
+import { KanbanTaskDetailContent } from "../features/kanban/ui/KanbanTaskDetailContent";
+import { deriveKanbanCards } from "../features/kanban/model/kanbanBoard";
 import {
   parseKanbanJsonContent,
   stringifyKanbanMetadata,
 } from "../features/kanban/model/kanbanJson";
-import { makeKanbanMetadata } from "./factories/index";
-import wireControl from "../../tools/pivan-harness/tests/fixtures/exact-merge-control-v1.json";
-import type { KanbanMergeDelegation } from "../shared/kanban";
+import {
+  makeKanbanMetadata,
+  makePivanWorkspaceWithTasks,
+  makeTaskSummary,
+} from "./factories/index";
+import { renderWithProviders } from "./test-utils";
+import wireV1 from "../../tools/pivan-harness/tests/fixtures/exact-merge-control-v1.json";
+import wireV2 from "../../tools/pivan-harness/tests/fixtures/exact-merge-control-v2.json";
+import type { KanbanMergeDelegation, KanbanRemoteCiRequest } from "../shared/kanban";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("../services/git", () => ({ listAllGitChanges: vi.fn(async () => []) }));
 const request: KanbanRemoteCiRequest = {
   requestId: "exact-request",
   epicId: "E0005",
   epicPath: "/fixture/epics/E0005-demo",
-  taskId: "T1230",
-  taskPath: "/fixture/epics/E0005-demo/T1230-demo",
+  taskId: "T1425",
+  taskPath: "/fixture/epics/E0005-demo/T1425-demo",
   repository: { owner: "example", name: "repo", label: null },
   kind: "feature",
   workflow: { name: "CI", path: null, id: null },
@@ -27,124 +33,82 @@ const request: KanbanRemoteCiRequest = {
   targetRef: "refs/heads/feature",
   requiredSha: "a".repeat(40),
   pullRequest: { number: 42, url: "https://github.com/example/repo/pull/42" },
-  registeredAt: "2026-10-07T00:00:00Z",
+  registeredAt: "2026-10-26T19:00:00Z",
   state: "merge-pending",
   lastObservation: null,
 };
-const inspected: MergeControlInspection = {
-  taskPath: request.taskPath,
-  requestId: request.requestId,
-  headSha: request.requiredSha,
-  repository: request.repository,
-  pullRequest: { number: 42, url: "https://github.com/example/repo/pull/42" },
-  baseBranch: "main",
-  generation: 0,
-  state: "not-granted",
-  inFlight: false,
-  message: "Exact action",
-  control: null,
-};
+function metadata(control?: KanbanMergeDelegation) {
+  return makeKanbanMetadata({
+    remoteCi: {
+      activeRequests: [{ ...request, ...(control ? { mergeDelegation: control } : {}) }],
+      runHistory: [],
+    },
+  });
+}
 
-beforeEach(() => vi.clearAllMocks());
-describe("exact unattended merge UI and real invoke adapter", () => {
-  it("round-trips shared control wire and rejects unsupported versions without inventing grants", () => {
-    const control = wireControl as KanbanMergeDelegation;
-    const metadata = makeKanbanMetadata({
-      remoteCi: { activeRequests: [{ ...request, mergeDelegation: control }], runHistory: [] },
-    });
-    expect(parseKanbanJsonContent(stringifyKanbanMetadata(metadata))).toEqual(metadata);
-    for (const mutation of [{ version: 2 }, { generation: 2 }, { state: "executing" }]) {
-      const changed = {
-        ...metadata,
-        remoteCi: {
-          ...metadata.remoteCi,
-          activeRequests: [{ ...request, mergeDelegation: { ...control, ...mutation } }],
-        },
-      };
-      expect(() => stringifyKanbanMetadata(changed as typeof metadata)).toThrow();
+describe("exact merge handoff wire and fact-only presentation", () => {
+  it.each([wireV1, wireV2])("round-trips version $version including opaque provenance", (wire) => {
+    const data = metadata(wire as KanbanMergeDelegation);
+    expect(parseKanbanJsonContent(stringifyKanbanMetadata(data))).toEqual(data);
+    for (const mutation of [{ version: 3 }, { generation: 2 }, { state: "executing" }]) {
+      expect(() =>
+        stringifyKanbanMetadata(metadata({ ...wire, ...mutation } as KanbanMergeDelegation)),
+      ).toThrow();
     }
   });
-
-  it("a later saved revoke outranks a delayed grant acknowledgment", async () => {
-    let finish: ((value: MergeControlInspection) => void) | undefined;
-    vi.mocked(invoke)
-      .mockImplementationOnce(() => Promise.resolve(inspected))
-      .mockImplementationOnce(
-        () =>
-          new Promise<MergeControlInspection>((resolve) => {
-            finish = resolve;
-          }),
+  it("rejects v1 session authority and malformed v2 provenance", () => {
+    for (const control of [
+      { ...wireV2, version: 1 },
+      { ...wireV1, version: 2 },
+      { ...wireV2, history: [{ ...wireV2.history[0], messageId: "a".repeat(64) }] },
+      {
+        ...wireV2,
+        history: [
+          { ...wireV2.history[0], session: { ...wireV2.history[0].session, submissionId: "fake" } },
+        ],
+      },
+    ])
+      expect(() => stringifyKanbanMetadata(metadata(control as KanbanMergeDelegation))).toThrow();
+  });
+  it.each([undefined, wireV1 as KanbanMergeDelegation, wireV2 as KanbanMergeDelegation])(
+    "shows PR/check facts without any merge control or invocation (%j)",
+    (control) => {
+      const data = metadata(control);
+      data.repositories = [
+        {
+          name: "repo",
+          baseBranch: "main",
+          featureBranch: "feature",
+          deployTarget: null,
+          pullRequests: [
+            {
+              number: 42,
+              url: request.pullRequest!.url,
+              state: "OPEN",
+              ci: "pending",
+              taskLink: null,
+            },
+          ],
+        },
+      ];
+      const task = makeTaskSummary({ id: "T1425", path: request.taskPath, kanban: data });
+      const card = deriveKanbanCards(makePivanWorkspaceWithTasks([task]).epics)[0];
+      renderWithProviders(
+        <KanbanTaskDetailContent card={card} mode="kanban" onOpenArtifact={vi.fn()} />,
       );
-    const view = render(<MergeDelegationControl taskPath={request.taskPath} request={request} />);
-    fireEvent.click(screen.getByRole("button", { name: "Inspect queued merge" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Delegate this exact merge" }));
-    view.rerender(
-      <MergeDelegationControl
-        taskPath={request.taskPath}
-        request={{
-          ...request,
-          mergeDelegation: {
-            ...(wireControl as KanbanMergeDelegation),
-            generation: 2,
-            state: "revoked",
-          },
-        }}
-      />,
-    );
-    expect(finish).toBeDefined();
-    finish?.({ ...inspected, generation: 1, state: "granted" });
-    await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent("stale acknowledgment"),
-    );
-    expect(screen.queryByRole("button", { name: "Delegate this exact merge" })).toBeNull();
-  });
-  it("inspection grants nothing; explicit grant/revoke carry displayed identity and acknowledged generation", async () => {
-    vi.mocked(invoke)
-      .mockResolvedValueOnce(inspected)
-      .mockResolvedValueOnce({ ...inspected, generation: 1, state: "granted" })
-      .mockResolvedValueOnce({
-        ...inspected,
-        generation: 2,
-        state: "revoked",
-        inFlight: true,
-        message: "Effect in flight/unknown; no rollback",
-      });
-    render(<MergeDelegationControl taskPath={request.taskPath} request={request} />);
-    expect(invoke).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: "Delegate this exact merge" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Inspect queued merge" }));
-    const grant = await screen.findByRole("button", { name: "Delegate this exact merge" });
-    expect(screen.getByText(/head aaaa/)).toHaveTextContent("main");
-    expect(invoke).toHaveBeenCalledTimes(1);
-    fireEvent.click(grant);
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("granted"));
-    expect(invoke).toHaveBeenNthCalledWith(2, "remote_ci_merge_control", {
-      taskPath: request.taskPath,
-      requestId: request.requestId,
-      action: "grant",
-      expectedHead: request.requiredSha,
-      baseBranch: "main",
-      generation: "0",
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Revoke this merge" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("in flight/unknown"));
-    expect(invoke).toHaveBeenNthCalledWith(
-      3,
-      "remote_ci_merge_control",
-      expect.objectContaining({ action: "revoke", generation: "1" }),
-    );
-    expect(screen.getByRole("button", { name: "Delegate this exact merge" })).toBeDisabled();
-  });
-
-  it("stale/native refusal remains visible and requires new inspection, not silent retry", async () => {
-    vi.mocked(invoke)
-      .mockResolvedValueOnce(inspected)
-      .mockRejectedValueOnce(new Error("stale generation"));
-    render(<MergeDelegationControl taskPath={request.taskPath} request={request} />);
-    fireEvent.click(screen.getByRole("button", { name: "Inspect queued merge" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Delegate this exact merge" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("stale generation"));
-    expect(screen.queryByRole("button", { name: "Delegate this exact merge" })).toBeNull();
-    expect(invoke).toHaveBeenCalledTimes(2);
-  });
+      expect(screen.getByRole("link", { name: request.pullRequest!.url! })).toHaveAttribute(
+        "href",
+        request.pullRequest!.url,
+      );
+      expect(screen.queryByRole("group", { name: "Exact unattended merge control" })).toBeNull();
+      for (const name of [/Inspect queued merge/, /Delegate this exact merge/, /Revoke this merge/])
+        expect(screen.queryByRole("button", { name })).toBeNull();
+      expect(
+        vi.mocked(invoke).mock.calls.filter(([command]) => command === "remote_ci_merge_control"),
+      ).toEqual([]);
+      expect(screen.getByRole("list", { name: "Active remote CI requests" })).toHaveTextContent(
+        control ? "Pivan acknowledged this exact head" : "No Pivan merge handoff acknowledged",
+      );
+    },
+  );
 });

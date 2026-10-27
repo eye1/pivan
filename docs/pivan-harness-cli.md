@@ -32,7 +32,22 @@ proof. No source merge itself installs, upgrades or restarts the operator app.
 
 ## Independent application contract
 
-Native app automation uses `pivan-harness app`, a versioned, allowlisted JSON interface, rather than agent command arguments or private script paths. See [App operational interface](app-operations.md) for the complete caller/effect matrix, wire schema, deadlines, cancellation and installer compatibility. Existing agent commands, help, exits and diagnostics remain supported. Legacy `kanban-remote-ci observe` retains combined delegation behavior; the new app uses separate observation and explicit delegated execution operations over shared domain logic.
+Native app automation uses `pivan-harness app`, a versioned, allowlisted JSON interface, rather than agent command arguments or private script paths. See [App operational interface](app-operations.md) for the complete caller/effect matrix, wire schema, deadlines, cancellation and installer compatibility. Existing agent commands, help, exits and diagnostics remain supported. Legacy `kanban-remote-ci observe` is fact-only; the app separates observation, explicit session handoff/control production and checked execution over shared domain logic.
+
+## Exact delayed merge handoff
+
+After an ordinary authorized checked foreground merge is refused only for pending
+required checks, the live delivery session may use `task-merge <task> inspect
+--request-id <id>`, then `handoff --request-id <id> --repository <owner/name> --pr
+<n> --head <sha> --base <branch> --generation <n> --pending-refusal <actual-refusal>`.
+Native checks its current admitted task/run/RPC/transcript/inode binding; there is
+no operator-message requirement or merge-delegation UI. The result distinguishes
+acknowledged ownership, native refusal and unknown submission; unknown retains
+submission identity for exact control/history/outcome reconciliation, never blind
+retry. CLI exits 2 for unknown, 1 for refusal, 0 for acknowledgment/inspection.
+Explicit genuine operator chat inspect/revoke remains available for legacy/current
+controls. Matching app/helper/readers/guidance are required, not installed patches.
+[Contract and compatibility](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
 
 ## Installed command
 
@@ -181,8 +196,8 @@ pivan-harness task-pr-merge --repo /path/to/source-worktree --pr 42 \
 ```
 
 This additive **foreground** command does not grant merge authority. Apply current
-caller/task/repository gates first. Existing `task-merge inspect|grant|revoke`
-continues to control exact unattended delegation; this command neither reads nor
+caller/task/repository gates first. Existing `task-merge inspect|handoff|grant|revoke`
+controls the exact delayed effect (legacy grant remains explicit chat only); this command neither reads nor
 changes those grants, scheduler state, task lifecycle or CI enrollment. Source
 publication does not install the command: compatible installer adoption is separate.
 

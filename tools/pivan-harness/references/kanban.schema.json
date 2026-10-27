@@ -417,6 +417,19 @@
         }
       }
     },
+    "mergeSession": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["rpcSessionId", "runId", "sessionPath", "taskIdentity", "submissionId", "pendingRefusal"],
+      "properties": {
+        "rpcSessionId": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "runId": { "type": "string", "minLength": 1, "maxLength": 4096 },
+        "sessionPath": { "type": "string", "pattern": "^/", "maxLength": 4096 },
+        "taskIdentity": { "type": "string", "pattern": "^[0-9]+:[0-9]+$" },
+        "submissionId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "pendingRefusal": { "type": "string", "minLength": 1, "maxLength": 4096 }
+      }
+    },
     "mergeDelegation": {
       "type": "object",
       "additionalProperties": true,
@@ -430,7 +443,7 @@
         "history"
       ],
       "properties": {
-        "version": { "const": 1 },
+        "version": { "enum": [1, 2] },
         "generation": { "type": "integer", "minimum": 1 },
         "headSha": { "type": "string", "minLength": 1 },
         "baseBranch": { "type": "string", "minLength": 1 },
@@ -444,10 +457,21 @@
             "type": "object",
             "additionalProperties": true,
             "required": ["generation", "action", "origin", "messageId", "at"],
+            "allOf": [{
+              "if": { "properties": { "action": { "const": "handoff" } } },
+              "then": {
+                "required": ["session"],
+                "properties": {
+                  "origin": { "const": "task-session" },
+                  "messageId": { "type": "null" },
+                  "session": { "$ref": "#/$defs/mergeSession" }
+                }
+              }
+            }],
             "properties": {
               "generation": { "type": "integer", "minimum": 1 },
-              "action": { "enum": ["grant", "revoke"] },
-              "origin": { "enum": ["ui", "chat"] },
+              "action": { "enum": ["grant", "revoke", "handoff"] },
+              "origin": { "enum": ["ui", "chat", "task-session"] },
               "messageId": { "type": ["string", "null"] },
               "at": {
                 "type": "string",

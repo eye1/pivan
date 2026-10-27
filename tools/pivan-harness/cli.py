@@ -88,7 +88,7 @@ HELP_GROUPS = (
         ("task-worktree", "Create or verify a task-scoped source worktree."),
         ("task-pr", "Open or inspect a task PR and register task-linked CI."),
         ("task-pr-merge", "Merge a specific checked PR and safely reconcile the primary checkout."),
-        ("task-merge", "Inspect or manage exact unattended merge delegation."),
+        ("task-merge", "Hand off an exact delayed merge, or inspect/revoke its control."),
         ("kanban-pr-disposition", "Record descriptive PR delivery intent without executing it."),
         ("kanban-remote-ci", "Register or observe task-linked CI and handle delegated merges."),
         ("pr-smoke-assets", "Record inspected local smoke evidence without uploading images."),

@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "generation": 1,
+  "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "baseBranch": "main",
+  "state": "granted",
+  "executionStartedAt": null,
+  "history": [
+    {
+      "generation": 1,
+      "action": "handoff",
+      "origin": "task-session",
+      "messageId": null,
+      "at": "2026-10-26T19:00:00Z",
+      "session": {
+        "rpcSessionId": "kanban-task-fixture",
+        "runId": "fixture",
+        "sessionPath": "/fixture/session.jsonl",
+        "taskIdentity": "1:2",
+        "submissionId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "pendingRefusal": "Required status check test is pending"
+      }
+    }
+  ]
+}
