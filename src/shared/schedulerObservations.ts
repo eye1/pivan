@@ -235,34 +235,46 @@ export const SCHEDULER_JOBS = [
   },
 ] as const;
 
-/** Presentation only: use scoped rows, retaining every instance's latest result independently. */
+/** Presentation only: current work and retained evidence are independent, not health verdicts. */
 export function projectSessionMaintenance(rows: ReturnType<typeof projectSchedulerRows>) {
-  const checks = rows
-    .filter((row) => row.id === "session-receipts" || row.id === "session-liveness")
-    .map((row) => {
-      const outcomes = { success: 0, failure: 0, cancelled: 0, unavailable: 0 };
-      let neverRun = 0;
-      for (const cell of row.instances) {
-        if (cell.latest) outcomes[cell.latest.outcome ?? "unavailable"] += 1;
-        else neverRun += 1;
-      }
-      const activity = row.running.length
-        ? `Running (${row.running.length}); ${row.activeCount} active`
-        : row.activeCount
-          ? `${row.activeCount} active`
-          : "Inactive";
-      const results = Object.entries(outcomes)
-        .filter(([, count]) => count > 0)
-        .map(([outcome, count]) => `${count} ${outcome}`);
-      if (neverRun) results.push(`${neverRun} never run`);
-      if (!row.instances.length) results.push("Never run (no completion observed)");
-      return { ...row, outcomes, summary: `${activity} · ${results.join(" · ")}` };
-    });
+  const checks = rows.filter(
+    (row) => row.id === "session-receipts" || row.id === "session-liveness",
+  );
+  const entries = checks.flatMap((check) =>
+    check.instances.map((cell) => ({
+      key: JSON.stringify([check.id, cell.workspaceRoot, cell.instance]),
+      check,
+      cell,
+      needsReview:
+        cell.latest !== null &&
+        (cell.latest.outcome === "failure" ||
+          cell.latest.outcome === "unavailable" ||
+          cell.latest.outcome === null),
+    })),
+  );
+  const monitoring = new Set(
+    entries
+      .filter(({ cell }) => cell.active)
+      .map(({ cell }) => JSON.stringify([cell.workspaceRoot, cell.instance])),
+  );
   return {
     checks,
-    runningCount: checks.reduce((count, row) => count + row.running.length, 0),
-    activeCount: checks.reduce((count, row) => count + row.activeCount, 0),
-    failureCount: checks.reduce((count, row) => count + row.outcomes.failure, 0),
+    monitoringCount: monitoring.size,
+    running: entries.filter(({ cell }) => cell.current !== null),
+    review: entries.filter(({ needsReview }) => needsReview),
+    eligible: entries.filter(({ cell, needsReview }) => cell.active && !needsReview),
+    history: entries.filter(
+      ({ cell, needsReview }) => !cell.active && !cell.current && !needsReview,
+    ),
+    failureCount: entries.filter(({ cell }) => cell.latest?.outcome === "failure").length,
+    unavailableCount: entries.filter(
+      ({ cell }) =>
+        cell.latest !== null &&
+        cell.latest.outcome !== "failure" &&
+        cell.latest.outcome !== "success" &&
+        cell.latest.outcome !== "cancelled",
+    ).length,
+    observationCount: entries.length,
   };
 }
 

@@ -35,18 +35,19 @@ describe("Session maintenance projection", () => {
       );
       sameCheckPeer.finish(sameCheckPeer.start(), "success");
       const snapshot = registry.snapshot();
-      expect(project(registry)).toMatchObject({ failureCount: 1, activeCount: 3, runningCount: 0 });
-      expect(project(registry).checks.find((row) => row.id === failedJob)?.summary).toContain(
-        "1 failure",
-      );
+      expect(project(registry)).toMatchObject({ failureCount: 1, monitoringCount: 3, running: [] });
+      expect(project(registry).review.map(({ cell }) => cell.instance)).toEqual(["session-old"]);
       failed.start();
-      expect(project(registry)).toMatchObject({ failureCount: 1, runningCount: 1 });
+      expect(project(registry).failureCount).toBe(1);
+      expect(project(registry).running).toHaveLength(1);
+      expect(project(registry).review[0].cell.current).not.toBeNull();
       failed.finish(
         registry.snapshot().find((cell) => cell.instance === "session-old")!.current!.id,
         "failure",
       );
       failed.active(false);
-      expect(project(registry)).toMatchObject({ failureCount: 1, runningCount: 0 });
+      expect(project(registry)).toMatchObject({ failureCount: 1, running: [] });
+      expect(project(registry).history).toHaveLength(0);
       expect(
         project(registry)
           .checks.find((row) => row.id === failedJob)
@@ -61,12 +62,14 @@ describe("Session maintenance projection", () => {
 
   it("keeps inactive/never-run/cancelled/unavailable distinct, pure and scoped through A→B→A", () => {
     const registry = createObservationRegistry();
-    expect(project(registry)).toMatchObject({ failureCount: 0, activeCount: 0, runningCount: 0 });
-    expect(
-      project(registry).checks.every((row) => row.summary.includes("Inactive · Never run")),
-    ).toBe(true);
+    expect(project(registry)).toMatchObject({
+      failureCount: 0,
+      monitoringCount: 0,
+      running: [],
+      observationCount: 0,
+    });
     const receipts = registry.observe("session-receipts", "/A", "a", "1s", () => 1);
-    expect(project(registry).checks[0].summary).toBe("1 active · 1 never run");
+    expect(project(registry).eligible[0].cell.latest).toBeNull();
     receipts.finish(receipts.start(), "cancelled");
     const live = registry.observe("session-liveness", "/A", "b", "15s", () => 1);
     live.finish(live.start(), "unavailable");
@@ -74,12 +77,10 @@ describe("Session maintenance projection", () => {
     live.active(false);
     const original = registry.snapshot();
     const group = project(registry, "/A", false);
-    expect(group.checks.map((row) => row.summary)).toEqual([
-      "Inactive · 1 cancelled",
-      "Inactive · 1 unavailable",
-    ]);
+    expect(group.history.map(({ cell }) => cell.latest?.outcome)).toEqual(["cancelled"]);
+    expect(group.review.map(({ cell }) => cell.latest?.outcome)).toEqual(["unavailable"]);
+    expect(group.unavailableCount).toBe(1);
     expect(group.failureCount).toBe(0);
-    expect(group.checks[0].outcomes.success).toBe(0);
     expect(registry.snapshot()).toEqual(original);
     registry.retireWorkspace("/A");
     const foreign = registry.observe("session-liveness", "/B", "foreign", "15s", () => 2);
@@ -93,6 +94,26 @@ describe("Session maintenance projection", () => {
       ).toBe(true);
     }
   });
+});
+
+it("counts distinct workspace/session monitoring while preserving check attempts independently", () => {
+  const registry = createObservationRegistry();
+  const a = registry.observe("session-receipts", "/A", "same", "1s", () => 1);
+  const b = registry.observe("session-liveness", "/A", "same", "15s", () => 1);
+  a.start();
+  b.start();
+  const rows = projectSchedulerRows(registry.snapshot(), "/A", true);
+  const original = structuredClone(rows);
+  const group = projectSessionMaintenance(rows);
+  expect(group.monitoringCount).toBe(1);
+  expect(group.running).toHaveLength(2);
+  expect(group.eligible).toHaveLength(2);
+  expect(group.history).toHaveLength(0);
+  expect(rows).toEqual(original);
+  expect(
+    projectSessionMaintenance(projectSchedulerRows(registry.snapshot(), null, true))
+      .observationCount,
+  ).toBe(0);
 });
 
 describe("scheduler execution facts", () => {
