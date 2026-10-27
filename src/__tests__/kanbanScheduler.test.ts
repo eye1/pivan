@@ -446,6 +446,44 @@ describe("kanbanScheduler", () => {
     },
   );
 
+  it("delivers shared existing-worker boundaries without removing operator-directed starts", async () => {
+    vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({
+      id: "kanban-dispatcher",
+      relativePath: "harness-prompts/kanban-dispatcher.md",
+      path: "pivan-bundled://harness-prompts/kanban-dispatcher.md",
+      content: readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8"),
+    });
+    const input = { task: task(), metadata: metadata(), runId: "existing-worker-run" };
+    const bundled = await renderWorkspaceSingleCardDispatcherPrompt(input);
+    const synchronous = renderSingleCardDispatcherPrompt(input);
+    const workerBoundary = (prompt: string) =>
+      prompt.split("\n").find((line) => line.includes("already-started worker"));
+    expect(workerBoundary(bundled)).toBeTruthy();
+    expect(workerBoundary(synchronous)).toBe(workerBoundary(bundled));
+    for (const prompt of [bundled, synchronous]) {
+      const boundary = workerBoundary(prompt)!;
+      expect(boundary).toMatch(/do not run task-ready.*default.*task-start/i);
+      expect(boundary).toMatch(/reauthoriz/i);
+      for (const concept of [
+        "current run contract",
+        "origin-channel-missing",
+        "preserve",
+        "exact session",
+        "current controls",
+        "Stop/Pause",
+        "target/write/worker exclusion",
+        "HITL",
+        "fabricate",
+        "clear claims",
+        "relaunch",
+        "bypass",
+      ])
+        expect(boundary).toContain(concept);
+      expect(prompt).toContain("Only on explicit operator chat naming a target");
+      expect(prompt).toContain("task-start <absolute-target-path> --operator-message latest");
+    }
+  });
+
   it("renders reworded bundled templates without losing dynamic context", async () => {
     const content = readFileSync("src-tauri/harness-prompts/kanban-dispatcher.md", "utf8");
     vi.mocked(readWorkspacePromptTemplate).mockResolvedValue({

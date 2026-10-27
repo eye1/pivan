@@ -222,6 +222,41 @@ def test_public_guided_refusals_are_classified_private_and_nonmutating(tmp_path,
     assert {str(p.relative_to(tmp_path)): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
 
 
+@pytest.mark.parametrize("entry", ["task-start", "task-ready"])
+def test_missing_creator_origin_does_not_adjudicate_recorded_worker(tmp_path, entry):
+    from fixtures.task_ready_fixture import finalize
+    task = finalize(tmp_path / "epics/E0005-test/T0951-ready")
+    (tmp_path / "AGENTS.md").write_text("# Disposable workspace\n")
+    (tmp_path / "README.md").write_text("# Disposable tasks\n")
+    # Coding-like facts are retained evidence, never inferred native consent.
+    (task / ".lock").write_text('{"owner": "fixture-worker"}')
+    (task / "kanban.json").write_text(json.dumps({
+        "schemaVersion": 1, "currentLane": "Coding", "substate": "Running",
+        "scheduler": {"runState": "running", "runId": "fixture-run",
+                      "piSession": "fixture-session", "stopRequested": None},
+    }))
+    before = {str(p.relative_to(tmp_path)): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    env.pop("PIVAN_TASK_CREATED_CHANNEL", None)
+    cli = AGENT.parents[1] / "cli.py"
+    result = subprocess.run([sys.executable, str(cli), "--workspace", str(tmp_path), entry, str(task)],
+                            env=env, capture_output=True, text=True, timeout=10)
+    assert result.returncode == 1 and result.stderr == ""
+    payload = json.loads(result.stdout)
+    assert set(payload) == {"status", "message", "reason", "stage", "recovery"}
+    assert (payload["status"], payload["reason"], payload["stage"], payload["recovery"]) == (
+        "rejected", "origin-channel-missing", "origin", "inspect-kanban")
+    message = payload["message"].lower()
+    assert "creator" in message and "handoff" in message
+    assert "already-started" in message and "reauthorize" in message
+    assert "current controls" in message and "existing" in message
+    assert "manual kanban start only if no worker exists" in message
+    assert "fixture-worker" not in result.stdout and str(tmp_path) not in result.stdout
+    assert {str(p.relative_to(tmp_path)): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
+    assert not list(tmp_path.rglob("ready-*.json"))
+    assert not list(tmp_path.rglob("request-*.json"))
+
+
 @pytest.mark.parametrize("error", [ValueError("MARKER-SECRET"), KeyError("MARKER-SECRET"), TypeError("MARKER-SECRET"), OSError("MARKER-SECRET")])
 @pytest.mark.parametrize("operator", [False, True])
 def test_unclassified_errors_never_echo_private_text(monkeypatch, capsys, error, operator):
