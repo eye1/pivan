@@ -225,6 +225,19 @@ OPERATION_ID = re.compile(r"[0-9a-f]{32}\Z")
 CATEGORIES = frozenset("add am apply archive bisect blame branch bundle cat-file check-attr check-ignore check-ref-format checkout cherry cherry-pick clean clone commit config describe diff difftool fetch for-each-ref format-patch fsck gc grep hash-object help init log ls-files ls-remote ls-tree merge merge-base mv notes pack-refs prune pull push range-diff read-tree rebase reflog remote repack replace reset restore rev-list rev-parse revert rm show show-ref sparse-checkout stash status submodule switch symbolic-ref tag update-index update-ref verify-commit verify-tag version worktree write-tree".split())
 
 
+# Retention priority only, never proof that a command did not acquire an index
+# lock. Unknown/mixed-use categories (config, branch, aliases, etc.) stay useful.
+INSPECTION_CATEGORIES = frozenset("status rev-parse rev-list ls-files ls-tree diff log show cat-file for-each-ref merge-base ls-remote check-ignore check-attr check-ref-format describe blame grep show-ref".split())
+
+
+def _routine_inspection(record: dict) -> bool:
+    return (record.get("producer") in ("managed-adapter", "native")
+            and isinstance(record.get("category"), str)
+            and record["category"] in INSPECTION_CATEGORIES
+            and record.get("lifecycle") == "exited"
+            and record.get("exitCode") == 0 and record.get("signal") is None)
+
+
 HELPER_PURPOSES = frozenset(("content-status", "content-commit", "task-finalize", "task-finalize-dry-run", "unspecified"))
 HELPER_STATES = ("helper-held", "helper-ended", "helper-refused")
 _helper_interval = ContextVar("pivan_helper_index_interval", default=None)
@@ -434,18 +447,22 @@ class OperationStore:
         ids = sorted({name.split(".")[0] for name in names
                       if name.endswith((".json", ".lease")) and OPERATION_ID.fullmatch(name.split(".")[0])})
         candidates = []
+        now = time.time()
         for operation_id in ids:
             try:
                 record = self._read(operation_id)
                 updated = record["updatedAt"]
-                if not isinstance(updated, (int, float)) or not math.isfinite(updated):
-                    raise ValueError("invalid timestamp")
+                priority = 1 if _routine_inspection(record) else 2
             except (OSError, ValueError, KeyError, TypeError, RecordingUnavailable):
-                updated = 0
-            candidates.append((updated, operation_id))
+                updated, priority = 0, 0
+            expired = now - updated > RECORD_AGE
+            candidates.append((0 if expired else priority, updated, operation_id))
         remaining = len(ids)
-        for updated, operation_id in sorted(candidates):
-            if remaining < RECORD_LIMIT and time.time() - updated <= RECORD_AGE:
+        # First expire all old records, then evict routine successful inspection
+        # churn before helpers/mutations/failures/unknown or incomplete outcomes.
+        # One shared finite budget; leases still win over every priority/age.
+        for _, updated, operation_id in sorted(candidates):
+            if remaining < RECORD_LIMIT and now - updated <= RECORD_AGE:
                 continue
             lease = self._file(operation_id + ".lease", create=True)
             try:

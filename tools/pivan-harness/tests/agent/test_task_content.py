@@ -196,6 +196,90 @@ def test_cross_boundary_rename_refuses_without_outside_effects(tmp_path, directi
     assert git(tmp_path, "rev-parse", "HEAD") == head
 
 
+def test_ignored_inventory_is_owned_but_global_move_evidence_remains(tmp_path, monkeypatch):
+    task = make_workspace(tmp_path)
+    put(tmp_path / ".gitignore", "scratch/\ncontent/\n")
+    for item in range(40):
+        put(tmp_path / f"scratch/unrelated/{item}.txt")
+    put(task / "content/deep/ignored.md")
+    original, calls = content.git, []
+    def observe(workspace, *args, **kwargs):
+        result = original(workspace, *args, **kwargs)
+        if args[0] == "status":
+            calls.append((args, result))
+        return result
+    monkeypatch.setattr(content, "git", observe)
+    inspection = view(task)
+    assert inspection.excluded and not inspection.dirty
+    assert len(calls) == 2
+    prefix = str((task / "content").relative_to(tmp_path))
+    global_args, global_status = calls[0]
+    owned_args, owned_status = calls[1]
+    assert "--" not in global_args and "--ignored=no" in global_args
+    assert owned_args[-3:] == ("--ignored", "--", prefix)
+    assert b"scratch/" not in global_status + owned_status
+    assert prefix.encode() in owned_status
+    with pytest.raises(content.ContentError, match="Ignored/untracked"):
+        content.commit(task, tmp_path)
+    assert not finish(task).lifecycle_persisted
+
+
+@pytest.mark.parametrize("state", ["missing", "empty", "deleted"])
+def test_no_working_content_files_need_no_ignored_query(tmp_path, monkeypatch, state):
+    task = make_workspace(tmp_path)
+    if state == "empty":
+        (task / "content").mkdir()
+        put(tmp_path / ".gitignore", "content/\n")
+    elif state == "deleted":
+        path = put(task / "content/input.md")
+        retain(tmp_path, path)
+        path.unlink()
+        path.parent.rmdir()
+    original, calls = content.git, []
+    def observe(workspace, *args, **kwargs):
+        if args[0] == "status":
+            calls.append(args)
+        return original(workspace, *args, **kwargs)
+    monkeypatch.setattr(content, "git", observe)
+    inspection = view(task)
+    assert bool(inspection.dirty) == (state == "deleted")
+    assert not inspection.excluded
+    assert len(calls) == 1 and calls[0][-1] == "--ignored=no"
+
+
+@pytest.mark.parametrize("action", ["commit", "finalize"])
+def test_actual_helper_excludes_contending_index_writer_through_recheck(tmp_path, monkeypatch, action):
+    task = make_workspace(tmp_path)
+    own = put(task / "content/own.md", "durable bytes\n")
+    retain(tmp_path, own)
+    other = put(tmp_path / "unrelated.txt", "never stage this\n")
+    if action == "commit":
+        own.write_text("new own bytes\n")
+    before_head, before_index = git(tmp_path, "rev-parse", "HEAD"), (tmp_path / ".git/index").read_bytes()
+    original, checks = content.recheck, []
+    def contend(*args):
+        lock = tmp_path / ".git/index.lock"
+        identity = lock.stat().st_ino
+        writer = subprocess.run(["git", "-C", str(tmp_path), "add", "--", str(other)], capture_output=True)
+        assert writer.returncode != 0 and b"index.lock" in writer.stderr
+        assert lock.stat().st_ino == identity
+        assert (tmp_path / ".git/index").read_bytes() == before_index
+        assert git(tmp_path, "rev-parse", "HEAD") == before_head
+        original(*args)
+        checks.append(identity)
+    monkeypatch.setattr(content, "recheck", contend)
+    if action == "commit":
+        assert content.commit(task, tmp_path)
+        assert git(tmp_path, "show", "HEAD:" + str(own.relative_to(tmp_path))) == b"new own bytes\n"
+    else:
+        assert finish(task).outcome == "finalized"
+        assert git(tmp_path, "rev-parse", "HEAD") == before_head
+        assert (tmp_path / ".git/index").read_bytes() == before_index
+    assert checks and not (tmp_path / ".git/index.lock").exists()
+    assert other.read_text() == "never stage this\n"
+    assert not git(tmp_path, "ls-files", "--", str(other))
+
+
 def test_other_ticket_rename_does_not_block(tmp_path):
     task = make_workspace(tmp_path)
     outside = put(tmp_path / "other/input.md")

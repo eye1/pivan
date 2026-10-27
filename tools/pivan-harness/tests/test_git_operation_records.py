@@ -134,6 +134,116 @@ def test_retention_never_evicts_active_and_expiry_is_unavailable(tmp_path, monke
     first.close(); third.close(); store.close()
 
 
+def test_successful_inspection_churn_preserves_causal_and_legacy_records(tmp_path, monkeypatch):
+    env = environment(tmp_path)
+    monkeypatch.setattr(tools, "RECORD_LIMIT", 18)
+    store = tools.OperationStore(env)
+    useful = []
+    def save(category, *, returncode=None, spawn_failed=False, pid=None, producer="managed-adapter", helper_event=None):
+        writer = store.begin(category, {}, {}, None, producer=producer)
+        if returncode is not None or spawn_failed or pid is not None or helper_event:
+            writer.update(returncode=returncode, spawn_failed=spawn_failed, pid=pid,
+                          helper_event=helper_event, release="not-acquired")
+        writer.close()
+        useful.append(dict(writer.record))
+        return writer.record
+    save("commit", returncode=0)
+    save("update-index", returncode=0)
+    save("config", returncode=0)  # mixed-use category is never routine
+    save("unrecognized-command", returncode=0)  # sanitized redacted category
+    save("status", returncode=23)
+    save("rev-parse", returncode=-signal.SIGTERM)
+    save("status", spawn_failed=True)
+    save("status")  # abandoned intent, not fabricated success
+    save("status", pid=os.getpid())  # abandoned running observation
+    save("index-lock", producer="helper-index-lock", helper_event="ended")
+    helper = store.begin("index-lock", {}, {}, None, producer="helper-index-lock")
+    helper.update(helper_event="acquired", physical=tmp_path.stat())
+    helper.update(helper_event="ended", release="unlinked", outcome="returned")
+    helper.close(); useful.append(dict(helper.record))
+    for kind in ("legacy", "unknown"):
+        record = save("status", returncode=0)
+        record = dict(record)
+        if kind == "legacy":
+            record.pop("producer")  # old schema-v1 optional producer data
+        else:
+            record["category"] = "future-category"
+        with store.transaction():
+            store._snapshot(record)
+        useful[-1] = record
+    for _ in range(60):
+        writer = store.begin("status", {}, {}, None, producer="native")
+        writer.update(returncode=0)
+        writer.close()
+    assert all(store.read(record["operationId"])["record"] == record for record in useful)
+    rows = list(store.path.glob("*.json"))
+    assert len(rows) == tools.RECORD_LIMIT
+    assert sum(p.stat().st_size for p in rows) <= tools.RECORD_LIMIT * tools.RECORD_BYTES
+    assert len(list(store.path.iterdir())) <= 2 * tools.RECORD_LIMIT + 4
+    assert all(p.stat().st_mode & 0o777 == 0o600 for p in store.path.iterdir())
+    store.close()
+
+
+def test_priority_still_expires_useful_and_evicts_oldest_at_finite_capacity(tmp_path, monkeypatch):
+    env = environment(tmp_path)
+    monkeypatch.setattr(tools, "RECORD_LIMIT", 3)
+    clock = [1000000.0]
+    monkeypatch.setattr(tools.time, "time", lambda: clock[0])
+    store = tools.OperationStore(env)
+    ids = []
+    for _ in range(4):
+        writer = store.begin("commit", {}, {}, None)
+        writer.update(returncode=0); writer.close()
+        ids.append(writer.record["operationId"])
+        clock[0] += 1
+    assert store.read(ids[0])["availability"] == "unavailable"
+    assert len(list(store.path.glob("*.json"))) == 3
+    clock[0] += tools.RECORD_AGE + 1
+    assert store.read(ids[-1])["reason"] == "expired"
+    writer = store.begin("status", {}, {}, None)
+    assert len(list(store.path.glob("*.json"))) == 1
+    assert all(store.read(i)["availability"] == "unavailable" for i in ids)
+    writer.close(); store.close()
+
+
+def test_completed_inspection_lease_wins_over_retention_priority(tmp_path, monkeypatch):
+    monkeypatch.setattr(tools, "RECORD_LIMIT", 2)
+    store = tools.OperationStore(environment(tmp_path))
+    leased = store.begin("status", {}, {}, None)
+    leased.update(returncode=0)  # still leased, even though observation is terminal
+    useful = store.begin("commit", {}, {}, None)
+    useful.update(returncode=0); useful.close()
+    newest = store.begin("status", {}, {}, None)
+    assert store.read(leased.record["operationId"])["record"]["exitCode"] == 0
+    assert store.read(useful.record["operationId"])["availability"] == "unavailable"
+    newest.close(); leased.close(); store.close()
+
+
+def test_concurrent_churn_pruning_and_canonical_reader_preserve_useful(tmp_path, monkeypatch):
+    env = environment(tmp_path)
+    monkeypatch.setattr(tools, "RECORD_LIMIT", 8)
+    store = tools.OperationStore(env)
+    writer = store.begin("commit", {}, {}, None)
+    writer.update(returncode=0); writer.close()
+    operation_id = writer.record["operationId"]
+    program = """import runpy,sys
+m=runpy.run_path(sys.argv[1]); m['OperationStore'].begin.__globals__['RECORD_LIMIT']=8
+s=m['OperationStore']()
+for _ in range(16):
+    w=s.begin('status',{}, {},None); w.update(returncode=0); w.close()
+    r=s.read(sys.argv[2])
+    assert r['availability']=='available' and r['record']['exitCode']==0, r
+s.close()
+"""
+    children = [subprocess.Popen([sys.executable, "-I", "-B", "-c", program, str(PACKAGE / "managed_tools.py"), operation_id],
+                                env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(3)]
+    outcomes = [(child.communicate(timeout=20), child.returncode) for child in children]
+    assert all(code == 0 for _, code in outcomes), outcomes
+    assert store.read(operation_id)["record"] == writer.record
+    assert len(list(store.path.glob("*.json"))) == 8
+    store.close()
+
+
 def test_read_only_missing_and_invalid_lookup(tmp_path):
     env = environment(tmp_path)
     assert tools.read_operation("../escape", env)["availability"] == "unavailable"
