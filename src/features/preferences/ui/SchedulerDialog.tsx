@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAppSelector } from "../../../store/hooks";
+import { selectMaintenanceSessionLabels } from "../../../store/selectors/harnessSelectors";
 import { useModalEscapeClose } from "../../../hooks/useModalEscapeClose";
 import {
   projectSessionMaintenance,
@@ -34,12 +35,12 @@ function Completion({
     <>Never run (no completion observed)</>
   );
 }
-function JobRow({ row, summary }: { row: SchedulerRow; summary?: string }) {
+function JobRow({ row }: { row: SchedulerRow }) {
   return (
     <article className="scheduler-job" aria-label={row.label}>
       <div className="scheduler-job-heading">
         <h3>{row.label}</h3>
-        <strong>{summary ?? row.state}</strong>
+        <strong>{row.state}</strong>
       </div>
       <p>{row.description}</p>
       <dl>
@@ -54,7 +55,7 @@ function JobRow({ row, summary }: { row: SchedulerRow; summary?: string }) {
             {row.activeCount === 0 ? " — no eligible owner active for this scope" : ""}
           </dd>
         </div>
-        {!summary && row.running.length > 0 && (
+        {row.running.length > 0 && (
           <div>
             <dt>Current run</dt>
             <dd>
@@ -65,50 +66,19 @@ function JobRow({ row, summary }: { row: SchedulerRow; summary?: string }) {
             </dd>
           </div>
         )}
-        {!summary && (
-          <div>
-            <dt>Latest execution</dt>
-            <dd>
-              {row.latest ? (
-                <Completion attempt={row.latest.attempt} instance={row.latest.instance} />
-              ) : row.state === "Unavailable" ? (
-                "Unavailable"
-              ) : (
-                "Never run (no completion observed)"
-              )}
-            </dd>
-          </div>
-        )}
+        <div>
+          <dt>Latest execution</dt>
+          <dd>
+            {row.latest ? (
+              <Completion attempt={row.latest.attempt} instance={row.latest.instance} />
+            ) : row.state === "Unavailable" ? (
+              "Unavailable"
+            ) : (
+              "Never run (no completion observed)"
+            )}
+          </dd>
+        </div>
       </dl>
-      {summary &&
-        (row.instances.length ? (
-          row.instances.map((cell) => (
-            <dl className="scheduler-session-instance" key={cell.instance}>
-              <div>
-                <dt>Session / owner</dt>
-                <dd>
-                  {cell.instance} · {cell.active ? "Active" : "Inactive"}
-                </dd>
-              </div>
-              <div>
-                <dt>Cadence / trigger</dt>
-                <dd>{cell.schedule}</dd>
-              </div>
-              <div>
-                <dt>Current run</dt>
-                <dd>{cell.current ? `Started ${timestamp(cell.current.startedAt)}` : "None"}</dd>
-              </div>
-              <div>
-                <dt>Latest execution</dt>
-                <dd>
-                  <Completion attempt={cell.latest} instance={cell.instance} />
-                </dd>
-              </div>
-            </dl>
-          ))
-        ) : (
-          <p>Never run (no completion observed)</p>
-        ))}
       {row.id === "artifact-backup" && row.latest?.attempt.artifactBackup && (
         <p className="scheduler-attempt-detail">
           Backup attempt {row.latest.attempt.artifactBackup.runId} →{" "}
@@ -129,12 +99,189 @@ function JobRow({ row, summary }: { row: SchedulerRow; summary?: string }) {
     </article>
   );
 }
+type MaintenanceEntry = ReturnType<typeof projectSessionMaintenance>["review"][number];
+function maintenanceLabel(instance: string, labels: Record<string, string>) {
+  if (instance.startsWith("[fixture]")) return instance;
+  const short = instance.length > 16 ? `${instance.slice(0, 6)}…${instance.slice(-6)}` : instance;
+  return labels[instance] ?? `Session context unavailable · ${short}`;
+}
+function MaintenanceEntry({
+  entry,
+  labels,
+}: {
+  entry: MaintenanceEntry;
+  labels: Record<string, string>;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const { cell, check, needsReview } = entry;
+  const label = maintenanceLabel(cell.instance, labels);
+  const detailId = `maintenance-${encodeURIComponent(entry.key)}`;
+  return (
+    <div className={`scheduler-session-instance${needsReview ? " scheduler-review" : ""}`}>
+      <div className="scheduler-job-heading">
+        <span>
+          <strong>{label}</strong> · {check.label}
+          {needsReview && (
+            <strong
+              className={
+                cell.latest?.outcome === "failure" ? "scheduler-result--failure" : undefined
+              }
+            >
+              {cell.latest?.outcome === "failure"
+                ? " · Recorded failure"
+                : " · Evidence unavailable"}
+            </strong>
+          )}
+          {cell.current && " · Check running now"}
+        </span>
+        <button
+          className="scheduler-disclosure"
+          aria-label={`${expanded ? "Hide details" : "Details"}: ${label} — ${check.label}`}
+          aria-expanded={expanded}
+          aria-controls={detailId}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "Hide details" : "Details"}
+        </button>
+      </div>
+      <div id={detailId} hidden={!expanded}>
+        {expanded && (
+          <dl>
+            <div>
+              <dt>Full session ID</dt>
+              <dd>{cell.instance}</dd>
+            </div>
+            <div>
+              <dt>Monitoring eligibility</dt>
+              <dd>
+                {cell.active ? "Eligible owner" : "Owner not eligible"} (not an execution verdict)
+              </dd>
+            </div>
+            <div>
+              <dt>Current check</dt>
+              <dd>
+                {cell.current
+                  ? `Running · started ${timestamp(cell.current.startedAt)}`
+                  : "No check running"}
+              </dd>
+            </div>
+            <div>
+              <dt>Latest completion</dt>
+              <dd>
+                {cell.latest ? (
+                  <Completion attempt={cell.latest} instance="workspace" />
+                ) : (
+                  "No completed check recorded; history may be absent or reset. Cause and health unknown."
+                )}
+                {cell.latest?.outcome === "cancelled" &&
+                  " · Cancellation reason not recorded (unknown)."}
+                {cell.latest?.outcome === "success" &&
+                  " · Maintenance check completed successfully; not task success/progress, session responsiveness or overall health."}
+                {needsReview &&
+                  " · Detailed reason and response deadline unavailable in this snapshot. Review the existing Session diagnostics; this is not a task-failure verdict or recovery control."}
+              </dd>
+            </div>
+          </dl>
+        )}
+      </div>
+    </div>
+  );
+}
+function SessionMaintenance({ rows, loading }: { rows: SchedulerRow[]; loading: boolean }) {
+  const labels = useAppSelector(selectMaintenanceSessionLabels);
+  const group = projectSessionMaintenance(rows);
+  // Surface-only mechanics. Observation refresh never writes navigation or execution intent.
+  const [expanded, setExpanded] = useState(false);
+  const [historyExpanded, setHistoryExpanded] = useState(false);
+  const renderEntry = (entry: MaintenanceEntry) => (
+    <MaintenanceEntry key={entry.key} entry={entry} labels={labels} />
+  );
+  return (
+    <article className="scheduler-job scheduler-maintenance" aria-label="Session maintenance">
+      <div className="scheduler-job-heading">
+        <h3>
+          <button
+            className="scheduler-disclosure"
+            aria-expanded={expanded}
+            aria-controls="session-maintenance-checks"
+            onClick={() => setExpanded(!expanded)}
+          >
+            <span aria-hidden="true">{expanded ? "▾" : "▸"}</span> Session maintenance
+          </button>
+        </h3>
+        <strong>
+          {loading
+            ? "Observations loading…"
+            : `Monitoring ${group.monitoringCount} ${group.monitoringCount === 1 ? "session" : "sessions"} · ${group.running.length ? `${group.running.length} ${group.running.length === 1 ? "check" : "checks"} running` : "No checks running"}`}
+        </strong>
+      </div>
+      {!loading && (
+        <p className="scheduler-attention">
+          <strong className={group.failureCount ? "scheduler-result--failure" : undefined}>
+            {group.failureCount
+              ? `${group.failureCount} recorded maintenance failures`
+              : group.observationCount
+                ? "No recorded maintenance failures"
+                : "No maintenance observations recorded"}
+          </strong>
+          {group.unavailableCount > 0 && ` · ${group.unavailableCount} unavailable results`}
+        </p>
+      )}
+      <p>
+        Monitoring counts distinct observed sessions with an eligible owner, not executing work.
+        Bounded current-app-run records do not establish task progress or session health. Success is
+        only check completion; missing records are not proof of health. Cancellation reasons and
+        response deadlines are not recorded; overdue/unanswered status cannot be established here.
+      </p>
+      {group.review.map(renderEntry)}
+      {group.running.filter((entry) => !entry.needsReview).map(renderEntry)}
+      <div id="session-maintenance-checks" hidden={!expanded}>
+        {expanded &&
+          group.checks.map((check) => (
+            <article className="scheduler-check" key={check.id} aria-label={check.label}>
+              <h4>{check.label}</h4>
+              <p>{check.description}</p>
+              <dl>
+                <div>
+                  <dt>Cadence / trigger</dt>
+                  <dd>{check.schedule}</dd>
+                </div>
+              </dl>
+              {group.eligible
+                .filter((entry) => entry.check.id === check.id && !entry.cell.current)
+                .map(renderEntry)}
+              {!check.instances.length && (
+                <p>
+                  {loading
+                    ? "Observations loading…"
+                    : "No completed check recorded; no owner observations available."}
+                </p>
+              )}
+            </article>
+          ))}
+      </div>
+      <button
+        className="scheduler-disclosure scheduler-history-toggle"
+        aria-expanded={historyExpanded}
+        aria-controls="session-maintenance-history"
+        onClick={() => setHistoryExpanded(!historyExpanded)}
+      >
+        Routine inactive history ({group.history.length})
+      </button>
+      <div id="session-maintenance-history" hidden={!historyExpanded}>
+        {historyExpanded &&
+          (group.history.length ? (
+            group.history.map(renderEntry)
+          ) : (
+            <p>No routine inactive history retained.</p>
+          ))}
+      </div>
+    </article>
+  );
+}
 export function SchedulerDialog({ onClose }: { onClose: () => void }) {
   const root = useAppSelector((state) => state.workspace.summary?.root ?? null);
   const { rows, error } = useSchedulerObservations(root);
-  const group = projectSessionMaintenance(rows);
-  // Single-surface disclosure mechanics only; observations remain the sole fact owner.
-  const [expanded, setExpanded] = useState(false);
   const close = useRef<HTMLButtonElement>(null);
   useModalEscapeClose(onClose);
   useEffect(() => {
@@ -158,7 +305,7 @@ export function SchedulerDialog({ onClose }: { onClose: () => void }) {
             event.currentTarget.querySelectorAll<HTMLElement>(
               "button:not(:disabled), [tabindex='0']",
             ),
-          );
+          ).filter((control) => !control.closest("[hidden]"));
           const index = controls.indexOf(document.activeElement as HTMLElement);
           const next = event.shiftKey
             ? (index - 1 + controls.length) % controls.length
@@ -176,49 +323,11 @@ export function SchedulerDialog({ onClose }: { onClose: () => void }) {
             if (row.id === "session-liveness") return null;
             if (row.id !== "session-receipts") return <JobRow row={row} key={row.id} />;
             return (
-              <article
-                className="scheduler-job scheduler-maintenance"
+              <SessionMaintenance
                 key="session-maintenance"
-                aria-label="Session maintenance"
-              >
-                <div className="scheduler-job-heading">
-                  <h3>
-                    <button
-                      className="scheduler-disclosure"
-                      aria-expanded={expanded}
-                      aria-controls="session-maintenance-checks"
-                      onClick={() => setExpanded(!expanded)}
-                    >
-                      <span aria-hidden="true">{expanded ? "▾" : "▸"}</span> Session maintenance
-                    </button>
-                  </h3>
-                  <strong>
-                    {group.runningCount
-                      ? `Running (${group.runningCount})`
-                      : group.activeCount
-                        ? `${group.activeCount} active`
-                        : "Inactive"}
-                    {" · "}
-                    <span className={group.failureCount ? "scheduler-result--failure" : undefined}>
-                      {group.failureCount} retained failures
-                    </span>
-                  </strong>
-                </div>
-                <p>
-                  Independent session checks; results are retained per session, not combined health.
-                </p>
-                {group.checks.map((check) => (
-                  <p key={check.id}>
-                    {check.label}: {check.summary}
-                  </p>
-                ))}
-                <div id="session-maintenance-checks" hidden={!expanded}>
-                  {expanded &&
-                    group.checks.map((check) => (
-                      <JobRow key={check.id} row={check} summary={check.summary} />
-                    ))}
-                </div>
-              </article>
+                rows={rows}
+                loading={error === "Loading native collection…"}
+              />
             );
           })}
         </div>

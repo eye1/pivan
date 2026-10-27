@@ -85,10 +85,9 @@ it("denies production fixtures and bounds dev seeding without native calls", () 
     ["session-receipts", "[fixture] receipt inactive failure", false, "failure", false],
     ["session-receipts", "[fixture] never run", true, null, false],
   ]);
-  expect(projectSessionMaintenance(projectSchedulerRows(cells, "/fixture", false))).toMatchObject({
-    failureCount: 2,
-    runningCount: 1,
-    activeCount: 3,
-  });
+  const group = projectSessionMaintenance(projectSchedulerRows(cells, "/fixture", false));
+  expect(group).toMatchObject({ failureCount: 2, monitoringCount: 3 });
+  expect(group.running).toHaveLength(1);
+  expect(group.review).toHaveLength(2);
   expect(invoke).not.toHaveBeenCalled();
 });
