@@ -7,9 +7,9 @@ worker admission or ownership/channel rebinding is part of attachment.
 
 A full native-app restart still starts blank. No checkpoint is written to disk or
 localStorage. Existing preferences and explicit Start/Resume behavior are unchanged.
-No product reload control is added. Drafts, questionnaire answers, physical file
-tabs and editor contents are not restored. This feature does not prevent WebKit
-memory growth, app termination or loss of unsent input.
+No manual product reload control is added. Drafts, questionnaire answers, physical file
+tabs and editor contents are not restored. Recovery does not prevent WebKit
+memory growth or OS termination; proactive resets separately refuse unsaved input.
 
 ## Owners and lifetimes
 
@@ -56,6 +56,39 @@ lose additional coverage. Matching pending Idle stores observed portions only an
 credited until an explicit matching completion after recovery. New post-mount user selection/tab/
 surface intent wins over delayed restore. Workspace changes discard the old
 checkpoint and recovered UI projections, never terminate the native processes.
+
+## Proactive memory containment (T1428)
+
+The app-owned `app/memoryReset.ts` coordinator consumes completed observations from
+the existing minute collector, including while the indicator is hidden. It uses
+only verified, complete WebContent physical footprint (KiB × 1024), not backend,
+GPU/network helpers, rounded display or last-good history. Freshness is at most
+30 seconds with distinct increasing sample timestamps/IDs and current scope.
+Strictly above 2,000,000,000 bytes, all observed sessions must be effectively idle;
+question-only waits count as idle. Executing tools, compaction, streaming and
+unknown/connecting/restoring state remain busy. Strictly above 3,000,000,000 bytes,
+busy state no longer prevents replacement, but every unsaved/readiness guard remains.
+
+The provider observes text/questionnaire draft presence across hidden sessions,
+without retaining content in another owner. Attachment preparation and input/answer
+or save IO hold content-free mutation guards. Dirty tabs (including read-only recovery
+buffers), unregistered provider safety, open forms/dialogs/contenteditable and current
+unsent input values conservatively refuse reset. No draft is saved, submitted or cleared.
+
+Native lease-bound admission retains attempts across document/workspace changes,
+including failed checkpoint/reload attempts. A further attempt needs a distinct low
+(at or below 2 GB) observation in a later recovered document and a ten-minute monotonic
+cooldown; persistent high footprint cannot reload-loop. Admission performs no reload,
+process control or session command. Admission and checkpoint acknowledgements each have
+a five-second deadline; late completion cannot trigger replacement. The coordinator
+acknowledges a current checkpoint, then synchronously rechecks scope, safety and effective busy state before replacing
+the main document. Operator gestures or owner changes across awaits cancel the effect.
+Incomplete bootstrap/attachment fails closed. Existing crash recovery remains independent.
+
+Containment is not a leak fix or a guarantee of renderer/cohort reclamation. There
+is no close-time action, forced GC, worker/native restart, new draft persistence or
+installation authority. Development-only `memory-reset-smoke` observations exercise
+the real path without exhausting memory; their synthetic totals are not actual measurements.
 
 ## Attachment boundary
 

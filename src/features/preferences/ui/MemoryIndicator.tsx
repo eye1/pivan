@@ -12,6 +12,7 @@ import {
   pruneMemoryHistory,
 } from "../../../shared/diagnostics/memoryTrend";
 import { getMemorySnapshot } from "../../../services/workspace";
+import { publishMemorySample } from "../../../lib/memorySamples";
 import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
 
 export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
@@ -39,8 +40,10 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
           attempt,
           cancelled ? "cancelled" : accepted.failure ? "unavailable" : "success",
         );
-        if (!cancelled)
+        if (!cancelled) {
+          publishMemorySample(snapshot);
           setMemory((previous) => acceptMemoryAttempt(previous, snapshot, Date.now()));
+        }
       } catch {
         observer.finish(attempt, cancelled ? "cancelled" : "failure");
         if (!cancelled) setMemory((previous) => acceptMemoryAttempt(previous, null, Date.now()));

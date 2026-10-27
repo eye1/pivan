@@ -55,6 +55,31 @@ pub(crate) fn verify(lease: &Lease) -> Result<(), String> {
     }
 }
 
+/// Native-lifetime admission only; the current frontend performs its synchronous
+/// final unsaved check and reload. No arbitrary URL/window/process target exists.
+pub(crate) fn memory_attempt(
+    lease: Lease,
+    sample_id: String,
+    measured_at_ms: u64,
+    below: bool,
+) -> Result<bool, String> {
+    use std::time::{Instant, SystemTime, UNIX_EPOCH};
+    let wall = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_millis() as u64;
+    if measured_at_ms > wall || wall.saturating_sub(measured_at_ms) > 30_000 {
+        return Err("Stale memory reset observation".into());
+    }
+    static START: OnceLock<Instant> = OnceLock::new();
+    let now = START.get_or_init(Instant::now).elapsed().as_millis() as u64;
+    owner()
+        .lock()
+        .map_err(|e| e.to_string())?
+        .memory_reset_observation(&lease, &sample_id, measured_at_ms, below, now)
+        .map_err(str::to_owned)
+}
+
 pub(crate) fn save(lease: Lease, revision: u64, checkpoint: Checkpoint) -> Result<(), String> {
     owner()
         .lock()
