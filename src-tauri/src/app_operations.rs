@@ -18,6 +18,7 @@ pub(crate) enum Operation<'a> {
     ObserveRemoteCi,
     ExecuteDelegation(&'a Value),
     MergeControl(&'a Value),
+    MergeHandoff(&'a Value),
     Regenerate {
         epic: &'a str,
         task: &'a str,
@@ -52,6 +53,7 @@ impl Operation<'_> {
                 ("remote-ci.execute-delegation", (*identity).clone(), 180)
             }
             Self::MergeControl(control) => ("remote-ci.merge-control", (*control).clone(), 60),
+            Self::MergeHandoff(handoff) => ("remote-ci.merge-handoff", (*handoff).clone(), 60),
             Self::Regenerate { epic, task } => (
                 "summaries.regenerate",
                 json!({"epic": epic, "task": task}),
@@ -183,7 +185,7 @@ fn decode(raw: &[u8], id: &str, operation: &str) -> Result<Value, String> {
         "workspace.check-and-repair" | "summaries.regenerate" => &["generated-summaries"],
         "remote-ci.observe" => &["local-ci-evidence"],
         "remote-ci.execute-delegation" => &["checked-pr-merge", "local-ci-evidence"],
-        "remote-ci.merge-control" => &["merge-delegation-control"],
+        "remote-ci.merge-control" | "remote-ci.merge-handoff" => &["merge-delegation-control"],
         "processes.cleanup-safe" => &["safe-stale-process-termination"],
         _ => return Err("Unknown native app operation".to_string()),
     };
@@ -297,7 +299,7 @@ fn validate_result(operation: &str, value: &Value) -> Result<(), String> {
                     })
         }
         "remote-ci.execute-delegation" => item(value),
-        "remote-ci.merge-control" => {
+        "remote-ci.merge-control" | "remote-ci.merge-handoff" => {
             ["taskPath", "requestId", "headSha", "state", "message"]
                 .iter()
                 .all(|key| value.get(key).and_then(Value::as_str).is_some())

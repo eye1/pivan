@@ -426,6 +426,18 @@ describe("kanbanScheduler", () => {
         expect(prompt).toContain("Task-specific forbidden actions: merge, deploy.");
         expect(prompt).toContain(reviewPr ? "Review/PR gate:" : "Selected HITL gates: none");
         expect(prompt).not.toMatch(/{{|}}/);
+        for (const token of [
+          "task-merge <task-path> inspect",
+          "handoff with --request-id",
+          "--repository",
+          "--pr <n>",
+          "--pending-refusal",
+          "Native task/run/RPC binding",
+        ])
+          expect(prompt).toContain(token);
+        expect(prompt).not.toContain(
+          "Task Details offers exact task/repository/PR/head/base inspection, delegation",
+        );
         const finalResponse = prompt.split("Final operator-facing response:")[1];
         expect(finalResponse).toMatch(/first content line[^\n]+PR: <url>/);
         expect(finalResponse).toContain("PR: N/A — <reason>");

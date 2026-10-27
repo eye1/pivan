@@ -1037,17 +1037,22 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
 - **Remote:** `RemoteEffects::observe` is evidence-only, while
   `execute_delegation` receives each exact returned identity separately. The helper
   revalidates exact explicit grant/generation, Stop/Pause and current provider
-  task/repository/PR/head/base before a checked merge (T1230), not A3 or prose policy. The
+  task/repository/PR/head/base before a checked merge (T1230/T1425), not implicit A3 or prose policy.
+  Version-2 handoffs also recheck current structured gates and task directory identity. The
   use case combines prior changed/resolved facts and aggregates items exactly as
   before. A later failure retains earlier external effects and returns the original
   error, not a success or rollback. Only the exact concurrent-Kanban-overwrite error
   retries (three attempts, native 50 ms pauses), then suppresses publication; malformed,
   unavailable and uncertain transport errors retain their prior outcomes. The two
   timestamp/directory observations surrounding executable discovery intentionally
-  remain separate, not a cached authorization. T1230 adds the narrow native UI
-  `remote_ci_merge_control` producer and merge-specific request handling within
-  the existing live operator-message channel. Both use `remote-ci.merge-control`;
-  observation has no grant capability. Final provider reads bypass the sweep cache.
+  remain separate, not a cached authorization. Legacy native UI/chat
+  `remote-ci.merge-control` stays compatible for explicit controls. T1425 removes
+  the UI surface and adds a separate delivery-channel `remote-ci.merge-handoff`.
+  Native startup captures exact task/inode/run/RPC/transcript under exclusive
+  ownership, including exact Kanban Resume without rearming Start/close. Durable
+  unknown/outcome records prevent replay; normal settlement does not cancel the
+  acknowledged effect. Observation has no handoff capability. Final provider
+  reads bypass the sweep cache.
 - **Publication:** local `SnapshotDelivery` checks cancellation once before history
   and emission; history failures remain diagnostic-only and emit failure records the
   original orchestration error. Remote `ObservationDelivery` independently checks

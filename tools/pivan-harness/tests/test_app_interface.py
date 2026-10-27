@@ -54,6 +54,9 @@ def test_independent_adapter_preserves_structured_domain_results(tmp_path, opera
     if operation == "remote-ci.merge-control":
         payload = {"taskPath": str(task), "requestId": "r", "action": "grant", "expectedHead": "a",
                    "baseBranch": "main", "generation": "0", "origin": "ui", "messageId": "none"}
+    if operation == "remote-ci.merge-handoff":
+        payload = {key: "native-fixture" for key in app.PAYLOAD_KEYS[operation]}
+        payload["taskPath"] = str(task)
     if operation in ("task.ready-verify", "task.ready-inspect"):
         payload = {"taskPath": str(task)}
     if operation == "retention.sweep":

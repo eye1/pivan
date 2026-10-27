@@ -1883,7 +1883,7 @@ def observe_request(request: dict[str, Any], *, history: list[dict[str, Any]] = 
     return "unchanged", request, None
 
 
-def pr_view_for_request(request: dict[str, Any], *, fresh: bool = True) -> dict[str, Any]:
+def pr_view_for_request(request: dict[str, Any], *, fresh: bool = True, handoff: bool = False) -> dict[str, Any]:
     pull_request = request.get("pullRequest") if isinstance(request.get("pullRequest"), dict) else {}
     number = pull_request.get("number")
     selector = str(number) if number is not None else first_nonempty(pull_request.get("url"))
@@ -1898,7 +1898,8 @@ def pr_view_for_request(request: dict[str, Any], *, fresh: bool = True) -> dict[
         "--repo",
         f"{request['repository']['owner']}/{request['repository']['name']}",
         "--json",
-        "number,url,state,mergedAt,mergeCommit,headRefName,baseRefName,headRefOid,isDraft,reviewDecision,statusCheckRollup",
+        "number,url,state,mergedAt,mergeCommit,headRefName,baseRefName,headRefOid,isDraft,reviewDecision,statusCheckRollup"
+        + (",mergeable,mergeStateStatus" if handoff else ""),
     ])
 
 
@@ -2117,6 +2118,81 @@ def validate_delegation_authority(metadata: dict[str, Any], request: dict[str, A
     scheduler = metadata.get("scheduler") or {}
     if scheduler.get("stopRequested") or scheduler.get("pauseRequested"):
         raise RuntimeError("delegated merge refused: Stop/Pause is active; reporting and observation remain available")
+    if control.get("version") == 2:
+        validate_handoff_gates(metadata)
+        last_handoff = next(event for event in reversed(control["history"]) if event["action"] == "handoff")
+        stat = Path(request["taskPath"]).stat()
+        if last_handoff["session"]["taskIdentity"] != f"{stat.st_dev}:{stat.st_ino}":
+            raise RuntimeError("stale delegation: handoff task directory identity changed")
+
+
+def validate_handoff_gates(metadata: dict[str, Any]) -> None:
+    """Structured controls only; engineering sufficiency/prose stays with the session."""
+    scheduler = metadata.get("scheduler") or {}
+    if scheduler.get("stopRequested") or scheduler.get("pauseRequested"):
+        raise RuntimeError("delegated merge refused: Stop/Pause is active")
+    if metadata.get("autonomyLevel") != "A3" or any((metadata.get("hitlGates") or {}).values()):
+        raise RuntimeError("delegated merge refused: current autonomy or selected human gate requires foreground/operator disposition")
+    # Exact saved control tokens, not substring/prose policy adjudication.
+    forbidden = {str(item).strip().lower() for item in metadata.get("forbiddenActions", [])}
+    if forbidden & {"merge", "no-merge", "deploy", "no-deploy", "merge/deploy actions", "merge/deploy/release actions"}:
+        raise RuntimeError("delegated merge refused: explicit merge/deploy action control")
+
+
+def merge_handoff(path: Path, payload: dict[str, str]) -> dict[str, Any]:
+    """Native admitted session supplies provenance; app transport is not a sandbox."""
+    from merge_delegation import SESSION_FIELDS, validate_session
+    session = {key: payload[key] for key in SESSION_FIELDS}
+    validate_session(session)
+    if not merge_refusal_is_pending_checks(session["pendingRefusal"]) or any(
+            word in session["pendingRefusal"].lower() for word in ("review", "conflict", "permission", "--admin")):
+        raise RuntimeError("Handoff requires a pending-required-check-only foreground refusal")
+    with operation_lock(path, name="remote-ci-control.lock"):
+        original = path.read_text()
+        metadata = json.loads(original)
+        load_validator().validate(metadata, profile="active")
+        request = merge_request(metadata, payload["requestId"])
+        validate_delegation_identity(path, {**request, "state": "merge-pending"})
+        validate_handoff_gates(metadata)
+        stat = path.parent.stat()
+        scheduler = metadata.get("scheduler") or {}
+        if (session["taskIdentity"] != f"{stat.st_dev}:{stat.st_ino}"
+            or scheduler.get("taskPath") != str(path.parent.resolve())
+            or scheduler.get("runId") != session["runId"] or scheduler.get("piSessionPath") != session["sessionPath"]
+            or str(scheduler.get("piSession") or "").split(" ")[0] != session["rpcSessionId"]
+            or scheduler.get("runState") not in {"running", "handoff-writing"}):
+            raise RuntimeError("Handoff live task/run/RPC/transcript binding changed")
+        if (payload["repository"] != f"{request['repository']['owner']}/{request['repository']['name']}"
+            or payload["prNumber"] != str(request["pullRequest"]["number"]) or payload["expectedHead"] != request["requiredSha"]):
+            raise RuntimeError("Handoff exact repository/PR/head scope changed")
+        control = request.get("mergeDelegation")
+        generation = control["generation"] if control else 0
+        if generation != int(payload["generation"]):
+            raise RuntimeError("Handoff control generation changed; inspect retained state")
+        if control and (control["executionStartedAt"] or len(control["history"]) >= 127):
+            raise RuntimeError("Handoff already in flight or history full; reconcile, never replay")
+        if control and control["version"] == 2 and control["state"] == "granted":
+            raise RuntimeError("Exact handoff already owned by Pivan; inspect retained acknowledgment, never enqueue a duplicate")
+        pr = pr_view_for_request(request, handoff=True)
+        failed, pending = pr_check_summary(pr)
+        if (pr.get("number") != request["pullRequest"]["number"] or pr.get("url") != request["pullRequest"]["url"]
+            or pr.get("headRefOid") != payload["expectedHead"] or pr.get("headRefName") != request["targetBranch"]
+            or pr.get("baseRefName") != payload["baseBranch"] or pr.get("state") != "OPEN" or pr.get("isDraft")
+            or failed or not pending or pr.get("reviewDecision") in {"REVIEW_REQUIRED", "CHANGES_REQUESTED"}
+            or pr.get("mergeable") == "CONFLICTING" or pr.get("mergeStateStatus") in {"DIRTY", "BEHIND"}):
+            raise RuntimeError("Handoff refused: only pending required checks may delay this exact otherwise eligible merge")
+        history = list(control["history"]) if control else []
+        if any(event.get("action") == "handoff" and event["session"]["submissionId"] == session["submissionId"] for event in history):
+            raise RuntimeError("Handoff submission already retained; inspect acknowledgment, never replay")
+        history.append({"generation": generation + 1, "action": "handoff", "origin": "task-session",
+                        "messageId": None, "at": now_iso(), "session": session})
+        request["mergeDelegation"] = {**(control or {}), "version": 2, "generation": generation + 1,
+            "headSha": payload["expectedHead"], "baseBranch": payload["baseBranch"], "state": "granted",
+            "executionStartedAt": None, "history": history}
+        request["state"] = "merge-pending"
+        load_validator().validate(metadata, profile="active")
+        atomic_write_if_changed(path, original, metadata)
+    return merge_control(path, payload["requestId"], "inspect", "", "", 0)
 
 
 def merge_request(metadata: dict[str, Any], request_id: str) -> dict[str, Any]:
@@ -2151,6 +2227,8 @@ def merge_control(path: Path, request_id: str, action: str, expected_head: str,
             if control and base_branch != control["baseBranch"]:
                 raise RuntimeError("stale delegation: displayed base branch changed")
             if action == "grant":
+                if control and control["version"] == 2:
+                    raise RuntimeError("A session handoff requires a fresh live delivery session, not a legacy grant")
                 # Reserve the final bounded-history slot for revocation. A
                 # successful grant must never consume its own revoke capacity.
                 if control and len(control["history"]) >= 127:
@@ -2164,7 +2242,7 @@ def merge_control(path: Path, request_id: str, action: str, expected_head: str,
             history = list(control["history"]) if control else []
             history.append({"generation": current_generation + 1, "action": action, "origin": origin,
                             "messageId": message_id, "at": now_iso()})
-            control = {**(control or {}), "version": 1, "generation": current_generation + 1, "headSha": expected_head,
+            control = {**(control or {}), "version": control["version"] if control else 1, "generation": current_generation + 1, "headSha": expected_head,
                        "baseBranch": base_branch, "state": "granted" if action == "grant" else "revoked",
                        "executionStartedAt": control["executionStartedAt"] if control else None, "history": history}
             request["mergeDelegation"] = control

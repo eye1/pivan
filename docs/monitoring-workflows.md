@@ -102,21 +102,39 @@ Compatible release/install is separate from source delivery.
 
 ## Exact revocable unattended merge (T1230)
 
-Monitoring is fact-only. An explicit operator grant on the existing exact remote
-request owns unattended merge authority; A3, policy prose, passing evidence,
-worker success and Done cannot manufacture it. Task Details and genuine chat use
-[one native control operation](app-operations.md#wire-contract-v1). Normal
-foreground LLM work remains governed by its instructions, not this queued-effect control.
+Monitoring is fact-only. Attempt ordinary authorized checked foreground delivery
+first. Only a pending-required-check-only refusal permits the current delivery
+session to explicitly hand one exact delayed merge to Pivan, without another
+operator approval. Registration, A3, evidence, observations, worker success and
+Done cannot manufacture this handoff. Task Details shows facts, not delegation
+controls. Genuine chat/CLI inspect/revoke remains available for legacy controls
+and current handoffs; normal Stop/Pause remains unchanged.
 
-The optional request `mergeDelegation` v1 binds head SHA, repository/base branch
-identity and a monotonic generation to existing task/repository/PR identity. A new
-head or base retarget needs a new scope; normal base-tip advancement does not.
-Grant/revoke history retains native UI/chat attribution. Legacy implicit requests
-remain observed without unattended execution or automatic migration.
+Use `pivan-harness task-merge <task> inspect --request-id <id>`, then `handoff`
+with `--request-id <id> --repository <owner/name> --pr <n> --head <sha> --base
+<branch> --generation <n> --pending-refusal <actual-foreground-refusal>`.
+Native admission binds the live task directory/inode, run, RPC and exact transcript
+under existing exclusive worker admission. Fresh preflight and exact Kanban Resume
+are supported; unbound/planning/foreign/stale/switched sessions are refused.
+No operator-message reference is synthesized. Acknowledged means durable ownership
+of one pending effect, never successful merge/tests. Refused means native admission
+did not submit; unknown retains the submission identity and must be reconciled
+through exact control/history and retained outcome, never blindly resubmitted.
+
+The optional `mergeDelegation` v1 retains genuine UI/chat grant/revoke history.
+Explicit handoffs use version 2 with a `handoff` / `task-session` history event,
+null messageId and native session provenance (run/RPC/transcript/task inode,
+submission ID and pending refusal). Existing history/opaque fields are preserved.
+New head/base retarget requires fresh scope; base-tip advance does not. Legacy
+ungranted requests are never adopted. Explicit chat revoke retains v2 and history;
+a legacy grant cannot revive a v2 handoff. Normal worker settlement/restart does
+not cancel an acknowledged handoff or certify success.
 
 The long observer operation lock is separate from the short control/admission
 lock. Revoke during provider reads prevents the unstarted effect. At admission,
-current control generation and Stop/Pause are reread, the provider target/checks/
+current control generation and Stop/Pause are reread; v2 also checks current A3,
+selected human gates, canonical no-merge action tokens and task directory identity.
+Arbitrary prose/engineering reports are not adjudicated by the runtime. The provider target/checks/
 review rechecked, and an execution marker is persisted before ordinary
 `gh pr merge --squash --match-head-commit`. No admin fallback or protected push.
 After that boundary, revoke acknowledges in-flight/unknown, not rollback. A
@@ -130,6 +148,12 @@ Matched app/helper/guidance delivery is required; source tests do not prove an
 installed participant has adopted these controls. No release/install, live task
 migration, app restart or retrospective control backfill is part of this change.
 Revoke/drain before rollback; never reinterpret new records using implicit A3.
+Version-2 handoffs require the coordinated native app, portable helper, Python/
+TypeScript/Rust readers and bundled guidance. Old strict v1 readers refuse v2,
+not fall back to operator attribution or implicit authority. Source/native fixture
+and disposable dev smoke are not installed-app adoption; installation/restart is
+separately authorized. Keep original provider failures and unfinished delivery
+owner visible when a participant or independent gate refuses.
 
 ## Proven pending replacement (T1164)
 

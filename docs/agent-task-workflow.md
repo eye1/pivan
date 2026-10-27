@@ -393,7 +393,11 @@ Record remote merge and local sync separately; a confirmed merge plus refused sy
 is partial success, not a failed/rolled-back remote merge. Do not retry an uncertain
 merge blindly. A confirmed already-merged target can reconcile sync without another
 remote mutation. Dirty/ahead/diverged/off-base primaries remain untouched for
-explicit repair. The command does not change unattended `task-merge` delegation,
+explicit repair. For a pending-required-check-only refusal, the current live delivery session may
+explicitly hand off the exact delayed merge through [task-merge handoff](monitoring-workflows.md#exact-revocable-unattended-merge-t1230),
+without another operator approval. Acknowledgment transfers ownership, not success;
+old installed participants can refuse, leaving delivery unfinished. The foreground
+command itself does not create that handoff,
 register CI, close tasks, synchronize the workspace or dispose worktrees. Existing
 monitoring and independent lifecycle/resource controls still apply. Until a
 compatible installation exists, use the existing repo-qualified checked merge and

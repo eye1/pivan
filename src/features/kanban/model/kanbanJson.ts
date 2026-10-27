@@ -1,6 +1,7 @@
 import type { KanbanTask as TaskSummary } from "../domain/runContract";
 import { isCanonicalTaskId } from "../../../lib/taskIdentity";
 import { parseImplementationTimestamp } from "./kanbanImplementationTimestamp";
+import { parseMergeHandoffSession } from "./mergeHandoffSession";
 import type {
   KanbanGuardrail,
   KanbanGuardrailStatus,
@@ -364,7 +365,7 @@ function mergeDelegation(value: unknown, path: string): KanbanMergeDelegation {
     path,
   );
   if (
-    item.version !== 1 ||
+    (item.version !== 1 && item.version !== 2) ||
     !Number.isInteger(item.generation) ||
     Number(item.generation) < 1 ||
     !["granted", "revoked", "executing", "merged"].includes(String(item.state)) ||
@@ -377,21 +378,31 @@ function mergeDelegation(value: unknown, path: string): KanbanMergeDelegation {
   const history: KanbanMergeDelegation["history"] = item.history.map((raw, index) => {
     const event = record(raw, `${path}.history[${index}]`);
     requiredKeys(event, ["generation", "action", "origin", "messageId", "at"], path);
+    const handoff = event.action === "handoff" && event.origin === "task-session";
+    let session: KanbanMergeDelegation["history"][number]["session"];
+    if (handoff) {
+      if (item.version !== 2 || event.messageId !== null) {
+        throw new Error(`${path}: handoff requires v2 and native session attribution.`);
+      }
+      session = parseMergeHandoffSession(event.session, `${path}.session`);
+    }
     if (
       event.generation !== index + 1 ||
-      (event.action !== "grant" && event.action !== "revoke") ||
-      (event.origin !== "ui" && event.origin !== "chat") ||
-      (event.origin === "ui"
-        ? event.messageId !== null
-        : !/^[a-f0-9]{64}$/.test(String(event.messageId)))
+      (!handoff &&
+        ((event.action !== "grant" && event.action !== "revoke") ||
+          (event.origin !== "ui" && event.origin !== "chat") ||
+          (event.origin === "ui"
+            ? event.messageId !== null
+            : !/^[a-f0-9]{64}$/.test(String(event.messageId)))))
     ) {
       throw new Error(`${path}: invalid operator control history.`);
     }
     return {
       ...event,
       generation: index + 1,
-      action: event.action,
-      origin: event.origin,
+      action: event.action as KanbanMergeDelegation["history"][number]["action"],
+      origin: event.origin as KanbanMergeDelegation["history"][number]["origin"],
+      ...(session ? { session } : {}),
       messageId: nullableString(event.messageId, path),
       at: timestamp(typedString(event.at, path), path) ?? "",
     };
@@ -399,8 +410,10 @@ function mergeDelegation(value: unknown, path: string): KanbanMergeDelegation {
   const executionStartedAt = timestamp(item.executionStartedAt, path);
   if (
     item.generation !== history.length ||
+    (item.version === 2 && !history.some((event) => event.action === "handoff")) ||
     (item.state === "granted" &&
-      (history[history.length - 1]?.action !== "grant" || executionStartedAt !== null)) ||
+      (!["grant", "handoff"].includes(history[history.length - 1]?.action ?? "") ||
+        executionStartedAt !== null)) ||
     (item.state === "revoked" && history[history.length - 1]?.action !== "revoke") ||
     (item.state === "executing" && !executionStartedAt)
   ) {
@@ -408,7 +421,7 @@ function mergeDelegation(value: unknown, path: string): KanbanMergeDelegation {
   }
   return {
     ...item,
-    version: 1,
+    version: item.version as 1 | 2,
     generation: Number(item.generation),
     headSha: typedString(item.headSha, path),
     baseBranch: typedString(item.baseBranch, path),

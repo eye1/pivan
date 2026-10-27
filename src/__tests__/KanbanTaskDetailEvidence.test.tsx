@@ -194,7 +194,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
   describe.each([true, false])("repair callback supplied: %s", (hasRepair) => {
     it.each([
       ["pending", "hosted checks pending"],
-      ["merge-pending", "runner merge pending"],
+      ["merge-pending", "merge waiting — delivery session owns next action"],
       ["failed", "hosted checks failed"],
       ["unavailable", "remote runner unavailable"],
     ] as const)("retains compact %s evidence and existing repair eligibility", (state, label) => {
@@ -217,11 +217,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
       expect(active).toHaveTextContent("base · owner/app · CI");
       expect(active).toHaveTextContent(label);
       expect(active).toHaveTextContent("refs/heads/main@abcdef123456");
-      expect(active).toHaveTextContent(
-        state === "merge-pending"
-          ? "Queued merge requires a current exact delegation"
-          : "Base build failed",
-      );
+      expect(active).toHaveTextContent("Base build failed");
       expect(within(active).getByRole("link", { name: "Open run" })).toHaveAttribute(
         "href",
         request.lastObservation!.runUrl,
@@ -256,7 +252,7 @@ describe.each(["kanban", "cockpit"] as const)("%s shared PR/CI evidence", (mode)
     const active = screen.getByRole("list", { name: "Active remote CI requests" });
     expect(within(active).getAllByRole("listitem")).toHaveLength(2);
     expect(active).toHaveTextContent("hosted checks pending");
-    expect(active).toHaveTextContent("runner merge pending");
+    expect(active).toHaveTextContent("merge waiting — delivery session owns next action");
     expect(within(active).queryByRole("link")).toBeNull();
   });
 

@@ -91,8 +91,17 @@ export type KanbanRemoteCiObservation = {
   checks: KanbanRemoteCiCheck[];
 };
 
+export type KanbanMergeSession = {
+  rpcSessionId: string;
+  runId: string;
+  sessionPath: string;
+  taskIdentity: string;
+  submissionId: string;
+  pendingRefusal: string;
+};
+
 export type KanbanMergeDelegation = {
-  version: 1;
+  version: 1 | 2;
   generation: number;
   headSha: string;
   baseBranch: string;
@@ -100,9 +109,10 @@ export type KanbanMergeDelegation = {
   executionStartedAt: string | null;
   history: Array<{
     generation: number;
-    action: "grant" | "revoke";
-    origin: "ui" | "chat";
+    action: "grant" | "revoke" | "handoff";
+    origin: "ui" | "chat" | "task-session";
     messageId: string | null;
+    session?: KanbanMergeSession;
     at: string;
   }>;
 };

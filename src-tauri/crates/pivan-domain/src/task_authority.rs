@@ -68,6 +68,23 @@ pub struct MergeControlRequest {
     pub generation: String,
 }
 
+/// Deliberate exact delayed-merge handoff; native supplies session provenance.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MergeHandoffRequest {
+    pub merge_handoff: u8,
+    pub id: String,
+    pub target: PathBuf,
+    pub target_identity: String,
+    pub request_id: String,
+    pub expected_head: String,
+    pub base_branch: String,
+    pub generation: String,
+    pub repository: String,
+    pub pr_number: String,
+    pub pending_refusal: String,
+}
+
 // Deliberately not Clone or serializable. Native Channel owns this live attempt;
 // retained outcome JSON is evidence, not a way to reconstruct launch authority.
 pub struct StartAttempt {

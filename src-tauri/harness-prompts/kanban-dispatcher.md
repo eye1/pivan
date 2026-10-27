@@ -19,7 +19,7 @@ Run contract:
 HITL gate selection:
 {{hitlGateSummary}}
 
-Unattended queued merge has a separate exact, revocable operator control; A3, observations, merge-pending registration and Done never grant it. The execution notes describe the supported UI/chat path. This does not add a consent ceremony to ordinary authorized foreground work.
+Attempt authorized foreground checked delivery first. A pending-required-check-only delay may be explicitly handed from the live delivery session to Pivan without another operator approval. Only an acknowledged exact native-bound handoff transfers that pending effect; A3, observation, registration and Done do not. Execution notes describe the path and current-gate checks; no merge-delegation operator UI is required.
 
 Read first — prompt-specific task-execution prereads:
 

@@ -21,7 +21,6 @@ import {
   formatExecutionTimeDuration,
 } from "../model/kanbanVelocity";
 import { CardSignalBadges } from "./KanbanCardView";
-import { MergeDelegationControl } from "./MergeDelegationControl";
 import { TaskResourceSection } from "./TaskResourceSection";
 import { currentLaneLabel, metadataText, type ResumeDispatcherHandler } from "./kanbanBoardUi";
 
@@ -60,17 +59,30 @@ function DetailField({
 }
 
 function remoteCiRequestStateLabel(request: KanbanRemoteCiRequest) {
-  if (request.state === "merge-pending") return "runner merge pending";
+  if (request.mergeDelegation?.executionStartedAt && request.mergeDelegation.state !== "merged")
+    return "merge in flight / unknown";
+  if (request.mergeDelegation?.state === "revoked") return "queued merge revoked";
+  if (request.state === "merge-pending")
+    return request.mergeDelegation?.state === "granted"
+      ? "Pivan merge pending"
+      : "merge waiting — delivery session owns next action";
   if (request.state === "pending") return "hosted checks pending";
   if (request.state === "failed") return "hosted checks failed — repair available";
   return "remote runner unavailable";
 }
 
 function remoteCiRequestDetail(request: KanbanRemoteCiRequest) {
-  if (request.state === "merge-pending") {
-    return "Queued merge requires a current exact delegation. Inspect its control; observation and ordinary foreground work remain available.";
-  }
   if (request.lastObservation?.error) return request.lastObservation.error;
+  const control = request.mergeDelegation;
+  if (control?.executionStartedAt && control.state !== "merged")
+    return "Merge crossed its execution boundary; Pivan must reconcile the provider outcome. Stop/revocation cannot roll it back.";
+  if (control?.state === "revoked")
+    return "Unstarted queued merge revoked. PR/check observations remain available; delivery is unfinished.";
+  if (request.state === "merge-pending") {
+    return control?.state === "granted"
+      ? `Pivan acknowledged this exact head → ${control.baseBranch} (generation ${control.generation}); current checks and controls still apply.`
+      : "No Pivan merge handoff acknowledged. The authorized delivery session owns the next action; CI observation alone never queues a merge.";
+  }
   return null;
 }
 
@@ -345,13 +357,6 @@ export function KanbanTaskDetailContent({
                         {` · ${remoteCiRequestStateLabel(request)} · ${request.targetRef}@${request.requiredSha.slice(0, 12)}`}
                       </span>
                       {detail ? <p className="kanban-branch-muted">{detail}</p> : null}
-                      {request.kind === "feature" && request.pullRequest?.number ? (
-                        <MergeDelegationControl
-                          key={`${task.path}:${request.requestId}`}
-                          taskPath={task.path}
-                          request={request}
-                        />
-                      ) : null}
                       {request.lastObservation?.runUrl ? (
                         <a
                           className="kanban-pr-link"

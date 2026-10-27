@@ -118,13 +118,15 @@ mod tests {
 
     #[test]
     fn shared_exact_merge_control_wire_is_preserved() {
-        let value: serde_json::Value = serde_json::from_str(include_str!(
-            "../../tools/pivan-harness/tests/fixtures/exact-merge-control-v1.json"
-        ))
-        .unwrap();
-        let control: pivan_domain::task::metadata::KanbanMergeDelegation =
-            serde_json::from_value(value.clone()).unwrap();
-        assert_eq!(serde_json::to_value(control).unwrap(), value);
+        for source in [
+            include_str!("../../tools/pivan-harness/tests/fixtures/exact-merge-control-v1.json"),
+            include_str!("../../tools/pivan-harness/tests/fixtures/exact-merge-control-v2.json"),
+        ] {
+            let value: serde_json::Value = serde_json::from_str(source).unwrap();
+            let control: pivan_domain::task::metadata::KanbanMergeDelegation =
+                serde_json::from_value(value.clone()).unwrap();
+            assert_eq!(serde_json::to_value(control).unwrap(), value);
+        }
     }
 
     #[test]

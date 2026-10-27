@@ -131,21 +131,19 @@ No approval journal, state migration or automatic task worker is introduced.
 
 ## Exact queued merge controls (T1230)
 
-Task Details shows **Inspect queued merge** for registered feature PR requests.
-Inspection displays repository, PR, exact head, base branch, generation and current
-control. Only explicit **Delegate this exact merge** / **Revoke this merge** gestures
-write authority. Acknowledgments identify the exact action; stale generation or
-provider target errors require new inspection, not silent retry. In-flight
-revocation explicitly reports unknown effects and cannot promise rollback.
+Task Details has no merge inspection/delegation/revocation controls (T1425).
+It retains repository PR/check links, remote runs/history, pending ownership,
+revoked and in-flight/unknown facts without calling every registered PR queued.
+Raw errors remain visible. No Pivan acknowledgment means the authorized delivery
+session still owns the next action, not an invented operator approval step.
 
-`ui/MergeDelegationControl.tsx` renders this surface; `hooks/useMergeDelegation.ts`
-owns only its local confirmation snapshot/pending/error UI, not persisted task
-state. `services/mergeDelegation.ts` transports the typed native command. Persisted
-controls stay in the request and are refreshed through existing workspace facts;
-no event navigates, grants or launches a session. Generic autonomy projections
-continue describing foreground task work, never this unattended effect's permission.
-The [native UI/chat contract](app-operations.md#wire-contract-v1) owns actual
-attribution, identity, generation and write admission.
+The live delivery session attempts ordinary authorized checked merging first and
+may explicitly hand off one pending-required-check-only delay through the
+[native handoff contract](monitoring-workflows.md#exact-revocable-unattended-merge-t1230).
+Persisted v1 legacy controls remain readable and genuinely revocable through
+explicit chat/CLI; v2 session handoffs retain distinct provenance. No replacement
+advanced panel is added. Existing Stop/Pause stays unchanged. Facts never navigate,
+grant, launch or certify delivery; ordinary foreground authority is preserved.
 
 ## Public routing
 
