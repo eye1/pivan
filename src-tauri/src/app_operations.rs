@@ -370,6 +370,66 @@ fn call_with_deadline(
     cancelled: Option<&AtomicBool>,
     budget: Option<Duration>,
 ) -> Result<Value, String> {
+    let id = format!(
+        "app-{}-{}",
+        std::process::id(),
+        NEXT_ID.fetch_add(1, Ordering::Relaxed)
+    );
+    let retention = operation.contract().0 == "retention.sweep";
+    let started_at = chrono::Utc::now().to_rfc3339();
+    let started = Instant::now();
+    let result = call_process(workspace, operation, cancelled, budget, &id);
+    // Single-flight refusal must not replace the active owner's observations.
+    let contender = result.as_ref().is_ok_and(|report| {
+        report["items"].as_array().is_some_and(|items| {
+            items.iter().any(|item| {
+                item["reason"]
+                    .as_str()
+                    .is_some_and(|reason| reason.contains("sweep already active"))
+            })
+        })
+    });
+    if retention && !contender {
+        let outcome = if result
+            .as_ref()
+            .err()
+            .is_some_and(|error| error.starts_with("App operation retention.sweep timed out"))
+        {
+            "timeout"
+        } else if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            "cancelled"
+        } else if result.as_ref().map_or(true, |report| {
+            report["counts"]["failed"].as_u64().unwrap_or(0) > 0
+        }) {
+            "failed"
+        } else {
+            "returned"
+        };
+        let observation = json!({"schemaVersion": 1, "runId": id, "nativePid": std::process::id(),
+            "startedAt": started_at, "finishedAt": chrono::Utc::now().to_rfc3339(),
+            "elapsedSeconds": started.elapsed().as_secs_f64(), "outcome": outcome,
+            "error": result.as_ref().err().map(|error| error.chars().take(1000).collect::<String>()),
+            "counts": result.as_ref().ok().map(|report| &report["counts"]),
+            "effects": "Consult same-run helper checkpoint and resource journals; interruption does not imply rollback"});
+        let saved = crate::task_resource_fence::admit(workspace)
+            .and_then(|lease| lease.record_retention_transport(&observation));
+        if let Err(error) = saved {
+            return match result {
+                Ok(_) => Err(format!("Retention returned but native diagnostic persistence failed: {error}; reconcile persisted effects")),
+                Err(original) => Err(format!("{original}; native diagnostic persistence failed: {error}")),
+            };
+        }
+    }
+    result
+}
+
+fn call_process(
+    workspace: &Path,
+    operation: Operation<'_>,
+    cancelled: Option<&AtomicBool>,
+    budget: Option<Duration>,
+    id: &str,
+) -> Result<Value, String> {
     let path = executable(workspace).ok_or_else(|| {
         "Required installed command is missing: pivan-harness; reinstall compatible Pivan.pkg"
             .to_string()
@@ -377,11 +437,6 @@ fn call_with_deadline(
     let (name, payload, timeout) = operation.contract();
     let timeout = budget.unwrap_or(timeout);
     let graceful_cancellation = name == "retention.sweep" || name.starts_with("source-worktree.");
-    let id = format!(
-        "app-{}-{}",
-        std::process::id(),
-        NEXT_ID.fetch_add(1, Ordering::Relaxed)
-    );
     let request = json!({"version": 1, "id": id, "operation": name,
         "workspace": workspace, "payload": payload});
     if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
@@ -404,6 +459,7 @@ fn call_with_deadline(
         .env("PATH", crate::exec_env::startup_safe_augmented_path())
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never")
+        .env("PIVAN_RETENTION_RUN_ID", id)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -531,7 +587,7 @@ fn call_with_deadline(
     if let Some(error) = output_error {
         return Err(error);
     }
-    let result = decode(&stdout, &id, name)?;
+    let result = decode(&stdout, id, name)?;
     let status = status.map_err(|err| err.to_string())?;
     if !status.success() {
         return Err(format!(
@@ -774,6 +830,81 @@ mod tests {
     }
 
     #[test]
+    fn retention_timeout_preserves_real_checkpoint_and_partial_effects() {
+        use crate::test_support::env_guard;
+        let _guard = env_guard();
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        for completed in [0, 1, 2] {
+            let root = tempfile::tempdir().unwrap();
+            let prepared = Command::new("python3")
+                .arg(source.join("tools/pivan-harness/tests/fixtures/retention_termination.py"))
+                .arg("--prepare")
+                .arg(root.path())
+                .arg(completed.to_string())
+                .output()
+                .unwrap();
+            assert!(
+                prepared.status.success(),
+                "{}",
+                String::from_utf8_lossy(&prepared.stderr)
+            );
+            let task = root
+                .path()
+                .join("epics/E0005-fixture/T0001-example/kanban.json");
+            let before = std::fs::read(&task).unwrap();
+            let error = call_with_deadline(
+                root.path(),
+                Operation::RetentionSweep,
+                None,
+                Some(Duration::from_secs(3)),
+            )
+            .unwrap_err();
+            assert!(error.contains("timed out"), "{error}");
+            let state = root.path().join("tmp/.pivan-maintenance");
+            let ledger: Value =
+                serde_json::from_slice(&std::fs::read(state.join("retention-v1.json")).unwrap())
+                    .unwrap();
+            let native: Value = serde_json::from_slice(
+                &std::fs::read(state.join("retention-native-v1.json")).unwrap(),
+            )
+            .unwrap();
+            let checkpoint = &ledger["sweepProgress"];
+            assert_eq!(native["outcome"], "timeout");
+            assert_eq!(native["runId"], checkpoint["runId"]);
+            assert_eq!(
+                checkpoint["stage"],
+                if completed == 2 {
+                    "effect"
+                } else {
+                    "scratch-planning"
+                }
+            );
+            assert_eq!(checkpoint["state"], "incomplete");
+            assert_eq!(
+                checkpoint["counts"]["scratch"]["completed"]
+                    .as_u64()
+                    .unwrap_or(0),
+                u64::from(completed == 1)
+            );
+            if completed == 2 {
+                assert_eq!(checkpoint["effects"][0]["state"], "uncertain");
+                assert_eq!(
+                    ledger["reports"].as_array().unwrap().last().unwrap()["state"],
+                    "started"
+                );
+            }
+            assert_eq!(root.path().join("tmp/E0005/T0001").exists(), completed == 0);
+            assert!(root.path().join("tmp/E0005/T0002/sentinel").exists());
+            assert_eq!(std::fs::read(&task).unwrap(), before);
+            println!(
+                "Native timeout smoke: {}",
+                json!({"scenario": completed, "confirmedCompleted": u64::from(completed == 1), "checkpoint": checkpoint, "native": native,
+                "preserved": ["unattempted sibling scratch", "task bytes", "refs and primary"]})
+            );
+        }
+    }
+
+    #[test]
     fn oversized_native_output_is_rejected_without_workspace_changes() {
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir().unwrap();
@@ -835,6 +966,15 @@ print(json.dumps({'version': 1, 'id': request['id'], 'operation': request['opera
         });
         trigger.join().unwrap();
         assert_eq!(result["counts"]["cancelled"], 1);
+        let native: Value = serde_json::from_slice(
+            &std::fs::read(
+                root.path()
+                    .join("tmp/.pivan-maintenance/retention-native-v1.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(native["outcome"], "cancelled");
         assert!(root.path().join("finished").exists());
     }
 

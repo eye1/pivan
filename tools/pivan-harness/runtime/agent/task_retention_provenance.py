@@ -7,8 +7,9 @@ import subprocess
 
 
 def git(root, *args, optional=False):
+    from task_retention_progress import probe_timeout
     result = subprocess.run(["git", "-C", str(root), *args], capture_output=True,
-                            text=True, timeout=30, check=False,
+                            text=True, timeout=probe_timeout("committedObject" if args[0] == "show" else "lifecycle"), check=False,
                             env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
     if result.returncode or result.stderr.strip():
         if optional:
@@ -23,7 +24,9 @@ def snapshot(root, tasks):
     """One history/status walk for planning, fresh task-scoped walks for apply."""
     keys = {str(task.relative_to(root)) for task in tasks}
     paths = {key + "/checklist.md": key for key in keys}
-    scope = list(paths) if len(paths) == 1 else [":(glob)epics/*/T*/checklist.md"]
+    if not keys:
+        return {"histories": {}, "dirty": set(), "shallow": False}
+    scope = sorted(paths)
     limit = "512" if len(paths) == 1 else "50000"
     raw = git(root, "log", "--full-history", "-m", "--topo-order", "--no-renames", "-z", "--name-only",
               "--format=%x00%H", "--max-count=" + limit, "--", *scope)
@@ -36,7 +39,7 @@ def snapshot(root, tasks):
             history = histories[paths[part]]
             if len(history) < 128 and commit not in history:
                 history.append(commit)
-    scope = list(keys) if len(keys) == 1 else ["epics"]
+    scope = sorted(keys)
     dirty = set()
     for item in git(root, "status", "--porcelain=v1", "--no-renames", "-z", "--untracked-files=all", "--", *scope).split("\0"):
         path = item if item.startswith("epics/") else item[3:]
@@ -44,6 +47,7 @@ def snapshot(root, tasks):
         if len(parts) >= 3:
             dirty.add("/".join(parts[:3]))
     return {"histories": histories, "dirty": dirty,
+            "head": git(root, "rev-parse", "HEAD").strip(),
             "shallow": git(root, "rev-parse", "--is-shallow-repository").strip() != "false"}
 
 
@@ -85,7 +89,7 @@ def scheduled_lifecycle(root, task, checklist, metadata, provenance, *, scratch=
     """
     relative = str(task.relative_to(root))
     statuses, projected = lifecycle(checklist, metadata)
-    head = git(root, "rev-parse", "HEAD").strip()
+    head = provenance.get("head") or git(root, "rev-parse", "HEAD").strip()
     committed_checklist = committed_file(root, head, relative + "/checklist.md")
     committed_metadata = committed_file(root, head, relative + "/kanban.json")
     current = json.loads(committed_metadata) if committed_metadata else None

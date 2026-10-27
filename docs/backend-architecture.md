@@ -1094,6 +1094,18 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   manifest travels through the same app transport in source-native tests; it excludes
   scratch/foreign/nonallowlisted effects without narrowing competing-owner scans or
   changing production cadence/eligibility. No installed update is implied.
+  T1429 makes scratch/worktree lifecycle planning resource-backed and streams each
+  bounded candidate plan directly into its existing fresh effect; branch-only
+  discovery and budgets remain independent. Cheap exact competing claims still
+  cover current and committed dirty/deleted associations. The helper retains a
+  latest-only bounded ledger checkpoint with stage/probe/progress and uncertain
+  partial-effect facts under maintenance single-flight. The native transport
+  separately atomically persists its bounded latest outcome with the same request
+  ID, including timeout after helper SIGKILL. It never concurrently updates the
+  helper ledger or interprets diagnostics as cleanup authority. A contender cannot
+  overwrite active helper progress; abrupt native death may leave an incomplete
+  checkpoint. [Diagnostic bounds and ownership](task-scratch.md#automatic-terminal-task-retention)
+  own fields/compatibility; native scheduling and the 1800-second deadline stay exact.
   Clock rollback waits a full interval, completion
   resets the cadence and missed opportunities never stack.
   Wait remains capped at 60 seconds; scheduling uses the existing thread and atomic token. Selected-workspace/run identity admission and old-stop

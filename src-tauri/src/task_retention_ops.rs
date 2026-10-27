@@ -312,6 +312,7 @@ mod tests {
         let start = SystemTime::now();
         let mut clocks = [start, start, start + HOUR, start + HOUR, start + HOUR].into_iter();
         let mut reports = Vec::new();
+        let mut checkpoints = Vec::new();
         run_loop(
             receive,
             &cancelled,
@@ -322,6 +323,30 @@ mod tests {
                     &workspace,
                     crate::app_operations::Operation::RetentionSweep,
                     Some(&cancelled),
+                )
+                .unwrap();
+                let state = workspace.join("tmp/.pivan-maintenance");
+                let ledger: serde_json::Value = serde_json::from_slice(
+                    &std::fs::read(state.join("retention-v1.json")).unwrap(),
+                )
+                .unwrap();
+                let native: serde_json::Value = serde_json::from_slice(
+                    &std::fs::read(state.join("retention-native-v1.json")).unwrap(),
+                )
+                .unwrap();
+                assert_eq!(native["runId"], ledger["sweepProgress"]["runId"]);
+                assert_eq!(ledger["sweepProgress"]["stage"], "finished");
+                assert!(
+                    ledger["sweepProgress"]["probes"]["lifecycle"]
+                        .as_u64()
+                        .unwrap()
+                        > 0
+                );
+                checkpoints
+                    .push(serde_json::json!({"helper": ledger["sweepProgress"], "native": native}));
+                std::fs::write(
+                    root.join("native-checkpoints.json"),
+                    serde_json::to_vec_pretty(&checkpoints).unwrap(),
                 )
                 .unwrap();
                 reports.push(report);

@@ -113,8 +113,8 @@ def test_mixed_catalog_makes_bounded_repeated_opportunity_progress(branch_fixtur
     # unrelated per-task scratch/physical provenance scans. Those stay real in
     # the integrated sibling-pressure case and adjacent retention suites.
     import task_retention_scheduled as scheduled
-    monkeypatch.setattr(retention, "inspect", lambda *_args: ([], {}))
-    monkeypatch.setattr(scheduled, "inspect", lambda *_args: ([], {}))
+    monkeypatch.setattr(retention, "inspect", lambda *_args, **_kwargs: ([], {}))
+    monkeypatch.setattr(scheduled, "inspect", lambda *_args, **_kwargs: ([], {}))
     monkeypatch.setattr(branches, "api", api)
     clock = Clock()
     monkeypatch.setattr(branches.time, "monotonic", clock.monotonic)
@@ -150,8 +150,8 @@ def test_exhausted_prefix_cannot_strand_rotating_residues(branch_fixture, monkey
     clock = Clock()
     monkeypatch.setattr(branches.time, "monotonic", clock.monotonic)
     import task_retention_scheduled as scheduled
-    monkeypatch.setattr(retention, "inspect", lambda *_args: ([], {}))
-    monkeypatch.setattr(scheduled, "inspect", lambda *_args: ([], {}))
+    monkeypatch.setattr(retention, "inspect", lambda *_args, **_kwargs: ([], {}))
+    monkeypatch.setattr(scheduled, "inspect", lambda *_args, **_kwargs: ([], {}))
     candidates = [(task, {**metadata["repositories"][0], "featureBranch": f"slow-{i}"}) for i in range(128)]
     # Coprime stride 63 visits prefixes 0, 63, 126 relative to the first
     # opportunity; stride 64 visits only 0 and 64 and never reaches -1.

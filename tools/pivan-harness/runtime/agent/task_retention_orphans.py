@@ -140,7 +140,12 @@ def discover(root, task, repo, inventory=None):
     for primary in primaries:
         if not primary.is_dir():
             continue
-        common = Path(git_path(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+        common_key = (str(primary), "common")
+        common = None if inventory is None else inventory.get(common_key)
+        if common is None:
+            common = Path(git_path(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+            if inventory is not None:
+                inventory[common_key] = common
         no_symlink_components(common, primary)
         parent = common / "worktrees"
         no_symlink_components(parent, common)

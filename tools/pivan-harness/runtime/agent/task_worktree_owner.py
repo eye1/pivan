@@ -18,8 +18,9 @@ NAME = "pivan-task-owner-v1.json"
 
 
 def git(path, *args):
+    from task_retention_progress import probe_timeout
     result = subprocess.run(["git", "-C", str(path), *args], text=True, capture_output=True,
-                            check=False, timeout=30)
+                            check=False, timeout=probe_timeout("ownership"))
     if result.returncode:
         raise ValueError("Git ownership probe failed: " + result.stderr.strip()[:500])
     return result.stdout.strip()

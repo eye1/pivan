@@ -983,6 +983,10 @@
       }
     },
     "src/app_operations.rs": {
+      "src/task_resource_fence.rs": {
+        "owner": "outer:task-authority",
+        "reason": "T1429 retention-only native transport observations use shared pinned no-follow maintenance storage after helper termination; no lifecycle or deletion authority is added and the helper ledger is never written here."
+      },
       "crates/pivan-domain/src/readiness/validation.rs": {
         "owner": "domain:readiness",
         "reason": "Consume pure readiness values/policy at their domain owner; no native effect authority flows inward."

@@ -309,6 +309,62 @@ def shared_reference(root, task, resource, tasks, *, manual=False, manual_legacy
     return observations
 
 
+class PlanningClaims(list):
+    """Cheap exact claims only. Never reuse this planning index for effects."""
+    def __init__(self, root, tasks):
+        super().__init__(tasks)
+        self.targets = {}
+        def add(other, records):
+            for repo in records:
+                if not isinstance(repo, dict):
+                    continue
+                name, branch = repo.get("name"), repo.get("featureBranch")
+                if isinstance(name, str) and isinstance(branch, str):
+                    try:
+                        self.targets.setdefault(str(worktree_path(name, branch)), set()).add(other)
+                    except ValueError:
+                        pass
+        from task_retention_progress import RUN
+        for other in self:
+            progress = RUN.get()
+            if progress:
+                progress.data["claimMetadataReads"] = progress.data.get("claimMetadataReads", 0) + 1
+                progress.tick()
+            try:
+                add(other, read_references(root, other))
+            except (OSError, ValueError):
+                pass  # Unrelated malformed metadata does not defeat an exclusive receipt.
+            try:
+                scratch = task_scratch_path(other, root)
+                named = scratch / "source-worktrees"
+                no_symlink_components(named, root)
+                aliases = list(named.iterdir()) if named.is_dir() else []
+                aliases.append(scratch / "source-worktree")
+                for alias in aliases:
+                    if alias.is_symlink():
+                        self.targets.setdefault(os.readlink(alias), set()).add(other)
+            except (OSError, ValueError):
+                pass
+        # Uncommitted edits/deletions cannot hide an exact committed claimant.
+        from task_retention_provenance import git, committed_file
+        dirty = git(root, "status", "--porcelain=v1", "--no-renames", "-z", "--untracked-files=all", "--", "epics")
+        paths = []
+        from task_scratch import EPIC_ID, TASK_ID
+        for item in dirty.split("\0"):
+            parts = item[3:].split("/")
+            if (len(parts) == 4 and parts[0] == "epics" and EPIC_ID.fullmatch(parts[1])
+                    and TASK_ID.fullmatch(parts[2]) and parts[3] == "kanban.json"):
+                paths.append(item[3:])
+        if len(paths) > 256:
+            raise ValueError("uncertain worktree claim scan bound exhausted")
+        if paths:
+            head = git(root, "rev-parse", "HEAD").strip()
+            for path in paths:
+                raw = committed_file(root, head, path)
+                if raw:
+                    add((root / path).parent, repository_records(root, (root / path).parent, json.loads(raw)))
+
+
 def scheduled_shared_reference(root, task, resource, tasks):
     """Refuse actual exact-target sharing, not unrelated catalog uncertainty.
 
@@ -316,34 +372,16 @@ def scheduled_shared_reference(root, task, resource, tasks):
     Other tasks cannot veto it merely through absent/malformed unrelated records.
     Never follow their redirected scratch/catalog paths.
     """
-    for other in tasks:
-        if other == task:
-            continue
-        try:
-            records = read_references(root, other)
-        except (OSError, ValueError):
-            records = []
-        for repo in records:
-            if not isinstance(repo, dict):
-                continue
-            name, branch = repo.get("name"), repo.get("featureBranch")
-            if isinstance(name, str) and isinstance(branch, str):
-                try:
-                    candidate = worktree_path(name, branch)
-                except ValueError:
-                    continue
-                if candidate == resource["path"]:
-                    raise ValueError("worktree is referenced by another task")
-        try:
-            scratch = task_scratch_path(other, root)
-            named = scratch / "source-worktrees"
-            no_symlink_components(named, root)
-            aliases = list(named.iterdir()) if named.is_dir() else []
-            aliases.append(scratch / "source-worktree")
-        except (OSError, ValueError):
-            continue
-        if any(alias.is_symlink() and os.readlink(alias) == str(resource["path"]) for alias in aliases):
-            raise ValueError("worktree has another task's source alias")
+    if isinstance(tasks, PlanningClaims):
+        claims = tasks
+    else:
+        # Effect callers may pass an already-consumed generator or an older task
+        # list. Rediscover all canonical claimants after slow probes, never narrow
+        # final exclusivity to that stale input (including new claimant tasks).
+        from task_retention import canonical_tasks
+        claims = PlanningClaims(root, canonical_tasks(root))
+    if claims.targets.get(str(resource["path"]), set()) - {task}:
+        raise ValueError("worktree is referenced by another task or source alias")
 
 
 def legacy_candidate(root, path, tasks):
@@ -451,7 +489,7 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False,
     if scheduled and (manual or manual_legacy is not None):
         raise ValueError("scheduled disposal cannot borrow manual exceptions")
     path, primary = resource["path"], resource["primary"]
-    tasks = tuple(tasks)
+    tasks = tasks if isinstance(tasks, PlanningClaims) else tuple(tasks)
     if scheduled and resource.get("registrationOnly"):
         import task_retention_orphans as orphans
         return orphans.inspect(root, task, resource, tasks)
