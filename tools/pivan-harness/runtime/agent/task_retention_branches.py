@@ -539,10 +539,17 @@ def apply(root, root_fd, fd, ledger, row, now, retention, budget):
                 scope.revalidate()
                 if not scope.admits_repo(task, records[0]):
                     raise ValueError("origin effect excluded by narrowing-only smoke scope")
+            # Git 2.56 also maps literal push URLs back to configured remotes
+            # and updates their tracking refs. Use a command-only configured
+            # remote with no fetch mapping; never inherit a colliding namespace.
+            transport = "pivan-retention-" + key
+            if run(budget, proven["primary"], "git", "-C", str(proven["primary"]),
+                   "config", "--get-regexp", rf"^remote\.{transport}\.", allowed=(0, 1)).returncode != 1:
+                raise ValueError("isolated push remote namespace already configured; preserve")
             started = True
-            # Address the freshly proven origin URL, not its configured name:
-            # Git then leaves local remote-tracking refs as well as heads intact.
-            result = run(budget, proven["primary"], "git", "-C", str(proven["primary"]), "push", "--no-follow-tags", "--recurse-submodules=no", proven["origin"],
+            result = run(budget, proven["primary"], "git", "-C", str(proven["primary"]),
+                         "-c", f"remote.{transport}.url={proven['origin']}",
+                         "push", "--no-follow-tags", "--recurse-submodules=no", transport,
                          "--force-with-lease=" + proven["ref"] + ":" + proven["head"], ":" + proven["ref"], allowed=(0, 1))
             current = remote_head(budget, proven["primary"], proven["ref"])
             if current is None and result.returncode == 0:
