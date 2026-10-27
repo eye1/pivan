@@ -73,7 +73,14 @@ Compatible release/install is separate from source delivery.
   failures remain best-effort and cannot replace the visible monitor error. This
   frontend boundary does not guarantee native disk persistence.
 - Local failure visibility retains the 60-second delay, recoverable-warning
-  suppression and immediate hiding on recovery. Remote failure remains independent.
+  suppression and immediate hiding on recovery. Local failed/unavailable tooltip
+  technical details and Copy omit standalone `WARN:` records and numeric `warnings:`
+  count lines, including leading whitespace/CRLF. Other lines retain their order;
+  embedded warning markers and unknown formats stay visible. Warning-only snapshots
+  show an honest no-non-warning-detail fallback, never a passing state. Compact
+  summaries use the same presentation filter. Classification, raw records/history
+  and capped repair-prompt evidence remain unfiltered; Copy is not a raw snapshot.
+  Remote failure remains independent.
   Only explicit repair gestures navigate/open confirmation; snapshots never navigate.
 - Remote toolbar attention is errors-only: failed hosted checks show `☁ CI ! <count>`
   for distinct tasks with failed CI, not failed requests. Full normalized task paths

@@ -1,5 +1,8 @@
 import type { WorkspaceCiMonitorRecord } from "../../../shared/monitoring";
-import { localHarnessCheckSummary } from "./localHarnessCheckSummary";
+import {
+  localHarnessCheckSummary,
+  localHarnessCheckDisplayDiagnostic,
+} from "./localHarnessCheckSummary";
 import { classifyLocalHarnessCheck } from "./localCiHistoryPolicy";
 
 type WorkspaceCiIndicatorNavigationTarget = {
@@ -142,6 +145,10 @@ export function describeWorkspaceCiIndicator(
   const statusLine = `${sourceLabel} ${source.state}: ${source.summary}`;
   const localSummary =
     source.source === "local-harness" && problemState ? localHarnessCheckSummary(source) : null;
+  const localDiagnostic = localHarnessCheckDisplayDiagnostic(source.error);
+  const diagnosticFallback = source.error?.trim()
+    ? "No non-warning diagnostic detail captured in the Check snapshot."
+    : "No diagnostic captured in the Check snapshot.";
   const tooltip =
     source.source === "local-harness" &&
     (source.state === "failed" || source.state === "unavailable")
@@ -157,7 +164,7 @@ export function describeWorkspaceCiIndicator(
             (check) =>
               `Check: ${check.name} · ${check.status ?? "unknown"} · ${check.conclusion ?? "no conclusion"}${check.detailsUrl ? ` · ${check.detailsUrl}` : ""}`,
           ),
-          `Diagnostic: ${source.error?.trim() ? source.error : "No diagnostic captured in the Check snapshot."}`,
+          `Diagnostic: ${localDiagnostic.trim() ? localDiagnostic : diagnosticFallback}`,
           `Checked: ${source.checkedAt || "not checked yet"}`,
         ]
           .filter((line): line is string => Boolean(line))

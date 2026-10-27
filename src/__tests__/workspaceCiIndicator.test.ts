@@ -235,6 +235,92 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.localSummary).toContain("3 more failing diagnostics");
   });
 
+  it("filters five interleaved warnings/counts without losing later failure context or mutating raw input", () => {
+    const failure = `- /workspace/epics/E0005-pivan/T1426-task/checklist.md: R10: Non-checkbox line in phase body: '${"long failure context ".repeat(30)}'`;
+    const retained = [
+      "Harness validation exited with 1: ✅ INDEX.md audit clean",
+      "files: 1899",
+      "ignored scratch: 0",
+      "valid: 1899",
+      "failures: 0",
+      "Harness validation failed:",
+      failure,
+    ];
+    const raw = [
+      ...retained.slice(0, 4),
+      "  warnings: 5  ",
+      ...[1394, 1404, 1411].map((id) => ` WARN: /workspace/E0005/T${id}: stale task lock`),
+      retained[4],
+      "WARN: /workspace/E0005/T1412: unsafe active task lock at /task/.lock: status=✅ Done",
+      retained[5],
+      "WARN: /workspace/E0005/T1413: stale task lock",
+      failure,
+    ].join("\r\n");
+    const source = Object.freeze(failedRecord(raw));
+    const view = describeWorkspaceCiIndicator(source);
+    const diagnostic = view.tooltip.split("Diagnostic: ")[1].split("\nChecked:")[0];
+    expect(diagnostic).toBe(retained.join("\n"));
+    expect(source.error).toBe(raw);
+    expect(view.visible).toBe(true);
+    expect(view.state).toBe("failed");
+    expect(view.repairTarget).not.toBeNull();
+    expect(view.tooltip).toContain("Category: actionable failure · local-check-failure");
+    expect(view.tooltip).toContain("Check: Harness validation · completed · failure");
+    expect(view.tooltip).toContain("Checked: 2026-06-19T00:01:00Z");
+    expect(view.localSummary).toBe("Validation reported a failure. See technical details.");
+  });
+
+  it("preserves embedded warning markers, unknown grammar, errors and their order", () => {
+    const retained = [
+      'ERROR: quoted reason "WARN: unsafe active task lock"',
+      "warnings: unknown",
+      "warnings: 2 failed parsing",
+      "WARNING: unknown prefix",
+      "warn: unknown casing",
+      "warnings: -1",
+      "Unprefixed continuation stays visible",
+      "FAILED: warnings: 5 is invalid",
+    ];
+    const view = describeWorkspaceCiIndicator(
+      failedRecord(["WARN: hidden", "warnings: 0", ...retained, "\twarnings: 15\t"].join("\n")),
+    );
+    expect(view.tooltip).toContain(`Diagnostic: ${retained.join("\n")}`);
+    expect(view.tooltip).not.toContain("hidden");
+    expect(view.tooltip).not.toContain("warnings: 0");
+    expect(view.tooltip).not.toContain("warnings: 15");
+  });
+
+  it.each(["failed", "unavailable"] as const)(
+    "keeps warning-only %s actionable with an honest non-warning fallback",
+    (state) => {
+      const source = failedRecord(" \tWARN: stale task lock\r\n warnings: 1 \r\n");
+      const view = describeWorkspaceCiIndicator({ ...source, state });
+      expect(view.state).toBe(state);
+      expect(view.visible).toBe(true);
+      expect(view.repairTarget).not.toBeNull();
+      expect(view.tooltip).toContain(
+        "Diagnostic: No non-warning diagnostic detail captured in the Check snapshot.",
+      );
+      expect(view.localSummary).toBe(
+        "No non-warning diagnostic detail captured in the Check snapshot.",
+      );
+      expect(view.tooltip).not.toContain("stale task lock");
+    },
+  );
+
+  it.each([null, "", " \r\n\t"])("preserves honest absent-diagnostic fallback for %j", (error) => {
+    const view = describeWorkspaceCiIndicator({ ...failedRecord(""), error });
+    expect(view.tooltip).toContain("Diagnostic: No diagnostic captured in the Check snapshot.");
+    expect(view.visible).toBe(true);
+  });
+
+  it("does not filter harness/control diagnostics", () => {
+    const raw = "WARN: retained control warning\nwarnings: 5\nERROR: control failure";
+    const view = describeWorkspaceCiIndicator({ ...failedRecord(raw), source: "harness-control" });
+    expect(view.tooltip).toContain(`Error: ${raw}`);
+    expect(view.localSummary).toBeNull();
+  });
+
   it("keeps a conservative summary when only green diagnostic text was captured", () => {
     const view = describeWorkspaceCiIndicator(
       failedRecord("✅ INDEX.md audit clean\n✅ README.md audit clean"),
