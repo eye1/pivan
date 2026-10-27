@@ -209,13 +209,15 @@ it("uses the same duration for frontend facts and leaves no-completion rows unch
       expect(screen.queryByText("Loading native collection…")).not.toBeInTheDocument(),
     );
     fireEvent.click(screen.getByRole("button", { name: "Session maintenance" }));
-    const row = within(screen.getByRole("article", { name: "Quiet-session liveness" }));
-    expect(
-      await row.findByText(/· executed in 7s 120ms · \[fixture\] frontend/),
-    ).toBeInTheDocument();
-    expect(row.getByText(/Running \(1\)/)).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Details: [fixture] frontend — Quiet-session liveness" }),
+    );
+    const group = within(screen.getByRole("article", { name: "Session maintenance" }));
+    expect(await group.findByText(/· executed in 7s 120ms/)).toBeInTheDocument();
+    expect(group.getByText(/Maintenance check completed successfully/)).toBeInTheDocument();
+    expect(group.getByText(/Check running now/)).toBeInTheDocument();
     const never = within(screen.getByRole("article", { name: "Session receipt reconciliation" }));
-    expect(never.getByText("Never run (no completion observed)")).toBeInTheDocument();
+    expect(never.getByText(/No completed check recorded/)).toBeInTheDocument();
     expect(never.queryByText(/executed in/)).not.toBeInTheDocument();
   } finally {
     observer.dispose();
@@ -431,11 +433,15 @@ it("keeps mixed session failures visible collapsed, exposes each instance and pr
     const group = within(screen.getByRole("article", { name: "Session maintenance" }));
     const disclosure = group.getByRole("button", { name: "Session maintenance" });
     expect(disclosure).toHaveAttribute("aria-expanded", "false");
-    expect(group.getByText("2 retained failures")).toBeInTheDocument();
-    expect(group.getByText("2 retained failures").parentElement).toHaveTextContent("Running (1)");
-    expect(
-      group.getByText(/Session receipt reconciliation:.*1 success.*1 failure/),
-    ).toBeInTheDocument();
+    expect(group.getByText("2 recorded maintenance failures")).toBeInTheDocument();
+    expect(group.getByText(/Monitoring 2 sessions · 1 check running/)).toBeInTheDocument();
+    expect(group.getAllByText(/Recorded failure/)).toHaveLength(2);
+    expect(group.getByText(/failed-session/)).toBeInTheDocument();
+    expect(group.getByText(/Check running now/)).toHaveTextContent("Recorded failure");
+    expect(group.getByRole("button", { name: /Routine inactive history/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
     expect(
       screen.queryByRole("article", { name: "Session receipt reconciliation" }),
     ).not.toBeInTheDocument();
@@ -445,9 +451,17 @@ it("keeps mixed session failures visible collapsed, exposes each instance and pr
       "hidden",
     );
     const receipts = within(group.getByRole("article", { name: "Session receipt reconciliation" }));
-    expect(receipts.getByText("failure")).toHaveClass("scheduler-result--failure");
-    expect(receipts.getByText(/failed-session · Inactive/)).toBeInTheDocument();
-    expect(receipts.getByText(/successful-session · Active/)).toBeInTheDocument();
+    fireEvent.click(
+      group.getByRole("button", {
+        name: "Details: [fixture] failed-session — Session receipt reconciliation",
+      }),
+    );
+    expect(group.getByText("failure")).toHaveClass("scheduler-result--failure");
+    expect(group.getByText(/Owner not eligible/)).toBeInTheDocument();
+    expect(receipts.getByText(/successful-session/)).toBeInTheDocument();
+    expect(
+      group.getByText(/Detailed reason and response deadline unavailable/),
+    ).toBeInTheDocument();
     expect(group.queryByText(/foreign-session/)).not.toBeInTheDocument();
     expect(group.getByText(/never restarts or replays work/i)).toBeInTheDocument();
     invoke.mockRejectedValue(new Error("native unavailable"));
@@ -455,7 +469,10 @@ it("keeps mixed session failures visible collapsed, exposes each instance and pr
       await vi.advanceTimersByTimeAsync(2000);
     });
     expect(disclosure).toHaveAttribute("aria-expanded", "true");
-    expect(group.getByText("2 retained failures")).toBeInTheDocument();
+    expect(group.getByText("2 recorded maintenance failures")).toBeInTheDocument();
+    expect(
+      group.getByRole("button", { name: /^Hide details: \[fixture\] failed-session/ }),
+    ).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText(/Native collection unavailable/)).toBeInTheDocument();
     view.unmount();
     const reopened = renderDialog();
@@ -466,7 +483,7 @@ it("keeps mixed session failures visible collapsed, exposes each instance and pr
       "aria-expanded",
       "false",
     );
-    expect(screen.getByText("2 retained failures")).toBeInTheDocument();
+    expect(screen.getByText("2 recorded maintenance failures")).toBeInTheDocument();
     reopened.unmount();
     expect(invoke.mock.calls.every(([command]) => command === "get_scheduler_observations")).toBe(
       true,
@@ -490,24 +507,30 @@ it("cycles forward/reverse through disclosure, retains modal closure and restore
   const close = screen.getByRole("button", { name: "Close" });
   const list = screen.getByLabelText("Recurring background jobs");
   const disclosure = screen.getByRole("button", { name: "Session maintenance" });
-  for (const [from, to] of [
-    [close, list],
-    [list, disclosure],
-    [disclosure, close],
-  ]) {
-    fireEvent.keyDown(from, { key: "Tab" });
-    expect(to).toHaveFocus();
-  }
-  for (const [from, to] of [
-    [close, disclosure],
-    [disclosure, list],
-    [list, close],
-  ]) {
-    fireEvent.keyDown(from, { key: "Tab", shiftKey: true });
-    expect(to).toHaveFocus();
-  }
+  const assertTabCycle = () => {
+    const controls = [
+      list,
+      ...within(screen.getByRole("article", { name: "Session maintenance" })).getAllByRole(
+        "button",
+      ),
+      close,
+    ];
+    for (const [index, from] of controls.entries()) {
+      for (const shiftKey of [false, true]) {
+        from.focus();
+        fireEvent.keyDown(from, { key: "Tab", shiftKey });
+        expect(
+          controls[(index + (shiftKey ? -1 : 1) + controls.length) % controls.length],
+        ).toHaveFocus();
+      }
+    }
+  };
+  assertTabCycle();
   fireEvent.click(disclosure);
   expect(disclosure).toHaveAttribute("aria-expanded", "true");
+  assertTabCycle();
+  fireEvent.click(screen.getByRole("button", { name: /Routine inactive history/ }));
+  assertTabCycle();
   fireEvent.keyDown(disclosure, { key: "Escape" });
   expect(view.onClose).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("presentation"));

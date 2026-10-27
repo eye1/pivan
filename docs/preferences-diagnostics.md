@@ -85,16 +85,30 @@ followed by outage recovery. Current activity, latest result and timestamps neve
 rows: even a Running conditional job stays in the bottom group across refresh/reopen.
 These groups describe presentation, not changed eligibility, cadence or execution priority.
 
-Session maintenance is a collapsed-by-default, keyboard-accessible disclosure, not a thirteenth
-executing job. Its two named checks summarize activity separately from retained per-instance
-outcomes. Any latest retained session failure stays visible collapsed even alongside running
-work, a newer peer/session success or an inactive owner. Expansion shows every retained session's
-purpose, cadence, current start and latest outcome/start/duration; no combined execution time or
-Success is invented. Cancellation/unavailable/never-run are not health claims. A newer completion
-for the same instance replaces its old result under the unchanged bounded registry semantics.
-Native collection errors remain separate and do not erase frontend evidence. Refresh preserves
-expansion; Close/reopen resets disclosure mechanics only. Modal Tab/Shift+Tab includes the
-disclosure control and restores the opener on close. All these gestures remain observation-only.
+Session maintenance is an attention-first presentation, not a thirteenth executing job.
+Monitoring counts distinct scoped session identities with an eligible owner; executing checks
+and retained latest results are independent. Loading and an empty observation collection do not
+claim zero failures or health. Recorded failures and unavailable results show check type and
+session attribution even while check descriptions and routine inactive history are collapsed.
+An inactive failure or a running check's prior failure cannot be hidden by a newer peer success.
+Check descriptions/cadence appear once per type. Routine inactive entries without exceptions
+have their own initially collapsed history disclosure; eligible cancelled/never-completed owners
+remain secondary check details. Per-entry diagnostic disclosures retain full RPC IDs, eligibility,
+current start and latest outcome/start/duration. Cancellation reasons are explicitly not recorded;
+no completed check recorded is not proof that monitoring never executed. Detailed reasons and
+response deadlines are unavailable, so no elapsed-time overdue verdict is derived. Success means
+only check completion, not task progress, responsiveness or overall health.
+
+Read-only memoized harness labels match exact RPC identity, rejecting stale/duplicate cockpit
+mappings. Existing task context/labels identify concurrent sessions with a session suffix;
+retired/unmatched identities show “Session context unavailable” and a compact distinguishing ID.
+Full IDs stay in diagnostics; fixture attribution remains visible. No disk/native label lookup,
+registry label history, navigation effect or execution control is added. A newer completion for
+the same instance replaces its old result under unchanged bounded registry semantics. Native
+collection errors remain separate and do not erase frontend evidence. Refresh preserves
+surviving disclosures; Close/reopen resets local mechanics only. Modal Tab/Shift+Tab includes
+visible disclosure controls, excludes hidden content and restores the opener on close. All
+these gestures remain observation-only.
 
 T1417 intentionally retains the existing shared session-event subscription lifecycle and its
 independent schedules/results: combining the receipt loop and quiet-probe deadlines would not

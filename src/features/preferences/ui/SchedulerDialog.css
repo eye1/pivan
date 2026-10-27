@@ -72,6 +72,39 @@
 .scheduler-session-instance {
   padding: 10px 0;
   border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.scheduler-session-instance .scheduler-job-heading {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.scheduler-session-instance .scheduler-disclosure {
+  text-decoration: underline;
+}
+.scheduler-review {
+  border-left: 3px solid var(--danger-fg);
+  padding-left: 10px;
+}
+.scheduler-check {
+  margin: 12px 0;
+  padding: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+}
+.scheduler-check h4 {
+  margin: 0;
+  font-size: 13px;
+}
+.scheduler-history-toggle {
+  margin-top: 10px;
+  font-size: 12px;
+}
+.scheduler-maintenance > .scheduler-job-heading > strong {
+  font-size: 12px;
+}
+.scheduler-maintenance .scheduler-attention {
+  color: var(--text-primary);
 }
 .scheduler-result {
   text-transform: capitalize;
