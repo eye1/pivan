@@ -260,7 +260,8 @@ def append_evidence_note(existing: str | None, note: str) -> str:
     return f"{existing}; {note}"
 
 
-def set_kanban_done(path: Path, *, actor: str = "caller", judgment: str | None = None, closed_at: str | None = None) -> bool:
+def set_kanban_done(path: Path, *, actor: str = "caller", judgment: str | None = None,
+                    closed_at: str | None = None, record_close: bool = True) -> bool:
     before = task_completion.read_regular(path)
     text = before.decode("utf-8")
     metadata = json.loads(text) if text.strip() else {}
@@ -303,7 +304,9 @@ def set_kanban_done(path: Path, *, actor: str = "caller", judgment: str | None =
         # and descriptive board departure. A genuine reclose has a new instant.
         already_recorded = any(isinstance(item, dict) and item.get("reason") == transition_reason and item.get("at") == closed_at
                                and item.get("toLane") == "Done" for item in transitions)
-    if not already_recorded:
+    # Already-terminal undated legacy recovery may reconcile board shape, but
+    # must not manufacture a dated close that retention could mistake for proof.
+    if record_close and not already_recorded:
         now = closed_at or (
             datetime.now(timezone.utc)
             .replace(microsecond=0)
@@ -585,7 +588,8 @@ def finalize(
             from task_closure import fact
             closure = fact(before["checklist.md"].decode("utf-8"))
             if ctx.kanban_path is not None and set_kanban_done(ctx.kanban_path, actor=actor, judgment=judgment,
-                                                            closed_at=closure[0] if closure else None):
+                                                            closed_at=closure[0] if closure else None,
+                                                            record_close=closure is not None):
                 result.changed.append(f"updated {ctx.kanban_path.relative_to(ctx.workspace)}")
             if not register_base_remote_ci(ctx, pr_json, result):
                 result.next_action = "Completion persisted; repair the separate remote-CI enrollment tail. No merge was authorized."

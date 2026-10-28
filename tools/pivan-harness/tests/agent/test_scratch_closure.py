@@ -229,6 +229,31 @@ def test_inspection_is_read_only_for_all_inputs_refs_and_ledger(workspace):
     assert not (root / "tmp/.pivan-maintenance").exists()
 
 
+@pytest.mark.parametrize("kanban", [False, True])
+def test_public_undated_legacy_close_never_mints_a_clock(tmp_path, kanban):
+    import os
+    import subprocess
+    from fixtures.task_completion_workspace import make_workspace
+    root = tmp_path / "undated legacy"
+    root.mkdir()
+    task = make_workspace(root, status="✅ Done", kanban=kanban)
+    path = task / "checklist.md"
+    before = path.read_bytes()
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("PIVAN_", "GIT_")) and key != "BASH_ENV"}
+    args = [sys.executable, str(AGENT.parents[1] / "cli.py"), "--workspace", str(root),
+            "task-finalize", str(task), "--close-authorized"]
+    for _ in range(2):
+        result = subprocess.run(args, env=env, cwd=root, capture_output=True, text=True, timeout=30)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert path.read_bytes() == before
+        if kanban:
+            data = json.loads((task / "kanban.json").read_text())
+            assert data["currentLane"] == "Done" and data["substate"] == "Complete"
+            assert data["transitions"] == [], "tail recovery cannot manufacture a dated actual close"
+        else:
+            assert not (task / "kanban.json").exists()
+
+
 def test_nonkanban_missing_date_resolution_never_fabricates_now(workspace):
     from task_closure import resolve_legacy
     root, task, _ = workspace
