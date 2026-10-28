@@ -38,6 +38,8 @@ import {
   piRpcStartSession,
 } from "../services/piRpc";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
+import { selectActivePiRpcCockpitSessionIds } from "../store/selectors/harnessSelectors";
+import { deriveKanbanSessionTraceability } from "../features/kanban/model/kanbanScheduler";
 import { userTabActivated } from "../features/editor/state/tabsSlice";
 import {
   cockpitRailPanelSet,
@@ -1080,6 +1082,29 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       expect(piRpcSendInput).not.toHaveBeenCalled();
 
       const state = store.getState();
+      expect(state.harness.sessionStatuses[12]).toBeUndefined();
+      expect(state.piRpc.sessions["kanban-task-workflow-1-resume-2"]).toMatchObject({
+        isConnected: true,
+        isRunning: false,
+      });
+      expect(selectActivePiRpcCockpitSessionIds(state)).toEqual([12]);
+      const resumedTask = task({ kanban: latestKanbanMetadata() });
+      expect(
+        deriveKanbanSessionTraceability(
+          resumedTask,
+          selectActivePiRpcCockpitSessionIds(state),
+          { localSessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl" },
+          state.harness.piRpcSessionIdByCockpitId,
+        ),
+      ).toMatchObject({ liveLinkedSession: true, resumeAvailable: false });
+      vi.mocked(scanCurrentWorkspace).mockResolvedValueOnce(
+        makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks: [resumedTask] })] }),
+      );
+      await expect(
+        store.dispatch(resumeKanbanSchedulerDispatcher({ task: resumedTask })).unwrap(),
+      ).rejects.toMatchObject({ message: expect.stringContaining("already live") });
+      expect(piRpcStartSession).toHaveBeenCalledTimes(1);
+      expect(piRpcSendInput).not.toHaveBeenCalled();
       expect(state.harness.liveCockpitSessionId).toBe(12);
       expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
       expect(state.uiPrefs.cockpitVisible).toBe(true);

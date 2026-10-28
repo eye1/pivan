@@ -13,7 +13,14 @@ import {
   harnessSessionEnded,
   userLiveSessionChanged,
   piRpcSessionRegistered,
+  piRpcSessionUnregistered,
 } from "../store/slices/harnessSlice";
+import {
+  sessionConnecting,
+  sessionConnected,
+  sessionDisconnected,
+  sessionRemoved,
+} from "../features/session-interaction/state/piRpcSlice";
 import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 import type { RootState } from "../store/store";
 
@@ -51,6 +58,8 @@ describe("harnessSelectors — populated state", () => {
         },
       }),
     );
+    store.dispatch(sessionConnecting("sid-1"));
+    store.dispatch(sessionConnected("sid-1"));
     store.dispatch(userLiveSessionChanged(1));
     store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "editing" }));
     store.dispatch(
@@ -81,6 +90,7 @@ describe("harnessSelectors — populated state", () => {
     const store = makePopulatedStore();
     expect(selectActivePiRpcCockpitSessionIds(store.getState() as RootState)).toEqual([1]);
 
+    store.dispatch(sessionDisconnected("sid-1"));
     store.dispatch(harnessSessionEnded({ sessionId: 1 }));
 
     expect((store.getState() as RootState).harness.piRpcSessionIds).toEqual([1]);
@@ -118,6 +128,49 @@ describe("harnessSelectors — populated state", () => {
     expect(edit.before).toBe("old from record");
     expect(edit.after).toBe("new from record");
     expect(edit.toolCallId).toBe("tool-1");
+  });
+});
+
+describe("harnessSelectors — connection lifetime", () => {
+  it("counts connected no-turn, busy and idle sessions without depending on activity or selection", () => {
+    const store = createTestStore();
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 12, rpcSessionId: "resumed" }));
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([]);
+    store.dispatch(sessionConnecting("resumed"));
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([]);
+    store.dispatch(sessionConnected("resumed"));
+    expect(store.getState().harness.sessionStatuses[12]).toBeUndefined();
+    expect(store.getState().piRpc.sessions.resumed.isRunning).toBe(false);
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([12]);
+    store.dispatch(userLiveSessionChanged(99));
+    store.dispatch(agentBusy({ sessionId: 12, now: 1 }));
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([12]);
+    store.dispatch(agentIdle({ sessionId: 12, now: 2 }));
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([12]);
+    // A retained tab and stale idle activity cannot outweigh actual disconnection.
+    store.dispatch(sessionDisconnected("resumed"));
+    expect(store.getState().harness.piRpcSessionIds).toEqual([12]);
+    expect(store.getState().harness.sessionStatuses[12]).toBeDefined();
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([]);
+  });
+
+  it("joins the current RPC mapping and recalculates on unregister/removal", () => {
+    const store = createTestStore();
+    store.dispatch(sessionConnecting("old"));
+    store.dispatch(sessionConnected("old"));
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 12, rpcSessionId: "old" }));
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([12]);
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 12, rpcSessionId: "replacement" }));
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([]);
+    store.dispatch(sessionConnecting("replacement"));
+    store.dispatch(sessionConnected("replacement"));
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([12]);
+    store.dispatch(sessionRemoved("replacement"));
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([]);
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 12, rpcSessionId: "old" }));
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([12]);
+    store.dispatch(piRpcSessionUnregistered(12));
+    expect(selectActivePiRpcCockpitSessionIds(store.getState())).toEqual([]);
   });
 });
 

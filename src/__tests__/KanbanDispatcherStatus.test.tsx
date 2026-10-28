@@ -84,6 +84,7 @@ function registeredStore() {
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId }));
     store.dispatch(agentIdle({ sessionId: cockpitSessionId, now: 1 }));
     store.dispatch(sessionConnecting(rpcSessionId));
+    store.dispatch(sessionConnected(rpcSessionId));
     setStatus(store, "running", rpcSessionId);
   }
   store.dispatch(userLiveSessionChanged(10));
@@ -151,7 +152,7 @@ describe("recorded dispatcher identity", () => {
     expect(selectKanbanDispatcherStatus(store.getState(), "new cockpit:9")).toBeNull();
   });
 
-  it("does not treat a bare mapping without active session status as open", () => {
+  it("does not treat a bare mapping without a current connection as open", () => {
     const store = createTestStore();
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 9, rpcSessionId: "recorded" }));
     store.dispatch(sessionConnecting("recorded"));
