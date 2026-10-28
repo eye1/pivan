@@ -12,7 +12,9 @@ spec.loader.exec_module(finalizer)
 
 
 def test_reclosed_task_records_new_completion_once(tmp_path):
-    path = tmp_path / "kanban.json"
+    task = tmp_path / "epics/E9999-fixture/T0999-fixture"
+    task.mkdir(parents=True)
+    path = task / "kanban.json"
     first = {"at": "2026-07-10T08:00:00Z", "fromLane": "Review/PR", "toLane": "Done", "reason": "finalize helper — task closed"}
     reopen = {"at": "2026-07-10T09:00:00Z", "fromLane": "Done", "toLane": "Coding", "reason": "Operator reopened"}
     metadata = {"schemaVersion": 1, "currentLane": "Review/PR", "substate": "Done evidence pending", "scheduler": {}, "transitions": [first, reopen], "implementationStartedAt": "2026-07-10T07:00:00Z"}
