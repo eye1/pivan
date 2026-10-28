@@ -190,9 +190,11 @@ attach denial and request a separately authorized investigation when necessary.
 `web_inspector_ops.rs` owns main-window admission and acknowledged native calls;
 `web_inspector.m` uses only the public WebKit property with runtime/selector checks.
 The Objective-C declaration supports older SDKs without pretending the runtime API
-exists on older systems. The locked tauri-runtime-wry 2.11.1 `WithWebview` transfers
-three +1 native references; the ARC boundary consumes all three exactly once.
-Recheck this ownership contract when updating Tauri/runtime dependencies.
+exists on older systems. The locked tauri-runtime-wry 2.12.3 `WithWebview` borrows
+native handles via `Retained::as_ptr`, with scoped runtime owners keeping them alive
+through the callback. The ARC boundary borrows only the view with `__bridge`; it
+must not consume a transferred +1 reference. Recheck this ownership contract when
+updating Tauri/runtime dependencies.
 
 Both `tauri.conf.json` and the replacement window array in `launch-dev.sh` specify
 `devtools: false`. Do not enable the Cargo devtools feature as a substitute for a

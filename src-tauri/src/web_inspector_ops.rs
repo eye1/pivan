@@ -39,22 +39,12 @@ pub(crate) async fn inspect<R: tauri::Runtime>(
         caller
             .with_webview(move |webview| {
                 unsafe extern "C" {
-                    fn pivan_web_inspector(
-                        view: *mut std::ffi::c_void,
-                        controller: *mut std::ffi::c_void,
-                        window: *mut std::ffi::c_void,
-                        requested: i32,
-                    ) -> i32;
+                    fn pivan_web_inspector(view: *mut std::ffi::c_void, requested: i32) -> i32;
                 }
-                // The callback runs on the UI thread. The ARC helper consumes
-                // the runtime's three transferred +1 references, even on error.
+                // The callback runs on the UI thread. Runtime-wry 2.12.3 keeps
+                // the native handles alive; the ARC helper only borrows the view.
                 let result = unsafe {
-                    pivan_web_inspector(
-                        webview.inner(),
-                        webview.controller(),
-                        webview.ns_window(),
-                        enabled.map(i32::from).unwrap_or(-1),
-                    )
+                    pivan_web_inspector(webview.inner(), enabled.map(i32::from).unwrap_or(-1))
                 };
                 let _ = send.send(decode_status(result));
             })
@@ -97,16 +87,21 @@ mod tests {
     }
 
     #[test]
-    fn transferred_handle_ownership_is_audited_for_the_locked_runtime() {
+    fn borrowed_handle_ownership_is_audited_for_the_locked_runtime() {
         let lock = include_str!("../Cargo.lock");
         let runtime = lock
             .split("[[package]]")
             .find(|package| package.contains("name = \"tauri-runtime-wry\""))
             .expect("locked runtime package");
         assert!(
-            runtime.contains("version = \"2.11.1\""),
-            "Re-audit WithWebview retained-handle ownership before changing the runtime version"
+            runtime.contains("version = \"2.12.3\""),
+            "Re-audit WithWebview borrowed-handle ownership before changing the runtime version"
         );
+        // The audited runtime uses Retained::as_ptr with scoped owners around
+        // the callback, not into_raw. ARC must not consume a transferred +1.
+        let native = include_str!("web_inspector.m");
+        assert!(native.contains("(__bridge WKWebView *)view"));
+        assert!(!native.contains("__bridge_transfer"));
     }
 
     #[test]
