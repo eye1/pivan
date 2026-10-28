@@ -185,12 +185,13 @@ def read_task(root, task, now=None, provenance=None, *, scheduled=False, full_re
     relative = str(task.relative_to(root))
     # Git provenance is a generation discriminator, never an age clock. Pending
     # uncommitted lifecycle changes cannot become deletion authority.
-    provenance = provenance if provenance is not None else snapshot(root, [task])
+    provenance = provenance if provenance is not None else (snapshot(root, [task], scratch=True) if scratch else snapshot(root, [task]))
     if not (scheduled or scratch) and relative in provenance["dirty"]:
         raise ValueError("uncommitted task state; terminal generation is uncertain")
     history = provenance["histories"].get(relative, [])
     if not history:
-        raise ValueError("missing committed lifecycle provenance")
+        raise ValueError("history unavailable/truncated: missing committed closure provenance; restore relevant Git history" if scratch
+                         else "missing committed lifecycle provenance")
     revision = history[0]
     now = now or datetime.now(timezone.utc)
     if not scratch:
