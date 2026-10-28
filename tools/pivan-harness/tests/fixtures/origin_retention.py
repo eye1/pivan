@@ -119,7 +119,7 @@ def prepare(root):
             feature = None
             if number == 0:
                 feature = "t0008-late"
-            elif number <= 56:
+            elif number <= 53:
                 feature = f"absent-{number}" if number % 7 else f"invalid ref {number}"
             metadata["repositories"].append({"name": "demo", "baseBranch": "main",
                 "featureBranch": feature, "deployTarget": None, "pullRequests": []})
@@ -129,8 +129,30 @@ def prepare(root):
         tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
                                                   "kanban": (task / "kanban.json").read_text()}
     git(primary, "push", "origin", "main:unrelated")
+    # Selected workspace is deliberately outside the managed repositories root.
+    workspace_remote = root / "workspace-origin.git"
+    git(root, "init", "--bare", str(workspace_remote))
+    git(workspace, "remote", "add", "origin", str(workspace_remote))
+    workspace_facts = {}
+    for number, label in [(9, "workspace"), (10, "protected"), (11, "permission")]:
+        branch = f"t{number:04d}-{label}"
+        task = workspace / f"epics/E0005-fixture/T{number:04d}-{label}"
+        task.mkdir(parents=True)
+        metadata = canonical()
+        metadata["currentLane"], metadata["substate"] = "Done", "Closed"
+        metadata["repositories"] = [{"name": "workspace", "baseBranch": "main", "featureBranch": branch,
+                                     "deployTarget": None, "pullRequests": []}]
+        (task / "checklist.md").write_text("## Status: ✅ Done\n")
+        (task / "kanban.json").write_text(json.dumps(metadata))
+        tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
+                                                  "kanban": (task / "kanban.json").read_text()}
+        workspace_facts[branch] = {"protected": label == "protected", "permission": label == "permission", "prs": []}
     git(workspace, "add", ".")
-    git(workspace, "commit", "-m", "terminal fixture associations")
+    git(workspace, "commit", "-m", "terminal fixture associations", date=old)
+    for branch in workspace_facts:
+        git(workspace, "branch", branch)
+    git(workspace, "push", "origin", "main", *workspace_facts)
+    (root / "workspace-provider.json").write_text(json.dumps(workspace_facts))
     (root / "provider.json").write_text(json.dumps(facts))
     (root / "outside.txt").write_text("outside preserved\n")
     test_bin = workspace / ".test-bin"
@@ -139,10 +161,17 @@ def prepare(root):
     adapter.write_text("#!/bin/bash\nexec " + shlex.quote(sys.executable) + " " + shlex.quote(str(Path(__file__).resolve()))
                        + " --app " + shlex.quote(str(root)) + ' "$@"\n')
     adapter.chmod(0o700)
+    gh = test_bin / "gh"
+    gh.write_text("#!/bin/bash\nexec " + shlex.quote(sys.executable) + " " + shlex.quote(str(Path(__file__).resolve()))
+                  + " --gh " + shlex.quote(str(root)) + ' "${@: -1}"\n')
+    gh.chmod(0o700)
     before = {"root": str(root), "source": str(SOURCE), "preparedAt": now.isoformat(), "tasks": tasks,
               "localRefs": git(primary, "show-ref"), "originRefs": git(primary, "ls-remote", "--refs", "origin"),
               "primary": (primary / "source.txt").read_text(), "facts": facts,
-              "associationCount": 1500, "lateBranch": "t0008-late"}
+              "associationCount": 1503, "lateBranch": "t0008-late",
+              "workspaceLocalRefs": git(workspace, "show-ref"),
+              "workspaceConfig": (workspace / ".git/config").read_text(),
+              "workspaceOriginRefs": git(workspace, "ls-remote", "--refs", "origin")}
     (root / "before.json").write_text(json.dumps(before, indent=2))
     print(json.dumps(before))
 
@@ -186,12 +215,19 @@ def app(root, args):
     import task_retention_branches as branches
     import cli
     root = root.resolve()
-    expected = str(root / "origin.git")
-    facts = json.loads((root / "provider.json").read_text())
+    # CLI startup deliberately replaces PATH with managed tooling. Bind only
+    # gh's executable here, not its parser/policy, to keep this fixture offline.
+    real_run = branches.run
+    def run(budget, primary, *arguments, **kwargs):
+        if arguments[0] == "gh":
+            arguments = (str(root / "workspace/.test-bin/gh"), *arguments[1:])
+        return real_run(budget, primary, *arguments, **kwargs)
+    branches.run = run
     def provider(url):
-        if url != expected:
+        allowed = {str(root / "origin.git"): "fixture/demo", str(root / "workspace-origin.git"): "fixture/workspace"}
+        if url not in allowed:
             raise ValueError("fixture rejects a non-disposable origin")
-        return "fixture/demo"
+        return allowed[url]
     probes = {}
     def write(action):
         subprocess.run([sys.executable, str(Path(__file__).resolve()), "--write", str(root), action],
@@ -201,26 +237,18 @@ def app(root, args):
         write("churn")  # planning -> fresh effect
         return original_apply(*arguments)
     branches.apply = apply
-    def api(_budget, primary, endpoint):
-        from urllib.parse import parse_qs, unquote, urlparse
-        if Path(primary) != root / "repositories/demo":
+    real_api = branches.api
+    def api(budget, primary, endpoint):
+        from urllib.parse import unquote
+        if Path(primary) not in (root / "repositories/demo", root / "workspace"):
             raise ValueError("fixture provider rejects foreign primary")
-        if endpoint == "repos/fixture/demo":
-            return {"id": 1, "full_name": "fixture/demo", "default_branch": "main"}
-        if endpoint.startswith("repos/fixture/demo/rules/branches/"):
-            return []
         if endpoint.startswith("repos/fixture/demo/branches/"):
             branch = unquote(endpoint.split("/branches/", 1)[1])
             probes[branch] = probes.get(branch, 0) + 1
             write("churn")  # another task writes while provider proof is in flight
             if branch == "t0007-conflict" and probes[branch] == 3:
                 write("claim")  # genuine new exact base claim at final admission
-            head = git(primary, "ls-remote", "origin", "refs/heads/" + branch).split()[0]
-            return {"name": branch, "protected": facts[branch]["protected"], "commit": {"sha": head}}
-        if endpoint.startswith("repos/fixture/demo/pulls?"):
-            branch = parse_qs(urlparse(endpoint).query)["head"][0].split(":", 1)[1]
-            return facts[branch]["prs"]
-        raise ValueError("unsupported fixture provider endpoint")
+        return real_api(budget, primary, endpoint)
     branches.provider_repository, branches.api = provider, api
     result = cli.main(args)
     # The connected native story must preserve a real explicit exact-base
@@ -230,8 +258,44 @@ def app(root, args):
     return result
 
 
+def gh_response(root, endpoint):
+    """Real subprocess wire fixture, including the actual known HTTP refusal."""
+    from urllib.parse import parse_qs, unquote, urlparse
+    root = root.resolve()
+    workspace = endpoint.startswith("repos/fixture/workspace")
+    prefix = "repos/fixture/workspace" if workspace else "repos/fixture/demo"
+    if not endpoint.startswith(prefix):
+        raise ValueError("fixture rejects foreign provider endpoint")
+    primary = root / ("workspace" if workspace else "repositories/demo")
+    facts = json.loads((root / ("workspace-provider.json" if workspace else "provider.json")).read_text())
+    code = 200
+    if endpoint == prefix:
+        body = {"id": 2 if workspace else 1, "full_name": prefix.removeprefix("repos/"),
+                "default_branch": "main", "private": True, "visibility": "private"}
+    elif endpoint.startswith(prefix + "/rules/branches/"):
+        branch = unquote(endpoint.split("/rules/branches/", 1)[1])
+        body = []
+        if workspace:
+            code = 403
+            body = {"message": "Resource not accessible by personal access token" if facts[branch]["permission"] else
+                    "Upgrade to GitHub Pro or make this repository public to enable this feature."}
+    elif endpoint.startswith(prefix + "/branches/"):
+        branch = unquote(endpoint.split("/branches/", 1)[1])
+        body = {"name": branch, "protected": facts[branch]["protected"],
+                "commit": {"sha": git(primary, "ls-remote", "origin", "refs/heads/" + branch).split()[0]}}
+    elif endpoint.startswith(prefix + "/pulls?"):
+        branch = parse_qs(urlparse(endpoint).query)["head"][0].split(":", 1)[1]
+        body = facts[branch]["prs"]
+    else:
+        raise ValueError("unsupported fixture provider endpoint")
+    print(f"HTTP/2.0 {code}\nx-ratelimit-remaining: 4999\n\n" + json.dumps(body))
+    return 0 if code == 200 else 1
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "--app":
+    if sys.argv[1] == "--gh":
+        raise SystemExit(gh_response(Path(sys.argv[2]), sys.argv[3]))
+    elif sys.argv[1] == "--app":
         raise SystemExit(app(Path(sys.argv[2]), sys.argv[3:]))
     elif sys.argv[1] == "--write":
         write_bookkeeping(Path(sys.argv[2]), sys.argv[3])
