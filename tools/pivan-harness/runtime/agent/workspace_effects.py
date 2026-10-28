@@ -37,7 +37,7 @@ def identity(fd):
     return info.st_dev, info.st_ino
 
 
-def namespace(root):
+def namespace(root, *, git_env=None):
     """Git metadata keeps coordination bytes out of commits, even commit-all.
 
     The root inode distinguishes linked workspaces sharing one common Git dir.
@@ -48,7 +48,7 @@ def namespace(root):
         raise ValueError("Symlinked workspace Git metadata is unsafe")
     if not dotgit.exists():
         return root, ("tmp", ".pivan-maintenance"), ""
-    env = dict(os.environ)
+    env = dict(os.environ if git_env is None else git_env)
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"):
         env.pop(key, None)
     try:
@@ -66,9 +66,9 @@ def namespace(root):
 
 
 @contextmanager
-def directory(root):
+def directory(root, *, git_env=None):
     descriptors = []
-    base, names, prefix = namespace(root)
+    base, names, prefix = namespace(root, git_env=git_env)
     try:
         fd = os.open(base, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         descriptors.append(fd)
@@ -116,7 +116,7 @@ def effect(workspace, domain="workspace-git", *, wait=3.0, git_env=None):
     if active:
         raise ValueError("Nested different workspace effects are unsupported")
     fd = candidate = None
-    with directory(root) as (parent, prefix):
+    with directory(root, git_env=git_env) as (parent, prefix):
         try:
             name = prefix + domain + "-v1.lock"
             try:
@@ -159,7 +159,7 @@ def effect(workspace, domain="workspace-git", *, wait=3.0, git_env=None):
             except OSError as exc:
                 raise OSError(exc.errno, f"Workspace effect validation failed: {exc.strerror}", name) from exc
             regular(fd)
-            with directory(root) as (refreshed, refreshed_prefix):
+            with directory(root, git_env=git_env) as (refreshed, refreshed_prefix):
                 if identity(parent) != identity(refreshed) or refreshed_prefix != prefix:
                     raise ValueError("Workspace effect directory changed")
             if ((root.stat().st_dev, root.stat().st_ino) != root_identity

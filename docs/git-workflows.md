@@ -112,7 +112,10 @@ restarting, migrating or draining the older app or its Pi sessions. There is no
 app-wide leader or PID-file admission lock. Smoke bridge opt-in controls diagnostic
 exposure, not permission to run another instance. Existing task/session ownership,
 Stop/Pause, resource fences, Git eligibility and exact remote-merge controls remain
-independent and unchanged.
+independent and unchanged. To request a new process rather than ask macOS to
+focus an existing window, launch the executable inside the newer app bundle;
+`launch-prod.sh` already uses that route. Dock/LaunchServices activation alone is
+not proof that a newer process started.
 
 Cooperating native and packaged-helper effect owners use short OS advisory
 transactions (`workspace_effects.rs` and `runtime/agent/workspace_effects.py`):
