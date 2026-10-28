@@ -44,8 +44,11 @@ def test_no_pr_null_records_do_not_veto_or_change_any_history(branch_fixture):
     assert all(path.read_bytes() == data for path, data in before.items())
     assert git(root, "status", "--porcelain") == ""
     ledger = json.loads((root / "tmp/.pivan-maintenance/retention-v1.json").read_text())
-    assert any("incomplete physical worktree association" in row.get("reason", "")
-               for row in ledger["lastSweep"]["items"] if row.get("resource") == "worktree")
+    # T1445 discovers physical resources, not phantom targets from null metadata.
+    # Origin discovery remains independent and all null task/history bytes above
+    # must still be unchanged.
+    assert not any(row.get("resource") in ("worktree", "worktree-registration")
+                   for row in ledger["lastSweep"]["items"])
 
 
 @pytest.mark.parametrize("case", ["active-null", "missing-clone", "empty-string", "dirty-null"])
