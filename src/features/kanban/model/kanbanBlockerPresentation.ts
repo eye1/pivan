@@ -13,10 +13,7 @@ export type KanbanBlockerPresentation = {
 };
 
 type PresentationSource =
-  | "workflow-eligibility"
-  | "dispatcher-eligibility"
-  | "autonomy-gate"
-  | "metadata-warning";
+  "workflow-eligibility" | "dispatcher-eligibility" | "autonomy-gate" | "metadata-warning";
 
 type PresentationCandidate = {
   reason: string;

@@ -412,10 +412,11 @@ describe("production tool event → shared rendering → editor command", () => 
       expect(container.querySelectorAll(".tool-log-link")).toHaveLength(firstPaths.length);
       const compact = trimAndCompactActivity([
         use,
-        ...Array.from(
-          { length: 201 },
-          (_, ts): PiRpcActivityEntry => ({ type: "text", delta: "later", ts }),
-        ),
+        ...Array.from({ length: 201 }, (_, ts): PiRpcActivityEntry => ({
+          type: "text",
+          delta: "later",
+          ts,
+        })),
       ])[0];
       if (compact.type !== "compact") throw new Error("Expected compaction");
       rerender(<ActivityEntry entry={{ ...compact, hydratedEntry: use }} isStreaming={false} />);
@@ -699,10 +700,11 @@ describe("production tool event → shared rendering → editor command", () => 
       };
       const compact = trimAndCompactActivity([
         use,
-        ...Array.from(
-          { length: 201 },
-          (_, ts): PiRpcActivityEntry => ({ type: "text", delta: "later", ts }),
-        ),
+        ...Array.from({ length: 201 }, (_, ts): PiRpcActivityEntry => ({
+          type: "text",
+          delta: "later",
+          ts,
+        })),
       ])[0];
       expect(compact).toMatchObject({ type: "compact", origin });
       if (compact.type !== "compact") throw new Error("Expected compaction");

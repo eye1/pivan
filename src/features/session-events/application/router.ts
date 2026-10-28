@@ -391,8 +391,7 @@ export function createPiRpcEventRouter(
         input: payload.input,
       });
       const partial = payload.partialResult as
-        | { details?: { pivanOrigin?: unknown; pivanOriginOnly?: boolean } }
-        | undefined;
+        { details?: { pivanOrigin?: unknown; pivanOriginOnly?: boolean } } | undefined;
       const origin = parseToolLogOrigin(partial?.details?.pivanOrigin, payload.toolUseId);
       if (partial?.details?.pivanOriginOnly && !origin) return;
       facts.toolOutputUpdated({

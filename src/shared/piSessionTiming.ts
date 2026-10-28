@@ -1,8 +1,7 @@
 /** Current-connection observations, not persisted/native call statistics. */
 export type PiTimingPhase = "idle" | "wait" | "stream" | "tool";
 export type PiIdleBoundary =
-  | { type: "start" | "complete"; questionId: string | null }
-  | { type: "discard" };
+  { type: "start" | "complete"; questionId: string | null } | { type: "discard" };
 export interface PiSessionTiming {
   totals: Record<PiTimingPhase, number>;
   phase: PiTimingPhase | null;

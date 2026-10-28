@@ -184,8 +184,7 @@ type JsonCandidate = {
 };
 
 export type PivanQuestionnaireMessagePart =
-  | { type: "text"; text: string }
-  | { type: "questionnaire"; payload: QuestionnairePayload };
+  { type: "text"; text: string } | { type: "questionnaire"; payload: QuestionnairePayload };
 
 function jsonCandidatesFromText(text: string): JsonCandidate[] {
   const candidates: JsonCandidate[] = [];

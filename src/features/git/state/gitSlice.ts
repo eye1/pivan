@@ -208,15 +208,13 @@ export const gitSlice = createSlice({
       const preview = action.payload.preview ?? null;
       // Preserve the image object and mounted renderer on byte-identical refreshes.
       const previous = state.diffPreview;
-      if (
-        !(
-          previous?.kind === "image" &&
-          preview?.kind === "image" &&
-          previous.data === preview.data &&
-          previous.mime === preview.mime &&
-          previous.source === preview.source
-        )
-      ) {
+      if (!(
+        previous?.kind === "image" &&
+        preview?.kind === "image" &&
+        previous.data === preview.data &&
+        previous.mime === preview.mime &&
+        previous.source === preview.source
+      )) {
         state.diffPreview = preview;
       }
       state.diffNotice = action.payload.notice;
