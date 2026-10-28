@@ -359,7 +359,7 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
   expect(screen.getByPlaceholderText("Type a message for pi...")).toHaveValue(
     "unsent session draft",
   );
-  fireEvent.click(screen.getByRole("button", { name: "Open", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: /^Open$/ }));
   await waitFor(() => expect(store.getState().harness.liveCockpitSessionId).toBe(777));
   expect(screen.getByRole("tab", { name: /Background creator/ })).toHaveAttribute(
     "aria-selected",
