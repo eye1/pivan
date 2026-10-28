@@ -108,7 +108,12 @@ def tree(path):
 
 def topology(root, resource):
     target, primary = resource["path"], resource["primary"]
-    expected = worktree_path(resource["metadata"]["name"], resource["branch"])
+    if resource.get("physicalDiscovery"):
+        from task_retention_discovery import target_topology
+        target_topology(target)
+        expected = target  # Receipt/registration proof, never mutable branch spelling.
+    else:
+        expected = worktree_path(resource["metadata"]["name"], resource["branch"])
     base = canonical_root()
     no_symlink_components(target, base)
     common = Path(git_path(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
@@ -210,6 +215,46 @@ def require_reservation(resource, guard):
         raise ValueError("orphan target reservation lost before registration effect")
 
 
+def corroborate_association(root, task, resource, head):
+    """An absent inode cannot prove a rewritten gitdir's original target.
+
+    Preserve the historical path/HEAD association guard even after mutable task
+    metadata drift. Only this receipt-owned candidate gets bounded history reads;
+    names without its exclusive receipt never admit a registration.
+    """
+    from repository_paths import repository_path
+    from worktree_paths import normalize_segment
+    from task_retention_provenance import git, committed_file
+    target, primary = resource["path"], resource["primary"]
+
+    def matches(records):
+        for repo in records:
+            if not isinstance(repo, dict):
+                continue
+            name, branch = repo.get("name"), repo.get("featureBranch")
+            if not isinstance(name, str) or not isinstance(branch, str) or not branch:
+                continue
+            if head != "ref: refs/heads/" + branch:
+                continue
+            if target == worktree_path(name, branch):
+                return True
+            if (target.name == normalize_segment(branch) and target.parent.name == normalize_segment(primary.name)
+                    and (primary == root or repository_path(name) == primary)):
+                return True
+        return False
+
+    if matches([resource["metadata"]]):
+        return
+    relative = str((task / "kanban.json").relative_to(root))
+    commits = git(root, "log", "-n", "257", "--format=%H", "--", relative).splitlines()
+    for commit in commits[:256]:
+        raw = committed_file(root, commit, relative)
+        if raw and matches(json.loads(raw).get("repositories", [])):
+            return
+    suffix = " (history bound exhausted)" if len(commits) > 256 else ""
+    raise ValueError("orphan registration lacks independent historical target/HEAD association" + suffix + "; preserve and reconcile")
+
+
 def inspect(root, task, resource, tasks):
     import task_retention_worktrees as worktrees
     common, ancestors = topology(root, resource)
@@ -258,11 +303,20 @@ def inspect(root, task, resource, tasks):
         raise ValueError("orphan registration common Git association changed")
     if regular(admin / "gitdir").decode().strip() != str(target / ".git"):
         raise ValueError("orphan registration gitdir changed")
-    if regular(admin / "HEAD").decode().strip() != "ref: refs/heads/" + resource["branch"]:
+    head = regular(admin / "HEAD").decode().strip()
+    if resource.get("physicalDiscovery"):
+        corroborate_association(root, task, resource, head)
+    elif head != "ref: refs/heads/" + resource["branch"]:
         raise ValueError("orphan registration HEAD association changed")
+    if head.startswith("ref: refs/heads/"):
+        association = "branch " + head.removeprefix("ref: ")
+    elif re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", head):
+        association = "HEAD " + head
+    else:
+        raise ValueError("orphan registration HEAD association unavailable")
     listed = worktrees.git(primary := resource["primary"], "worktree", "list", "--porcelain", "-z").split("\0\0")
     matches = [block.split("\0") for block in listed if "worktree " + str(target) in block.split("\0")]
-    if len(matches) != 1 or "branch refs/heads/" + resource["branch"] not in matches[0]:
+    if len(matches) != 1 or association not in matches[0]:
         raise ValueError("orphan registration/listed checkout association uncertain")
     return {"mode": MODE, "identity": None, "parent": path_identity(target.parent),
             "registration": registration, "admin": str(admin), "owner": receipt,

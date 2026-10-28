@@ -81,6 +81,11 @@ def prepare(root):
             (path / "untracked").write_text("discarded\n")
             (path / ".gitignore").write_text("ignored\n")
             (path / "ignored").write_text("discarded\n")
+        # T1445: every native physical control has stale branch metadata. The
+        # receipt, actual target/registration and lifecycle must drive discovery.
+        metadata["repositories"][0]["featureBranch"] = branch + "-follow-up"
+        if label == "live":
+            git(path, "switch", "-c", branch + "-checked-out-drift")
         (task / "checklist.md").write_text("## Status: ✅ Done\n")
         (task / "kanban.json").write_text(json.dumps(metadata))
         git(workspace, "add", ".")
