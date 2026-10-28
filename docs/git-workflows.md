@@ -149,7 +149,9 @@ Git ticks for 60 seconds, folder transfers for 300 seconds and scheduled process
 cleanup for 600 seconds. Automatic retention shares a one-hour sweep clock through
 its existing ledger/lock. Failures count as attempts; deferred transfers preserve
 manual pending intent and previous error/success rather than claiming verification
-or recovery. Explicit Git actions are not deduplicated. Cadence grants no effect,
+or recovery. Deferred retention attempts likewise preserve the actual sweep's
+helper/native observations and are not scheduler success. Explicit Git actions are
+not deduplicated. Cadence grants no effect,
 merge, Start or cleanup authority; clock rollback starts a bounded fresh interval,
 not a stale-owner lease.
 

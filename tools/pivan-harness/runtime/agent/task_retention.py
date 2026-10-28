@@ -432,7 +432,7 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                         ledger["automaticSweepNotBefore"] = iso(now + timedelta(hours=1))
                         persist(fd, ledger)
                     if remaining > 0:
-                        return report(root, [{"task": None, "state": "skipped", "reason": "shared automatic retention cadence; no new sweep admitted"}], now, True)
+                        return {**report(root, [{"task": None, "state": "skipped", "reason": "shared automatic retention cadence; no new sweep admitted"}], now, True), "deferred": True}
                 ledger["automaticSweepNotBefore"] = iso(now + timedelta(hours=1))
                 persist(fd, ledger)
             from task_retention_progress import Progress
@@ -554,7 +554,7 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                 pass  # Operation journals are durable; return the full summary.
             return result
     except AdmissionBusy as exc:
-        return report(root, [{"task": None, "state": "skipped", "reason": str(exc)}], now, apply)
+        return {**report(root, [{"task": None, "state": "skipped", "reason": str(exc)}], now, apply), "deferred": True}
 
 
 def report(root, rows, now, applied):

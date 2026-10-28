@@ -52,6 +52,7 @@ def test_automatic_sweep_shared_cadence_sequential_handover(workspace, monkeypat
     first = retention.sweep(root, apply=True, now=NOW, app_pid=123)
     assert first["counts"]["failed"] == 0 and calls == ["planned"]
     second = retention.sweep(root, apply=True, now=NOW + timedelta(seconds=1), app_pid=456)
+    assert second["deferred"] is True
     assert second["counts"]["skipped"] == 1 and calls == ["planned"]
     assert "shared automatic retention cadence" in second["items"][0]["reason"]
     third = retention.sweep(root, apply=True, now=NOW + timedelta(hours=1), app_pid=789)

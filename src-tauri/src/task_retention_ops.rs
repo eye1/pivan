@@ -82,15 +82,7 @@ pub(crate) fn start(
                 crate::app_operations::Operation::RetentionSweep,
                 Some(&cancelled),
             );
-            let outcome = if cancelled.load(Ordering::Acquire) {
-                "cancelled"
-            } else if result.as_ref().map_or(true, |report| {
-                report["counts"]["failed"].as_u64().unwrap_or(0) > 0
-            }) {
-                "failure"
-            } else {
-                "success"
-            };
+            let outcome = attempt_outcome(cancelled.load(Ordering::Acquire), &result);
             observer.finish(attempt, outcome);
             match result {
                 Ok(report) => {
@@ -130,6 +122,23 @@ pub(crate) fn start(
         });
     });
     Ok(())
+}
+
+fn attempt_outcome(cancelled: bool, result: &Result<serde_json::Value, String>) -> &'static str {
+    if cancelled {
+        "cancelled"
+    } else if result.as_ref().map_or(true, |report| {
+        report["counts"]["failed"].as_u64().unwrap_or(0) > 0
+    }) {
+        "failure"
+    } else if result
+        .as_ref()
+        .is_ok_and(|report| report["deferred"] == true)
+    {
+        "cancelled"
+    } else {
+        "success"
+    }
 }
 
 pub(crate) fn cancel_current(state: &SchedulerState) -> Result<(), String> {
@@ -205,6 +214,52 @@ impl<N: FnMut() -> SystemTime, F: FnMut()> Maintenance for NativeMaintenance<'_,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_deferral_is_not_success_and_cannot_mask_failure() {
+        let deferred = Ok(serde_json::json!({"deferred":true,"counts":{"failed":0,"skipped":1}}));
+        assert_eq!(attempt_outcome(false, &deferred), "cancelled");
+        let failed = Ok(serde_json::json!({"deferred":true,"counts":{"failed":1}}));
+        assert_eq!(attempt_outcome(false, &failed), "failure");
+        assert_eq!(
+            attempt_outcome(false, &Err("transport failed".into())),
+            "failure"
+        );
+        assert_eq!(
+            attempt_outcome(false, &Ok(serde_json::json!({"counts":{"failed":0}}))),
+            "success"
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    fn prove_shared_deferral_then_advance_fixture_hour(workspace: &Path) {
+        let state = workspace.join("tmp/.pivan-maintenance");
+        let path = state.join("retention-v1.json");
+        let before = std::fs::read(&path).unwrap();
+        let native = std::fs::read(state.join("retention-native-v1.json")).unwrap();
+        let skipped = crate::app_operations::call_cancellable(
+            workspace,
+            crate::app_operations::Operation::RetentionSweep,
+            None,
+        )
+        .unwrap();
+        assert_eq!(skipped["deferred"], true);
+        assert_eq!(skipped["counts"]["skipped"], 1);
+        assert_eq!(skipped["counts"]["deleted"], 0);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(
+            std::fs::read(state.join("retention-native-v1.json")).unwrap(),
+            native
+        );
+        let mut ledger: serde_json::Value = serde_json::from_slice(&before).unwrap();
+        assert!(ledger["automaticSweepNotBefore"].as_str().is_some());
+        // The injected native scheduler advances an hour without changing the
+        // helper wall clock. Advance only this fixture's scheduling metadata,
+        // never a live lock, resource age, authority or task/CI history.
+        ledger["automaticSweepNotBefore"] =
+            serde_json::json!((chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339());
+        std::fs::write(path, serde_json::to_vec(&ledger).unwrap()).unwrap();
+    }
 
     #[test]
     fn first_open_hourly_and_clock_rollback() {
@@ -372,6 +427,7 @@ mod tests {
                         .output()
                         .unwrap();
                     assert!(repair.status.success(), "{repair:?}");
+                    prove_shared_deferral_then_advance_fixture_hour(&workspace);
                 }
                 if reports.len() == 2 {
                     send.send(Signal::Stop).unwrap();
@@ -530,6 +586,7 @@ mod tests {
                         .output()
                         .unwrap();
                     assert!(published.status.success());
+                    prove_shared_deferral_then_advance_fixture_hour(&workspace);
                 } else if reports.len() == 2 {
                     send.send(Signal::Stop).unwrap();
                 }
