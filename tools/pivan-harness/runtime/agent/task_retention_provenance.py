@@ -20,25 +20,29 @@ def git(root, *args, optional=False):
     return result.stdout
 
 
-def snapshot(root, tasks):
+def snapshot(root, tasks, *, scratch=False):
     """One history/status walk for planning, fresh task-scoped walks for apply."""
     keys = {str(task.relative_to(root)) for task in tasks}
-    paths = {key + "/checklist.md": key for key in keys}
+    paths = {key + "/" + name: key for key in keys
+             for name in (("checklist.md", "kanban.json") if scratch else ("checklist.md",))}
     if not keys:
         return {"histories": {}, "dirty": set(), "shallow": False}
     scope = sorted(paths)
-    limit = "512" if len(paths) == 1 else "50000"
+    limit = "512" if len(keys) == 1 else "50000"
     raw = git(root, "log", "--full-history", "-m", "--topo-order", "--no-renames", "-z", "--name-only",
               "--format=%x00%H", "--max-count=" + limit, "--", *scope)
-    histories, commit = {key: [] for key in keys}, None
+    histories, commit, truncated = {key: [] for key in keys}, None, set()
     for part in raw.split("\0"):
         part = part.lstrip("\n")
         if re.fullmatch(r"[a-f0-9]{40,64}", part):
             commit = part
         elif part in paths and commit:
             history = histories[paths[part]]
-            if len(history) < 128 and commit not in history:
-                history.append(commit)
+            if commit not in history:
+                if len(history) < 128:
+                    history.append(commit)
+                else:
+                    truncated.add(paths[part])
     scope = sorted(keys)
     dirty = set()
     for item in git(root, "status", "--porcelain=v1", "--no-renames", "-z", "--untracked-files=all", "--", *scope).split("\0"):
@@ -46,7 +50,7 @@ def snapshot(root, tasks):
         parts = path.split("/", 3)
         if len(parts) >= 3:
             dirty.add("/".join(parts[:3]))
-    return {"histories": histories, "dirty": dirty,
+    return {"histories": histories, "dirty": dirty, "truncated": truncated,
             "head": git(root, "rev-parse", "HEAD").strip(),
             "shallow": git(root, "rev-parse", "--is-shallow-repository").strip() != "false"}
 
@@ -87,6 +91,9 @@ def scheduled_lifecycle(root, task, checklist, metadata, provenance, *, scratch=
     committed reopen/reclose changes the boundary even with identical final bytes.
     Unknown/truncated history remains generation-bound first-observed grace.
     """
+    if scratch:
+        from task_scratch_closure import resolve
+        return resolve(root, task, checklist, metadata, provenance)
     relative = str(task.relative_to(root))
     statuses, projected = lifecycle(checklist, metadata)
     head = provenance.get("head") or git(root, "rev-parse", "HEAD").strip()
@@ -107,26 +114,9 @@ def scheduled_lifecycle(root, task, checklist, metadata, provenance, *, scratch=
     # not create a new closure or invalidate an existing unknown-history grace.
     revision = [boundary, [{"toLane": item.get("toLane"), "at": item.get("at")}
                            for item in (projected or {}).get("transitions", [])]]
-    observed = projected
     if projected and projected["transitions"] and not terminal_transition(root, task, checklist, projected, provenance, scheduled=True):
         projected = {**projected, "transitions": [dict(item) for item in projected["transitions"]]}
         projected["transitions"][-1]["at"] = None
-    if scratch and projected and projected["transitions"]:
-        # A finalizer may close the checklist after a pre-close Done lane and
-        # append Done -> Done. Only the record introduced at the actual status
-        # boundary can supply this timestamp; later same-lane observations never
-        # do. This recovery is scratch-specific and leaves worktree grace intact.
-        raw = committed_file(root, boundary, relative + "/kanban.json")
-        closed = json.loads(raw) if raw else None
-        if (closed and lifecycle(checklist, closed)[1] == observed
-                and terminal_transition(root, task, checklist, closed, provenance)
-                and any((item.get("toLane"), item.get("at")) ==
-                        (closed["transitions"][-1].get("toLane"), closed["transitions"][-1].get("at"))
-                        for item in (metadata or {}).get("transitions", []))):
-            from task_retention_policy import terminal_generation
-            terminal_generation(checklist, closed, boundary)
-            projected = {**projected, "transitions": [dict(item) for item in projected["transitions"]]}
-            projected["transitions"][-1]["at"] = closed["transitions"][-1]["at"]
     return projected, revision
 
 

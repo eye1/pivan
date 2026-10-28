@@ -16,6 +16,7 @@ sys.path.insert(0, str(SOURCE / "tools/pivan-harness/runtime/agent"))
 sys.path.insert(0, str(SOURCE / "tools/pivan-harness/tests/agent"))
 from task_worktree_owner import claim_new  # noqa: E402
 from task_retention_policy import iso  # noqa: E402
+from task_closure import record  # noqa: E402
 from test_rh_kanban_remote_ci import canonical  # noqa: E402
 from test_scheduled_worktrees import positive_ci  # noqa: E402
 
@@ -116,28 +117,44 @@ def prepare(root):
     # closures unchanged. Native dispatch, not this preparer, performs deletion.
     for number, label, days in [(7, "scratch-expired", 8), (8, "scratch-recent", 6),
                                  (9, "scratch-reopened", 8), (10, "scratch-cancelled", 8),
-                                 (11, "scratch-failure", 8)]:
+                                 (11, "scratch-failure", 8), (12, "nonkanban-expired", 8),
+                                 (13, "nonkanban-recent", 6), (14, "nonkanban-reopened", 8)]:
         task = workspace / f"epics/E0005-fixture/T{number:04d}-{label}"
         task.mkdir()
         metadata = canonical()
         (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-        (task / "kanban.json").write_text(json.dumps(metadata))
+        if number < 12:
+            (task / "kanban.json").write_text(json.dumps(metadata))
         git(workspace, "add", ".")
         git(workspace, "commit", "-m", f"{label} active")
         lane = "Cancelled" if number == 10 else "Done"
         status = "❌ Cancelled" if number == 10 else "✅ Done"
         metadata["currentLane"] = lane
         metadata["transitions"] = [{"fromLane": "Coding", "toLane": lane,
-            "at": iso(now - timedelta(days=days)), "reason": "actual scratch fixture close"}]
-        (task / "checklist.md").write_text(f"## Status: {status}\n")
-        (task / "kanban.json").write_text(json.dumps(metadata))
+            "at": iso(now - timedelta(days=days)), "reason": "finalize helper — task closed"}]
+        # Model real asynchronous persistence/auto-sync, not only simultaneous
+        # fixture writes. Non-Kanban uses the same checklist-owned fact renderer.
+        if number in (8, 9):
+            (task / "kanban.json").write_text(json.dumps(metadata))
+            git(workspace, "add", ".")
+            git(workspace, "commit", "-m", f"{label} board before status")
+        text = f"## Status: {status}\n"
+        if number >= 12:
+            text = record(text, (iso(now - timedelta(days=days)), f"{number:032x}"))
+        (task / "checklist.md").write_text(text)
+        if number == 7:
+            git(workspace, "add", ".")
+            git(workspace, "commit", "-m", f"{label} status before board")
+        if number < 12:
+            (task / "kanban.json").write_text(json.dumps(metadata))
         git(workspace, "add", ".")
         git(workspace, "commit", "-m", f"{label} closed")
-        if number == 9:
+        if number in (9, 14):
             metadata["currentLane"] = "Coding"
             metadata["transitions"].append({"fromLane": "Done", "toLane": "Coding", "at": iso(now), "reason": "reopened scratch fixture"})
             (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
-            (task / "kanban.json").write_text(json.dumps(metadata))
+            if number < 12:
+                (task / "kanban.json").write_text(json.dumps(metadata))
             git(workspace, "add", ".")
             git(workspace, "commit", "-m", "reopened scratch control")
         scratch = workspace / f"tmp/E0005/T{number:04d}"

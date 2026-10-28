@@ -261,8 +261,8 @@ mod tests {
             .map(PathBuf::from)
             .unwrap_or_else(|| temporary.path().to_path_buf());
         std::fs::create_dir_all(&root).unwrap();
-        // The Python fixture resolves macOS /var -> /private/var. Keep native
-        // configured roots identical; production no-follow guards must stay on.
+        // Match the preparer's resolved identity. macOS tempfile may spell
+        // /private/var as /var; production no-follow root checks must stay strict.
         let root = root.canonicalize().unwrap();
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let prepared = Command::new("python3")
@@ -385,18 +385,35 @@ mod tests {
         .unwrap();
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0]["nextSweepSeconds"], 3600);
-        assert_eq!(reports[0]["counts"]["deleted"], 4, "{reports:?}");
+        assert_eq!(reports[0]["counts"]["deleted"], 5, "{reports:?}");
         assert_eq!(reports[0]["counts"]["failed"], 2, "{reports:?}");
         assert_eq!(reports[1]["counts"]["deleted"], 2, "{reports:?}");
         assert!(
             lease.0.try_wait().unwrap().is_none(),
             "scratch holder must remain alive"
         );
-        for label in ["scratch-expired", "scratch-cancelled", "scratch-failure"] {
+        for label in [
+            "scratch-expired",
+            "scratch-cancelled",
+            "scratch-failure",
+            "nonkanban-expired",
+        ] {
             assert!(!Path::new(before["paths"][label].as_str().unwrap()).exists());
         }
-        for label in ["scratch-recent", "scratch-reopened"] {
+        for label in [
+            "scratch-recent",
+            "scratch-reopened",
+            "nonkanban-recent",
+            "nonkanban-reopened",
+        ] {
             assert!(Path::new(before["paths"][label].as_str().unwrap()).exists());
+        }
+        for (number, label) in [(12, "expired"), (13, "recent"), (14, "reopened")] {
+            assert!(!workspace
+                .join(format!(
+                    "epics/E0005-fixture/T{number:04}-nonkanban-{label}/kanban.json"
+                ))
+                .exists());
         }
         for (path, text) in before["taskFiles"].as_object().unwrap() {
             assert_eq!(
@@ -464,6 +481,8 @@ mod tests {
         let root = std::env::var_os("PIVAN_ORIGIN_RETENTION_SMOKE_ROOT")
             .map(PathBuf::from)
             .unwrap_or_else(|| temporary.path().to_path_buf());
+        std::fs::create_dir_all(&root).unwrap();
+        let root = root.canonicalize().unwrap();
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let prepared = Command::new("python3")
             .arg(source.join("tools/pivan-harness/tests/fixtures/origin_retention.py"))

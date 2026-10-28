@@ -1068,6 +1068,16 @@ PR state or worker success. It preserves original observations and pending next 
 `--dry-run` performs no lifecycle/enrollment/acknowledgment effects. `--pr-json` is
 optional metadata for the separate post-completion base-CI enrollment tail, not admission.
 
+The checklist owner co-persists `Closed at` / `Closure ID` with a new actual closure,
+including non-Kanban tasks. Repeated close/tail recovery preserves the fact; genuine
+reopen/reclose replaces it. Kanban projects the same instant. Legacy already-terminal
+close never fabricates a current timestamp. Explicit
+`task-finalize <task> --close-authorized --resolve-closure` records only a provable
+committed historical owner instant, preserving original attribution, status, board,
+locks and tails; no cleanup, summary update or native acknowledgment occurs. Missing,
+conflicting, future or unavailable evidence refuses. Commit the owner evidence before
+retention. See [diagnostics and safe legacy actions](task-scratch.md#scratch-closure-diagnostics-and-explicit-legacy-resolution).
+
 Completion acknowledgment reads task Kanban metadata with an explicit 1,048,576-byte
 encoded budget, separate from original 16,384-byte Python context/binding records.
 Shared-start request/snapshot publication retains 262,144 bytes and checks encoded
