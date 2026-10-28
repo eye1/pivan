@@ -261,6 +261,9 @@ mod tests {
             .map(PathBuf::from)
             .unwrap_or_else(|| temporary.path().to_path_buf());
         std::fs::create_dir_all(&root).unwrap();
+        // Match the preparer's resolved identity. macOS tempfile may spell
+        // /private/var as /var; production no-follow root checks must stay strict.
+        let root = root.canonicalize().unwrap();
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let prepared = Command::new("python3")
             .arg(source.join("tools/pivan-harness/tests/fixtures/terminal_retention.py"))
@@ -478,6 +481,8 @@ mod tests {
         let root = std::env::var_os("PIVAN_ORIGIN_RETENTION_SMOKE_ROOT")
             .map(PathBuf::from)
             .unwrap_or_else(|| temporary.path().to_path_buf());
+        std::fs::create_dir_all(&root).unwrap();
+        let root = root.canonicalize().unwrap();
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let prepared = Command::new("python3")
             .arg(source.join("tools/pivan-harness/tests/fixtures/origin_retention.py"))
@@ -689,6 +694,8 @@ mod tests {
         let root = std::env::var_os("PIVAN_ORPHAN_RETENTION_SMOKE_ROOT")
             .map(PathBuf::from)
             .unwrap_or_else(|| temporary.path().to_path_buf());
+        std::fs::create_dir_all(&root).unwrap();
+        let root = root.canonicalize().unwrap();
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let prepared = Command::new("python3")
             .arg(source.join("tools/pivan-harness/tests/fixtures/orphan_retention.py"))
