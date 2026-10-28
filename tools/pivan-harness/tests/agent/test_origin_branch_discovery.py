@@ -5,6 +5,7 @@ proof in place. Only the existing provider transport seam is synthetic.
 """
 from collections import Counter
 from copy import deepcopy
+from datetime import timedelta
 import json
 import subprocess
 from types import SimpleNamespace
@@ -158,6 +159,36 @@ def test_task_id_hint_without_association_never_grants_ownership(branch_fixture,
     assert any(row["state"] == "deleted" and row["ref"] == "refs/heads/t0001-feature" for row in result)
     assert not any(row["state"] == "deleted" and row["ref"] == "refs/heads/t0001-pretender" for row in result)
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-pretender")
+
+
+def test_real_live_windows_progress_after_inventory_membership_shrinks(branch_fixture, monkeypatch):
+    _, root, task, primary, _, metadata, _ = branch_fixture
+    features = ["t0001-feature"] + [f"t0001-window-{number:03d}" for number in range(70)]
+    for branch in features[1:]:
+        git(primary, "branch", branch)
+    git(primary, "push", "origin", *features[1:])
+    template = metadata["repositories"][0]
+    metadata["repositories"] = [{**template, "featureBranch": branch} for branch in features]
+    save(root, task, metadata, "more real live refs than one candidate window")
+    provider_for_live_heads(branch_fixture, monkeypatch)
+    local = git(primary, "show-ref")
+    config = (primary / ".git/config").read_bytes()
+    packet = (task / "kanban.json").read_bytes()
+    probes = Probes(branch_fixture, monkeypatch)
+    deletions = []
+    for hour in range(2):
+        result = rows(branch_fixture, apply=True, now=NOW + timedelta(hours=hour))
+        deletions.append([row["ref"] for row in result if row["state"] == "deleted"])
+    probes.report("repeated-real-live-window", liveCandidates=71,
+                  deletionsPerOpportunity=list(map(len, deletions)))
+    assert list(map(len, deletions)) == [64, 7], deletions
+    assert {ref.removeprefix("refs/heads/") for group in deletions for ref in group} == set(features)
+    assert probes.counts["git:inventory"] == 2
+    assert probes.counts["git:push"] == 71
+    assert git(primary, "show-ref") == local
+    assert (primary / ".git/config").read_bytes() == config
+    assert (task / "kanban.json").read_bytes() == packet
+    assert git(primary, "ls-remote", "origin", "refs/heads/main")
 
 
 @pytest.mark.parametrize("claim", ["historical-feature", "base", "epic-id-collision"])

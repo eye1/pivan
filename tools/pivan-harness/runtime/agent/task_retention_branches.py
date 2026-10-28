@@ -500,22 +500,28 @@ def final_fence(root, task, repo, proven, retention, budget):
     # removed or rebound exact claims still refuse; unrelated bookkeeping does
     # not invalidate the independently proven candidate. Candidate full bytes
     # remain protected by read_task plus the caller's unchanged/task-writer fence.
-    from task_retention_branch_ownership import claims as ownership_claims, positive
-    # Refresh history before the final cheap scan: a newly committed claimant
-    # cannot hide behind sweep-local immutable evidence. No slow probes follow.
-    historical_claims = ownership_claims(root, [], repo["featureBranch"], budget)
-    if positive(root, task, repo, budget) != proven["ownership"]:
-        raise ValueError("immutable branch ownership changed before deletion")
-    history_revision = budget.association_revision
-    fresh_records = catalog(root, retention, getattr(budget, "claim_cache", None))
-    if git(budget, root, "rev-parse", "HEAD") != history_revision:
-        raise ValueError("branch claim history changed during final claim scan")
-    if (candidate_claims(fresh_records, repo["featureBranch"]) != current_claims
-            or candidate_claims(fresh_records + historical_claims, repo["featureBranch"]) != candidate_claims(records, repo["featureBranch"])):
-        raise ValueError("candidate branch claims changed during final provider proof")
     checklist, metadata, revision = retention.read_task(root, task, scheduled=True, full_repositories=True)
     if terminal_generation(checklist, metadata, revision) is None or revision != proven["revision"]:
         raise ValueError("task terminal identity changed during final provider proof")
+    from task_retention_branch_ownership import claims as ownership_claims, positive
+    # Refresh history BEFORE the last cheap scan. One revision stabilization
+    # permits unrelated concurrent commits without accepting cached absence;
+    # continued churn defers under the original cumulative candidate deadline.
+    for _ in range(2):
+        history_revision = git(budget, root, "rev-parse", "HEAD")
+        historical_claims = ownership_claims(root, [], repo["featureBranch"], budget)
+        if positive(root, task, repo, budget) != proven["ownership"]:
+            raise ValueError("immutable branch ownership changed before deletion")
+        fresh_records = catalog(root, retention, getattr(budget, "claim_cache", None))
+        if (budget.association_revision != history_revision
+                or git(budget, root, "rev-parse", "HEAD") != history_revision):
+            continue
+        if (candidate_claims(fresh_records, repo["featureBranch"]) != current_claims
+                or candidate_claims(fresh_records + historical_claims, repo["featureBranch"]) != candidate_claims(records, repo["featureBranch"])):
+            raise ValueError("candidate branch claims changed during final provider proof")
+        break
+    else:
+        raise ValueError("branch claim history kept changing during final scan; preserve")
 
 
 def public(proven):
@@ -591,8 +597,10 @@ def candidate_repository(root, name, ref, associations, budget):
             # Prefer current bytes for an exact semantic match; historical
             # evidence remains a separate immutable object in the full proof.
             matches.setdefault(key, (task, repo))
+    if not matches:
+        raise ValueError("missing committed branch owner; preserve")
     if len(matches) != 1:
-        raise ValueError("missing/ambiguous committed branch owner; preserve")
+        raise ValueError("shared/nonexclusive committed branch owner; preserve")
     task, repo = next(iter(matches.values()))
     no_symlink_components(task, root)
     if not task.is_dir() or not (task / "checklist.md").is_file():

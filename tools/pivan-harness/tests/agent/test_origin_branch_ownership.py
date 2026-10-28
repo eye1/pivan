@@ -86,26 +86,38 @@ def test_equivalent_json_spelling_keeps_historical_conflict(branch_fixture, monk
     assert git(primary, "ls-remote", "origin", "refs/heads/" + branch)
 
 
-def test_historical_absence_cache_cannot_hide_new_committed_owner(branch_fixture, monkeypatch):
+@pytest.mark.parametrize("moment", ["provider", "claim-scan"])
+def test_historical_absence_cache_cannot_hide_new_committed_owner(branch_fixture, monkeypatch, moment):
     branches, root, task, primary, _, metadata, _ = branch_fixture
     replaced(branch_fixture, monkeypatch)
     original = branches.provider_proof
     calls = []
 
+    def hide_claim():
+        other = task.parent / "T0002-late-owner"
+        other.mkdir()
+        (other / "checklist.md").write_text("## Status: ✅ Done\n")
+        late = deepcopy(metadata)
+        late["repositories"][0]["featureBranch"] = "t0001-feature"
+        save(root, other, late, "new committed exact claimant during final proof")
+        late["repositories"][0]["featureBranch"] = "t0002-followup"
+        save(root, other, late, "claim hidden again before final current scan")
+
     def provider(*args):
         result = original(*args)
         calls.append(True)
-        if len(calls) == 3:
-            other = task.parent / "T0002-late-owner"
-            other.mkdir()
-            (other / "checklist.md").write_text("## Status: ✅ Done\n")
-            late = deepcopy(metadata)
-            late["repositories"][0]["featureBranch"] = "t0001-feature"
-            save(root, other, late, "new committed exact claimant during final provider proof")
-            late["repositories"][0]["featureBranch"] = "t0002-followup"
-            save(root, other, late, "claim hidden again before final current scan")
+        if moment == "provider" and len(calls) == 3:
+            hide_claim()
         return result
 
+    original_catalog, scans = branches.catalog, []
+    def catalog(*args):
+        scans.append(True)
+        if moment == "claim-scan" and len(scans) == 4:
+            hide_claim()
+        return original_catalog(*args)
+
+    monkeypatch.setattr(branches, "catalog", catalog)
     monkeypatch.setattr(branches, "provider_proof", provider)
     result = rows(branch_fixture, apply=True)
     assert len(calls) == 3, result
@@ -134,6 +146,23 @@ def test_uncertain_historical_effect_reconciles_after_metadata_replacement(branc
     ledger = json.loads((root / "tmp/.pivan-maintenance/retention-v1.json").read_text())
     assert ledger["originBranchEffects"] == {}
     assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
+
+
+def test_historical_repository_label_never_falls_back_to_available_clone(branch_fixture, monkeypatch):
+    _, root, task, primary, _, metadata, _ = branch_fixture
+    replaced(branch_fixture, monkeypatch)
+    other = task.parent / "T0002-configured"
+    other.mkdir()
+    (other / "checklist.md").write_text("## Status: ✅ Done\n")
+    configured = deepcopy(metadata)
+    configured["repositories"][0]["featureBranch"] = None
+    save(root, other, configured, "demo remains configured by another task")
+    metadata["repositories"][0]["name"] = "unproven-transfer"
+    save(root, task, metadata, "old owner no longer binds demo")
+    result = rows(branch_fixture, apply=True)
+    candidate = next(row for row in result if row.get("ref") == "refs/heads/t0001-feature")
+    assert candidate["state"] == "skipped" and "binding no longer current" in candidate["reason"], result
+    assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
 
 
 def test_inventory_domination_does_not_probe_non_task_history(branch_fixture, monkeypatch):

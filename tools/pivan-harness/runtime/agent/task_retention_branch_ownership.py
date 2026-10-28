@@ -72,7 +72,7 @@ def historical(root, branch, budget):
         return cache[key]
     if git(budget, root, "rev-parse", "--is-shallow-repository") != "false":
         raise ValueError("shallow branch ownership history; preserve")
-    raw = git(budget, root, "log", "--full-history", "-m", "--no-renames", "--raw", "--no-abbrev",
+    raw = git(budget, root, "log", "--full-history", "-m", "--no-renames", "--no-textconv", "--no-ext-diff", "--raw", "--no-abbrev",
               "-z", "--format=%x00%H", "--max-count=" + str(HISTORY_COMMITS + 1),
               "-G", json_pattern(branch), head, "--", ":(glob)epics/*/T*/kanban.json")
     parts, commits, entries = raw.split("\0"), 0, []
