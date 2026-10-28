@@ -20,7 +20,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -220,26 +219,32 @@ def build_request(
     return request
 
 
-def atomic_write_if_changed(path: Path, original_text: str, metadata: dict[str, Any]) -> bool:
-    if isinstance(metadata.get("scheduler"), dict):
-        metadata["scheduler"].pop("deadline", None)
-    rendered = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
-    current_text = path.read_text()
-    if current_text != original_text:
-        raise SystemExit(f"refusing to overwrite concurrently changed kanban.json: {path}")
-    if rendered == original_text:
-        return False
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(rendered)
-        os.replace(tmp_name, path)
-    finally:
+def atomic_write_if_changed(path: Path, original_text: str, metadata: dict[str, Any], *, observation_only: bool = False,
+                            expected_identity: tuple[int, int] | None = None) -> bool:
+    import task_completion
+    # Pin identity before waiting; an old task's observation must not land in a
+    # replacement directory. Provider I/O is outside this short critical section.
+    identity = path.parent.stat(follow_symlinks=False)
+    identity = expected_identity or (identity.st_dev, identity.st_ino)
+    with task_completion.kanban_writer(path.parent):
+        task_completion.unchanged(path.parent, {}, identity=identity)
+        current_bytes = task_completion.read_regular(path)
+        current_text = current_bytes.decode("utf-8")
+        if current_text != original_text:
+            original, current = json.loads(original_text), json.loads(current_text)
+            # Only observation commits can carry their remoteCi delta over an
+            # exact close. No control/registration writer borrows this exception.
+            if (not observation_only or not task_completion.close_delta_only(original, current)
+                    or {k: v for k, v in metadata.items() if k != "remoteCi"}
+                    != {k: v for k, v in original.items() if k != "remoteCi"}):
+                raise SystemExit(f"refusing to overwrite concurrently changed kanban.json: {path}")
+            metadata = {**current, "remoteCi": metadata["remoteCi"]}
+        rendered = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
+        task_completion.unchanged(path.parent, {}, identity=identity)
         try:
-            os.unlink(tmp_name)
-        except FileNotFoundError:
-            pass
-    return True
+            return task_completion.replace(path, current_bytes, rendered)
+        except ValueError as error:
+            raise SystemExit(f"refusing to overwrite concurrently changed kanban.json: {path}") from error
 
 
 def semantic_request_equal(left: dict[str, Any], right: dict[str, Any]) -> bool:
@@ -2336,6 +2341,8 @@ def observe_kanban(path: Path, *, allow_merge: bool = False, request_id: str | N
 @provider_cached
 def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
                     expected_head: str | None, expected_generation: int | None = None) -> dict[str, Any]:
+    target = path.parent.stat(follow_symlinks=False)
+    target_identity = (target.st_dev, target.st_ino)
     original = path.read_text()
     try:
         metadata = json.loads(original)
@@ -2374,7 +2381,7 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
             control["state"] = "executing"
             control["executionStartedAt"] = now_iso()
             load_validator().validate(metadata, profile="active")
-            atomic_write_if_changed(path, original, metadata)
+            atomic_write_if_changed(path, original, metadata, expected_identity=target_identity)
             original = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
 
     active = []
@@ -2498,7 +2505,8 @@ def _observe_kanban(path: Path, *, allow_merge: bool, request_id: str | None,
     merge_pending = sum(isinstance(item, dict) and item.get("state") == "merge-pending" for item in active)
     validator.validate(metadata, profile="active")
     with operation_lock(path, name="remote-ci-control.lock"):
-        changed = atomic_write_if_changed(path, original, metadata)
+        changed = atomic_write_if_changed(path, original, metadata, observation_only=request_id is None,
+                                          expected_identity=target_identity)
     result = {"path": str(path), "changed": changed, "active": len(active), "resolved": resolved, "failed": failed, "unavailable": unavailable + deferred, "mergePending": merge_pending}
     if budget_error:
         result["error"] = budget_error

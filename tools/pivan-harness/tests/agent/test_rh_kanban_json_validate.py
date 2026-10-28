@@ -495,7 +495,9 @@ class ValidationTests(unittest.TestCase):
             )
 
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("warnings: 1", result.stdout)
+            self.assertIn("warnings: 2", result.stdout)
+            self.assertEqual(result.stdout.count("incomplete completion tail: E0001/T0002"), 1)
+            self.assertIn("out-of-scope observation", result.stdout)
             self.assertIn("out-of-scope task lock ignored: E0001/T0002", result.stdout)
             self.assertIn("scoped validation is not blocked", result.stdout)
             self.assertIn("unscoped validation remains strict", result.stdout)

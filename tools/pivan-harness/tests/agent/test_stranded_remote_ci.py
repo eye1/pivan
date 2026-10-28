@@ -205,11 +205,11 @@ def test_retrospective_identity_inputs_and_write_guards(tmp_path, variant):
                 result = mod.observe_kanban(task / "kanban.json")
         elif variant == "concurrent":
             write = mod.atomic_write_if_changed
-            def concurrent(path, original, metadata):
+            def concurrent(path, original, metadata, **kwargs):
                 current = json.loads(path.read_text())
                 current["handoffEvidence"] = "concurrent writer"
                 path.write_text(json.dumps(current))
-                return write(path, original, metadata)
+                return write(path, original, metadata, **kwargs)
             with patch.object(mod, "atomic_write_if_changed", side_effect=concurrent), pytest.raises(SystemExit, match="concurrently changed"):
                 mod.observe_kanban(task / "kanban.json")
             assert json.loads((task / "kanban.json").read_text())["remoteCi"] == raw["remoteCi"]
