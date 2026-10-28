@@ -520,9 +520,9 @@ mod tests {
         .unwrap();
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0]["nextSweepSeconds"], 3600);
-        assert_eq!(reports[0]["counts"]["deleted"], 2, "{reports:?}");
+        assert_eq!(reports[0]["counts"]["deleted"], 3, "{reports:?}");
         assert_eq!(reports[0]["counts"]["failed"], 0, "{reports:?}");
-        assert_eq!(before["associationCount"], 1500);
+        assert_eq!(before["associationCount"], 1503);
         assert_eq!(reports[1]["counts"]["deleted"], 1, "{reports:?}");
         assert_eq!(reports[1]["counts"]["failed"], 0, "{reports:?}");
         let refs = Command::new("git")
@@ -564,6 +564,33 @@ mod tests {
                 "{remote}"
             );
         }
+        let workspace_refs = Command::new("git")
+            .arg("-C")
+            .arg(&workspace)
+            .args(["ls-remote", "--refs", "origin"])
+            .output()
+            .unwrap();
+        assert!(workspace_refs.status.success());
+        let workspace_refs = String::from_utf8(workspace_refs.stdout).unwrap();
+        assert!(!workspace_refs.contains("refs/heads/t0009-workspace\n"));
+        for branch in ["main", "t0010-protected", "t0011-permission"] {
+            assert!(workspace_refs.contains(&format!("refs/heads/{branch}\n")));
+        }
+        let workspace_local = Command::new("git")
+            .arg("-C")
+            .arg(&workspace)
+            .arg("show-ref")
+            .output()
+            .unwrap();
+        assert!(workspace_local.status.success());
+        assert_eq!(
+            String::from_utf8(workspace_local.stdout).unwrap().trim(),
+            before["workspaceLocalRefs"].as_str().unwrap()
+        );
+        assert_eq!(
+            std::fs::read_to_string(workspace.join(".git/config")).unwrap(),
+            before["workspaceConfig"].as_str().unwrap()
+        );
         // Retention must preserve bytes, accounting explicitly for the separate
         // fixture writer rather than claiming that concurrent writers did nothing.
         let events: serde_json::Value =
@@ -623,14 +650,16 @@ mod tests {
         std::fs::write(
             root.join("after.json"),
             serde_json::to_vec_pretty(&serde_json::json!({
-                "originRefs": remote, "localRefsUnchanged": true, "retentionPreservedTaskHistory": true,
+                "originRefs": remote, "workspaceOriginRefs": workspace_refs,
+                "workspaceLocalRefsUnchanged": true, "workspaceConfigUnchanged": true,
+                "localRefsUnchanged": true, "retentionPreservedTaskHistory": true,
                 "intentionalWriterEvents": events, "expectedTasks": expected_tasks,
                 "reports": reports, "nativePid": std::process::id(), "stoppedAfterTwoSweeps": true
             }))
             .unwrap(),
         )
         .unwrap();
-        println!("Native origin retention smoke: {}; two hourly sweeps; 1500 associations; exact origin deletions=2+1 despite concurrent bookkeeping; late exact claim preserved; local refs/retention-unmodified task history/primary/unrelated refs preserved; stop prevents next sweep", root.display());
+        println!("Native origin retention smoke: {}; two hourly sweeps; 1503 associations; exact origin deletions=3+1 including selected workspace with positively unsupported rules capability; protected/permission/late exact claim preserved; local refs/config/retention-unmodified task history/primary/unrelated refs preserved; stop prevents next sweep", root.display());
     }
 
     #[cfg(target_os = "macos")]

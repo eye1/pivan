@@ -20,6 +20,7 @@ from urllib.parse import quote, urlencode, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from repository_paths import canonical_root, repository_path
+from worktree_paths import normalize_segment
 from task_completion import task_writer, unchanged, read_regular
 from task_resource_fence import verify_admission, verify_maintenance
 from task_retention_policy import terminal_generation, iso, instant
@@ -65,7 +66,7 @@ def run(budget, primary, *args, allowed=(0,)):
                             timeout=budget.timeout(), check=False,
                             env={**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0",
                                  "GCM_INTERACTIVE": "never", "GH_PROMPT_DISABLED": "1"})
-    if len(result.stdout) > 2 * 1024 * 1024:
+    if max(len(result.stdout), len(result.stderr)) > 2 * 1024 * 1024:
         raise ValueError("origin branch probe output exceeds safety bound")
     if result.returncode not in allowed:
         # Never return remote URLs/credential-helper diagnostics to the ledger.
@@ -77,8 +78,47 @@ def git(budget, primary, *args, allowed=(0,)):
     return run(budget, primary, "git", "-C", str(primary), *args, allowed=allowed).stdout.strip()
 
 
+class RulesUnavailable(ValueError):
+    """Exact repository-scoped plan restriction, never deletion authority itself."""
+
+
 def api(budget, primary, endpoint):
-    return json.loads(run(budget, primary, "gh", "api", "--hostname", "github.com", endpoint).stdout)
+    result = run(budget, primary, "gh", "api", "--hostname", "github.com", "--include", endpoint,
+                 allowed=(0, 1, 2, 4))
+    # gh --include puts HTTP status/headers and JSON on stdout, even on HTTP
+    # failures. Never classify stderr text or return arbitrary provider bodies.
+    raw = result.stdout.replace("\r\n", "\n")
+    header, separator, body = raw.partition("\n\n")
+    lines = header.splitlines()
+    status = re.fullmatch(r"HTTP/\S+ ([0-9]{3})(?: [^\n]*)?", lines[0]) if lines else None
+    if not separator or not status:
+        raise ValueError("origin provider transport/HTTP evidence unavailable")
+    code = int(status[1])
+    headers = {}
+    for line in lines[1:]:
+        name, colon, value = line.partition(":")
+        name = name.lower()
+        if not colon or name in headers:
+            raise ValueError("origin provider malformed/ambiguous HTTP headers")
+        headers[name] = value.strip()
+    try:
+        value = json.loads(body)
+    except (ValueError, TypeError):
+        raise ValueError(f"origin provider malformed JSON (HTTP {code})") from None
+    if result.returncode == 0 and code == 200:
+        return value
+    remaining = headers.get("x-ratelimit-remaining", "")
+    limited = remaining == "0" or "retry-after" in headers
+    if (result.returncode == 1 and code == 403 and not limited
+            and re.fullmatch(r"[0-9]{1,10}", remaining) and int(remaining) > 0
+            and re.fullmatch(r"repos/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/rules/branches/.+", endpoint)
+            and isinstance(value, dict)
+            and value.get("message") == "Upgrade to GitHub Pro or make this repository public to enable this feature."
+            and value.get("status", "403") == "403"):
+        raise RulesUnavailable("rules capability positively unsupported (HTTP 403); independent protection proof required")
+    category = ("rate-limit" if limited else "authentication" if code == 401
+                else "permission/unknown capability" if code == 403 else "provider failure")
+    raise ValueError(f"origin provider {category} (HTTP {code}); preserve")
 
 
 def provider_repository(url):
@@ -86,9 +126,13 @@ def provider_repository(url):
     if url.startswith("git@github.com:"):
         path = url[len("git@github.com:"):]
     else:
-        parsed = urlparse(url)
+        try:
+            parsed = urlparse(url)
+            port = parsed.port
+        except ValueError:
+            raise ValueError("origin provider identity unavailable or unsupported") from None
         if (parsed.scheme not in ("https", "ssh") or parsed.hostname != "github.com"
-                or parsed.password or parsed.port or parsed.query or parsed.fragment
+                or parsed.password or port or parsed.query or parsed.fragment
                 or (parsed.scheme == "https" and parsed.username)
                 or (parsed.scheme == "ssh" and parsed.username != "git")):
             raise ValueError("origin provider identity unavailable or unsupported")
@@ -106,11 +150,31 @@ def valid_ref(budget, primary, branch):
     return "refs/heads/" + branch
 
 
-def repository(budget, name):
+def repository(budget, name, root):
     if not isinstance(name, str) or not name:
-        raise ValueError("missing canonical repository name")
-    primary = repository_path(name)
-    no_symlink_components(primary, canonical_root())
+        raise ValueError("repository resolution: missing canonical repository name")
+    # The selected root is explicit, never discovered by basename or aliases.
+    # A matching normalized origin repository label positively binds workspace
+    # associations; other labels retain ordinary managed-clone resolution.
+    no_symlink_components(root, root)
+    if Path(git(budget, root, "rev-parse", "--show-toplevel")) != root:
+        raise ValueError("repository resolution: selected workspace top-level mismatch")
+    urls = git(budget, root, "config", "--get-all", "remote.origin.url", allowed=(0, 1)).splitlines()
+    selected = False
+    for url in urls:
+        try:
+            label = provider_repository(url).split("/")[1]
+        except ValueError:
+            continue  # unrelated unsupported workspace origin cannot bind this name
+        selected |= normalize_segment(label) == normalize_segment(name.removesuffix(".git"))
+    if selected and len(urls) != 1:
+        raise ValueError("repository resolution: ambiguous selected workspace origin")
+    if not selected and normalize_segment(root.name) == normalize_segment(name.removesuffix(".git")):
+        # A basename may refuse an uncertain binding, never establish one or
+        # rescue it by silently choosing a same-named managed clone.
+        raise ValueError("repository resolution: selected workspace origin/label mismatch")
+    primary = root if selected else repository_path(name)
+    no_symlink_components(primary, root if selected else canonical_root())
     if Path(git(budget, primary, "rev-parse", "--show-toplevel")) != primary:
         raise ValueError("primary repository identity unavailable")
     origin = git(budget, primary, "remote", "get-url", "--all", "origin").splitlines()
@@ -119,6 +183,9 @@ def repository(budget, name):
         raise ValueError("ambiguous or different origin push identity")
     provider = provider_repository(origin[0])
     common = Path(git(budget, primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    no_symlink_components(common, primary)
+    if common != primary / ".git":
+        raise ValueError("repository resolution: primary/common-Git topology mismatch")
     return primary, origin[0], provider, [path_identity(primary), str(common), path_identity(common)]
 
 
@@ -235,7 +302,18 @@ def provider_proof(budget, primary, provider, branch, head, base):
     if (not isinstance(info, dict) or info.get("name") != branch or info.get("protected") is not False
             or (info.get("commit") or {}).get("sha") != head):
         raise ValueError("protected or uncertain provider branch/head evidence")
-    rules = api(budget, primary, f"repos/{provider}/rules/branches/{quote(branch, safe='')}")
+    try:
+        rules = api(budget, primary, f"repos/{provider}/rules/branches/{quote(branch, safe='')}")
+    except RulesUnavailable:
+        # GitHub's branch protected flag reports branch protection/rulesets.
+        # The exact plan refusal is useful only for the verified private repo
+        # and already-proven current SHA with explicit protected:false above.
+        if repo.get("private") is not True or repo.get("visibility") != "private":
+            raise ValueError("rules capability unsupported but independent private/protection proof unavailable; preserve") from None
+        rules = []
+        budget.rules_capability = "positively unsupported rules capability; current private repository/head explicitly unprotected"
+    else:
+        budget.rules_capability = "supported effective-rules proof"
     if rules != []:
         raise ValueError("branch rules or uncertain protection evidence; preserve")
     params = urlencode({"state": "all", "head": provider.split('/')[0] + ':' + branch, "per_page": 100})
@@ -262,6 +340,10 @@ def provider_proof(budget, primary, provider, branch, head, base):
                 or (target.get("repo") or {}).get("id") != repo["id"]
                 or not isinstance(target.get("ref"), str)):
             raise ValueError("ambiguous repository-qualified PR evidence")
+    fresh_repo = api(budget, primary, f"repos/{provider}")
+    fields = ("id", "full_name", "default_branch", "private", "visibility")
+    if not isinstance(fresh_repo, dict) or any(fresh_repo.get(key) != repo.get(key) for key in fields):
+        raise ValueError("provider repository/capability identity changed during proof; preserve")
     return prs, repo["id"]
 
 
@@ -272,7 +354,7 @@ def base_branch(value):
 
 
 def proof(root, task, repo, now, retention, budget, associations=None):
-    primary, origin, provider, identity = repository(budget, repo["name"])
+    primary, origin, provider, identity = repository(budget, repo["name"], root)
     branch, base = repo["featureBranch"], base_branch(repo["baseBranch"])
     ref = valid_ref(budget, primary, branch)
     tip = remote_head(budget, primary, ref)
@@ -329,7 +411,7 @@ def proof(root, task, repo, now, retention, budget, associations=None):
             delivery(budget, primary, local, base_sha, base, prs)
     proof_identity = hashlib.sha256(json.dumps([revision, repo, identity, binding, provider_id, association], sort_keys=True).encode()).hexdigest()
     return {**result, "baseHead": base_sha, "localHead": local, "providerId": provider_id,
-            "proofIdentity": proof_identity, "state": "eligible", "reason": "seven-day origin tip with fresh delivery/exclusion proofs"}
+            "proofIdentity": proof_identity, "state": "eligible", "reason": "seven-day origin tip with fresh delivery/exclusion proofs; " + budget.rules_capability}
 
 
 def candidate_claims(records, branch):
@@ -352,12 +434,12 @@ def exclusive_association(root, task, repo, primary, provider, retention, budget
     for other, name, base, feature in claims:
         if not isinstance(name, str) or not name:
             raise ValueError("uncertain repository association")
-        same_clone = repository_path(name) == primary
+        same_clone = name == repo["name"]
         if same_clone:
             same_origin = True
         else:
             if name not in observed_clones:
-                observed_clones[name] = repository(budget, name)
+                observed_clones[name] = repository(budget, name, root)
             same_origin = observed_clones[name][2].lower() == provider.lower()
         if not same_origin:
             continue
@@ -374,7 +456,7 @@ def exclusive_association(root, task, repo, primary, provider, retention, budget
 
 
 def final_fence(root, task, repo, proven, retention, budget):
-    primary, origin, provider, identity = repository(budget, repo["name"])
+    primary, origin, provider, identity = repository(budget, repo["name"], root)
     if (primary, origin, identity) != (proven["primary"], proven["origin"], proven["identity"]):
         raise ValueError("origin/primary identity changed before deletion")
     _, provider_id = provider_proof(budget, primary, provider, repo["featureBranch"], proven["head"], base_branch(repo["baseBranch"]))
@@ -389,9 +471,9 @@ def final_fence(root, task, repo, proven, retention, budget):
     # Competing clone probes may also be slow; fence Git/checkout identity only
     # after them, before final local task/catalog checks and exact-SHA effect.
     for name, observed in clones:
-        if repository(budget, name) != observed:
+        if repository(budget, name, root) != observed:
             raise ValueError("competing clone identity changed during provider proof")
-    fresh_primary, fresh_origin, _, fresh_identity = repository(budget, repo["name"])
+    fresh_primary, fresh_origin, _, fresh_identity = repository(budget, repo["name"], root)
     if (fresh_primary, fresh_origin, fresh_identity) != (primary, origin, identity):
         raise ValueError("origin/primary identity changed during provider proof")
     if "branch " + proven["ref"] in git(budget, primary, "worktree", "list", "--porcelain", "-z").split("\0"):
@@ -451,7 +533,7 @@ def iter_inspect(root, now, ledger, retention, budget):
             name = repo.get("name")
             if name not in inventories:
                 try:
-                    primary = repository(budget, name)[0]
+                    primary = repository(budget, name, root)[0]
                     inventories[name] = (primary, remote_heads(budget, primary))
                 except ERRORS as exc:
                     inventories[name] = exc
@@ -503,7 +585,7 @@ def apply(root, root_fd, fd, ledger, row, now, retention, budget):
                        and repo.get("name") == row["repository"] and "refs/heads/" + str(repo.get("featureBranch")) == row["ref"]]
             if len(records) != 1:
                 raise ValueError("branch association changed before effect")
-            primary, origin, _, _ = repository(budget, records[0]["name"])
+            primary, origin, _, _ = repository(budget, records[0]["name"], root)
             key = hashlib.sha256(json.dumps([str(primary), origin, row["ref"]], sort_keys=True).encode()).hexdigest()
             if key in pending:
                 # Reconciliation is read-only and independent of eligibility.
@@ -553,7 +635,7 @@ def apply(root, root_fd, fd, ledger, row, now, retention, budget):
                          "--force-with-lease=" + proven["ref"] + ":" + proven["head"], ":" + proven["ref"], allowed=(0, 1))
             current = remote_head(budget, proven["primary"], proven["ref"])
             if current is None and result.returncode == 0:
-                row.update(state="deleted", reason="exact-SHA origin deletion confirmed by authoritative absence")
+                row.update(state="deleted", reason="exact-SHA origin deletion confirmed by authoritative absence; " + budget.rules_capability)
             elif current != proven["head"]:
                 row.update(state="skipped", reason="origin replacement preserved or ref independently absent")
             else:
