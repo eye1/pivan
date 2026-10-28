@@ -1,4 +1,4 @@
-use super::metadata::read_task_kanban_metadata;
+use super::metadata::{derive_task_completed_at, read_task_kanban_metadata};
 use super::*;
 use pivan_domain::task::metadata::{KanbanMetadata, KanbanTransition};
 use std::collections::BTreeSet;
@@ -113,7 +113,7 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
     );
     catalog.file(
         "/ws/epics/E0001-example/T0001-example/trace.md",
-        "### 2026-09-22 10:20 — closed",
+        "### 2026-09-22 10:20 — closed\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.",
     );
     let after_edit = catalog.files.clone();
     let summary =
@@ -126,6 +126,57 @@ fn scan_assembles_wire_contract_and_rescans_without_writes() {
     assert_eq!(summary.epics[0].tasks[0].progress_percent, Some(100));
     assert!(summary.repos.is_empty());
     assert_eq!(catalog.files, after_edit);
+}
+
+#[test]
+fn scan_completion_fixture_stays_read_only_and_stable_after_maintenance() {
+    // Inner tests stay content-only; the native adapter owns shared file fixtures.
+    for (trace, expected) in [
+        ("### 2026-10-09 07:52\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.\n", Some("2026-10-09T07:52:00")),
+        ("### 2026-10-09 07:52 — delivery\n- Next: finalize.\n", None),
+    ] {
+        let mut catalog = Catalog::default();
+        for path in [
+            "/ws",
+            "/ws/epics",
+            "/ws/epics/E0001-example",
+            "/ws/epics/E0001-example/T0001-example",
+        ] {
+            catalog.directory(path);
+        }
+        let path = "/ws/epics/E0001-example/T0001-example";
+        catalog.file(
+            &format!("{path}/checklist.md"),
+            "## Status: ✅ Done",
+        );
+        let metadata = KanbanMetadata {
+            schema_version: 1,
+            current_lane: Some("Done".into()),
+            substate: Some("Complete".into()),
+            implementation_started_at: Some("2026-10-08T07:00:00Z".into()),
+            ..Default::default()
+        };
+        catalog.file(
+            &format!("{path}/kanban.json"),
+            &serde_json::to_string(&metadata).unwrap(),
+        );
+        for maintenance in ["", "\n### 2026-10-28 19:00 — Maintenance\n- CI succeeded; no lifecycle change.\n"] {
+            catalog.file(
+                &format!("{path}/trace.md"),
+                &format!("{trace}{maintenance}"),
+            );
+            let before = catalog.files.clone();
+            let scan = scan_workspace(&catalog, PathBuf::from("/ws"), Path::new("/repos")).unwrap();
+            let summary = serde_json::to_value(&scan.epics[0].tasks[0]).unwrap();
+            assert_eq!(summary["completedAt"], serde_json::json!(expected));
+            assert_eq!(summary["kanban"]["implementationStartedAt"], "2026-10-08T07:00:00Z");
+            assert_eq!(catalog.files, before);
+            // Age remains the old activity-based board projection, not deletion authority.
+            if !maintenance.is_empty() {
+                assert_eq!(summary["terminalAt"], "2026-10-28T19:00:00");
+            }
+        }
+    }
 }
 
 #[test]
@@ -183,7 +234,7 @@ fn scan_ordinary_v1_timing_without_recovery_or_writes() {
         // A later bookkeeping trace must not override a valid stored Done instant.
         catalog.file(
             "/ws/epics/E0001-example/T0001-example/trace.md",
-            "### 2026-10-05 12:00 — bookkeeping",
+            "### 2026-10-05 12:00 — actual close\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.",
         );
         let before = catalog.files.clone();
         let summary = scan_workspace(&catalog, PathBuf::from("/ws"), Path::new("/repos")).unwrap();
@@ -261,7 +312,8 @@ fn terminal_age_scan_projects_trace_fallback_for_both_statuses_read_only() {
                 assert_eq!(task.terminal_at.as_deref(), expected);
                 assert_eq!(
                     task.completed_at.as_deref(),
-                    if status == "✅ Done" { fallback } else { None }
+                    None,
+                    "arbitrary headings and cancellation are never successful closure"
                 );
                 assert_eq!(catalog.files, before);
             }
@@ -270,7 +322,7 @@ fn terminal_age_scan_projects_trace_fallback_for_both_statuses_read_only() {
 }
 
 #[test]
-fn terminal_age_reads_are_lazy_and_done_trace_is_reused() {
+fn terminal_age_reads_are_lazy_and_trace_is_shared_across_independent_fallbacks() {
     use std::cell::Cell;
     struct TraceOnly {
         reads: Cell<u32>,
@@ -295,18 +347,17 @@ fn terminal_age_reads_are_lazy_and_done_trace_is_reused() {
         ..Default::default()
     };
     assert!(
-        derive_task_terminal_at(&reader, path, Some("🟡 In progress"), Some(&explicit), None)
-            .is_none()
+        derive_task_dates(&reader, path, Some("🟡 In progress"), Some(&explicit)) == (None, None)
     );
     assert!(
-        derive_task_terminal_at(&reader, path, Some("❌ Cancelled"), Some(&explicit), None)
+        derive_task_dates(&reader, path, Some("❌ Cancelled"), Some(&explicit))
+            .1
             .is_some()
     );
     assert_eq!(reader.reads.get(), 0);
-    let completed = derive_task_completed_at(&reader, path, Some("✅ Done"), None);
     assert_eq!(
-        derive_task_terminal_at(&reader, path, Some("✅ Done"), None, completed.as_deref()),
-        completed
+        derive_task_dates(&reader, path, Some("✅ Done"), None),
+        (None, Some("2026-09-22T10:20:00".into()))
     );
     assert_eq!(reader.reads.get(), 1);
     let invalid = KanbanMetadata {
@@ -318,14 +369,14 @@ fn terminal_age_reads_are_lazy_and_done_trace_is_reused() {
         ..Default::default()
     };
     assert_eq!(
-        derive_task_terminal_at(&reader, path, Some("❌ Cancelled"), Some(&invalid), None)
+        derive_task_dates(&reader, path, Some("❌ Cancelled"), Some(&invalid))
+            .1
             .as_deref(),
         Some("2026-09-22T10:20:00")
     );
     assert_eq!(reader.reads.get(), 2);
     assert!(
-        derive_task_terminal_at(&Catalog::default(), path, Some("❌ Cancelled"), None, None)
-            .is_none()
+        derive_task_dates(&Catalog::default(), path, Some("❌ Cancelled"), None) == (None, None)
     );
 }
 

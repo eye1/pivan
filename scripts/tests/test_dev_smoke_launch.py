@@ -1,4 +1,5 @@
 """Real shell/process tests; fake only build commands and the dev app HTTP server."""
+import errno
 import importlib.util
 import json
 import os
@@ -9,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 SOURCE = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("dev_smoke_launch", SOURCE / "scripts/dev_smoke_launch.py")
@@ -182,10 +183,32 @@ else:
 
     def start(self, instance="one", mode="ready", extra=()):
         (self.repo / "mode").write_text(mode)
-        sockets = [socket.socket() for _ in range(3)]
-        for sock in sockets: sock.bind(("127.0.0.1", 0))
-        ports = [sock.getsockname()[1] for sock in sockets]
-        for sock in sockets: sock.close()
+        # Match the launcher's dual-family preflight. An IPv4-free ephemeral
+        # port can already belong to a live IPv6 client in another dev instance.
+        sockets, ports = [], []
+        try:
+            for _ in range(32):
+                ipv4 = socket.socket()
+                ipv6 = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+                try:
+                    ipv4.bind(("127.0.0.1", 0))
+                    port = ipv4.getsockname()[1]
+                    ipv6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+                    ipv6.bind(("::1", port))
+                except OSError as error:
+                    ipv4.close()
+                    ipv6.close()
+                    if error.errno != errno.EADDRINUSE:
+                        raise
+                    continue
+                sockets.extend((ipv4, ipv6))
+                ports.append(port)
+                if len(ports) == 3:
+                    break
+            self.assertEqual(len(ports), 3, "could not reserve three dual-family fixture ports")
+        finally:
+            for sock in sockets:
+                sock.close()
         self.runs.append(self.scratch / instance)
         # Unready mode needs the same startup budget before proving frontend
         # rejection; one second could expire before the fake app even bound.
@@ -226,6 +249,23 @@ else:
         self.assertEqual(launcher.read_receipt(run)['status'], 'stopped')
         with self.assertRaises(ProcessLookupError): os.kill(receipt['appPid'], 0)
         self.assertTrue((run / 'about.json').is_file())
+
+    def test_ipv6_only_ephemeral_collision_selects_another_fixture_port(self):
+        real_socket = socket.socket
+        collided = False
+        def allocate(*args, **kwargs):
+            nonlocal collided
+            if args and args[0] == socket.AF_INET6 and not collided:
+                collided = True
+                busy = Mock()
+                busy.bind.side_effect = OSError(errno.EADDRINUSE, 'IPv6-only client owns this port')
+                return busy
+            return real_socket(*args, **kwargs)
+        with patch.object(socket, 'socket', side_effect=allocate):
+            result = self.start()
+        self.assertTrue(collided)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(launcher.read_receipt(self.scratch / 'one')['status'], 'ready')
 
     def test_two_instances_stop_independently_and_reject_reuse(self):
         self.source_package()
