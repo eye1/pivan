@@ -51,13 +51,15 @@ def legacy(rows, boundary, wanted, current):
         end += 1
     earlier = events(rows[end][3])
     existing = {event_key(item) for item in earlier}
+    if end + 1 < len(rows):
+        existing.update(event_key(item) for item in events(rows[end + 1][3]))
     committed = events(rows[0][3])
     current_events = events(current)
     def owned(entries):
         return {event_key(item) for item in entries if item.get("reason") == "finalize helper — task closed"}
     if owned(current_events) != owned(committed):
         raise ValueError("uncommitted lifecycle state: actual close events differ from HEAD; commit or reconcile the owner write")
-    dated = []
+    dated = {}
     previous = None
     for item in committed:
         at = item.get("at")
@@ -69,25 +71,36 @@ def legacy(rows, boundary, wanted, current):
             if previous is not None and date < previous:
                 raise ValueError("rejected ordering: dated lifecycle events run backwards; reconcile actual owner chronology, not file commit order")
             previous = date
-        if (item.get("toLane") in ("Done", TERMINAL[wanted])
-                and item.get("reason") == "finalize helper — task closed"
-                and event_key(item) not in existing):
-            dated.append(item)
+    # Include historical events, not just today's array: deleting/editing an old
+    # owner event cannot replace it with an earlier timestamp and expire early.
+    for index, row in enumerate(rows[:end + 1]):
+        for item in events(row[3]):
+            key = event_key(item)
+            if (item.get("toLane") in ("Done", TERMINAL[wanted])
+                    and item.get("reason") == "finalize helper — task closed"
+                    and key not in existing):
+                dated[key] = (item, index)  # Last assignment is oldest introduction.
     # Current source's pre-T1446 co-committed fixtures/legacy callers did not all
     # use the finalizer reason. Require introduction at the true status boundary.
+    closed = events(rows[boundary][3])
+    before = {event_key(item) for item in events(rows[start][3])}
+    if (closed and closed[-1].get("toLane") in ("Done", TERMINAL[wanted])
+            and event_key(closed[-1]) not in before | existing):
+        dated.setdefault(event_key(closed[-1]), (closed[-1], boundary))
     if not dated:
-        closed = events(rows[boundary][3])
-        before = {event_key(item) for item in events(rows[start][3])}
-        if closed and closed[-1].get("toLane") in ("Done", TERMINAL[wanted]) and event_key(closed[-1]) not in before:
-            dated = [closed[-1]]
-    unique = {event_key(item): item for item in dated}
-    if len(unique) > 1:
-        raise ValueError("lifecycle conflict: multiple actual close events in one canonical lifecycle; reconcile through its owner")
-    if not unique:
         if any(item.get("reason") == "finalize helper — task closed" for item in committed):
             raise ValueError(CONFLICT)
         raise ValueError(MISSING)
-    item = next(iter(unique.values()))
+    origins = {key: index for key, (_, index) in dated.items()}
+    first = max(origins.values())  # Introduction order, never Git commit time.
+    earliest = [key for key, index in origins.items() if index == first]
+    if len(earliest) != 1 or any(index > boundary for index in origins.values() if index != first):
+        raise ValueError("lifecycle conflict: ambiguous actual close events before canonical closure; reconcile through its owner")
+    item = dated[earliest[0]][0]
+    if event_key(item) not in {event_key(entry) for entry in committed}:
+        raise ValueError("lifecycle conflict: committed actual close evidence was changed/removed; restore original current-lifecycle owner evidence")
+    # Later owner closes while the canonical checklist stays terminal are
+    # reaffirmations, not new closures. They neither reset age nor grant a clock.
     if event_key(item) not in {event_key(entry) for entry in current_events}:
         raise ValueError("uncommitted lifecycle state: actual closure evidence changed; commit or reconcile the owner write before expiry")
     if item.get("at") is None:
@@ -126,20 +139,19 @@ def resolve(root, task, checklist, metadata, snapshot, *, legacy_only=False):
             if state in TERMINAL:
                 raise ValueError("lifecycle conflict: terminal status changed without an open epoch; reconcile through its owner")
             boundary = len(rows) - 2
-            if current_fact and not legacy_only:
-                break
         elif boundary is not None and state in TERMINAL:
-            rows.pop()
             break
     if boundary is None or boundary < 0:
         if (not current_fact and not events(head_metadata)
                 and relative not in snapshot.get("truncated", set())):
             raise ValueError(MISSING)
         raise ValueError(HISTORY)
+    if relative in snapshot.get("truncated", set()) and rows[-1][2] not in TERMINAL:
+        raise ValueError(HISTORY)
     if current_fact and not legacy_only:
         at, identity = current_fact
         if fact(rows[boundary][1]) == current_fact:
-            if fact(rows[boundary + 1][1]) == current_fact:
+            if any(fact(row[1]) == current_fact for row in rows[boundary + 1:]):
                 raise ValueError(CONFLICT)
         else:
             # An explicit later legacy resolution is valid only with the same
@@ -149,8 +161,6 @@ def resolve(root, task, checklist, metadata, snapshot, *, legacy_only=False):
                 raise ValueError("lifecycle conflict: resolved closure date disagrees with committed owner evidence")
         closure = (at, identity)
     else:
-        if relative in snapshot.get("truncated", set()) and rows[-1][2] not in TERMINAL:
-            raise ValueError(HISTORY)
         at, identity = legacy(rows, boundary, wanted, metadata)
         closure = (at, identity)
     # Board position and descriptive transitions are deliberately absent from

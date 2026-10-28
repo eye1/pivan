@@ -40,7 +40,7 @@ def prepare(root, task):
 def legacy_close(root, task, order, at=NOW):
     metadata = prepare(root, task)
     metadata["currentLane"] = "Done"
-    metadata["transitions"] = [{"fromLane": "Coding", "toLane": "Done", "at": retention.iso(at),
+    metadata["transitions"] = [{"fromLane": "Coding", "toLane": "Done", "at": retention.iso(at) if hasattr(at, "tzinfo") else at,
                                 "reason": "finalize helper — task closed"}]
     actions = [lambda: (task / "kanban.json").write_text(json.dumps(metadata)),
                lambda: (task / "checklist.md").write_text("## Status: ✅ Done\n")]
@@ -192,16 +192,11 @@ def test_explicit_resolution_preserves_date_and_attribution_then_commits(workspa
     ("future", "future actual closure"), ("malformed", "malformed")])
 def test_distinct_actionable_diagnostics(workspace, monkeypatch, fault, reason):
     root, task, scratch = workspace
-    data = legacy_close(root, task, "status-first")
-    if fault == "missing":
-        data["transitions"][-1]["at"] = None
-    elif fault == "ordering":
+    at = {"missing": None, "future": NOW + timedelta(days=1), "malformed": "2026-09-21"}.get(fault, NOW)
+    data = legacy_close(root, task, "status-first", at=at)
+    if fault == "ordering":
         data["transitions"].insert(0, {"toLane": "Coding", "at": retention.iso(NOW + timedelta(days=1))})
-    elif fault == "future":
-        data["transitions"][-1]["at"] = retention.iso(NOW + timedelta(days=1))
-    elif fault == "malformed":
-        data["transitions"][-1]["at"] = "2026-09-21"
-    else:
+    elif fault in ("shallow", "truncated"):
         original = retention.snapshot
         def uncertain(*args, **kwargs):
             value = original(*args, **kwargs)
@@ -213,7 +208,7 @@ def test_distinct_actionable_diagnostics(workspace, monkeypatch, fault, reason):
                 value["truncated"] = {key}
             return value
         monkeypatch.setattr(retention, "snapshot", uncertain)
-    if fault in ("missing", "ordering", "future", "malformed"):
+    if fault == "ordering":
         (task / "kanban.json").write_text(json.dumps(data))
         commit(root, "adverse evidence")
     result = retention.sweep(root, apply=True, now=NOW)
@@ -371,3 +366,47 @@ def test_real_owner_reopen_reclose_gets_new_seven_days(workspace, monkeypatch):
     assert retention.sweep(root, now=NOW + timedelta(days=6))["counts"]["retained"] == 1
     assert retention.sweep(root, apply=True, now=NOW + timedelta(days=7))["counts"]["deleted"] == 1
     assert not scratch.exists()
+
+
+def test_later_actual_close_reaffirmation_preserves_original_age(workspace):
+    root, task, scratch = workspace
+    metadata = legacy_close(root, task, "status-first")
+    metadata["transitions"].append({"toLane": "Done", "fromLane": "Done", "at": retention.iso(NOW + timedelta(days=6)),
+                                    "reason": "finalize helper — task closed"})
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    commit(root, "later owner reaffirmation without canonical reopen")
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
+    assert result["counts"]["deleted"] == 1 and not scratch.exists(), result
+
+
+def test_committed_replacement_date_cannot_expire_early(workspace):
+    root, task, scratch = workspace
+    metadata = legacy_close(root, task, "board-first")
+    metadata["transitions"][-1]["at"] = retention.iso(NOW - timedelta(days=30))
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    commit(root, "conflicting replacement of historical owner instant")
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=1))
+    assert result["counts"]["deleted"] == 0 and scratch.exists(), result
+    assert "lifecycle conflict" in result["items"][0]["reason"], result
+
+
+@pytest.mark.parametrize("modern", [False, True])
+def test_removed_then_reintroduced_old_evidence_cannot_cross_reopen(workspace, modern):
+    root, task, scratch = workspace
+    if modern:
+        text = modern_close(root, task)
+        board = None
+    else:
+        legacy_close(root, task, "board-first")
+        text = (task / "checklist.md").read_text()
+        board = (task / "kanban.json").read_bytes()
+    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    if board:
+        (task / "kanban.json").unlink()
+    commit(root, "reopen stripped old closure metadata")
+    (task / "checklist.md").write_text(text)
+    if board:
+        (task / "kanban.json").write_bytes(board)
+    commit(root, "identical stale final bytes reintroduced after reopen")
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
+    assert result["counts"]["deleted"] == 0 and scratch.exists(), result
