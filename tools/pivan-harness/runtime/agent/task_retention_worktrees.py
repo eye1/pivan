@@ -314,6 +314,7 @@ class PlanningClaims(list):
     def __init__(self, root, tasks):
         super().__init__(tasks)
         self.targets = {}
+        self.repositories = {}
         def add(other, records):
             for repo in records:
                 if not isinstance(repo, dict):
@@ -322,6 +323,7 @@ class PlanningClaims(list):
                 if isinstance(name, str) and isinstance(branch, str):
                     try:
                         self.targets.setdefault(str(worktree_path(name, branch)), set()).add(other)
+                        self.repositories.setdefault((str(repository_path(name)), normalize_segment(branch)), set()).add(other)
                     except ValueError:
                         pass
         from task_retention_progress import RUN
@@ -380,7 +382,13 @@ def scheduled_shared_reference(root, task, resource, tasks):
         # final exclusivity to that stale input (including new claimant tasks).
         from task_retention import canonical_tasks
         claims = PlanningClaims(root, canonical_tasks(root))
-    if claims.targets.get(str(resource["path"]), set()) - {task}:
+    owners = set(claims.targets.get(str(resource["path"]), set()))
+    # Logical names may differ from physical namespaces; compare the independently
+    # verified primary identity as well as literal physical/alias claims.
+    for name in (resource["primary"].name, resource["metadata"].get("name")):
+        if isinstance(name, str) and name:
+            owners.update(claims.repositories.get((str(repository_path(name)), resource["path"].name), set()))
+    if owners - {task}:
         raise ValueError("worktree is referenced by another task or source alias")
 
 
@@ -442,7 +450,12 @@ def residual_proof(root, task, resource, proof, tasks):
     common = Path(git_path(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
     no_symlink_components(path, canonical_root())
     no_symlink_components(admin, common)
-    if (path in (root, primary) or path != worktree_path(resource["metadata"]["name"], resource["branch"])
+    if resource.get("physicalDiscovery"):
+        from task_retention_discovery import target_topology
+        target_topology(path)
+    elif path != worktree_path(resource["metadata"]["name"], resource["branch"]):
+        raise ValueError("scheduled residual canonical association changed; preserve")
+    if (path in (root, primary)
             or path_identity(path.parent) != proof["parent"]
             or (os.path.lexists(path) and path_identity(path) != proof["identity"])
             or path_identity(primary) != proof["primary"]
@@ -514,6 +527,13 @@ def inspect(root, task, resource, tasks=(), *, manual_legacy=None, manual=False,
     if actual_common != expected_common:
         raise ValueError("worktree does not belong to expected primary repository")
     admin = registration(path)
+    if scheduled:
+        from task_retention_discovery import target_topology
+        target_topology(path)
+        no_symlink_components(expected_common, primary)
+        no_symlink_components(admin, expected_common)
+        if admin.parent != expected_common / "worktrees" or (resource.get("admin") is not None and resource["admin"] != admin):
+            raise ValueError("scheduled worktree registration/common Git changed; preserve")
     if not scheduled and ((admin / "locked").exists() or list(admin.glob("*.lock")) or list(expected_common.glob("*.lock"))):
         raise ValueError("Git operation/worktree lock present")
     if not scheduled and git(path, "branch", "--show-current") != resource["branch"]:

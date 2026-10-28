@@ -25,6 +25,9 @@ def git(root, *args):
 @pytest.fixture
 def workspace(tmp_path, monkeypatch, workspace_seed):
     root = tmp_path / "workspace"
+    # Physical-first discovery must never inherit an operator's real resource roots.
+    monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(tmp_path / "worktrees"))
+    monkeypatch.setenv("PIVAN_REPOSITORIES_ROOT", str(tmp_path / "repositories"))
     shutil.copytree(workspace_seed, root)
     task = root / "epics/E0005-demo/T0001-example"
     scratch = root / "tmp/E0005/T0001"

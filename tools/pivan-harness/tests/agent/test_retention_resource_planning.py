@@ -15,7 +15,7 @@ import task_retention_progress as progress
 from types import SimpleNamespace
 
 
-@pytest.mark.parametrize("size", [20, 1958])
+@pytest.mark.parametrize("size", [20, 1971])
 def test_resource_free_tasks_receive_no_lifecycle_probes(workspace, monkeypatch, size):
     root, task, scratch = workspace
     proven_close(root, task, NOW - timedelta(days=8))
@@ -83,15 +83,20 @@ def test_unknown_and_redirected_scratch_never_become_candidates(workspace):
 
 def test_physical_discovery_avoids_resource_free_lifecycle_and_repeated_inventory(resources, monkeypatch):
     root, task, scratch, primary, target, metadata = resources
+    import task_worktree_owner as receipts
+    second = target.parent / "t0001-historical"
+    git(primary, "worktree", "add", "-b", "historical", str(second), "main")
+    receipts.bind(second, root, task, created=True)
+    metadata["repositories"][0]["featureBranch"] = "t0001-follow-up"
     close(root, task, metadata, NOW - timedelta(hours=7))
-    for number in range(2, 1959):
+    for number in range(2, 1972):
         other = task.parent / f"T{number:04d}-irrelevant"
         other.mkdir()
         (other / "checklist.md").write_text("## Status: ✅ Done\n")
         other_metadata = {**metadata, "repositories": [{**metadata["repositories"][0], "featureBranch": f"absent-{number}"}]}
         (other / "kanban.json").write_text(json.dumps(other_metadata))
     git(root, "add", "epics")
-    git(root, "commit", "-m", "1958 repository associations, one actual worktree")
+    git(root, "commit", "-m", "1971 repository associations, two drifted physical worktrees")
     identities, ownership = [], []
     original_read, original_run = retention.read_task, worktrees.subprocess.run
     def read(root, candidate, *args, **kwargs):
@@ -105,12 +110,12 @@ def test_physical_discovery_avoids_resource_free_lifecycle_and_repeated_inventor
     monkeypatch.setattr(worktrees.subprocess, "run", run)
     started = time.monotonic()
     rows, _ = scheduled.inspect(root, NOW, retention.read_ledger(root), SimpleNamespace(**vars(retention)))
-    print("PHYSICAL MEASUREMENT " + json.dumps({"catalog": 1958, "lifecycleIdentities": len(set(identities)),
+    print("PHYSICAL MEASUREMENT " + json.dumps({"catalog": 1971, "physicalResources": 2, "lifecycleIdentities": len(set(identities)),
         "primaryGitCalls": len(ownership), "registrationInventories": ownership.count(["worktree", "list", "--porcelain", "-z"]),
         "seconds": round(time.monotonic() - started, 3)}))
     assert identities == [task]
-    assert len(ownership) < 30
-    assert any(row.get("target") == str(target) and row["state"] == "eligible" for row in rows), rows
+    assert len(ownership) < 45  # Physical resources, not catalog size, govern Git amplification.
+    assert {row.get("target") for row in rows if row["state"] == "eligible"} == {str(target), str(second)}, rows
 
 
 @pytest.mark.parametrize("change", ["edit", "delete"])
@@ -147,10 +152,15 @@ def test_final_physical_claim_fence_rediscovers_new_task_after_slow_boundary(res
     assert target.exists()
 
 
-def test_zero_resources_launch_no_lifecycle_git(workspace, monkeypatch):
-    root, _, scratch = workspace
+@pytest.mark.parametrize("size", [20, 1971])
+def test_zero_resources_launch_no_lifecycle_git(workspace, monkeypatch, size):
+    root, task, scratch = workspace
     (scratch / "evidence.log").unlink()
     scratch.rmdir()
+    for number in range(2, size + 1):
+        other = task.parent / f"T{number:04d}-resource-free"
+        other.mkdir()
+        (other / "checklist.md").write_text("## Status: ✅ Done\n")
     def unexpected(*args, **kwargs):
         raise AssertionError("resource-free catalog received lifecycle snapshot")
     monkeypatch.setattr(retention, "snapshot", unexpected)

@@ -1,6 +1,6 @@
 """Scheduler-only physical worktree retention, independent of scratch expiration.
 
-Candidates are discovered from canonical task metadata, never caller deletion paths.
+Candidates are discovered from bounded physical inventory and exact receipt task identity.
 A planned row is a hint; fresh inode/lifecycle/ownership proofs gate every Git effect.
 Maintenance serializes effects; participant activity does not veto physical disposal.
 """
@@ -9,13 +9,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
 import time
 
 from task_retention_policy import plan_worktree, validate_legacy_worktree_clock, terminal_generation, iso, instant
 from task_resource_fence import verify_admission, verify_maintenance
-from task_scratch import task_scratch_path
 import task_retention_worktrees as worktrees
 
 
@@ -37,62 +35,17 @@ def invalidate_task(records, ledger, key, now):
                 **({"removalProof": previous["removalProof"]} if previous.get("removalProof") else {})}
 
 
-def associated(root, task, metadata, ledger, *, discovery_inventory=None):
-    """Independent repository candidates; a broken target cannot poison siblings."""
-    resources, failures = [], []
-    repositories = (metadata or {}).get("repositories", [])
-    if len(repositories) > 64:
-        raise ValueError("task worktree set exceeds bounded retention scope")
-    for repo in repositories:
-        target = None
-        try:
-            from worktree_paths import worktree_path
-            from repository_paths import repository_path
-            if any(not isinstance(repo.get(field), str) or not repo[field]
-                   for field in ("name", "featureBranch")):
-                raise ValueError("incomplete physical worktree association; preserve")
-            target = worktree_path(repo["name"], repo["featureBranch"])
-            previous = next((item for item in ledger.get("worktreeTerminals", {}).values()
-                             if item.get("task") == str(task.relative_to(root))
-                             and item.get("target") == str(target)
-                             and item.get("removalProof")), None)
-            if previous and previous["removalProof"].get("mode") == "orphan-registration-v1":
-                from repository_paths import repository_path
-                proof = previous["removalProof"]
-                primary = root if proof["common"][0] == worktrees.git_path(root, "rev-parse", "--path-format=absolute", "--git-common-dir") else repository_path(repo["name"])
-                resource = {"path": target, "primary": primary, "branch": repo["featureBranch"],
-                            "base": repo["baseBranch"], "metadata": repo, "admin": Path(proof["admin"]),
-                            "registrationOnly": True, "workspace": root, "residualProof": proof}
-                resources.append(resource)
-            elif previous:
-                proof = previous["removalProof"]
-                workspace_common = worktrees.git_path(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
-                primary = root if proof["common"][0] == workspace_common else repository_path(repo["name"])
-                common = Path(worktrees.git_path(primary, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-                admin = Path(proof["admin"])
-                if admin.parent != common / "worktrees":
-                    raise ValueError("scheduled residual registration outside owning repository")
-                from task_scratch import no_symlink_components
-                no_symlink_components(admin, common)
-                if not os.path.lexists(target) and not os.path.lexists(admin):
-                    continue  # No destructive retry needed; both effects already absent.
-                resource = {"path": target, "primary": primary, "branch": repo["featureBranch"],
-                            "base": repo["baseBranch"], "metadata": repo, "residualProof": proof}
-                # Recovery is a fresh exact-target proof, not permission from a journal.
-                worktrees.inspect(root, task, resource, scheduled=True)
-                resources.append(resource)
-            else:
-                present = worktrees.associated(root, task, {"repositories": [repo]},
-                                              task_scratch_path(task, root), scheduled=True)
-                resources.extend(present)
-                if not present:
-                    import task_retention_orphans as orphans
-                    resources.extend(orphans.discover(root, task, repo, discovery_inventory))
-        except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError) as exc:
-            failures.append({"task": str(task.relative_to(root)), "resource": "worktree",
-                             **({"target": str(target)} if target is not None else {}),
-                             "state": "skipped", "reason": str(exc)[:500]})
-    return resources, failures
+def associated(root, task, metadata, ledger, *, discovery_inventory=None, cancelled=lambda: False):
+    """Compatibility entry; metadata cannot reconstruct or hide a physical target."""
+    from task_retention_discovery import Inventory
+    from task_retention import canonical_tasks
+    from task_retention_progress import planning
+    if isinstance(discovery_inventory, Inventory):
+        inventory = discovery_inventory
+    else:
+        with planning():
+            inventory = Inventory(root, canonical_tasks(root), ledger, cancelled=cancelled)
+    return inventory.associated(task), inventory.failures
 
 
 def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None, *, tasks=None, on_row=None):
@@ -100,32 +53,34 @@ def inspect(root, now, ledger, retention, app_pid=None, parent_stream=None, *, t
     rows, records = [], {}
     tasks = list(retention.canonical_tasks(root)) if tasks is None else tasks
     claims = None
-    discovery_inventory = {}  # Planning hint only; every effect rediscovers freshly.
+    progress = RUN.get()
+    if progress:
+        progress.data["catalogTasks"] = len(tasks)
+        progress.stage("worktree-inventory")
+    from task_retention_discovery import Inventory
+    with planning(time.monotonic() + PLANNING_SECONDS):
+        inventory = Inventory(root, tasks, ledger, cancelled=lambda: retention.cancelled(app_pid, parent_stream))
+    rows.extend(inventory.failures)
+    discovered = {str(item["path"]) for task in tasks for item in inventory.associated(task)}
+    for identity, previous in ledger.get("worktreeTerminals", {}).items():
+        if previous["target"] not in discovered:
+            invalidate_task(records, {"worktreeTerminals": {identity: previous}}, previous["task"], now)
+    if inventory.incomplete:
+        for key in {previous["task"] for previous in ledger.get("worktreeTerminals", {}).values()}:
+            invalidate_task(records, ledger, key, now)
+    # Discovery failures invalidate exact older permission, even without readable
+    # current receipts. A future valid observation must not resurrect that clock.
+    for failure in inventory.failures:
+        for identity, previous in ledger.get("worktreeTerminals", {}).items():
+            if previous["target"] == failure.get("target"):
+                invalidate_task(records, {"worktreeTerminals": {identity: previous}}, previous["task"], now)
     for task in tasks:
         if retention.cancelled(app_pid, parent_stream):
             break
         key = str(task.relative_to(root))
         deadline = time.monotonic() + PLANNING_SECONDS
-        progress = RUN.get()
-        if progress:
-            progress.data["metadataReads"] = progress.data.get("metadataReads", 0) + 1
-            progress.tick()
         try:
-            from task_scratch import no_symlink_components
-            metadata_path = task / "kanban.json"
-            no_symlink_components(metadata_path, root)
-            metadata_hint = json.loads(metadata_path.read_text()) if metadata_path.exists() else None
-            if not (metadata_hint or {}).get("repositories"):
-                invalidate_task(records, ledger, key, now)
-                continue
-            # Establish actual physical/admin/residual presence before lifecycle history.
-            with planning(deadline):
-                resources, failures = associated(root, task, metadata_hint, ledger, discovery_inventory=discovery_inventory)
-            rows.extend(failures)
-            for failure in failures:
-                for identity, previous in ledger.get("worktreeTerminals", {}).items():
-                    if previous["task"] == key and previous["target"] == failure.get("target"):
-                        invalidate_task(records, {"worktreeTerminals": {identity: previous}}, key, now)
+            resources = inventory.associated(task)
             if not resources:
                 continue
             progress = RUN.get()
@@ -182,7 +137,8 @@ def apply(root, root_fd, fd, ledger, row, now, retention, app_pid, parent_stream
         checklist, metadata, revision = retention.read_task(root, task, now, scheduled=True)
         if terminal_generation(checklist, metadata, revision) is None:
             raise ValueError("task reopened before disposal")
-        resources, _ = associated(root, task, metadata, ledger)
+        resources, _ = associated(root, task, metadata, ledger,
+                                  cancelled=lambda: retention.cancelled(app_pid, parent_stream))
         proofs = []
         for item in resources:
             try:
