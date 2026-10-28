@@ -209,9 +209,8 @@ def execute(operation: str, workspace: Path, payload: dict, parent_stream=None) 
                 code = exc.code if isinstance(exc.code, int) else 1
         return {"exitCode": code, "stdout": out.getvalue()[-12000:], "stderr": err.getvalue()[-12000:]}
     domain = load_domain("hygiene/rh-dev-process-audit.py")
-    groups, errors = domain.build_audit()
-    applied = domain.apply_safe_only(groups, term_timeout=2.0)
-    return {"errors": errors, "groups": [asdict(group) for group in groups], "apply": asdict(applied)}
+    groups, errors, applied, deferred = domain.coordinated_cleanup(workspace, automatic=True, term_timeout=2.0)
+    return {"errors": errors, "groups": [asdict(group) for group in groups], "apply": asdict(applied), "deferred": deferred}
 
 
 def respond(request: object, version: str, parent_stream=None) -> dict:

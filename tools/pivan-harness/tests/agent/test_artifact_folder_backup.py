@@ -169,17 +169,22 @@ def process_case(tmp_path, monkeypatch):
     return root, private
 
 
-def test_actual_process_replacement_verification_safe_discovery_and_secret_suppression(process_case, capsys):
+def test_actual_process_replacement_verification_safe_discovery_and_secret_suppression(process_case, capsys, monkeypatch):
     import json
     root, private = process_case
+    clock = [1_000_000]
+    cadence = backup.workspace_effects.cadence
+    monkeypatch.setattr(backup.workspace_effects, "cadence", lambda root, job, interval: cadence(root, job, interval, now_ms=clock[0]))
     assert backup.main(["--list-remotes"]) == 0
     assert json.loads(capsys.readouterr().out)["result"]["aliases"] == ["fixture-drive"]
     args = ["--destination", "fixture-drive:folder"]
     assert backup.main(args) == 0
     assert json.loads(capsys.readouterr().out)["result"]["uploaded"] == 1
     (root / "artifacts/build/tmp/file.anything").write_bytes(b"edited")
+    clock[0] += 300_000
     assert backup.main(args) == 0
     assert json.loads(capsys.readouterr().out)["result"]["replaced"] == 1
+    clock[0] += 300_000
     assert backup.main(args) == 0
     assert json.loads(capsys.readouterr().out)["result"]["identical"] == 1
     state = private / "fake-remote.json"
@@ -187,6 +192,7 @@ def test_actual_process_replacement_verification_safe_discovery_and_secret_suppr
     assert data["files"]["folder/remote-only"] == b"keep".hex()
     data["authFail"] = True
     state.write_text(json.dumps(data))
+    clock[0] += 300_000
     assert backup.main(args) == 1
     output = capsys.readouterr()
     assert "SECRET" not in output.out + output.err
@@ -214,9 +220,12 @@ def test_actual_process_ambiguous_or_unknown_verification_refuses(process_case, 
     ("missingHash", "verification", "comparison"),
     ("emptyVersion", "dependency", "dependency"),
 ])
-def test_process_failure_diagnostic_is_curated_and_recovery_is_verified(process_case, capsys, problem, code, stage):
+def test_process_failure_diagnostic_is_curated_and_recovery_is_verified(process_case, capsys, monkeypatch, problem, code, stage):
     import json
     _, private = process_case
+    clock = [1_000_000]
+    cadence = backup.workspace_effects.cadence
+    monkeypatch.setattr(backup.workspace_effects, "cadence", lambda root, job, interval: cadence(root, job, interval, now_ms=clock[0]))
     state = private / "fake-remote.json"
     data = json.loads(state.read_text())
     data[problem] = True
@@ -231,8 +240,24 @@ def test_process_failure_diagnostic_is_curated_and_recovery_is_verified(process_
     assert payload["ok"] is False
     data.pop(problem)
     state.write_text(json.dumps(data))
+    clock[0] += 300_000
     assert backup.main(args) == 0
     assert json.loads(capsys.readouterr().out)["result"]["verified"] == 1
+
+
+def test_actual_helper_cadence_defers_without_false_verification(process_case, capsys):
+    import json
+    root, private = process_case
+    args = ["--destination", "fixture-drive:folder"]
+    assert backup.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["result"]["uploaded"] == 1
+    before = (private / "fake-remote.json").read_bytes()
+    (root / "artifacts/build/tmp/file.anything").write_bytes(b"new queued work")
+    assert backup.main(args) == 0
+    result = json.loads(capsys.readouterr().out)["result"]
+    assert result["deferred"] is True and 0 < result["retryAfterMs"] <= 300_000
+    assert result["verified"] == result["uploaded"] == result["replaced"] == 0
+    assert (private / "fake-remote.json").read_bytes() == before
 
 
 def test_safe_alias_inventory_only():

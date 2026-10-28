@@ -21,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT_NAMES = [
+    "workspace_effects.py",
     "rh-create-task-stub.py",
     "rh-reserve-task-id.py",
     "task_ids.py",
@@ -446,6 +447,19 @@ def publication_race_environment(root: Path, ws: Path, mode: str = "tip", *, sou
                     args = [sys.executable, os.environ["RACE_FIXTURE"], *args[1:]]
                 return original_run(args, *positional, **kwargs)
             subprocess.run = run
+            original_popen = subprocess.Popen
+            def popen(args, *positional, **kwargs):
+                # Fault the actual Git payload while retaining the production
+                # supervisor, isolation and cleanup. -I deliberately ignores
+                # this test-only sitecustomize in the supervisor itself.
+                if (isinstance(args, list) and len(args) > 11
+                        and args[5] == "executor" and args[10] == "git"
+                        and args[11] in RACE_COMMANDS
+                        and os.environ["RACE_MODE"] != "ordinary"
+                        and Path(kwargs.get("cwd", ".")).resolve() == (Path(os.environ["RACE_ROOT"]) / "ws").resolve()):
+                    args = [*args[:10], sys.executable, os.environ["RACE_FIXTURE"], *args[11:]]
+                return original_popen(args, *positional, **kwargs)
+            subprocess.Popen = popen
             '''))
         env.update({"PYTHONPATH": str(injection), "RACE_FIXTURE": str(fixture)})
     return env
@@ -936,9 +950,11 @@ class TestCreateTaskStub(unittest.TestCase):
             (channel / "context.json").write_text(json.dumps({"schemaVersion": 1, "origin": "origin-test", "workspaceRoot": str(ws.resolve())}))
             env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
             processes = [subprocess.Popen([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", slug, "--title", slug], cwd=ws, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for slug in ("first", "second")]
-            for process in processes:
-                _stdout, stderr = process.communicate(timeout=30)
-                self.assertEqual(process.returncode, 0, stderr)
+            # Settle both publishers before asserting/removing their root: an
+            # early failure must not delete a still-running contender's lock.
+            outputs = [process.communicate(timeout=30) for process in processes]
+            for process, (_stdout, stderr) in zip(processes, outputs):
+                self.assertEqual(process.returncode, 0, repr(outputs))
             receipts = [json.loads(path.read_text()) for path in sorted(channel.glob("receipt-*.json"))]
             self.assertEqual([r["sequence"] for r in receipts], [1, 2])
             self.assertEqual([r["taskId"] for r in receipts], ["T0001", "T0002"])

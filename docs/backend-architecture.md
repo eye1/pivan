@@ -1156,7 +1156,7 @@ and stable-cohort validation. No native handles, Tauri, clock reads, process/cac
 state or FFI enters the core. T1285 removes About's exclusive stale-child cleanup
 command, application effect port/result and memory-reclaim restart adapter/handoff;
 there is no alternate cleanup/restart entrypoint. Ordinary Pi session shutdown and
-generic singleton locking remain independently owned.
+workspace effect coordination remain independently owned; production startup has no singleton gate.
 
 - **Sampling:** domain `stable_values` requires unchanged cohort/service and start
   identities, rejects failed/missing/duplicate measurements and retains the first
@@ -1174,7 +1174,6 @@ Explicit outer-only owners (not incomplete inner migrations):
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dev_process_ops.rs`         | Environment/root/runtime admission and v1 cleanup transport/result presentation. Safe stale-group eligibility and execution belong to the external harness, not a duplicate Rust policy. Disabled/missing-root/runtime skips, partial errors and RSS report fields remain unchanged.          |
 | `screenshot_ops.rs`          | PNG data-URL decoding/signature check and concrete output write; no independent business use case. Parent creation still precedes payload validation, valid signature-only bytes remain accepted, existing output is preserved on rejected payload. No new path authority or size constraint. |
-| `single_instance.rs`         | PID-file exclusive creation, live-parent waiting, liveness probe and Drop ownership are one OS resource lifecycle. Dev/smoke disablement and production lock behavior stay direct; never consult or alter operator locks in tests.                                                            |
 | `state_log.rs`               | Diagnostic filesystem adapter: real date, environment routing, 10 MiB rotation, ten-file pruning, append/flush lock and release/force exposure. Rotation-before-write-lock ordering and partial failures remain unchanged; no new persistence abstraction.                                    |
 | `webview_origin.rs`          | Tauri asset resolver and HTTP/CSP/header encoding. Framework resolver owns asset path handling; fixed origin, missing 404 and invalid-header omission stay unchanged. No new filesystem asset reader or permission policy.                                                                    |
 | `dev_bridge.rs`              | Loopback HTTP, bounded request/result correlation, Tauri events and debug/full/capture-only exposure are transport mechanics. No additional command or production exposure.                                                                                                                   |
@@ -1193,7 +1192,9 @@ inspection-enable route or generic production invocation. About can be closed.
 
 Retained native tests cover footprint/pipe bounds, process classification,
 stable-cohort/birth validation, screenshot payload/output preservation, asset
-headers, state-log failures and generic instance contention/parent-lock safety.
+headers and state-log failures. Native/helper workspace-effect tests separately cover
+contention, stable inode identity, finite waits, crash/child settlement and no
+arbitrary descriptor inheritance; see [production overlap](git-workflows.md#overlapping-production-instances-t1441).
 Transport's connected diagnostic story samples memory and writes a fixture capture
 without modifying authored files. Dev bridge tests retain production allowlist and
 identity-bound Inspector refusal/revocation coverage. T1285 removes tests of the
@@ -1208,8 +1209,10 @@ application cleanup facade or replacement native command remains.
 ## Final composition and local reasoning (T0990)
 
 `lib.rs` owns modules, managed-state registration, plugins, the invoke registry,
-window/menu/dock setup and selected-workspace runtime wiring. `main.rs` acquires
-its native singleton guard and calls `run`. `transport.rs` owns the unchanged
+window/menu/dock setup and selected-workspace runtime wiring. `main.rs` calls
+`run` directly in dev and production. T1441 removes the obsolete PID singleton
+module/parent-wait tests; conflict ownership lives at workspace effect owners,
+not app admission, and normal production overlap needs actual process smoke. `transport.rs` owns the unchanged
 Tauri command signatures, off-thread delegation, wire responses and static
 cross-capability wiring. Its About payload is deliberately outer: it contains
 build/environment/runtime diagnostics rather than an inner business model.

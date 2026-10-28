@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+import workspace_effects
 
 WORKSPACE = Path(os.environ.get("PIVAN_WORKSPACE_ROOT", Path.cwd())).resolve()
 RUNTIME_ROOT = Path(os.environ.get("PIVAN_HARNESS_RUNTIME_ROOT", Path(__file__).resolve().parents[1])).resolve()
@@ -59,8 +60,10 @@ class CommandResult:
 
 
 def run(args: list[str], *, check: bool = True, env: dict[str, str] | None = None) -> CommandResult:
-    proc = subprocess.run(
+    proc = workspace_effects.run(
         args,
+        cooperating=len(args) > 1 and Path(args[1]).name == "rh-sync-progress.py",
+        read_only=workspace_effects.read_only_git(args),
         cwd=WORKSPACE,
         env=env,
         text=True,
@@ -949,6 +952,17 @@ class PushFailed(StubError):
 
 def create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
                        *, status: str = "not-started") -> dict[str, Any]:
+    if status != "not-started":
+        raise StubError("--status must be not-started; new Proposed publication is retired")
+    try:
+        with workspace_effects.effect(WORKSPACE):
+            return _create_and_publish(epic_dir, slug, title, max_retries, status=status)
+    except (OSError, ValueError, workspace_effects.Busy, subprocess.SubprocessError) as exc:
+        raise StubError(f"Workspace publication coordination refused: {str(exc)[:800]}") from exc
+
+
+def _create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int,
+                        *, status: str = "not-started") -> dict[str, Any]:
     if status != "not-started":
         raise StubError("--status must be not-started; new Proposed publication is retired")
     # Serialize this origin's publications, not merely notification arrival order.

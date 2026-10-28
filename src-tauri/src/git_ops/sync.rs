@@ -21,35 +21,76 @@ use std::path::{Path, PathBuf};
 
 pub(super) struct NativeSync;
 
-impl manual::ManualCommit for NativeSync {
+/// Manual mutation ownership ends before potentially slow response reads. Pin
+/// the completed HEAD first so another writer cannot change report identity.
+pub(super) struct NativeManual {
+    transaction: std::cell::RefCell<Option<crate::workspace_effects::Guard>>,
+    report_head: std::cell::RefCell<Option<String>>,
+}
+impl NativeManual {
+    pub(super) fn new(root: &Path) -> Result<Self, String> {
+        Ok(Self {
+            transaction: std::cell::RefCell::new(Some(crate::workspace_effects::interactive(
+                root,
+            )?)),
+            report_head: std::cell::RefCell::new(None),
+        })
+    }
+    fn require_transaction(&self) -> Result<(), String> {
+        if self.transaction.borrow().is_some() {
+            Ok(())
+        } else {
+            Err("Manual Git mutation interval already finished".into())
+        }
+    }
+    fn report_head(&self) -> Result<String, String> {
+        self.report_head
+            .borrow()
+            .clone()
+            .ok_or_else(|| "Manual Git report has no settled commit identity".into())
+    }
+}
+
+impl manual::ManualCommit for NativeManual {
     fn changed_count(&self, root: &Path) -> Result<usize, String> {
         Ok(collect_git_changes(root, None)?.len())
     }
     fn stage_all(&self, root: &Path) -> Result<(), String> {
+        self.require_transaction()?;
         run_git_command(root, ["add", "-A"])
     }
     fn commit_all(&self, root: &Path, message: &str) -> Result<(), String> {
+        self.require_transaction()?;
         run_git_command(root, ["commit", "-m", message])
     }
     fn push_default(&self, root: &Path) -> Result<(), String> {
-        run_git_command(root, ["push"])
+        self.require_transaction()?;
+        run_git_command(root, ["push"])?;
+        let head = run_git(root, ["rev-parse", "HEAD"])?;
+        self.report_head.replace(Some(head.trim().to_string()));
+        drop(self.transaction.borrow_mut().take());
+        Ok(())
     }
     fn short_head(&self, root: &Path) -> Result<String, String> {
-        run_git(root, ["rev-parse", "--short", "HEAD"])
+        let head = self.report_head()?;
+        run_git(root, ["rev-parse", "--short", &head])
     }
     fn subject(&self, root: &Path) -> Result<String, String> {
-        run_git(root, ["log", "-1", "--pretty=%s"])
+        let head = self.report_head()?;
+        run_git(root, ["log", "-1", "--pretty=%s", &head])
     }
     fn selected_changes(&self, root: &Path, paths: &[String]) -> Result<Vec<String>, String> {
         selected_status_paths_for_commit(root, paths)
     }
     fn stage_selected(&self, root: &Path, paths: &[String]) -> Result<(), String> {
+        self.require_transaction()?;
         git_add_paths(root, paths)
     }
     fn selected_staged(&self, root: &Path, paths: &[String]) -> Result<bool, String> {
         has_staged_changes_for_paths(root, paths)
     }
     fn commit_selected(&self, root: &Path, paths: &[String], message: &str) -> Result<(), String> {
+        self.require_transaction()?;
         let mut args = vec![
             "commit".to_string(),
             "-m".to_string(),

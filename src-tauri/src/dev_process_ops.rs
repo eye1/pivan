@@ -125,7 +125,9 @@ fn cleanup_result_from_value(value: &JsonValue) -> DevProcessCleanupResult {
     errors.sort();
     errors.dedup();
 
-    let summary = if stopped_group_count > 0 {
+    let summary = if value.get("deferred").and_then(JsonValue::as_bool) == Some(true) {
+        "shared stale-process cleanup busy/recent; no process stopped by this request".to_string()
+    } else if stopped_group_count > 0 {
         format!(
             "stopped {stopped_group_count} stale dev-process group(s), reclaimed {:.1} MB RSS",
             reclaimed_rss_kb as f64 / 1024.0

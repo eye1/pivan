@@ -25,10 +25,12 @@ struct Schedule {
     pending: Option<Reason>,
     hourly: Option<u64>,
     last_start: Option<u64>,
+    deferred_until: Option<u64>,
 }
 impl Schedule {
     fn configure(&mut self, now: u64, enabled: bool) {
         self.pending = None;
+        self.deferred_until = None;
         self.hourly = enabled.then_some(now + HOUR);
         // All roots, targets, failures and manual actions share this start clock.
     }
@@ -44,7 +46,16 @@ impl Schedule {
         }
     }
     fn earliest(&self, now: u64) -> u64 {
-        self.last_start.map_or(now, |at| (at + COOLDOWN).max(now))
+        self.last_start
+            .map_or(now, |at| (at + COOLDOWN).max(now))
+            .max(self.deferred_until.unwrap_or(now))
+    }
+    fn defer(&mut self, now: u64, reason: Reason, delay: u64, previous_start: Option<u64>) {
+        self.last_start = previous_start;
+        self.deferred_until = Some(now + delay);
+        if reason == Reason::Manual {
+            self.hint(Reason::Manual);
+        }
     }
     fn due(&mut self, now: u64, running: bool) -> Option<Reason> {
         if self.hourly.is_some_and(|at| now >= at) {
@@ -308,6 +319,7 @@ impl Runtime {
                 self.publish(snapshot);
                 continue;
             }
+            let previous_start = state.schedule.last_start;
             state.schedule.last_start = Some(now);
             let generation = state.snapshot.generation;
             let run = Run {
@@ -347,6 +359,27 @@ impl Runtime {
                 if let Err(error) = preferences::success(&request, completed_at) {
                     result = Err(error);
                 }
+            }
+            if let Some(delay) = result
+                .as_ref()
+                .ok()
+                .filter(|value| value["deferred"] == true)
+                .and_then(|value| value["retryAfterMs"].as_u64())
+            {
+                // Shared contention/cadence did not admit a transfer. Preserve
+                // the previous failure/success and any explicit manual intent.
+                observer.finish(attempt, "cancelled");
+                let Ok(mut state) = self.lock() else { return };
+                state.snapshot.running = None;
+                if state.snapshot.generation == generation {
+                    state
+                        .schedule
+                        .defer(self.now(), reason, delay, previous_start);
+                }
+                let snapshot = self.project(&mut state);
+                drop(state);
+                self.publish(snapshot);
+                continue;
             }
             observer.finish_artifact(
                 attempt,
@@ -569,6 +602,17 @@ pub(crate) fn transfer(root: &Path, destination: Option<&str>) -> Result<Value, 
     {
         return Err("Artifact adapter verification result malformed".into());
     }
+    if value.get("deferred").is_some()
+        && (value["deferred"] != true
+            || value["retryAfterMs"]
+                .as_u64()
+                .is_none_or(|delay| delay == 0 || delay > COOLDOWN)
+            || ["verified", "identical", "uploaded", "replaced", "excluded"]
+                .iter()
+                .any(|key| value[*key] != 0))
+    {
+        return Err("Artifact adapter returned malformed deferral; no recovery claimed".into());
+    }
     Ok(value)
 }
 
@@ -583,6 +627,21 @@ pub(crate) fn save(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_deferral_keeps_manual_intent_and_does_not_restart_local_cooldown() {
+        let mut schedule = Schedule::default();
+        schedule.configure(0, true);
+        schedule.last_start = Some(10);
+        schedule.hint(Reason::Event);
+        schedule.defer(400_000, Reason::Manual, 20_000, Some(10));
+        assert_eq!(schedule.last_start, Some(10));
+        assert_eq!(schedule.pending, Some(Reason::Manual));
+        assert_eq!(schedule.due(410_000, false), None);
+        assert_eq!(schedule.due(420_000, false), Some(Reason::Manual));
+        schedule.configure(430_000, false);
+        assert_eq!(schedule.deferred_until, None);
+    }
     #[cfg(unix)]
     #[test]
     fn subprocess_diagnostics_are_curated_not_provider_messages() {

@@ -37,6 +37,24 @@ def workspace(tmp_path, monkeypatch, workspace_seed):
     return root, task, scratch
 
 
+def test_automatic_sweep_shared_cadence_sequential_handover(workspace, monkeypatch):
+    import task_retention_scheduled as scheduled
+    import task_retention_branches as branches
+    root, _, _ = workspace
+    calls = []
+    monkeypatch.setattr(retention, "cancelled", lambda *_: False)
+    monkeypatch.setattr(retention, "inspect", lambda *a, **kw: (calls.append("planned") or [], {}))
+    monkeypatch.setattr(scheduled, "inspect", lambda *a, **kw: ([], {}))
+    monkeypatch.setattr(branches, "iter_inspect", lambda *a, **kw: iter(()))
+    first = retention.sweep(root, apply=True, now=NOW, app_pid=123)
+    assert first["counts"]["failed"] == 0 and calls == ["planned"]
+    second = retention.sweep(root, apply=True, now=NOW + timedelta(seconds=1), app_pid=456)
+    assert second["counts"]["skipped"] == 1 and calls == ["planned"]
+    assert "shared automatic retention cadence" in second["items"][0]["reason"]
+    third = retention.sweep(root, apply=True, now=NOW + timedelta(hours=1), app_pid=789)
+    assert third["counts"]["failed"] == 0 and calls == ["planned", "planned"]
+
+
 def proven_close(root, task, at=NOW):
     from test_rh_kanban_remote_ci import canonical
     metadata = canonical()

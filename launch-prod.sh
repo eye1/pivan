@@ -69,7 +69,7 @@ launch_app() {
   echo "🧩 PID: $pid"
   echo "📁 Harness root: $PIVAN_WORKSPACE_ROOT"
   echo "📖 Logs: tail -f $LOG_FILE"
-  echo '⚠️  To stop: pkill -f "Pivan.app/Contents/MacOS/Pivan"'
+  echo "⚠️  Stop only PID $pid after verifying its app/birth identity; name-wide cleanup can kill other instances."
 }
 
 if [ -d "$INSTALLED_APP" ]; then
@@ -100,5 +100,7 @@ if [ "$DRY_RUN" = "1" ]; then
   exit 0
 fi
 nohup "$BINARY" > "$LOG_FILE" 2>&1 &
+pid=$!
+echo "🧩 PID: $pid"
 echo "📖 Logs: tail -f $LOG_FILE"
-echo '⚠️  To stop: pkill -f "/src-tauri/target/release/Pivan"'
+echo "⚠️  Stop only PID $pid after verifying its app/birth identity; name-wide cleanup can kill other instances."
