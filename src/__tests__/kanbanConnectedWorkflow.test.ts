@@ -23,11 +23,12 @@ import {
 } from "../services/piRpc";
 import { scanCurrentWorkspace, readWorkspaceFile } from "../services/workspace";
 import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
+import { harnessSessionEnded, piRpcSessionRegistered } from "../store/slices/harnessSlice";
 import {
-  agentBusy,
-  harnessSessionEnded,
-  piRpcSessionRegistered,
-} from "../store/slices/harnessSlice";
+  sessionConnecting,
+  sessionConnected,
+  sessionDisconnected,
+} from "../features/session-interaction/state/piRpcSlice";
 import type { KanbanMetadata } from "../shared/kanban";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import {
@@ -150,6 +151,11 @@ vi.mock("../services/piRpc", () => ({
     sessionPath: "/fixture/session.jsonl",
   })),
 }));
+function disconnectFixtureSession(store: ReturnType<typeof createTestStore>) {
+  const rpcId = store.getState().harness.piRpcSessionIdByCockpitId[12];
+  store.dispatch(sessionDisconnected(rpcId));
+  store.dispatch(harnessSessionEnded({ sessionId: 12 }));
+}
 function persisted(): KanbanMetadata {
   return JSON.parse(boundary.files.get(`${task.path}/kanban.json`)!);
 }
@@ -208,6 +214,7 @@ describe("connected Kanban workflow baseline", () => {
     const badge = render(createElement(TaskStatusBadge, { task: refreshedTask }));
     expect(screen.getByText("Active")).toBeInTheDocument();
     badge.unmount();
+    disconnectFixtureSession(store);
     await store
       .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: running } }))
       .unwrap();
@@ -245,7 +252,7 @@ describe("connected Kanban workflow baseline", () => {
     const store = createTestStore();
     await store.dispatch(startKanbanSchedulerDispatcher({ task })).unwrap();
     const running = persisted();
-    store.dispatch(harnessSessionEnded({ sessionId: 12 }));
+    disconnectFixtureSession(store);
     const editEntries: PiRpcActivityEntry[] = [
       { type: "user-input", text: `Work on ${task.path}`, ts: 1 },
       {
@@ -365,7 +372,7 @@ describe("connected Kanban workflow baseline", () => {
     const store = createTestStore();
     await store.dispatch(startKanbanSchedulerDispatcher({ task })).unwrap();
     const running = persisted();
-    store.dispatch(harnessSessionEnded({ sessionId: 12 }));
+    disconnectFixtureSession(store);
     vi.mocked(piRpcLoadSessionActivity).mockResolvedValueOnce({
       sessionPath: "/fixture/session.jsonl",
       entries: [
@@ -418,6 +425,7 @@ describe("connected Kanban workflow baseline", () => {
   )("Resume preserves saved gates %j even with a stale task projection", async (gates) => {
     const store = createTestStore();
     await store.dispatch(startKanbanSchedulerDispatcher({ task, hitlGates: gates })).unwrap();
+    disconnectFixtureSession(store);
     const running = persisted();
     const before = { ...running, hitlGates: gates };
     boundary.files.set(`${task.path}/kanban.json`, JSON.stringify(before));
@@ -447,7 +455,7 @@ describe("connected Kanban workflow baseline", () => {
     await store
       .dispatch(startKanbanSchedulerDispatcher({ task, hitlGates: { reviewPr: true } }))
       .unwrap();
-    store.dispatch(harnessSessionEnded({ sessionId: 12 }));
+    disconnectFixtureSession(store);
     const saved = persisted();
     saved.scheduler!.runState = "succeeded";
     saved.currentLane = "Review/PR";
@@ -572,7 +580,8 @@ describe("connected Kanban workflow baseline", () => {
       if (negative === "done") fresh.statusText = "✅ Done";
       if (negative === "cancelled task") fresh.statusText = "❌ Cancelled";
       if (negative === "cancelled run") fresh.kanban.scheduler!.runState = "cancelled";
-      if (negative === "live") store.dispatch(agentBusy({ sessionId: 12, now: 1 }));
+      if (negative === "live")
+        store.dispatch(sessionConnected(store.getState().harness.piRpcSessionIdByCockpitId[12]));
       if (negative === "missing file")
         vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
       vi.mocked(scanCurrentWorkspace).mockResolvedValueOnce(
@@ -590,7 +599,8 @@ describe("connected Kanban workflow baseline", () => {
   it("rechecks live identity after delayed file lookup without confusing a reused cockpit ID", async () => {
     const { store, saved } = await succeededFixture();
     vi.mocked(piRpcResolveSessionPath).mockImplementationOnce(async () => {
-      store.dispatch(agentBusy({ sessionId: 12, now: 1 }));
+      store.dispatch(sessionConnected(store.getState().harness.piRpcSessionIdByCockpitId[12]));
+      expect(store.getState().harness.sessionStatuses[12]).toBeUndefined();
       return "/fixture/session.jsonl";
     });
     await expect(
@@ -598,6 +608,8 @@ describe("connected Kanban workflow baseline", () => {
     ).rejects.toBeDefined();
     expect(piRpcStartSession).not.toHaveBeenCalled();
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 12, rpcSessionId: "unrelated-rpc" }));
+    store.dispatch(sessionConnecting("unrelated-rpc"));
+    store.dispatch(sessionConnected("unrelated-rpc"));
     await store
       .dispatch(resumeKanbanSchedulerDispatcher({ task: { ...task, kanban: saved } }))
       .unwrap();

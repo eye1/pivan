@@ -119,6 +119,119 @@ fn native_source_observer_keeps_remote_red_after_canonical_close_and_resolves_co
 }
 
 #[test]
+fn native_observer_contends_with_first_close_and_already_done_recovery() {
+    use std::os::unix::{fs::PermissionsExt, net::UnixDatagram};
+    for mode in ["first-close", "recovery"] {
+        let root = tempfile::tempdir().unwrap();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../tools/pivan-harness/tests/fixtures/completion_contention_native.py");
+        let setup = Command::new("python3")
+            .arg(&fixture)
+            .arg("setup")
+            .arg(root.path())
+            .arg(mode)
+            .output()
+            .unwrap();
+        assert!(
+            setup.status.success(),
+            "{}",
+            String::from_utf8_lossy(&setup.stderr)
+        );
+        let wrapper = root.path().join(".test-bin/pivan-harness");
+        std::fs::write(
+            &wrapper,
+            format!("#!/bin/sh\nexec python3 '{}' \"$@\"\n", fixture.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let task = root.path().join("epics/E9999-fixture/T0999-fixture");
+        let original: Value =
+            serde_json::from_slice(&std::fs::read(task.join("kanban.json")).unwrap()).unwrap();
+        let gate = UnixDatagram::bind(root.path().join("provider-ready.sock")).unwrap();
+        gate.set_read_timeout(Some(std::time::Duration::from_secs(20)))
+            .unwrap();
+        let observing_root = root.path().to_path_buf();
+        let observing = std::thread::spawn(move || run_remote_ci_observer(&observing_root, None));
+        let mut ready = [0; 32];
+        let size = gate.recv(&mut ready).unwrap();
+        assert_eq!(&ready[..size], b"ready");
+        let close = || {
+            Command::new("python3")
+                .arg(&fixture)
+                .arg("finalize-lifecycle")
+                .arg(root.path())
+                .output()
+                .unwrap()
+        };
+        let closed = close();
+        // Always release the provider, including when close failed, so a failed
+        // assertion cannot strand the native subprocess/test thread.
+        gate.send_to(b"continue", root.path().join("provider-release.sock"))
+            .unwrap();
+        let observed = observing.join().unwrap().unwrap();
+        assert!(
+            closed.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&closed.stdout),
+            String::from_utf8_lossy(&closed.stderr)
+        );
+        let facts: Value = serde_json::from_slice(&observed.stdout).unwrap();
+        assert_eq!(facts["failed"], 1);
+        assert_eq!(facts["changed"], 1);
+        let after: Value =
+            serde_json::from_slice(&std::fs::read(task.join("kanban.json")).unwrap()).unwrap();
+        for (key, value) in original.as_object().unwrap() {
+            if ![
+                "remoteCi",
+                "currentLane",
+                "substate",
+                "transitions",
+                "lastUpdated",
+                "handoffEvidence",
+            ]
+            .contains(&key.as_str())
+            {
+                assert_eq!(&after[key], value, "protected domain {key}");
+            }
+        }
+        assert_eq!(after["currentLane"], "Done");
+        assert_eq!(after["substate"], "Complete");
+        assert_eq!(after["remoteCi"]["activeRequests"][0]["state"], "failed");
+        assert!(!task.join(".lock").exists());
+        let original_requests = original["remoteCi"]["activeRequests"].as_array().unwrap();
+        let saved_requests = after["remoteCi"]["activeRequests"].as_array().unwrap();
+        for (before, saved) in original_requests.iter().zip(saved_requests) {
+            for (key, value) in before.as_object().unwrap() {
+                if !["state", "lastObservation"].contains(&key.as_str()) {
+                    assert_eq!(&saved[key], value, "protected request domain {key}");
+                }
+            }
+        }
+        let checklist = std::fs::read(task.join("checklist.md")).unwrap();
+        let kanban = std::fs::read(task.join("kanban.json")).unwrap();
+        let repeated = close();
+        assert!(
+            repeated.status.success(),
+            "{}",
+            String::from_utf8_lossy(&repeated.stdout)
+        );
+        assert_eq!(std::fs::read(task.join("checklist.md")).unwrap(), checklist);
+        assert_eq!(std::fs::read(task.join("kanban.json")).unwrap(), kanban);
+        let text = String::from_utf8(checklist).unwrap();
+        assert_eq!(text.matches("Task completion accepted by ").count(), 1);
+        if mode == "recovery" {
+            assert!(text.contains("accepted by original"));
+            assert!(
+                after["transitions"].as_array().unwrap().last().unwrap()["evidence"]
+                    .as_str()
+                    .unwrap()
+                    .contains("accepted by original")
+            );
+        }
+    }
+}
+
+#[test]
 fn native_incremental_matrix_stays_settled_after_finalizer_and_restart() {
     use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();

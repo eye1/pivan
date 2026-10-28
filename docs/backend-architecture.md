@@ -128,12 +128,16 @@ Application `workspace::metadata` owns reads and their lazy precedence:
   yields the original warning-bearing empty value. Checklist PR fallback reads
   only when no repository already has a PR. Legacy deadline is inert/omitted.
 - Completion requires successful Done status; latest valid Done transition wins
-  without reading trace, otherwise latest canonical trace heading is used.
+  by RFC3339 instant without reading trace. Otherwise only affirmative dated
+  finalizer-result evidence is accepted, never arbitrary activity headings. See
+  [bounded historical compatibility](execution-time-evidence.md#completion-evidence-t1449).
 - Read-only `terminalAt` age evidence applies only to lifecycle Done/Cancelled:
   latest valid Done/Cancelled transition by instant wins, otherwise latest canonical
   trace heading (also for metadata-free tasks). It never uses creation/start dates,
   worker state or mtimes and never changes successful-only `completedAt` metrics.
-  Done trace fallback is reused without duplicate trace IO. Nonterminal tasks bypass
+  Completion and generic board-age fallback are derived independently from one
+  shared optional trace read. Tightening completion evidence does not tighten age.
+  Nonterminal tasks bypass
   Kanban age filtering; undated terminal tasks remain available through Show all.
 - Missing epic/repository directories are empty; catalog/enumeration and invalid
   task/association errors propagate, not partial success. Git user failure stays
@@ -1080,8 +1084,13 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   single-flight permit deletion beneath live holders. Manual/legacy activity/content
   protections remain independent; sweeps neither consult nor retire receipts for scratch. Real deletion
   failures are target-local and retry at the next normal hourly opportunity.
-  Independent origin-branch retention discovers canonical repository associations
-  even without worktrees/scratch, using seven-day UTC committer-tip age and fresh
+  Independent origin-branch retention inventories verified configured live origin
+  heads even without worktrees/scratch. Only live candidates spend its bounded
+  opportunity window; candidate-scoped immutable current/historical associations
+  prove ownership separately from fresh lightweight competing claims and today's
+  lifecycle permission. Missing/ambiguous/bounded-out history preserves refs; task
+  IDs never grant authority and historical packets are not rewritten. It uses
+  seven-day UTC committer-tip age and fresh
   exclusive ownership/provider/protection/open-PR/delivery/local-head proofs. It
   compare-deletes only the proven origin SHA, preserves all local refs/history and
   journals uncertain effects for authoritative reconciliation before another attempt.

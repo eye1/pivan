@@ -9,12 +9,17 @@ import { SESSION_SHELL_LIFETIME_CAPACITY } from "../shared/diagnostics/memoryDia
 
 // Deterministic accounting controls, not a claim that any engine ran GC.
 async function controlledTracker() {
-  const cells: { deref: ReturnType<typeof vi.fn<() => object | undefined>>; clear: () => void }[] =
-    [];
+  // Vitest 5 itself weakly tracks vi.fn mocks. Plain counters keep this global
+  // WeakRef control independent of the runner's mock registry (and avoid recursion).
+  const cells: { deref: () => object | undefined; derefCalls: number; clear: () => void }[] = [];
   vi.stubGlobal("WeakRef", function ControlledWeakRef(target: object) {
     let value: object | undefined = target;
     const cell = {
-      deref: vi.fn(() => value),
+      derefCalls: 0,
+      deref: () => {
+        cell.derefCalls += 1;
+        return value;
+      },
       clear: () => {
         value = undefined;
       },
@@ -86,17 +91,17 @@ describe("bounded passive session-shell lifetime observations", () => {
     const { tracker, cells } = await controlledTracker();
     tracker.observe("workspaceSummary", {});
     tracker.observe("workspaceSummary", {});
-    cells.forEach((cell) => cell.deref.mockClear());
+    cells.forEach((cell) => (cell.derefCalls = 0));
     tracker.observe("workspaceSummary", {});
-    expect(cells[0].deref).not.toHaveBeenCalled();
-    expect(cells[1].deref).toHaveBeenCalledTimes(1);
-    expect(cells[2].deref).not.toHaveBeenCalled();
+    expect(cells[0].derefCalls).toBe(0);
+    expect(cells[1].derefCalls).toBe(1);
+    expect(cells[2].derefCalls).toBe(0);
   });
 
   it("caps the window and reports evictions as unknown, never collection", async () => {
     const { tracker, cells } = await controlledTracker();
     for (let i = 0; i < 100; i += 1) tracker.observe("workspaceSummary", { privatePayload: i });
-    cells.forEach((cell) => cell.deref.mockClear());
+    cells.forEach((cell) => (cell.derefCalls = 0));
     cells[0].clear(); // Already evicted: no evidence about its eventual lifetime is reported.
     cells[99].clear();
     const sample = tracker.sample();
@@ -107,7 +112,7 @@ describe("bounded passive session-shell lifetime observations", () => {
       notCollected: 63,
       evicted: 36,
     });
-    expect(cells.reduce((n, cell) => n + cell.deref.mock.calls.length, 0)).toBe(64);
+    expect(cells.reduce((n, cell) => n + cell.derefCalls, 0)).toBe(64);
     expect(JSON.stringify(sample)).not.toContain("privatePayload");
     sample.counts!.workspaceSummary.observations = 0;
     expect(tracker.sample().counts!.workspaceSummary.observations).toBe(100);

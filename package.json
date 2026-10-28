@@ -1,7 +1,7 @@
 {
   "name": "pivan",
   "private": true,
-  "version": "0.2.32",
+  "version": "0.2.33",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -60,20 +60,20 @@
     "@tauri-apps/cli": "^2.12.4",
     "@testing-library/jest-dom": "6.9.1",
     "@testing-library/react": "^16.3.3",
-    "@types/node": "^25.6.0",
+    "@types/node": "22.20.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^4.6.0",
-    "@vitest/coverage-v8": "^4.1.5",
+    "@vitejs/plugin-react": "6.1.2",
+    "@vitest/coverage-v8": "5.0.5",
     "eslint": "^10.13.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-sonarjs": "^4.2.2",
     "jsdom": "^29.1.1",
     "knip": "^6.43.0",
     "prettier": "^3.9.10",
-    "typescript": "~5.8.3",
+    "typescript": "6.0.3",
     "typescript-eslint": "^8.72.1",
-    "vite": "^7.0.4",
-    "vitest": "^4.1.5"
+    "vite": "8.3.5",
+    "vitest": "5.0.5"
   }
 }

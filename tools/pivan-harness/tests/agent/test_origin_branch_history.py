@@ -44,8 +44,11 @@ def test_no_pr_null_records_do_not_veto_or_change_any_history(branch_fixture):
     assert all(path.read_bytes() == data for path, data in before.items())
     assert git(root, "status", "--porcelain") == ""
     ledger = json.loads((root / "tmp/.pivan-maintenance/retention-v1.json").read_text())
-    assert any("incomplete physical worktree association" in row.get("reason", "")
-               for row in ledger["lastSweep"]["items"] if row.get("resource") == "worktree")
+    # T1445 discovers physical resources, not phantom targets from null metadata.
+    # Origin discovery remains independent and all null task/history bytes above
+    # must still be unchanged.
+    assert not any(row.get("resource") in ("worktree", "worktree-registration")
+                   for row in ledger["lastSweep"]["items"])
 
 
 @pytest.mark.parametrize("case", ["active-null", "missing-clone", "empty-string", "dirty-null"])
@@ -69,7 +72,10 @@ def test_no_target_is_not_a_feature_claim(branch_fixture, case):
         git(root, "add", ".")
         git(root, "commit", "-m", "empty feature remains no claim")
     result = rows(branch_fixture, apply=True)
-    assert len(result) == 1 and result[0]["state"] == "deleted", result
+    candidates = [row for row in result if row.get("ref") == "refs/heads/t0001-feature"]
+    assert len(candidates) == 1 and candidates[0]["state"] == "deleted", result
+    if case == "missing-clone":
+        assert any(row.get("repository") == "unavailable-historical-clone" and row["state"] == "skipped" for row in result)
     assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
 
 
@@ -102,7 +108,7 @@ def test_changes_during_final_provider_proof_are_fenced(branch_fixture, monkeypa
     before = git(remote, "show-ref")
     def api(*args):
         value = original(*args)
-        if args[-1] == "repos/example/demo":
+        if args[-1] == "repos/example/demo/branches/t0001-feature":
             seen.append(True)
             if len(seen) == 3:  # planning, fresh effect, final admission
                 if change in ("claim", "base"):
@@ -186,7 +192,7 @@ def test_absent_origin_bypasses_expensive_proof_but_recreated_ref_is_fresh(branc
         absent.setattr(branches, "exclusive_association", no_expensive_proof)
         absent.setattr(branches, "api", no_expensive_proof)
         result = branches.inspect(root, NOW, {}, context, branches.Budget(context))
-    assert result[0]["state"] == "retained" and "already absent" in result[0]["reason"], result
+    assert result == []  # No absent resource spends a live opportunity or full proof.
     git(primary, "push", "origin", "t0001-feature")
     provider["protected"] = True
     assert rows(branch_fixture, apply=True)[0]["state"] == "skipped"

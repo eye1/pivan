@@ -1068,6 +1068,16 @@ PR state or worker success. It preserves original observations and pending next 
 `--dry-run` performs no lifecycle/enrollment/acknowledgment effects. `--pr-json` is
 optional metadata for the separate post-completion base-CI enrollment tail, not admission.
 
+The checklist owner co-persists `Closed at` / `Closure ID` with a new actual closure,
+including non-Kanban tasks. Repeated close/tail recovery preserves the fact; genuine
+reopen/reclose replaces it. Kanban projects the same instant. Legacy already-terminal
+close never fabricates a current timestamp. Explicit
+`task-finalize <task> --close-authorized --resolve-closure` records only a provable
+committed historical owner instant, preserving original attribution, status, board,
+locks and tails; no cleanup, summary update or native acknowledgment occurs. Missing,
+conflicting, future or unavailable evidence refuses. Commit the owner evidence before
+retention. See [diagnostics and safe legacy actions](task-scratch.md#scratch-closure-diagnostics-and-explicit-legacy-resolution).
+
 Completion acknowledgment reads task Kanban metadata with an explicit 1,048,576-byte
 encoded budget, separate from original 16,384-byte Python context/binding records.
 Shared-start request/snapshot publication retains 262,144 bytes and checks encoded
@@ -1088,6 +1098,24 @@ commits do not veto a clean current task. No remote or evidence certificate is a
 reports persisted lifecycle plus a named unresolved independent effect. Pre-write
 representation/ownership failures report no completion. Inspect partial effects before
 retry; preserve worktrees and actual failure history. Done grants no merge/start/cleanup.
+
+Already-Done recovery uses the same explicit `task-finalize <exact-task> --close-authorized`
+operation after the reported refusal is resolved under current controls/ownership.
+It retains original acceptance and reports `Lifecycle preexisting`, newly written
+lifecycle, completed tails and the pending/refused tail separately. A recovery refusal
+never reports the prior accepted lifecycle as absent. Repeated completion does not
+append another acceptance/current-lifecycle close or rewrite completed native publications;
+a missing/foreign native binding remains a separately refused tail, never backfilled.
+
+Matching finalizer and observer writers share a short Kanban commit boundary, outside
+provider reads and enrollment/summary/native tails. An old observation can preserve its
+remote-CI update across only the exact canonical close projection; concurrent control,
+reopen, owner or target edits retain refusal. Mixed/older installed writers do not gain
+this protocol from source delivery. `kanban-json-validate` (also run by workspace
+validation) warns about Done-checklist/non-Done-or-incomplete Kanban independently of
+`.lock`, with task/lane/substate and the authorized recovery command. The warning is
+read-only, non-certifying and nonblocking, including explicitly labeled out-of-scope
+observations; existing schema/reverse-direction errors remain errors.
 
 `kanban-terminal-state` is read-only structural inspection with compatible strict/soft
 exit and RESULT spellings. `close-eligible` is not approval or proof of validation.

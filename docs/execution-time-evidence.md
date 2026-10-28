@@ -32,6 +32,54 @@ source merge is not an app installation. Rollback requires matching converted
 outputs/current ownership and the archived preimages with a compatible runtime,
 not blind overwrite of legitimate observations made after conversion.
 
+## Completion evidence (T1449)
+
+Successful checklist status is required. The latest valid `toLane: Done`
+transition still wins by offset-aware RFC3339 instant, including genuine reclose;
+invalid/missing alternatives and `phase: done` in another lane do not win.
+Without that evidence, the backend accepts only this bounded historical trace
+compatibility, not general natural-language inference:
+
+- A top-level `### YYYY-MM-DD HH:MM` entry, with or without ` — label`, must
+  contain an unindented affirmative result bullet beginning exactly
+  `- Canonical task-finalize returned RESULT: finalized` or
+  `- Canonical finalizer returned RESULT finalized`. `finalized-partial` also
+  qualifies only when the lifecycle itself persisted; the unfinished tail is not
+  certified successful.
+- The result must be followed by a comma/semicolon and an exact clause
+  `lifecycle persisted` or `lifecycle persisted and lock removed`, delimited by
+  comma, semicolon, period or end of line. Labels, Done handoffs, worker/CI/PR
+  success, intentions, quotes, indented/fenced examples and HTML comments do not
+  establish closure. Entries whose labels contain `example`, `hypothetical`,
+  `template` or `quoted` are excluded. Another heading ends the entry.
+- One supported close establishes the date. Multiple different close dates
+  without an explicit dated `- Canonical checklist status: 🟡 In progress.`
+  boundary are ambiguous, not an earliest/latest-heading shortcut. That boundary
+  clears the old close; a supported later close establishes the new cycle.
+  Same-minute duplicate observations are stable. Reversed event chronology,
+  malformed/undated event entries or an unreclosed boundary yield unknown.
+- Legacy minute precision keeps the existing unzoned summary convention
+  (`YYYY-MM-DDTHH:MM:00`), not an invented timezone or exact internal write instant.
+  This is a closure observation, not authority for historical start recovery.
+
+Cleanup, CI observations, lane reaffirmation and arbitrary later headings cannot
+change a supported completion. Unsupported history stays nullable/unbucketed;
+dated completions with missing/invalid/inverted starts still count as bars but
+exclude execution samples. The frontend has no second history parser. No scan or
+render rewrites task files, adds starts or backfills dates. Checklist `Closed at`
+and `Closure ID` facts are deliberately not a new display fallback here: proving
+their current lifecycle would require the separate committed-history contract.
+Retention continues using that independent proof; neither display date authorizes
+deletion. Board `terminalAt` retains its generic activity-heading compatibility,
+sharing one optional trace read with the stricter completion projection.
+
+The shared `tooling/fixtures/completion-evidence.json` is asserted through the
+native scanner and Daily/Weekly analytics regression boundaries. Content-only
+domain/application tests protect parsing, read-only scans and lazy reads. The
+historical examples are sanitized; no exact replacement live total is promised.
+Receive this read-time correction through a separately authorized compatible app
+update; source merge does not install or restart the operator app.
+
 ## Writers and compatibility
 
 New manual and guided automatic launches persist a timezone-aware first-start

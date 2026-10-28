@@ -261,6 +261,9 @@ mod tests {
             .map(PathBuf::from)
             .unwrap_or_else(|| temporary.path().to_path_buf());
         std::fs::create_dir_all(&root).unwrap();
+        // Match the preparer's resolved identity. macOS tempfile may spell
+        // /private/var as /var; production no-follow root checks must stay strict.
+        let root = root.canonicalize().unwrap();
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let prepared = Command::new("python3")
             .arg(source.join("tools/pivan-harness/tests/fixtures/terminal_retention.py"))
@@ -382,18 +385,35 @@ mod tests {
         .unwrap();
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0]["nextSweepSeconds"], 3600);
-        assert_eq!(reports[0]["counts"]["deleted"], 4, "{reports:?}");
+        assert_eq!(reports[0]["counts"]["deleted"], 5, "{reports:?}");
         assert_eq!(reports[0]["counts"]["failed"], 2, "{reports:?}");
         assert_eq!(reports[1]["counts"]["deleted"], 2, "{reports:?}");
         assert!(
             lease.0.try_wait().unwrap().is_none(),
             "scratch holder must remain alive"
         );
-        for label in ["scratch-expired", "scratch-cancelled", "scratch-failure"] {
+        for label in [
+            "scratch-expired",
+            "scratch-cancelled",
+            "scratch-failure",
+            "nonkanban-expired",
+        ] {
             assert!(!Path::new(before["paths"][label].as_str().unwrap()).exists());
         }
-        for label in ["scratch-recent", "scratch-reopened"] {
+        for label in [
+            "scratch-recent",
+            "scratch-reopened",
+            "nonkanban-recent",
+            "nonkanban-reopened",
+        ] {
             assert!(Path::new(before["paths"][label].as_str().unwrap()).exists());
+        }
+        for (number, label) in [(12, "expired"), (13, "recent"), (14, "reopened")] {
+            assert!(!workspace
+                .join(format!(
+                    "epics/E0005-fixture/T{number:04}-nonkanban-{label}/kanban.json"
+                ))
+                .exists());
         }
         for (path, text) in before["taskFiles"].as_object().unwrap() {
             assert_eq!(
@@ -461,6 +481,8 @@ mod tests {
         let root = std::env::var_os("PIVAN_ORIGIN_RETENTION_SMOKE_ROOT")
             .map(PathBuf::from)
             .unwrap_or_else(|| temporary.path().to_path_buf());
+        std::fs::create_dir_all(&root).unwrap();
+        let root = root.canonicalize().unwrap();
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let prepared = Command::new("python3")
             .arg(source.join("tools/pivan-harness/tests/fixtures/origin_retention.py"))
@@ -520,9 +542,9 @@ mod tests {
         .unwrap();
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0]["nextSweepSeconds"], 3600);
-        assert_eq!(reports[0]["counts"]["deleted"], 2, "{reports:?}");
+        assert_eq!(reports[0]["counts"]["deleted"], 4, "{reports:?}");
         assert_eq!(reports[0]["counts"]["failed"], 0, "{reports:?}");
-        assert_eq!(before["associationCount"], 1500);
+        assert_eq!(before["associationCount"], 1505);
         assert_eq!(reports[1]["counts"]["deleted"], 1, "{reports:?}");
         assert_eq!(reports[1]["counts"]["failed"], 0, "{reports:?}");
         let refs = Command::new("git")
@@ -544,7 +566,12 @@ mod tests {
             .unwrap();
         assert!(remote.status.success());
         let remote = String::from_utf8(remote.stdout).unwrap();
-        for branch in ["t0001-done", "t0002-cancelled", "t0008-late"] {
+        for branch in [
+            "t0001-done",
+            "t0001-followup",
+            "t0002-cancelled",
+            "t0008-late",
+        ] {
             assert!(
                 !remote.contains(&format!("refs/heads/{branch}\n")),
                 "{remote}"
@@ -558,12 +585,67 @@ mod tests {
             "t0005-local-ahead",
             "t0006-protected",
             "t0007-conflict",
+            "t0012-historical-conflict",
+            "t0001-unproven",
         ] {
             assert!(
                 remote.contains(&format!("refs/heads/{branch}\n")),
                 "{remote}"
             );
         }
+        assert_eq!(
+            std::fs::read_to_string(primary.join(".git/config")).unwrap(),
+            before["primaryConfig"].as_str().unwrap()
+        );
+        let registered = Command::new("git")
+            .arg("-C")
+            .arg(&primary)
+            .args(["worktree", "list", "--porcelain"])
+            .output()
+            .unwrap();
+        assert!(registered.status.success());
+        assert_eq!(
+            String::from_utf8(registered.stdout).unwrap().trim(),
+            before["registeredWorktrees"].as_str().unwrap()
+        );
+        let history = Command::new("git")
+            .arg("-C")
+            .arg(&workspace)
+            .args(["log", "--format=%H"])
+            .output()
+            .unwrap();
+        assert!(history.status.success());
+        assert_eq!(
+            String::from_utf8(history.stdout).unwrap().trim(),
+            before["workspaceHistory"].as_str().unwrap()
+        );
+        let workspace_refs = Command::new("git")
+            .arg("-C")
+            .arg(&workspace)
+            .args(["ls-remote", "--refs", "origin"])
+            .output()
+            .unwrap();
+        assert!(workspace_refs.status.success());
+        let workspace_refs = String::from_utf8(workspace_refs.stdout).unwrap();
+        assert!(!workspace_refs.contains("refs/heads/t0009-workspace\n"));
+        for branch in ["main", "t0010-protected", "t0011-permission"] {
+            assert!(workspace_refs.contains(&format!("refs/heads/{branch}\n")));
+        }
+        let workspace_local = Command::new("git")
+            .arg("-C")
+            .arg(&workspace)
+            .arg("show-ref")
+            .output()
+            .unwrap();
+        assert!(workspace_local.status.success());
+        assert_eq!(
+            String::from_utf8(workspace_local.stdout).unwrap().trim(),
+            before["workspaceLocalRefs"].as_str().unwrap()
+        );
+        assert_eq!(
+            std::fs::read_to_string(workspace.join(".git/config")).unwrap(),
+            before["workspaceConfig"].as_str().unwrap()
+        );
         // Retention must preserve bytes, accounting explicitly for the separate
         // fixture writer rather than claiming that concurrent writers did nothing.
         let events: serde_json::Value =
@@ -623,14 +705,16 @@ mod tests {
         std::fs::write(
             root.join("after.json"),
             serde_json::to_vec_pretty(&serde_json::json!({
-                "originRefs": remote, "localRefsUnchanged": true, "retentionPreservedTaskHistory": true,
+                "originRefs": remote, "workspaceOriginRefs": workspace_refs,
+                "workspaceLocalRefsUnchanged": true, "workspaceConfigUnchanged": true,
+                "localRefsUnchanged": true, "retentionPreservedTaskHistory": true,
                 "intentionalWriterEvents": events, "expectedTasks": expected_tasks,
                 "reports": reports, "nativePid": std::process::id(), "stoppedAfterTwoSweeps": true
             }))
             .unwrap(),
         )
         .unwrap();
-        println!("Native origin retention smoke: {}; two hourly sweeps; 1500 associations; exact origin deletions=2+1 despite concurrent bookkeeping; late exact claim preserved; local refs/retention-unmodified task history/primary/unrelated refs preserved; stop prevents next sweep", root.display());
+        println!("Native origin retention smoke: {}; two hourly sweeps; 1503 associations; exact origin deletions=3+1 including selected workspace with positively unsupported rules capability; protected/permission/late exact claim preserved; local refs/config/retention-unmodified task history/primary/unrelated refs preserved; stop prevents next sweep", root.display());
     }
 
     #[cfg(target_os = "macos")]
@@ -643,6 +727,9 @@ mod tests {
         let root = std::env::var_os("PIVAN_ORPHAN_RETENTION_SMOKE_ROOT")
             .map(PathBuf::from)
             .unwrap_or_else(|| temporary.path().to_path_buf());
+        std::fs::create_dir_all(&root).unwrap();
+        // Match the fixture's physical root, not the system /var alias.
+        let root = root.canonicalize().unwrap();
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let prepared = Command::new("python3")
             .arg(source.join("tools/pivan-harness/tests/fixtures/orphan_retention.py"))

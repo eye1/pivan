@@ -12,7 +12,9 @@ worker/provider observations are not rewritten. Tail failures report partial eff
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import json
+import shlex
 import os
 import re
 import subprocess
@@ -61,6 +63,10 @@ class FinalizeResult:
     next_action: str | None = None
     accepted_by: str | None = None
     lifecycle_persisted: bool = False
+    lifecycle_preexisting: bool = False
+    lifecycle_written: bool = False
+    completed_tails: list[str] = field(default_factory=list)
+    pending_tail: str | None = "lifecycle"
 
 
 @dataclass
@@ -158,8 +164,9 @@ def checklist_has_unchecked_phase_items(path: Path) -> bool:
     return has_unchecked_phase_items(path.read_text())
 
 
-def set_checklist_done(path: Path, *, actor: str | None = None, judgment: str | None = None) -> bool:
-    before = task_completion.read_regular(path)
+def set_checklist_done(path: Path, *, actor: str | None = None, judgment: str | None = None,
+                       expected: bytes | None = None) -> bool:
+    before = task_completion.read_regular(path) if expected is None else expected
     text = before.decode("utf-8")
     new_text, status_count = re.subn(r"^## Status:\s+.+$", f"## Status: {DONE_STATUS}", text, count=1, flags=re.MULTILINE)
     if status_count == 0:
@@ -167,6 +174,8 @@ def set_checklist_done(path: Path, *, actor: str | None = None, judgment: str | 
     if status_count == 0:
         raise FinalizeError(f"missing Status line in {path}")
 
+    from task_closure import closing
+    new_text = closing(text, new_text)
     if new_text != text and actor:
         attribution = f"Task completion accepted by {actor}."
         if judgment:
@@ -259,8 +268,10 @@ def append_evidence_note(existing: str | None, note: str) -> str:
     return f"{existing}; {note}"
 
 
-def set_kanban_done(path: Path, *, actor: str = "caller", judgment: str | None = None) -> bool:
-    before = task_completion.read_regular(path)
+def set_kanban_done(path: Path, *, actor: str = "caller", judgment: str | None = None,
+                    expected: bytes | None = None, closed_at: str | None = None,
+                    record_close: bool = True) -> bool:
+    before = task_completion.read_regular(path) if expected is None else expected
     text = before.decode("utf-8")
     metadata = json.loads(text) if text.strip() else {}
     if not isinstance(metadata, dict):
@@ -297,8 +308,15 @@ def set_kanban_done(path: Path, *, actor: str = "caller", judgment: str | None =
             at = event_instant(item)
             if latest_close is None or (at is None and index > close_index) or (at is not None and at > latest_close):
                 already_recorded = False
-    if not already_recorded:
-        now = (
+    if closed_at is not None:
+        # The checklist fact owns this instant, including partial-tail recovery
+        # and descriptive board departure. A genuine reclose has a new instant.
+        already_recorded = any(isinstance(item, dict) and item.get("reason") == transition_reason and item.get("at") == closed_at
+                               and item.get("toLane") == "Done" for item in transitions)
+    # Already-terminal undated legacy recovery may reconcile board shape, but
+    # must not manufacture a dated close that retention could mistake for proof.
+    if record_close and not already_recorded:
+        now = closed_at or (
             datetime.now(timezone.utc)
             .replace(microsecond=0)
             .isoformat()
@@ -515,6 +533,16 @@ def verify_lock_owner(ctx: FinalizeContext, result: FinalizeResult, current_owne
     return True
 
 
+def prior_completion(checklist: bytes | None) -> tuple[bool, str | None, str | None]:
+    text = (checklist or b"").decode("utf-8")
+    done = bool(re.search(r"^(?:## Status:|\*\*Status:\*\*)\s+✅ Done\s*$", text, re.MULTILINE))
+    if not done:
+        return False, None, None
+    attributions = re.findall(r"^Task completion accepted by (.+?)\.(?: Judgment: (.*))?$", text, re.MULTILINE)
+    actor, judgment = attributions[-1] if attributions else ("prior lifecycle (attribution unavailable)", None)
+    return True, actor, judgment
+
+
 def finalize(
     ctx: FinalizeContext,
     *,
@@ -523,6 +551,7 @@ def finalize(
     dry_run: bool = False,
     current_owner: str | None = None,
     judgment: str | None = None,
+    resolve_closure: bool = False,
 ) -> FinalizeResult:
     result = FinalizeResult(outcome="failed")
     if not close_authorized:
@@ -531,69 +560,135 @@ def finalize(
         result.next_action = "Supply the operator or authorized session's lifecycle judgment with --close-authorized."
         return result
     try:
-        with task_completion.task_writer(ctx.task_dir, ctx.workspace) as (before, identity), \
-                task_content.index_lock(ctx.workspace, task=ctx.task_dir,
-                                        purpose="task-finalize-dry-run" if dry_run else "task-finalize") as (index, _, _):
-            actor = current_owner or resolve_current_owner(ctx, result)
-            result.accepted_by = actor
-            if not verify_lock_owner(ctx, result, actor):
-                result.outcome = "blocked"
-                result.next_action = "Resolve the task lock ownership; other task operations are unaffected."
-                return result
-            if not verify_checklist(ctx, result):
-                result.next_action = "Repair unsupported checklist representation, not its completion/evidence content."
-                return result
-            if ctx.kanban_path is not None:
-                load_owner("rh-kanban-json-validate").validate(json.loads(before["kanban.json"]), profile="active")
-            task_completion.unchanged(ctx.task_dir, before, identity=identity)
-            content = task_content.inspect(ctx.task_dir, ctx.workspace, index)
-            task_content.require_clean(content, ctx.task_dir)
-            if dry_run:
-                result.outcome = "finalized"
-                result.next_action = "Dry run only; no lifecycle, monitoring, summary or acknowledgment effects occurred."
-                return result
-            # Recheck immediately before the first lifecycle write. External
-            # editors are not made transactional by advisory task/Git locks.
-            task_content.recheck(ctx.task_dir, ctx.workspace, index, content)
-            if set_checklist_done(ctx.checklist_path, actor=actor, judgment=judgment):
-                result.changed.append(f"updated {ctx.checklist_path.relative_to(ctx.workspace)}")
-            result.lifecycle_persisted = True
-            # Once lifecycle is durable, all later errors are partial effects,
-            # never evidence that the accepted lifecycle judgment failed.
-            result.outcome = "finalized-partial"
-            before["checklist.md"] = task_completion.read_regular(ctx.checklist_path)
-            task_completion.unchanged(ctx.task_dir, before, identity=identity)
-            if ctx.kanban_path is not None and set_kanban_done(ctx.kanban_path, actor=actor, judgment=judgment):
-                result.changed.append(f"updated {ctx.kanban_path.relative_to(ctx.workspace)}")
+        with ExitStack() as stack:
+            # Snapshot and lifecycle commit share the observer's short write
+            # boundary. Release it before enrollment subprocesses/native tails.
+            with task_completion.kanban_writer(ctx.task_dir):
+                # Retain a prior accepted lifecycle even when a later input or
+                # writer-ownership check refuses the recovery invocation.
+                prior, prior_actor, prior_judgment = prior_completion(task_completion.read_regular(ctx.checklist_path))
+                result.lifecycle_preexisting = result.lifecycle_persisted = prior
+                result.accepted_by = prior_actor
+                if prior:
+                    result.pending_tail = "close-tail ownership/representation"
+                before, identity = stack.enter_context(task_completion.task_writer(ctx.task_dir, ctx.workspace))
+                actor = current_owner or resolve_current_owner(ctx, result)
+                if not prior:
+                    result.accepted_by = actor
+                if not verify_lock_owner(ctx, result, actor):
+                    result.outcome = "finalized-partial" if prior else "blocked"
+                    result.next_action = "Resolve the task lock ownership; other task operations are unaffected."
+                    return result
+                if not verify_checklist(ctx, result):
+                    result.outcome = "finalized-partial" if prior else "failed"
+                    result.next_action = "Repair unsupported checklist representation, not its completion/evidence content."
+                    return result
+                index, _, _ = stack.enter_context(task_content.index_lock(
+                    ctx.workspace, task=ctx.task_dir,
+                    purpose="task-finalize-dry-run" if dry_run else "task-finalize"))
+                if ctx.kanban_path is not None:
+                    load_owner("rh-kanban-json-validate").validate(json.loads(before["kanban.json"]), profile="active")
+                task_completion.unchanged(ctx.task_dir, before, identity=identity)
+                content = task_content.inspect(ctx.task_dir, ctx.workspace, index)
+                task_content.require_clean(content, ctx.task_dir)
+                if dry_run:
+                    result.outcome = "finalized"
+                    result.next_action = "Dry run only; no lifecycle, monitoring, summary or acknowledgment effects occurred."
+                    return result
+                # External/old editors still require compare-before-replace.
+                task_content.recheck(ctx.task_dir, ctx.workspace, index, content)
+                if resolve_closure:
+                    result.pending_tail = "closure resolution"
+                    from task_closure import resolve_legacy
+                    text = resolve_legacy(ctx.workspace, ctx.task_dir, before["checklist.md"].decode("utf-8"),
+                                          json.loads(before["kanban.json"]) if before["kanban.json"] else None)
+                    task_completion.unchanged(ctx.task_dir, before, identity=identity)
+                    task_content.recheck(ctx.task_dir, ctx.workspace, index, content)
+                    if task_completion.replace(ctx.checklist_path, before["checklist.md"], text):
+                        result.lifecycle_written = True
+                        result.changed.append(f"resolved actual closure in {ctx.checklist_path.relative_to(ctx.workspace)}")
+                    result.lifecycle_persisted = True
+                    result.outcome = "finalized"
+                    result.pending_tail = None
+                    result.completed_tails.append("closure resolution")
+                    result.next_action = "Historical closure fact resolved only; commit the owner evidence before retention. No close tails or cleanup executed."
+                    return result
+                if set_checklist_done(ctx.checklist_path, actor=actor, judgment=judgment, expected=before["checklist.md"]):
+                    result.lifecycle_written = True
+                    result.changed.append(f"updated {ctx.checklist_path.relative_to(ctx.workspace)}")
+                result.lifecycle_persisted = True
+                result.outcome = "finalized-partial"
+                result.completed_tails.append("checklist")
+                result.pending_tail = "kanban"
+                before["checklist.md"] = task_completion.read_regular(ctx.checklist_path)
+                task_completion.unchanged(ctx.task_dir, before, identity=identity)
+                from task_closure import fact
+                closure = fact(before["checklist.md"].decode("utf-8"))
+                if ctx.kanban_path is not None and set_kanban_done(
+                        ctx.kanban_path, actor=prior_actor if prior else actor,
+                        judgment=prior_judgment if prior else judgment, expected=before["kanban.json"],
+                        closed_at=closure[0] if closure else None, record_close=closure is not None):
+                    result.changed.append(f"updated {ctx.kanban_path.relative_to(ctx.workspace)}")
+                result.completed_tails.append("kanban")
+                closed = json.loads(task_completion.read_regular(ctx.kanban_path)) if ctx.kanban_path else None
+            result.pending_tail = "remote-CI enrollment"
             if not register_base_remote_ci(ctx, pr_json, result):
                 result.next_action = "Completion persisted; repair the separate remote-CI enrollment tail. No merge was authorized."
                 return result
+            result.completed_tails.append("remote-CI enrollment")
+            result.pending_tail = "dependent summaries/unblock"
             if not unblock_dependents(ctx, result):
                 result.next_action = "Completion persisted; repair dependent summary/unblock tail. Lock retained."
                 return result
+            result.completed_tails.append("dependent summaries/unblock")
+            result.pending_tail = "INDEX sync"
             if not run_index_row_sync(ctx, result):
                 result.next_action = "Completion persisted; repair INDEX.md sync. Lock retained."
                 return result
-            task_completion.unchanged(ctx.task_dir, {".lock": before[".lock"]}, identity=identity)
-            remove_lock(ctx, result)
+            result.completed_tails.append("INDEX sync")
+            result.pending_tail = "lock release"
+            with task_completion.kanban_writer(ctx.task_dir):
+                task_completion.unchanged(ctx.task_dir, {
+                    "checklist.md": before["checklist.md"], ".lock": before[".lock"]}, identity=identity)
+                if closed is not None:
+                    current = json.loads(task_completion.read_regular(ctx.kanban_path))
+                    if {k: v for k, v in current.items() if k != "remoteCi"} != {
+                            k: v for k, v in closed.items() if k != "remoteCi"}:
+                        raise ValueError("Lifecycle/control changed during close tail; lock release refused.")
+                remove_lock(ctx, result)
+            result.completed_tails.append("lock release")
             for variable, helper in (("PIVAN_TASK_SUCCESSOR_CHANNEL", "task-successor"), ("PIVAN_TASK_START_CHANNEL", "task-start")):
                 if not os.environ.get(variable):
                     continue
+                result.pending_tail = helper + " acknowledgment"
                 try:
                     load_owner("rh-" + helper).complete(ctx.task_dir)
+                    result.completed_tails.append(result.pending_tail)
                 except (OSError, ValueError, KeyError, TypeError):
                     result.blockers.append("Completion persisted; successor acknowledgment refused. No launch authorized by completion.")
                     result.next_action = "Inspect the retained acknowledgment/ownership result; do not restart the predecessor or repeat successful effects."
                     return result
+            result.pending_tail = None
             result.outcome = "finalized"
             result.next_action = "Lifecycle completion persisted. Independent worker, delivery, monitoring and retention obligations are unchanged."
     except (OSError, ValueError, KeyError, TypeError, FinalizeError) as error:
         if isinstance(error, task_completion.PersistedWriteError) and error.path == ctx.checklist_path:
             result.lifecycle_persisted = True
+            result.lifecycle_written = True
         result.outcome = "finalized-partial" if result.lifecycle_persisted else "failed"
         result.blockers.append(str(error))
         result.next_action = ("Completion persisted with a partial tail; reconcile the reported effect without rewriting the lifecycle."
                               if result.lifecycle_persisted else "Resolve the target, representation or concurrent-writer refusal; no completion was persisted.")
+    finally:
+        if result.lifecycle_persisted and result.outcome != "finalized":
+            recovery = f"pivan-harness task-finalize {shlex.quote(str(ctx.task_dir))} --close-authorized"
+            if resolve_closure:
+                recovery += " --resolve-closure"
+            if pr_json is not None:
+                recovery += f" --pr-json {shlex.quote(str(pr_json))}"
+            result.next_action = (result.next_action or "Inspect the reported refusal.") + (
+                f" After resolving {result.pending_tail or 'the named tail'} under current ownership/controls, "
+                f"reconcile with {recovery}. Prior acceptance is retained; no native binding is fabricated.")
     return result
 
 
@@ -602,6 +697,10 @@ def print_summary(result: FinalizeResult) -> None:
     if result.accepted_by:
         print(f"Accepted by: {result.accepted_by}")
     print(f"Lifecycle persisted: {'yes' if result.lifecycle_persisted else 'no'}")
+    print(f"Lifecycle preexisting: {'yes' if result.lifecycle_preexisting else 'no'}")
+    print(f"Lifecycle written this invocation: {'yes' if result.lifecycle_written else 'no'}")
+    print(f"Completed tails: {', '.join(result.completed_tails) or 'none in this invocation'}")
+    print(f"Pending/refused tail: {result.pending_tail or 'none'}")
     if result.changed:
         print("Changed:")
         for item in result.changed:
@@ -636,6 +735,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="attribute this explicit completion judgment to the operator or authorized session; does not certify evidence or authorize follow-on actions",
     )
+    parser.add_argument("--resolve-closure", action="store_true", help="explicitly resolve an existing terminal task's historical closure from committed owner evidence only; no synthetic date, tails or cleanup")
     parser.add_argument("--dry-run", action="store_true", help="evaluate without writing final checklist/Kanban/sync/lock changes")
     return parser
 
@@ -651,7 +751,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         ctx = resolve_context(args.path)
         pr_json = args.pr_json.resolve() if args.pr_json else None
-        result = finalize(ctx, close_authorized=args.close_authorized, pr_json=pr_json, dry_run=args.dry_run, judgment=args.judgment)
+        result = finalize(ctx, close_authorized=args.close_authorized, pr_json=pr_json, dry_run=args.dry_run, judgment=args.judgment,
+                          resolve_closure=args.resolve_closure)
     except Exception as exc:
         result = FinalizeResult(outcome="failed", blockers=[str(exc)], next_action="Fix the reported finalization error, then rerun.")
     print_summary(result)

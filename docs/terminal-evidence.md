@@ -17,11 +17,38 @@ The finalizer does not call it. Frontend handoff records no longer classify pros
 require PR sentences/selectors. Delegated merge does not assess terminal evidence;
 its independent persisted authority, head/check/protection controls remain.
 
+Finalization records one actual closure instant and identity in checklist metadata
+(`Closed at` / `Closure ID`) alongside status, including non-Kanban completion.
+Repeated close/tail recovery preserves this fact; genuine reopen/reclose replaces it.
+Kanban projects the same instant, so asynchronous persistence cannot create a second
+closure clock. Legacy already-terminal completion never stamps a fabricated current
+date; [explicit evidence-backed resolution](task-scratch.md#scratch-closure-diagnostics-and-explicit-legacy-resolution)
+is separate and inspection remains read-only.
+
 Finalization serializes cooperating writers, checks canonical identity and snapshots,
 and atomically replaces each owned file. It is not a multi-file transaction:
 `finalized-partial` (exit 2) means lifecycle persisted with a named pending/refused tail;
 inspect/reconcile that effect rather than undoing completion or repeating successful actions.
-Pre-write target/representation/foreign-lock failures persist no lifecycle.
+For an already-Done task, these refusals retain the prior accepted lifecycle; they
+never mean that earlier completion was rolled back. Output distinguishes
+`Lifecycle preexisting`, `Lifecycle written this invocation`, completed tails and
+the pending/refused tail. Original checklist attribution/judgment and current-lifecycle
+close identity survive tail-only recovery, including recovery by a different caller.
+
+After inspecting current target/ownership/Stop/Pause and resolving the named refusal,
+use the existing authorized operation for the exact task:
+
+```bash
+pivan-harness task-finalize /absolute/workspace/epics/E000N-epic/TNNNN-task --close-authorized
+```
+
+This reconciles missing Kanban/summary/lock/native tails; it does not rerun task work,
+merge, Start or fabricate an absent/foreign native channel. Completed native publications
+remain immutable idempotent no-ops with current binding checks. A stale/foreign channel
+still refuses its own tail after lifecycle persistence. No live historical reconciliation
+or installed adoption follows from source delivery.
+
+First-close pre-write target/representation/foreign-lock failures persist no new lifecycle.
 The same is true of current-task content durability refusals: uncommitted or
 ignored/untracked recursive `content/`, or unknown/unsafe local Git inspection,
 blocks canonical close before effects. Explicit [task-content commit](pivan-harness-cli.md#explicit-local-task-content-commits)
@@ -38,7 +65,9 @@ still refuse the tail; persisted lifecycle remains truthful `finalized-partial`.
 app/runtime adoption, not live acknowledgment replay or installed-byte patching.
 Successor acknowledgment still needs its native channel and existing approved edge;
 launch waits for real native settlement and independent authorization. Resource retention
-separately checks ownership, active use and dirty state; Done grants no deletion.
+separately checks lifecycle/age, exact target and applicable ownership. Scheduled
+scratch/worktree disposal ignores activity and dirty contents; manual/legacy
+protections remain independent. Done grants no deletion.
 
 | Participants                                     | Supported behavior                                              |
 | ------------------------------------------------ | --------------------------------------------------------------- |

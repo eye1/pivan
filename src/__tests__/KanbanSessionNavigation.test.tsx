@@ -16,6 +16,7 @@ import {
 } from "../store/slices/harnessSlice";
 import {
   sessionConnecting,
+  sessionConnected,
   turnRunning,
   turnIdle,
   sessionDisconnected,
@@ -66,6 +67,7 @@ function setup(status = "running", link = "recorded cockpit:9", visible = true) 
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId }));
     store.dispatch(agentIdle({ sessionId: cockpitSessionId, now: 1 }));
     store.dispatch(sessionConnecting(rpcSessionId));
+    store.dispatch(sessionConnected(rpcSessionId));
     store.dispatch(status === "idle" ? turnIdle(rpcSessionId) : turnRunning(rpcSessionId));
   }
   store.dispatch(userLiveSessionChanged(10));

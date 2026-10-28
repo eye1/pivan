@@ -272,7 +272,11 @@ linked live worker, not interruption prose or a scheduler-outcome allowlist.
 A succeeded run remains resumable until task finalization; explicit run cancellation
 remains excluded. Board lookup resolves only the recorded local file. Card/detail
 share the same policy and registered RPC identity, so an unrelated worker reusing
-a cockpit ID cannot hide Resume. Delayed lookup results are keyed and cancelled;
+a cockpit ID cannot hide Resume. Current connection facts, joined to that registration,
+establish liveness even for an idle/no-turn Resume with no harness activity status.
+Retained tabs or stale activity alone do not establish liveness after disconnection.
+The board, Cockpit detail, dispatcher status and both Resume admission checks consume
+the same connection-derived cockpit IDs; history restoration never fabricates activity. Delayed lookup results are keyed and cancelled;
 remount resolves availability again without modifying task or navigation state.
 
 Resumable card footers offer **Resume task** instead of fresh **Start task**, using

@@ -1,0 +1,82 @@
+{
+  "maintenance": "\n### 2026-10-28 18:42 — Scratch cleanup and CI observation\n- Removed disposable resources; CI succeeded. Lifecycle dates and status unchanged.\n### 2026-10-28 19:00 — Bookkeeping\n- Lane/state: Done / Complete. Next action: none.\n",
+  "cases": [
+    {
+      "id": "T0001",
+      "status": "✅ Done",
+      "start": "2026-10-07T08:35:00+00:00",
+      "trace": "### 2026-10-08 09:35 — Attributed completion persisted\n- Canonical task-finalize returned RESULT: finalized, accepted by operator; lifecycle persisted, lock removed.\n",
+      "transitions": [],
+      "completedAt": "2026-10-08T09:35:00",
+      "durationMinutes": 1500
+    },
+    {
+      "id": "T0002",
+      "status": "✅ Done",
+      "start": null,
+      "trace": "### 2026-10-09 07:52\n- Canonical finalizer returned RESULT finalized, accepted by operator, lifecycle persisted and lock removed.\n",
+      "transitions": [],
+      "completedAt": "2026-10-09T07:52:00",
+      "durationMinutes": null
+    },
+    {
+      "id": "T0003",
+      "status": "✅ Done",
+      "start": "2026-10-09T09:00:00Z",
+      "trace": "### 2026-10-09 08:00 — Accepted delivery\n- Source delivery complete; next action: finalize.\n",
+      "transitions": [],
+      "completedAt": null,
+      "durationMinutes": null
+    },
+    {
+      "id": "T0004",
+      "status": "✅ Done",
+      "start": "2026-10-08T10:00:00Z",
+      "trace": "### 2026-10-10 12:00 — Native tail observation\n- Worker succeeded.\n",
+      "transitions": [
+        { "toLane": "Done", "at": "2026-10-08T12:00:00+02:00" },
+        { "toLane": "Coding", "at": "2026-10-09T10:00:00Z" },
+        { "toLane": "Done", "at": "2026-10-09T11:00:00Z" },
+        { "toLane": "Done", "at": "invalid" }
+      ],
+      "completedAt": "2026-10-09T11:00:00+00:00",
+      "durationMinutes": 1500
+    },
+    {
+      "id": "T0005",
+      "status": "✅ Done",
+      "start": "2026-10-10T12:00:00Z",
+      "trace": "### 2026-10-09 11:00\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.\n",
+      "transitions": [],
+      "completedAt": "2026-10-09T11:00:00",
+      "durationMinutes": null
+    },
+    {
+      "id": "T0006",
+      "status": "🟡 In progress",
+      "start": "2026-10-08T09:00:00Z",
+      "trace": "### 2026-10-08 10:00\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.\n",
+      "transitions": [{ "toLane": "Done", "at": "2026-10-08T10:00:00Z" }],
+      "completedAt": null,
+      "durationMinutes": null
+    },
+    {
+      "id": "T0007",
+      "status": "❌ Cancelled",
+      "start": null,
+      "trace": "### 2026-10-09 11:00 — Cancelled\n- Worker succeeded.\n",
+      "transitions": [],
+      "completedAt": null,
+      "durationMinutes": null
+    },
+    {
+      "id": "T0008",
+      "status": "✅ Done",
+      "start": "2026-10-08T09:00:00Z",
+      "trace": "### 2026-10-08 10:00\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.\n### 2026-10-09 10:00\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.\n",
+      "transitions": [],
+      "completedAt": null,
+      "durationMinutes": null
+    }
+  ]
+}

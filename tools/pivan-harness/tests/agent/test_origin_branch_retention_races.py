@@ -182,7 +182,7 @@ def test_same_origin_other_clone_and_shared_base_are_excluded(branch_fixture, tm
     git(root, "commit", "-m", "shared base")
     result = rows(branch_fixture, apply=True)
     assert next(row for row in result if row["ref"] == "refs/heads/t0001-feature")["state"] == "skipped", result
-    assert next(row for row in result if row["ref"] == "refs/heads/other")["state"] == "retained", result
+    assert not any(row.get("ref") == "refs/heads/other" for row in result)  # Absent refs spend no live slot.
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
 
 

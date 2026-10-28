@@ -59,7 +59,7 @@ Test.
     assert load('rh-checklist')._verify_content(pending_child, tmp_path / 'checklist.md') == []
 
 
-def test_finalizer_changes_only_status_and_never_adds_progress(tmp_path):
+def test_finalizer_changes_only_lifecycle_and_never_adds_progress(tmp_path):
     finalizer = load('rh-task-finalize')
     for metadata in ['', '**Progress:** legacy 3%\n']:
         path = tmp_path / 'checklist.md'
@@ -67,8 +67,14 @@ def test_finalizer_changes_only_status_and_never_adds_progress(tmp_path):
         path.write_text(content)
         assert not finalizer.checklist_has_unchecked_phase_items(path)
         assert finalizer.set_checklist_done(path)
-        assert path.read_text() == content.replace('🟡 In progress', '✅ Done')
+        from task_closure import fact
+        closed = path.read_text()
+        at, identity = fact(closed)  # Required owner date/identity, not progress metadata.
+        expected = content.replace('🟡 In progress', '✅ Done').replace(
+            '## Status: ✅ Done\n', f'## Status: ✅ Done\n**Closed at:** {at}\n**Closure ID:** {identity}\n')
+        assert closed == expected  # Every unrelated byte, including legacy progress, stays exact.
         assert not finalizer.set_checklist_done(path)
+        assert path.read_text() == closed
     path.write_text('## Phases\n- [-] Parent\n  + [ ] Pending\n')
     assert finalizer.checklist_has_unchecked_phase_items(path)
 

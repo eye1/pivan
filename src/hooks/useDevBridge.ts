@@ -95,7 +95,7 @@ function setInputValue(target: HTMLElement, value: string): boolean {
   return true;
 }
 
-function bytesFromBase64(dataBase64: string): Uint8Array {
+function bytesFromBase64(dataBase64: string): Uint8Array<ArrayBuffer> {
   const raw = atob(dataBase64);
   const bytes = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
