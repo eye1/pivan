@@ -121,8 +121,8 @@ def test_foreign_clone_rebinding_during_final_probes_preserves(branch_fixture, m
     monkeypatch.setattr(branches, "provider_repository", lambda url: "foreign/demo" if url == str(foreign) else "example/demo")
     original = branches.repository
     calls = []
-    def repository(budget, name):
-        result = original(budget, name)
+    def repository(budget, name, selected_root):
+        result = original(budget, name, selected_root)
         if name == "alias":
             calls.append(True)
             if len(calls) == 3:  # final discovery's slow clone probe
