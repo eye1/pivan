@@ -33,12 +33,15 @@ export const selectMaintenanceSessionLabels = createSelector(
   },
 );
 
+/** Current connections include idle/no-turn Resume; retained tabs/activity alone are not live. */
 export const selectActivePiRpcCockpitSessionIds = createSelector(
-  [(s: RootState) => s.harness.piRpcSessionIds, (s: RootState) => s.harness.sessionStatuses],
-  (piRpcSessionIds, sessionStatuses): number[] =>
-    piRpcSessionIds.filter((sessionId) =>
-      Object.prototype.hasOwnProperty.call(sessionStatuses, sessionId),
-    ),
+  [
+    (s: RootState) => s.harness.piRpcSessionIds,
+    (s: RootState) => s.harness.piRpcSessionIdByCockpitId,
+    (s: RootState) => s.piRpc.sessions,
+  ],
+  (piRpcSessionIds, rpcIds, sessions): number[] =>
+    piRpcSessionIds.filter((sessionId) => sessions[rpcIds[sessionId]]?.isConnected === true),
 );
 
 export const selectLivePiRpcSessionId = (s: RootState): string | null => {
