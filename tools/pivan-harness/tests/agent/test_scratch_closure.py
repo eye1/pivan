@@ -297,7 +297,13 @@ def test_public_finalizer_resolution_only_touches_owned_fact(tmp_path, mode):
         args.append("--dry-run")
     env = {key: value for key, value in os.environ.items() if not key.startswith(("PIVAN_", "GIT_")) and key != "BASH_ENV"}
     result = subprocess.run(args, env=env, cwd=root, capture_output=True, text=True, timeout=30)
-    assert result.returncode == (0 if mode in ("resolve", "dry-run") else 2 if mode == "no-authority" else 3), result.stdout + result.stderr
+    assert result.returncode == (0 if mode in ("resolve", "dry-run") else 2), result.stdout + result.stderr
+    if mode == "missing":
+        assert "RESULT: finalized-partial" in result.stdout
+        assert "Lifecycle preexisting: yes" in result.stdout
+        assert "Lifecycle written this invocation: no" in result.stdout
+        assert "Pending/refused tail: closure resolution" in result.stdout
+        assert "--close-authorized --resolve-closure" in result.stdout
     for file, raw in before.items():
         if file == path and mode == "resolve":
             assert "**Closed at:** " + retention.iso(NOW) in file.read_text()

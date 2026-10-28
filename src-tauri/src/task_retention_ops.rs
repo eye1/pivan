@@ -695,6 +695,7 @@ mod tests {
             .map(PathBuf::from)
             .unwrap_or_else(|| temporary.path().to_path_buf());
         std::fs::create_dir_all(&root).unwrap();
+        // Match the fixture's physical root, not the system /var alias.
         let root = root.canonicalize().unwrap();
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let prepared = Command::new("python3")

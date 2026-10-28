@@ -29,7 +29,26 @@ Finalization serializes cooperating writers, checks canonical identity and snaps
 and atomically replaces each owned file. It is not a multi-file transaction:
 `finalized-partial` (exit 2) means lifecycle persisted with a named pending/refused tail;
 inspect/reconcile that effect rather than undoing completion or repeating successful actions.
-Pre-write target/representation/foreign-lock failures persist no lifecycle.
+For an already-Done task, these refusals retain the prior accepted lifecycle; they
+never mean that earlier completion was rolled back. Output distinguishes
+`Lifecycle preexisting`, `Lifecycle written this invocation`, completed tails and
+the pending/refused tail. Original checklist attribution/judgment and current-lifecycle
+close identity survive tail-only recovery, including recovery by a different caller.
+
+After inspecting current target/ownership/Stop/Pause and resolving the named refusal,
+use the existing authorized operation for the exact task:
+
+```bash
+pivan-harness task-finalize /absolute/workspace/epics/E000N-epic/TNNNN-task --close-authorized
+```
+
+This reconciles missing Kanban/summary/lock/native tails; it does not rerun task work,
+merge, Start or fabricate an absent/foreign native channel. Completed native publications
+remain immutable idempotent no-ops with current binding checks. A stale/foreign channel
+still refuses its own tail after lifecycle persistence. No live historical reconciliation
+or installed adoption follows from source delivery.
+
+First-close pre-write target/representation/foreign-lock failures persist no new lifecycle.
 The same is true of current-task content durability refusals: uncommitted or
 ignored/untracked recursive `content/`, or unknown/unsafe local Git inspection,
 blocks canonical close before effects. Explicit [task-content commit](pivan-harness-cli.md#explicit-local-task-content-commits)
