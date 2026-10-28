@@ -102,7 +102,7 @@ def test_changes_during_final_provider_proof_are_fenced(branch_fixture, monkeypa
     before = git(remote, "show-ref")
     def api(*args):
         value = original(*args)
-        if args[-1] == "repos/example/demo":
+        if args[-1] == "repos/example/demo/branches/t0001-feature":
             seen.append(True)
             if len(seen) == 3:  # planning, fresh effect, final admission
                 if change in ("claim", "base"):
