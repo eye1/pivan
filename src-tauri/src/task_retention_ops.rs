@@ -382,18 +382,35 @@ mod tests {
         .unwrap();
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0]["nextSweepSeconds"], 3600);
-        assert_eq!(reports[0]["counts"]["deleted"], 4, "{reports:?}");
+        assert_eq!(reports[0]["counts"]["deleted"], 5, "{reports:?}");
         assert_eq!(reports[0]["counts"]["failed"], 2, "{reports:?}");
         assert_eq!(reports[1]["counts"]["deleted"], 2, "{reports:?}");
         assert!(
             lease.0.try_wait().unwrap().is_none(),
             "scratch holder must remain alive"
         );
-        for label in ["scratch-expired", "scratch-cancelled", "scratch-failure"] {
+        for label in [
+            "scratch-expired",
+            "scratch-cancelled",
+            "scratch-failure",
+            "nonkanban-expired",
+        ] {
             assert!(!Path::new(before["paths"][label].as_str().unwrap()).exists());
         }
-        for label in ["scratch-recent", "scratch-reopened"] {
+        for label in [
+            "scratch-recent",
+            "scratch-reopened",
+            "nonkanban-recent",
+            "nonkanban-reopened",
+        ] {
             assert!(Path::new(before["paths"][label].as_str().unwrap()).exists());
+        }
+        for (number, label) in [(12, "expired"), (13, "recent"), (14, "reopened")] {
+            assert!(!workspace
+                .join(format!(
+                    "epics/E0005-fixture/T{number:04}-nonkanban-{label}/kanban.json"
+                ))
+                .exists());
         }
         for (path, text) in before["taskFiles"].as_object().unwrap() {
             assert_eq!(

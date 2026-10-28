@@ -1,0 +1,373 @@
+"""Real auto-sync commit boundaries; historical IDs are patterns, never live targets."""
+from datetime import timedelta
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+from test_task_retention import workspace, NOW, git, retention  # noqa: F401
+from test_rh_kanban_remote_ci import canonical
+
+# Complete incident mapping retained from the approved packet.
+HISTORICAL = {
+    "board-first": ["E0005/T1206", "E0005/T1229", "E0009/T0001"],
+    "status-first": ["E0005/T1252", "E0005/T1304", "E0005/T1379", "E0005/T1383"],
+    "routing": ["E0005/T1253", "E0005/T1273", "E0005/T1277", "E0005/T1317", "E0007/T0203"],
+    "non-kanban": ["E0005/T1248", "E0005/T1278", "E0005/T1279", "E0006/T0033"],
+}
+AGENT = Path(__file__).resolve().parents[2] / "runtime/agent"
+spec = importlib.util.spec_from_file_location("closure_finalizer", AGENT / "rh-task-finalize.py")
+finalizer = importlib.util.module_from_spec(spec)
+import sys
+sys.modules[spec.name] = finalizer
+spec.loader.exec_module(finalizer)
+
+
+def commit(root, message):
+    git(root, "add", ".")
+    git(root, "commit", "-m", message)
+
+
+def prepare(root, task):
+    metadata = canonical()
+    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    commit(root, "open lifecycle")
+    return metadata
+
+
+def legacy_close(root, task, order, at=NOW):
+    metadata = prepare(root, task)
+    metadata["currentLane"] = "Done"
+    metadata["transitions"] = [{"fromLane": "Coding", "toLane": "Done", "at": retention.iso(at),
+                                "reason": "finalize helper — task closed"}]
+    actions = [lambda: (task / "kanban.json").write_text(json.dumps(metadata)),
+               lambda: (task / "checklist.md").write_text("## Status: ✅ Done\n")]
+    if order == "status-first":
+        actions.reverse()
+    for action in actions:
+        action()
+        commit(root, "separate auto-sync write")
+    return metadata
+
+
+@pytest.mark.parametrize("pattern", ["board-first", "status-first", "routing"])
+def test_audited_async_patterns_expire_at_actual_instant(workspace, pattern):
+    root, task, scratch = workspace
+    data = legacy_close(root, task, pattern)
+    if pattern == "routing":
+        for lane in ("Review/PR", "Done"):
+            data["transitions"].append({"fromLane": data["currentLane"], "toLane": lane,
+                "at": retention.iso(NOW + timedelta(days=2)), "reason": "descriptive routing"})
+            data["currentLane"] = lane
+            (task / "kanban.json").write_text(json.dumps(data))
+            commit(root, "board route without canonical reopen")
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
+    assert result["counts"]["deleted"] == 1, (HISTORICAL[pattern], result)
+    assert not scratch.exists()
+
+
+def test_non_kanban_owner_records_once_and_reclose_replaces_identity(workspace):
+    root, task, _ = workspace
+    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    finalizer.set_checklist_done(task / "checklist.md", actor="fixture", judgment="accepted")
+    text = (task / "checklist.md").read_text()
+    assert "**Closed at:**" in text and "**Closure ID:**" in text, HISTORICAL["non-kanban"]
+    assert not finalizer.set_checklist_done(task / "checklist.md", actor="other")
+    assert (task / "checklist.md").read_text() == text
+    (task / "checklist.md").write_text(text.replace("✅ Done", "🟡 In progress"))
+    finalizer.set_checklist_done(task / "checklist.md", actor="fixture")
+    assert (task / "checklist.md").read_text().split("**Closure ID:**")[1] != text.split("**Closure ID:**")[1]
+
+
+def modern_close(root, task, at=NOW, status="✅ Done"):
+    from task_closure import record
+    (task / "checklist.md").write_text("## Status: 🟡 In progress\n")
+    if (task / "kanban.json").exists():
+        (task / "kanban.json").unlink()
+    commit(root, "non-Kanban open")
+    text = record(f"## Status: {status}\n", (retention.iso(at), "a" * 32))
+    (task / "checklist.md").write_text(text)
+    commit(root, "owned status and instant together")
+    return text
+
+
+@pytest.mark.parametrize("status", ["✅ Done", "❌ Cancelled"])
+@pytest.mark.parametrize("at", ["2026-10-23T11:31:14Z", "2026-10-22T22:22:16Z", "2026-10-23T13:31:14+02:00"])
+def test_nonkanban_positive_controls_exact_subsecond_boundary(workspace, status, at):
+    root, task, scratch = workspace
+    epoch = retention.instant(at)
+    modern_close(root, task, epoch, status)
+    # The two historical positive controls retained at the October 28 audit.
+    audit = retention.sweep(root, now=retention.instant("2026-10-28T18:00:00Z"))
+    assert audit["counts"]["retained"] == 1, audit
+    before = retention.sweep(root, apply=True, now=epoch + timedelta(days=7, microseconds=-1))
+    assert before["counts"]["retained"] == 1 and scratch.exists(), before
+    result = retention.sweep(root, apply=True, now=epoch + timedelta(days=7))
+    assert result["counts"]["deleted"] == 1 and not scratch.exists(), result
+
+
+@pytest.mark.parametrize("order", ["board-first", "status-first"])
+def test_split_tail_uncommitted_event_refuses_then_committed_accepts(workspace, order):
+    root, task, scratch = workspace
+    metadata = prepare(root, task)
+    metadata["currentLane"] = "Done"
+    metadata["transitions"] = [{"fromLane": "Coding", "toLane": "Done", "at": retention.iso(NOW),
+                                "reason": "finalize helper — task closed"}]
+    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    git(root, "add", str(task / ("kanban.json" if order == "board-first" else "checklist.md")))
+    git(root, "commit", "-m", "one half of close committed")
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
+    assert result["counts"]["deleted"] == 0 and scratch.exists(), result
+    commit(root, "remaining close committed")
+    assert retention.sweep(root, apply=True, now=NOW + timedelta(days=8))["counts"]["deleted"] == 1
+
+
+@pytest.mark.parametrize("change", ["notes", "board", "date", "status", "id"])
+def test_modern_semantic_effect_fence(workspace, monkeypatch, change):
+    root, task, scratch = workspace
+    text = modern_close(root, task)
+    original = retention.remove_scratch
+    def race(*args, **kwargs):
+        if change == "board":
+            data = canonical()
+            data["currentLane"] = "Review/PR"
+            (task / "kanban.json").write_text(json.dumps(data))
+        else:
+            changed = {"notes": text + "\nNotes observation\n",
+                       "date": text.replace(retention.iso(NOW), retention.iso(NOW + timedelta(days=1))),
+                       "status": text.replace("✅ Done", "🟡 In progress"),
+                       "id": text.replace("a" * 32, "b" * 32)}[change]
+            (task / "checklist.md").write_text(changed)
+        return original(*args, **kwargs)
+    monkeypatch.setattr(retention, "remove_scratch", race)
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
+    assert result["counts"]["deleted"] == int(change in ("notes", "board")), result
+    assert scratch.exists() == (change not in ("notes", "board"))
+
+
+@pytest.mark.parametrize("modern", [False, True])
+def test_reopen_reclose_identical_final_bytes_never_reuses_old_clock(workspace, modern):
+    root, task, scratch = workspace
+    if modern:
+        text = modern_close(root, task)
+    else:
+        legacy_close(root, task, "status-first")
+        text = (task / "checklist.md").read_text()
+    (task / "checklist.md").write_text(text.replace("✅ Done", "🟡 In progress"))
+    commit(root, "actual canonical reopen")
+    (task / "checklist.md").write_text(text)
+    commit(root, "reclose with stale evidence and identical final bytes")
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
+    assert result["counts"]["deleted"] == 0 and scratch.exists(), result
+    assert "lifecycle conflict" in result["items"][0]["reason"], result
+
+
+def test_explicit_resolution_preserves_date_and_attribution_then_commits(workspace):
+    from task_closure import resolve_legacy, fact
+    root, task, scratch = workspace
+    data = legacy_close(root, task, "status-first")
+    path = task / "checklist.md"
+    text = path.read_text() + "\nTask completion accepted by original actor.\n"
+    path.write_text(text)
+    commit(root, "original attribution")
+    board = (task / "kanban.json").read_bytes()
+    resolved = resolve_legacy(root, task, text, data)
+    assert fact(resolved)[0] == retention.iso(NOW)
+    assert "accepted by original actor" in resolved
+    path.write_text(resolved)
+    result = retention.sweep(root, now=NOW + timedelta(days=8))
+    assert "uncommitted" in result["items"][0]["reason"]
+    commit(root, "explicit owner-backed historical resolution")
+    assert resolve_legacy(root, task, resolved, data) == resolved
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
+    assert result["counts"]["deleted"] == 1 and not scratch.exists(), result
+    assert (task / "kanban.json").read_bytes() == board
+
+
+@pytest.mark.parametrize("fault,reason", [("missing", "missing closure date"), ("ordering", "rejected ordering"),
+    ("shallow", "history unavailable/truncated"), ("truncated", "history unavailable/truncated"),
+    ("future", "future actual closure"), ("malformed", "malformed")])
+def test_distinct_actionable_diagnostics(workspace, monkeypatch, fault, reason):
+    root, task, scratch = workspace
+    data = legacy_close(root, task, "status-first")
+    if fault == "missing":
+        data["transitions"][-1]["at"] = None
+    elif fault == "ordering":
+        data["transitions"].insert(0, {"toLane": "Coding", "at": retention.iso(NOW + timedelta(days=1))})
+    elif fault == "future":
+        data["transitions"][-1]["at"] = retention.iso(NOW + timedelta(days=1))
+    elif fault == "malformed":
+        data["transitions"][-1]["at"] = "2026-09-21"
+    else:
+        original = retention.snapshot
+        def uncertain(*args, **kwargs):
+            value = original(*args, **kwargs)
+            if fault == "shallow":
+                value["shallow"] = True
+            else:
+                key = str(task.relative_to(root))
+                value["histories"][key] = value["histories"][key][:1]
+                value["truncated"] = {key}
+            return value
+        monkeypatch.setattr(retention, "snapshot", uncertain)
+    if fault in ("missing", "ordering", "future", "malformed"):
+        (task / "kanban.json").write_text(json.dumps(data))
+        commit(root, "adverse evidence")
+    result = retention.sweep(root, apply=True, now=NOW)
+    assert result["counts"]["deleted"] == 0 and scratch.exists(), result
+    assert reason in result["items"][0]["reason"], result
+
+
+def test_inspection_is_read_only_for_all_inputs_refs_and_ledger(workspace):
+    root, task, scratch = workspace
+    legacy_close(root, task, "board-first")
+    paths = [p for p in root.rglob("*") if p.is_file() and ".git" not in p.parts]
+    before = {p: p.read_bytes() for p in paths}
+    refs = git(root, "show-ref")
+    result = retention.sweep(root, now=NOW + timedelta(days=8))
+    assert result["counts"]["eligible"] == 1
+    assert all(p.read_bytes() == raw for p, raw in before.items())
+    assert git(root, "show-ref") == refs
+    assert not (root / "tmp/.pivan-maintenance").exists()
+
+
+def test_nonkanban_missing_date_resolution_never_fabricates_now(workspace):
+    from task_closure import resolve_legacy
+    root, task, _ = workspace
+    path = task / "checklist.md"
+    path.write_text("## Status: 🟡 In progress\n")
+    commit(root, "historical open")
+    path.write_text("## Status: ✅ Done\nTask completion accepted by original.\n")
+    commit(root, "historical non-Kanban undated close")
+    text = path.read_text()
+    assert not finalizer.set_checklist_done(path, actor="recovery")
+    with pytest.raises(ValueError, match="manual disposition"):
+        resolve_legacy(root, task, text, None)
+    assert path.read_text() == text
+
+
+@pytest.mark.parametrize("mode", ["resolve", "dry-run", "no-authority", "missing"])
+def test_public_finalizer_resolution_only_touches_owned_fact(tmp_path, mode):
+    import os
+    import subprocess
+    from fixtures.task_completion_workspace import make_workspace
+    root = tmp_path / "resolution workspace"
+    root.mkdir()
+    task = make_workspace(root)
+    path = task / "checklist.md"
+    text = path.read_text().replace("🟡 In progress", "✅ Done") + "\nTask completion accepted by original.\n"
+    path.write_text(text)
+    commit(root, "status persisted before board")
+    metadata = json.loads((task / "kanban.json").read_text())
+    if mode != "missing":
+        metadata["currentLane"] = "Done"
+        metadata["transitions"].append({"at": retention.iso(NOW), "fromLane": "Review/PR", "toLane": "Done",
+                                         "reason": "finalize helper — task closed"})
+        (task / "kanban.json").write_text(json.dumps(metadata))
+        commit(root, "separate dated owner event")
+    before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file() and ".git" not in p.parts}
+    args = [sys.executable, str(AGENT.parents[1] / "cli.py"), "--workspace", str(root),
+            "task-finalize", str(task), "--resolve-closure"]
+    if mode != "no-authority":
+        args.append("--close-authorized")
+    if mode == "dry-run":
+        args.append("--dry-run")
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("PIVAN_", "GIT_")) and key != "BASH_ENV"}
+    result = subprocess.run(args, env=env, cwd=root, capture_output=True, text=True, timeout=30)
+    assert result.returncode == (0 if mode in ("resolve", "dry-run") else 2 if mode == "no-authority" else 3), result.stdout + result.stderr
+    for file, raw in before.items():
+        if file == path and mode == "resolve":
+            assert "**Closed at:** " + retention.iso(NOW) in file.read_text()
+            assert "accepted by original" in file.read_text()
+        else:
+            assert file.read_bytes() == raw, file
+    assert (task / ".lock").exists(), "resolution does not replay close tails or remove locks"
+
+
+@pytest.mark.parametrize("order", ["board-first", "status-first"])
+def test_preclose_done_then_actual_close_across_commits(workspace, order):
+    root, task, scratch = workspace
+    metadata = prepare(root, task)
+    metadata["currentLane"] = "Done"
+    metadata["transitions"] = [{"toLane": "Done", "fromLane": "Coding", "at": retention.iso(NOW - timedelta(days=30)),
+                                "reason": "preclose board destination, not actual closure"}]
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    commit(root, "preclose Done lane")
+    metadata["transitions"].append({"toLane": "Done", "fromLane": "Done", "at": retention.iso(NOW),
+                                    "reason": "finalize helper — task closed"})
+    actions = [lambda: (task / "kanban.json").write_text(json.dumps(metadata)),
+               lambda: (task / "checklist.md").write_text("## Status: ✅ Done\n")]
+    if order == "status-first":
+        actions.reverse()
+    for action in actions:
+        action()
+        commit(root, "async actual close write")
+    # Leave the board away from Done; this is not a canonical reopen.
+    metadata["currentLane"] = "Review/PR"
+    metadata["transitions"].append({"toLane": "Review/PR", "fromLane": "Done", "at": retention.iso(NOW + timedelta(days=1)),
+                                    "reason": "descriptive delivery routing"})
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    commit(root, "later board route")
+    assert retention.sweep(root, now=NOW + timedelta(days=6))["counts"]["retained"] == 1
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=7))
+    assert result["counts"]["deleted"] == 1 and not scratch.exists(), result
+
+
+def test_uncommitted_additional_actual_close_event_is_not_ignored(workspace):
+    root, task, scratch = workspace
+    metadata = legacy_close(root, task, "board-first")
+    metadata["transitions"].append({"toLane": "Done", "at": retention.iso(NOW + timedelta(days=1)),
+                                    "reason": "finalize helper — task closed"})
+    (task / "kanban.json").write_text(json.dumps(metadata))
+    result = retention.sweep(root, apply=True, now=NOW + timedelta(days=8))
+    assert result["counts"]["deleted"] == 0 and scratch.exists(), result
+    assert "uncommitted lifecycle" in result["items"][0]["reason"]
+
+
+def test_real_history_truncation_and_shallow_never_invent_age(workspace):
+    root, task, scratch = workspace
+    modern_close(root, task)
+    # More than the retained candidate history, not a mocked history list.
+    for number in range(129):
+        with (task / "checklist.md").open("a") as stream:
+            stream.write(f"\nObservation {number}\n")
+        commit(root, f"bookkeeping {number}")
+    result = retention.sweep(root, now=NOW + timedelta(days=8))
+    assert "history unavailable/truncated" in result["items"][0]["reason"], result
+    (root / ".git/shallow").write_text(git(root, "rev-parse", "HEAD") + "\n")
+    result = retention.sweep(root, now=NOW + timedelta(days=8))
+    assert "history unavailable/truncated" in result["items"][0]["reason"] and scratch.exists(), result
+
+
+def test_unavailable_committed_board_object_is_history_not_absence(workspace, monkeypatch):
+    import task_retention_provenance as provenance
+    root, task, scratch = workspace
+    legacy_close(root, task, "status-first")
+    original = provenance.committed_file
+    monkeypatch.setattr(provenance, "committed_file", lambda root, revision, path:
+                        None if path.endswith("kanban.json") else original(root, revision, path))
+    result = retention.sweep(root, now=NOW + timedelta(days=8))
+    assert "history unavailable/truncated" in result["items"][0]["reason"] and scratch.exists(), result
+
+
+def test_real_owner_reopen_reclose_gets_new_seven_days(workspace, monkeypatch):
+    import task_closure
+    from datetime import datetime, timezone
+    root, task, scratch = workspace
+    text = modern_close(root, task, NOW - timedelta(days=30))
+    (task / "checklist.md").write_text(text.replace("✅ Done", "🟡 In progress"))
+    commit(root, "genuine reopen retains old evidence, not its permission")
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=timezone.utc):
+            return NOW
+    monkeypatch.setattr(task_closure, "datetime", Clock)
+    finalizer.set_checklist_done(task / "checklist.md", actor="fixture")
+    commit(root, "genuine owned reclose")
+    assert task_closure.fact((task / "checklist.md").read_text())[0] == retention.iso(NOW)
+    assert retention.sweep(root, now=NOW + timedelta(days=6))["counts"]["retained"] == 1
+    assert retention.sweep(root, apply=True, now=NOW + timedelta(days=7))["counts"]["deleted"] == 1
+    assert not scratch.exists()

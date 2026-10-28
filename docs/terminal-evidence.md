@@ -17,6 +17,14 @@ The finalizer does not call it. Frontend handoff records no longer classify pros
 require PR sentences/selectors. Delegated merge does not assess terminal evidence;
 its independent persisted authority, head/check/protection controls remain.
 
+Finalization records one actual closure instant and identity in checklist metadata
+(`Closed at` / `Closure ID`) alongside status, including non-Kanban completion.
+Repeated close/tail recovery preserves this fact; genuine reopen/reclose replaces it.
+Kanban projects the same instant, so asynchronous persistence cannot create a second
+closure clock. Legacy already-terminal completion never stamps a fabricated current
+date; [explicit evidence-backed resolution](task-scratch.md#scratch-closure-diagnostics-and-explicit-legacy-resolution)
+is separate and inspection remains read-only.
+
 Finalization serializes cooperating writers, checks canonical identity and snapshots,
 and atomically replaces each owned file. It is not a multi-file transaction:
 `finalized-partial` (exit 2) means lifecycle persisted with a named pending/refused tail;
@@ -38,7 +46,9 @@ still refuse the tail; persisted lifecycle remains truthful `finalized-partial`.
 app/runtime adoption, not live acknowledgment replay or installed-byte patching.
 Successor acknowledgment still needs its native channel and existing approved edge;
 launch waits for real native settlement and independent authorization. Resource retention
-separately checks ownership, active use and dirty state; Done grants no deletion.
+separately checks lifecycle/age, exact target and applicable ownership. Scheduled
+scratch/worktree disposal ignores activity and dirty contents; manual/legacy
+protections remain independent. Done grants no deletion.
 
 | Participants                                     | Supported behavior                                              |
 | ------------------------------------------------ | --------------------------------------------------------------- |
