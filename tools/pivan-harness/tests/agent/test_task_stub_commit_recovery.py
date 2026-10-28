@@ -263,8 +263,9 @@ class TestCommitRecovery(unittest.TestCase):
 def cli_commit_fixture(root: Path, mode: str):
     """Supported source CLI with test-only subprocess-boundary fault injection.
 
-    sitecustomize touches only this isolated workspace's first commit. The real
-    CLI, runtime, hooks, publication and receipts run intact with real compatible
+    A test-only Popen seam redirects this workspace's commit payload, preserving
+    the isolated supervisor and its settlement. The real CLI, runtime, hooks,
+    publication and receipts run intact with real compatible
     Git selected once for this fixture invocation. Normal CLI/adapter suites
     retain per-command managed-tool policy coverage.
     No production retry/test flag or managed-tool configuration is changed.
@@ -287,43 +288,61 @@ def cli_commit_fixture(root: Path, mode: str):
     }))
     injection = root / "injection"
     injection.mkdir()
+    (root / "commit-payload.py").write_text(textwrap.dedent(r'''
+        import os
+        from pathlib import Path
+        import subprocess
+        import sys
+        root = Path(os.environ["COMMIT_FIXTURE_ROOT"])
+        ws = root / "ws"
+        assert Path.cwd().resolve() == ws.resolve()
+        assert "PIVAN_WORKSPACE_EFFECT_FD" not in os.environ
+        assert sys.argv[1:3] == ["git", "commit"]
+        mode = os.environ["COMMIT_FIXTURE_MODE"]
+        marker = root / "commit-attempts"
+        first = not marker.exists()
+        lock = ws / ".git/index.lock"
+        with marker.open("a") as output:
+            output.write("commit\n")
+        if first and mode in ("transient", "persistent", "concurrent"):
+            with lock.open("x") as output:
+                output.write("fixture-owned\n")
+        result = subprocess.run(sys.argv[1:], text=True, capture_output=True)
+        if first and mode in ("transient", "concurrent"):
+            assert result.returncode == 128
+            assert not (ws / "hook-count").exists()
+            lock.unlink()  # This fixture removes only its own lock.
+            if mode == "concurrent":
+                (ws / "unrelated-staged").write_text("preserve concurrent staging\n")
+                subprocess.run(["git", "add", "unrelated-staged"], cwd=ws, check=True,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                (ws / "README.md").write_text("preserve concurrent helper change\n")
+        if first and mode == "ambiguous":
+            assert result.returncode == 0
+            result.returncode = 128
+            result.stdout = ""
+            result.stderr = "fatal: Unable to create '.git/index.lock': File exists\n"
+        sys.stdout.write(result.stdout)
+        sys.stderr.write(result.stderr)
+        sys.exit(result.returncode)
+        ''').lstrip())
     (injection / "sitecustomize.py").write_text(textwrap.dedent('''\
         import os
         from pathlib import Path
         import subprocess
-        original_run = subprocess.run
-        def run(args, *positional, **kwargs):
+        import sys
+        original_popen = subprocess.Popen
+        def popen(args, *positional, **kwargs):
             root = Path(os.environ["COMMIT_FIXTURE_ROOT"])
-            ws = root / "ws"
-            is_commit = (isinstance(args, list) and args[:2] == ["git", "commit"]
-                         and Path(kwargs.get("cwd", ".")).resolve() == ws.resolve())
-            mode = os.environ["COMMIT_FIXTURE_MODE"]
-            marker = root / "commit-attempts"
-            first = is_commit and not marker.exists()
-            lock = ws / ".git/index.lock"
-            if is_commit:
-                with marker.open("a") as output:
-                    output.write("commit\\n")
-            if first and mode in ("transient", "persistent", "concurrent"):
-                with lock.open("x") as output:
-                    output.write("fixture-owned\\n")
-            result = original_run(args, *positional, **kwargs)
-            if first and mode in ("transient", "concurrent"):
-                assert result.returncode == 128
-                assert not (ws / "hook-count").exists()
-                lock.unlink()  # This fixture removes only its own lock.
-                if mode == "concurrent":
-                    (ws / "unrelated-staged").write_text("preserve concurrent staging\\n")
-                    original_run(["git", "add", "unrelated-staged"], cwd=ws, check=True,
-                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-                    (ws / "README.md").write_text("preserve concurrent helper change\\n")
-            if first and mode == "ambiguous":
-                assert result.returncode == 0
-                result.returncode = 128
-                result.stdout = ""
-                result.stderr = "fatal: Unable to create '.git/index.lock': File exists\\n"
-            return result
-        subprocess.run = run
+            # Replace only the actual Git commit payload. Keep the real isolated
+            # supervisor, receipt/settlement and descriptor non-inheritance.
+            if (isinstance(args, list) and len(args) >= 12
+                    and args[5] == "executor" and args[10:12] == ["git", "commit"]
+                    and Path(kwargs.get("cwd", ".")).resolve() == (root / "ws").resolve()):
+                args = [*args[:10], sys.executable, "-I", "-B",
+                        str(root / "commit-payload.py"), *args[10:]]
+            return original_popen(args, *positional, **kwargs)
+        subprocess.Popen = popen
         '''))
     env = {**os.environ, "PYTHONPATH": str(injection), "PYTHONDONTWRITEBYTECODE": "1",
            "COMMIT_FIXTURE_ROOT": str(root), "COMMIT_FIXTURE_MODE": mode,
