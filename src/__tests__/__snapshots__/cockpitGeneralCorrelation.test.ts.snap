@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`General correlation compatibility > 'compact hydration supplies an absent …' 1`] = `
+exports[`General correlation compatibility > compact hydration supplies an absent ID… 1`] = `
 {
   "durations": {
     "belowThresholdDurationCount": 0,
@@ -140,7 +140,7 @@ ok",
 }
 `;
 
-exports[`General correlation compatibility > 'compact naming and read exclusions re…' 1`] = `
+exports[`General correlation compatibility > compact naming and read exclusions rema… 1`] = `
 {
   "durations": {
     "belowThresholdDurationCount": 0,
@@ -227,7 +227,7 @@ exports[`General correlation compatibility > 'compact naming and read exclusions
 }
 `;
 
-exports[`General correlation compatibility > 'compact replacement retains trimmed b…' 1`] = `
+exports[`General correlation compatibility > compact replacement retains trimmed bou… 1`] = `
 {
   "durations": {
     "belowThresholdDurationCount": 0,
@@ -316,7 +316,7 @@ ok",
 }
 `;
 
-exports[`General correlation compatibility > 'empty full IDs correlate while empty …' 1`] = `
+exports[`General correlation compatibility > empty full IDs correlate while empty co… 1`] = `
 {
   "durations": {
     "belowThresholdDurationCount": 0,
@@ -420,7 +420,7 @@ ok",
 }
 `;
 
-exports[`General correlation compatibility > 'invalid full start time is not normal…' 1`] = `
+exports[`General correlation compatibility > invalid full start time is not normaliz… 1`] = `
 {
   "durations": {
     "belowThresholdDurationCount": 0,
@@ -510,7 +510,7 @@ ok",
 }
 `;
 
-exports[`General correlation compatibility > 'null is defined, compact cannot repla…' 1`] = `
+exports[`General correlation compatibility > null is defined, compact cannot replace… 1`] = `
 {
   "durations": {
     "belowThresholdDurationCount": 0,
@@ -616,7 +616,7 @@ ok",
 }
 `;
 
-exports[`General correlation compatibility > 'only prior inputs are visible, and fu…' 1`] = `
+exports[`General correlation compatibility > only prior inputs are visible, and full… 1`] = `
 {
   "durations": {
     "belowThresholdDurationCount": 0,
@@ -704,7 +704,7 @@ ok",
 }
 `;
 
-exports[`General correlation compatibility > 'read path correlation remains chronol…' 1`] = `
+exports[`General correlation compatibility > read path correlation remains chronolog… 1`] = `
 {
   "durations": {
     "belowThresholdDurationCount": 0,

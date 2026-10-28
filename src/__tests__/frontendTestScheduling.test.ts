@@ -91,8 +91,13 @@ it("actual CLI keeps default-full/new-file enrollment, isolation, cleanup and fa
     const selectorCheck = `expect(() => console.warn('Selector unknown returned a different result')).toThrow('Redux selector stability warning');`;
     writeFileSync(
       f.nodeFile,
-      `import { test, expect } from 'vitest';
-       test('pure node', () => { expect(typeof document).toBe('undefined'); ${selectorCheck} });`,
+      `import { test, expect, vi, beforeAll } from 'vitest';
+       const initialized = vi.fn();
+       beforeAll(() => initialized('setup'));
+       test('pure node', () => {
+         expect(typeof document).toBe('undefined'); ${selectorCheck}
+         expect(initialized).toHaveBeenCalledExactlyOnceWith('setup');
+       });`,
     );
     writeFileSync(
       f.domFile,
