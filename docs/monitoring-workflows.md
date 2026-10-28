@@ -58,6 +58,35 @@ filesystem scanning/parsing/validation and real provider latency remain. Source
 regressions: `test_remote_ci_validator_reuse.py` and `test_workspace_provider_cache.py`.
 Compatible release/install is separate from source delivery.
 
+## Concurrent close and observation persistence (T1444)
+
+The finalizer and remote observer/control/registration commits share the short
+canonical task-scratch directory-inode flock through `task_completion`. No new
+lock file is allocated and observation does not acquire checklist admission. Finalizer
+snapshot and checklist/Kanban lifecycle writes are inside it; provider reads and
+finalizer enrollment/summary/native tails are outside. Remote operation/control
+locks precede the commit lock. Finalizer takes commit then nonblocking directory/index
+exclusion and releases commit before invoking remote enrollment; no reverse lock wait
+or provider call is added inside this boundary. Shared Kanban replacements reuse it.
+
+An observation based on pre-close state may carry only its remoteCi update across
+the exact canonical close delta: unchanged transition prefix plus its close event,
+matching timestamp/evidence, Done/Complete and identical independent/opaque domains.
+Any concurrent remoteCi change (including merge authority), Stop/Pause, owner,
+reopen, target replacement or unrelated edit refuses rather than borrowing that
+exception. Explicit control/delegation/registration writes retain strict compare-and-swap.
+Newer observations, raw failures/history, scheduler fields (including legacy opaque
+inputs) and unknown extensions are not normalized away by the commit helper.
+
+This is per-file atomic persistence, not a multi-file transaction, automatic recovery,
+worker settlement or a merge grant. Existing native contention/error handling remains.
+A matching runtime is required for all writers; old/noncooperating writers may still
+cause a safe refusal and require compatible adoption before authorized recovery.
+[Attributed completion](terminal-evidence.md#attributed-completion-t1229) owns the
+existing recovery invocation, retained acceptance and named partial-tail semantics.
+Source tests use disposable fixtures, never reconcile historical operator tasks or
+prove adoption in the installed app.
+
 ## Preserved lifecycle and error semantics
 
 - Missing workspace does nothing. Remote idle stops without subscribing. Active

@@ -633,6 +633,28 @@ def lock_lifecycle_diagnostics(
     )
 
 
+def completion_tail_diagnostics(path: Path, data: Any, *, scope_roots: list[Path] | None = None) -> list[str]:
+    """Read-only lifecycle disagreement, independent of execution-lock presence.
+
+    The workspace wrapper already invokes this validator: keep the warning here
+    rather than duplicating it in the core reverse-direction consistency check.
+    """
+    task = task_dir_for_kanban(path)
+    if task is None or checklist_status(path) != "✅ Done" or not isinstance(data, dict):
+        return []
+    lane, substate = data.get("currentLane"), data.get("substate")
+    if lane == "Done" and substate == "Complete":
+        return []
+    scope = "out-of-scope observation; " if not task_in_scope(task, scope_roots) else ""
+    return [
+        f"incomplete completion tail: {task_label(task)} checklist=✅ Done "
+        f"lane={display_lane(lane)} substate={substate or 'missing'}; {scope}"
+        f"accepted lifecycle is not worker/test/merge certification; next: after current ownership/control inspection, "
+        f"authorized recovery: pivan-harness task-finalize {task} --close-authorized "
+        f"(requires matching finalizer/observer participants; no automatic repair or native binding backfill)"
+    ]
+
+
 def run(
     path: Path,
     *,
@@ -657,6 +679,7 @@ def run(
             scope_roots=scope_roots,
         )
     )
+    diagnostics.extend(completion_tail_diagnostics(path, data, scope_roots=scope_roots))
     return Result(path, tuple(diagnostics))
 
 

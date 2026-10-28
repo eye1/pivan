@@ -1089,6 +1089,24 @@ reports persisted lifecycle plus a named unresolved independent effect. Pre-writ
 representation/ownership failures report no completion. Inspect partial effects before
 retry; preserve worktrees and actual failure history. Done grants no merge/start/cleanup.
 
+Already-Done recovery uses the same explicit `task-finalize <exact-task> --close-authorized`
+operation after the reported refusal is resolved under current controls/ownership.
+It retains original acceptance and reports `Lifecycle preexisting`, newly written
+lifecycle, completed tails and the pending/refused tail separately. A recovery refusal
+never reports the prior accepted lifecycle as absent. Repeated completion does not
+append another acceptance/current-lifecycle close or rewrite completed native publications;
+a missing/foreign native binding remains a separately refused tail, never backfilled.
+
+Matching finalizer and observer writers share a short Kanban commit boundary, outside
+provider reads and enrollment/summary/native tails. An old observation can preserve its
+remote-CI update across only the exact canonical close projection; concurrent control,
+reopen, owner or target edits retain refusal. Mixed/older installed writers do not gain
+this protocol from source delivery. `kanban-json-validate` (also run by workspace
+validation) warns about Done-checklist/non-Done-or-incomplete Kanban independently of
+`.lock`, with task/lane/substate and the authorized recovery command. The warning is
+read-only, non-certifying and nonblocking, including explicitly labeled out-of-scope
+observations; existing schema/reverse-direction errors remain errors.
+
 `kanban-terminal-state` is read-only structural inspection with compatible strict/soft
 exit and RESULT spellings. `close-eligible` is not approval or proof of validation.
 It no longer classifies success/failure prose, queries PR providers or consumes optional

@@ -111,7 +111,9 @@ def test_actual_remote_registration_retains_extensions_and_existing_adverse_fact
     result = remote.upsert_request(path, request)
     assert result["changed"]
     after = json.loads(path.read_text())
-    expected = without_deadline(value)
+    # Remote commits now preserve the complete independent scheduler, including
+    # inert legacy input, rather than normalizing it during an observation write.
+    expected = deepcopy(value)
     expected["remoteCi"]["activeRequests"].append(request)
     assert after == expected
 
@@ -153,7 +155,7 @@ def test_actual_remote_observation_retains_same_run_extensions(completion_task, 
     monkeypatch.setattr(remote, "observe_request", observed)
     assert remote.observe_kanban(path)["changed"]
     after = json.loads(path.read_text())
-    expected = without_deadline(value)
+    expected = deepcopy(value)
     expected["remoteCi"]["activeRequests"][0]["lastObservation"].update(
         observedAt="2026-10-09T01:00:00Z", error="Known failure detail")
     assert after == expected
