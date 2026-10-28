@@ -2575,17 +2575,14 @@ describe("TaskCockpitPane — with data", () => {
 
   it("renders every failed tool call row, including compact historical entries", () => {
     const failedActivity: PiRpcActivityEntry[] = [
-      ...Array.from(
-        { length: 7 },
-        (_, index): PiRpcActivityEntry => ({
-          type: "tool-result",
-          toolUseId: `bash-fail-${index}`,
-          toolName: "bash",
-          content: `failed command ${index}`,
-          isError: true,
-          ts: 1000 + index,
-        }),
-      ),
+      ...Array.from({ length: 7 }, (_, index): PiRpcActivityEntry => ({
+        type: "tool-result",
+        toolUseId: `bash-fail-${index}`,
+        toolName: "bash",
+        content: `failed command ${index}`,
+        isError: true,
+        ts: 1000 + index,
+      })),
       {
         type: "compact",
         id: "old-compact-failure",

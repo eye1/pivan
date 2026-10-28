@@ -48,7 +48,7 @@ function redactCredentialValues(text: string): string {
   // ASCII folding keeps offsets stable even for Unicode case expansions.
   const lower = text.replace(/[A-Z]/g, (ch) => ch.toLowerCase());
   let result = "";
-  for (let index = 0; index < text.length; ) {
+  for (let index = 0; index < text.length;) {
     if (index === 0 || !isNameChar(text[index - 1])) {
       let valueStart = index;
       let header = false;

@@ -16,8 +16,7 @@ export type AllowedRoots = {
 };
 
 export type BoundaryDecision =
-  | { action: "allow" }
-  | { action: "block"; reason: string; matchedRoot: string };
+  { action: "allow" } | { action: "block"; reason: string; matchedRoot: string };
 
 type PiLikeApi = {
   on(eventName: "cache_warming_decision", handler: () => { action: "stop" } | undefined): void;

@@ -65,23 +65,19 @@ describe("exact message identity", () => {
     expect(aiActivityMessageTarget(finalized[0])).toEqual(target);
     const compact = trimAndCompactActivity([
       ...finalized,
-      ...Array.from(
-        { length: 201 },
-        (_, i): PiRpcActivityEntry => ({
-          type: "text",
-          traceId: `later-${i}`,
-          delta: "later",
-          ts: i + 10,
-        }),
-      ),
+      ...Array.from({ length: 201 }, (_, i): PiRpcActivityEntry => ({
+        type: "text",
+        traceId: `later-${i}`,
+        delta: "later",
+        ts: i + 10,
+      })),
     ]);
     expect(compact[0].type).toBe("compact");
     expect(aiActivityMessageTarget(compact[0])).toEqual(target);
-    const hydrated = compact.map(
-      (entry, i): PiRpcActivityEntry =>
-        i === 0 && entry.type === "compact"
-          ? { ...entry, hydratedEntry: { type: "text", delta: "original", ts: 1 } }
-          : entry,
+    const hydrated = compact.map((entry, i): PiRpcActivityEntry =>
+      i === 0 && entry.type === "compact"
+        ? { ...entry, hydratedEntry: { type: "text", delta: "original", ts: 1 } }
+        : entry,
     );
     expect(
       deriveAiActivityBrowser(hydrated).items.find((item) => item.id === target.itemId),

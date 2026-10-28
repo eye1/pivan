@@ -23,9 +23,9 @@ function fixture() {
   const entry = (sessionId = "s1", toolUseId = "a") =>
     store
       .getState()
-      .sessions[
-        sessionId
-      ].activityLog.find((item) => item.type === "tool-output-streaming" && item.toolUseId === toolUseId);
+      .sessions[sessionId].activityLog.find(
+        (item) => item.type === "tool-output-streaming" && item.toolUseId === toolUseId,
+      );
   return { store, connect, update, entry };
 }
 

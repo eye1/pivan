@@ -5,8 +5,7 @@ import {
 } from "../features/session-launch/domain/epicTaskTemplates";
 
 type GuidedCreateTaskTarget =
-  | { mode: "existing"; epicId: string }
-  | { mode: "new"; proposedEpicName?: string };
+  { mode: "existing"; epicId: string } | { mode: "new"; proposedEpicName?: string };
 
 const GUIDED_CREATE_TASK_CATEGORY_IDS = [
   "friction-scan",
@@ -17,9 +16,7 @@ const GUIDED_CREATE_TASK_CATEGORY_IDS = [
 
 type GuidedCreateTaskCategoryId = (typeof GUIDED_CREATE_TASK_CATEGORY_IDS)[number];
 export type GuidedCreateTaskTemplateId =
-  | "general"
-  | GuidedCreateTaskCategoryId
-  | EpicTaskTemplate["id"];
+  "general" | GuidedCreateTaskCategoryId | EpicTaskTemplate["id"];
 
 type GuidedCreateTaskCategoryGuidanceInput = {
   frictionLookbackSessions?: number;

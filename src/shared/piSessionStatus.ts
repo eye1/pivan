@@ -1,12 +1,7 @@
 import type { PiRpcActivityEntry } from "./piActivity";
 
 type PiSessionRuntimeStatus =
-  | "disconnected"
-  | "connecting"
-  | "connected"
-  | "idle"
-  | "running"
-  | "error";
+  "disconnected" | "connecting" | "connected" | "idle" | "running" | "error";
 
 export interface PiSessionUsage {
   input: number;

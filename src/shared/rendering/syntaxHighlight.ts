@@ -1,12 +1,5 @@
 export type SyntaxTokenKind =
-  | "comment"
-  | "string"
-  | "number"
-  | "keyword"
-  | "literal"
-  | "property"
-  | "tag"
-  | "punctuation";
+  "comment" | "string" | "number" | "keyword" | "literal" | "property" | "tag" | "punctuation";
 
 export const SYNTAX_TOKEN_CLASS_BY_KIND: Record<SyntaxTokenKind, string> = {
   comment: "syntax-token syntax-token-comment",

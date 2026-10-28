@@ -43,8 +43,7 @@ export interface NativeGitSyncFailureEpisode {
 }
 
 type NativeGitSyncFailureContext =
-  | { source: "pi-turn-done" }
-  | { source: "harness-cleanup"; reasonPath: string };
+  { source: "pi-turn-done" } | { source: "harness-cleanup"; reasonPath: string };
 
 type NativeGitSyncFailureDiagnostic = Omit<GitSyncDiagnostic, "updatedAt">;
 

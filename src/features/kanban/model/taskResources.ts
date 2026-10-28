@@ -77,8 +77,7 @@ export function projectTaskSources(
     phase: string;
     error: string | null;
     statuses:
-      | readonly Pick<GitRepoStatus, "repoRoot" | "repoName" | "branch" | "rootKind">[]
-      | null;
+      readonly Pick<GitRepoStatus, "repoRoot" | "repoName" | "branch" | "rootKind">[] | null;
   },
   catalogReason: string | null,
 ): TaskResource[] {

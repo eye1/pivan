@@ -1,13 +1,7 @@
 // Known v1 fields are typed here. Codecs retain additional own JSON fields at
 // every object boundary, but consumers must never interpret them as controls.
 export type KanbanGuardrailStatus =
-  | "not-required"
-  | "not-started"
-  | "running"
-  | "passed"
-  | "failed"
-  | "skipped"
-  | "needs-operator";
+  "not-required" | "not-started" | "running" | "passed" | "failed" | "skipped" | "needs-operator";
 
 export type KanbanGuardrail = {
   label: string;
@@ -20,13 +14,7 @@ export type KanbanGuardrail = {
 };
 
 export type KanbanLane =
-  | "Intake"
-  | "Coding"
-  | "QA"
-  | "Review/PR"
-  | "Integrate"
-  | "Done"
-  | "Cancelled";
+  "Intake" | "Coding" | "QA" | "Review/PR" | "Integrate" | "Done" | "Cancelled";
 
 export type KanbanTransition = {
   at: string | null;

@@ -63,12 +63,7 @@ export type LogPreviewTab = BaseTab & {
 };
 
 export type OpenTab =
-  | ProjectFileTab
-  | TaskArtifactTab
-  | LiveCockpitTab
-  | GitDiffTab
-  | AgentDiffTab
-  | LogPreviewTab;
+  ProjectFileTab | TaskArtifactTab | LiveCockpitTab | GitDiffTab | AgentDiffTab | LogPreviewTab;
 
 type TabEditorPosition = {
   lineNumber: number;
