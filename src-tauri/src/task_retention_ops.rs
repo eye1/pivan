@@ -520,9 +520,9 @@ mod tests {
         .unwrap();
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0]["nextSweepSeconds"], 3600);
-        assert_eq!(reports[0]["counts"]["deleted"], 3, "{reports:?}");
+        assert_eq!(reports[0]["counts"]["deleted"], 4, "{reports:?}");
         assert_eq!(reports[0]["counts"]["failed"], 0, "{reports:?}");
-        assert_eq!(before["associationCount"], 1503);
+        assert_eq!(before["associationCount"], 1505);
         assert_eq!(reports[1]["counts"]["deleted"], 1, "{reports:?}");
         assert_eq!(reports[1]["counts"]["failed"], 0, "{reports:?}");
         let refs = Command::new("git")
@@ -544,7 +544,12 @@ mod tests {
             .unwrap();
         assert!(remote.status.success());
         let remote = String::from_utf8(remote.stdout).unwrap();
-        for branch in ["t0001-done", "t0002-cancelled", "t0008-late"] {
+        for branch in [
+            "t0001-done",
+            "t0001-followup",
+            "t0002-cancelled",
+            "t0008-late",
+        ] {
             assert!(
                 !remote.contains(&format!("refs/heads/{branch}\n")),
                 "{remote}"
@@ -558,12 +563,40 @@ mod tests {
             "t0005-local-ahead",
             "t0006-protected",
             "t0007-conflict",
+            "t0012-historical-conflict",
+            "t0001-unproven",
         ] {
             assert!(
                 remote.contains(&format!("refs/heads/{branch}\n")),
                 "{remote}"
             );
         }
+        assert_eq!(
+            std::fs::read_to_string(primary.join(".git/config")).unwrap(),
+            before["primaryConfig"].as_str().unwrap()
+        );
+        let registered = Command::new("git")
+            .arg("-C")
+            .arg(&primary)
+            .args(["worktree", "list", "--porcelain"])
+            .output()
+            .unwrap();
+        assert!(registered.status.success());
+        assert_eq!(
+            String::from_utf8(registered.stdout).unwrap().trim(),
+            before["registeredWorktrees"].as_str().unwrap()
+        );
+        let history = Command::new("git")
+            .arg("-C")
+            .arg(&workspace)
+            .args(["log", "--format=%H"])
+            .output()
+            .unwrap();
+        assert!(history.status.success());
+        assert_eq!(
+            String::from_utf8(history.stdout).unwrap().trim(),
+            before["workspaceHistory"].as_str().unwrap()
+        );
         let workspace_refs = Command::new("git")
             .arg("-C")
             .arg(&workspace)

@@ -28,6 +28,7 @@ from task_scratch import no_symlink_components, path_identity, EPIC_ID, TASK_ID
 
 AGE_SECONDS = 604800
 CANDIDATE_LIMIT = 64
+REPOSITORY_DIAGNOSTICS = 64
 SHA = re.compile(r"[a-f0-9]{40}(?:[a-f0-9]{24})?")
 ERRORS = (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError, IndexError,
           OverflowError, subprocess.SubprocessError)
@@ -189,8 +190,15 @@ def repository(budget, name, root):
     return primary, origin[0], provider, [path_identity(primary), str(common), path_identity(common)]
 
 
-def catalog(root, retention):
-    """All validated canonical associations; uncertainty never grants exclusivity."""
+def catalog(root, retention, cache=None):
+    """Fresh lightweight exact claims; only candidates need full validation."""
+    from task_retention_branch_ownership import metadata_repositories
+    cache = {} if cache is None else cache
+
+    def repositories(raw):
+        if raw not in cache:
+            cache[raw] = metadata_repositories(raw)
+        return cache[raw]
     tasks = list(retention.canonical_tasks(root))
     if len(tasks) > 100000:
         raise ValueError("canonical branch catalog exceeds safety bound")
@@ -200,9 +208,7 @@ def catalog(root, retention):
         no_symlink_components(path, root)
         if not path.exists():
             continue
-        metadata = json.loads(read_regular(path))
-        retention.kanban_validator().validate(metadata, profile="active")
-        for repo in metadata.get("repositories", []):
+        for repo in repositories(read_regular(path)):
             if len(records) >= 100000:
                 raise ValueError("canonical repository association bound exhausted")
             records.append((task, repo))
@@ -226,9 +232,7 @@ def catalog(root, retention):
             task = (root / relative).parent
             raw = committed_file(root, head, relative)
             if raw:
-                old = json.loads(raw)
-                retention.kanban_validator().validate(old, profile="active")
-                for repo in old.get("repositories", []):
+                for repo in repositories(raw):
                     if (task, repo) not in records:
                         records.append((task, repo))
     if len(records) > 100000:
@@ -374,8 +378,12 @@ def proof(root, task, repo, now, retention, budget, associations=None):
     from task_retention_provenance import committed_file
     raw = committed_file(root, head, str(task.relative_to(root)) + "/kanban.json")
     committed = json.loads(raw) if raw else None
-    if not committed or committed.get("repositories") != metadata.get("repositories") or repo not in metadata["repositories"]:
+    if not committed or committed.get("repositories") != metadata.get("repositories"):
         raise ValueError("uncommitted or changed repository association")
+    if not any(current.get("name") == repo["name"] for current in metadata.get("repositories", [])):
+        raise ValueError("historical repository binding no longer current; alias/transfer proof unavailable")
+    from task_retention_branch_ownership import positive
+    ownership = positive(root, task, repo, budget)
     base_ref = valid_ref(budget, primary, base)
     if branch == base or branch.lower().split("/", 1)[0] in SHARED:
         raise ValueError("base/shared branch excluded")
@@ -383,7 +391,7 @@ def proof(root, task, repo, now, retention, budget, associations=None):
     checked = git(budget, primary, "worktree", "list", "--porcelain", "-z").split("\0")
     if "branch " + ref in checked:
         raise ValueError("feature branch checked out in registered worktree")
-    result.update(revision=revision, association=association)
+    result.update(revision=revision, association=association, ownership=ownership)
     base_sha = remote_head(budget, primary, base_ref)
     if base_sha is None:
         raise ValueError("current origin base unavailable")
@@ -409,7 +417,7 @@ def proof(root, task, repo, now, retention, budget, associations=None):
         # positive proof. Never rewrite/delete the local branch to satisfy this.
         if not reachable(budget, primary, local, tip):
             delivery(budget, primary, local, base_sha, base, prs)
-    proof_identity = hashlib.sha256(json.dumps([revision, repo, identity, binding, provider_id, association], sort_keys=True).encode()).hexdigest()
+    proof_identity = hashlib.sha256(json.dumps([revision, repo, ownership.blob, identity, binding, provider_id, association], sort_keys=True).encode()).hexdigest()
     return {**result, "baseHead": base_sha, "localHead": local, "providerId": provider_id,
             "proofIdentity": proof_identity, "state": "eligible", "reason": "seven-day origin tip with fresh delivery/exclusion proofs; " + budget.rules_capability}
 
@@ -417,7 +425,7 @@ def proof(root, task, repo, now, retention, budget, associations=None):
 def candidate_claims(records, branch):
     """Semantic exact claims, independent of PR/CI bytes and catalog order.
 
-    Discovery still validates every current and dirty/deleted committed record.
+    Discovery reads every current and dirty/deleted committed exact claim.
     Duplicate observations of one claim (e.g. dirty CI bookkeeping) add no owner.
     Foreign-origin claims remain inputs: their clone can later rebind to ours.
     """
@@ -428,8 +436,9 @@ def candidate_claims(records, branch):
 
 
 def exclusive_association(root, task, repo, primary, provider, retention, budget, records=None):
-    records = catalog(root, retention) if records is None else records
-    claims = candidate_claims(records, repo["featureBranch"])
+    from task_retention_branch_ownership import claims as ownership_claims
+    records = catalog(root, retention, getattr(budget, "claim_cache", None)) if records is None else records
+    claims = candidate_claims(ownership_claims(root, records, repo["featureBranch"], budget), repo["featureBranch"])
     matches, observed_clones = [], {}
     for other, name, base, feature in claims:
         if not isinstance(name, str) or not name:
@@ -450,7 +459,8 @@ def exclusive_association(root, task, repo, primary, provider, retention, budget
     if matches != [(str(task), repo["name"], base_branch(repo["baseBranch"]), repo["featureBranch"])]:
         raise ValueError("shared/nonexclusive origin branch association")
     clones = sorted(observed_clones.items())
-    observations = [claims, [[name, str(value[0]), *value[1:]] for name, value in clones]]
+    observations = [candidate_claims(records, repo["featureBranch"]), claims,
+                    [[name, str(value[0]), *value[1:]] for name, value in clones]]
     association = hashlib.sha256(json.dumps(observations, sort_keys=True).encode()).hexdigest()
     return association, clones
 
@@ -464,8 +474,11 @@ def final_fence(root, task, repo, proven, retention, budget):
         raise ValueError("provider repository identity changed before deletion")
     # Slow provider calls may create/reopen/rebind a claimant. Never reuse the
     # planning catalog at the mutation boundary.
-    records = catalog(root, retention)
+    records = catalog(root, retention, getattr(budget, "claim_cache", None))
     association, clones = exclusive_association(root, task, repo, primary, provider, retention, budget, records)
+    from task_retention_branch_ownership import claims as ownership_claims
+    current_claims = candidate_claims(records, repo["featureBranch"])
+    records = ownership_claims(root, records, repo["featureBranch"], budget)
     if association != proven["association"]:
         raise ValueError("origin catalog association changed before deletion")
     # Competing clone probes may also be slow; fence Git/checkout identity only
@@ -487,7 +500,18 @@ def final_fence(root, task, repo, proven, retention, budget):
     # removed or rebound exact claims still refuse; unrelated bookkeeping does
     # not invalidate the independently proven candidate. Candidate full bytes
     # remain protected by read_task plus the caller's unchanged/task-writer fence.
-    if candidate_claims(catalog(root, retention), repo["featureBranch"]) != candidate_claims(records, repo["featureBranch"]):
+    from task_retention_branch_ownership import claims as ownership_claims, positive
+    # Refresh history before the final cheap scan: a newly committed claimant
+    # cannot hide behind sweep-local immutable evidence. No slow probes follow.
+    historical_claims = ownership_claims(root, [], repo["featureBranch"], budget)
+    if positive(root, task, repo, budget) != proven["ownership"]:
+        raise ValueError("immutable branch ownership changed before deletion")
+    history_revision = budget.association_revision
+    fresh_records = catalog(root, retention, getattr(budget, "claim_cache", None))
+    if git(budget, root, "rev-parse", "HEAD") != history_revision:
+        raise ValueError("branch claim history changed during final claim scan")
+    if (candidate_claims(fresh_records, repo["featureBranch"]) != current_claims
+            or candidate_claims(fresh_records + historical_claims, repo["featureBranch"]) != candidate_claims(records, repo["featureBranch"])):
         raise ValueError("candidate branch claims changed during final provider proof")
     checklist, metadata, revision = retention.read_task(root, task, scheduled=True, full_repositories=True)
     if terminal_generation(checklist, metadata, revision) is None or revision != proven["revision"]:
@@ -502,57 +526,127 @@ def inspect(root, now, ledger, retention, budget):
     return list(iter_inspect(root, now, ledger, retention, budget))
 
 
-def iter_inspect(root, now, ledger, retention, budget):
-    """Yield hints for immediate fresh effects within one bounded allowance."""
-    budget.start()
-    try:
-        budget.timeout()
-        associations = catalog(root, retention)
-        scope = getattr(budget, "smoke_scope", None)
-        candidates = [(task, repo) for task, repo in associations
-                      if isinstance(repo.get("featureBranch"), str) and repo["featureBranch"]
-                      and (scope is None or scope.admits_repo(task, repo))]
-    except ERRORS as exc:
-        yield {"task": None, "resource": "origin-branch", "state": "skipped", "reason": str(exc)[:500]}
-        return
-    # A coprime stride also visits every first position when time permits only
-    # a short prefix. A fixed stride of 64 can strand residues forever.
-    count = max(1, len(candidates))
+def hourly_rotation(values, now):
+    count = max(1, len(values))
     stride = CANDIDATE_LIMIT
     while math.gcd(stride, count) != 1:
         stride -= 1
     start = (int(now.timestamp()) // 3600 * stride) % count
-    candidates = candidates[start:] + candidates[:start]
-    inventories = {}
-    for task, repo in candidates[:CANDIDATE_LIMIT]:
-        row = {"task": str(task.relative_to(root)), "resource": "origin-branch", "repository": repo.get("name"),
-               "remote": "origin", "ref": "refs/heads/" + str(repo.get("featureBranch")), "state": "skipped"}
+    return values[start:] + values[:start]
+
+
+def live_candidates(root, associations, retention, budget, now):
+    """Inventory configured bindings before selecting any live-ref opportunity."""
+    from task_retention_branch_ownership import REPOSITORY_LIMIT
+    names = sorted({repo.get("name") for _, repo in associations if isinstance(repo.get("name"), str) and repo["name"]})
+    if len(names) > REPOSITORY_LIMIT:
+        raise ValueError("configured branch repository bound exhausted")
+    inventories, candidates, diagnostics, seen = {}, [], [], set()
+    configured = {name: [] for name in names}
+    for task, repo in associations:
+        if repo.get("name") in configured:
+            configured[repo["name"]].append((task, repo))
+    for name in hourly_rotation(names, now):
+        # Inventory has a bounded repository opportunity independent of an
+        # earlier unavailable sibling. The overall branch deadline never moves.
         budget.begin()
         try:
+            primary, origin, _, identity = repository(budget, name, root)
+            binding = json.dumps([str(primary), origin, identity], sort_keys=True)
+            if binding in seen:
+                continue
+            seen.add(binding)
+            heads = remote_heads(budget, primary)
+            inventories[name] = heads
+            bases = {base_branch(repo.get("baseBranch")) for _, repo in configured[name]}
+            features = {}
+            for task, repo in configured[name]:
+                features.setdefault(repo.get("featureBranch"), []).append((task, repo))
+            for ref in sorted(heads):
+                branch = ref.removeprefix("refs/heads/")
+                exact = features.get(branch, [])
+                if branch in bases or branch.lower().split("/", 1)[0] in SHARED:
+                    if exact and len(diagnostics) < REPOSITORY_DIAGNOSTICS:
+                        diagnostics.append({"task": str(exact[0][0].relative_to(root)), "repository": name,
+                                            "remote": "origin", "resource": "origin-branch", "ref": ref,
+                                            "head": heads[ref], "state": "skipped", "reason": "base/shared base branch excluded"})
+                    continue
+                # Names locate possible packets only. Positive current/history
+                # association and verified origin/exclusivity remain mandatory.
+                if exact or re.search(r"(?:^|[^A-Za-z0-9])[tT][0-9]{4,}(?:$|[^0-9])", branch):
+                    candidates.append((name, ref))
+        except ERRORS as exc:
+            diagnostics.append({"task": None, "resource": "origin-branch", "repository": name,
+                                "remote": "origin", "state": "skipped", "reason": str(exc)[:500]})
+    return candidates, inventories, diagnostics
+
+
+def candidate_repository(root, name, ref, associations, budget):
+    from task_retention_branch_ownership import claims as ownership_claims
+    records = ownership_claims(root, associations, ref.removeprefix("refs/heads/"), budget)
+    matches = {}
+    for task, repo in records:
+        if repo.get("name") == name and "refs/heads/" + str(repo.get("featureBranch")) == ref:
+            key = (str(task), base_branch(repo.get("baseBranch")))
+            # Prefer current bytes for an exact semantic match; historical
+            # evidence remains a separate immutable object in the full proof.
+            matches.setdefault(key, (task, repo))
+    if len(matches) != 1:
+        raise ValueError("missing/ambiguous committed branch owner; preserve")
+    task, repo = next(iter(matches.values()))
+    no_symlink_components(task, root)
+    if not task.is_dir() or not (task / "checklist.md").is_file():
+        raise ValueError("historical canonical branch owner missing; preserve")
+    return task, repo
+
+
+def iter_inspect(root, now, ledger, retention, budget):
+    """Stream each live candidate to its fresh effect under one shared budget."""
+    budget.start()
+    budget.claim_cache = {}
+    try:
+        budget.timeout()
+        associations = catalog(root, retention, budget.claim_cache)
+        candidates, inventories, diagnostics = live_candidates(root, associations, retention, budget, now)
+    except ERRORS as exc:
+        yield {"task": None, "resource": "origin-branch", "state": "skipped", "reason": str(exc)[:500]}
+        return
+    yield from diagnostics[:REPOSITORY_DIAGNOSTICS]
+    if len(diagnostics) > REPOSITORY_DIAGNOSTICS:
+        yield {"task": None, "resource": "origin-branch", "state": "skipped",
+               "reason": f"bounded repository diagnostics: {len(diagnostics) - REPOSITORY_DIAGNOSTICS} omitted"}
+    # Reconcile original uncertain identities independently of eligibility or
+    # mutable association replacement, absent OR present. Never retry the same
+    # resource in this opportunity after a successful read-only reconciliation.
+    pending_refs = set()
+    for entry in list(ledger.get("originBranchEffects", {}).values()):
+        pending_refs.add((entry["repository"], entry["ref"]))
+        if entry["repository"] in inventories:
+            budget.begin()
+            yield {"task": entry["task"], "repository": entry["repository"], "ref": entry["ref"],
+                   "head": inventories[entry["repository"]].get(entry["ref"]), "remote": "origin",
+                   "resource": "origin-branch", "state": "retained",
+                   "reason": "prior uncertain branch effect needs authoritative reconciliation"}
+    candidates = hourly_rotation(sorted(candidate for candidate in candidates if candidate not in pending_refs), now)
+    scope = getattr(budget, "smoke_scope", None)
+    for name, ref in candidates[:CANDIDATE_LIMIT]:
+        budget.begin()
+        row = {"task": None, "resource": "origin-branch", "repository": name, "remote": "origin",
+               "ref": ref, "head": inventories[name][ref], "state": "skipped"}
+        try:
             budget.timeout()
-            name = repo.get("name")
-            if name not in inventories:
-                try:
-                    primary = repository(budget, name, root)[0]
-                    inventories[name] = (primary, remote_heads(budget, primary))
-                except ERRORS as exc:
-                    inventories[name] = exc
-            inventory = inventories[name]
-            if isinstance(inventory, Exception):
-                raise inventory
-            primary, heads = inventory
-            ref = valid_ref(budget, primary, repo.get("featureBranch"))
-            if ref not in heads:
-                row.update(head=None, state="retained", reason="origin feature ref already absent")
-            else:
-                proven = proof(root, task, repo, now, retention, budget, associations)
-                row.update(public(proven))
+            task, repo = candidate_repository(root, name, ref, associations, budget)
+            row["task"] = str(task.relative_to(root))
+            if scope is not None and not scope.admits_repo(task, repo):
+                continue
+            proven = proof(root, task, repo, now, retention, budget, associations)
+            row.update(public(proven))
         except ERRORS as exc:
             row["reason"] = str(exc)[:500]
         yield row
     if len(candidates) > CANDIDATE_LIMIT:
         yield {"task": None, "resource": "origin-branch", "state": "skipped",
-               "reason": "bounded branch candidate window exhausted; rotating next hourly sweep"}
+               "reason": "bounded live branch candidate window exhausted; rotating next hourly sweep"}
 
 
 def validate_effects(records):
@@ -580,23 +674,22 @@ def apply(root, root_fd, fd, ledger, row, now, retention, budget):
     try:
         task = root / row["task"]
         with task_writer(task, root) as (before, task_identity):
-            associations = catalog(root, retention)
-            records = [repo for owner, repo in associations if owner == task
-                       and repo.get("name") == row["repository"] and "refs/heads/" + str(repo.get("featureBranch")) == row["ref"]]
-            if len(records) != 1:
-                raise ValueError("branch association changed before effect")
-            primary, origin, _, _ = repository(budget, records[0]["name"], root)
+            primary, origin, _, _ = repository(budget, row["repository"], root)
             key = hashlib.sha256(json.dumps([str(primary), origin, row["ref"]], sort_keys=True).encode()).hexdigest()
             if key in pending:
                 # Reconciliation is read-only and independent of eligibility.
                 # Reopen/open PR/provider outage never causes a mutation replay.
-                tip = remote_head(budget, primary, valid_ref(budget, primary, records[0]["featureBranch"]))
+                tip = remote_head(budget, primary, valid_ref(budget, primary, row["ref"].removeprefix("refs/heads/")))
                 pending.pop(key)
                 row.update(state="retained", reason="prior uncertain branch effect reconciled: " + ("authoritative absence" if tip is None else "authoritative presence; re-evaluate next hour"))
                 return
             if needs_reconciliation(ledger, row):
                 raise ValueError("origin binding changed; original uncertain effect needs reconciliation")
-            proven = proof(root, task, records[0], now, retention, budget, associations)
+            associations = catalog(root, retention, getattr(budget, "claim_cache", None))
+            owner, repo = candidate_repository(root, row["repository"], row["ref"], associations, budget)
+            if owner != task:
+                raise ValueError("branch owner changed before effect")
+            proven = proof(root, task, repo, now, retention, budget, associations)
             if proven["state"] != "eligible":
                 row.update(public(proven))
                 return
@@ -613,13 +706,13 @@ def apply(root, root_fd, fd, ledger, row, now, retention, budget):
             retention.persist(fd, ledger)
             # Recheck local identity/ref and task bytes at the final mutation
             # boundary; remote compare-delete fences advancement server-side.
-            final_fence(root, task, records[0], proven, retention, budget)
+            final_fence(root, task, repo, proven, retention, budget)
             unchanged(task, before, identity=task_identity)
             budget.timeout()
             scope = getattr(budget, "smoke_scope", None)
             if scope is not None:
                 scope.revalidate()
-                if not scope.admits_repo(task, records[0]):
+                if not scope.admits_repo(task, repo):
                     raise ValueError("origin effect excluded by narrowing-only smoke scope")
             # Git 2.56 also maps literal push URLs back to configured remotes
             # and updates their tracking refs. Use a command-only configured

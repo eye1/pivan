@@ -1080,8 +1080,13 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   single-flight permit deletion beneath live holders. Manual/legacy activity/content
   protections remain independent; sweeps neither consult nor retire receipts for scratch. Real deletion
   failures are target-local and retry at the next normal hourly opportunity.
-  Independent origin-branch retention discovers canonical repository associations
-  even without worktrees/scratch, using seven-day UTC committer-tip age and fresh
+  Independent origin-branch retention inventories verified configured live origin
+  heads even without worktrees/scratch. Only live candidates spend its bounded
+  opportunity window; candidate-scoped immutable current/historical associations
+  prove ownership separately from fresh lightweight competing claims and today's
+  lifecycle permission. Missing/ambiguous/bounded-out history preserves refs; task
+  IDs never grant authority and historical packets are not rewritten. It uses
+  seven-day UTC committer-tip age and fresh
   exclusive ownership/provider/protection/open-PR/delivery/local-head proofs. It
   compare-deletes only the proven origin SHA, preserves all local refs/history and
   journals uncertain effects for authoritative reconciliation before another attempt.
