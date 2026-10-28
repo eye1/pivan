@@ -6,6 +6,7 @@ export interface GuidedLaunchRequest {
 }
 
 export interface GuidedLaunchCapabilities {
+  isCurrent?(): boolean;
   connecting(): void;
   start(): Promise<number>;
   preparePrompt?(): Promise<string>;
@@ -27,9 +28,16 @@ export async function launchGuidedSession(
   request: GuidedLaunchRequest,
   ports: GuidedLaunchCapabilities,
 ) {
+  const current = () => {
+    if (ports.isCurrent && !ports.isCurrent())
+      throw new Error("Creator workspace changed; inspect the retained session before continuing.");
+  };
+  current();
   ports.connecting();
   const cockpitSessionId = await ports.start();
+  current();
   const prompt = ports.preparePrompt ? await ports.preparePrompt() : request.prompt;
+  current();
   const warnings: string[] = [];
   if (request.autostart) {
     try {
@@ -40,15 +48,20 @@ export async function launchGuidedSession(
       );
     }
   }
+  current();
   await ports.name(request.sessionName);
+  current();
   // Provenance failure preserves the name and does not block creation.
   await ports.rememberName(request.sessionName).catch(() => {});
+  current();
   warnings.push(...(await ports.configure()));
+  current();
   ports.recordPrompt(cockpitSessionId, prompt);
   ports.connected(cockpitSessionId, request.sessionName);
   ports.land(cockpitSessionId);
   ports.running();
   await ports.sendPrompt(prompt);
+  current();
   ports.warnings(warnings);
   return { rpcSessionId: request.rpcSessionId, cockpitSessionId, prompt };
 }

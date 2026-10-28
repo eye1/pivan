@@ -82,7 +82,7 @@ def create_tickets(workspace, root, message):
             append(root / "opt-out.jsonl", {"taskPath": str(task), "status": "created-only"})
 
 
-def run():
+def run(prompt_handler=None):
     workspace = Path(os.environ["PIVAN_WORKSPACE_ROOT"]).resolve()
     assert (workspace / "AGENTS.md").read_text().startswith("# Disposable task-created smoke")
     root = workspace.parent.parent
@@ -105,7 +105,9 @@ def run():
     def prompt(message):
         try:
             emit({"type": "agent_start"})
-            if "PIVAN_TASK_CREATED_CHANNEL" in os.environ:
+            if prompt_handler is not None:
+                prompt_handler(workspace, root, message, emit, session, model, thinking)
+            elif "PIVAN_TASK_CREATED_CHANNEL" in os.environ:
                 create_tickets(workspace, root, message)
             else:
                 append(root / "implementation.jsonl", {"session": str(session), "prompt": message, "model": model["id"], "thinking": thinking})

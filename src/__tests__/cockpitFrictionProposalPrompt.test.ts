@@ -32,7 +32,10 @@ describe("single-entry friction proposal prompt", () => {
     expect(prompt).toContain("publication only, not implementation");
     expect(prompt).toContain("Default destination: E0001");
     expect(prompt).toContain("ordinary finalized Not started creation");
-    expect(prompt).toContain("After conversational publication approval");
+    expect(prompt).toMatch(/after conversational publication approval, delegate via/i);
+    expect(prompt).toContain("pivan-harness task-create-session --input");
+    expect(prompt).toMatch(/operator explicitly overrides creation in this session/i);
+    expect(prompt).toMatch(/request or started creator is not a published ticket/i);
     expect(prompt).toContain(".agents/skills/rh-task/task-lifecycle.md");
     expect(prompt).toContain("Preserve saved gates on legacy Proposed records");
     expect(prompt).not.toContain("--status proposed");

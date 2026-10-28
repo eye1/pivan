@@ -49,6 +49,7 @@ export interface Notification {
   type: "info" | "warning" | "error";
   message: string;
   autoDismissMs?: number;
+  openCreator?: { workspaceRoot: string; rpcSessionId: string; cockpitSessionId: number };
 }
 
 interface NewSessionEpicPreference {

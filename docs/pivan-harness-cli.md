@@ -332,6 +332,18 @@ A stale managed runtime fails actionably, never via ambient fallback. Validation
 and readiness do not provision dependencies. Normal operators receive this change
 through a later released installer upgrade/repair, not an app-only rebuild.
 
+## Background guided Create session
+
+`pivan-harness task-create-session --input <UTF-8 JSON file|-> [--request-id <32 lowercase hex>]`
+requests an attendable background creator from a supported live GUI session, without
+publishing a ticket or changing selection. Required input: existing `epicId` and
+nonblank `idea`. Optional `taskType`, category lookback, independent planning and
+implementation overrides; autostart defaults off, implementation overrides require
+explicit autostart true. See the [complete input/result/lifetime contract](task-create-session.md).
+Exact-ID replay reconciles retained status; claimed/unknown is not started. Missing
+capability requires matching app/runtime or manual New AI Session → Create task,
+never an alternate launch API. Notification Open alone changes navigation.
+
 ## GUI prompt helper commands
 
 `pivan-harness kanban-transition <task-path> --phase <phase> --next-action "..." --evidence "..."`

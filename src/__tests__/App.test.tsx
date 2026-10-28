@@ -235,6 +235,9 @@ vi.mock("../features/monitoring/hooks/useRemoteCiMonitor", () => ({
 
 vi.mock("../app/hooks/useTaskRetention", () => ({ useTaskRetention: vi.fn() }));
 vi.mock("../features/kanban/events/useTaskSuccessors", () => ({ useTaskSuccessors: vi.fn() }));
+vi.mock("../features/session-launch/hooks/useCreatorRequests", () => ({
+  useCreatorRequests: vi.fn(),
+}));
 afterEach(() => vi.unstubAllEnvs());
 
 vi.mock("../hooks/usePanelResize", () => ({
@@ -297,12 +300,15 @@ describe("App", () => {
         await import("../features/monitoring/hooks/useRemoteCiMonitor");
       const { useTaskRetention } = await import("../app/hooks/useTaskRetention");
       const { useTaskSuccessors } = await import("../features/kanban/events/useTaskSuccessors");
+      const { useCreatorRequests } =
+        await import("../features/session-launch/hooks/useCreatorRequests");
       const view = render(<App />);
       for (const hook of [
         useCiFailureMonitor,
         useRemoteCiMonitor,
         useTaskRetention,
         useTaskSuccessors,
+        useCreatorRequests,
       ]) {
         expect(hook).toHaveBeenLastCalledWith(enabled);
       }

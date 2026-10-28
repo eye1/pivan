@@ -283,6 +283,7 @@ pub(crate) struct PiRpcStartup<'a> {
     pub(crate) successor_request_id: Option<&'a str>,
     pub(crate) task_start_claim: Option<&'a crate::task_start::StartClaim>,
     pub(crate) notification_only: bool,
+    pub(crate) creator_claim: Option<&'a crate::task_start::StartClaim>,
 }
 
 /// Spawn a pi session via native pi --mode rpc --no-extensions with Pivan's explicit tool-boundary guard.
@@ -300,11 +301,13 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         successor_request_id,
         task_start_claim,
         notification_only,
+        creator_claim,
     } = startup;
     if notification_only
         && (session_prompt.is_some()
             || successor_request_id.is_some()
             || task_start_claim.is_some()
+            || creator_claim.is_some()
             || session_file_path.is_none())
     {
         return Err(
@@ -363,6 +366,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
             successor_request_id,
             task_start_claim,
             notification_only,
+            creator_claim,
         },
         shell_context,
         app_handle,
@@ -626,7 +630,23 @@ impl<R: Runtime> pi_live::Startup for NativeStartup<'_, R> {
             }
             Ok(child)
         };
-        let child = if let Some(claim) = task_start_claim {
+        let child = if let Some(claim) = self.startup.creator_claim {
+            if task_start_claim.is_some()
+                || successor_request_id.is_some()
+                || self.shell_context.is_some()
+                || self.startup.session_file_path.is_some()
+            {
+                return Err("Creator request cannot carry task Start/Resume authority".into());
+            }
+            let channel = RpcGlobalState(state.clone()).start_channel(&claim.session_id)?;
+            let result = channel.lock().map_err(|e| e.to_string())?.launch_creator(
+                &current_workspace_root()?,
+                &claim.request_id,
+                session_id,
+                || spawn(None),
+            );
+            result?
+        } else if let Some(claim) = task_start_claim {
             let channel = RpcGlobalState(state.clone()).start_channel(&claim.session_id)?;
             let result = channel.lock().map_err(|e| e.to_string())?.launch(
                 &claim.request_id,

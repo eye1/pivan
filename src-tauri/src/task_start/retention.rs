@@ -211,6 +211,10 @@ fn records(
             }
             continue;
         }
+        if let Some(result) = super::creation::retained_record(file, &context.workspace_root) {
+            result?;
+            continue;
+        }
         if name == "start-completion.json" {
             if read(file)? != serde_json::to_value(&context).map_err(|e| e.to_string())? {
                 return Err("Unknown completion binding".into());

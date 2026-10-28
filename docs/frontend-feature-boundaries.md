@@ -34,7 +34,10 @@ close/readiness lifetimes, preference sequencing, naming adapters and intake/pro
 routing. Its application/domain contracts are framework-free. The operator-approved
 late-start-after-close correction suppresses frontend follow-ups only; native ownership
 and all other compatibility remain unchanged. Exact public modules and successor
-composition edges are recorded in the ownership inventory.
+composition edges are recorded in the ownership inventory. T1443 adds two narrow
+public consumers: app-mounted `useCreatorRequests` and notification-gesture
+`openCreatorSession`. Request reconciliation stays launch-owned/private; the
+notification is a serialized session target, not a generic action framework.
 
 ## Session interaction (T0993)
 

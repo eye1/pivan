@@ -183,6 +183,7 @@ Guided task creation is the **New AI Session → Create task** path. Do not conf
 Use these durable routes before broad searches:
 
 - Launch lifecycle, public APIs and compatibility matrix: [session launch workflows](session-launch-workflows.md).
+- Background creator delegation: [T1443 contract](task-create-session.md); `task_start/creation.rs` native lifecycle, domain `task_authority/creation.rs` strict input, `services/taskCreateSession.ts`, launch `state/creatorRequestThunks.ts`, `hooks/useCreatorRequests.ts` and `state/openCreatorSession.ts`.
 - Intake UI and per-session model/thinking overrides: `src/features/session-launch/ui/NewPiSessionModeDialog.tsx`.
 - Guided category, target, validation, friction-lookback, and session-ID policy: `src/lib/guidedTaskCreation.ts`.
 - Epic-local guidance presets: [authoring and diagnostics](epic-task-templates.md); `src/features/session-launch/hooks/useEpicTaskTemplates.ts` owns dialog-local loading, `src/features/session-launch/adapters/epicTaskTemplates.ts` the typed native boundary, `src-tauri/src/epic_task_template_ops.rs` bounded discovery, and `pivan-domain/src/workspace/task_templates.rs` literal parsing.

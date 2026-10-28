@@ -4,6 +4,53 @@ use serde_json::{json, Value};
 use tauri::State;
 
 #[tauri::command]
+pub(crate) async fn task_create_session_pending(
+    state: State<'_, RpcGlobalState>,
+) -> Result<Value, String> {
+    let channels = state.start_channels()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let workspace = crate::workspace_ops::current_workspace_root()?;
+        let mut pending = Vec::new();
+        for (_, channel) in channels {
+            pending.extend(
+                channel
+                    .lock()
+                    .map_err(|e| e.to_string())?
+                    .creator_pending(&workspace)?
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default(),
+            );
+        }
+        Ok(json!(pending))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn task_create_session_operation(
+    session_id: String,
+    request_id: String,
+    operation: String,
+    state: State<'_, RpcGlobalState>,
+) -> Result<Value, String> {
+    let channel = state.start_channel(&session_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        channel
+            .lock()
+            .map_err(|e| e.to_string())?
+            .creator_operation(
+                &crate::workspace_ops::current_workspace_root()?,
+                &request_id,
+                &operation,
+            )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub(crate) async fn task_start_pending(state: State<'_, RpcGlobalState>) -> Result<Value, String> {
     let channels = state.start_channels()?;
     tauri::async_runtime::spawn_blocking(move || {
