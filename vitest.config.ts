@@ -1,6 +1,6 @@
 import { configDefaults, defineConfig } from "vitest/config";
-import { nodeTestFiles } from "./tooling/vitest-node-tests";
-import FrontendSequencer from "./tooling/vitest-sequencer";
+import { nodeTestFiles } from "./tooling/vitest-node-tests.ts";
+import FrontendSequencer from "./tooling/vitest-sequencer.ts";
 
 export default defineConfig({
   // Keep Vitest's timing/order metadata through npm ci, within this checkout.
@@ -8,6 +8,8 @@ export default defineConfig({
   cacheDir: ".vitest-cache",
   test: {
     environment: "jsdom",
+    // Preserve the pre-v5 lifecycle; suites explicitly own their mock resets.
+    clearMocks: false,
     setupFiles: ["./src/__tests__/setup.ts"],
     sequence: { sequencer: FrontendSequencer },
     projects: [
