@@ -675,11 +675,11 @@ mod tests {
     }
 
     #[test]
-    fn test_derive_task_completed_at_falls_back_to_latest_canonical_trace_heading() {
+    fn test_derive_task_completed_at_falls_back_only_to_affirmative_lifecycle_entry() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(
             dir.path().join("trace.md"),
-            "# Trace\n\n### 2026-02-30 09:15 — impossible date\n\n### 2026-07-18 09:15 — first valid\n\nNot a heading 2026-07-22 10:00\n### 2026-07-19 10:45 — latest valid\n### 2026-07-20 10:45 —    \n",
+            "# Trace\n\n### 2026-02-30 09:15 — impossible date\n\n### 2026-07-18 09:15 — first valid\n\nNot a heading 2026-07-22 10:00\n### 2026-07-19 10:45\n- Canonical finalizer returned RESULT finalized, lifecycle persisted.\n### 2026-07-20 10:45 — cleanup\n",
         )
         .unwrap();
 

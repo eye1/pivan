@@ -5,7 +5,7 @@ use pivan_domain::task::metadata::{
     latest_kanban_terminal_transition_at, latest_trace_heading_completed_at,
     looks_like_remote_published_stub, parse_epic_status, parse_kanban_metadata,
     parse_task_created_by, parse_task_created_date, parse_task_creation_state_marker,
-    parse_task_status, KanbanMetadata,
+    parse_task_status, trace_lifecycle_completed_at, KanbanMetadata,
 };
 use std::path::Path;
 
@@ -87,32 +87,37 @@ pub fn derive_task_completed_at(
         reader
             .read_text(&task_path.join("trace.md"))
             .as_deref()
-            .and_then(latest_trace_heading_completed_at)
+            .and_then(trace_lifecycle_completed_at)
     })
 }
 
-/// Age evidence is independent of successful-completion metrics. Reuse their
-/// trace fallback for Done tasks so a scan never reads that trace twice.
-pub fn derive_task_terminal_at(
+/// Completion and board age have different fallback contracts, but share one
+/// optional trace read. Explicit transitions and nonterminal tasks remain lazy.
+pub fn derive_task_dates(
     reader: &impl TaskRead,
     task_path: &Path,
     status_text: Option<&str>,
     kanban: Option<&KanbanMetadata>,
-    completed_at: Option<&str>,
-) -> Option<String> {
+) -> (Option<String>, Option<String>) {
     if !is_terminal_task_status(status_text) {
-        return None;
+        return (None, None);
     }
-    latest_kanban_terminal_transition_at(kanban).or_else(|| {
-        if is_successful_done_status(status_text) {
-            completed_at.map(str::to_string)
-        } else {
-            reader
-                .read_text(&task_path.join("trace.md"))
-                .as_deref()
-                .and_then(latest_trace_heading_completed_at)
+    let successful = is_successful_done_status(status_text);
+    let mut completed = successful
+        .then(|| latest_kanban_done_transition_at(kanban))
+        .flatten();
+    let mut terminal = latest_kanban_terminal_transition_at(kanban);
+    if (successful && completed.is_none()) || terminal.is_none() {
+        if let Some(trace) = reader.read_text(&task_path.join("trace.md")) {
+            if successful && completed.is_none() {
+                completed = trace_lifecycle_completed_at(&trace);
+            }
+            if terminal.is_none() {
+                terminal = latest_trace_heading_completed_at(&trace);
+            }
         }
-    })
+    }
+    (completed, terminal)
 }
 
 pub fn read_optional_section(reader: &impl TaskRead, path: &Path, heading: &str) -> Option<String> {

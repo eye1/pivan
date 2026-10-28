@@ -21,6 +21,7 @@ function makeKanbanMetadata(overrides: Parameters<typeof makeMetadata>[0] = {}) 
 }
 
 import migratedFixtures from "../../tooling/fixtures/migrated-execution-timing.json";
+import completionFixture from "../../tooling/fixtures/completion-evidence.json";
 
 import { coverageVariants, decodedCoverageMetadata } from "./factories/coverageMetadata";
 import {
@@ -30,6 +31,78 @@ import {
 import { updateKanbanPlanningSessionCostContent } from "../features/kanban/model/kanbanMetadataWriter";
 
 const HOUR_MS = 60 * 60 * 1000;
+
+describe("backend completion-evidence fixture reaches Daily/Weekly analytics", () => {
+  // The same nullable outputs are asserted through the real Rust scanner. The
+  // frontend consumes that projection only; it has no trace/history parser.
+  it.each(["daily", "weekly"] as const)("keeps %s accounting stable after maintenance", (mode) => {
+    const tasks = completionFixture.cases.map((row) =>
+      makeTaskSummary({
+        id: row.id,
+        statusText: row.status,
+        completedAt: row.completedAt,
+        kanban: makeMetadata({ implementationStartedAt: row.start }),
+      }),
+    );
+    const workspace = makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks })] });
+    const now = new Date("2026-10-28T20:00:00Z");
+    const before = deriveKanbanVelocity(workspace, mode, now);
+    expect(before.grandTotal).toBe(4);
+    expect(before.unbucketedDoneCount).toBe(2);
+    expect(before.executionTime).toMatchObject({ includedCount: 2, excludedCount: 2 });
+    const oct28 = before.buckets.find((bucket) => bucket.key === "2026-10-28");
+    if (mode === "daily") expect(oct28?.total).toBe(0);
+    expect(deriveTaskExecutionTimeDurationMs(tasks[3], now)).toBe(1500 * 60_000);
+    for (const task of tasks) task.terminalAt = "2026-10-28T19:00:00";
+    expect(deriveKanbanVelocity(workspace, mode, now)).toEqual(before);
+    expect(deriveKanbanVelocity(workspace, mode, now, 1).grandTotal).toBe(0);
+    expect(deriveKanbanVelocity(workspace, mode, now).grandTotal).toBe(4);
+    for (const bucket of before.buckets)
+      expect(bucket.executionTime.includedCount + bucket.executionTime.excludedCount).toBe(
+        bucket.total,
+      );
+  });
+
+  it.each(["daily", "weekly"] as const)(
+    "preserves %s zero/valid/excluded starts and five-sample floor",
+    (mode) => {
+      const completedAt = "2026-10-09T11:00:00+00:00";
+      const starts = [
+        completedAt,
+        "2026-10-09T10:00:00Z",
+        "2026-10-09T11:00:00+01:00",
+        "2026-10-09T09:00:00Z",
+        "2026-10-09T08:00:00Z",
+        null,
+        "invalid",
+        "2026-10-09",
+        "2026-10-09T10:00:00",
+        "2026-10-09T12:00:00Z",
+      ];
+      const tasks = starts.map((start) =>
+        makeTaskSummary({
+          statusText: "✅ Done",
+          completedAt,
+          kanban: makeMetadata({ implementationStartedAt: start }),
+        }),
+      );
+      const workspace = makeWorkspaceSummary({ epics: [makeEpicSummary({ tasks })] });
+      const now = new Date("2026-10-28T20:00:00Z");
+      const before = deriveKanbanVelocity(workspace, mode, now);
+      expect(before.grandTotal).toBe(10);
+      expect(before.executionTime).toEqual({
+        includedCount: 5,
+        excludedCount: 5,
+        medianMs: HOUR_MS,
+      });
+      const bucket = before.buckets.find((bucket) => bucket.total === 10)!;
+      expect(describeVelocityBucket(bucket)).toContain("median execution time 60 min");
+      expect(deriveTaskExecutionTimeDurationMs(tasks[0], now)).toBe(0);
+      for (const task of tasks) task.terminalAt = "2026-10-28T19:00:00";
+      expect(deriveKanbanVelocity(workspace, mode, now)).toEqual(before);
+    },
+  );
+});
 
 describe("terminal age evidence stays independent of completion metrics", () => {
   it("does not count cancellations or change Done velocity and execution durations", () => {

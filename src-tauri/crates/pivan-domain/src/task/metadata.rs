@@ -1093,6 +1093,95 @@ pub fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
     metadata
 }
 
+/// Successful lifecycle evidence, not activity. Compatibility is deliberately
+/// limited to affirmative finalizer-result bullets in canonical dated entries.
+/// Multiple distinct closes without a dated explicit reopen are ambiguous.
+/// Legacy minute precision stays unzoned; it is not promoted to an exact instant.
+pub fn trace_lifecycle_completed_at(content: &str) -> Option<String> {
+    let mut entry_at = None;
+    let mut completed = None;
+    let mut previous_event = None;
+    let mut comment = false;
+    let mut example = false;
+    for line in super::progress::visible_lines(content) {
+        if line.contains("<!--") {
+            comment = true;
+        }
+        if comment {
+            if line.contains("-->") {
+                comment = false;
+            }
+            continue;
+        }
+        // Any heading ends the previous entry, including malformed dates and
+        // subheadings. Indented/quoted examples are never canonical entries.
+        if line.starts_with('#') {
+            let label = line
+                .split_once(" — ")
+                .map_or(line, |(_, label)| label)
+                .to_ascii_lowercase();
+            example = ["example", "hypothetical", "template", "quoted"]
+                .iter()
+                .any(|word| label.contains(word));
+            entry_at = line.strip_prefix("### ").and_then(|rest| {
+                let (timestamp, _) = rest.split_once(" — ").unwrap_or((rest, ""));
+                let at = NaiveDateTime::parse_from_str(timestamp, "%Y-%m-%d %H:%M").ok()?;
+                (at.format("%Y-%m-%d %H:%M").to_string() == timestamp).then_some(at)
+            });
+            continue;
+        }
+        if example {
+            continue;
+        }
+        let reopen = line == "- Canonical checklist status: 🟡 In progress.";
+        if line.starts_with("- Canonical checklist status:")
+            && !reopen
+            && line != "- Canonical checklist status: ✅ Done."
+        {
+            // Do not silently carry an old close across contradictory or
+            // unsupported explicit lifecycle observations.
+            return None;
+        }
+        let close = [
+            "- Canonical task-finalize returned RESULT: finalized",
+            "- Canonical finalizer returned RESULT finalized",
+        ]
+        .iter()
+        .any(|prefix| {
+            line.strip_prefix(prefix).is_some_and(|rest| {
+                // Do not accept finalized=false, intentions, quoted commands,
+                // worker success, or a result whose lifecycle did not persist.
+                let rest = rest.strip_prefix("-partial").unwrap_or(rest);
+                (rest.starts_with(',') || rest.starts_with(';'))
+                    && rest.split([',', ';', '.']).any(|clause| {
+                        matches!(
+                            clause.trim(),
+                            "lifecycle persisted" | "lifecycle persisted and lock removed"
+                        )
+                    })
+            })
+        });
+        if !reopen && !close {
+            continue;
+        }
+        let at = entry_at?;
+        if previous_event.is_some_and(|previous| at < previous) {
+            return None;
+        }
+        previous_event = Some(at);
+        if reopen {
+            completed = None;
+        } else if completed.is_some_and(|previous| previous != at) {
+            return None;
+        } else {
+            completed = Some(at);
+        }
+    }
+    completed.map(|at| at.format("%Y-%m-%dT%H:%M:00").to_string())
+}
+
+/// Generic terminal-board age compatibility. This is intentionally not
+/// successful-completion evidence and must never authorize resource deletion.
 pub fn latest_trace_heading_completed_at(content: &str) -> Option<String> {
     let latest = content
         .lines()

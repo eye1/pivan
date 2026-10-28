@@ -266,6 +266,61 @@ fn kanban_serialization_fallback_and_completion_remain_tolerant() {
 }
 
 #[test]
+fn successful_trace_evidence_is_affirmative_bounded_and_maintenance_stable() {
+    for heading in [
+        "### 2026-10-09 07:52",
+        "### 2026-10-09 07:52 — Attributed close",
+    ] {
+        for result in [
+            "- Canonical task-finalize returned RESULT: finalized, accepted by operator; lifecycle persisted, lock removed.",
+            "- Canonical finalizer returned RESULT finalized, accepted by operator, lifecycle persisted and lock removed.",
+            "- Canonical task-finalize returned RESULT: finalized-partial; lifecycle persisted; native tail pending.",
+        ] {
+            // The second historical shape joins the two observations with 'and'.
+            let trace = format!("{heading}\n{result}\n");
+            assert_eq!(trace_lifecycle_completed_at(&trace).as_deref(), Some("2026-10-09T07:52:00"), "{trace}");
+            let maintenance = format!("{trace}\n### 2026-10-28 18:42 — Manual scratch removal\n- CI succeeded; resources removed. No lifecycle mutation.\n### 2026-10-29 10:00 — Bookkeeping\n- Lane/state: Done / Complete. Next action: none.\n");
+            assert_eq!(trace_lifecycle_completed_at(&maintenance), trace_lifecycle_completed_at(&trace));
+            let example = format!("{maintenance}\n### 2026-10-29 11:00 — Example finalizer output\n{result}");
+            assert_eq!(trace_lifecycle_completed_at(&example), trace_lifecycle_completed_at(&trace));
+        }
+    }
+}
+
+#[test]
+fn successful_trace_evidence_rejects_activity_examples_intentions_and_conflicts() {
+    let close = "- Canonical finalizer returned RESULT finalized, lifecycle persisted.";
+    for trace in [
+        "### 2026-10-09 07:52 — Done".to_string(),
+        "### 2026-10-09 07:52 — close\n- Next: canonical finalizer; CI succeeded; PR merged.".into(),
+        "### 2026-10-09 07:52 — close\n- Canonical finalizer returned RESULT finalized=false, lifecycle persisted.".into(),
+        "### 2026-10-09 07:52 — close\n- Canonical finalizer returned RESULT finalized, lifecycle not persisted.".into(),
+        format!("### 2026-10-09 07:52\n> {close}"),
+        format!("### 2026-10-09 07:52\n    {close}"),
+        format!("```md\n### 2026-10-09 07:52\n{close}\n```"),
+        format!("~~~md\n### 2026-10-09 07:52\n{close}\n~~~"),
+        format!("<!--\n### 2026-10-09 07:52\n{close}\n-->"),
+        format!("### 2026-02-30 07:52\n{close}"),
+        format!("### 2026-10-09\n{close}"),
+        format!("### 2026-1-09 07:52\n{close}"),
+        format!("### 2026-10-09 07:52 — Example result\n{close}"),
+        format!("### 2026-10-09 07:52\n#### Example\n{close}"),
+        close.to_string(),
+        format!("### 2026-10-09 07:52\n{close}\n### 2026-10-10 07:52\n{close}"),
+        format!("### 2026-10-09 07:52\n{close}\n### 2026-10-08 07:52\n- Canonical checklist status: 🟡 In progress."),
+        format!("### 2026-10-09 07:52\n{close}\n### 2026-10-10 07:52\n- Canonical checklist status: 🟡 In progress."),
+        format!("### 2026-10-09 07:52\n{close}\n### 2026-10-10 07:52\n- Canonical checklist status: ❌ Cancelled."),
+    ] {
+        assert_eq!(trace_lifecycle_completed_at(&trace), None, "{trace}");
+    }
+    let reclosed = format!("### 2026-10-09 07:52\n{close}\n### 2026-10-10 08:00\n- Canonical checklist status: 🟡 In progress.\n### 2026-10-10 09:00\n{close}");
+    assert_eq!(
+        trace_lifecycle_completed_at(&reclosed).as_deref(),
+        Some("2026-10-10T09:00:00")
+    );
+}
+
+#[test]
 fn terminal_age_selects_latest_valid_event_without_changing_successful_completion() {
     let kanban = KanbanMetadata {
         transitions: vec![
