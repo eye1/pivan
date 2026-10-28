@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from test_origin_branch_retention import branch_fixture  # noqa: F401
+from test_origin_branch_retention import make_branch_fixture
 from test_task_retention import workspace, git, NOW, retention  # noqa: F401
 from task_retention_smoke_scope import Scope
 from task_scratch import path_identity
@@ -12,15 +12,12 @@ from worktree_paths import worktree_path
 
 
 @pytest.fixture
-def scoped(branch_fixture, monkeypatch):
-    branches, root, task, primary, _, metadata, provider = branch_fixture
-    renamed = primary.with_name("pivan")
-    primary.rename(renamed)
-    primary = renamed
-    metadata["repositories"][0]["name"] = "pivan"
-    (task / "kanban.json").write_text(json.dumps(metadata))
-    git(root, "add", ".")
-    git(root, "commit", "-m", "Pivan scope fixture")
+def scoped(workspace, tmp_path, monkeypatch):
+    # Scope tests do not exercise alias migration. Seed the intended repository
+    # identity from the first committed ownership record, rather than creating
+    # an unprovable historical label transfer as incidental fixture setup.
+    branches, root, task, primary, _, metadata, provider = make_branch_fixture(
+        workspace, tmp_path, monkeypatch, name="pivan")
     monkeypatch.setattr(branches, "provider_repository", lambda _url: "codexa-bh/pivan")
     def api(_budget, _primary, endpoint):
         if "/pulls?" in endpoint:

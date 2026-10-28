@@ -12,13 +12,12 @@ from test_task_retention import workspace, git, NOW, retention  # noqa: F401
 from test_rh_kanban_remote_ci import canonical
 
 
-@pytest.fixture
-def branch_fixture(workspace, tmp_path, monkeypatch):
+def make_branch_fixture(workspace, tmp_path, monkeypatch, name="demo"):
     branches = importlib.import_module("task_retention_branches")
     root, task, scratch = workspace
     repositories = tmp_path / "repositories"
     repositories.mkdir()
-    primary = repositories / "demo"
+    primary = repositories / name
     remote = tmp_path / "origin.git"
     git(tmp_path, "init", "--bare", str(remote))
     git(tmp_path, "clone", str(remote), str(primary))
@@ -37,7 +36,7 @@ def branch_fixture(workspace, tmp_path, monkeypatch):
     monkeypatch.setenv("PIVAN_WORKTREE_ROOT", str(tmp_path / "worktrees"))
     metadata = canonical()
     metadata["currentLane"] = "Done"
-    metadata["repositories"] = [{"name": "demo", "baseBranch": "main", "featureBranch": "t0001-feature",
+    metadata["repositories"] = [{"name": name, "baseBranch": "main", "featureBranch": "t0001-feature",
                                  "deployTarget": None, "pullRequests": []}]
     (task / "kanban.json").write_text(json.dumps(metadata))
     git(root, "add", ".")
@@ -56,6 +55,11 @@ def branch_fixture(workspace, tmp_path, monkeypatch):
         return {"id": provider.get("id", 1), "full_name": "example/demo", "default_branch": provider["default_branch"]}
     monkeypatch.setattr(branches, "api", api)
     return branches, root, task, primary, remote, metadata, provider
+
+
+@pytest.fixture
+def branch_fixture(workspace, tmp_path, monkeypatch):
+    return make_branch_fixture(workspace, tmp_path, monkeypatch)
 
 
 def rows(fixture, *, apply=False, now=NOW):

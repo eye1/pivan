@@ -72,7 +72,10 @@ def test_no_target_is_not_a_feature_claim(branch_fixture, case):
         git(root, "add", ".")
         git(root, "commit", "-m", "empty feature remains no claim")
     result = rows(branch_fixture, apply=True)
-    assert len(result) == 1 and result[0]["state"] == "deleted", result
+    candidates = [row for row in result if row.get("ref") == "refs/heads/t0001-feature"]
+    assert len(candidates) == 1 and candidates[0]["state"] == "deleted", result
+    if case == "missing-clone":
+        assert any(row.get("repository") == "unavailable-historical-clone" and row["state"] == "skipped" for row in result)
     assert not git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
 
 
@@ -189,7 +192,7 @@ def test_absent_origin_bypasses_expensive_proof_but_recreated_ref_is_fresh(branc
         absent.setattr(branches, "exclusive_association", no_expensive_proof)
         absent.setattr(branches, "api", no_expensive_proof)
         result = branches.inspect(root, NOW, {}, context, branches.Budget(context))
-    assert result[0]["state"] == "retained" and "already absent" in result[0]["reason"], result
+    assert result == []  # No absent resource spends a live opportunity or full proof.
     git(primary, "push", "origin", "t0001-feature")
     provider["protected"] = True
     assert rows(branch_fixture, apply=True)[0]["state"] == "skipped"

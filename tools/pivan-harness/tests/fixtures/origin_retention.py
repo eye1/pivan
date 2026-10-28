@@ -102,8 +102,8 @@ def prepare(root):
         (task / "kanban.json").write_text(json.dumps(metadata))
         tasks[str(task.relative_to(workspace))] = {"checklist": (task / "checklist.md").read_text(),
                                                   "kanban": (task / "kanban.json").read_text()}
-    # Keep 1,500 committed associations in a compact 30-packet catalog. Only
-    # 64 nonempty identities enter branch windows; nulls never consume slots.
+    # Keep 1,500 committed associations in a compact 30-packet catalog, now
+    # dominated by stale/malformed refs. None may spend live candidate slots.
     # One old, delivered local ref is published between native opportunities.
     git(primary, "branch", "t0008-late")
     facts["t0008-late"] = {"protected": False, "prs": []}
@@ -116,11 +116,8 @@ def prepare(root):
         metadata["repositories"] = []
         for index in range(min(50, remaining)):
             number = group * 50 + index
-            feature = None
-            if number == 0:
-                feature = "t0008-late"
-            elif number <= 53:
-                feature = f"absent-{number}" if number % 7 else f"invalid ref {number}"
+            feature = "t0008-late" if number == 0 else (
+                f"absent-{number}" if number % 7 else f"invalid ref {number}")
             metadata["repositories"].append({"name": "demo", "baseBranch": "main",
                 "featureBranch": feature, "deployTarget": None, "pullRequests": []})
         remaining -= len(metadata["repositories"])
@@ -149,6 +146,41 @@ def prepare(root):
         workspace_facts[branch] = {"protected": label == "protected", "permission": label == "permission", "prs": []}
     git(workspace, "add", ".")
     git(workspace, "commit", "-m", "terminal fixture associations", date=old)
+    # Commit ownership first, then replace metadata without removing the old
+    # live resource. The source-native scheduler must prove both independently.
+    followup = "t0001-followup"
+    git(primary, "branch", followup)
+    git(primary, "push", "origin", followup)
+    facts[followup] = {"protected": False, "prs": []}
+    done = workspace / "epics/E0005-fixture/T0001-done"
+    saved = json.loads((done / "kanban.json").read_text())
+    saved["repositories"][0]["featureBranch"] = followup
+    (done / "kanban.json").write_text(json.dumps(saved))
+    tasks[str(done.relative_to(workspace))]["kanban"] = (done / "kanban.json").read_text()
+    disputed = "t0012-historical-conflict"
+    git(primary, "branch", disputed)
+    git(primary, "push", "origin", disputed)
+    facts[disputed] = {"protected": False, "prs": []}
+    for number in (12, 13):
+        owner = workspace / f"epics/E0005-fixture/T{number:04d}-history-owner"
+        owner.mkdir(parents=True)
+        saved = canonical()
+        saved["currentLane"], saved["substate"] = "Done", "Closed"
+        saved["repositories"] = [{"name": "demo", "baseBranch": "main", "featureBranch": disputed,
+                                   "deployTarget": None, "pullRequests": []}]
+        (owner / "checklist.md").write_text("## Status: ✅ Done\n")
+        (owner / "kanban.json").write_text(json.dumps(saved))
+    git(workspace, "add", ".")
+    git(workspace, "commit", "-m", "independent prior and conflicting ownership", date=old)
+    saved["repositories"][0]["featureBranch"] = "t0013-absent-followup"
+    (owner / "kanban.json").write_text(json.dumps(saved))
+    git(workspace, "add", ".")
+    git(workspace, "commit", "-m", "replace competing current association only", date=old)
+    for number in (12, 13):
+        owner = workspace / f"epics/E0005-fixture/T{number:04d}-history-owner"
+        tasks[str(owner.relative_to(workspace))] = {"checklist": (owner / "checklist.md").read_text(),
+                                                  "kanban": (owner / "kanban.json").read_text()}
+    git(primary, "push", "origin", "main:t0001-unproven")
     for branch in workspace_facts:
         git(workspace, "branch", branch)
     git(workspace, "push", "origin", "main", *workspace_facts)
@@ -168,7 +200,10 @@ def prepare(root):
     before = {"root": str(root), "source": str(SOURCE), "preparedAt": now.isoformat(), "tasks": tasks,
               "localRefs": git(primary, "show-ref"), "originRefs": git(primary, "ls-remote", "--refs", "origin"),
               "primary": (primary / "source.txt").read_text(), "facts": facts,
-              "associationCount": 1503, "lateBranch": "t0008-late",
+              "associationCount": 1505, "lateBranch": "t0008-late",
+              "workspaceHistory": git(workspace, "log", "--format=%H"),
+              "primaryConfig": (primary / ".git/config").read_text(),
+              "registeredWorktrees": git(primary, "worktree", "list", "--porcelain"),
               "workspaceLocalRefs": git(workspace, "show-ref"),
               "workspaceConfig": (workspace / ".git/config").read_text(),
               "workspaceOriginRefs": git(workspace, "ls-remote", "--refs", "origin")}
