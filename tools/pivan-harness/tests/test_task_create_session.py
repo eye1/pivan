@@ -1,0 +1,79 @@
+"""Creator request producer contracts; native integration has separate macOS smoke."""
+import importlib.util
+import json
+from pathlib import Path
+import pytest
+
+MODULE = Path(__file__).resolve().parents[1] / "runtime/agent/rh-task-create-session.py"
+spec = importlib.util.spec_from_file_location("creator_request", MODULE)
+creator = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(creator)
+
+
+@pytest.fixture
+def channel(tmp_path, monkeypatch):
+    monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(tmp_path))
+    (tmp_path / "create-context.json").write_text('{"taskCreateSession":1}')
+    return tmp_path
+
+
+def test_defaults_preserve_idea_as_data_without_implying_implementation(channel):
+    idea = 'hello `quoted` $(touch nope)\nUnicode: é'
+    result = creator.request({"epicId": "E0005", "idea": idea}, "a" * 32, wait=0)
+    assert result["status"] == "unknown"
+    assert result["requestId"] == "a" * 32
+    payload = json.loads((channel / ("create-request-" + "a" * 32 + ".json")).read_text())
+    assert payload["input"] == {"epicId": "E0005", "idea": idea}
+    assert not list(channel.glob("epics/*"))
+    assert not (channel / "nope").exists()
+
+
+def test_exact_replay_returns_retained_outcome_and_changed_payload_refuses(channel):
+    value = {"epicId": "E0005", "idea": "idea"}
+    creator.request(value, "b" * 32, wait=0)
+    outcome = {"requestId": "b" * 32, "status": "started", "creatorSessionId": "guided-create-task-request-" + "b" * 32}
+    (channel / ("create-outcome-" + "b" * 32 + ".json")).write_text(json.dumps(outcome))
+    assert creator.request(value, "b" * 32, wait=0) == outcome
+    with pytest.raises(ValueError, match="conflicts"):
+        creator.request({**value, "idea": "changed"}, "b" * 32, wait=0)
+
+
+@pytest.mark.parametrize("extra", [
+    {"idea": " "}, {"epicId": "foreign"}, {"unknown": True},
+    {"autostartImplementation": 1}, {"implementationOverrides": {}},
+    {"planningOverrides": {"arbitrary": True}},
+    {"planningOverrides": {"model": {"provider": "bad value", "id": "x"}}},
+    {"planningOverrides": {"thinkingLevel": []}},
+    {"frictionLookbackSessions": True}, {"taskType": "friction-scan"},
+    {"idea": "é" * 12001},
+])
+def test_invalid_input_never_publishes(extra, tmp_path, monkeypatch):
+    monkeypatch.setenv("PIVAN_TASK_START_CHANNEL", str(tmp_path))
+    with pytest.raises(ValueError):
+        creator.request({"epicId": "E0005", "idea": "idea", **extra}, "c" * 32, wait=0)
+    assert not list(tmp_path.iterdir())
+
+
+def test_independent_planning_and_implementation_choices():
+    value = {"epicId": "E0005", "idea": "idea", "planningOverrides": {"thinkingLevel": "max"},
+             "autostartImplementation": True, "implementationOverrides": {"model": {"provider": "openai", "id": "gpt-6-sol"}, "thinkingLevel": "off"}}
+    assert creator.validate(value) == value
+    assert value["planningOverrides"] != value["implementationOverrides"]
+
+
+def test_no_live_capability_reports_manual_recovery(monkeypatch):
+    monkeypatch.delenv("PIVAN_TASK_START_CHANNEL", raising=False)
+    with pytest.raises(ValueError, match="New AI Session"):
+        creator.request({"epicId": "E0005", "idea": "idea"}, "d" * 32, wait=0)
+
+
+def test_capacity_and_uncorrelated_outcomes_never_imply_startup(channel):
+    for index in range(64):
+        (channel / f"create-request-{index:032x}.json").write_text("{}")
+    with pytest.raises(ValueError, match="capacity"):
+        creator.request({"epicId": "E0005", "idea": "idea"}, "e" * 32, wait=0)
+    existing = "0" * 32
+    (channel / f"create-request-{existing}.json").write_text(json.dumps({"version": 1, "id": existing, "input": {"epicId": "E0005", "idea": "idea"}}))
+    (channel / f"create-outcome-{existing}.json").write_text('{"requestId":"foreign","status":"started"}')
+    with pytest.raises(ValueError, match="Uncorrelated"):
+        creator.request({"epicId": "E0005", "idea": "idea"}, existing, wait=0)

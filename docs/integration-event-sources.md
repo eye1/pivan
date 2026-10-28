@@ -242,6 +242,15 @@ For guided Create source owners (intake dialog, prompt templates, questionnaire 
 
 ---
 
+## Background guided creator requests
+
+[T1443 creator delegation](task-create-session.md) is a separate bounded request into
+the normal guided launcher, not task publication or worker Start. Native live-channel
+registration/invalidation owns caller/workspace provenance and durable at-most-once
+attempts; frontend reconciliation writes background session/notification facts only.
+No tab, live session or cockpit selection changes before the explicit notification
+Open gesture. Publication receipts below associate only the creator, never its caller.
+
 ## Explicit guided task publication receipts
 
 New guided Create RPC launches provision a private native-owned receipt directory and an explicit Pi session path in the normal workspace session directory. `PIVAN_TASK_CREATED_CHANNEL` is inherited by the helper independently of mutable Bash task context. The canonical stub helper writes a receipt only after verified publication (a successful push or fresh remote proof recovering a failed push), with or without `--json`; [publication recovery](pivan-harness-cli.md#task-publication-recovery) retains the original commit identity. Notification errors remain post-publication warnings and never trigger reservation, rollback, or publication retry.

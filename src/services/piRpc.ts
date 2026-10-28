@@ -50,6 +50,7 @@ export function piRpcStartSession(
     sessionContext?: PiRpcShellContext | null;
     successorRequestId?: string;
     taskStartClaim?: { sessionId: string; requestId: string };
+    creatorClaim?: { sessionId: string; requestId: string };
   },
 ): Promise<number> {
   return invoke<number>("pi_rpc_start_session", {
@@ -57,11 +58,12 @@ export function piRpcStartSession(
     sessionPrompt: sessionPrompt ?? null,
     sessionPath: options?.sessionPath ?? null,
     sessionContext: options?.sessionContext ?? null,
-    ...(options?.successorRequestId || options?.taskStartClaim
+    ...(options?.successorRequestId || options?.taskStartClaim || options?.creatorClaim
       ? {
           startAuthority: {
             successorRequestId: options.successorRequestId,
             taskStartClaim: options.taskStartClaim,
+            creatorClaim: options.creatorClaim,
           },
         }
       : {}),

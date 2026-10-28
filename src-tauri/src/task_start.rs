@@ -5,6 +5,7 @@ use pivan_domain::task_authority::{
     valid_request_id as valid_id, StartAttempt as Attempt, StartRequest as Request,
 };
 use serde::{Deserialize, Serialize};
+mod creation;
 mod evidence;
 mod merge_control;
 mod merge_handoff;
@@ -48,12 +49,14 @@ pub(crate) struct Channel {
     worker_started: bool,
     delivery: Option<merge_handoff::Delivery>,
     lease: retention::Lease,
+    creation: creation::Requests,
 }
 impl Drop for Channel {
     fn drop(&mut self) {
         // A failed marker write preserves the channel as unknown. The lease is still
         // held here and may also be inherited by a not-yet-reaped worker.
         if (!self.worker_started || !self.completion_enabled)
+            && self.creation.safe_to_close()
             && self.attempts.values().all(|attempt| {
                 attempt.status == "started" && attempt.launch_identity.is_some()
                     || matches!(attempt.status.as_str(), "rejected" | "skipped" | "applied")
@@ -210,6 +213,7 @@ impl Channel {
             session_path: session.map(str::to_owned),
         };
         write(&directory.join("start-context.json"), &context)?;
+        let creation = creation::Requests::provision(&directory, workspace, runtime)?;
         let directory = temporary.keep();
         Ok(Some(Self {
             directory,
@@ -221,6 +225,7 @@ impl Channel {
             worker_started: false,
             delivery: merge_handoff::Delivery::capture(workspace, task, rpc, session),
             lease,
+            creation,
         }))
     }
 

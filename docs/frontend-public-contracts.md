@@ -93,6 +93,8 @@ through imports and the checked owner inventory; tests alone never justify admis
 | `features/session-launch/domain/shellModel.ts`                     | kanban                                               | Reused pure/view projection contract                           |
 | `features/session-launch/hooks/useEditorPiSessionLaunchActions.ts` | app                                                  | Named React lifecycle/gesture/context contract                 |
 | `features/session-launch/hooks/usePiSessionShell.ts`               | app, cockpit, kanban                                 | Named React lifecycle/gesture/context contract                 |
+| `features/session-launch/hooks/useCreatorRequests.ts`              | app                                                  | Fact-only background creator reconciliation lifetime (T1443)   |
+| `features/session-launch/state/openCreatorSession.ts`              | app                                                  | Exact notification Open gesture; stale targets never navigate  |
 | `features/session-launch/prompts/epicAssistantPrompt.ts`           | app                                                  | Explicit prompt compatibility preservation                     |
 | `features/session-launch/prompts/guidedCreateTaskPrompt.ts`        | app                                                  | Explicit prompt compatibility preservation                     |
 | `features/session-launch/prompts/guidedCreateTaskPromptBuilder.ts` | app                                                  | Explicit prompt compatibility preservation                     |

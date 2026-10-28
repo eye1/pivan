@@ -3,6 +3,8 @@
 T0992 owns frontend ordinary launch/close/resume coordination and guided Create
 launch, not native admission/process ownership, Kanban execution, or transcript/auth.
 
+Background creator delegation (T1443): [public input, lifetime and authority](task-create-session.md). `useCreatorRequests` reconciles native facts through the existing guided thunk without landing navigation; notification Open alone selects the registered creator. Manual Create remains foreground. Request defaults ignore the remembered autostart Boolean.
+
 ## Public contracts and single owners
 
 - `features/session-launch/application/index.ts` exposes ordinary/guided workflows,
@@ -140,9 +142,9 @@ Compiled guided-create Markdown, its TypeScript fallback/category guidance and b
 existing Cockpit wrench prompt owners use ordinary finalized Not started intake,
 including E0001 friction scans. Evidence qualification, bounded duplicates/grouping,
 no-ticket outcomes, destination resolution and normal clarification remain intact.
-The selected-entry wrench still requires conversational approval before publication
-and never implements the remedy or adopts the source task. Broad intake retains its
-normal complete-contract creation behavior; no new persisted Proposed stage or
+The selected-entry wrench still requires conversational approval before delegation
+and never implements the remedy or adopts the source task. Both wrench owners delegate
+new tickets to dedicated guided creators, retaining normal complete-contract formation; no new persisted Proposed stage or
 layer/cost ceremony is introduced. Qualitative guidance points to bundled
 `rh-task/task-lifecycle.md`, not duplicated tables in each consumer.
 

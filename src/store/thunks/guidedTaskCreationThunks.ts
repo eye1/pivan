@@ -40,6 +40,7 @@ import {
 import type { RootState } from "../store";
 import { rememberAutomaticSessionName } from "../../features/session-launch/adapters/sessionNaming";
 import { configureTaskAutostart } from "../../services/taskReady";
+import type { CreatorClaim } from "../../services/taskCreateSession";
 
 function sessionNameFor(intake: GuidedCreateTaskIntake) {
   const target =
@@ -57,11 +58,12 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
     intake: GuidedCreateTaskIntake;
     sessionOverrides?: PiSessionOverrides | null;
     implementationOverrides?: PiSessionOverrides | null;
+    delegation?: { claim: CreatorClaim; rpcSessionId: string; workspaceRoot: string };
   }
 >(
   "guidedTaskCreation/startSession",
   async (
-    { intake, sessionOverrides, implementationOverrides },
+    { intake, sessionOverrides, implementationOverrides, delegation },
     { dispatch, getState, rejectWithValue },
   ) => {
     let startedSessionId: string | undefined;
@@ -70,7 +72,9 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
       const workspace = (getState() as RootState).workspace.summary;
       if (!workspace) throw new Error("Workspace summary is not loaded.");
 
-      const rpcSessionId = createGuidedTaskSessionId();
+      if (delegation && workspace.root !== delegation.workspaceRoot)
+        throw new Error("Creator workspace changed before launch.");
+      const rpcSessionId = delegation?.rpcSessionId ?? createGuidedTaskSessionId();
       const preparedPrompt = intake.images?.length
         ? await prepareGuidedCreateTaskLaunchPrompt({ intake, workspace })
         : null;
@@ -83,9 +87,17 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
       return await launchGuidedSession(
         { rpcSessionId, prompt, sessionName, autostart: Boolean(intake.autostartImplementation) },
         {
+          ...(delegation
+            ? {
+                isCurrent: () =>
+                  (getState() as RootState).workspace.summary?.root === delegation.workspaceRoot,
+              }
+            : {}),
           connecting: () => dispatch(sessionConnecting(rpcSessionId)),
           start: async () => {
-            const id = await piRpcStartSession(rpcSessionId);
+            const id = delegation
+              ? await piRpcStartSession(rpcSessionId, undefined, { creatorClaim: delegation.claim })
+              : await piRpcStartSession(rpcSessionId);
             startedSessionId = rpcSessionId;
             return id;
           },
@@ -115,7 +127,11 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
                 defaultThinking: () => (getState() as RootState).uiPrefs.defaultPiThinkingLevel,
                 includeDefaultModelLabel: false,
               },
-              launchPreferenceCapabilities(),
+              launchPreferenceCapabilities(
+                () =>
+                  !delegation ||
+                  (getState() as RootState).workspace.summary?.root === delegation.workspaceRoot,
+              ),
             ),
           recordPrompt: (cockpitSessionId, text) =>
             dispatch(
@@ -131,6 +147,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
             dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId, label }));
           },
           land: (cockpitSessionId) => {
+            if (delegation) return;
             dispatch(userLiveSessionChanged(cockpitSessionId));
             dispatch(sidebarViewChanged("pi-sessions"));
             dispatch(cockpitRailPanelSet("session"));
@@ -148,8 +165,10 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
                 )
               : piRpcSendInput(rpcSessionId, text);
           },
-          warnings: (warnings) =>
-            dispatch(workspaceErrorSet(warnings.length > 0 ? warnings.join(" ") : null)),
+          warnings: (warnings) => {
+            if (!delegation || warnings.length)
+              dispatch(workspaceErrorSet(warnings.length > 0 ? warnings.join(" ") : null));
+          },
         },
       );
     } catch (error) {
@@ -173,7 +192,11 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
           return rejectWithValue({ message, startedSessionId });
         }
       }
-      dispatch(workspaceErrorSet(message));
+      if (
+        !delegation ||
+        (getState() as RootState).workspace.summary?.root === delegation.workspaceRoot
+      )
+        dispatch(workspaceErrorSet(message));
       return rejectWithValue(message);
     }
   },

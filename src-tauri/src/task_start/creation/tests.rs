@@ -1,0 +1,277 @@
+use super::*;
+use std::sync::{
+    atomic::{AtomicUsize, Ordering},
+    Arc, Mutex,
+};
+
+fn fixture() -> (tempfile::TempDir, Channel, std::path::PathBuf) {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = root.path().join("workspace");
+    fs::create_dir_all(workspace.join("epics/E0005-test")).unwrap();
+    let runtime = root.path().join("runtime");
+    fs::create_dir_all(&runtime).unwrap();
+    write(
+        &runtime.join("task-start-protocol.json"),
+        &json!({"taskStart":1}),
+    )
+    .unwrap();
+    write(
+        &runtime.join("task-create-session-protocol.json"),
+        &json!({"taskCreateSession":1}),
+    )
+    .unwrap();
+    let channel = Channel::provision(
+        &root.path().join("channels"),
+        &workspace,
+        "caller",
+        None,
+        None,
+        &runtime,
+    )
+    .unwrap()
+    .unwrap();
+    (root, channel, workspace)
+}
+fn submit(channel: &Channel, id: &str) {
+    write(
+        &channel.directory.join(format!("create-request-{id}.json")),
+        &json!({"version":1,"id":id,"input":{"epicId":"E0005","idea":"a `quoted` idea\n$()"}}),
+    )
+    .unwrap();
+}
+#[test]
+fn creator_claim_and_commit_are_at_most_once_and_replay_preserves_identity() {
+    let (_root, mut channel, workspace) = fixture();
+    let id = "a".repeat(32);
+    submit(&channel, &id);
+    assert_eq!(
+        channel
+            .creator_pending(&workspace)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let claimed = channel.creator_operation(&workspace, &id, "claim").unwrap();
+    let session = claimed["creatorSessionId"].as_str().unwrap();
+    assert_eq!(
+        channel.creator_operation(&workspace, &id, "claim").unwrap()["status"],
+        "already-consumed"
+    );
+    assert!(channel
+        .creator_operation(&workspace, &id, "started")
+        .is_err());
+    assert!(!channel.creation.safe_to_close());
+    let launched = Arc::new(AtomicUsize::new(0));
+    let channel = Arc::new(Mutex::new(channel));
+    let mut threads = vec![];
+    for _ in 0..2 {
+        let (channel, workspace, id, session, launched) = (
+            channel.clone(),
+            workspace.clone(),
+            id.clone(),
+            session.to_owned(),
+            launched.clone(),
+        );
+        threads.push(std::thread::spawn(move || {
+            channel
+                .lock()
+                .unwrap()
+                .launch_creator(&workspace, &id, &session, || {
+                    launched.fetch_add(1, Ordering::SeqCst);
+                    Ok(42)
+                })
+        }));
+    }
+    assert_eq!(
+        threads
+            .into_iter()
+            .map(|thread| thread.join().unwrap())
+            .filter(Result::is_ok)
+            .count(),
+        1
+    );
+    assert_eq!(launched.load(Ordering::SeqCst), 1);
+    let mut channel = channel.lock().unwrap();
+    assert_eq!(
+        channel
+            .creator_operation(&workspace, &id, "started")
+            .unwrap()["status"],
+        "started"
+    );
+    assert_eq!(
+        channel
+            .creator_operation(&workspace, &id, "uncertain")
+            .unwrap()["status"],
+        "started"
+    );
+    assert!(channel.creation.safe_to_close());
+    assert!(channel
+        .creator_pending(&workspace)
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        read(&channel.directory.join(format!("create-outcome-{id}.json"))).unwrap()
+            ["creatorSessionId"],
+        session
+    );
+}
+#[test]
+fn changed_payload_foreign_workspace_and_invalidated_caller_cannot_launch() {
+    let (_root, mut channel, workspace) = fixture();
+    let id = "b".repeat(32);
+    submit(&channel, &id);
+    channel.creator_operation(&workspace, &id, "claim").unwrap();
+    let session = format!("guided-create-task-request-{id}");
+    assert!(channel
+        .launch_creator::<()>(&workspace.join("foreign"), &id, &session, || panic!(
+            "foreign spawn"
+        ))
+        .is_err());
+    let path = channel.directory.join(format!("create-request-{id}.json"));
+    let mut changed = read(&path).unwrap();
+    changed["input"]["idea"] = json!("changed");
+    write(&path, &changed).unwrap();
+    assert!(channel
+        .launch_creator::<()>(&workspace, &id, &session, || panic!("changed spawn"))
+        .is_err());
+    submit(&channel, &id);
+    channel.invalidate();
+    assert!(channel
+        .launch_creator::<()>(&workspace, &id, &session, || panic!("closed spawn"))
+        .is_err());
+    assert!(channel
+        .creator_pending(&workspace)
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .is_empty());
+}
+#[test]
+fn partial_spawn_is_retained_as_launching_without_automatic_reconciliation_retry() {
+    let (_root, mut channel, workspace) = fixture();
+    let id = "c".repeat(32);
+    submit(&channel, &id);
+    let result = channel.creator_operation(&workspace, &id, "claim").unwrap();
+    assert!(channel
+        .launch_creator::<()>(
+            &workspace,
+            &id,
+            result["creatorSessionId"].as_str().unwrap(),
+            || Err("unknown spawn".into())
+        )
+        .is_err());
+    assert_eq!(
+        read(&channel.directory.join(format!("create-outcome-{id}.json"))).unwrap()["status"],
+        "launching"
+    );
+    assert_eq!(
+        channel.creator_operation(&workspace, &id, "claim").unwrap()["status"],
+        "already-consumed"
+    );
+    assert!(!channel.creation.safe_to_close());
+}
+#[test]
+fn current_caller_stop_pause_is_rechecked_before_creator_spawn() {
+    let (_root, mut channel, workspace) = fixture();
+    let caller = workspace.join("epics/E0005-test/T0001-caller");
+    fs::create_dir_all(&caller).unwrap();
+    channel.context.task_path = Some(caller.to_string_lossy().into_owned());
+    let id = "8".repeat(32);
+    submit(&channel, &id);
+    channel.creator_operation(&workspace, &id, "claim").unwrap();
+    for control in ["pauseRequested", "stopRequested"] {
+        let mut metadata = json!({"scheduler":{}});
+        metadata["scheduler"][control] = json!(true);
+        write(&caller.join("kanban.json"), &metadata).unwrap();
+        assert!(channel
+            .launch_creator::<()>(
+                &workspace,
+                &id,
+                &format!("guided-create-task-request-{id}"),
+                || panic!("paused caller launched")
+            )
+            .is_err());
+    }
+}
+
+#[test]
+fn delegated_identity_uses_existing_guided_publication_and_autostart_channel() {
+    let (root, mut channel, workspace) = fixture();
+    let id = "9".repeat(32);
+    submit(&channel, &id);
+    let claimed = channel.creator_operation(&workspace, &id, "claim").unwrap();
+    let creator = claimed["creatorSessionId"].as_str().unwrap();
+    let publication = crate::task_created::Channel::provision(
+        &root.path().join("publications"),
+        &root.path().join("sessions"),
+        &workspace,
+        creator,
+        None,
+    )
+    .unwrap();
+    assert!(
+        publication.is_some(),
+        "Delegated creators must retain normal receipt/consent provisioning"
+    );
+}
+
+#[test]
+fn creator_records_preserve_bounded_channel_retention_without_retiring_uncertainty() {
+    let (_root, mut channel, workspace) = fixture();
+    let directory = channel.directory.clone();
+    let id = "f".repeat(32);
+    submit(&channel, &id);
+    channel.creator_operation(&workspace, &id, "claim").unwrap();
+    assert!(retained_record(
+        &directory.join(format!("create-request-{id}.json")),
+        &workspace
+    )
+    .unwrap()
+    .is_err());
+    channel
+        .creator_operation(&workspace, &id, "rejected")
+        .unwrap();
+    assert!(
+        retained_record(&directory.join("create-context.json"), &workspace)
+            .unwrap()
+            .is_ok()
+    );
+    assert!(retained_record(
+        &directory.join(format!("create-outcome-{id}.json")),
+        &workspace
+    )
+    .unwrap()
+    .is_ok());
+    drop(channel);
+    assert!(directory.join("retired.json").is_file());
+}
+
+#[test]
+fn unavailable_epic_and_malformed_or_oversized_records_reject_before_claim() {
+    let (_root, mut channel, workspace) = fixture();
+    let id = "d".repeat(32);
+    submit(&channel, &id);
+    fs::rename(
+        workspace.join("epics/E0005-test"),
+        workspace.join("epics/E0006-test"),
+    )
+    .unwrap();
+    assert!(channel.creator_operation(&workspace, &id, "claim").is_err());
+    channel.creator_pending(&workspace).unwrap();
+    assert_eq!(
+        read(&channel.directory.join(format!("create-outcome-{id}.json"))).unwrap()["status"],
+        "rejected"
+    );
+    let id = "e".repeat(32);
+    fs::write(
+        channel.directory.join(format!("create-request-{id}.json")),
+        "x".repeat(32769),
+    )
+    .unwrap();
+    assert!(channel.creator_operation(&workspace, &id, "claim").is_err());
+    assert!(channel.creation.attempts.is_empty());
+}

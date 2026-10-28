@@ -2,6 +2,7 @@ import { act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTaskRetention } from "../app/hooks/useTaskRetention";
 import { useTaskSuccessors } from "../features/kanban/events/useTaskSuccessors";
+import { useCreatorRequests } from "../features/session-launch/hooks/useCreatorRequests";
 import { useCiFailureMonitor } from "../features/monitoring/hooks/useCiFailureMonitor";
 import { useRemoteCiMonitor } from "../features/monitoring/hooks/useRemoteCiMonitor";
 import { workspaceLoaded } from "../features/workspace/state/workspaceSlice";
@@ -17,6 +18,7 @@ const effects = vi.hoisted(() => ({
   stopRetention: vi.fn(),
   starts: vi.fn(),
   successors: vi.fn(),
+  creators: vi.fn(),
 }));
 vi.mock("../features/monitoring/application/localMonitor", () => ({
   observeLocalMonitor: effects.local,
@@ -37,11 +39,17 @@ vi.mock("../services/taskSuccessor", () => ({
   taskSuccessorOperation: vi.fn(),
 }));
 
+vi.mock("../services/taskCreateSession", () => ({
+  pendingCreatorRequests: effects.creators,
+  creatorRequestOperation: vi.fn(),
+}));
+
 function useJobs(enabled?: boolean) {
   useCiFailureMonitor(enabled);
   useRemoteCiMonitor(enabled);
   useTaskRetention(enabled);
   useTaskSuccessors(enabled);
+  useCreatorRequests(enabled);
 }
 function selectedStore() {
   const store = createTestStore();
@@ -59,6 +67,7 @@ describe("manual diagnostic background lifetimes", () => {
     effects.stopRetention.mockResolvedValue(undefined);
     effects.starts.mockResolvedValue([]);
     effects.successors.mockResolvedValue([]);
+    effects.creators.mockResolvedValue([]);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -85,6 +94,7 @@ describe("manual diagnostic background lifetimes", () => {
     expect(effects.retention).toHaveBeenCalledTimes(1);
     expect(effects.starts).toHaveBeenCalledTimes(1);
     expect(effects.successors).toHaveBeenCalledTimes(1);
+    expect(effects.creators).toHaveBeenCalledTimes(1);
     view.unmount();
     expect(effects.disposeLocal).toHaveBeenCalledTimes(1);
     expect(effects.disposeRemote).toHaveBeenCalledTimes(1);
@@ -104,6 +114,7 @@ describe("manual diagnostic background lifetimes", () => {
     });
     expect(effects.starts).toHaveBeenCalledTimes(1);
     expect(effects.successors).toHaveBeenCalledTimes(1);
+    expect(effects.creators).toHaveBeenCalledTimes(1);
     expect(effects.disposeLocal).toHaveBeenCalledTimes(1);
     expect(effects.disposeRemote).toHaveBeenCalledTimes(1);
     expect(effects.stopRetention).toHaveBeenCalledTimes(1);

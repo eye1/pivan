@@ -17,6 +17,7 @@ import { makeTaskSummary, makeEpicSummary, makeKanbanMetadata } from "./factorie
 import { agentDiffTabOpened, gitDiffTabOpened } from "../features/editor/state/tabsSlice";
 import { gitSlice } from "../features/git/state/gitSlice";
 import { installResizeObserverMock } from "./test-utils";
+import { notificationPush } from "../store/slices/uiPrefsSlice";
 
 // Only the native/environment boundary is replaced. App, feature UI/workflows,
 // registered reducers, selectors, providers and portals are production modules.
@@ -120,6 +121,7 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
       case "read_workspace_directory":
       case "task_successor_operation":
       case "task_start_pending":
+      case "task_create_session_pending":
       case "list_all_git_changes":
         return [];
       case "get_memory_snapshot":
@@ -329,6 +331,43 @@ it("connects the actual shell, settings and lifecycle without replacing feature 
     content: "# Composition document\n\nProtected fixture content.",
   });
   expect(store.getState().selection).toEqual(selection);
+  // A creator arrives as facts only; Open must use the real provider selection
+  // gesture, not only Redux live-session intent (which leaves the old tab active).
+  const backgroundCreatorId = "guided-create-task-request-background";
+  act(() => {
+    store.dispatch(sessionConnected(backgroundCreatorId));
+    store.dispatch(
+      piRpcSessionRegistered({
+        cockpitSessionId: 777,
+        rpcSessionId: backgroundCreatorId,
+        label: "Background creator",
+      }),
+    );
+    store.dispatch(
+      notificationPush({
+        id: "creator-open",
+        type: "info",
+        message: "Background creator ready",
+        openCreator: {
+          workspaceRoot: "/ws",
+          rpcSessionId: backgroundCreatorId,
+          cockpitSessionId: 777,
+        },
+      }),
+    );
+  });
+  expect(screen.getByPlaceholderText("Type a message for pi...")).toHaveValue(
+    "unsent session draft",
+  );
+  fireEvent.click(screen.getByRole("button", { name: /^Open$/ }));
+  await waitFor(() => expect(store.getState().harness.liveCockpitSessionId).toBe(777));
+  expect(screen.getByRole("tab", { name: /Background creator/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(store.getState().uiPrefs.notifications.some((entry) => entry.id === "creator-open")).toBe(
+    false,
+  );
   fireEvent.mouseDown(document.querySelector(".window-drag-strip")!, { button: 0 });
   expect(native.drag).toHaveBeenCalledOnce();
   await act(async () => mounted.unmount());

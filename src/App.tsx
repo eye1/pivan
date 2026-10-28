@@ -30,6 +30,7 @@ import { useCiFailureMonitor } from "./features/monitoring/hooks/useCiFailureMon
 import { useRemoteCiMonitor } from "./features/monitoring/hooks/useRemoteCiMonitor";
 import { useTaskRetention } from "./app/hooks/useTaskRetention";
 import { useTaskSuccessors } from "./features/kanban/events/useTaskSuccessors";
+import { useCreatorRequests } from "./features/session-launch/hooks/useCreatorRequests";
 import { useStartupGateState } from "./features/onboarding/hooks/useStartupGateState";
 
 function App() {
@@ -72,6 +73,7 @@ function App() {
   useRemoteCiMonitor(backgroundJobsEnabled);
   useTaskRetention(backgroundJobsEnabled);
   useTaskSuccessors(backgroundJobsEnabled);
+  useCreatorRequests(backgroundJobsEnabled);
 
   const startWindowDrag = (event: MouseEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;

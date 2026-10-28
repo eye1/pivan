@@ -437,6 +437,7 @@
         "src/task_created.rs",
         "src/task_resource_fence.rs",
         "src/task_start/evidence.rs",
+        "src/task_start/creation.rs",
         "src/task_start/merge_control.rs",
         "src/task_start/merge_handoff.rs",
         "src/task_start/retention.rs",
@@ -455,6 +456,7 @@
         "src/task_created/ready_tests.rs",
         "src/task_start_tests.rs",
         "src/task_start/retention_tests.rs",
+        "src/task_start/creation/tests.rs",
         "src/task_successor_tests.rs"
       ]
     },
@@ -489,6 +491,7 @@
       "role": "Framework-free capability values/policy and associated pure tests.",
       "paths": [
         "crates/pivan-domain/src/task_authority/successor.rs",
+        "crates/pivan-domain/src/task_authority/creation.rs",
         "crates/pivan-domain/src/task_authority.rs"
       ]
     },
@@ -1742,6 +1745,12 @@
       "src/harness_runtime.rs": {
         "owner": "outer:readiness",
         "reason": "Installed runtime identity for bounded helper/channel preparation."
+      }
+    },
+    "src/task_start/creation.rs": {
+      "crates/pivan-domain/src/task_authority/creation.rs": {
+        "owner": "domain:task_authority",
+        "reason": "Strict pure creator input and bounds; native owns live registration, filesystem observations and durable attempts, never worker consent."
       }
     },
     "src/task_start/retention.rs": {

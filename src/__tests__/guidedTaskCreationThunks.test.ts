@@ -18,6 +18,21 @@ import type { WorkspaceSummary } from "../types";
 import type { PiRpcActivityEntry } from "../shared/piActivity";
 import type { AppDispatch, RootState } from "../store/store";
 import { LIVE_COCKPIT_TAB_ID } from "../shared/editorTabs";
+import { reconcileCreatorRequests } from "../features/session-launch/state/creatorRequestThunks";
+import { openCreatorSession } from "../features/session-launch/state/openCreatorSession";
+import { scanCurrentWorkspace } from "../services/workspace";
+import { listEpicTaskTemplates } from "../features/session-launch/adapters/epicTaskTemplates";
+
+const pendingCreatorMock = vi.hoisted(() => vi.fn());
+const creatorOperationMock = vi.hoisted(() => vi.fn());
+vi.mock("../services/taskCreateSession", () => ({
+  pendingCreatorRequests: pendingCreatorMock,
+  creatorRequestOperation: creatorOperationMock,
+}));
+vi.mock("../services/workspace", () => ({ scanCurrentWorkspace: vi.fn() }));
+vi.mock("../features/session-launch/adapters/epicTaskTemplates", () => ({
+  listEpicTaskTemplates: vi.fn(),
+}));
 
 const piRpcStartSessionMock = vi.hoisted(() => vi.fn());
 const prepareImagesMock = vi.hoisted(() => vi.fn());
@@ -81,6 +96,13 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-06-15T23:00:00.000Z"));
   vi.clearAllMocks();
   piRpcStartSessionMock.mockResolvedValue(42);
+  pendingCreatorMock.mockResolvedValue([]);
+  creatorOperationMock.mockResolvedValue({
+    status: "claimed",
+    creatorSessionId: "guided-create-task-request-abc",
+  });
+  vi.mocked(scanCurrentWorkspace).mockResolvedValue(workspace);
+  vi.mocked(listEpicTaskTemplates).mockResolvedValue({ templates: [], diagnostics: [] });
   closeSessionMock.mockResolvedValue(undefined);
   piRpcSendRawMock.mockResolvedValue(undefined);
   piRpcSendRawAndWaitForResponseMock.mockImplementation(async (sessionId: string, json: string) => {
@@ -98,6 +120,162 @@ afterEach(() => {
 });
 
 describe("startGuidedCreateTaskSession", () => {
+  const delegatedRequest = {
+    id: "a".repeat(32),
+    rpcSessionId: "caller",
+    workspaceRoot: workspace.root,
+    input: { epicId: "E0007", idea: "a delegated idea" },
+  };
+  it("delegates defaults in background despite remembered autostart, and navigates only on Open", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    store.dispatch(guidedCreateAutostartChosen(true));
+    store.dispatch(
+      piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "caller", label: "Caller" }),
+    );
+    store.dispatch(userLiveSessionChanged(7));
+    const before = store.getState();
+    pendingCreatorMock.mockResolvedValue([delegatedRequest]);
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    expect(configureTaskAutostart).not.toHaveBeenCalled();
+    expect(piRpcStartSessionMock).toHaveBeenCalledWith(
+      "guided-create-task-request-abc",
+      undefined,
+      {
+        creatorClaim: { sessionId: "caller", requestId: delegatedRequest.id },
+      },
+    );
+    const after = store.getState();
+    expect(after.harness.liveCockpitSessionId).toBe(7);
+    expect(after.tabs).toEqual(before.tabs);
+    expect(after.selection).toEqual(before.selection);
+    expect(after.uiPrefs.sidebarView).toBe(before.uiPrefs.sidebarView);
+    expect(after.uiPrefs.cockpitVisible).toBe(before.uiPrefs.cockpitVisible);
+    const notification = after.uiPrefs.notifications.find((entry) => entry.openCreator);
+    expect(notification?.openCreator?.rpcSessionId).toBe("guided-create-task-request-abc");
+    const selectSession = vi.fn(() => store.dispatch(userLiveSessionChanged(42)));
+    expect(store.dispatch(openCreatorSession(notification!.openCreator!, selectSession))).toBe(
+      true,
+    );
+    expect(selectSession).toHaveBeenCalledWith("guided-create-task-request-abc", {
+      showSession: true,
+    });
+    expect(store.getState().harness.liveCockpitSessionId).toBe(42);
+    expect(creatorOperationMock).toHaveBeenLastCalledWith(
+      { sessionId: "caller", requestId: delegatedRequest.id },
+      "started",
+    );
+  });
+  it("captures independent delegated planning/implementation choices without writing global defaults", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    const prefs = store.getState().uiPrefs;
+    const planning = { model: { provider: "openai", id: "planning" }, thinkingLevel: "high" };
+    const implementation = {
+      model: { provider: "other", id: "implementation" },
+      thinkingLevel: "off",
+    };
+    pendingCreatorMock.mockResolvedValue([
+      {
+        ...delegatedRequest,
+        input: {
+          ...delegatedRequest.input,
+          autostartImplementation: true,
+          planningOverrides: planning,
+          implementationOverrides: implementation,
+        },
+      },
+    ]);
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    expect(configureTaskAutostart).toHaveBeenCalledWith(
+      "guided-create-task-request-abc",
+      true,
+      implementation,
+    );
+    expect(
+      piRpcSendRawMock.mock.calls.some(([, raw]) => String(raw).includes('"modelId":"planning"')),
+    ).toBe(true);
+    expect(store.getState().uiPrefs.defaultPiModel).toEqual(prefs.defaultPiModel);
+    expect(store.getState().uiPrefs.defaultPiThinkingLevel).toEqual(prefs.defaultPiThinkingLevel);
+  });
+  it("resolves trusted epic presets and rejects unavailable presets before native startup", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    pendingCreatorMock.mockResolvedValue([
+      { ...delegatedRequest, input: { ...delegatedRequest.input, taskType: "epic:E0007:missing" } },
+    ]);
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    expect(listEpicTaskTemplates).toHaveBeenCalledWith(workspace.root, "E0007");
+    expect(piRpcStartSessionMock).not.toHaveBeenCalled();
+    expect(creatorOperationMock).toHaveBeenLastCalledWith(
+      { sessionId: "caller", requestId: delegatedRequest.id },
+      "rejected",
+    );
+    vi.mocked(listEpicTaskTemplates).mockResolvedValue({
+      templates: [makeReleaseTemplate(workspace.root, "E0007")],
+      diagnostics: [],
+    });
+    const template = makeReleaseTemplate(workspace.root, "E0007");
+    pendingCreatorMock.mockResolvedValue([
+      { ...delegatedRequest, input: { ...delegatedRequest.input, taskType: template.id } },
+    ]);
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    expect(piRpcSendInputMock).toHaveBeenCalled();
+  });
+  it("does not launch duplicate claims or foreign workspaces, and retains uncertain send identity", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    pendingCreatorMock.mockResolvedValue([delegatedRequest]);
+    creatorOperationMock.mockResolvedValueOnce({ status: "already-consumed" });
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    expect(piRpcStartSessionMock).not.toHaveBeenCalled();
+    pendingCreatorMock.mockResolvedValue([{ ...delegatedRequest, workspaceRoot: "/foreign" }]);
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    expect(piRpcStartSessionMock).not.toHaveBeenCalled();
+    pendingCreatorMock.mockResolvedValue([delegatedRequest]);
+    piRpcSendInputMock.mockRejectedValueOnce(new Error("uncertain send"));
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    expect(creatorOperationMock).toHaveBeenLastCalledWith(
+      { sessionId: "caller", requestId: delegatedRequest.id },
+      "uncertain",
+    );
+    expect(piRpcStartSessionMock).toHaveBeenCalledOnce();
+    expect(closeSessionMock).not.toHaveBeenCalled();
+  });
+  it("rejects stale Open targets and suppresses follow-ups after workspace replacement", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    expect(
+      store.dispatch(
+        openCreatorSession(
+          {
+            workspaceRoot: workspace.root,
+            rpcSessionId: "missing",
+            cockpitSessionId: 42,
+          },
+          vi.fn(),
+        ),
+      ),
+    ).toBe(false);
+    expect(store.getState().harness.liveCockpitSessionId).not.toBe(42);
+    piRpcStartSessionMock.mockImplementationOnce(async () => {
+      store.dispatch(workspaceLoaded({ ...workspace, root: "/new" }));
+      return 42;
+    });
+    await store.dispatch(
+      startGuidedCreateTaskSession({
+        intake,
+        delegation: {
+          claim: { sessionId: "caller", requestId: "a".repeat(32) },
+          rpcSessionId: "creator",
+          workspaceRoot: workspace.root,
+        },
+      }),
+    );
+    expect(piRpcSendInputMock).not.toHaveBeenCalled();
+    expect(piRpcSendRawMock).not.toHaveBeenCalled();
+    expect(store.getState().harness.piRpcSessionIdByCockpitId[42]).toBeUndefined();
+  });
   const image = {
     id: "original",
     name: "screen.png",

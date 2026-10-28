@@ -1,9 +1,12 @@
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import { useAppDispatch } from "../store/hooks";
 import { notificationDismiss, type Notification } from "../store/slices/uiPrefsSlice";
+import { openCreatorSession } from "../features/session-launch/state/openCreatorSession";
+import { PiSessionSelectionContext } from "../features/session-launch/hooks/usePiSessionShell";
 
 export function NotificationBanner({ notification }: { notification: Notification }) {
   const dispatch = useAppDispatch();
+  const selectSession = useContext(PiSessionSelectionContext);
 
   useEffect(() => {
     if (!notification.autoDismissMs) return;
@@ -16,9 +19,21 @@ export function NotificationBanner({ notification }: { notification: Notificatio
   return (
     <div className={`notification-banner ${notification.type}`}>
       <span className="notification-banner-message">{notification.message}</span>
+      {notification.openCreator && (
+        <button
+          type="button"
+          onClick={() => {
+            if (dispatch(openCreatorSession(notification.openCreator!, selectSession)))
+              dispatch(notificationDismiss(notification.id));
+          }}
+        >
+          Open
+        </button>
+      )}
       <button
         type="button"
         className="notification-banner-dismiss"
+        aria-label="Dismiss notification"
         onClick={() => dispatch(notificationDismiss(notification.id))}
       >
         ×

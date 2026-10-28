@@ -448,6 +448,7 @@ else:
         for kind, filename, marker in (
             ('simple-kanban', 'simple_kanban_rpc_driver.py', '# Disposable simple Kanban rollback smoke\n'),
             ('task-created', 'task_created_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
+            ('task-create-session', 'task_create_session_rpc_driver.py', '# Disposable task-created smoke workspace\n'),
         ):
             driver = self.repo / 'tools/pivan-harness/tests/fixtures' / filename
             driver.parent.mkdir(parents=True, exist_ok=True)

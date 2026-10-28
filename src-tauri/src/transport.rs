@@ -1088,6 +1088,7 @@ pub(crate) fn set_tool_boundary_guard_enabled(
 pub(crate) struct StartAuthority {
     pub(crate) successor_request_id: Option<String>,
     pub(crate) task_start_claim: Option<crate::task_start::StartClaim>,
+    pub(crate) creator_claim: Option<crate::task_start::StartClaim>,
 }
 
 pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
@@ -1110,6 +1111,7 @@ pub(crate) fn pi_rpc_start_session_inner<R: Runtime>(
             session_file_path: session_path.as_deref(),
             successor_request_id: authority.successor_request_id.as_deref(),
             task_start_claim: authority.task_start_claim.as_ref(),
+            creator_claim: authority.creator_claim.as_ref(),
             notification_only: false,
         },
         session_context,
