@@ -200,6 +200,7 @@
         "src/lifecycle_diagnostics.rs",
         "src/scheduler_observations.rs",
         "src/memory_footprint.rs",
+        "src/memory_history.rs",
         "src/memory_ops.rs",
         "src/screenshot_ops.rs",
         "src/state_log.rs",

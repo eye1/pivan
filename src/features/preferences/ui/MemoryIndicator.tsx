@@ -4,13 +4,10 @@ import {
   acceptMemoryAttempt,
   emptyMemoryDisplayState,
   formatMeasurementAge,
+  pruneMemoryDisplay,
 } from "../../../shared/diagnostics/memoryDisplay";
 import { memoryHistoryChart } from "../domain/memorySparkline";
-import {
-  MEMORY_TREND_CONSTANTS,
-  formatMemoryKb,
-  pruneMemoryHistory,
-} from "../../../shared/diagnostics/memoryTrend";
+import { MEMORY_TREND_CONSTANTS, formatMemoryKb } from "../../../shared/diagnostics/memoryTrend";
 import { getMemorySnapshot } from "../../../services/workspace";
 import { publishMemorySample } from "../../../lib/memorySamples";
 import { CopyableStatusTooltip } from "../../../components/CopyableStatusTooltip";
@@ -25,10 +22,7 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
     const clock = window.setInterval(() => {
       const time = Date.now();
       setNow(time);
-      setMemory((previous) => {
-        const trend = pruneMemoryHistory(previous.trend, time);
-        return trend === previous.trend ? previous : { ...previous, trend };
-      });
+      setMemory((previous) => pruneMemoryDisplay(previous, time));
     }, 1000);
     const refresh = async () => {
       const attempt = observer.start();
@@ -94,7 +88,7 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
       ? "Loading memory snapshot"
       : `Memory unknown; ${memory.failure ?? "verified footprint unavailable"}.`;
   const title = `${metricText}\nBackend ${backend}\nFrontend ${frontend}`;
-  const chart = memoryHistoryChart(stale ? [] : memory.trend.samples, now);
+  const chart = memoryHistoryChart(stale ? [] : memory.trend.samples, now, memory.reloads);
   const points = chart?.points ?? [];
   const latest = points[points.length - 1];
   const value = display ? formatMemoryKb(display.totalKb) : loading ? "—" : "?";
@@ -121,11 +115,23 @@ export function MemoryIndicator({ visible = true }: { visible?: boolean }) {
             className="memory-sparkline"
             viewBox="0 0 300 130"
             role="img"
-            aria-label="Physical footprint history; time ago and memory in MB or GB"
+            aria-label="Physical footprint history; time ago and memory in MB or GB; dashed vertical lines mark UI reloads"
             focusable="false"
           >
             {chart && (
               <>
+                {chart.reloads.map(({ sequence, x, atMs }) => (
+                  <line
+                    key={sequence}
+                    className="memory-reload-marker"
+                    x1={x}
+                    x2={x}
+                    y1={chart.plot.top}
+                    y2={chart.plot.bottom}
+                  >
+                    <title>{`UI reload ${sequence} — ${new Date(atMs).toLocaleTimeString()}`}</title>
+                  </line>
+                ))}
                 {chart.yTicks.map(({ y, label }) => (
                   <g key={label}>
                     <line x1={chart.plot.left} x2={chart.plot.right} y1={y} y2={y} />

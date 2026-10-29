@@ -61,9 +61,21 @@ at the cutoff, capped at 1,441 minute-cadence points. Slow collection, failures 
 sleep can produce fewer points; no catch-up values are fabricated. Expiry continues
 while hidden, failed or pending. Cache/collection-time provenance, birth-identity
 reset, last-good values, stale graph suppression and recovery remain unchanged.
-A fresh owner/app run starts empty; only visibility persists, never sample history.
+The numeric history now belongs to native process memory, not the React document:
+main-document resets recover it through the existing serialized memory snapshot,
+then ordinary polling continues. A full native restart starts empty. No samples or
+markers are written to disk/localStorage; only visibility persists. An additive
+bounded cut carries birth identity and revision, with malformed/foreign/older cuts
+rejected. Retained points seed only chart geometry, never last-good display or
+fresh automatic-reset observations; there is no second collector or hydration timer.
 The chart uses actual available timestamps (24h/12h/now for a full day), preserving
-short-run scales and MB/GB values.
+short-run scales and MB/GB values. Dashed vertical **UI reload** lines mark actual
+main-document starts after initial startup, with accessible names/times, on the same
+scale. Markers are retained for the inclusive 24h window, capped at the newest 2,048
+reload sequences; overflow/expiry never reduces About's cumulative count. An event
+can extend a short-run axis earlier but never fabricates measurements: empty or stale
+sample geometry remains suppressed. Native read/write and frontend age ticks prune
+both sets even when presentation is hidden or collection is failed/pending.
 
 Deterministic trend/chart tests prove day boundaries, +1ms expiry and cap. Connected
 indicator/Settings/EditorArea tests prove hidden startup, pending success/failure,

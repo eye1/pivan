@@ -1173,6 +1173,12 @@ workspace effect coordination remain independently owned; production startup has
   kill/wait, public macOS rusage ABI and unsupported-platform errors. `memory_ops`
   owns collection serialization, real clocks, 30/5-second cache TTLs and timestamped
   wire snapshot assembly. Primary versus optional helper failure remains unchanged.
+- **Chart retention:** `memory_history.rs` is the bounded native-process-memory
+  helper for existing completed verified primary samples and authoritative
+  main-document reload facts. It retains numeric totals/times and safe identities,
+  not process payloads, with no collector, disk IO or user-content ownership.
+  Existing serialized snapshot responses carry a revision-bound chart cut; full
+  native restart clears it. See [caps and projection rules](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history-t1347).
 - **Authority limit:** sampling is read-only. Cached footprint and domain process
   facts grant no termination, restart or session-close authority. The separate
   lease-bound frontend recovery admission latch supports [proactive document reset](frontend-reset-recovery.md#proactive-memory-containment-t1428); it performs no process effect and retains cooldown/attempt suppression outside the replaced document.

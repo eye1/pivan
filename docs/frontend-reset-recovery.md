@@ -7,6 +7,9 @@ worker admission or ownership/channel rebinding is part of attachment.
 
 A full native-app restart still starts blank. No checkpoint is written to disk or
 localStorage. Existing preferences and explicit Start/Resume behavior are unchanged.
+The independent [memory chart](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history-t1347)
+retains bounded numeric samples/reload markers in native process memory across
+replaced documents; restored history is never replayed into proactive reset policy.
 No manual product reload control is added. Drafts, questionnaire answers, physical file
 tabs and editor contents are not restored. Recovery does not prevent WebKit
 memory growth or OS termination; proactive resets separately refuse unsaved input.

@@ -23,6 +23,7 @@ mod lifecycle_diagnostics;
 mod local_ci_history;
 mod managed_git_tools;
 mod managed_python;
+mod memory_history;
 mod memory_ops;
 #[cfg(target_os = "macos")]
 mod native_edit_menu;

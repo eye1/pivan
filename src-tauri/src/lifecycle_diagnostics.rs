@@ -21,7 +21,7 @@ const MAX_UI_RELOADS: u64 = (1_u64 << 53) - 1;
 struct UiDocumentCounter(AtomicU64);
 
 impl UiDocumentCounter {
-    fn observe(&self, label: &str, event: Event) {
+    fn observe(&self, label: &str, event: Event) -> Option<u64> {
         if label == "main" && event == Event::DocumentLoadStarted {
             // compare/exchange supports both older Rust and newer toolchains that
             // deprecate fetch_update; saturation must remain atomic under contention.
@@ -34,11 +34,12 @@ impl UiDocumentCounter {
                     Ordering::Relaxed,
                     Ordering::Relaxed,
                 ) {
-                    Ok(_) => break,
+                    Ok(_) => return (starts > 0 && next > starts).then_some(starts),
                     Err(current) => starts = current,
                 }
             }
         }
+        None
     }
 
     fn reload_count(&self) -> u64 {
@@ -270,7 +271,9 @@ pub(crate) fn configure<R: tauri::Runtime>(
             tauri::webview::PageLoadEvent::Started => Event::DocumentLoadStarted,
             tauri::webview::PageLoadEvent::Finished => Event::DocumentLoadFinished,
         };
-        UI_DOCUMENTS.observe(webview.label(), event);
+        if let Some(sequence) = UI_DOCUMENTS.observe(webview.label(), event) {
+            crate::memory_history::reload(sequence);
+        }
         if webview.label() == "main" {
             if event == Event::DocumentLoadStarted {
                 crate::frontend_recovery::document_started();
@@ -310,7 +313,10 @@ mod tests {
         let counter = UiDocumentCounter(AtomicU64::new(0));
         assert_eq!(counter.reload_count(), 0);
         for expected in [0, 1, 2] {
-            counter.observe("main", Event::DocumentLoadStarted);
+            assert_eq!(
+                counter.observe("main", Event::DocumentLoadStarted),
+                (expected > 0).then_some(expected)
+            );
             assert_eq!(counter.reload_count(), expected);
             for event in [
                 Event::DocumentLoadFinished,
