@@ -6,6 +6,7 @@ import {
   emptyMemoryDisplayState,
   selectMemoryDisplay,
 } from "../shared/diagnostics/memoryDisplay";
+import { subscribeMemorySamples } from "../lib/memorySamples";
 import { MEMORY_TREND_CONSTANTS } from "../shared/diagnostics/memoryTrend";
 import type { MemorySnapshot } from "../services/workspace";
 import { footprintBucket, memorySnapshot as snapshot } from "./factories/memorySnapshot";
@@ -314,7 +315,111 @@ describe("MemoryIndicator", () => {
       await expectCompactDetails();
     },
   );
-  it("expires current-run history while hidden and pending, and resets on a fresh mount", async () => {
+  it("hydrates repeated documents from native facts without replaying them as reset observations", async () => {
+    const now = Date.now();
+    const retained = {
+      appIdentity: snapshot().appIdentity!,
+      revision: 5,
+      samples: [
+        { sampleId: "before-reset", valueKb: 80 * 1024, collectedAtMs: now - 120_000 },
+        { sampleId: "before-second-reset", valueKb: 90 * 1024, collectedAtMs: now - 60_000 },
+      ],
+      reloads: [
+        { sequence: 1, atMs: now - 90_000 },
+        { sequence: 2, atMs: now - 30_000 },
+      ],
+    };
+    const observed = vi.fn();
+    const unsubscribe = subscribeMemorySamples(observed);
+    mockGetMemorySnapshot.mockImplementation(() =>
+      Promise.resolve(snapshot({ history: retained })),
+    );
+    for (let document = 0; document < 2; document++) {
+      const mounted = render(<MemoryIndicator visible={false} />);
+      await act(async () => {});
+      mounted.rerender(<MemoryIndicator />);
+      const graph = details();
+      expect(graph.querySelector("polyline")!.getAttribute("points")!.split(" ")).toHaveLength(3);
+      expect(graph.querySelectorAll(".memory-reload-marker")).toHaveLength(2);
+      expect(screen.getByRole("img")).toHaveAccessibleName(/UI reload/);
+      mounted.unmount();
+    }
+    expect(observed).toHaveBeenCalledTimes(2);
+    expect(observed.mock.calls.every(([value]) => value.sampleId === snapshot().sampleId)).toBe(
+      true,
+    );
+    unsubscribe();
+    mockGetMemorySnapshot.mockResolvedValue(
+      snapshot({
+        appIdentity: "fresh-native",
+        history: { ...retained, appIdentity: "fresh-native", samples: [], reloads: [] },
+      }),
+    );
+    render(<MemoryIndicator />);
+    await act(async () => {});
+    expect(details().querySelector("polyline, .memory-reload-marker")).toBeNull();
+  });
+
+  it("rejects older, foreign and malformed native cuts; prunes markers through failed/pending/hidden clocks", () => {
+    const current = snapshot();
+    const now = current.measuredAtMs!;
+    const history = {
+      appIdentity: current.appIdentity,
+      revision: 10,
+      samples: [{ sampleId: "past", valueKb: 1024, collectedAtMs: now - 60_000 }],
+      reloads: [{ sequence: 1, atMs: now - 30_000 }],
+    };
+    const good = acceptMemoryAttempt(emptyMemoryDisplayState(), { ...current, history }, now);
+    expect(good.trend.samples).toHaveLength(2);
+    expect(good.reloads).toHaveLength(1);
+    for (const cut of [
+      { ...history, revision: 9, samples: [], reloads: [] },
+      { ...history, appIdentity: "foreign" },
+      { ...history, revision: NaN },
+      { ...history, samples: [{ ...history.samples[0], valueKb: Infinity }] },
+      { ...history, samples: Array(1442).fill(history.samples[0]) },
+      { ...history, reloads: [{ sequence: 0, atMs: now }] },
+      { ...history, reloads: [{ sequence: 1, atMs: NaN }] },
+      { ...history, reloads: Array(2049).fill(history.reloads[0]) },
+    ]) {
+      const rejected = acceptMemoryAttempt(good, { ...current, history: cut }, now);
+      expect(rejected.trend).toEqual(good.trend);
+      expect(rejected.reloads).toEqual(good.reloads);
+    }
+    const cutoff = now - 30_000 + MEMORY_TREND_CONSTANTS.historyWindowMs;
+    expect(acceptMemoryAttempt(good, null, cutoff).reloads).toHaveLength(1);
+    expect(acceptMemoryAttempt(good, null, cutoff + 1).reloads).toEqual([]);
+    const failedNewBirth = acceptMemoryAttempt(
+      good,
+      unavailable({ appIdentity: "new-birth" }),
+      now,
+    );
+    expect(failedNewBirth.trend.samples).toEqual([]);
+    expect(failedNewBirth.reloads).toEqual([]);
+    expect(failedNewBirth.lastGood).toBeNull();
+  });
+
+  it("disposes delayed old-document responses without publishing or overwriting the new document", async () => {
+    let old!: (value: MemorySnapshot) => void;
+    mockGetMemorySnapshot.mockReturnValueOnce(
+      new Promise<MemorySnapshot>((resolve) => {
+        old = resolve;
+      }),
+    );
+    const first = render(<MemoryIndicator />);
+    first.unmount();
+    mockGetMemorySnapshot.mockResolvedValue(snapshot());
+    const observed = vi.fn();
+    const unsubscribe = subscribeMemorySamples(observed);
+    render(<MemoryIndicator />);
+    await act(async () => {});
+    await act(async () => old(snapshot({ appIdentity: "old-native", appFootprintKb: 999999 })));
+    expect(indicator()).toHaveTextContent(/^96M$/);
+    expect(observed).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
+  it("expires current-run history while hidden and pending, and starts loading before its first native response", async () => {
     mockGetMemorySnapshot.mockImplementation(() =>
       Promise.resolve(snapshot({ measuredAtMs: Date.now() })),
     );

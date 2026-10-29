@@ -226,6 +226,12 @@ button.harness-divergence-indicator--repair:focus-visible {
   stroke-width: 1;
 }
 
+.memory-sparkline .memory-reload-marker {
+  stroke: var(--text-muted);
+  stroke-dasharray: 3 3;
+  stroke-opacity: 0.8;
+}
+
 .memory-sparkline polyline {
   fill: none;
   stroke: currentColor;

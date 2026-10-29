@@ -16,7 +16,11 @@ function timeLabel(ageMs: number): string {
 }
 
 /** One explicit-clock scale for both labelled axes and actual collection-time points. */
-export function memoryHistoryChart(samples: Readonly<MemoryTrendState["samples"]>, now: number) {
+export function memoryHistoryChart(
+  samples: Readonly<MemoryTrendState["samples"]>,
+  now: number,
+  reloads: ReadonlyArray<{ sequence: number; atMs: number }> = [],
+) {
   const valid = samples
     .filter(
       ({ valueKb, collectedAtMs }) =>
@@ -39,9 +43,19 @@ export function memoryHistoryChart(samples: Readonly<MemoryTrendState["samples"]
   const midpoint = low + (high - low) / 2;
   const minMb = Math.max(0, Math.floor((midpoint - range / 2) / step) * step);
   const maxMb = Math.ceil(Math.max(minMb + range, midpoint + range / 2) / step) * step;
+  const events = reloads
+    .filter(
+      ({ sequence, atMs }) =>
+        Number.isSafeInteger(sequence) &&
+        sequence > 0 &&
+        Number.isSafeInteger(atMs) &&
+        atMs >= Math.max(0, now - MEMORY_TREND_CONSTANTS.historyWindowMs) &&
+        atMs <= now,
+    )
+    .slice(-2048);
   const start = Math.max(
     now - MEMORY_TREND_CONSTANTS.historyWindowMs,
-    Math.min(valid[0].collectedAtMs, now - 60_000),
+    Math.min(valid[0].collectedAtMs, ...events.map(({ atMs }) => atMs), now - 60_000),
   );
   const x = (time: number) =>
     PLOT.left + ((time - start) / (now - start)) * (PLOT.right - PLOT.left);
@@ -52,6 +66,7 @@ export function memoryHistoryChart(samples: Readonly<MemoryTrendState["samples"]
 
   return {
     plot: PLOT,
+    reloads: events.map(({ sequence, atMs }) => ({ sequence, atMs, x: x(atMs) })),
     points: valid.map(({ valueKb, collectedAtMs }) => ({
       x: x(collectedAtMs),
       y: y(valueKb / 1024),

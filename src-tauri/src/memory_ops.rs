@@ -75,6 +75,7 @@ pub(crate) struct MemoryProcessDetails {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MemorySnapshot {
+    history: Option<crate::memory_history::History>,
     app_pid: u32,
     app_identity: Option<String>,
     attribution_status: String,
@@ -325,6 +326,7 @@ fn build_memory_snapshot(
         .zip(web_content_footprint.total_kb)
         .map(|(app, web)| app + web);
     MemorySnapshot {
+        history: None,
         app_pid,
         app_identity,
         attribution_status: if primary.available() {
@@ -456,7 +458,7 @@ pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
     let (cohort, primary, helpers) = result.unwrap_or_else(|error: String| {
         (vec![], Sample::failed(error.clone()), Sample::failed(error))
     });
-    Ok(build_memory_snapshot(
+    let mut snapshot = build_memory_snapshot(
         &rows,
         app_pid,
         app_identity,
@@ -464,12 +466,72 @@ pub(crate) fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
         primary,
         helpers,
         started.elapsed().as_millis() as u64,
-    ))
+    );
+    snapshot.history =
+        crate::memory_history::observe(snapshot.app_identity.as_deref(), history_point(&snapshot));
+    Ok(snapshot)
+}
+
+fn history_point(snapshot: &MemorySnapshot) -> Option<crate::memory_history::Point> {
+    // Accept only the same complete verified primary cohort used by the display.
+    (snapshot.attribution_status == "verified"
+        && snapshot.primary_footprint_status == "available"
+        && snapshot.web_content_footprint.count == snapshot.web_content_count)
+        .then(|| {
+            Some(crate::memory_history::Point {
+                sample_id: snapshot.sample_id.clone()?,
+                value_kb: snapshot
+                    .app_footprint_kb?
+                    .checked_add(snapshot.web_content_footprint.total_kb?)?,
+                collected_at_ms: snapshot.measured_at_ms?,
+            })
+        })
+        .flatten()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn history_only_accepts_complete_verified_primary_not_helper_failures() {
+        let mut snapshot = build_memory_snapshot(
+            &[],
+            10,
+            Some("10:1".into()),
+            &[process(10, Kind::App), process(20, Kind::WebContent)],
+            Sample {
+                status: "available".into(),
+                error: None,
+                values: BTreeMap::from([
+                    (
+                        10,
+                        Usage {
+                            start: 1,
+                            footprint_kb: 100,
+                        },
+                    ),
+                    (
+                        20,
+                        Usage {
+                            start: 2,
+                            footprint_kb: 200,
+                        },
+                    ),
+                ]),
+                collected_at: Instant::now(),
+                measured_at_ms: 10_000,
+            },
+            Sample::failed("optional helper".into()),
+            0,
+        );
+        assert_eq!(history_point(&snapshot).unwrap().value_kb, 300);
+        snapshot.web_content_footprint.count = 0;
+        assert!(history_point(&snapshot).is_none());
+        snapshot.web_content_footprint.count = 1;
+        snapshot.attribution_status = "unavailable".into();
+        assert!(history_point(&snapshot).is_none());
+    }
+
     fn process(pid: u32, kind: Kind) -> Process {
         Process {
             pid,

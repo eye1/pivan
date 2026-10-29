@@ -25,7 +25,14 @@ subsequent start once, regardless of cause. Other webviews, page finishes, termi
 notifications without a new start, HMR without document replacement and About reopens
 do not increment it. Full native relaunch resets it to zero. The saturating,
 JavaScript-safe snapshot is independent of journal configuration, locks and writes;
-it does not persist history, diagnose crashes or authorize reload/recovery actions.
+it does not persist to disk, diagnose crashes or authorize reload/recovery actions.
+The same successful atomic observation also records sequence/wall-time facts for
+[memory chart UI-reload lines](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history-t1347),
+independent of journal success. Initial startup emits no marker. Native memory caps
+markers at the newest 2,048 sequences within an inclusive rolling 24h window;
+eviction never changes the cumulative counter. Finish/other-window/HMR-only/About
+activity still emits neither increments nor markers. New native process means empty
+sample/marker storage and zero count, without journal replay.
 
 ## Bounded local journal
 

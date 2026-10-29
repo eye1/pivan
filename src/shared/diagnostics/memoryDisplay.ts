@@ -1,5 +1,6 @@
-import type { MemorySnapshot } from "../diagnostics";
+import type { MemoryHistory, MemorySnapshot } from "../diagnostics";
 import {
+  MEMORY_TREND_CONSTANTS,
   emptyMemoryTrendState,
   recordMemoryObservation,
   pruneMemoryHistory,
@@ -45,6 +46,8 @@ export interface MemoryDisplayState {
   settled: boolean;
   pending: boolean;
   trend: MemoryTrendState;
+  historyRevision: number;
+  reloads: MemoryHistory["reloads"];
 }
 export function emptyMemoryDisplayState(): MemoryDisplayState {
   return {
@@ -54,7 +57,78 @@ export function emptyMemoryDisplayState(): MemoryDisplayState {
     settled: false,
     pending: true,
     trend: emptyMemoryTrendState(),
+    historyRevision: -1,
+    reloads: [],
   };
+}
+
+export function pruneMemoryDisplay(state: MemoryDisplayState, now: number): MemoryDisplayState {
+  const trend = pruneMemoryHistory(state.trend, now);
+  const reloads = state.reloads.filter(
+    ({ atMs }) => atMs >= now - MEMORY_TREND_CONSTANTS.historyWindowMs && atMs <= now,
+  );
+  return trend === state.trend && reloads.length === state.reloads.length
+    ? state
+    : { ...state, trend, reloads };
+}
+
+/** Native cut arrives with the existing single-flight poll: no separate hydration race.
+ * Retained numbers only seed chart geometry, never last-good values or sample publication.
+ */
+function hydrateHistory(
+  state: MemoryDisplayState,
+  snapshot: MemorySnapshot | null,
+  now: number,
+): MemoryDisplayState {
+  const history = snapshot?.history;
+  const safeTime = (time: number) => Number.isSafeInteger(time) && time >= 0;
+  if (
+    !history ||
+    !history.appIdentity ||
+    history.appIdentity !== state.appIdentity ||
+    history.appIdentity !== snapshot?.appIdentity ||
+    !Number.isSafeInteger(history.revision) ||
+    history.revision < 0 ||
+    history.revision < state.historyRevision ||
+    !Array.isArray(history.samples) ||
+    history.samples.length > MEMORY_TREND_CONSTANTS.maxSamples ||
+    !Array.isArray(history.reloads) ||
+    history.reloads.length > 2048 ||
+    history.samples.some(
+      (point, index, points) =>
+        !point ||
+        typeof point.sampleId !== "string" ||
+        !point.sampleId ||
+        point.sampleId.length > 128 ||
+        !Number.isSafeInteger(point.valueKb) ||
+        point.valueKb <= 0 ||
+        !safeTime(point.collectedAtMs) ||
+        (index > 0 &&
+          (point.collectedAtMs <= points[index - 1].collectedAtMs + 1500 ||
+            point.sampleId === points[index - 1].sampleId)),
+    ) ||
+    history.reloads.some(
+      (event, index, events) =>
+        !event ||
+        !safeTime(event.atMs) ||
+        !Number.isSafeInteger(event.sequence) ||
+        event.sequence <= 0 ||
+        (index > 0 && event.sequence <= events[index - 1].sequence),
+    )
+  )
+    return state;
+  return pruneMemoryDisplay(
+    {
+      ...state,
+      historyRevision: history.revision,
+      trend: {
+        metric: "footprint",
+        samples: history.samples.map(({ valueKb, collectedAtMs }) => ({ valueKb, collectedAtMs })),
+      },
+      reloads: history.reloads,
+    },
+    now,
+  );
 }
 
 export function acceptMemoryAttempt(
@@ -62,10 +136,11 @@ export function acceptMemoryAttempt(
   snapshot: MemorySnapshot | null,
   now: number,
 ): MemoryDisplayState {
-  const state =
+  const base =
     snapshot?.appIdentity && snapshot.appIdentity !== previous.appIdentity
       ? { ...emptyMemoryDisplayState(), appIdentity: snapshot.appIdentity }
-      : { ...previous, trend: pruneMemoryHistory(previous.trend, now) };
+      : pruneMemoryDisplay(previous, now);
+  const state = hydrateHistory(base, snapshot, now);
   const display = snapshot ? selectMemoryDisplay(snapshot) : null;
   const measuredAtMs = snapshot?.measuredAtMs;
   if (

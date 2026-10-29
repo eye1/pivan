@@ -373,6 +373,12 @@ No drafts or physical file tabs reopen, no replacement worker is
 started, and full native restart remains blank. Recovery also suppresses automatic
 naming and pre-reset publication/start effects; native authority stays unchanged.
 
+Memory-chart diagnostics have a separate native-process-memory owner: bounded numeric
+samples and reload events survive document replacement, not full native restart or
+workspace selection. The component is a read projection of an existing serialized
+snapshot cut; no checkpoint/storage migration, timer or reset-policy authority is
+added. See [memory lifetime and caps](preferences-diagnostics.md#memory-indicator-visibility-and-current-run-history-t1347).
+
 ## localStorage persistence
 
 Persisted Redux state is intentionally limited to preference-like `uiPrefs` values such as sidebar width, hidden sidebar, hide-done, default Pi model, and default thinking level. New AI Session also keeps one validated `{ workspaceRoot, epicId }` intake default: authoritative workspace load/refresh clears a mismatched root, and the selector requires current epic membership. It is not active navigation or permission to launch. Active task/epic/session selection and cockpit visibility are not persisted; startup should not resurrect phantom context.

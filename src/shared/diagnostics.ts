@@ -29,7 +29,16 @@ interface MemoryProcessDetails {
   defunctDirectChildren: MemoryProcessSummary[];
 }
 
+export interface MemoryHistory {
+  appIdentity: string | null;
+  revision: number;
+  samples: { sampleId: string; valueKb: number; collectedAtMs: number }[];
+  reloads: { sequence: number; atMs: number }[];
+}
+
 export interface MemorySnapshot {
+  /** Authoritative current-native cut, not fresh observations for reset policy. */
+  history?: MemoryHistory | null;
   appPid: number;
   appIdentity: string | null;
   attributionStatus: string;

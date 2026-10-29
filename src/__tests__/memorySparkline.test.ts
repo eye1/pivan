@@ -70,6 +70,39 @@ describe("memoryHistoryChart", () => {
     },
   );
 
+  it("positions reloads at their actual times including boundaries, never at the next sample", () => {
+    const reloads = [
+      { sequence: 1, atMs: 0 },
+      { sequence: 2, atMs: 15_000 },
+      { sequence: 3, atMs: 45_000 },
+      { sequence: 4, atMs: 60_000 },
+      { sequence: 5, atMs: 60_001 },
+      { sequence: 6, atMs: -1 },
+    ];
+    const chart = memoryHistoryChart([sample(500, 30), sample(600, 60)], 60_000, reloads)!;
+    const width = chart.plot.right - chart.plot.left;
+    expect(chart.reloads.map(({ x }) => x)).toEqual([
+      chart.plot.left,
+      chart.plot.left + width / 4,
+      chart.plot.left + (width * 3) / 4,
+      chart.plot.right,
+    ]);
+    expect(memoryHistoryChart([], 60_000, reloads)).toBeNull();
+    expect(memoryHistoryChart([sample(500, 86_400)], 86_400_000, reloads)!.reloads[0].atMs).toBe(0);
+    expect(
+      memoryHistoryChart([sample(500, 86_400)], 86_400_001, reloads)!.reloads.some(
+        ({ atMs }) => atMs === 0,
+      ),
+    ).toBe(false);
+    expect(
+      memoryHistoryChart(
+        [sample(500, 60)],
+        60_000,
+        Array.from({ length: 2100 }, (_, index) => ({ sequence: index + 1, atMs: 50_000 })),
+      )!.reloads,
+    ).toHaveLength(2048);
+  });
+
   it("sorts without mutation and handles spikes, recovery and duplicate timestamps", () => {
     const samples = [sample(500, 60), sample(850, 30), sample(500, 0), sample(600, 0)];
     const before = structuredClone(samples);
