@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone
 import json
+import math
 import os
 import time
 import uuid
@@ -10,6 +11,9 @@ import uuid
 RUN = ContextVar("retention_run", default=None)
 DEADLINE = ContextVar("retention_planning_deadline", default=None)
 PLANNING_SECONDS = 30
+STAGES = frozenset(("starting", "canonical-discovery", "scratch-planning", "worktree-discovery",
+                    "worktree-inventory", "worktree-planning", "origin-planning", "scratch-effect",
+                    "worktree-effect", "worktree-registration-effect", "origin-branch-effect", "effect", "other"))
 
 
 def probe_timeout(kind):
@@ -45,6 +49,14 @@ def validate(value):
             or not isinstance(value.get("effects"), list) or len(value["effects"]) > 16
             or len(json.dumps(value)) > 32768):
         raise ValueError("corrupt/oversized retention progress; preserve resources")
+    totals = value.get("stageTotals", {})  # Older schema-v1 observations remain readable.
+    if (not isinstance(totals, dict) or not set(totals).issubset(STAGES)
+            or any(not isinstance(row, dict) or set(row) != {"count", "seconds"}
+                   or type(row["count"]) is not int or row["count"] < 0
+                   or type(row["seconds"]) not in (int, float)
+                   or not math.isfinite(row["seconds"]) or row["seconds"] < 0
+                   for row in totals.values())):
+        raise ValueError("corrupt retention stage totals; preserve resources")
 
 
 class Progress:
@@ -60,7 +72,7 @@ class Progress:
         self.data = {"schemaVersion": 1, "runId": os.environ.get("PIVAN_RETENTION_RUN_ID", uuid.uuid4().hex)[:200],
                      "helperPid": os.getpid(), "helperSource": str(__file__)[:512],
                      "startedAt": self.now(), "state": "incomplete", "stage": "starting",
-                     "probes": {}, "counts": {}, "stages": [], "effects": [], "omittedStages": 0,
+                     "probes": {}, "counts": {}, "stages": [], "stageTotals": {}, "effects": [], "omittedStages": 0,
                      "omittedEffects": 0, "writes": 0}
 
     def __enter__(self):
@@ -95,7 +107,13 @@ class Progress:
 
     def stage(self, name, resource=None):
         now = time.monotonic()
-        self.data["stages"].append({"stage": self.data["stage"], "seconds": round(now - self.stage_started, 6)})
+        seconds = round(now - self.stage_started, 6)
+        previous = self.data["stage"]
+        key = previous if previous in STAGES else "other"
+        total = self.data["stageTotals"].setdefault(key, {"count": 0, "seconds": 0})
+        total["count"] += 1
+        total["seconds"] = round(total["seconds"] + seconds, 6)
+        self.data["stages"].append({"stage": previous, "seconds": seconds})
         if len(self.data["stages"]) > 32:
             self.data["stages"].pop(0)
             self.data["omittedStages"] += 1

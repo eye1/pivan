@@ -1,5 +1,5 @@
 """Bounded Git lifecycle provenance; commit timestamps are never retention clocks."""
-from functools import lru_cache
+from collections import OrderedDict
 import json
 import os
 import re
@@ -29,8 +29,9 @@ def snapshot(root, tasks, *, scratch=False):
         return {"histories": {}, "dirty": set(), "shallow": False}
     scope = sorted(paths)
     limit = "512" if len(keys) == 1 else "50000"
+    head = git(root, "rev-parse", "HEAD").strip()
     raw = git(root, "log", "--full-history", "-m", "--topo-order", "--no-renames", "-z", "--name-only",
-              "--format=%x00%H", "--max-count=" + limit, "--", *scope)
+              "--format=%x00%H", "--max-count=" + limit, head, "--", *scope)
     histories, commit, truncated = {key: [] for key in keys}, None, set()
     for part in raw.split("\0"):
         part = part.lstrip("\n")
@@ -50,15 +51,69 @@ def snapshot(root, tasks, *, scratch=False):
         parts = path.split("/", 3)
         if len(parts) >= 3:
             dirty.add("/".join(parts[:3]))
+    # Candidate-only immutable reads. Current bytes/status/HEAD are still read
+    # afresh at every proof boundary; this cache can never authorize an effect.
+    requests = [(revision, key + "/" + name) for key in sorted(keys)
+                for revision in dict.fromkeys([head, *histories[key]])
+                for name in ("checklist.md", "kanban.json")]
+    prefetch(root, requests)
+    observed = git(root, "rev-parse", "HEAD", "--is-shallow-repository").splitlines()
+    if len(observed) != 2 or observed[0] != head or observed[1] not in ("true", "false"):
+        raise ValueError("Git lifecycle history changed during snapshot; preserve resources")
     return {"histories": histories, "dirty": dirty, "truncated": truncated,
-            "head": git(root, "rev-parse", "HEAD").strip(),
-            "shallow": git(root, "rev-parse", "--is-shallow-repository").strip() != "false"}
+            "head": head, "shallow": observed[1] != "false"}
 
 
-@lru_cache(maxsize=512)
+_FILES = OrderedDict()
+_FILE_BYTES = 0
+
+
+def remember(key, value):
+    global _FILE_BYTES
+    if key in _FILES:
+        previous = _FILES.pop(key)
+        _FILE_BYTES -= len(previous.encode()) if previous is not None else 0
+    size = len(value.encode()) if value is not None else 0
+    if size > 64 * 1024 * 1024:
+        raise ValueError("immutable retention file exceeds safety bound")
+    _FILES[key] = value
+    _FILE_BYTES += size
+    while len(_FILES) > 512 or _FILE_BYTES > 64 * 1024 * 1024:
+        _, previous = _FILES.popitem(last=False)
+        _FILE_BYTES -= len(previous.encode()) if previous is not None else 0
+
+
+def prefetch(root, requests):
+    from task_retention_objects import read
+    from task_retention_progress import probe_timeout
+    missing = {(revision, path): f"{revision}:{path}" for revision, path in requests
+               if (str(root), revision, path) not in _FILES}
+    # Preserve multi-task snapshot callers without unbounded argument/output
+    # batches. Each chunk uses the same cumulative caller planning deadline.
+    items = list(missing.items())
+    for start in range(0, len(items), 512):
+        chunk = items[start:start + 512]
+        values = read(root, [spec for _, spec in chunk], lambda: probe_timeout("committedObject"))
+        for (revision, path), spec in chunk:
+            remember((str(root), revision, path), values[spec])
+
+
 def committed_file(root, revision, path):
-    # Immutable object contents only: never cache current task state/admission.
-    return git(root, "show", f"{revision}:{path}", optional=True)
+    key = (str(root), revision, path)
+    if key not in _FILES:
+        remember(key, git(root, "show", f"{revision}:{path}", optional=True))
+    value = _FILES[key]
+    _FILES.move_to_end(key)
+    return value
+
+
+def clear_files():
+    global _FILE_BYTES
+    _FILES.clear()
+    _FILE_BYTES = 0
+
+
+committed_file.cache_clear = clear_files
 
 
 def lifecycle(checklist, metadata):

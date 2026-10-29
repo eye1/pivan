@@ -147,7 +147,17 @@ def provider_repository(url):
 def valid_ref(budget, primary, branch):
     if not isinstance(branch, str) or not branch or branch.startswith("-"):
         raise ValueError("invalid task branch name")
-    git(budget, primary, "check-ref-format", "refs/heads/" + branch)
+    # Git ref grammar is immutable within this sweep, unlike ref existence,
+    # repository/provider identity or ownership. Keep all those fresh probes.
+    budget.timeout()
+    validated = getattr(budget, "validated_refs", None)
+    if validated is None:
+        validated = budget.validated_refs = set()
+    if branch not in validated:
+        git(budget, primary, "check-ref-format", "refs/heads/" + branch)
+        if len(validated) >= 512:
+            validated.clear()
+        validated.add(branch)
     return "refs/heads/" + branch
 
 

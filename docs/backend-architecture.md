@@ -1115,6 +1115,13 @@ moved, not copied; command names, field omission/nulls and JSONL schema-v1 stay 
   overwrite active helper progress; abrupt native death may leave an incomplete
   checkpoint. [Diagnostic bounds and ownership](task-scratch.md#automatic-terminal-task-retention)
   own fields/compatibility; native scheduling and the 1800-second deadline stay exact.
+  T1455 amortizes immutable lifecycle/association object reads through bounded
+  short-lived size-preflight/blob batches in `task_retention_objects.py`. Current
+  snapshots, competing claims and effect fences remain fresh; no scheduler,
+  provider-authority cache or persistence cadence changes. Optional fixed-key
+  `stageTotals` retain disjoint phase duration/count aggregates after sample
+  eviction within the same 32 KiB checkpoint bound. Ref grammar reuse is sweep-local
+  and never substitutes for current ref/provider/ownership proof.
   Clock rollback waits a full interval, completion
   resets the cadence and missed opportunities never stack.
   Wait remains capped at 60 seconds; scheduling uses the existing thread and atomic token. Selected-workspace/run identity admission and old-stop
