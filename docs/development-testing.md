@@ -1,0 +1,275 @@
+# Repository development and testing
+
+← [Contributor setup](../SETUP.md#gui-contributor-setup) · [Source guide](pivan-overview.md)
+
+This guide owns repository preparation, validation profiles, CI topology and diagnostics.
+It does not require Pivan installation, a control workspace, task IDs or a scheduler.
+Use an ordinary feature branch and PR; never push directly to protected/base branches.
+Optional managed task/helper contracts live in [the CLI reference](pivan-harness-cli.md).
+Workspace/epic approvals apply only to work managed under them, not standalone contributors.
+
+## Prepare a checkout
+
+Follow [SETUP](../SETUP.md#gui-contributor-setup) for clone and host prerequisites.
+Run `scripts/prepare_dev_checkout.sh` in the checkout that will validate; `--check`
+is a non-mutating preflight. It checks Python, Node/npm, Rust and smoke helpers and
+installs checkout-local ignored npm dependencies only when missing/stale. It does
+not create worktrees or provision Python. Ordinary clones may live anywhere.
+
+Without `PIVAN_HARNESS_PYTHON`, helpers accept PATH Python >=3.9. If explicitly set,
+that variable must name an absolute executable managed Python 3.12.x, including
+paths with spaces; invalid selection fails without ambient fallback before npm/Rust
+actions. [Session Python](pivan-harness-cli.md#session-python-defaults-and-project-overrides)
+owns managed selection. `PIVAN_PRIMARY_REPO_PATH`, if supplied, must be an absolute
+existing Git root, not a logical repository name. Roots/aliases are canonicalized;
+using a valid primary warns rather than bans ordinary contributor work.
+
+For portable harness parity use Python 3.12 and the committed pins, optionally in
+an ordinary project venv (no installer needed):
+
+```bash
+python3.12 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install --only-binary=:all: --no-deps -r scripts/pivan-python-requirements.txt
+```
+
+## Validation
+
+[CI](../.github/workflows/ci.yaml) owns remote guardrails: lightweight docs/fragments; source-impacting Linux Node format/lint/build, two uninstrumented Vitest shards, knip, portable harness, and split Rust guardrails/clippy/build/tests. Routine push has no coverage/macOS proof. CI implementation/cache/toolchain details belong to the conditional [infrastructure reference](#ci-infrastructure-reference).
+
+From the repo root:
+
+```bash
+npm run ci:local-fast                  # cheap iteration feedback; not final pre-PR evidence
+npm run ci:local-full                  # supported stronger change-aware final profile
+npm run ci:local-full:applicability    # diff origin/main...HEAD plus local changes and print the decision
+```
+
+Both tiers classify committed branch changes plus staged, unstaged, and untracked files against `origin/main`. Docs, release-note fragments, and committed PR smoke assets are exempt/neutral, even when their paths sit under frontend, native scaffold or harness prefixes. Frontend-only, Rust-only, and portable-harness-only changes run only the relevant domain profile; docs plus one heavyweight domain stays narrow. Mixed heavyweight domains and dependency/workflow/build/config/unowned-script/asset/unknown changes fail closed to the complete non-coverage profile. Normal local tiers do not run frontend or Rust coverage; nightly macOS validation owns both coverage suites.
+
+Final profiles: frontend = cacheless formatting/lint/build/uninstrumented Vitest/knip/fragments; Rust = format/backend guardrails/clippy/build/serial tests/udeps/fragments; harness = portable pytest/Bash syntax/CLI diagnostics/fragments. Mixed/unknown = complete non-coverage profile + production app build. Missing prerequisites/failed stages block. Applicability selects the profile, not evidence sufficiency; partial/focused success is not its final pass.
+
+Changed `src-tauri/workspace-scaffold/` paths also select a cheap ownership integrity check in both local tiers and hosted CI, including Markdown-only changes. The additive `scaffold_changed` output/payload does not add a heavyweight domain. `python3 scripts/check_workspace_scaffold_drift.py --check-manifest` validates schema, roles and complete embedded-path enrollment without comparing a live workspace or building Tauri. Added/deleted/renamed Markdown must still match the manifest. Manifest JSON, executable/config seeds and actual native/build/runtime source retain Rust coverage; unknown CI/control paths remain fail-closed. Hosted classification also runs the lightweight routing/ownership regression fixtures.
+
+Guidance meaning is reviewed, not sentence-snapshotted. Tests protect machine-observable path/schema/navigation, template rendering/customization and selected safety gates; benign wording, heading, attribution or emphasis changes need no editorial assertion maintenance. This is not an automatic judgment of policy quality.
+
+Docs-only changes use targeted formatting, `git diff --check`, link/anchor/source checks and fragment validation. Record exempt jobs as not applicable, not passed. Before failure/interruption recovery read [Isolated focused checks and failure recovery](#isolated-focused-checks-and-failure-recovery); before CI implementation/toolchain/isolation changes read the next section plus diagnostics and current source/tests.
+
+### Adaptive validation and parallel worktrees
+
+CI cost multiplies across frequent/parallel worktrees. The advertised [delivery-engineering principle](../src-tauri/harness-skills/.agents/skills/delivery-engineering/SKILL.md#treat-ci-capacity-as-a-development-bottleneck) informs judgment, not runner redesign, test cuts, numeric budgets or mandatory benchmarks.
+
+Review whole branch + incoming main, adjacent/shared consumers, rename/delete, staged/unstaged/untracked inputs, toolchain/environment. Record tested revision, selected checks, sufficiency, retained-input basis and actual local/hosted results. Retain only demonstrated unchanged relevant inputs with original SHA; never claim that SHA passed a new head. Isolate mutable build/test state per worktree. A justified set can suffice; a diagnostic focused pass alone cannot. Explicit full-profile/local-only/platform/build/artifact gates bind.
+
+Examples, not a whitelist:
+
+- **Neutral main:** unrelated docs/fragments with relevant source/tests/config/dependencies/environment unchanged → retain unaffected test evidence, refresh formatting/links/contracts/current smoke. Sync alone does not require full rerun.
+- **Relevant main:** changed shared prompts/consumers/fixtures/config/dependencies → fresh affected behavior + adjacent regression/integration. Mixed changes still need affected checks; uncertain impact expands coverage, normally supported change-aware/full.
+- **Local/hosted split:** local syntax/type/lint + selected behavior may combine with **actually enrolled, passed** source-relevant Linux jobs, including both Vitest shards when used. Inspect whole classification/job scope/revision, not aggregate green or anticipated CI. Required replacement coverage pending/skipped/unavailable is not green; failure blocks. Missing capacity/credentials/provenance needs sufficient local alternatives or truthful pending/blocker routing, never Pi polling. Incidental async hygiene is distinct.
+- **Local-only:** Linux cannot prove macOS/native/artifact/build/toolchain behavior. Refresh required local evidence; changed environment invalidates affected retained results. Unknown impact/missing replacement needs broader local coverage or escalation.
+- **Suite growth:** prefer a rendered-prompt fixture when text is the contract; retain integration where it uniquely proves behavior. Consider runtime × frequency × concurrency, without quarantine, weakened assertions, blind retries or a new reporting ritual.
+
+Failure/smoke/protection/hosted/HITL/review/release/deploy/lifecycle gates remain independent. No blanket skip, pending-as-green or stale-head claims.
+
+### CI infrastructure reference
+
+Caches: setup-node keys npm cache on `package-lock.json`, never `node_modules`; Rust caches `src-tauri`/target with separate routine matrix and nightly macOS keys, never cross-OS/matrix reuse.
+
+Required for runner, classifier, environment isolation, toolchain/preflight or hosted-job changes; ordinary feature work uses the commands and completion contract above. Exact implementation owners are `scripts/local-full-ci.sh`, `scripts/local_full_ci_applicability.py`, `scripts/ci_path_classifier.py`, their tests under `scripts/tests/`, and `.github/workflows/ci.yaml`. Inspect source before changing behavior; code is not authority to waive policy.
+
+Four exact script paths share domain ownership in local fast/final and hosted CI:
+
+| Exact path                                      | Domain / relevant test enrollment                                                                                               |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/check-rust-backend-guardrails.py`      | Rust; guardrail and its unittest run in fast/final Rust and hosted Rust guardrails                                              |
+| `scripts/tests/test_rust_backend_guardrails.py` | Rust; same guardrail unittest enrollment                                                                                        |
+| `scripts/coverage.sh`                           | Frontend; isolated `coverageScript.test.ts` subprocess fixtures run in normal Vitest without real coverage                      |
+| `scripts/task_worktree.sh`                      | Harness; `test_task_worktree_wrapper.py` runs portable safety/compatibility fixtures in final harness and hosted harness pytest |
+
+These are exact-path exceptions, not script prefixes or filename patterns. Same-domain
+source and neutral docs/release assets stay narrow. Cross-domain local changes still
+select full; hosted recognized changes select the job union (`full_ci=true` still
+means source-impacting, not necessarily all jobs). Unknown/similarly named scripts,
+classifier/runner changes and discovery failures remain conservative. Fast validation
+is still iteration feedback; final harness/frontend suites prove the script fixtures.
+
+Classification scratch is invocation-owned (portable trailing-X template under the existing temp root), isolated across overlapping/nested runs and cleaned on success/failure/catchable interruption. Child `TMPDIR` is unchanged; no relocation is needed. Concurrent installs/builds in one checkout remain unsafe.
+
+Local validation resolves its checkout before clearing inherited Pi routing: workspace/repository/worktree roots, task/epic/repo identity, GUI/task-created-channel routing, harness Python/runtime/package overrides, and every `PIVAN_SOURCE_*` key. It also removes `BASH_ENV` so nested test shells cannot reload session context. The same child boundary wraps test suites; fixtures may still create their own routing environment. TMPDIR, compiler/cache overrides, unrelated `PIVAN_*` build controls and the caller shell remain unchanged. Before scrubbing, the runner captures `PIVAN_HARNESS_PYTHON` when present and creates an invocation-owned `python3`-only PATH adapter. This preserves the managed venv for probes and nested Python commands without exposing session routing or selecting different Node/Git tools. The adapter is removed on exit/interruption; ordinary contributor invocations retain their original PATH. A Bash startup hook may already have executed before the runner starts; this boundary does not undo arbitrary pre-entry side effects.
+
+Portable test fixtures replace an inherited Pivan Git adapter with a disposable Git-only PATH entry after selecting and validating its compatible backing Git once per pytest session. This avoids repeated Python startup/managed-tool probes across thousands of real fixture Git commands. Direct contributor/hosted Git, other PATH tools, per-test overrides and tests explicitly exercising production adapters remain unchanged. Selection failure fails the suite; production Git/gh selection is not cached or modified.
+
+Portable CI uses Python 3.12 and `scripts/pivan-python-requirements.txt`, matching managed local pins. Linux push runs the complete suite across two standard Linux test VMs, four pytest workers each (eight total), using `-p scripts.harness_test_batches --harness-batch=1` or `--harness-batch=2` with `-n 4 --dist=worksteal`. Deterministic file-cohesive assignment uses historical family cost hints only for balance; new files always enroll and no test results are cached. Both batch jobs must actually succeed; a small status-only coordinator (no pytest workers) preserves `Harness tooling (Linux)` and rejects failed, cancelled, skipped or missing batch results. macOS nightly and local final harness profiles retain the complete `python3 -m pytest tools/pivan-harness/tests -q -n 8 --dist=worksteal` entry point; pytest-xdist 3.8.0 and its pinned execnet 2.1.2 dependency are installed through the existing no-deps/binary-only provisioner. Local final profiles preflight pytest's `--numprocesses` option and report actionable managed-runtime or checkout setup guidance if unavailable; there is no silent serial fallback. No dedicated serial override exists or was added; focused diagnostic invocations remain caller-controlled and may omit `-n 8`. Finalizer tests cover direct/source-owned Git adapters, not old installed wrappers. Source-helper version probes use isolated Python (no caller `PYTHONPATH`/startup hooks); actual children retain requested environments. Ordinary contributors remain supported; reproduce with matching minor/pins. Ubuntu versus macOS differences are intentional. Inspect job result/SHA: aggregate green with skipped harness is not Python-pass evidence.
+
+Harness/full **final** profiles check usable `python3 -m pytest --version` before npm installation, project checks or nightly probes, using the same selected Python as the suite. Pivan invocations use the captured installer-managed interpreter; a missing/broken selected path never silently falls back to ambient Python. Missing or broken pytest fails with interpreter context and installer-repair guidance for managed invocations, or checkout-local setup guidance for ordinary contributors; the runner never installs Python modules. Profiles that do not select pytest do not acquire this prerequisite.
+
+Runner/standalone applicability suppress Python bytecode. Existing untracked `*.pyc`/`*.pyo` are ignored, not deleted; tracked bytecode and non-bytecode `__pycache__` files stay visible. Explicit paths retain fail-closed classification.
+
+Portable harness enrollment imports the original local-CI unittest classes in `tools/pivan-harness/tests/ci/test_local_ci_regressions.py`, exposing independent methods to the eight-total-worker worksteal budget (four per Linux batch, eight locally/nightly) instead of one indivisible subprocess per module. Per-method disposable roots, cleanup, subtests, real child commands and existing skip gates remain intact; standalone `python3 -m unittest scripts.tests.<module>` commands still work. The enrollment contract compares every collected method with the standalone unittest loader, including skipped cases. Vitest's ignored, worktree-local `.vitest-cache` survives `npm ci` for timing/order only: tests always execute, and caches must not be shared between worktrees. [Rationale: PR #440](https://github.com/eye1/pivan/pull/440).
+
+Frontend tests use complementary Vitest projects: `tooling/vitest-node-tests.ts` explicitly selects reviewed browser-free suites for Node; all other/new files automatically enroll in the DOM project. Existing per-file environment annotations still apply. DOM-only matchers, cleanup and canvas setup load only when a document exists; Redux selector-warning failures remain active in both environments. Keep the root `include` unset: Vite concatenates inherited arrays, so root globs would duplicate DOM suites in the Node project. Default forks, workers, file isolation, full local `npm test` and both existing hosted check names/commands are unchanged.
+
+`tooling/vitest-sequencer.ts` greedily balances estimated environment/setup plus exceptional body costs across the requested shards, with deterministic project/relative-path tie breaks. Historical hints affect scheduling only; unknown files always enroll, and tests always execute. Vitest's normal failed/unknown/longest-first sorting and checkout-local timing cache remain. Update a hint only from measured work, not to exclude a slow test. `frontendTestScheduling.test.ts` exercises actual full/shard/failure/skip/empty/cancellation/isolation behavior. In Vitest4, `list --filesOnly` only globs: use actual executed JSON reports to prove shard enrollment, not two copies of that list.
+
+The final frontend profile runs cacheless JS/TS/CSS/MD formatting (`format:js`), ESLint, TypeScript/Vite build, uninstrumented Vitest (default workers/forks/file isolation), dead-code detection (`knip --production`), and release-note validation. The final Rust profile runs rustfmt, backend guardrails, clippy, build, serial tests, `cargo-udeps`, and release-note validation. The final harness profile runs portable harness pytest, Bash syntax, source CLI diagnostics, and release-note validation. The complete fail-closed profile runs all non-coverage domain stages plus the non-interactive Tauri release app build through `./build-prod.sh --bundles app`, proving the release binary and macOS `.app` bundle without generating the raw Tauri DMG or invoking DMG Finder/AppleScript helpers. If local prerequisites such as `pytest`, the udeps toolchain, or `cargo-udeps` are missing, install them and rerun; do not claim the profile passed from partial evidence.
+
+The full final profile runs Rust format and both backend guardrail commands (script and unittest suite) after prerequisites/npm dependencies, before frontend checks and portable tests. A failure stops downstream suites and native builds; successful runs retain every check exactly once. This changes first-failure precedence, not green-run coverage or narrow/fast/focused profile selection.
+
+Rust/full **final** profiles preflight the selected nightly before npm installation or project builds/tests. Local CI resolves Cargo, rustc, and rustdoc with `rustup which --toolchain` rather than ambient `cargo +toolchain`, so Homebrew-first PATH and missing Cargo proxy symlinks are supported. `UDEPS_TOOLCHAIN` retains its `nightly-2026-06-06` default and installed-toolchain override. Only nightly children receive the selected `RUSTUP_TOOLCHAIN`, `RUSTC`, and `RUSTDOC`; conflicting inherited compiler overrides produce a notice and remain untouched for stable stages. Cargo's compiler-cache wrappers/configuration are preserved and tested with a tiny dependency-free offline compile using the nightly flag required by udeps. Incompatible wrappers fail early with their diagnostic; correct their forwarding/configuration rather than bypassing checks.
+
+The preflight never installs tools or rewrites host configuration. An unavailable selected component, broken invocation, non-nightly compiler, missing udeps, or incompatible wrapper gets a distinct diagnostic. Suggested setup (when authorized) does not require Cargo proxy symlinks:
+
+```bash
+rustup toolchain install nightly-2026-06-06 -c rust-src
+rustup run nightly-2026-06-06 cargo install cargo-udeps --locked --version 0.1.61
+```
+
+Use the chosen `UDEPS_TOOLCHAIN` instead of the default in those commands when overriding it. Fast and non-Rust profiles do not probe nightly/udeps. The actual dependency analysis still runs once in its normal final-stage position and any analysis failure remains fatal.
+
+Nightly macOS validation is separate from push CI. The scheduled workflow runs at 02:00 UTC with a Linux change-gate job that skips macOS allocation when `main` already matches the latest successful scheduled validation, retries commits until a scheduled run succeeds, and manual dispatch always runs. The conditional macOS job performs full unsigned Tauri build plus frontend and Rust coverage without uploading app/DMG artifacts.
+
+#### Routine Linux dependency deadlines
+
+Routine push jobs have explicit budgets: classification/scaffold/fragments 5 minutes,
+Node/harness test batches 20 minutes, status-only harness gate 5 minutes,
+Rust Format / Backend Guardrails 10 minutes, and Rust
+clippy/build/tests 30 minutes. Compile jobs retain cold-cache headroom; these are
+per-job caps, not a workflow-wide cap. Rust setup has a 5-minute step backstop.
+Format/backend guardrails use rustfmt and Cargo metadata/tree (no native compilation),
+so they do not provision GTK/WebKit development packages.
+
+The CI-only `scripts/prepare-ci-linux-deps.sh` wrapper invokes the standard-library
+Python helper as root **only in Linux GitHub Actions**. No arguments or production
+path/budget overrides are accepted. Its aggregate budget is 360 seconds, with a
+7-minute workflow step backstop. Primary acquisition gets 120 seconds and the one
+alternate attempt gets 180 seconds, both capped by remaining aggregate time; 5
+seconds are reserved for cleanup (TERM/reap/KILL grace at most 4 seconds). HTTP and
+HTTPS requests use 30-second timeouts and one APT internal retry. Budgets cover
+update, package download, package mutation and verification, not just connections.
+
+The helper copies recognized Ubuntu `.list`/deb822 `.sources` entries into private
+sources/index/archive directories. Original `/etc/apt` files and third-party sources
+remain untouched; third-party repositories are not needed or selected for these
+Ubuntu packages. Suite/component/signing fields (including multiline `Signed-By`)
+are preserved. The current runner's `mirror+file:/etc/apt/apt-mirrors.txt` layout
+is resolved from that exact local manifest only: all URLs/priorities are validated
+and its highest-priority official host becomes the explicit primary URI. This
+prevents APT's mirror method from silently adding extra fallback attempts; neither
+the original manifest nor signing fields are changed. Unsupported paths/layouts,
+unsafe trust overrides and invalid suites fail closed. Production uses fixed
+`/usr/bin/apt-get`, `dpkg` and `dpkg-query` paths rather than PATH retry wrappers.
+Strict index refresh rejects partial/stale-index success.
+
+Only diagnosed transport errors or whole-acquisition timeouts allow a second
+acquisition from official `archive.ubuntu.com` / `security.ubuntu.com` hosts, with
+security suites routed separately. Trust/hash/authentication/configuration/missing
+package failures never fallback, even if followed by a stall. Both attempts use
+fresh indexes and bounded `--download-only` acquisition. APT/dpkg lock probes and
+`dpkg --audit` must show safe state before acquisition/continuation. The subsequent
+`--no-download` transaction is never retried; required installed package status is
+verified. Cancellation terminates the owned process group, never deletes locks,
+and exits nonzero. No code/test reruns, signature bypass or ignored failures.
+
+Bounded diagnostics report host, attempt, elapsed/budget and category:
+`transport`, `transport-timeout`, `aggregate-deadline`,
+`fatal-metadata-or-configuration`, `unsupported-source`/`unsupported-suite`,
+`unsafe-source`/`unsafe-package-state`, `package-transaction-*`,
+`package-verification`, `cancelled`, or unknown `command-failure`/`configuration`.
+APT output is retained internally only for classification (capped at 1 MiB); raw
+URLs/credentials and chatty package logs are not echoed. Failure remains nonzero.
+Inspect the category/job log and repair or normally rerun only under the task's
+existing authorization—never relax trust or bypass failed checks to recover.
+Portable fixture tests run in hosted harness and normal local harness pytest;
+new helper/script paths still classify conservatively to all domains/full local CI.
+The packaged incremental-input registry binds exact reviewed workflow/classifier
+versions, including the prior routine topology so frozen provider evidence remains
+readable. Unknown versions/unavailable decoders still refuse; a workflow-version
+change itself selects all domains and never inherits a prior pass. Preserve raw
+provider captures when maintaining these bindings; validate both version/negative
+contracts and complete portable harness under its normal eight-worker profile.
+
+### Local runtime diagnostics
+
+Fast/final/focused runs emit additive stderr lines such as `Local CI timing: stage=Portable harness tests elapsed=212s outcome=passed status=0` and a `total elapsed=...` line. Existing stdout, headings and success semantics remain; redirect `2>&1` to retain timings with command logs. A failed preflight/stage reports its original status; caught HUP/INT/TERM reports `interrupted`, never a pass. Timings use shell-native integer wall-clock seconds (coarse resolution, susceptible to clock adjustments), without starting another interpreter per stage. Initialization and cleanup are included; argument-usage exits before setup are not profiled.
+
+For attribution, use the isolated focused runner below with `python3 -m pytest tools/pivan-harness/tests -q --durations=30`. Compare the same revision/profile, toolchain, host load and cache warmth, and retain an independent whole-run measurement such as `/usr/bin/time -p npm run ci:local-full`. Pytest durations expose setup/call/teardown cost; a nested suite appears as one call, so profile its explicit child test modules when needed. A faster focused suite does not establish sufficient final coverage or whole-run gain by itself; use the [adaptive validation rationale](#adaptive-validation-and-parallel-worktrees), retaining any explicit full-profile gate.
+
+### Isolated focused checks and failure recovery
+
+Use the canonical runner's focused mode for Vitest/pytest diagnosis, with an explicit argv delimiter:
+
+```bash
+/bin/bash scripts/local-full-ci.sh --focused -- npx vitest run src/__tests__/validationCommandDocs.test.ts
+/bin/bash scripts/local-full-ci.sh --focused -- python3 -m pytest tools/pivan-harness/tests/ci/test_harness_workflow.py -q
+```
+
+This reuses the routing scrub, managed Python adapter and invocation cleanup above, runs from the source checkout, preserves argument boundaries and child status, and performs no classification, dependency installation or builds. Do not copy unset lists or parse shell functions. Focused success is not final-profile evidence or, by itself, proof of sufficient final coverage. An already-executed Bash startup hook cannot be undone; onward nested-shell reinjection is removed.
+
+Portable final pytest uses child-only `-o faulthandler_timeout=120`. Set `PIVAN_LOCAL_CI_STACK_SECONDS` to a finite positive number for shorter diagnostic experiments; this explicit CLI option wins over pytest configuration and `PYTEST_ADDOPTS` diagnostic settings without modifying or evaluating caller options. A stack dump reports a slow test, not failure, cancellation or retry permission. It does not extend assertion timeouts or change pytest's exit status. Keep full stack logs in local scratch (canonical task scratch for managed work), not unbounded chat output.
+
+Failures block delivery, not authorized diagnosis. Retain command/scenario, tested head, original logs and inspected screenshot/DOM evidence when applicable. Isolate surface/environment, form a bounded hypothesis and gather useful diagnostics through focused mode before routine escalation. Unknown root cause (including adjacent surfaces) is not unclear product intent; keep truthful QA/lane/state.
+
+Repair deterministic assertions/build/config rather than rerunning to green. Keep
+diagnostics targeted, bounded and non-secret; record the failing source, hypothesis,
+regression coverage and revalidation. Never skip/quarantine/weaken tests or expected
+behavior merely to pass, suppress failures, evade credentials or bypass guardrails.
+Stop unchanged rerun loops. Failed/incomplete validation or required smoke blocks
+publication/merge until sufficient final-content checks/current smoke after base
+sync and impact review; focused success or stack dumps waive nothing.
+
+For managed tasks, advertised rh-task owns bounded necessary repair authorization,
+the one evidence-backed same-content transient retry, escalation and lifecycle
+procedure. The active packet/epic/run gates remain binding; this technical guide
+does not grant repairs outside scope, change human gates or certify completion.
+Preserve original adverse facts and unfinished obligations in any handoff.
+
+Useful targeted local commands from the repo root:
+
+```bash
+git diff --check
+npm run -s format       # Prettier + rustfmt, quiet npm wrapper
+npm run -s format:js    # Cacheless Prettier check for JS/TS/CSS/MD as configured
+npm run -s lint
+npm run -s build
+npm test                # Vitest; do not use Jest-only flags
+npx knip --production
+python3 scripts/check-rust-backend-guardrails.py
+cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml task_metadata::tests:: -- --test-threads=1
+python3 scripts/collect_release_note_fragments.py --check
+```
+
+For docs-only changes, a normal local set is formatting or targeted Prettier, `git diff --check`, Markdown link/anchor/stale-reference checks, and release-note validation when a fragment is added. Record skipped source, local-full-profile, or nightly-only jobs as not applicable, not as passed.
+
+## Propose a change
+
+Finish implementation before final validation. Fetch and merge the current base:
+
+```bash
+git fetch origin main
+git merge origin/main --no-edit
+```
+
+Review whole-branch and incoming impact, including deleted/renamed and local inputs.
+Select sufficient final checks under [Validation](#validation); synchronization alone
+is not a reason to repeat unchanged successful checks. Refresh affected evidence and
+current [smoke](dev-bridge.md#smoke-evidence-contract), then commit every reviewed
+deliverable and [required fragment](release-notes.md#close-time-checklist-for-agents).
+Confirm no intended deliverable remains uncommitted, push the feature branch and open
+a PR against main. Target one complete feature CI run and one post-merge main run;
+post-push content changes require another feature run, never CI suppression.
+
+Include intent, tested source/commands/results/limits, smoke evidence, fragment decision
+and actual CI/check/merge state. For docs/nonvisual work record screenshot N/A plus
+link/anchor/source/reading-route evidence. No new image commits/uploads. Failed local
+validation or required smoke blocks publication/merge, not diagnosis. Never bypass
+failed checks, reviews, conflicts or branch protection. Manual deploy/release/install
+and operator-app restart are separate actions, not normal contribution validation.
+
+When using optional Pivan task management, follow your workspace AGENTS/advertised
+skills and current task/epic/run gates. [Task PR](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes),
+[foreground merge](pivan-harness-cli.md#foreground-pr-merge-and-primary-sync),
+[monitoring](monitoring-workflows.md#exact-revocable-unattended-merge-t1230),
+[completion](terminal-evidence.md#attributed-completion-t1229) and
+[resource retention](task-scratch.md#automatic-terminal-task-retention) own their
+product contracts. CI observation, A3 and Done are not merge/launch/cleanup authority.

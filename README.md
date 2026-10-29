@@ -18,17 +18,29 @@ Most operators **do not need this source repo**. Follow [normal operator setup](
 
 The installer places the app at `/Applications/Pivan.app`, the versioned harness runtime under `/Library/Pivan/harness`, and its launcher at `/usr/local/bin/pivan-harness`. GUI RPC uses bundled Pi; optional system Pi is not installed by the installer. [SETUP.md](SETUP.md) owns prerequisites, repair, and interactive setup instructions.
 
-Source and control workspace are separate repos; the workspace owns epics/tasks/skills/operational sync. [Contributor topology](SETUP.md#gui-contributor-setup) owns app-managed clone/worktree paths and overrides. Production uses remembered workspace selection, not the dev/test `PIVAN_WORKSPACE_ROOT` fallback. Nested clones are never auto-migrated.
+Source and control workspace are separate repos; the workspace owns epics/tasks/skills/operational sync. [Contributor setup](SETUP.md#gui-contributor-setup) starts with an ordinary clone; app-managed paths are optional. Production uses remembered workspace selection, not the dev/test `PIVAN_WORKSPACE_ROOT` fallback. Nested clones are never auto-migrated.
 
 ## Contribute safely
 
-Start with [GUI contributor setup](SETUP.md#gui-contributor-setup). Agents use the compact [agent quickstart](docs/pivan-overview.md), then the task's applicable execution packet and only relevant specialized guides.
+Start with [GUI contributor setup](SETUP.md#gui-contributor-setup): ordinary clone,
+development tools, feature branch. No Pivan installation, task packet, control
+workspace or managed agent session is required to contribute.
 
-Use the quickstart's [delivery routes](docs/pivan-overview.md#required-delivery-sections): task feature worktree/PR → current-main sync and impact review → sufficient local validation → current smoke → publication. Never directly push protected/base branches. Visual smoke uses **inspected temporary local screenshots and durable task/PR text, never new image commits/uploads**; docs/nonvisual use justified N/A + stronger text. Public-docs/operator impact needs a [release-note fragment](docs/release-notes.md#close-time-checklist-for-agents).
+[Development/testing](docs/development-testing.md) owns preparation, build/test
+profiles, diagnostics and the [PR path](docs/development-testing.md#propose-a-change):
+sync current main → review impact → sufficient validation/current smoke → commit,
+push and PR. Never directly push protected/base branches or bypass failed checks.
+Public-docs/operator impact needs a [release-note fragment](docs/release-notes.md#close-time-checklist-for-agents).
 
-Task/HITL, failure, review/conflict/protection and release/deploy gates bind. Registered CI is normally asynchronous, not a bypass or a claim that an open PR is delivered.
+The [source guide](docs/pivan-overview.md) routes architecture and product contracts.
+For app launch, compatible runtime fixtures, bridge and inspected local screenshots,
+use [Dev bridge](docs/dev-bridge.md). Runtime fixture data is not a contributor task
+system. Never commit/upload new smoke images; docs/nonvisual use justified N/A and
+stronger text. Production install/restart and release are separate authorized actions.
 
-For dev launch, bridge control, screenshots, and targeted cleanup, use the [workflow](docs/agent-task-workflow.md#dev-app-and-smoke-evidence) and [smoke bridge guide](docs/dev-bridge.md). Local production install/restart is a separate explicitly authorized action, not a normal task-validation step.
+If you choose Pivan-managed work, your workspace AGENTS, advertised skills and
+current task/epic/run gates still apply; the [optional product routes](docs/pivan-overview.md#optional-managed-workflows)
+document helpers without imposing them on standalone contributors.
 
 ## Releases
 
@@ -43,9 +55,9 @@ Checklist, Kanban and hygiene contracts are [packaged offline references](docs/p
 | Install, prerequisites, contributor setup, migration cautions | [SETUP](SETUP.md)                                              |
 | Product loop, operator UI, data-trust boundary                | [Product overview](docs/product-overview.md)                   |
 | Whole-system diagram and responsibilities                     | [Components overview](docs/components-overview.md)             |
-| Agent execution entry point                                   | [Agent quickstart](docs/pivan-overview.md)                     |
+| Source and behavior entry point                               | [Source guide](docs/pivan-overview.md)                         |
 | Code ownership and runtime map                                | [Codebase guide](docs/agent-codebase-guide.md)                 |
-| Worktrees, validation, smoke, PRs, cleanup                    | [Task workflow](docs/agent-task-workflow.md)                   |
+| Preparation, validation, CI, diagnostics and contribution PRs | [Development/testing](docs/development-testing.md)             |
 | Redux/state boundaries, backpressure, opt-in perf tracing     | [State architecture](docs/state-architecture.md)               |
 | Pi RPC, watcher, and native-git event contracts               | [Integration event sources](docs/integration-event-sources.md) |
 | Bridge, screenshots, performance/memory diagnostics           | [Dev bridge](docs/dev-bridge.md)                               |
