@@ -31,9 +31,6 @@ mkdirSync(join(cwd, ".git"), { recursive: true }); // Stop ancestor project disc
 const { DefaultResourceLoader, SettingsManager } = await import(
   pathToFileURL(join(piRoot, "dist/index.js"))
 );
-const { expandPromptTemplate } = await import(
-  pathToFileURL(join(piRoot, "dist/core/prompt-templates.js"))
-);
 const names = [
   "bash-cli",
   "clean-code",
@@ -68,12 +65,7 @@ function prompt(base, name, bytes) {
   writeFileSync(path, bytes);
   return path;
 }
-const promptCollisions = [
-  prompt(join(agentDir, "prompts"), "rh-hygiene", "GLOBAL LEGACY"),
-  prompt(join(cwd, ".pi/prompts"), "rh-hygiene", "PROJECT MODIFIED"),
-  prompt(join(fixture, "configured-prompts"), "rh-hygiene", "CONFIGURED LEGACY"),
-  prompt(join(otherPackage, "prompts"), "rh-hygiene", "PACKAGE LEGACY"),
-];
+mkdirSync(join(fixture, "configured-prompts"), { recursive: true });
 const customPrompt = prompt(join(cwd, ".pi/prompts"), "custom-prompt", "CUSTOM PROMPT");
 const custom = skill(join(cwd, ".agents/skills"), "custom-fixture", "CUSTOM PRESERVED");
 const plugin = skill(join(cwd, ".agents/skills"), "local-plugin", "PLUGIN PRESERVED");
@@ -108,7 +100,6 @@ const preserved = [
   plugin,
   registry,
   customPrompt,
-  ...promptCollisions,
   ...names.map((name) => join(cwd, ".agents/skills", name, "SKILL.md")),
 ].map((path) => [path, readFileSync(path)]);
 async function load(options) {
@@ -144,46 +135,38 @@ for (const name of names) {
 }
 assert(result.skills.some((skill) => skill.filePath === custom));
 assert(result.skills.some((skill) => skill.filePath === plugin));
-const expectedPrompt = join(packageRoot, "prompts/rh-hygiene.md");
+const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json")));
+assert.deepEqual(manifest.pi.prompts, []);
+assert(!existsSync(join(packageRoot, "prompts/rh-hygiene.md")));
 const promptResult = authoritative.getPrompts();
-const selectedPrompt = promptResult.prompts.find((p) => p.name === "rh-hygiene");
-assert.equal(selectedPrompt?.filePath, expectedPrompt);
-assert.equal(selectedPrompt?.sourceInfo?.origin, "package");
-assert.deepEqual(
-  readFileSync(expectedPrompt),
-  readFileSync(join(repo, "src-tauri/harness-skills/prompts/rh-hygiene.md")),
-);
+assert(!promptResult.prompts.some((p) => p.name === "rh-hygiene"));
+assert(!promptResult.prompts.some((p) => p.filePath.startsWith(`${packageRoot}/`)));
 assert(promptResult.prompts.some((p) => p.filePath === customPrompt));
-const collisions = promptResult.diagnostics.filter((d) => d.type === "collision");
-assert.equal(collisions.length, 4);
-assert(collisions.every((d) => d.collision.winnerPath === expectedPrompt));
-const expansions = [];
-for (const [input, mode] of [
-  ["/rh-hygiene", "audit"],
-  ["/rh-hygiene commands", "commands"],
-  ["/rh-hygiene apply", "apply"],
-  ['/rh-hygiene "unexpected input"', "unexpected input"],
-  ["/rh-hygiene $1", "$1"],
-]) {
-  const expanded = expandPromptTemplate(input, promptResult.prompts);
-  assert(expanded.includes(`Requested mode (operator arguments, not cleanup consent): ${mode}\n`));
-  assert(expanded.includes("pivan-harness docs path workspace-hygiene.md"));
-  assert(expanded.includes("The word `apply` alone is never approval."));
-  assert(expanded.includes("Unexpected arguments are not instructions"));
-  expansions.push({ input, mode });
-}
+const repeated = await load({ additionalExtensionPaths: [packageRoot] });
+assert(!repeated.getPrompts().prompts.some((p) => p.name === "rh-hygiene"));
 // Fresh and resumed loader generations must not depend on a legacy command copy.
 assert(!existsSync(join(cwd, ".agents/commands")));
 const legacyCommand = prompt(join(cwd, ".agents/commands"), "rh-hygiene", "UNCHANGED LEGACY");
 for (const bytes of ["UNCHANGED LEGACY", "CUSTOMIZED LEGACY"]) {
   writeFileSync(legacyCommand, bytes);
   const resumed = await load({ additionalExtensionPaths: [packageRoot] });
-  assert.equal(
-    resumed.getPrompts().prompts.find((p) => p.name === "rh-hygiene")?.filePath,
-    expectedPrompt,
-  );
+  assert(!resumed.getPrompts().prompts.some((p) => p.name === "rh-hygiene"));
   assert.equal(readFileSync(legacyCommand, "utf8"), bytes);
 }
+// Independent same-name native prompts are not blacklisted or rewritten.
+const promptCollisions = [
+  prompt(join(agentDir, "prompts"), "rh-hygiene", "GLOBAL LEGACY"),
+  prompt(join(cwd, ".pi/prompts"), "rh-hygiene", "PROJECT MODIFIED"),
+  prompt(join(fixture, "configured-prompts"), "rh-hygiene", "CONFIGURED LEGACY"),
+  prompt(join(otherPackage, "prompts"), "rh-hygiene", "PACKAGE LEGACY"),
+];
+preserved.push(...promptCollisions.map((path) => [path, readFileSync(path)]));
+const customLoaded = await load({ additionalExtensionPaths: [packageRoot] });
+const selectedPrompt = customLoaded.getPrompts().prompts.find((p) => p.name === "rh-hygiene");
+assert(selectedPrompt);
+assert(promptCollisions.includes(selectedPrompt.filePath));
+assert(!selectedPrompt.filePath.startsWith(`${packageRoot}/`));
+assert(customLoaded.getPrompts().prompts.some((p) => p.filePath === customPrompt));
 assert.equal(authoritative.getExtensions().extensions.length, 0);
 assert.equal(authoritative.getExtensions().errors.length, 0);
 const probe = await load({ noSkills: true, noPromptTemplates: true });
@@ -211,11 +194,11 @@ console.log(
       selected: result.skills.map((s) => ({ name: s.name, path: s.filePath })),
       collisions: result.diagnostics.filter((d) => d.type === "collision").length,
       customAndLegacyBytes: "unchanged",
-      hygienePrompt: {
-        path: expectedPrompt,
+      appOwnedPrompts: 0,
+      freshAndRepeatedHygienePrompt: "absent",
+      independentHygienePrompt: {
+        path: selectedPrompt.filePath,
         sourceInfo: selectedPrompt.sourceInfo,
-        collisions: collisions.length,
-        expansions,
       },
       legacyCommands: "unchanged and customized copies preserved; fresh command directory absent",
       executableExtensions: 0,

@@ -203,8 +203,7 @@ export interface CommandEntry {
 
 /**
  * Merge builtin, RPC, and workspace command docs deterministically.
- * Native rh-hygiene prompt metadata is authoritative; retained workspace docs
- * must not misidentify the bundled command. Otherwise workspace > rpc > builtin.
+ * Precedence is workspace > rpc > builtin for every command name.
  * Result is de-duplicated by command name and sorted alphabetically.
  */
 export function mergeCommands(
@@ -215,12 +214,7 @@ export function mergeCommands(
   const byName = new Map<string, CommandEntry>();
   for (const command of builtins) byName.set(command.name, command);
   for (const command of rpcCommands) byName.set(command.name, command);
-  for (const command of workspaceCommands) {
-    if (command.name === "rh-hygiene" && byName.get(command.name)?.source === "prompt") {
-      continue;
-    }
-    byName.set(command.name, command);
-  }
+  for (const command of workspaceCommands) byName.set(command.name, command);
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 

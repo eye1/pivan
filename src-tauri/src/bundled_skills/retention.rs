@@ -1,5 +1,5 @@
 //! Strict retention for this resource package only. No session leases or generic cache service.
-use super::{asset_paths, real_directory, ASSETS};
+use super::{asset_paths_for, real_directory, ASSETS};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
@@ -7,6 +7,18 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 const LIMIT: usize = 10;
+const RETIRED_PROMPT: &str = "prompts/rh-hygiene.md";
+
+// Original digest order: manifest, retired prompt (if present), then skills/helpers.
+// Recognition only: the retired asset's bytes are never embedded or materialized.
+fn historical_paths() -> Vec<&'static str> {
+    ASSETS[..1]
+        .iter()
+        .map(|(path, _)| *path)
+        .chain(std::iter::once(RETIRED_PROMPT))
+        .chain(ASSETS[1..].iter().map(|(path, _)| *path))
+        .collect()
+}
 
 pub(super) fn generation_name(name: &str) -> bool {
     matches!(name.len(), 12 | 64)
@@ -80,7 +92,8 @@ fn snapshot(path: &Path) -> Result<Tree, String> {
 // compiled bytes. Unknown inventories/formats fail closed for reviewed recovery.
 fn owned(path: &Path, name: &str) -> Result<(), String> {
     let mut inventory = BTreeSet::new();
-    asset_paths(path, path, &mut inventory)?;
+    let paths = historical_paths();
+    asset_paths_for(path, path, &mut inventory, &paths)?;
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(path.join("package.json")).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
@@ -96,6 +109,14 @@ fn owned(path: &Path, name: &str) -> Result<(), String> {
     {
         return Err("missing native resource-package ownership evidence".into());
     }
+    let prompts = &manifest["pi"]["prompts"];
+    let has_prompt = inventory.contains(RETIRED_PROMPT);
+    if (has_prompt && *prompts != serde_json::json!(["./prompts/rh-hygiene.md"]))
+        || (!has_prompt
+            && !(manifest["pi"].get("prompts").is_none() || *prompts == serde_json::json!([])))
+    {
+        return Err("retained prompt manifest does not match known inventory".into());
+    }
     let context =
         fs::read_to_string(path.join("pivan-skill-context.txt")).map_err(|e| e.to_string())?;
     let skills = path.join(".agents/skills").display().to_string();
@@ -109,8 +130,8 @@ fn owned(path: &Path, name: &str) -> Result<(), String> {
             .replace(&skills, "<generation-root>/.agents/skills")
             .as_bytes(),
     );
-    for (relative, _) in ASSETS {
-        if inventory.contains(*relative) {
+    for relative in paths {
+        if inventory.contains(relative) {
             let bytes = fs::read(path.join(relative)).map_err(|e| e.to_string())?;
             digest.update(relative.as_bytes());
             digest.update([0]);
@@ -141,7 +162,7 @@ fn inventory(cache: &Path) -> Result<Vec<Generation>, String> {
         }
         let path = entry.path();
         // Bound traversal to known resource paths before capturing identities.
-        asset_paths(&path, &path, &mut BTreeSet::new())?;
+        asset_paths_for(&path, &path, &mut BTreeSet::new(), &historical_paths())?;
         let tree = snapshot(&path)?;
         owned(&path, &name)
             .map_err(|e| format!("preserved ambiguous generation {}: {e}", path.display()))?;

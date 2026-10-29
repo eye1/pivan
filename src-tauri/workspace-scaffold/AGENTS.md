@@ -4,7 +4,7 @@
 
 ## Operational skills and retained commands — USE THESE
 
-Built-ins are app-owned, advertised by native Pi. Resolve `SKILL.md` at the advertised location and helpers relative to it; historical `.agents/skills/<built-in>/...` references mean that location, **not legacy workspace copies**. Custom skills/plugins remain selected-workspace-owned; `.agents/commands/` retains only `rh-hygiene`.
+Built-ins are app-owned, advertised by native Pi. Resolve `SKILL.md` at the advertised location and helpers relative to it; historical `.agents/skills/<built-in>/...` references mean that location, **not legacy workspace copies**. Custom skills/plugins remain selected-workspace-owned; any legacy/custom `.agents/commands/` documentation is preserved, not seeded or required.
 
 ### Initial harness CLI orientation
 

@@ -7,17 +7,20 @@ fn seed(cache: &Path, serial: usize, legacy: bool, prompt: bool) -> PathBuf {
     let mut digest = Sha256::new();
     digest.update(b"pivan-skill-generation-v1\0");
     digest.update(format!("{}{suffix}", context(Path::new("<generation-root>"))).as_bytes());
-    let assets: Vec<_> = ASSETS
+    let mut assets: Vec<_> = ASSETS
         .iter()
-        .filter(|(p, _)| prompt || !p.starts_with("prompts/"))
         .map(|(p, b)| {
             (
                 *p,
                 if *p == ".agents/skills/rh-task/SKILL.md" {
                     [*b, suffix.as_bytes()].concat()
-                } else if !prompt && *p == "package.json" {
+                } else if *p == "package.json" {
                     let mut manifest: serde_json::Value = serde_json::from_slice(b).unwrap();
-                    manifest["pi"].as_object_mut().unwrap().remove("prompts");
+                    if prompt {
+                        manifest["pi"]["prompts"] = serde_json::json!(["./prompts/rh-hygiene.md"]);
+                    } else {
+                        manifest["pi"].as_object_mut().unwrap().remove("prompts");
+                    }
                     serde_json::to_vec(&manifest).unwrap()
                 } else {
                     b.to_vec()
@@ -25,6 +28,20 @@ fn seed(cache: &Path, serial: usize, legacy: bool, prompt: bool) -> PathBuf {
             )
         })
         .collect();
+    if prompt {
+        // Model the pre-removal format independently of the production inventory.
+        // Synthetic retained bytes, not a copy of the retired shipped template.
+        assets.insert(
+            1,
+            (
+                "prompts/rh-hygiene.md",
+                b"Historical prompt fixture\n".to_vec(),
+            ),
+        );
+    } else {
+        // Older generations legitimately predate this optional helper.
+        assets.retain(|(p, _)| *p != ".agents/skills/rh-task/e0001-proposals.md");
+    }
     for (p, b) in &assets {
         digest.update(p.as_bytes());
         digest.update([0]);
@@ -80,6 +97,65 @@ fn compact_identity_is_original_sha256_prefix_and_legacy_preview_stays_bounded()
         "a".repeat(13),
     ] {
         assert!(!generation_name(&name));
+    }
+}
+
+#[test]
+fn retired_prompt_generations_coexist_with_prompt_free_current_generation() {
+    let support = tempfile::tempdir().unwrap();
+    let cache = support.path().join("harness-skills");
+    let old_long = seed(&cache, 1, true, true);
+    let old_short = seed(&cache, 2, false, true);
+    let older_without_prompt = seed(&cache, 3, true, false);
+    let before = fs::read(old_long.join("prompts/rh-hygiene.md")).unwrap();
+    let current = materialize(support.path()).unwrap();
+    assert_eq!(materialize(support.path()).unwrap(), current);
+    assert!(!current.join("prompts").exists());
+    assert_eq!(inventory(&cache).unwrap().len(), 4);
+    assert_eq!(
+        fs::read(old_long.join("prompts/rh-hygiene.md")).unwrap(),
+        before
+    );
+    assert!(old_short.join("prompts/rh-hygiene.md").is_file());
+    assert!(!older_without_prompt.join("prompts").exists());
+    validate(&current).unwrap();
+}
+
+#[test]
+fn historical_prompt_recognition_remains_finite_and_digest_verified() {
+    for damage in ["bytes", "missing", "manifest", "unknown", "symlink"] {
+        let support = tempfile::tempdir().unwrap();
+        let cache = support.path().join("harness-skills");
+        let old = seed(&cache, 1, true, true);
+        let prompt = old.join("prompts/rh-hygiene.md");
+        match damage {
+            "bytes" => fs::write(&prompt, "changed historical bytes").unwrap(),
+            "missing" => fs::remove_file(&prompt).unwrap(),
+            "manifest" => {
+                let mut manifest: serde_json::Value =
+                    serde_json::from_slice(&fs::read(old.join("package.json")).unwrap()).unwrap();
+                manifest["pi"]["prompts"] = serde_json::json!(["./prompts/unknown.md"]);
+                fs::write(
+                    old.join("package.json"),
+                    serde_json::to_vec(&manifest).unwrap(),
+                )
+                .unwrap();
+            }
+            "unknown" => fs::write(old.join("prompts/unknown.md"), "unowned").unwrap(),
+            "symlink" => {
+                #[cfg(unix)]
+                {
+                    fs::remove_file(&prompt).unwrap();
+                    std::os::unix::fs::symlink(old.join("package.json"), &prompt).unwrap();
+                }
+                #[cfg(not(unix))]
+                continue;
+            }
+            _ => unreachable!(),
+        }
+        assert!(materialize(support.path()).is_err(), "{damage}");
+        assert!(old.is_dir(), "preserve damaged historical generation");
+        assert!(!cache.join(generation()).exists());
     }
 }
 

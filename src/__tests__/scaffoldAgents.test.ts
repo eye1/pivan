@@ -34,12 +34,12 @@ describe("app-owned harness skill packaging", () => {
     ]);
   });
 
-  it("is a native resource package and embeds the complete skill/helper/prompt inventory", () => {
+  it("is a prompt-free native resource package and embeds the complete skill/helper inventory", () => {
     const manifest = JSON.parse(readFileSync(resolve(bundleRoot, "package.json"), "utf8"));
     expect(manifest.pi).toEqual({
       extensions: [],
       skills: ["./.agents/skills"],
-      prompts: ["./prompts/rh-hygiene.md"],
+      prompts: [],
       themes: [],
     });
     const native = readFileSync(resolve(bundleRoot, "../src/bundled_skills.rs"), "utf8");
@@ -55,7 +55,7 @@ describe("app-owned harness skill packaging", () => {
       .map((match) => match[1])
       .sort();
     expect(embedded).toEqual(paths);
-    expect(paths).toContain("prompts/rh-hygiene.md");
+    expect(paths.some((path) => path.startsWith("prompts/"))).toBe(false);
     expect(ownership.files.some((file) => file.path.startsWith(".agents/commands/"))).toBe(false);
     expect(paths).toContain(".agents/skills/rh-task/task-state.md");
     expect(paths).toContain(".agents/skills/rh-gh-git-fleet/repo-mechanics.md");

@@ -29,10 +29,10 @@ The task packet and active run contract authorize work; this runbook supplies me
 ## Scaffold-owned workspace files
 
 Built-in skills are [app-owned native Pi resources](bundled-harness-skills.md), not scaffold-owned workspace copies. Fixed built-in GUI prompts are compiled from `src-tauri/harness-prompts/`, with no workspace override or runtime filesystem fallback. New workspaces receive no built-in prompt seeds. Legacy/custom `.agents/prompts` files remain untouched and are informational extras, not required scaffold drift; custom Pi discovery remains unchanged. The optional skill registry remains a mutable seed; other owned drift protection remains.
-`/rh-hygiene` ships as an explicit native prompt in the immutable working-session
-resource package. Fresh scaffolds/validation no longer require `.agents/commands`;
-legacy/custom command bytes remain untouched. See [bundled command ownership,
-arguments and rollback](bundled-harness-skills.md#bundled-hygiene-command).
+The immutable working-session resource package ships skills but no prompts;
+`/rh-hygiene` is retired from that package. Fresh scaffolds/validation do not require
+`.agents/commands`; legacy/custom command bytes remain untouched. See
+[retired prompt and shared cleanup compatibility](bundled-harness-skills.md#retired-hygiene-prompt).
 Shared workspace guidance alignment remains a separately authorized change.
 
 Confirmed **Create new workspace** also creates an empty, Git-ignored

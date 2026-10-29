@@ -251,14 +251,20 @@ mod tests {
             std::fs::read(state.join("retention-native-v1.json")).unwrap(),
             native
         );
-        let mut ledger: serde_json::Value = serde_json::from_slice(&before).unwrap();
+        let ledger: serde_json::Value = serde_json::from_slice(&before).unwrap();
         assert!(ledger["automaticSweepNotBefore"].as_str().is_some());
         // The injected native scheduler advances an hour without changing the
         // helper wall clock. Advance only this fixture's scheduling metadata,
         // never a live lock, resource age, authority or task/CI history.
-        ledger["automaticSweepNotBefore"] =
-            serde_json::json!((chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339());
-        std::fs::write(path, serde_json::to_vec(&ledger).unwrap()).unwrap();
+        // Keep the Python-owned journal in Python: a serde_json float parse/write
+        // can round retained birthtime identities and falsely reject residuals.
+        let advanced = std::process::Command::new("python3")
+            .args(["-c", "import json,sys; from pathlib import Path; p=Path(sys.argv[1]); data=json.loads(p.read_text()); data['automaticSweepNotBefore']=sys.argv[2]; p.write_text(json.dumps(data))"])
+            .arg(path)
+            .arg((chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339())
+            .output()
+            .unwrap();
+        assert!(advanced.status.success(), "{advanced:?}");
     }
 
     #[test]

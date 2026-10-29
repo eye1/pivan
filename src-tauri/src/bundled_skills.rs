@@ -10,10 +10,6 @@ const ASSETS: &[(&str, &[u8])] = &[
         include_bytes!("../harness-skills/package.json"),
     ),
     (
-        "prompts/rh-hygiene.md",
-        include_bytes!("../harness-skills/prompts/rh-hygiene.md"),
-    ),
-    (
         ".agents/skills/bash-cli/SKILL.md",
         include_bytes!("../harness-skills/.agents/skills/bash-cli/SKILL.md"),
     ),
@@ -112,6 +108,16 @@ fn context(root: &Path) -> String {
 }
 
 fn asset_paths(root: &Path, current: &Path, files: &mut BTreeSet<String>) -> Result<(), String> {
+    let allowed: Vec<_> = ASSETS.iter().map(|(path, _)| *path).collect();
+    asset_paths_for(root, current, files, &allowed)
+}
+
+fn asset_paths_for(
+    root: &Path,
+    current: &Path,
+    files: &mut BTreeSet<String>,
+    allowed: &[&str],
+) -> Result<(), String> {
     real_directory(current)?;
     for entry in fs::read_dir(current).map_err(|e| e.to_string())? {
         let path = entry.map_err(|e| e.to_string())?.path();
@@ -122,12 +128,11 @@ fn asset_paths(root: &Path, current: &Path, files: &mut BTreeSet<String>) -> Res
             .to_string_lossy()
             .replace('\\', "/");
         let known = if metadata.is_dir() {
-            ASSETS
+            allowed
                 .iter()
-                .any(|(asset, _)| asset.starts_with(&format!("{relative}/")))
+                .any(|asset| asset.starts_with(&format!("{relative}/")))
         } else {
-            relative == "pivan-skill-context.txt"
-                || ASSETS.iter().any(|(asset, _)| *asset == relative)
+            relative == "pivan-skill-context.txt" || allowed.contains(&relative.as_str())
         };
         if !known {
             return Err(format!(
@@ -142,7 +147,7 @@ fn asset_paths(root: &Path, current: &Path, files: &mut BTreeSet<String>) -> Res
             ));
         }
         if metadata.is_dir() {
-            asset_paths(root, &path, files)?;
+            asset_paths_for(root, &path, files, allowed)?;
         } else if metadata.is_file() {
             files.insert(
                 path.strip_prefix(root)
@@ -325,18 +330,8 @@ mod tests {
             serde_json::from_slice(&fs::read(root.join("package.json")).unwrap()).unwrap();
         assert_eq!(manifest["pi"]["extensions"], serde_json::json!([]));
         assert_eq!(manifest["pi"]["themes"], serde_json::json!([]));
-        assert_eq!(
-            manifest["pi"]["prompts"],
-            serde_json::json!(["./prompts/rh-hygiene.md"])
-        );
-        assert_eq!(
-            fs::read(root.join("prompts/rh-hygiene.md")).unwrap(),
-            ASSETS
-                .iter()
-                .find(|(path, _)| *path == "prompts/rh-hygiene.md")
-                .unwrap()
-                .1
-        );
+        assert_eq!(manifest["pi"]["prompts"], serde_json::json!([]));
+        assert!(!root.join("prompts").exists());
         assert_eq!(
             manifest["pi"]["skills"],
             serde_json::json!(["./.agents/skills"])
@@ -425,6 +420,7 @@ mod tests {
             fs::write(retained.join("rh-hygiene.md"), "retained session bytes").unwrap();
             let root = materialize(support.path()).unwrap();
             let prompt = root.join(relative);
+            fs::create_dir_all(prompt.parent().unwrap()).unwrap();
             fs::write(&prompt, "custom bytes").unwrap();
             assert!(materialize(support.path()).is_err());
             assert_eq!(fs::read_to_string(&prompt).unwrap(), "custom bytes");
@@ -434,6 +430,7 @@ mod tests {
             );
             fs::remove_file(&prompt).unwrap();
             if relative == "prompts/rh-hygiene.md" {
+                // Even an empty unexpected prompt directory is not active inventory.
                 assert!(materialize(support.path()).is_err());
                 #[cfg(unix)]
                 {
