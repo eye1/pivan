@@ -3,7 +3,7 @@
 T0992 owns frontend ordinary launch/close/resume coordination and guided Create
 launch, not native admission/process ownership, Kanban execution, or transcript/auth.
 
-Background creator delegation (T1443): [public input, lifetime and authority](task-create-session.md). `useCreatorRequests` reconciles native facts through the existing guided thunk without landing navigation; notification Open alone selects the registered creator. Manual Create remains foreground. Request defaults ignore the remembered autostart Boolean.
+Background creator delegation (T1443): [public input, lifetime and authority](task-create-session.md). `useCreatorRequests` reconciles native facts through the existing guided thunk without landing navigation or a success readiness notification; the user selects the registered creator in Sidebar AI Sessions. Manual Create remains foreground. Request defaults ignore the remembered autostart Boolean.
 
 ## Public contracts and single owners
 

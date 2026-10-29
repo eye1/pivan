@@ -1,8 +1,9 @@
 # Delegated GUI task creation (T1443)
 
 Non-Create GUI sessions delegate authorized new tickets to an attendable background
-**guided Create** session. The caller remains selected; notification **Open** is the
-only navigation gesture. This launches a creator, not a finalized ticket or worker.
+**guided Create** session. Successful startup is quiet and the caller remains
+selected; attend clarification by selecting the creator in **Sidebar → AI Sessions**.
+This launches a creator, not a finalized ticket or worker.
 Dedicated Create keeps the normal questionnaires, packet/specification, publication
 receipts, naming/association, verification and optional implementation handoff.
 
@@ -28,15 +29,15 @@ It requires a compatible live native GUI channel. Help is available without one.
 }
 ```
 
-| Field | Contract |
-| --- | --- |
-| `epicId` | Required existing, unambiguous epic in the caller's selected workspace. No new epic creation. |
-| `idea` | Required nonblank text, preserved as data; at most 24000 UTF-8 bytes. |
-| `taskType` | Omitted → `general`; existing built-in types or a currently discoverable `epic:E0005:preset` ID. Preset guidance is resolved through trusted discovery, never supplied by the caller. |
-| `frictionLookbackSessions` | Required for `friction-scan`: 5, 10 or 20. |
-| `planningOverrides` | Optional `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. Existing capability checks/warnings apply. |
-| `autostartImplementation` | Omitted → false, **regardless of remembered manual-dialog preference**. True captures existing verified creator-to-worker handoff consent; it grants no bypass of saved gates. |
-| `implementationOverrides` | Same optional selection shape, independent of planning; rejected unless autostart is explicitly true. No global preference writes. |
+| Field                      | Contract                                                                                                                                                                              |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `epicId`                   | Required existing, unambiguous epic in the caller's selected workspace. No new epic creation.                                                                                         |
+| `idea`                     | Required nonblank text, preserved as data; at most 24000 UTF-8 bytes.                                                                                                                 |
+| `taskType`                 | Omitted → `general`; existing built-in types or a currently discoverable `epic:E0005:preset` ID. Preset guidance is resolved through trusted discovery, never supplied by the caller. |
+| `frictionLookbackSessions` | Required for `friction-scan`: 5, 10 or 20.                                                                                                                                            |
+| `planningOverrides`        | Optional `{model:{provider,id},thinkingLevel}`; either choice may be omitted/null. Existing capability checks/warnings apply.                                                         |
+| `autostartImplementation`  | Omitted → false, **regardless of remembered manual-dialog preference**. True captures existing verified creator-to-worker handoff consent; it grants no bypass of saved gates.        |
+| `implementationOverrides`  | Same optional selection shape, independent of planning; rejected unless autostart is explicitly true. No global preference writes.                                                    |
 
 Unknown fields, malformed types, unsupported types/presets, unavailable/foreign
 epics and invalid identifier/size bounds reject before launch. Thinking-only or
@@ -58,7 +59,9 @@ lives in domain `task_authority/creation.rs`; native observes current workspace 
 epic directories, retains immutable attempts, and revalidates the live caller and
 unchanged input at actual spawn. Frontend uses the existing guided launcher with
 background landing and a workspace-lifetime guard. Attempts stay native imperative
-facts; the narrowly typed Open target stays in transient Redux notifications.
+facts; successful startup emits no readiness notification. Rejected or uncertain
+launches retain actionable warnings. Legacy typed Open targets remain supported in
+transient Redux notifications.
 
 - Same ID + unchanged input reads retained state; changed input under that ID rejects.
   An explicitly new ID can intentionally create another session for the same idea.
