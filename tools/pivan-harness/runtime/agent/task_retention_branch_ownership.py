@@ -105,15 +105,20 @@ def historical(root, branch, budget):
     objects = getattr(budget, "association_objects", None)
     if objects is None:
         objects = budget.association_objects = {}
+    missing = list(dict.fromkeys(oid for _, oid in entries if oid not in objects))
+    if missing:
+        from task_retention_objects import read
+        remaining = HISTORY_BYTES - getattr(budget, "association_bytes", 0)
+        if remaining <= 0:
+            raise ValueError("branch ownership object byte bound exhausted; preserve")
+        values = read(root, missing, budget.timeout, max_bytes=remaining, max_object_bytes=2 * 1024 * 1024)
+        for oid in missing:
+            raw_object = values[oid]
+            budget.association_bytes = getattr(budget, "association_bytes", 0) + len(raw_object.encode())
+            objects[oid] = metadata_repositories(raw_object)
     records = []
     seen = set()
     for path, oid in entries:
-        if oid not in objects:
-            raw_object = git(budget, root, "cat-file", "blob", oid)
-            budget.association_bytes = getattr(budget, "association_bytes", 0) + len(raw_object.encode())
-            if budget.association_bytes > HISTORY_BYTES:
-                raise ValueError("branch ownership object byte bound exhausted; preserve")
-            objects[oid] = metadata_repositories(raw_object)
         for repo in objects[oid]:
             base = repo.get("baseBranch")
             base = base.removeprefix("origin/") if isinstance(base, str) else base

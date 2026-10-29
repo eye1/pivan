@@ -450,7 +450,7 @@ def sweep(root, *, apply=False, now=None, app_pid=None, parent_stream=None, smok
                     return
                 if row["state"] != "eligible" and not branches.needs_reconciliation(ledger, row):
                     return
-                progress.stage("effect", row.get("target", row.get("task")))
+                progress.stage(row.get("resource", "scratch") + "-effect", row.get("target", row.get("task")))
                 progress.effect(row, started=True)
                 try:
                     with admission(root) as root_fd:

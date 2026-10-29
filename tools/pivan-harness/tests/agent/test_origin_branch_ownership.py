@@ -165,14 +165,24 @@ def test_historical_repository_label_never_falls_back_to_available_clone(branch_
     assert git(primary, "ls-remote", "origin", "refs/heads/t0001-feature")
 
 
-def test_inventory_domination_does_not_probe_non_task_history(branch_fixture, monkeypatch):
-    branches, root, _, primary, *_ = branch_fixture
+@pytest.mark.parametrize("unrelated", [0, 3000])
+def test_inventory_domination_does_not_probe_non_task_history(branch_fixture, monkeypatch, unrelated):
+    branches, root, task, primary, *_ = branch_fixture
+    import task_retention_objects as objects
+    import task_retention_provenance as provenance
+    provenance.committed_file.cache_clear()
+    batches = []
+    read = objects.read
+    def batch(root, specs, *args, **kwargs):
+        batches.append(list(specs))
+        return read(root, specs, *args, **kwargs)
+    monkeypatch.setattr(objects, "read", batch)
     original = branches.remote_heads
 
     def inventory(*args):
         heads = original(*args)
         # Inventory is a hint only; do not allocate thousands of physical refs.
-        heads.update({f"refs/heads/shared-unrelated-{i}": "a" * 40 for i in range(3000)})
+        heads.update({f"refs/heads/shared-unrelated-{i}": "a" * 40 for i in range(unrelated)})
         return heads
 
     monkeypatch.setattr(branches, "remote_heads", inventory)
@@ -181,5 +191,12 @@ def test_inventory_domination_does_not_probe_non_task_history(branch_fixture, mo
     result = inspect(branch_fixture)
     assert len(result) == 1 and result[0]["state"] == "eligible", result
     assert probes.counts["proof"] == 1 and probes.counts["git:inventory"] == 1
-    assert probes.counts["git:cat-file"] == 1
+    # Two bounded batches (ownership and lifecycle), each with size preflight
+    # and exact-body read. The historical object requirement remains exactly
+    # one; 3000 unrelated hints may add neither history objects nor children.
+    assert probes.counts["git:cat-file"] == 4
+    historical = [spec for batch in batches for spec in batch if ":" not in spec]
+    lifecycle = [spec for batch in batches for spec in batch if ":" in spec]
+    assert len(historical) == 1
+    assert lifecycle and all(":" + str(task.relative_to(root)) + "/" in spec for spec in lifecycle)
     assert not (root / "tmp/.pivan-maintenance").exists()
