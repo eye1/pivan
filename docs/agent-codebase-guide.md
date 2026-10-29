@@ -38,7 +38,7 @@ src-tauri/src/
 ├── dev_bridge.rs          development bridge and smoke command server
 ├── file_watcher.rs        filesystem watcher integration
 ├── workspace_scan.rs      native catalog/read adapter for core workspace scanning
-└── small support modules  exec env, state log, single instance, etc.
+└── small support modules  exec env, state log, workspace effects, etc.
 ```
 
 If this map seems stale, trust the live source tree and update this guide only when a durable category or boundary changes.

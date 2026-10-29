@@ -379,17 +379,20 @@ fn call_with_deadline(
     let started_at = chrono::Utc::now().to_rfc3339();
     let started = Instant::now();
     let result = call_process(workspace, operation, cancelled, budget, &id);
-    // Single-flight refusal must not replace the active owner's observations.
-    let contender = result.as_ref().is_ok_and(|report| {
-        report["items"].as_array().is_some_and(|items| {
-            items.iter().any(|item| {
-                item["reason"]
-                    .as_str()
-                    .is_some_and(|reason| reason.contains("sweep already active"))
+    // Non-admitted attempts must not replace the actual sweep's observations.
+    let not_admitted = result.as_ref().is_ok_and(|report| {
+        (report["deferred"] == true
+            && report["counts"]["failed"] == 0
+            && report["counts"]["deleted"] == 0)
+            || report["items"].as_array().is_some_and(|items| {
+                items.iter().any(|item| {
+                    item["reason"]
+                        .as_str()
+                        .is_some_and(|reason| reason.contains("sweep already active"))
+                })
             })
-        })
     });
-    if retention && !contender {
+    if retention && !not_admitted {
         let outcome = if result
             .as_ref()
             .err()
@@ -467,6 +470,9 @@ fn call_process(
     {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
+    }
+    if name == "summaries.regenerate" {
+        crate::workspace_effects::inherit_summary(&mut command);
     }
     let mut child = command
         .spawn()

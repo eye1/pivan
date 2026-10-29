@@ -168,7 +168,9 @@ def test_git_proxy_preserves_empty_and_multiline_arguments_and_failure(fixture):
 
 def test_default_update_dirty_feature_is_preserved_and_repeat_is_noop(fixture):
     (fixture.feature / "untracked").write_text("task work\n")
-    code, report = fixture.invoke(GH_REPO="wrong/repo", GH_HOST="wrong.example", GIT_DIR="/nonexistent")
+    code, report = fixture.invoke(GH_REPO="wrong/repo", GH_HOST="wrong.example", GIT_DIR="/nonexistent",
+                                  GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.worktree",
+                                  GIT_CONFIG_VALUE_0="/not-the-selected-primary")
     assert code == 0, report
     assert report['merge']['status'] == 'merged'
     assert report['sync']['status'] == 'updated'

@@ -52,7 +52,7 @@ fn python() -> Result<(String, bool), String> {
     Ok((installed.to_string(), true))
 }
 
-fn python_command() -> Result<Command, String> {
+pub(crate) fn python_command() -> Result<Command, String> {
     let (interpreter, managed) = python()?;
     Ok(crate::managed_python::owned_command(&interpreter, managed))
 }
@@ -286,6 +286,7 @@ pub(crate) fn command(tool: &str) -> Command {
             Command::new(&selected.path)
         };
         command.env("PATH", path);
+        if tool == "git" { command.env("GIT_OPTIONAL_LOCKS", "0"); }
         Ok(command)
     }) {
         Ok(command) => command,

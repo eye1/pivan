@@ -12,6 +12,7 @@ import stat
 import sys
 import tempfile
 import time
+import workspace_effects
 
 _spec = importlib.util.spec_from_file_location("immutable_backup", Path(__file__).with_name("rh-artifact-backup.py"))
 legacy = importlib.util.module_from_spec(_spec)
@@ -62,6 +63,18 @@ class FolderRclone(legacy.Rclone):
         # Bound both streams while draining them; never retain provider stderr.
         import threading
         argv = [self.executable, *args, "--config", str(self.config), "--ask-password=false", "--retries", "1", "--low-level-retries", "1", "--contimeout", "15s", "--timeout", "60s"]
+        if workspace_effects._ACTIVE.get() is not None:
+            try:
+                completed = workspace_effects.run(argv, capture_output=True, env=self.environment, timeout=300, output_limit=4 * 1024 * 1024)
+            except legacy.subprocess.TimeoutExpired as exc:
+                raise DiagnosticError("timeout", "rclone operation timed out; owned work settled; partial effects retained") from exc
+            except workspace_effects.Capacity as exc:
+                raise DiagnosticError("capacity", "rclone exceeded diagnostic capacity; partial effects retained") from exc
+            except (OSError, ValueError) as exc:
+                raise DiagnosticError("remote-operation", "rclone executor failed; owned work settled; partial effects retained") from exc
+            if completed.returncode:
+                raise DiagnosticError("remote-operation", "rclone operation failed; partial effects retained")
+            return completed.stdout.decode("utf-8")
         process = legacy.subprocess.Popen(argv, stdout=legacy.subprocess.PIPE, stderr=legacy.subprocess.PIPE, env=self.environment)
         exceeded = threading.Event()
         output = bytearray()
@@ -323,6 +336,11 @@ def check_tree(workspace, deadline, before):
             raise DiagnosticError("local-mutation", "Artifact tree changed during reconciliation; effects retained, not current verified success")
 
 
+def deferred(delay):
+    return {**{key: 0 for key in ("verified", "identical", "uploaded", "replaced", "excluded")},
+            "deferred": True, "retryAfterMs": max(1, min(delay, 300_000))}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--destination")
@@ -337,7 +355,12 @@ def main(argv=None):
                 with diagnose("discovery", "configuration"):
                     result = {"aliases": aliases(client)}
             else:
-                result = transfer(workspace, args.destination or "", client)
+                try:
+                    with workspace_effects.effect(workspace, "artifact-folder", wait=0):
+                        delay = workspace_effects.cadence(workspace, "artifact-folder", 300_000)
+                        result = deferred(delay) if delay else transfer(workspace, args.destination or "", client)
+                except workspace_effects.Busy:
+                    result = deferred(30_000)
         print(json.dumps({"ok": True, "result": result}))
         return 0
     except PartialTransferError as exc:

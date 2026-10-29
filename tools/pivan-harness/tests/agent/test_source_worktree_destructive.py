@@ -450,6 +450,7 @@ def test_primary_sync_cannot_enter_during_git_removal(resources, monkeypatch):
         if args[:5] == ['git', '-C', str(resources[3]), 'worktree', 'remove']:
             code = (
                 'import runpy, sys; from pathlib import Path\n'
+                'sys.path.insert(0, str(Path(sys.argv[1]).parent))\n'
                 'owner = runpy.run_path(sys.argv[1])\n'
                 'try:\n'
                 '    with owner["sync_lock"](Path(sys.argv[2])): pass\n'

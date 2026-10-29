@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
 SCRIPT_NAMES = [
+    "workspace_effects.py",
     "rh-create-epic.py",
     "rh-create-task-stub.py",
     "rh-reserve-task-id.py",

@@ -124,13 +124,14 @@
     {
       "capability": "git",
       "layer": "outer",
-      "role": "Fresh Git/path observations, fixed mutations, image decoding and admission; core owns inspection/sync policy.",
+      "role": "Fresh Git/path observations, fixed mutations, image decoding and bounded cross-process transaction/executor admission; core owns inspection/sync policy.",
       "paths": [
         "src/git_background.rs",
         "src/git_image.rs",
         "src/git_ops/inspection.rs",
         "src/git_ops/sync.rs",
-        "src/git_ops.rs"
+        "src/git_ops.rs",
+        "src/workspace_effects.rs"
       ]
     },
     {
@@ -201,7 +202,6 @@
         "src/memory_footprint.rs",
         "src/memory_ops.rs",
         "src/screenshot_ops.rs",
-        "src/single_instance.rs",
         "src/state_log.rs",
         "src/web_inspector_ops.rs",
         "src/webview_origin.rs"
@@ -986,6 +986,10 @@
       }
     },
     "src/app_operations.rs": {
+      "src/workspace_effects.rs": {
+        "owner": "outer:git",
+        "reason": "T1441 forwards only an existing transaction descriptor to the exact summary helper, which validates the shared inode; it grants no mutation or task authority."
+      },
       "src/task_resource_fence.rs": {
         "owner": "outer:task-authority",
         "reason": "T1429 retention-only native transport observations use shared pinned no-follow maintenance storage after helper termination; no lifecycle or deletion authority is added and the helper ledger is never written here."
@@ -1103,6 +1107,12 @@
       "src/workspace_ops.rs": {
         "owner": "outer:workspace",
         "reason": "Fresh configured/selected-root or scaffold-drift observation; no cached authorization."
+      }
+    },
+    "src/workspace_effects.rs": {
+      "src/managed_git_tools.rs": {
+        "owner": "outer:readiness",
+        "reason": "T1441 resolves canonical Git metadata and uses the validated owned Python runtime for protected command lifetime; OS locks and process settlement remain outer infrastructure."
       }
     },
     "src/managed_git_tools.rs": {
@@ -1307,12 +1317,6 @@
       "crates/pivan-domain/src/local_ci_history.rs": {
         "owner": "domain:local_ci_history",
         "reason": "Consume pure local_ci_history values/policy at their domain owner; no native effect authority flows inward."
-      }
-    },
-    "src/main.rs": {
-      "src/single_instance.rs": {
-        "owner": "outer:native-platform",
-        "reason": "Static command/state/startup wiring to the named native owner (including resolved re-export origin)."
       }
     },
     "src/memory_footprint.rs": {

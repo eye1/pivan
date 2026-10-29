@@ -105,6 +105,63 @@ Diff reads remain a state adapter using native typed reads with the existing
 same-path request-ID/selection checks. Simple commit commands remain direct typed
 service calls followed by current status/diff refresh, not wrapper-only use cases.
 
+## Overlapping production instances (T1441)
+
+Normal production startup permits another Pivan process without quitting,
+restarting, migrating or draining the older app or its Pi sessions. There is no
+app-wide leader or PID-file admission lock. Smoke bridge opt-in controls diagnostic
+exposure, not permission to run another instance. Existing task/session ownership,
+Stop/Pause, resource fences, Git eligibility and exact remote-merge controls remain
+independent and unchanged. To request a new process rather than ask macOS to
+focus an existing window, launch the executable inside the newer app bundle;
+`launch-prod.sh` already uses that route. Dock/LaunchServices activation alone is
+not proof that a newer process started.
+
+Cooperating native and packaged-helper effect owners use short OS advisory
+transactions (`workspace_effects.rs` and `runtime/agent/workspace_effects.py`):
+
+- `workspace-git` covers complete conflicting Git decision/mutation/recovery
+  intervals, task/epic publication, task-content/index intervals, summary rewrites
+  and primary fast-forward reconciliation. Independent reads stay concurrent;
+  read-only Git disables optional index refresh. Manual reporting pins the completed
+  commit before releasing ownership, then reads that immutable commit unlocked.
+- `artifact-folder` covers folder reconciliation/verification; `process-cleanup`
+  covers fresh eligible-process discovery and signals. They do not block unrelated
+  Git or read-only inventory. Retention keeps its existing maintenance lock.
+- Git checkouts use canonical common metadata at
+  `pivan-effects-v1/<workspace-device>-<workspace-inode>-<domain>-v1.lock`.
+  Root aliases converge; linked checkouts have distinct keys. Non-Git workspace
+  state uses `tmp/.pivan-maintenance/<domain>-v1.lock`. Coordination bytes cannot
+  enter commit-all. Private/no-follow inode checks apply before and after waiting.
+- Stable files are never ownership: exclusive creation/open-existing, `flock`, and
+  descriptor lifetime are. Never truncate, unlink or PID/time-expire a live lock.
+  Interactive acquisitions wait at most three seconds per admission and report
+  busy; background contenders skip/defer. Storage/identity failures deny effects.
+- Caller and dedicated supervisor retain descriptors through owned work settlement,
+  including either caller or supervisor loss. Actual commands/hooks inherit none;
+  only the exact cooperating summary helper explicitly validates a borrowed inode.
+  Commands have finite deadlines and TERM cleanup grace before forced stop when
+  necessary. Failed settlement never authorizes early release. Git's own index.lock
+  remains separate: no stale-index deletion or widened task-content index interval.
+
+Exclusion is not deduplication. Shared attempt clocks suppress sequential automatic
+Git ticks for 60 seconds, folder transfers for 300 seconds and scheduled process
+cleanup for 600 seconds. Automatic retention shares a one-hour sweep clock through
+its existing ledger/lock. Failures count as attempts; deferred transfers preserve
+manual pending intent and previous error/success rather than claiming verification
+or recovery. Deferred retention attempts likewise preserve the actual sweep's
+helper/native observations and are not scheduler success. Explicit Git actions are
+not deduplicated. Cadence grants no effect,
+merge, Start or cleanup authority; clock rollback starts a bounded fresh interval,
+not a stale-owner lease.
+
+**First upgrade:** an already-running version without this protocol does not
+participate. New startup does not terminate/restrict it or touch its legacy PID
+file, but cannot make its conflicting effects safe retroactively. Avoid simultaneous
+conflicting operations during that mixed-version interval. Full cooperation requires
+participating app/helper versions; arbitrary external Git/tools are also outside
+this advisory protocol. Source merge/build is not installation or rollout proof.
+
 ## Retained-content publication and primary reconciliation
 
 `task-content commit` persists only the current task's content locally. Success is
