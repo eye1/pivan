@@ -247,9 +247,10 @@ For guided Create source owners (intake dialog, prompt templates, questionnaire 
 [T1443 creator delegation](task-create-session.md) is a separate bounded request into
 the normal guided launcher, not task publication or worker Start. Native live-channel
 registration/invalidation owns caller/workspace provenance and durable at-most-once
-attempts; frontend reconciliation writes background session/notification facts only.
-No tab, live session or cockpit selection changes before the explicit notification
-Open gesture. Publication receipts below associate only the creator, never its caller.
+attempts; frontend reconciliation writes background session facts and actionable
+failure warnings, with no success readiness notification. No tab, live session or
+cockpit selection changes until the user selects the creator in Sidebar AI Sessions.
+Publication receipts below associate only the creator, never its caller.
 
 ## Explicit guided task publication receipts
 

@@ -10,6 +10,7 @@ import {
   cockpitRailPanelSet,
   defaultPiModelSet,
   defaultPiThinkingLevelSet,
+  notificationPush,
   sidebarViewChanged,
 } from "../store/slices/uiPrefsSlice";
 import { createTestStore } from "./factories/store";
@@ -126,7 +127,7 @@ describe("startGuidedCreateTaskSession", () => {
     workspaceRoot: workspace.root,
     input: { epicId: "E0007", idea: "a delegated idea" },
   };
-  it("delegates defaults in background despite remembered autostart, and navigates only on Open", async () => {
+  it("quietly registers delegated defaults in background despite remembered autostart", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspace));
     store.dispatch(guidedCreateAutostartChosen(true));
@@ -134,6 +135,9 @@ describe("startGuidedCreateTaskSession", () => {
       piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "caller", label: "Caller" }),
     );
     store.dispatch(userLiveSessionChanged(7));
+    store.dispatch(
+      notificationPush({ id: "unrelated", type: "info", message: "Unrelated notification" }),
+    );
     const before = store.getState();
     pendingCreatorMock.mockResolvedValue([delegatedRequest]);
     await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
@@ -151,20 +155,46 @@ describe("startGuidedCreateTaskSession", () => {
     expect(after.selection).toEqual(before.selection);
     expect(after.uiPrefs.sidebarView).toBe(before.uiPrefs.sidebarView);
     expect(after.uiPrefs.cockpitVisible).toBe(before.uiPrefs.cockpitVisible);
-    const notification = after.uiPrefs.notifications.find((entry) => entry.openCreator);
-    expect(notification?.openCreator?.rpcSessionId).toBe("guided-create-task-request-abc");
-    const selectSession = vi.fn(() => store.dispatch(userLiveSessionChanged(42)));
-    expect(store.dispatch(openCreatorSession(notification!.openCreator!, selectSession))).toBe(
-      true,
+    expect(after.uiPrefs.activeCockpitRailPanel).toBe(before.uiPrefs.activeCockpitRailPanel);
+    expect(after.uiPrefs.notifications).toEqual(before.uiPrefs.notifications);
+    expect(after.harness.piRpcSessionIdByCockpitId[42]).toBe("guided-create-task-request-abc");
+    expect(after.harness.piRpcSessionLabelByCockpitId[42]).toContain("Create task");
+    expect(piRpcSendInputMock).toHaveBeenCalledWith(
+      "guided-create-task-request-abc",
+      expect.stringContaining(delegatedRequest.input.idea),
     );
-    expect(selectSession).toHaveBeenCalledWith("guided-create-task-request-abc", {
-      showSession: true,
-    });
-    expect(store.getState().harness.liveCockpitSessionId).toBe(42);
     expect(creatorOperationMock).toHaveBeenLastCalledWith(
       { sessionId: "caller", requestId: delegatedRequest.id },
       "started",
     );
+  });
+  it("settles multiple successful requests quietly without removing existing warnings", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    store.dispatch(notificationPush({ id: "warning", type: "warning", message: "Keep me" }));
+    const before = store.getState();
+    const second = { ...delegatedRequest, id: "b".repeat(32) };
+    pendingCreatorMock.mockResolvedValue([delegatedRequest, second]);
+    creatorOperationMock.mockImplementation(async ({ requestId }) => ({
+      status: "claimed",
+      creatorSessionId: `creator-${requestId}`,
+    }));
+    piRpcStartSessionMock.mockResolvedValueOnce(42).mockResolvedValueOnce(43);
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    expect(piRpcSendInputMock).toHaveBeenCalledTimes(2);
+    for (const [index, request] of [delegatedRequest, second].entries()) {
+      expect(store.getState().harness.piRpcSessionIdByCockpitId[42 + index]).toBe(
+        `creator-${request.id}`,
+      );
+      expect(creatorOperationMock).toHaveBeenCalledWith(
+        { sessionId: "caller", requestId: request.id },
+        "started",
+      );
+    }
+    expect(store.getState().uiPrefs).toEqual(before.uiPrefs);
+    expect(store.getState().tabs).toEqual(before.tabs);
+    expect(store.getState().selection).toEqual(before.selection);
+    expect(store.getState().harness.liveCockpitSessionId).toBe(before.harness.liveCockpitSessionId);
   });
   it("captures independent delegated planning/implementation choices without writing global defaults", async () => {
     const store = createTestStore();
@@ -211,6 +241,14 @@ describe("startGuidedCreateTaskSession", () => {
       { sessionId: "caller", requestId: delegatedRequest.id },
       "rejected",
     );
+    expect(store.getState().uiPrefs.notifications).toContainEqual({
+      id: `creator-request-${delegatedRequest.id}`,
+      type: "warning",
+      message: expect.stringContaining("was rejected before launch"),
+    });
+    expect(store.getState().uiPrefs.notifications[0].message).toContain(
+      "guided-create-task-request-abc and the retained request; do not blindly retry",
+    );
     vi.mocked(listEpicTaskTemplates).mockResolvedValue({
       templates: [makeReleaseTemplate(workspace.root, "E0007")],
       diagnostics: [],
@@ -239,6 +277,65 @@ describe("startGuidedCreateTaskSession", () => {
       { sessionId: "caller", requestId: delegatedRequest.id },
       "uncertain",
     );
+    expect(piRpcStartSessionMock).toHaveBeenCalledOnce();
+    expect(closeSessionMock).not.toHaveBeenCalled();
+    expect(store.getState().uiPrefs.notifications).toEqual([
+      {
+        id: `creator-request-${delegatedRequest.id}`,
+        type: "warning",
+        message: expect.stringContaining("has an uncertain outcome"),
+      },
+    ]);
+    expect(store.getState().uiPrefs.notifications[0].message).toContain(
+      "guided-create-task-request-abc and the retained request; do not blindly retry",
+    );
+  });
+  it("keeps delegated preference warnings visible without adding a readiness notice", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    pendingCreatorMock.mockResolvedValue([
+      {
+        ...delegatedRequest,
+        input: {
+          ...delegatedRequest.input,
+          planningOverrides: { model: { provider: "openai", id: "unavailable" } },
+        },
+      },
+    ]);
+    piRpcSendRawMock.mockImplementation(async (_sessionId, payload) => {
+      if (payload.includes("set_model")) throw new Error("model unavailable");
+    });
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    expect(store.getState().uiPrefs.workspaceError).toContain(
+      "Model override could not be applied",
+    );
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(piRpcSendInputMock).toHaveBeenCalledOnce();
+    expect(creatorOperationMock).toHaveBeenLastCalledWith(
+      { sessionId: "caller", requestId: delegatedRequest.id },
+      "started",
+    );
+  });
+  it("retains a warning when native started settlement fails", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    pendingCreatorMock.mockResolvedValue([delegatedRequest]);
+    creatorOperationMock.mockImplementation(async (_claim, operation) => {
+      if (operation === "started") throw new Error("settlement unavailable");
+      return { status: "claimed", creatorSessionId: "guided-create-task-request-abc" };
+    });
+    await store.dispatch(reconcileCreatorRequests({ workspaceRoot: workspace.root })).unwrap();
+    expect(creatorOperationMock).toHaveBeenLastCalledWith(
+      { sessionId: "caller", requestId: delegatedRequest.id },
+      "uncertain",
+    );
+    expect(store.getState().uiPrefs.notifications).toEqual([
+      {
+        id: `creator-request-${delegatedRequest.id}`,
+        type: "warning",
+        message: expect.stringContaining("has an uncertain outcome"),
+      },
+    ]);
     expect(piRpcStartSessionMock).toHaveBeenCalledOnce();
     expect(closeSessionMock).not.toHaveBeenCalled();
   });
