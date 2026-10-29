@@ -43,7 +43,10 @@ on the exact real cache directory inode, with a bounded five-second acquisition.
 Only recognized direct-child generation names with native package ownership and a
 matching original digest over their **retained** assets/context are eligible; old
 bytes need not equal today's compiled assets. Known historical inventories may omit
-later assets. Unrecognized inventories, malformed ownership, corruption or unsafe
+later assets. The finite historical inventory also recognizes the retired
+`prompts/rh-hygiene.md` in its original digest position after `package.json`, using
+retained bytes/context and the matching historical manifest. The current inventory
+never includes or materializes it. Unrecognized inventories, malformed ownership, corruption or unsafe
 links are preserved and fail preparation for reviewed recovery rather than being
 classified disposable from a hex name alone. Non-generation entries are preserved
 and reported as excluded from the cap.
@@ -67,7 +70,8 @@ Pi 0.87.1's plain `--skill` additions load after discovered resources and cannot
 establish bundled-name authority. Pivan instead uses Pi's native local package
 resource interface, `--extension <native-resource-package>`. CLI package skills precede
 discovered/configured skills. The package explicitly declares **zero executable
-extensions** and themes, eight skills and exactly one prompt: `prompts/rh-hygiene.md`. `--no-extensions` and the separately explicit
+extensions**, prompts and themes, and eight skills. Explicit empty resource arrays
+prevent conventional package discovery from adding prompts. `--no-extensions` and the separately explicit
 Pivan tool-boundary guard remain in force; unrelated extension discovery stays
 disabled. Model/readiness catalog probes do not load this working-session package.
 
@@ -78,31 +82,23 @@ trust. Pivan adds no skill installer UI, upstream patch or resource-loader host.
 The supported default is the pinned bundled Pi version; a contributor system-Pi
 override must independently demonstrate equivalent package precedence.
 
-## Bundled hygiene command
+## Retired hygiene prompt
 
-`/rh-hygiene` is an app-owned native Pi prompt template, not a fixed GUI prompt ID
-or executable extension. Its explicit manifest path is embedded, hashed and
-validated with the same immutable generation as the skills. Working-session
-start/resume attaches that package; model/readiness probes remain resource-free.
-No workspace command directory is needed.
+The working-session package no longer ships `/rh-hygiene`. Fresh and resumed
+resource loading still attaches the eight skills, with no app-owned prompts.
+Older installed binaries and retained sessions may still expose their old prompt;
+source delivery does not remove installed resources or rewrite generations.
 
-Empty arguments default to read-only audit. `/rh-hygiene commands` asks for
-helper-generated suggestions. `/rh-hygiene apply` asks for a cleanup proposal,
-**not consent**: each apply/process stop still requires explicit operator approval
-naming the action. Unexpected arguments remain read-only and explain valid usage.
-The template delegates classifications and cleanup rules to packaged
-`workspace-hygiene.md`; audit tools and cleanup authority are unchanged.
+Independent custom prompts, including a same-name `/rh-hygiene`, retain normal Pi
+discovery and project trust. This is not a name blacklist. GUI command merging uses
+generic workspace > RPC > builtin precedence for all names. Legacy
+`.agents/commands` files remain documentation, not native Pi prompt discovery roots;
+no startup path deletes or rewrites them.
 
-Pinned Pi 0.87.1 loads CLI package prompts before global, project, configured and
-other-package prompts. Native collision diagnostics name winner/loser paths;
-`get_commands` reports the actual package prompt path/source. Same-name copies
-cannot redirect this command. Non-colliding custom prompts retain normal discovery
-and project trust. `.agents/commands` legacy files are not native Pi prompt discovery
-roots and are neither read nor mutated by the new entry point. GUI autocomplete
-keeps native hygiene prompt metadata authoritative over retained workspace command
-documentation, regardless of event arrival order. Older runtimes without that native
-prompt retain the workspace-documentation fallback; unrelated collision rules stay
-unchanged.
+Shared cleanup consumers remain available independently: `pivan-harness
+worktree-audit`, `pivan-harness dev-process-audit`, packaged `workspace-hygiene.md`
+and automatic safe stale dev-process cleanup. Their interfaces, approval and
+eligibility rules are unchanged; prompt retirement authorizes no real cleanup.
 
 ## Initial CLI orientation
 
@@ -193,10 +189,10 @@ npm run smoke:bundled-skills -- /absolute/task-scratch/fresh-resource-fixture
 
 The pinned native loader fixture checks all eight actual asset paths/bytes against
 global, workspace, configured and package collisions; preserves custom/plugin and
-legacy bytes; and verifies zero executable extensions and resource-free probes. It also proves
-hygiene prompt origin, four collision sources, default/commands/apply/quoted/unknown
-and nonrecursive argument expansion, fresh discovery and repeated loading with
-unchanged/customized legacy command bytes. It
+legacy bytes; and verifies zero executable extensions and resource-free probes. It
+also proves no app-owned prompts, fresh/repeated hygiene-prompt absence, continued
+independent same-name custom prompt discovery and unchanged/customized legacy
+command documentation. It
 uses a fresh isolated HOME and refuses to overwrite an existing fixture. An optional
 second argument selects a real materialized package from the dev-app smoke. This
 resource-only SDK fixture is not a production SDK host, provider authentication

@@ -716,7 +716,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it.each(["native-first", "workspace-first"])(
-    "keeps bundled hygiene discovery metadata with %s event delivery",
+    "uses generic workspace precedence for same-name custom prompts with %s event delivery",
     async (order) => {
       const setters = makeSetters();
       renderHook(() =>
@@ -725,8 +725,13 @@ describe("usePiRpcEvents", () => {
       await flush();
       const native = {
         name: "rh-hygiene",
-        description: "Audit workspace hygiene; cleanup requires action-specific approval",
+        description: "Independent custom prompt",
         source: "prompt",
+      };
+      const workspace = {
+        name: "rh-hygiene",
+        description: "Customized cleanup",
+        source: "agent-command",
       };
       const deliverNative = () =>
         handlers.response?.({
@@ -737,9 +742,7 @@ describe("usePiRpcEvents", () => {
       const deliverWorkspace = () =>
         handlers.workspaceCommands?.({
           sessionId: "sid-1",
-          commands: [
-            { name: "rh-hygiene", description: "Customized cleanup", source: "agent-command" },
-          ],
+          commands: [workspace],
         });
       act(order === "native-first" ? deliverNative : deliverWorkspace);
       await flush();
@@ -750,7 +753,7 @@ describe("usePiRpcEvents", () => {
         calls[calls.length - 1][0].filter(
           (command: { name: string }) => command.name === "rh-hygiene",
         ),
-      ).toEqual([native]);
+      ).toEqual([workspace]);
     },
   );
 

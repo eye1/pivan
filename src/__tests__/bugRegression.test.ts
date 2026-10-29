@@ -378,7 +378,7 @@ describe("mergeCommands", () => {
   });
 
   it.each(["agent-command", "claude-command"])(
-    "keeps native hygiene metadata over retained %s docs without mutating them",
+    "uses generic workspace priority for retained same-name %s docs without mutating them",
     (source) => {
       const native = {
         name: "rh-hygiene",
@@ -387,12 +387,13 @@ describe("mergeCommands", () => {
       };
       const legacy = { name: "rh-hygiene", description: "Customized cleanup", source };
       const before = { ...legacy };
-      expect(mergeCommands(builtins, [native], [legacy])).toContainEqual(native);
+      const result = mergeCommands(builtins, [native], [legacy]);
+      expect(result.filter((command) => command.name === legacy.name)).toEqual([legacy]);
       expect(legacy).toEqual(before);
     },
   );
 
-  it("retains hygiene docs when an older runtime has no native prompt", () => {
+  it("retains independent hygiene docs with no app-owned native prompt", () => {
     const legacy = { name: "rh-hygiene", description: "Legacy", source: "agent-command" };
     expect(mergeCommands(builtins, [], [legacy])).toContainEqual(legacy);
   });

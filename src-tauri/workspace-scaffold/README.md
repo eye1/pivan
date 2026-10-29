@@ -5,7 +5,7 @@ This workspace was scaffolded by Pivan. It contains file-backed task state, oper
 ## Start here
 
 - Read `AGENTS.md` for agent operating rules and safety gates.
-- Use the operational skills under `.agents/skills/` for epic/task workflows; `.agents/commands/` retains only direct operator-facing command docs such as `rh-hygiene`.
+- Use advertised app-owned operational skills for epic/task workflows; custom skills/plugins remain workspace-owned. Any legacy/custom `.agents/commands/` documentation is preserved, not seeded or required.
 - Use the installed `pivan-harness` CLI for validation, task-state sync, worktree helpers, and PR helpers.
 - Keep each task's canonical state at the task root: `checklist.md`, `plan.md`, `trace.md`, optional `tech-spec.md`, optional `friction.md`, and optional `kanban.json`.
 - Use `epics/E0001-harness-improvements/` for future harness-improvement tasks.
