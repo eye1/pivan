@@ -47,7 +47,7 @@ export const reconcileCreatorRequests = createAsyncThunk<void, { workspaceRoot: 
         const validation = validateGuidedCreateTaskIntake(intake, workspace);
         if (!validation.valid) throw new Error(validation.errors.join(" "));
         launchAttempted = true;
-        const launched = await dispatch(
+        await dispatch(
           startGuidedCreateTaskSession({
             intake,
             sessionOverrides: input.planningOverrides,
@@ -56,19 +56,6 @@ export const reconcileCreatorRequests = createAsyncThunk<void, { workspaceRoot: 
           }),
         ).unwrap();
         await creatorRequestOperation(claim, "started");
-        if (!current()) continue;
-        dispatch(
-          notificationPush({
-            id: `creator-request-${request.id}`,
-            type: "info",
-            message: `Create task · ${input.epicId} is ready in a background AI session. Open it to attend clarification. No ticket publication is implied.`,
-            openCreator: {
-              workspaceRoot,
-              rpcSessionId: launched.rpcSessionId,
-              cockpitSessionId: launched.cockpitSessionId,
-            },
-          }),
-        );
       } catch {
         await creatorRequestOperation(claim, launchAttempted ? "uncertain" : "rejected").catch(
           () => {},
