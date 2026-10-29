@@ -40,7 +40,7 @@ class TestLocalFullCiApplicability(unittest.TestCase):
 
     def test_exempt_only_is_not_applicable(self):
         result = self.assert_decision(
-            ["docs/agent-task-workflow.md", "release-notes/unreleased/T0719-example.md", ".github/pr-assets/T0719/smoke.png"],
+            ["docs/development-testing.md", "release-notes/unreleased/T0719-example.md", ".github/pr-assets/T0719/smoke.png"],
             profile="exempt",
             required=False,
         )

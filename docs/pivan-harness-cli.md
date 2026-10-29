@@ -159,6 +159,34 @@ progress drift remains warning-only unless `--strict-active-progress` is selecte
 Use disposable fixtures for repair smoke; source validation does not update
 installed tooling or authorize broad live repair.
 
+## Source setup and worktree contracts
+
+These optional managed-workflow helpers are not prerequisites for ordinary source
+contribution. Workspace AGENTS and advertised skills own task procedure; the active
+task/epic/run contract owns authority. The helper contracts below grant none.
+
+`task-source-setup <task-path> [--repo <name>]` resolves catalog/`--repo` source, delegates worktrees, upserts `kanban.json.repositories[]`, appends trace and prints the next command. Aliases are `tmp/<epic-id>/<task-id>/source-worktree` (first/one repo) and `source-worktrees/<repo>` (explicit selection). Pass `--repo <name>` for ambiguous catalogs. Use quoted `$PIVAN_SOURCE_WORKTREE` when set; otherwise select and name a concrete indexed `PIVAN_SOURCE_REPO_<N>_NAME`/`_WORKTREE`, never guess an unset default.
+
+For an explicitly authorized primary outside the application clone catalog, pass both the logical name and absolute primary path:
+
+```bash
+pivan-harness task-source-setup "$PIVAN_TASK_PATH" --repo pivan-workspace --repo-path /authorized/selected/workspace
+```
+
+`--repo-path` requires explicit nonempty `--repo`; it does not infer identity from the path or parse additional catalog formats. The canonical worktree helper validates the primary and retains all safety refusals, without falling back to a same-named application clone. Setup retains existing ownership, aliases and repository metadata behavior; a conflicting named alias is never repointed. Missing/non-Git primaries and empty/relative paths fail. Name-only/default setup is unchanged. A compatible installed helper is required; source delivery alone is not adoption.
+
+`task-worktree` creates/verifies app-owned `<worktrees-root>/<normalized-repo>/<task-or-branch>` from `origin/main`, using canonical catalog clones under `${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}`. It refuses unsafe primaries, normalizes segments collision-safely, creates `.metadata_never_index` at root/repo parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/path. `scripts/task_worktree.sh` is the GUI compatibility wrapper. Legacy-root scans are bounded migration/cleanup only.
+
+Primary dirt is classified without staging, cleanup or content inheritance. Unrelated untracked files (including task inputs/outputs) proceed automatically; exact root checklist/plan/trace/tech-spec/friction/Kanban/lock files under existing committed task packets and generated-only README/epic INDEX rows or epic status changes also proceed. Both staged and unstaged summary boundaries must be generated-only; human prose, deletes/renames and arbitrary tracked source/config/docs remain explicit classification gates. Diagnostics show category counts and at most ten escaped, width-bounded path entries; source setup preserves these diagnostics, including on success. The feature checkout starts from the requested committed base, never primary dirt.
+
+`--allow-dirty-primary` remains an explicit, policy-bound acceptance of explained unrelated tracked changes, not automatic recovery. It cannot bypass unmerged indexes, ongoing merge/rebase/cherry-pick/revert operations, wrong/detached primary branches, missing bases, repository/branch/target collisions, ownership or canonical write-root/marker safety. Overrides resolving inside the primary are refused before marker/worktree allocation, including symlink aliases. Existing dirty feature content remains untouched on reuse; `--check` still requires a clean existing feature checkout and never fetches/allocates. `--dry-run` remains non-mutating. Packaged-source delivery requires a separately authorized compatible app/helper update before installed consumers gain this behavior.
+
+See [checkout preparation](development-testing.md#prepare-a-checkout) for the separate
+repository development step, [task-content commits](#explicit-local-task-content-commits)
+for narrowly scoped operational content, [starts/chains](task-successors.md) and
+[scheduler resource ownership](task-scratch.md#automatic-terminal-task-retention).
+Source delivery alone neither installs behavior nor authorizes app restart.
+
 ## Task PR selection and remote-CI outcomes
 
 `task-pr --repo <worktree>` scopes publication to that worktree's GitHub repository,

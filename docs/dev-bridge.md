@@ -1,6 +1,6 @@
 # Pivan — Bridge and Screenshot Smoke Tests
 
-The bridge is Pivan's local HTTP control surface for task smoke tests. It lets scripts drive a live Tauri app, inspect state/DOM, set up UI state, and request app-owned screenshots without manual clicking.
+The bridge is Pivan's local HTTP control surface for development smoke tests. It lets scripts drive a live Tauri app, inspect state/DOM, set up UI state, and request app-owned screenshots without manual clicking.
 
 Use this file as the bridge/smoke quick reference. Use the source scripts for exact, high-churn syntax:
 
@@ -39,7 +39,12 @@ commands require a separately authorized update, not a full-smoke-mode override.
 
 ## Quick path for task smoke
 
-1. **Prepare the task worktree** so local binaries exist:
+A source checkout and compatible runtime workspace/fixture are sufficient; task IDs,
+managed worktrees and an installed harness are optional. Launch only an authorized
+owned development instance, not the operator app. For repeatable isolation use the
+[disposable recipe](#disposable-development-smoke-recommended-for-task-fixtures).
+
+1. **Prepare the source checkout** so local binaries exist:
    ```bash
    scripts/prepare_dev_checkout.sh
    ```
@@ -78,6 +83,11 @@ Feature worktrees get isolated Vite/bridge ports and a unique dev app id. Use th
 
 `launch-dev.sh` runs the existing `npm run bundled-pi:prepare` prerequisite before detaching Tauri. A fresh checkout installs the pinned Pi bundle; a warm checkout verifies and reuses it. Preparation errors return nonzero directly to the caller without printing a launch-success message or falling back to system Pi. After preparation succeeds, `wait-health` is still required to verify actual app readiness. If a later Pi session start is rejected, its tab retains the original startup diagnostic in an error state instead of staying Connecting; close it and open a new session after correcting the reported prerequisite.
 
+Bundled Pi preparation resolves the physical package even through a source alias.
+Cold preparation uses the committed lock with `npm ci`; missing-lock bootstrap uses
+`npm install`. Verified warm runtime is reused without rewriting the lock. No
+caller-side `cd -P` or lockfile restoration is needed.
+
 Use `wait-health` immediately after launch. It waits for `/health` and for the frontend bridge handler to complete a safe `get-state`; this avoids the startup window where Rust is listening but the UI has not subscribed yet.
 
 ### Disposable development smoke (recommended for task fixtures)
@@ -88,8 +98,11 @@ Use the explicit disposable launcher when smoke must never select the operator w
 ```bash
 # Prepare dependencies in the source worktree first; no host tool installation is automatic.
 scripts/prepare_dev_checkout.sh
-SCRATCH=$(pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create)
-# Create your compatible disposable fixture at "$SCRATCH/fixture" first.
+SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/pivan-smoke.XXXXXX")
+mkdir -p "$SCRATCH/fixture/epics" "$SCRATCH/fixture/.agents/skills"
+printf '# Disposable smoke fixture\n' > "$SCRATCH/fixture/README.md"
+printf '# Fixture guidance\n' > "$SCRATCH/fixture/AGENTS.md"
+# Add only the synthetic task/data needed by your scenario.
 # Required markers: README.md, AGENTS.md, epics/, .agents/skills/.
 # The skills directory may be empty; custom skill files are optional.
 env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh start \
@@ -106,6 +119,9 @@ env -u BASH_ENV -u ENV scripts/launch_dev_smoke.sh stop \
   --run-dir "$SCRATCH/t0123smoke"
 ```
 
+The scratch root is explicit existing input, not necessarily Pivan task scratch.
+For managed sessions use `pivan-harness task-scratch path "$PIVAN_TASK_PATH" --create`
+instead of `mktemp`; no fixture requires managing the contribution through Pivan.
 The fixture must resolve strictly inside the declared existing scratch root. It must
 contain no symlinks; a symlink alias **to** a scratch/fixture root is canonicalized.
 The alphanumeric instance name selects a **fresh** scratch child, separate from the
@@ -330,12 +346,14 @@ If `capture-self` fails, record the helper output. Screen Recording/TCC settings
 
 ### Smoke evidence contract
 
-Every E0007 task needs a final smoke phase before close.
+Smoke should prove the changed behavior and adjacent affected surfaces; a clean
+build alone is not smoke. Task-managed work additionally follows its own workspace/
+epic smoke and approval policy; this mechanics guide does not define an epic gate.
 
 - **Visual UI behavior:** launch the app, exercise the changed behavior end to end and adjacent surfaces likely to regress, save a unique completed screenshot under canonical task scratch `screenshots/`, inspect it and record exact local reference plus visible state and pass/fail rationale.
 - **Non-visual or docs-only behavior:** screenshots can be omitted only when they would not prove the change better than textual evidence. Record `Screenshot: not applicable — <reason>` and alternate evidence such as link checks, grep output, rendered-doc inspection, bridge assertions, DOM snapshots, memory output, or command logs.
 - **Capture failures:** repeated screenshot failure is not completion evidence by itself. Record a valid PNG path or an explicit operator-accepted blocker/fallback with `capture_app_window.sh` and `prod_app_identity.sh` diagnostics.
-- **Local PR evidence:** after inspecting automatic captures, run `scripts/pr_smoke_assets.sh --task <TNNNN> --task-path "$PIVAN_TASK_PATH" --label "<scenario>" --screenshot <absolute-path> --analysis "<actual visual inspection result>"`. Copy printed `Local smoke evidence: {...}` records into durable task/PR text. Images are local-only, temporary, not remotely viewable and expire with unchanged scratch retention; never commit/upload new screenshots. Records preserve scenario, source, task-confined reference, capture/inspection outcomes, analysis and inspection timestamp/hash after expiration. Historical GitHub assets remain unchanged; failure/fallback and unrelated delivery gates still bind.
+- **Optional managed task evidence:** after inspecting automatic captures, run `pivan-harness pr-smoke-assets --source-worktree "/absolute/source-worktree" --task <TNNNN> --task-path "$PIVAN_TASK_PATH" --label "<scenario>" --screenshot <absolute-path> --analysis "<actual visual inspection result>"`. See [CLI inputs and records](pivan-harness-cli.md#gui-prompt-helper-commands). Standalone contributors record the same scenario, tested revision, capture and actual inspection outcome in PR text without needing this task helper. Copy printed `Local smoke evidence: {...}` records into durable task/PR text. Images are local-only, temporary, not remotely viewable and expire with unchanged scratch retention; never commit/upload new screenshots. Records preserve scenario, source, task-confined reference, capture/inspection outcomes, analysis and inspection timestamp/hash after expiration. Historical GitHub assets remain unchanged; failure/fallback and unrelated delivery gates still bind.
 
 ## Smoke helpers
 
@@ -580,6 +598,18 @@ Scripts:
 - `scripts/smoke_first_run_wizard.sh`
 
 Prefer semantic bridge commands over moving state into Redux just to make it scriptable. `dispatch` is an escape hatch for setup/debugging; happy-path smoke tests should use user-intent commands such as `open-cockpit`, `open-pi-session`, `send-pi-input`, or future semantic commands.
+
+## Owned development processes
+
+For read-only leftovers inventory use `node scripts/dev_process_audit.mjs inventory`.
+`node scripts/dev_process_audit.mjs cleanup` is dry-run; `cleanup --execute` sends
+explicit TERM only for separately authorized owned processes. Never broadly kill
+apps or delete directories; Git worktrees and children containing `.git` are preserved.
+For task resources use [scheduler ownership](task-scratch.md#automatic-terminal-task-retention),
+not model-initiated worktree removal/retention apply. Read-only worktree inventory is
+available through `pivan-harness worktree-audit`, `--commands` and `--migration-plan`;
+`scripts/task_worktree.sh --list-leftovers` inventories repo-local direct-child remnants.
+An inventory is not cleanup permission.
 
 ## Caveats
 

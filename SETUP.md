@@ -9,7 +9,7 @@ This is the canonical setup guide for Pivan, the macOS desktop app. The harness/
 | Profile            | Use when                                                                    | Required Pivan artifact                                                           |
 | ------------------ | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | Normal operator    | You use Pivan to run agentic tasks in `pivan-workspace` or other app repos. | Unified installer PKG: `Install.Pivan_<version>_<arch>.pkg` / `Install Pivan.pkg` |
-| GUI contributor    | You edit, test, build, or release Pivan itself.                             | Source checkout under the app-owned repositories root                             |
+| GUI contributor    | You edit, test or build Pivan itself.                                       | Ordinary source checkout and development tools; no Pivan installation required    |
 | Release maintainer | You cut or publish Pivan releases.                                          | Task worktree plus the unified installer packaging helper                         |
 
 Most operators should follow **Normal operator setup** and should not clone this source repo.
@@ -133,50 +133,60 @@ If the app opens but does not show tasks, use startup setup to select a director
 
 ## GUI contributor setup
 
-Only follow this path if you will modify, test, rebuild, or release Pivan itself.
-
-Typical source layout:
-
-```text
-~/IdeaProjects/pivan-workspace/                                      # harness/control workspace
-~/Library/Application Support/com.pivan.app/repositories/pivan/ # this source repo clone
-~/Library/Application Support/com.pivan.app/worktrees/pivan/   # task worktrees
-```
+Use an ordinary clone wherever you keep source. You do not need to install Pivan,
+create a control workspace/task packet, use Kanban or run an injected agent session
+to develop, test, build or propose a change.
 
 Install source/build prerequisites:
 
 - Node.js 22 + npm;
 - Rust + Cargo;
-- Xcode command line tools;
-- optional Apple Development signing identity for stable local production/TCC identity.
-
-Bootstrap the source checkout from the harness workspace:
-
-```bash
-cd ~/IdeaProjects/pivan-workspace
-pivan-harness bootstrap --gui-dev --clone-gui --install-gui-deps
-cd "${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}/pivan"
-```
-
-Manual equivalent:
+- Xcode command line tools on macOS;
+- Python 3.9+ for source helpers; Python 3.12 plus committed test pins for portable harness parity;
+- compatible Git/gh for operations that use them (see operator tool policy above);
+- optional Apple Development signing identity for explicitly authorized local production/TCC verification.
 
 ```bash
-export PIVAN_REPOSITORIES_ROOT="${PIVAN_REPOSITORIES_ROOT:-$HOME/Library/Application Support/com.pivan.app/repositories}"
-mkdir -p "$PIVAN_REPOSITORIES_ROOT"
-git clone git@github.com:codexa-bh/pivan.git "$PIVAN_REPOSITORIES_ROOT/pivan"
-cd "$PIVAN_REPOSITORIES_ROOT/pivan"
+git clone https://github.com/codexa-bh/pivan.git
+cd pivan
+git switch -c contributor/my-change
 npm ci
+npm run build
+npm test
 ```
+
+`npm run build` builds the frontend; a macOS desktop app build uses
+`./build-prod.sh --bundles app` and needs the native toolchain. Neither installs
+Pivan. Follow [development/testing](docs/development-testing.md) for preparation,
+Python test pins, change-aware final validation, diagnostics and the normal PR path.
+Use a feature branch/PR; never push directly to protected/base branches.
+
+### Optional Pivan-managed source layout
+
+If you already use a control workspace, app-managed clones/worktrees and
+`pivan-harness bootstrap --gui-dev --clone-gui --install-gui-deps` are conveniences,
+not contribution prerequisites. Managed source clones normally live at
+`~/Library/Application Support/com.pivan.app/repositories/pivan`; task worktrees
+live under `~/Library/Application Support/com.pivan.app/worktrees/pivan`.
+See [helper contracts](docs/pivan-harness-cli.md#source-setup-and-worktree-contracts).
 
 `PIVAN_REPOSITORIES_ROOT` overrides the whole canonical clone root; `PIVAN_GUI_PATH`/`--gui-path` explicitly overrides only the GUI clone. Pivan never discovers `$PIVAN_WORKSPACE_ROOT/repos` implicitly. Existing nested clones are not migrated automatically: first verify dirty and untracked files, unpushed commits, remotes, and `git worktree list --porcelain`; never move a primary clone with linked worktrees. Prefer a fresh external clone, verify it, and retire the old ignored clone only through a separate operator-controlled migration.
 
-Run dev mode:
+### Run the development app
+
+App behavior needs a compatible workspace as runtime **data**, not a requirement
+to manage your contribution there. For repeatable smoke without the operator's
+workspace, use the [disposable fixture recipe](docs/dev-bridge.md#disposable-development-smoke-recommended-for-task-fixtures);
+it works with an explicitly declared ordinary scratch directory, no installed harness.
+The ordinary launch path accepts explicit workspace selection (or inference):
 
 ```bash
-PIVAN_WORKSPACE_ROOT=~/IdeaProjects/pivan-workspace ./launch-dev.sh
+PIVAN_WORKSPACE_ROOT=/absolute/compatible/workspace ./launch-dev.sh
 ```
 
-Run an isolated task-worktree dev instance:
+It prepares bundled Pi; wait for bridge/frontend readiness before claiming success.
+Ports/labels alone do not isolate HOME or remembered workspace selection.
+For explicit dev-instance ports:
 
 ```bash
 PIVAN_DEV_INSTANCE_ID=t123 \
@@ -186,7 +196,11 @@ PIVAN_WORKSPACE_ROOT=~/IdeaProjects/pivan-workspace \
 ./launch-dev.sh
 ```
 
-Build/install production from source to the stable app path:
+### Explicit local production verification
+
+The following commands **install/restart** a local app; they are not ordinary build,
+PR validation or release steps. Use only when separately authorized, never against
+the operator app as incidental smoke. Build/install to the stable app path:
 
 ```bash
 IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')

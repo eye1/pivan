@@ -175,4 +175,4 @@ commands, continued live output/question interaction, repeated reset and a separ
 full-native-restart blank control. Ordinary bootstrap may perform its existing
 short-lived read-only model-discovery probe; that is not a replacement execution
 worker. Inspect actual screenshots and retain textual evidence under the normal
-[delivery runbook](agent-task-workflow.md#visual-changes).
+[smoke evidence contract](dev-bridge.md#smoke-evidence-contract).
