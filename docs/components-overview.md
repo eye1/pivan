@@ -105,7 +105,7 @@ Repeatable procedures make inputs, effects and failures consistent; they do not 
 - Keep **open-ended reasoning with the session**: interpretation, design trade-offs and uncertain diagnosis need context and adaptation. Do not encode them as exhaustive scripts or prescribe a single solution strategy merely to make execution look orderly.
 - Put **stable mechanics behind supported helpers** when inputs, effects and failure contracts are repeatable. Do not make the model rediscover worktree setup, canonical formatting or PR plumbing on every task.
 - Use **minimum useful structure** for persistence, UI interoperability, actionable feedback and approved safety boundaries. A parser checks representation; tests, smoke, acceptance evidence and applicable review establish confidence in the result. Neither kind replaces the other.
-- Preserve **authority and owner boundaries**: guidance supports capable execution, but does not grant new tool/launch/merge/close powers. Exact commands and gate semantics remain in the [CLI](pivan-harness-cli.md), [app operation contract](app-operations.md) and [task workflow](agent-task-workflow.md), with task/workspace/run policy authoritative.
+- Preserve **authority and owner boundaries**: guidance supports capable execution, but does not grant new tool/launch/merge/close powers. Exact commands and gate semantics remain in the [CLI](pivan-harness-cli.md), [app operation contract](app-operations.md) and [development/testing](development-testing.md), with task/workspace/run policy authoritative.
 
 ## Interfaces and operation ownership
 
@@ -123,7 +123,7 @@ Both adapters share packaged Python/Bash and managed Git/gh. Native callers neve
 
 Persisted `merge-pending` is **not a grant**. Unattended merge requires explicit, revocable operator delegation for the exact task/repository/PR/head SHA/base branch; ordinary base-tip advancement does not change that scope. UI/chat controls inspect, grant or revoke the named queued action. The executor rereads generation, grant/revocation, Stop/Pause and authoritative provider identity/check/review/protection immediately before its effect, serializes execution and uses `--match-head-commit`. A3, CI observation, reports, worker outcomes and Done neither grant nor revoke it. Revocation prevents unstarted effects, not rollback of an in-flight merge.
 
-Both app and legacy CLI observation are fact-only. Confirmed merge enrolls base CI; interrupted mutation requires provider reconciliation, not blind retry. Ordinary authorized **foreground LLM delivery** still follows task/run instructions and checked-merge gates without a new consent ceremony. See [exact merge controls](app-operations.md#wire-contract-v1) and [close readiness](agent-task-workflow.md#pr-and-close-readiness).
+Both app and legacy CLI observation are fact-only. Confirmed merge enrolls base CI; interrupted mutation requires provider reconciliation, not blind retry. Ordinary authorized **foreground LLM delivery** still follows task/run instructions and checked-merge gates without a new consent ceremony. See [exact merge controls](app-operations.md#wire-contract-v1) and [PR/CI outcomes](pivan-harness-cli.md#task-pr-selection-and-remote-ci-outcomes).
 
 ## Runtime dependencies and delivery
 
@@ -152,5 +152,6 @@ Readiness verifies; installation/explicit repair provisions. Startup never silen
 - [State](state-architecture.md): Redux and intent/fact separation.
 - [Events](integration-event-sources.md): RPC/watch/native sync; removed PTY/HTTP paths.
 - [Harness CLI](pivan-harness-cli.md): installed implementation/commands.
-- [Task workflow](agent-task-workflow.md): worktrees, validation, smoke, PR/close.
+- [Development/testing](development-testing.md): preparation, validation, CI and contributor PRs.
+- [Dev bridge](dev-bridge.md): launch, fixture isolation, captures and smoke.
 - [Sources browser](sources-browser.md): on-demand browsing/refresh.

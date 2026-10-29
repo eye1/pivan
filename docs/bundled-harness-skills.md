@@ -254,3 +254,42 @@ ones. This preserves old-runtime operation without recreating copies in fresh
 workspaces. No operator install/restart is part of this source change. Normal
 operator delivery requires a later approved released installer/reinstall. Source,
 dev-app, packaged-asset and installed-app evidence must be reported separately.
+
+## Scaffold ownership and drift
+
+Resource inventory/discovery and legacy-copy handling stay in the sections above;
+do not infer scaffold ownership from historical workspace paths. Fixed built-in GUI
+prompts are compiled from `src-tauri/harness-prompts/`, with no workspace override or
+runtime filesystem fallback. New workspaces receive no built-in prompt seeds.
+Legacy/custom `.agents/prompts` files remain untouched and are informational extras,
+not required scaffold drift; custom Pi discovery remains unchanged. The optional
+skill registry remains a mutable seed; other owned drift protection remains.
+Shared workspace guidance alignment remains a separately authorized change.
+
+Confirmed **Create new workspace** also creates an empty, Git-ignored
+`tmp/.metadata_never_index` using exclusive, no-follow scratch materialization.
+This is a best-effort macOS Spotlight hint, not a guarantee of exclusion on modern
+macOS or reduced CPU use; scratch scanning as the cause of CPU activity is unproven.
+It is not an embedded owned asset or a workspace-root marker. Unsafe tmp paths,
+marker collisions and I/O failures return a creation error and retain earlier
+scaffold artifacts. Clone/open/select do not backfill or repair this marker;
+existing workspaces require a separately authorized addition.
+
+Prompt edits ship only after rebuilding/updating Pivan. No on-disk migration occurs. Rollback requires a reviewed source revert and rebuilt older runtime; prompt-free workspaces may need that older runtime's matching scaffold restored before using its editable-prompt behavior. Never automatically restore, overwrite or delete legacy files.
+
+For scaffold/manifest/startup-drift changes, audit the explicitly selected workspace
+from the source checkout before edits:
+
+```bash
+python3 scripts/check_workspace_scaffold_drift.py --workspace-root /absolute/selected/workspace --scaffold-root src-tauri/workspace-scaffold
+python3 scripts/check_workspace_scaffold_drift.py --check-manifest
+```
+
+Review/validate the source baseline first, then align only the selected workspace
+when authorized and needed in a separate worktree/PR. Rerun drift: required drift
+must be zero or explicitly classified; extras/seed variance remain informational.
+Shared workspace guidance has separate ownership. Source delivery does not install
+packaged/scaffold behavior: normal operators need a separately authorized matching
+installer/reinstall; contributor rebuild/relaunch uses install-prod/launch-prod only
+when explicitly authorized. Docs/policy alignment alone needs no install. No
+multi-workspace sync, legacy restoration/deletion or operator-app restart is implied.

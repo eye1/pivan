@@ -19,8 +19,6 @@ NIGHTLY_WORKFLOW = ROOT / ".github" / "workflows" / "nightly-macos-validation.ya
 LOCAL_FULL_CI = ROOT / "scripts" / "local-full-ci.sh"
 LOCAL_APPLICABILITY = ROOT / "scripts" / "local_full_ci_applicability.py"
 SCAN_SCRIPT = HARNESS_ROOT / "runtime" / "ci" / "scan-open-kanban.sh"
-OVERVIEW_DOC = ROOT / "docs" / "pivan-overview.md"
-AGENT_WORKFLOW_DOC = ROOT / "docs" / "agent-task-workflow.md"
 
 
 def load_applicability_module():
@@ -515,7 +513,7 @@ def test_local_full_ci_applicability_rule():
     module = load_applicability_module()
 
     exempt = module.evaluate([
-        "docs/agent-task-workflow.md",
+        "docs/development-testing.md",
         "release-notes/unreleased/T0608-example.md",
         ".github/pr-assets/T0608/smoke.png",
     ])
@@ -552,33 +550,6 @@ def test_local_full_ci_applicability_rule():
 
     docs_plus_frontend = module.evaluate(["docs/pivan-overview.md", "src/App.tsx"])
     assert docs_plus_frontend.profile == "frontend"
-
-
-def test_agent_docs_pin_single_publish_handoff_order_and_exception():
-    overview = OVERVIEW_DOC.read_text()
-    workflow = AGENT_WORKFLOW_DOC.read_text()
-
-    # Link targets and ordered safety steps survive editorial/label changes.
-    assert "(agent-task-workflow.md#single-publish-pr-handoff)" in overview
-    handoff = workflow.split("## Single-publish PR handoff", 1)[1].split("\n## ", 1)[0]
-    assert "one complete feature CI run and one post-merge main run" in handoff
-    ordered_tokens = (
-        "git fetch origin main",
-        "git merge origin/main --no-edit",
-        "supported final profile or justified check set",
-        "Run current applicable smoke",
-        "push once",
-        "open/update PR",
-    )
-    positions = [handoff.index(token) for token in ordered_tokens]
-    assert positions == sorted(positions)
-    # The compatibility entrypoint now records inspected local evidence, not Git assets.
-    assert 'pivan-harness pr-smoke-assets --source-worktree "$PIVAN_SOURCE_WORKTREE"' in workflow
-    assert '--task-path "$PIVAN_TASK_PATH"' in workflow
-    assert '--analysis "Actual visible state and pass/fail rationale"' in workflow
-    assert "Commit the generated `.github/pr-assets" not in workflow
-    assert "confirm none remains uncommitted" in handoff
-    assert "Post-push content changes require another feature CI run, never CI suppression" in handoff
 
 
 def test_nightly_macos_validation_contract():
