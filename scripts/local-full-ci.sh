@@ -190,6 +190,7 @@ print("Domains: " + (", ".join(domains) if domains else "none"))
 print(f"Applicable: {'yes' if payload['applicable'] else 'no'}")
 print(f"Release notes changed: {'yes' if payload['release_notes_changed'] else 'no'}")
 print(f"Classification failed: {'yes' if payload['classification_failed'] else 'no'}")
+print(f"App assembly required: {'yes' if payload.get('app_build_required') else 'no'}")
 print(f"Reason: {payload['reason']}")
 stages = payload.get("stages") or []
 if stages:
@@ -498,6 +499,7 @@ fi
 profile="$(json_value profile)"
 applicable="$(json_value applicable)"
 scaffold_changed="$(json_value scaffold_changed)"
+app_build_required="$(json_value app_build_required)"
 
 # Even neutral prose additions/deletions must preserve manifest enrollment.
 if [ "$scaffold_changed" = "true" ]; then
@@ -552,6 +554,7 @@ case "$profile:$TIER" in
     ;;
   rust:final)
     run_tool_availability rust
+    if [ "$app_build_required" = "true" ]; then run_npm_dependencies; fi
     run_rust_fast_checks
     run_rust_final_only_checks
     run_release_note_check
@@ -582,12 +585,16 @@ case "$profile:$TIER" in
     run_release_note_check
     run_harness_final_checks
     run_rust_final_only_checks
-    run_app_build
     ;;
   *)
     echo "Unsupported local CI profile/tier: $profile/$TIER" >&2
     exit 2
     ;;
 esac
+
+# Assembly is orthogonal to test domains; exactly one final app-only invocation.
+if [ "$TIER" = "final" ] && { [ "$profile" = "full" ] || [ "$app_build_required" = "true" ]; }; then
+  run_app_build
+fi
 
 printf '\n✅ Pivan %s local CI profile passed (%s)\n' "$TIER" "$profile"

@@ -137,8 +137,18 @@ class LocalCiDecision:
     release_notes_changed: bool = False
     classification_failed: bool = False
 
+    @property
+    def app_build_required(self) -> bool:
+        return self.profile == "full" or any(is_app_assembly_input(path) for path in self.files)
+
     def stages_for(self, tier: str) -> tuple[str, ...]:
         stages = FAST_STAGES[self.profile] if tier == "fast" else FINAL_STAGES[self.profile]
+        if tier == "final" and self.app_build_required and self.profile != "full":
+            # Native-only profiles normally need no frontend dependency install.
+            if "npm dependencies" not in stages:
+                index = stages.index("Tool availability") + 1
+                stages = stages[:index] + ("npm dependencies",) + stages[index:]
+            stages += ("Tauri app build (no raw DMG)",)
         return (("Scaffold ownership",) + stages) if has_scaffold_changes(self.files) else stages
 
     def to_payload(self, tier: str) -> dict[str, object]:
@@ -153,12 +163,40 @@ class LocalCiDecision:
             "release_notes_changed": self.release_notes_changed,
             "classification_failed": self.classification_failed,
             "scaffold_changed": has_scaffold_changes(self.files),
+            "app_build_required": tier == "final" and self.app_build_required,
             "stages": list(self.stages_for(tier)),
         }
 
 
-def _domain_for(path: str) -> str | None:
+def is_app_assembly_input(path: str) -> bool:
+    """Production inputs not adequately proved by a portable/domain build alone.
+
+    Keep ordinary frontend code and pure Rust crates cheap. Embedded resources
+    precede prose neutrality: missing or renamed include_bytes/resource inputs
+    must not disappear just because they end in .md. Scaffold prose instead has
+    its complete enrollment/integrity check in both tiers.
+    """
+    if path.startswith(("src-tauri/harness-skills/", "src-tauri/bundled-pi-cli/",
+                        "src-tauri/icons/", "public/")):
+        return True
     if is_docs_or_release_asset(path):
+        return False
+    if path.startswith("src-tauri/"):
+        if (path.startswith(("src-tauri/crates/", "src-tauri/tests/"))
+                and path.endswith(".rs") and not path.endswith("/build.rs")):
+            return False
+        return True
+    return path in {"index.html", "vite.config.ts", "tsconfig.json",
+                    "tsconfig.app.json", "tsconfig.node.json",
+                    "scripts/prepare-bundled-pi-cli.sh"}
+
+
+def is_neutral_path(path: str) -> bool:
+    return is_docs_or_release_asset(path) and not is_app_assembly_input(path)
+
+
+def _domain_for(path: str) -> str | None:
+    if is_neutral_path(path):
         return None
     if is_frontend_path(path):
         return "frontend"
@@ -183,7 +221,7 @@ def evaluate(paths: Iterable[str]) -> LocalCiDecision:
             release_notes_changed=release_notes_changed,
         )
 
-    if all(is_docs_or_release_asset(path) for path in files):
+    if all(is_neutral_path(path) for path in files):
         return LocalCiDecision(
             required=False,
             profile="exempt",
@@ -194,7 +232,7 @@ def evaluate(paths: Iterable[str]) -> LocalCiDecision:
         )
 
     domains = sorted({domain for path in files if (domain := _domain_for(path))})
-    ambiguous = [path for path in files if not is_docs_or_release_asset(path) and _domain_for(path) is None]
+    ambiguous = [path for path in files if not is_neutral_path(path) and _domain_for(path) is None]
 
     if ambiguous:
         return LocalCiDecision(
@@ -244,9 +282,11 @@ def fail_closed(reason: str) -> LocalCiDecision:
 
 def changed_paths_from_git(base: str, head: str) -> tuple[list[str], str | None]:
     commands = [
-        ["git", "diff", "--name-only", f"{base}...{head}"],
-        ["git", "diff", "--name-only", "--cached"],
-        ["git", "diff", "--name-only"],
+        # Treat renames as delete/add so moving a resource into a neutral path
+        # cannot hide the removed production input (or vice versa).
+        ["git", "diff", "--no-renames", "--name-only", f"{base}...{head}"],
+        ["git", "diff", "--no-renames", "--name-only", "--cached"],
+        ["git", "diff", "--no-renames", "--name-only"],
         ["git", "ls-files", "--others", "--exclude-standard"],
     ]
     files: set[str] = set()
@@ -276,6 +316,7 @@ def print_text(payload: dict[str, object]) -> None:
     print(f"release_notes_changed={'true' if payload['release_notes_changed'] else 'false'}")
     print(f"classification_failed={'true' if payload['classification_failed'] else 'false'}")
     print(f"scaffold_changed={'true' if payload['scaffold_changed'] else 'false'}")
+    print(f"app_build_required={'true' if payload['app_build_required'] else 'false'}")
     print(f"reason={payload['reason']}")
     stages = payload["stages"]
     if stages:

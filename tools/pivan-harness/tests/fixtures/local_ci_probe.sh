@@ -17,6 +17,7 @@ case "$scenario:$name:$*" in
   *backend-script*:python3:scripts/check-rust-backend-guardrails.py) echo 'intentional backend-script failure' >&2; exit 42 ;;
   *backend-unittest*:python3:'-m unittest scripts.tests.test_rust_backend_guardrails') echo 'intentional backend-unittest failure' >&2; exit 43 ;;
   *frontend-tests*:npm:test) echo 'intentional frontend-tests failure' >&2; exit 44 ;;
+  *app-build*:npm:'fixture-app-build --bundles app') echo 'intentional app-build failure' >&2; exit 45 ;;
 esac
 case "$name" in
   python3)
@@ -26,10 +27,14 @@ case "$name" in
       for ((i=0; i<${#args[@]}; i++)); do
         if [[ ${args[i]} == --tier ]]; then tier=${args[i+1]}; fi
       done
+      if [[ -n ${PROBE_PATHS:-} ]]; then
+        IFS='|' read -r -a paths <<< "$PROBE_PATHS"
+        exec "$PROBE_PYTHON" scripts/local_full_ci_applicability.py --json --tier "$tier" "${paths[@]}"
+      fi
       profile=${PROFILE:-rust}
       applicable=true
       if [[ $profile == none || $profile == exempt ]]; then applicable=false; fi
-      printf '{"tier":"%s","profile":"%s","applicable":%s,"domains":["%s"],"release_notes_changed":false,"classification_failed":false,"scaffold_changed":false,"reason":"fixture","stages":[],"files":["fixture"]}\n' "$tier" "$profile" "$applicable" "$profile"
+      printf '{"tier":"%s","profile":"%s","applicable":%s,"domains":["%s"],"release_notes_changed":false,"classification_failed":false,"scaffold_changed":false,"app_build_required":false,"reason":"fixture","stages":[],"files":["fixture"]}\n' "$tier" "$profile" "$applicable" "$profile"
     elif [[ $1 == -m && $2 == pytest ]]; then
       if [[ $3 == --version ]]; then
         case $scenario in missing-pytest|broken-pytest) echo 'pytest unavailable fixture' >&2; exit 1 ;; esac
