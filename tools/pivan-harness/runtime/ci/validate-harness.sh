@@ -11,6 +11,7 @@ SCOPE_MODE=0
 REPAIR_GENERATED_PROGRESS=0
 REPAIRED_GENERATED_PROGRESS=0
 LOCAL_CHECK_NOISE_POLICY=0
+SHOW_OUT_OF_SCOPE_WARNINGS=0
 
 add_scope_value() {
   value="$1"
@@ -38,6 +39,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --local-check-noise-policy)
       LOCAL_CHECK_NOISE_POLICY=1
+      shift
+      ;;
+    --show-out-of-scope-warnings)
+      SHOW_OUT_OF_SCOPE_WARNINGS=1
       shift
       ;;
     --scope)
@@ -275,6 +280,9 @@ if [ "$audit_status" -ne 0 ]; then
 fi
 
 KANBAN_VALIDATE_ARGS=(.)
+if [ "$SHOW_OUT_OF_SCOPE_WARNINGS" -eq 1 ]; then
+  KANBAN_VALIDATE_ARGS+=(--show-out-of-scope-warnings)
+fi
 if [ "$SCOPE_MODE" -eq 1 ]; then
   KANBAN_VALIDATE_ARGS+=(--scope)
   if [ ${#AUDIT_SCOPE[@]} -gt 0 ]; then

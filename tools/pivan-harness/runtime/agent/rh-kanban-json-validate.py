@@ -697,6 +697,11 @@ def main() -> int:
         nargs="*",
         help="workspace-relative epic/task scope(s); out-of-scope task-lock findings become non-blocking warnings",
     )
+    parser.add_argument(
+        "--show-out-of-scope-warnings",
+        action="store_true",
+        help="include out-of-scope warning details under the existing display limit (default: scoped summary only)",
+    )
     args = parser.parse_args()
     root = args.root.resolve()
     scope_values = None if args.scope is None else [item for group in args.scope for item in group]
@@ -710,15 +715,24 @@ def main() -> int:
             results.append(run(path, local_check_noise_policy=args.local_check_noise_policy, scope_roots=scope_roots))
         except (OSError, json.JSONDecodeError, ValidationError, TypeError) as exc:
             failures.append(f"{path}: {exc}")
-    warnings = [
-        f"{result.path}: {warning}"
-        for result in results
-        for warning in result.warnings
-    ]
+    warnings: list[str] = []
+    warning_count = 0
+    omitted_count = 0
+    for result in results:
+        warning_count += len(result.warnings)
+        task = task_dir_for_kanban(result.path)
+        # Unknown paths stay visible; scope affects presentation, not validation.
+        if (scope_roots is not None and not args.show_out_of_scope_warnings
+                and task is not None and not task_in_scope(task, scope_roots)):
+            omitted_count += len(result.warnings)
+        else:
+            warnings.extend(f"{result.path}: {warning}" for warning in result.warnings)
     print(f"files: {len(paths)}")
     print(f"ignored scratch: {len(ignored_scratch)}")
     print(f"valid: {len(results)}")
-    print(f"warnings: {len(warnings)}")
+    print(f"warnings: {warning_count}")
+    if omitted_count:
+        print(f"out-of-scope warnings omitted: {omitted_count} (use --show-out-of-scope-warnings for details)")
     for warning in warnings[:100]:
         print(f"WARN: {warning}")
     print(f"failures: {len(failures)}")

@@ -432,6 +432,27 @@ def test_active_progress_drift_warns_without_failing_or_rewriting(tmp_path):
     assert bar(10) in (ws / "epics" / "E9999-test-epic" / "INDEX.md").read_text()
 
 
+@pytest.mark.parametrize("expand", [False, True])
+def test_scoped_completion_warning_summary_and_expansion(tmp_path, monkeypatch, expand):
+    monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")
+    ws = prepare_workspace(tmp_path)
+    other = ws / "epics/E9998-other-epic"
+    task = other / "T0001-other"
+    write_checklist(other, task.name, other.name, "✅ Done", bar(100))
+    write_index(other, [f"| T0001 | [other](T0001-other/checklist.md) | {bar(100)} | ✅ Done |"])
+    write_kanban(task)  # Accepted lifecycle with an incomplete completion tail.
+    before = {p: p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()}
+    args = ["/bin/bash", "scripts/ci/validate-harness.sh", "--scope", "E9999-test-epic"]
+    if expand:
+        args.append("--show-out-of-scope-warnings")
+    result = run(args, cwd=ws)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "warnings: 1\n" in result.stdout and "failures: 0" in result.stdout
+    assert ("incomplete completion tail: E9998/T0001" in result.stdout) == expand
+    assert ("out-of-scope warnings omitted: 1" in result.stdout) != expand
+    assert {p: p.read_bytes() for p in (ws / "epics").rglob("*") if p.is_file()} == before
+
+
 def test_repair_generated_progress_fixes_scoped_drift_locally(tmp_path):
     ws = prepare_workspace(tmp_path)
     checklist = ws / "epics" / "E9999-test-epic" / "T0001-one" / "checklist.md"

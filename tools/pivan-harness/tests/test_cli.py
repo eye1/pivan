@@ -618,6 +618,31 @@ def test_copied_package_discovers_validation_only_kanban_command(tmp_path: Path)
     assert not (copied / "runtime/agent/task_id_migration.py").exists()
 
 
+@pytest.mark.parametrize("copied_package", [False, True])
+def test_named_scoped_warning_summary_and_expansion(tmp_path: Path, copied_package: bool):
+    package = PACKAGE
+    if copied_package:
+        package = tmp_path / "copied package"
+        shutil.copytree(PACKAGE, package, ignore=shutil.ignore_patterns("tests", "__pycache__", ".pytest_cache"))
+    ws = workspace(tmp_path / "selected workspace")
+    task = ws / "epics/E9999-fixture/T0001-history"
+    task.mkdir(parents=True)
+    record = json.loads((PACKAGE.parents[1] / "src/__tests__/fixtures/task-run-legacy.json").read_text())
+    record.update(currentLane="Coding", substate="Running", scheduler=None)
+    (task / "kanban.json").write_text(json.dumps(record))
+    (task / "checklist.md").write_text("## Status: ✅ Done\n")
+    before = {p: p.read_bytes() for p in task.iterdir()}
+    for flags, detailed in (([], True), (["--scope"], False),
+                            (["--scope", "--show-out-of-scope-warnings"], True)):
+        result = subprocess.run([sys.executable, str(package / "cli.py"), "--workspace", str(ws),
+                                 "kanban-json-validate", str(ws), *flags], text=True, capture_output=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "warnings: 1\n" in result.stdout
+        assert ("incomplete completion tail: E9999/T0001" in result.stdout) == detailed
+        assert ("out-of-scope warnings omitted: 1" in result.stdout) != detailed
+        assert {p: p.read_bytes() for p in task.iterdir()} == before
+
+
 def test_trace_help_is_discoverable_from_source_dispatcher(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
 

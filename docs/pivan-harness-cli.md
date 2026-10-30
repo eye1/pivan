@@ -85,6 +85,21 @@ pivan-harness task-pr --repo /path/to/source-worktree --title "T0001 — Change"
 pivan-harness run agent/rh-checklist.py verify epics/E0007-task/T0001-task/checklist.md
 ```
 
+Scoped `kanban-json-validate <workspace> --scope <task-or-epic> [...]` still
+validates every discovered record and preserves all failures and exit codes. By
+default it prints in-scope warning details plus an `out-of-scope warnings omitted`
+count (when nonzero), without unrelated task paths or recovery prose. `warnings`
+remains the total warning count, including omitted warnings; omitted details do
+not consume the existing 100-warning display limit. Unknown/noncanonical paths
+remain visible. Repeated scopes are combined; explicit empty `--scope` retains
+its existing empty-selection semantics. No scope retains ordinary warning output.
+
+Use `--show-out-of-scope-warnings` to restore unrelated warning details under the
+existing display limit. The named command, source/copied package and aggregate
+`validate-harness --scope ...` support the same option; the aggregate wrapper
+forwards it only to the Kanban validator. This is read-only reporting, not narrowed
+validation, severity changes, or historical task repair.
+
 `task-source-setup --repo-path <absolute-primary>` requires an explicit nonempty `--repo <name>`. The name remains the alias/metadata identity; the path overrides the default application clone and is passed as one argument to the canonical `task-worktree` helper. This works without catalog inference, including a selected-workspace primary with no application clone or a same-named decoy clone. Empty/relative paths and missing names fail; missing/non-Git or unsafe primaries retain the worktree helper's refusal diagnostics, with no fallback to another clone. Existing aliases are not repointed. Calls without the flag retain existing catalog/name-only behavior and worktree safeguards. Source delivery does not update installed helpers; older installations may reject the option until separately authorized compatible adoption.
 
 The `run <runtime-relative-path>` compatibility surface exposes every migrated operation while named aliases provide the normal operator/skill path. Child exit codes and stdout/stderr are passed through unchanged. The CLI exports `PIVAN_WORKSPACE_ROOT`, `PIVAN_WORKSPACE_ROOT`, `PIVAN_HARNESS_RUNTIME_ROOT`, and `PIVAN_HARNESS_PYTHON` for bundled helpers so nested Python helpers reuse the selected interpreter instead of falling back to ambient `python3`.
