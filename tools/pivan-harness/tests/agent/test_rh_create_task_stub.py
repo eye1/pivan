@@ -944,21 +944,70 @@ class TestCreateTaskStub(unittest.TestCase):
     def test_concurrent_origin_publications_are_ordered(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
-            ws, _ = init_repo_with_remote(root)
+            ws, remote = init_repo_with_remote(root)
             channel = root / "channel"
             channel.mkdir()
             (channel / "context.json").write_text(json.dumps({"schemaVersion": 1, "origin": "origin-test", "workspaceRoot": str(ws.resolve())}))
             env = {**os.environ, "PIVAN_WORKSPACE_ROOT": str(ws), "PIVAN_TASK_CREATED_CHANNEL": str(channel)}
-            processes = [subprocess.Popen([sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic", slug, "--title", slug], cwd=ws, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for slug in ("first", "second")]
-            # Settle both publishers before asserting/removing their root: an
-            # early failure must not delete a still-running contender's lock.
-            outputs = [process.communicate(timeout=30) for process in processes]
-            for process, (_stdout, stderr) in zip(processes, outputs):
-                self.assertEqual(process.returncode, 0, repr(outputs))
+            args = [sys.executable, "scripts/agent/rh-create-task-stub.py", "epics/E9999-test-epic"]
+            ready, release = root / "push-ready", root / "release-push"
+            hook_code = textwrap.dedent(f"""\
+                import time
+                from pathlib import Path
+                Path({str(ready)!r}).touch()
+                deadline = time.monotonic() + 30
+                while not Path({str(release)!r}).exists():
+                    if time.monotonic() >= deadline:
+                        raise SystemExit('publication fixture release deadline')
+                    time.sleep(0.02)
+                """)
+            hook = ws / ".git/hooks/pre-push"
+            hook.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -c {shlex.quote(hook_code)}\n")
+            hook.chmod(0o755)
+            first = subprocess.Popen(args + ["first", "--title", "first"], cwd=ws, env=env,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                deadline = time.monotonic() + 30
+                while not ready.exists():
+                    self.assertIsNone(first.poll(), "publisher exited before the push handshake")
+                    self.assertLess(time.monotonic(), deadline, "publication fixture startup deadline")
+                    time.sleep(0.02)
+                head = git(ws, "rev-parse", "HEAD").stdout
+                status = git(ws, "status", "--porcelain").stdout
+                remote_head = git(remote, "rev-parse", "main").stdout
+                tasks = sorted(path.name for path in (ws / "epics/E9999-test-epic").iterdir())
+                # Admission is bounded to three seconds, not an unbounded queue.
+                # Hold the real first push until the contender has refused, so
+                # machine speed cannot decide which contract this test checks.
+                contender = subprocess.run(args + ["second", "--title", "second"], cwd=ws, env=env,
+                                           capture_output=True, text=True, timeout=20)
+                self.assertNotEqual(contender.returncode, 0, contender.stdout)
+                self.assertIn("Workspace publication coordination refused: Workspace workspace-git busy", contender.stderr)
+                self.assertEqual(contender.stdout, "")
+                self.assertEqual(git(ws, "rev-parse", "HEAD").stdout, head)
+                self.assertEqual(git(ws, "status", "--porcelain").stdout, status)
+                self.assertEqual(git(remote, "rev-parse", "main").stdout, remote_head)
+                self.assertEqual(sorted(path.name for path in (ws / "epics/E9999-test-epic").iterdir()), tasks)
+                self.assertEqual(list(channel.glob("receipt-*.json")), [])
+            finally:
+                # Always settle the real publisher before removing its workspace.
+                release.touch()
+                first_output = first.communicate(timeout=45)
+            self.assertEqual(first.returncode, 0, repr(first_output))
+            first_receipts = [json.loads(path.read_text()) for path in channel.glob("receipt-*.json")]
+            self.assertEqual(len(first_receipts), 1)
+            self.assertEqual(first_receipts[0]["taskId"], "T0001")
+            self.assertEqual(first_receipts[0]["commit"], head.strip())
+            # Reconcile the proven no-effect refusal only after the owner settles;
+            # this is a new publication, not replay of an ambiguous partial push.
+            second = run(args + ["second", "--title", "second"], cwd=ws, env=env)
+            self.assertEqual(second.returncode, 0, second.stderr)
             receipts = [json.loads(path.read_text()) for path in sorted(channel.glob("receipt-*.json"))]
             self.assertEqual([r["sequence"] for r in receipts], [1, 2])
             self.assertEqual([r["taskId"] for r in receipts], ["T0001", "T0002"])
+            self.assertEqual(receipts[0], first_receipts[0])
             self.assertEqual(git(ws, "merge-base", "--is-ancestor", receipts[0]["commit"], receipts[1]["commit"]).returncode, 0)
+            self.assertEqual(git(remote, "rev-parse", "main").stdout.strip(), receipts[1]["commit"])
 
     def test_notification_failure_preserves_publication_success(self):
         with tempfile.TemporaryDirectory() as name:
